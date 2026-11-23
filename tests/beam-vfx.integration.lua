@@ -751,5 +751,38 @@ check('crystal break dust follows the stone and keeps small ore-colored motes al
  assert(fine.Color==ore,'fine dust lost its ore color')
  rock:Destroy()
 end)
+check('a finished dig cut narrows its Striker laser instead of switching off',function()
+ -- Owner, Nov 23: "make it so their beams shrink in width when they are done".
+ local p=Presentation.new({parent=root})
+ local target=Instance.new('Part');target.Position=Vector3.new(0,0,0);target.Size=Vector3.new(2,2,2);target.Parent=root
+ local view=Instance.new('Model');view.Parent=root
+ local emitter=Instance.new('Part');emitter.Position=from;emitter.Parent=view;view.PrimaryPart=emitter
+ local b=p:createMiningBeam(view,emitter);b.origin.WorldPosition=from
+ local previous=workspace.Raycast
+ workspace.Raycast=function(_,origin,delta,params)
+  if params.FilterType==Enum.RaycastFilterType.Include then return {Instance=target,Position=Vector3.new(origin.X,1,origin.Z),Normal=Vector3.yAxis} end
+  return nil
+ end
+ local s={alive=true,isMining=true,active=true,contact=true,key='dig:c12~L',life=1,part=target,serverSource=target,since=400,style='Cutter',droneRole='Striker',dig=true}
+ p:beginFrame();p:renderMiningBeam(b,s,400.3)
+ local inner,outer=unpack(b.reference)
+ assert(outer.Enabled);local full=outer.Width0
+ -- The cell breaks: the cut is over (no target, the dig key clears).
+ s.part=nil;s.serverSource=nil;s.active=false;s.dig=false;s.key='idle'
+ p:beginFrame();p:renderMiningBeam(b,s,400.32)
+ assert(outer.Enabled and outer.Width0<=full+1e-9,'the laser stays a moment as it narrows')
+ p:beginFrame();p:renderMiningBeam(b,s,400.42)
+ assert(outer.Enabled and outer.Width0<full*.5 and outer.Width0>0,'halfway through it is much thinner: '..outer.Width0)
+ p:beginFrame();p:renderMiningBeam(b,s,400.53)
+ assert(not outer.Enabled and not inner.Enabled,'and gone after .2 s')
+ -- A cut that ends while work is paused still goes dark at once.
+ s.part=target;s.serverSource=target;s.active=true;s.dig=true;s.key='dig:c13~L';s.since=401
+ p:beginFrame();p:renderMiningBeam(b,s,401.3);assert(outer.Enabled)
+ s.paused=true;s.part=nil;s.serverSource=nil;s.active=false;s.dig=false;s.key='idle'
+ p:beginFrame();p:renderMiningBeam(b,s,401.31)
+ assert(not outer.Enabled,'a cut ended by a pause still goes dark at once')
+ workspace.Raycast=previous
+ p:destroy()
+end)
 root:Destroy()
 print(checks..' production VFX behavior checks; API doubles, Studio visuals UNVERIFIED')

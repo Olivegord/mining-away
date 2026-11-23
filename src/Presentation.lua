@@ -162,6 +162,8 @@ local function tailWidth(tail,now)
 end
 function P:syncMiningTarget(beam,sample,now)
  if beam.cachedAlive==sample.alive and beam.cachedLife==sample.life and beam.cacheKey==sample.key then return end
+ -- Moved on to its next target in the same life: its last cut is done.
+ beam.doneAt=(sample.alive and beam.cachedAlive and beam.cachedLife==sample.life and beam.cacheKey~=nil) and now or nil
  self:finishBeamTail(beam.lastDraw,now);beam.lastDraw=nil
  self:finishBeamTail(beam.lastBranch,now);beam.lastBranch=nil
  beam.missingTail=nil;beam.recoverAt=nil
@@ -312,6 +314,7 @@ function P:_surface(beam,cache,origin,part,serverSource,now,ignoredSource,noQuer
 end
 -- Mining Away's two flat beam ribbons. Render from the same verified contact
 -- as other miners; the original warm palette and width curve are cosmetic.
+local REFERENCE_SHRINK=.2 -- seconds a finished Striker laser takes to narrow to nothing (as the stop fade)
 local function drawReferenceBeam(beam,visible,width,sample,now)
  local origins=beam.twinOrigins
  if beam.reference and beam.referenceOrigins~=origins then
@@ -350,8 +353,32 @@ local function drawReferenceBeam(beam,visible,width,sample,now)
  end
  local t=math.clamp((now-(sample.since or now))/.12,0,1)
  local inner=.3*(1-.45*(1-t)^2)*width
+ -- When it is done (owner, Nov 23: "make it so their beams shrink in width
+ -- when they are done"): a dig cut that just finished (its cell broke under
+ -- it, or the drone moved on to its next cell), same life, not paused,
+ -- keeps its last contact and narrows to a thread over REFERENCE_SHRINK s
+ -- instead of switching off. A pause, a death or a new life still cut it
+ -- at once; a new cut picks up at full width.
+ local on=visible and width>.001
+ if on then beam.refShrink=nil;beam.refLast={inner=inner,outer=.5*width,dig=sample.dig==true}
+ elseif beam.refLast and not beam.refShrink then
+  -- (Dig field cuts only: a field crystal's beam still ends with its fracture.)
+  local done=beam.refLast.dig and sample.alive and not sample.paused and (beam.contactLost or beam.doneAt==now)
+  if done then beam.refShrink={at=now,inner=beam.refLast.inner,outer=beam.refLast.outer} end
+  beam.refLast=nil
+ end
+ local shrink=beam.refShrink
+ local k=0
+ if shrink then
+  local u=math.clamp((now-shrink.at)/REFERENCE_SHRINK,0,1)
+  k=(1-u)^2
+  if u>=1 then beam.refShrink=nil;shrink=nil end
+ end
  for i,b in ipairs(beam.reference) do
-  local w=visible and (i%2==1 and inner or .5*width)*(origins and .64 or 1) or 0
+  local w
+  if on then w=(i%2==1 and inner or .5*width)*(origins and .64 or 1)
+  elseif shrink then w=(i%2==1 and shrink.inner or shrink.outer)*k*(origins and .64 or 1)
+  else w=0 end
   b.Width0=w;b.Width1=w;b.Enabled=w>.001
  end
 end
@@ -372,6 +399,7 @@ function P:renderMiningBeam(beam,sample,now,noQuery)
  end
  if sample.alive and part then point,normal=self:_surface(beam,beam.surface,beam.origin.WorldPosition,part,sample.serverSource,now,nil,noQuery,beam.vertical and not beam.followCrystal) end
  local valid=point~=nil and normal~=nil
+ beam.contactLost=sample.alive and part==nil or (part~=nil and part.Parent==nil)
  -- The server already supplied the charge deadline. Bridge only the small
  -- snapshot gap for continuous miners, cosmetically, with a verified contact.
  -- Never feed prediction into damage, work particles, audio or the fade state.

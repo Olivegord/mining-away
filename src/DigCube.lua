@@ -199,7 +199,15 @@ end
 -- the piece instead of solid rock (owner, Nov 22: every drone did the same
 -- progression of damage).
 D.STYLES={
- Striker={code='L',kernel='beam',pick='cone',pieces='terrace',power=1,color={255,159,24},beam='Cutter',rockCarry=false},
+-- Owner, Nov 23 (a test toward the old field rocks: "there is still
+-- somethign compelling about hte old rocks"): starter Strikers break one
+-- cell at a time (size 'cell', still in terrace stages) from higher up
+-- (hover 11 studs over the contact, beam styles default 6.5). Power stays
+-- 1: one-cell cuts spend more of their time charging (.7-1.1 s a cut) and
+-- moving, so a Striker moves about 20% less rock a minute than with medium
+-- chunks; more power would make its stages too short for the carve to run
+-- ahead of the break (rubble flying out of solid rock).
+ Striker={code='L',kernel='beam',pick='cone',size='cell',pieces='terrace',power=1,color={255,159,24},beam='Cutter',rockCarry=false,hover=11},
  Charger={code='C',kernel='slam',pick='cone',size='huge',pieces='none',early=true,power=1,color={255,92,40},rockCarry=false,
   slam={hover=7,lift=13.5,windup=1.1,dive=.2,hold=.32,recover=.5,clear=1.05},quake={share=.08,radius=10,every=.5}},
  Ballcaster={code='B',kernel='shot',pick='small',size='cell',pieces='none',power=1,color={150,84,255},shape='Ball',carveAhead=true,hintBias=4,

@@ -1513,7 +1513,7 @@ local FRANTIC_POW=1.7 -- how late it builds (higher: more of it at the end)
 -- only happen during mining, same with the full highlight, which should
 -- also be toned down"): charging or travelling, the piece sits flush with
 -- no highlight; both ease in and out over TARGET_RISE.
-local TARGET_RAISE=.55 -- studs the target stands proud of the surface while mined
+local TARGET_RAISE=0 -- studs the target stands proud while mined (owner, Nov 23: "remove the visual cell raise"; was .55)
 local TARGET_RISE=.18 -- seconds to rise or settle
 local TARGET_FILL={own=.9,other=1} -- highlight fill transparency while mined
 local TARGET_LINE={own=.45,other=.8} -- outline transparency while mined (pulses brighter)

@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — a test toward the old rocks: one cell, no raise, higher hover, shrinking beams
+
+"there is still somethign compelling about hte old rocks....... to test, make it so that lal the starter laser drones only break one cell at a time, remove the visual cell raise, make them hover higher above the rocks, and finnaly, make it so their beams shrink in width when they are done".
+
 ## November 23 — no lag before the rubble; any pause is the full freeze; frantic radial jitter
 
 "there is still some lag between the rock breaking and the rocks flying out. if it is an intentional pause, make sure it is the client side freeze and it freezes everything. also make the rock jittering under the laser animation get more frantic as it gets closer to BREAKING, not just the next stage, and make it more frantic, and also somewhat radial".

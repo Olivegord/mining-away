@@ -1,3 +1,12 @@
+## November 23 — old-rocks test: Strikers cut one cell from higher up; no raise; lasers narrow out
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (a test).
+- **One cell:** `DigCube.STYLES.Striker.size='cell'`: every starter Striker cuts a single cell (still in terrace stages); slot chunk sizes (`STRIKER_CHUNKS`) and cut-size growth do not apply while this is set. Power stays 1: Strikers move about 20% less rock a minute than with medium chunks (test_dig_flow: vol/min 2,559 vs 3,190; breaks/min 16.5 vs 10.5) because each cut has its own .7–1.1 s charge; power 1.3–1.6 restored throughput but cut the carve lead to .28–.35 s (rubble could fly out of solid rock), so it was not kept. The throughput band in test_dig_flow is .45–2.1x the Striker (was 1.8).
+- **No raise:** `TARGET_RAISE` 0 for every role; the soft highlight while mined stays.
+- **Hover:** beam styles take `hover` (default 6.5); the Striker hovers 11 studs over its contact.
+- **Beam end:** a Striker's dig laser (`Presentation` reference beam) narrows to nothing over .2 s from its last width when its cut finishes (the cell broke or it moved on, same life, not paused) instead of switching off. Field crystal beams, pauses, deaths and new lives are unchanged (beam VFX suite, plus a new check).
+- Tests: dig flow, dig cube, rock chunks, dig field, dig field client, beam VFX (30 checks), geodes, fun FX, mining flight, pickups pass; bundles compile. energy effects, smooth animation and physical mining fail the same way on `main`. **Not seen in Play.**
+
 ## November 23 — rubble flies at the crack; pauses freeze everything; frantic jitter to the break
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Details in [VFX instructions](VFX_INSTRUCTIONS.md).

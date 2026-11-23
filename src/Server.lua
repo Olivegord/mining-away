@@ -4729,7 +4729,7 @@ end
 -- Beam roles (today's laser): hover over the chunk, charge, then cut it
 -- down; terrace stages break off on the way.
 function scene.digBeamStep(d,p,job,dt)
- local goal=job.contact+Vector3.new(0,6.5,0)
+ local goal=job.contact+Vector3.new(0,job.style.hover or 6.5,0)
  if (d.pos-goal).Magnitude>2.4 then d.state='Travel';d.mining=false;d.digWarm=nil;d.warmAt=nil;move(d,goal,dt);return end
  move(d,goal,dt)
  -- The field drones' charge-up: the published warmup start and length drive

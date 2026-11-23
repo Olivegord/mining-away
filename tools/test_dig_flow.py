@@ -85,6 +85,8 @@ do
    if type(key)=='string' and key~='' then
     marked=true
     assert(string.match(key,'^c[%d%.]+~L$'),'a Striker publishes its chunk with its code: '..key)
+    -- Owner, Nov 23: starter Strikers break one cell at a time.
+    assert(string.match(key,'^c%d+~L$'),'a Striker cuts one cell: '..key)
     sizes[d.model:GetAttribute('DigChunkSize')]=true
    end
   end
@@ -101,8 +103,11 @@ do
  assert(mining,'a drone publishes a dig beam')
  assert(marked,'drones publish (mark) the chunk they are cutting')
  local sizeCount=0;for _ in pairs(sizes) do sizeCount+=1 end
- assert(sizeCount>=2,'drones cut different chunk sizes')
+ assert(sizeCount==1,'every Striker cuts the same one-cell size')
  assert(#dig.ops>=10,'the crew breaks chunks, got '..#dig.ops)
+ -- (One-cell Striker cuts, Nov 23, reach ten breaks sooner: give the last
+ -- dust a moment to fly in.)
+ for _=1,60 do if (p.collectTotal or 0)>0 then break end;tick(10) end
  assert((p.collectTotal or 0)>0,'rock dust flies into the bag of a player standing by')
 end
 tick(10)
@@ -316,7 +321,7 @@ do
  scene.digGem=real
  assert(spawned==1 and not table.find(dig.pending,held),'gem appears at the reveal')
 end
--- Chunk size: the slot-4 Striker cuts huge chunks, slot 1 tiny ones; upgrades grow them.
+-- Chunk size: Strikers cut one cell at a time (Nov 23 test; was slot sizes and upgrade growth).
 local d1=p.drones[1]
 do
  local function avg(slot,cut)
@@ -327,8 +332,10 @@ do
   return n/8
  end
  local tiny,huge,upgraded=avg(1,1),avg(4,1),avg(1,2)
- assert(huge>tiny*2,'huge-chunk drones take bigger chunks: '..huge..' vs '..tiny)
- assert(upgraded>tiny,'cut-size upgrades grow chunks')
+ -- Owner, Nov 23 (a test): starter Strikers break one cell at a time, in
+ -- every slot and with any cut size (STRIKER_CHUNKS and cut-size growth
+ -- are unused while Striker size is 'cell').
+ assert(tiny==1 and huge==1 and upgraded==1,'Strikers cut one cell: '..tiny..' '..huge..' '..upgraded)
 end
 -- A tap out of reach does not pull the crew away from the player.
 local far=dig.origin+Vector3.new(W*.85,dig.cube.height,W*.85)
@@ -515,10 +522,12 @@ do
  print('Throughput per role, one drone for '..(RUN*C.Tick)..' s on the same cube (API doubles, not a playtest):\n'..table.concat(lines,'\n'))
  for role,s in pairs(results) do
   local ratio=s.volume/base.volume
-  assert(ratio>=.45 and ratio<=1.8,role..' rock volume/min is '..string.format('%.2f',ratio)..'x the medium Striker (band .45-1.8)')
+  -- (Upper bound 2.1, was 1.8: the Nov 23 one-cell Striker test moves about
+  -- 20% less rock a minute, so the others read higher against it.)
+  assert(ratio>=.45 and ratio<=2.1,role..' rock volume/min is '..string.format('%.2f',ratio)..'x the Striker (band .45-2.1)')
  end
 end
-print('PASS 14 roles: own op codes, Dig shots released cleanly, Charger dive without Impact records, Crescent/Stormcaller pulses, Starfall star shots, Frostbite brittle, Needler hints, Lancer pulses, volume/min within .45-1.8x')
+print('PASS 14 roles: own op codes, Dig shots released cleanly, Charger dive without Impact records, Crescent/Stormcaller pulses, Starfall star shots, Frostbite brittle, Needler hints, Lancer pulses, volume/min within .45-2.1x')
 
 -- ===== Replay with every role at work (spec 7.2.5) =====
 freshCube()
