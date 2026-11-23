@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — raise only while mined; rubble thrown better; ores reworked
+
+After trying the raised targets: "the raise should only happen during mining, same with the full highlight, which should also be toned down. also teh rubble is a regression. it should be thrown better. finnaly, ores should be completeley reworked in how they look, and how they appear. currently they just, appear".
+
 ## November 23 — readable digging: raised targets, every cell splits, chain reactions, bigger cells
 
 "the old mining was a LOT more visible ... there were ores that were lasered, then broke, and then the crystal popped out. currently the sandbox gameplay is so hard ot see what is going on, and unclear what is being broken". Asked to choose between crystals in the field and a raised highlighted cell, the owner chose the **raised highlighted cell**. Then: "i really like the debris, but do rework it so that it actually goes further, makes use of physics and forces, and is often animated intentionally and does not just appear for no reason. also perhaps consider making each cell have a nice split animation, and for drones that mine multipel cells (while it still has the deepening crater) the end result could be a chain reaction where each cell opens one by one from the beam cell so that there can actually be a split! also make evvvvvvvvery cell bigger and deeper so the map is more navigatible". Keep the amount of debris. The jump-to-open gems stay; they exist so the player is not just standing around and has agency when opening ores. The target outline is now in the drone's color (supersedes the Nov 22 rock-colored outline).

@@ -1,5 +1,12 @@
 # VFX instructions — owner feedback and implementation
 
+## November 23 — target only while mined; aimed rubble; ore crystals
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md).
+- **Target** (`TARGET_*`): `proxy.mined` eases toward 1 while the drone's `cutting` flag is set and back to 0 otherwise (.18 s); the raise (.55) and the Highlight (disabled at 0) scale with it. Own outline .45, others .8; own fill .9, others none; a gentle 7 Hz pulse toward white while cut.
+- **Aimed rubble** (`V:aimShard`, `DEBRIS_REACH` 2.5–6 studs × the role's spread × near, `DEBRIS_APEX` 1.4–9 studs × the role's height × near): the landing height comes from a ray onto the chunk holder's rock; vy reaches the apex, vh lands it there. `DigRubbleFresh` (server-registered, collides with nothing) while rising; the client switches a piece to `DigRubble` when its vertical speed turns negative. Slowness doesn't start a shrink while rising. Light chips rise 3.5× the chunks' highest arc.
+- **Ore** (`buildGeode`, `ORE_*`): socket (cell top lerped .62 toward `SHARD_DARK`), root glow (cell polygon at .42 scale, Neon), 3–5 crystals (more with tier): the middle one upright, `ORE_HEIGHT` 1.5–3.4 studs by cell radius, the rest .5–.78 of that leaning .32–.62 rad outward, sunk 25%. Each is a `GemAppearance.make` gem with its inner parts welded so shake and rise move it whole. Emergence in `stepGeodes` (ease-out-back, a quarter turn of untwist); motes and glints stay off until settled, then a glint `lightFlash`. `sealBeat` throws a .37-stud crust slab of the cell as rubble with the cutting role's throw. `tenseGeode`, arcs, rays and the opening are unchanged and act on the crystals.
+
 ## November 23 — raised targets, every cell splits in a chain, debris thrown by physics, bigger cells
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (readability: "clear standout targets"; keep the debris but make it fly further with physics and a visible cause; a split per cell and a chain from the beam cell; bigger, deeper cells).

@@ -523,6 +523,33 @@ do -- the drone gallery
  for _,st in ipairs(self.showcase.stations) do assert(st.def.code=='L' or (st.proxy and st.proxy.sig==V.SIG[st.def.code]),st.def.name..' runs its real digging style') end
  print('PASS drone gallery: all ten display rocks run their type\'s digging style; rebuilt per cube')
 end
+do -- ore (owner, Nov 23): a crystal cluster that pushes up out of the rock
+ local self=view()
+ local id
+ for _,cid in ipairs(self.cube.layers[1].cells) do if self.cube.cells[cid].radius>1.2 then id=cid;break end end
+ fakeClock=7000
+ self:buildGeode(id,4)
+ local g=self.geodes[id]
+ local top=self.origin.Y+self.cube.cells[id].y1
+ assert(#g.pieces>=3,'a cluster of crystals: '..#g.pieces)
+ local function heights() local t={};for k,piece in ipairs(g.pieces) do t[k]=piece.parts[1].part.Position.Y end;return t end
+ for k,y in ipairs(heights()) do assert(y<top,'crystal '..k..' starts hidden in the rock') end
+ assert(not (g.motes and g.motes.Enabled),'no motes while it is still coming up')
+ self:stepGeodes(g.born+.16+.09*.5+.1)
+ local mid=heights()
+ assert(mid[1]>top-1 and mid[#mid]<top,'the crystals come up one by one')
+ self:stepGeodes(g.born+g.settled+.05)
+ for k,y in ipairs(heights()) do assert(y>top,'crystal '..k..' stands out of the rock') end
+ assert(g.shown and (not g.motes or g.motes.Enabled),'then the shimmer starts')
+ -- The seal: the crust over the ore cracks and flies off as rubble.
+ local other
+ for _,cid in ipairs(self.cube.layers[1].cells) do if cid~=id then other=cid;break end end
+ self.physics=true;self.physicsCheckAt=1e9
+ local before=#self.frags
+ self:sealBeat({cells={other},tier=2,code='L',flag='K'},fakeClock)
+ assert(#self.frags>before,'the crust is thrown off')
+ print(string.format('PASS ore: %d crystals rise out of the rock one by one over %.2f s, then shimmer; the crust flies off at the seal',#g.pieces,g.settled))
+end
 do -- jumping on a sealed gem: brighter, long bolts, longer rays, combo crack after the pause
  local self=view()
  local id

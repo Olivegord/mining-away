@@ -2388,6 +2388,7 @@ end
 function V:sealBeat(op: any,now: number)
  local ctx=self.ctx
  local owned=false
+ local sealCode=op.code or self.cellCode[op.cells[1]]
  for _,id in ipairs(op.cells) do
   self:clearCrack(id)
   if self.mine[id] then owned=true end
@@ -2403,6 +2404,15 @@ function V:sealBeat(op: any,now: number)
  if ctx.crack then ctx.crack:playCrack(point) end
  if ctx.audio then ctx.audio:play('crystal_impact',point,{pitch=.8,level=.9*(owned and 1 or .62)}) end
  if self:reduced() then return end
+ -- The crust over the ore cracks and flies off (ORE_*): a thin slab of the
+ -- cell's top, split and thrown like any break, so the socket and the
+ -- crystals coming up are clearly what it uncovered.
+ if self:physicsReady() then
+  local crust={{poly=DigCube.grown(c.poly,-.08),y0=c.y1-.05,y1=c.y1+.32,cell=op.cells[1]}}
+  local code=sealCode
+  local rf=self:roleFx(code,op.cells[1]).rubble or ROLE_FX.L.rubble
+  self:shards({cells={op.cells[1]},parts=crust,tier=0,flag='',code=code},now+hold,point,rf)
+ end
  local rock=self.holder and self.holder:FindFirstChild('Rock')
  local surface=rock and rock:FindFirstChildWhichIsA('BasePart')
  if ctx.impact and surface then ctx.impact:chips(workspace:GetServerTimeNow(),point,Vector3.yAxis,surface,2,point.Y-4) end
@@ -2659,15 +2669,13 @@ function V:reveal(e: any,now: number)
 end
 
 -- Sealed gem cells (owner, Nov 22). When a chunk holds a gem, the server
--- keeps that one cell until its owner jumps on it. Here it is drawn split
--- into its pieces, each wiggling a little with anticipation (faster the
--- longer it waits), with a gem-colored glow showing through the cracks,
--- tiny glowing motes drifting up and short god-ray beams bursting out in
--- every direction, so there is clearly something good inside. Owner is replicated on
+-- keeps that one cell until its owner jumps on it. It is drawn as an ore
+-- crystal cluster (buildGeode, Nov 23), the crystals shivering a little
+-- with anticipation (faster the longer it waits), tiny glowing motes
+-- drifting up and short god-ray beams bursting out in every direction, so
+-- there is clearly something good inside. Owner is replicated on
 -- the holder ("id:tier:owner;..."); it is kept after the cell leaves the
 -- list, because the opening op can arrive a moment later.
-local GEODE_PIECES=5
-local GEODE_GAP=.93 -- pieces drawn slightly smaller, so the cracks show
 local GEODE_WAIT=.6 -- seconds a vanished geode keeps drawing until its op lands
 local RAY_COUNT=9
 local RAY_FADE=NumberSequence.new({NumberSequenceKeypoint.new(0,.55),NumberSequenceKeypoint.new(.35,.7),NumberSequenceKeypoint.new(1,1)})
@@ -2701,43 +2709,88 @@ function V:syncGeodes()
   if not seen[id] and not g.leftAt then g.leftAt=os.clock() end
  end
 end
+-- Ore (owner, Nov 23: "ores should be completeley reworked in how they look,
+-- and how they appear. currently they just, appear"). A sealed gem cell is a
+-- cluster of the mineral's real faceted gems (GemAppearance, the same gem
+-- you collect) standing out of a dark, cracked socket over a glowing root.
+-- It appears in beats: the cell's crust cracks and flies off (sealBeat),
+-- then the crystals push up out of the rock one by one with a small
+-- overshoot, each with a puff and a rising chime (stepGeodes), and only then
+-- the halo, motes and rays start. Jump on it to open it, as before.
+local ORE_CRYSTALS={3,6} -- crystals in a cluster (more with tier; a treasure has the most)
+local ORE_HEIGHT={1.5,3.4} -- studs, the tallest crystal (by cell size)
+local ORE_SINK=.25 -- share of a crystal's height set into the rock
+local ORE_DELAY=.16 -- seconds after the seal before the first crystal moves
+local ORE_STAGGER=.09 -- seconds between crystals
+local ORE_RISE=.34 -- seconds each crystal takes to push up
+local ORE_SETTLED=ORE_DELAY+ORE_RISE -- (plus the stagger of the last crystal)
+local function backOut(t: number): number
+ t=math.clamp(t,0,1)
+ local k=1.9
+ return 1+(k+1)*(t-1)^3+k*(t-1)^2
+end
 function V:buildGeode(id: number,tier: number)
  local c=self.cube.cells[id];local o=self.origin
- local color=rgb(DigCube.ORES[math.clamp(tier,1,#DigCube.ORES)].color)
+ local ore=DigCube.ORES[math.clamp(tier,1,#DigCube.ORES)]
+ local color=rgb(ore.color)
  local model=Instance.new('Model');model.Name='DigSealedGem'
- local polys=DigCube.voronoiSplit(c.poly,GEODE_PIECES,function() return self.random:NextNumber() end)
- local pieces={}
- local centers={}
- for _,poly in ipairs(polys) do
-  local _,mx,mz=middle(poly)
-  local mid=o+Vector3.new(mx,(c.y0+c.y1)*.5+.04,mz)
-  -- Shiny (owner, Nov 22): the shell is tinted toward its gem and glossy.
-  local stone=self:colorAt(c.y1-.01,mx,mz):Lerp(SHARD_DARK,self.random:NextNumber(.05,.22)):Lerp(color,.22)
-  local inverse=CFrame.new(mid):Inverse()
-  local parts={}
-  for _,w in ipairs(DigCube.polyWedges(DigCube.grown(poly,.02),c.y0+.02,c.y1+.08)) do
-   local part=fxPart(model,'GeodePiece',stone,'WedgePart');part.CastShadow=true;part.Material=Enum.Material.SmoothPlastic;part.Reflectance=.32
-   local size=Vector3.new(w.size[1],w.size[2],w.size[3])
-   local frame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
-    Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
-   local rel=inverse*frame
-   -- Narrower only (wedge X is the vertical extrusion), so the tops stay
-   -- above the real rock and the cracks between them open onto the glow.
-   part.Size=Vector3.new(size.X,size.Y*GEODE_GAP,size.Z*GEODE_GAP)
-   table.insert(parts,{part=part,rel=rel.Rotation+rel.Position*Vector3.new(GEODE_GAP,1,GEODE_GAP)})
-  end
-  table.insert(pieces,{mid=mid,parts=parts,phase=self.random:NextNumber(0,math.pi*2),axis=Vector3.new(self.random:NextNumber(-1,1),0,self.random:NextNumber(-1,1)).Unit})
-  table.insert(centers,{mx,mz})
+ local center=o+Vector3.new(c.cx,c.y1,c.cz)
+ local random=self.random
+ -- The socket: the cell's top scorched dark where the crust came off.
+ local socketTone=self:colorAt(c.y1-.01,c.cx,c.cz):Lerp(SHARD_DARK,.62)
+ for _,w in ipairs(DigCube.polyWedges(DigCube.grown(c.poly,-.06),c.y1+.004,c.y1+.03)) do
+  local part=fxPart(model,'OreSocket',socketTone,'WedgePart');part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
+  part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
+  part.CFrame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
+   Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
  end
- -- The glow inside, seen only through the cracks: a thin glowing sheet just
- -- under the pieces' tops (the real rock fills the cell below it).
+ -- The glowing root the crystals grow from (the "core" the hit blazes).
  local core={}
- for _,w in ipairs(DigCube.polyWedges(DigCube.grown(c.poly,-.04),c.y1+.005,c.y1+.045)) do
-  local part=fxPart(model,'GeodeGlow',color:Lerp(Color3.new(1,1,1),.15),'WedgePart');part.Material=Enum.Material.Neon
+ local root={}
+ for _,v in ipairs(c.poly) do table.insert(root,{c.cx+(v[1]-c.cx)*.42,c.cz+(v[2]-c.cz)*.42}) end
+ for _,w in ipairs(DigCube.polyWedges(root,c.y1+.03,c.y1+.06)) do
+  local part=fxPart(model,'GeodeGlow',color:Lerp(Color3.new(1,1,1),.15),'WedgePart');part.Material=Enum.Material.Neon;part.Transparency=1
   part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
   part.CFrame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
    Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
   table.insert(core,part)
+ end
+ -- The crystals: one upright in the middle, the rest leaning out around it.
+ local gems=self.ctx.gems
+ local n=math.clamp(ORE_CRYSTALS[1]+math.floor((tier-1)*.6),ORE_CRYSTALS[1],ORE_CRYSTALS[2]-1)
+ local tall=math.clamp(c.radius*.62,ORE_HEIGHT[1],ORE_HEIGHT[2])
+ local pieces={}
+ local spin=random:NextNumber(0,math.pi*2)
+ for k=1,n do
+  local h,base,lean,out
+  if k==1 then
+   h=tall;out=Vector3.new(math.cos(spin),0,math.sin(spin));base=center;lean=random:NextNumber(0,.12)
+  else
+   local a=spin+(k-1)/(n-1)*math.pi*2+random:NextNumber(-.35,.35)
+   out=Vector3.new(math.cos(a),0,math.sin(a))
+   base=center+out*(c.radius*random:NextNumber(.22,.42))
+   h=tall*random:NextNumber(.5,.78);lean=random:NextNumber(.32,.62)
+  end
+  local yaw=random:NextNumber(0,math.pi*2)
+  local axis=Vector3.yAxis:Cross(out)
+  local tilt=axis.Magnitude>.01 and CFrame.fromAxisAngle(axis.Unit,lean) or CFrame.identity
+  local foot=base-Vector3.yAxis*(h*ORE_SINK)
+  local frame=CFrame.new(foot)*tilt*CFrame.Angles(0,yaw,0)*CFrame.new(0,h*.5,0)
+  local part=gems and gems.make and gems.make(ore.material,h,frame)
+  if part then
+   part.Name='OreCrystal';part.Parent=model
+  else
+   -- Without the gem meshes: a glassy prism in the ore's color.
+   part=fxPart(model,'OreCrystal',color,'Part');part.Material=Enum.Material.Glass;part.Transparency=.12;part.Reflectance=.25
+   part.CastShadow=true;part.Size=Vector3.new(h*.36,h,h*.36);part.CFrame=frame*CFrame.Angles(0,math.pi/4,0)
+  end
+  table.insert(pieces,{mid=foot,parts={{part=part,rel=CFrame.new(foot):Inverse()*part.CFrame}},phase=random:NextNumber(0,math.pi*2),
+   axis=out,depth=h*(1-ORE_SINK)+.15,order=k,height=h})
+ end
+ -- Hidden in the rock until it pushes up.
+ for _,piece in ipairs(pieces) do
+  local frame=CFrame.new(piece.mid-Vector3.yAxis*piece.depth)
+  for _,q in ipairs(piece.parts) do q.part.CFrame=frame*q.rel end
  end
  local top=o+Vector3.new(c.cx,c.y1+.1,c.cz)
  local anchor=fxPart(model,'GeodeTop',color);anchor.Transparency=1
@@ -2788,9 +2841,12 @@ function V:buildGeode(id: number,tier: number)
    table.insert(rays,{beam=beam,from=a0,tip=a1,born=-10,life=1})
   end
  end
- local center=o+Vector3.new(c.cx,c.y1+.05,c.cz)
+ center=o+Vector3.new(c.cx,c.y1+.05,c.cz)
  model.Parent=self.fx
- self.geodes[id]={model=model,pieces=pieces,rays=rays,core=core,halo=haloImage,motes=motes,glints=glintsMade,born=os.clock(),center=center,radius=c.radius,color=color}
+ self.geodes[id]={model=model,pieces=pieces,rays=rays,core=core,halo=haloImage,motes=motes,glints=glintsMade,born=os.clock(),center=center,radius=c.radius,color=color,
+  settled=self:reduced() and 0 or ORE_SETTLED+ORE_STAGGER*(#pieces-1),risen=0}
+ if motes then motes.Enabled=false end
+ if glintsMade then glintsMade.Enabled=false end
 end
 -- Owner, Nov 22 (latest): too much on screen. A sealed gem you are not
 -- near sits calm (its glowing cracks, a soft halo, a few motes); the god
@@ -2812,9 +2868,37 @@ function V:stepGeodes(now: number)
    if g.glints then g.glints.Rate=near and 10 or 0 end
   end
   local age=now-g.born
+  -- Emerging (ORE_*): the crystals push up one by one, then the glow,
+  -- motes and rays come on.
+  local emerging=age<g.settled
+  if emerging then
+   for _,piece in ipairs(g.pieces) do
+    local u=(age-ORE_DELAY-(piece.order-1)*ORE_STAGGER)/ORE_RISE
+    local e=backOut(u)
+    if u>=0 and not piece.up then
+     piece.up=true
+     local tip=piece.mid+Vector3.yAxis*piece.height*.4
+     if self.ctx.effects and not self:reduced() then self.ctx.effects.ImpactParticles(piece.mid+Vector3.yAxis*.2,g.color,.45,'CrystalBreak') end
+     if self.ctx.audio then self.ctx.audio:play('crystal_impact',tip,{pitch=1.15+.12*piece.order,level=.45}) end
+    end
+    local frame=CFrame.new(piece.mid-Vector3.yAxis*piece.depth*(1-e))*CFrame.Angles(0,(1-math.clamp(u,0,1))*.5,0)
+    for _,q in ipairs(piece.parts) do q.part.CFrame=frame*q.rel end
+   end
+   local glow=math.clamp((age-ORE_DELAY)/(g.settled-ORE_DELAY),0,1)
+   for _,part in ipairs(g.core) do part.Transparency=1-.7*glow end
+   if g.halo then g.halo.ImageTransparency=1-.3*glow end
+   continue
+  end
+  if not g.shown then
+   -- Done growing: a glint, then the idle shimmer.
+   g.shown=true
+   if g.motes then g.motes.Enabled=true end
+   if g.glints then g.glints.Enabled=true end
+   if not self:reduced() then self:lightFlash(g.center+Vector3.yAxis*1.5,g.color,10+g.radius*2,4,.5) end
+  end
   -- A fast, tight shiver (owner, Nov 22: less displacement, faster), a
   -- little stronger the longer it waits.
-  local eager=math.clamp(age/3,0,1)
+  local eager=math.clamp((age-g.settled)/3,0,1)
   -- On the rock chunks' stop-motion grid (owner, Nov 22): one new pose per
   -- 8 fps frame, a touch bigger so each step reads.
   local amp=still and 0 or .012+.01*eager

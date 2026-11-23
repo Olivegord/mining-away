@@ -1,3 +1,11 @@
+## November 23 — target only while mined; aimed rubble; ore crystals that grow out of the rock
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Details in [VFX instructions](VFX_INSTRUCTIONS.md).
+- **Target:** rises (.55 studs) and gets its highlight only while a drone is actually cutting it, easing in and out over .18 s; the highlight is softer (outline .45 own / .8 others, fill .9 own / none others). Charging or travelling, the piece sits flush with no highlight.
+- **Rubble:** plain, ring, waves, rows, jet, shatter and blast breaks aim each piece at a spot on the rock past the hole (a ray finds the real surface) and launch it on the one arc that lands there; rising it passes through everything (new `DigRubbleFresh` group), falling it collides with the rock and tumbles. Column, crumble, levitate and fountain keep their own motion.
+- **Ore:** a sealed gem cell is now a cluster of the mineral's real faceted gems (`GemAppearance.make`, the same gem you collect; glass prisms as a fallback) leaning out of a dark socket over a glowing root. At the seal the cell's crust cracks and flies off as rubble; the crystals push up out of the rock one by one (.16 s, then .09 s apart, .34 s each, small overshoot), each with a puff and a rising chime; then a glint and the motes, glints and rays. Opening it by jumping is unchanged.
+- Tests: rock chunks (aimed throws; ore emergence and crust), geodes, dig cube, dig flow, dig field, dig field client, fun FX and pickups pass; client and server bundles compile. **Not seen in Play.**
+
 ## November 23 — readable digging: raised targets, chain splits, thrown debris, bigger cells
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Branch `codex/readable-targets`. Details in [VFX instructions](VFX_INSTRUCTIONS.md).

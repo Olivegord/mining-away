@@ -172,6 +172,26 @@ function Gem.clone(source)
  Gem.update(p,1)
  return p,true
 end
+-- A standalone gem of a mineral (the dig field's ore crystals): `height`
+-- studs tall, placed at `frame` (its middle), its inner parts welded to the
+-- shell so moving the shell's CFrame moves the whole gem. Nil if the
+-- mineral's mesh could not be built.
+function Gem.make(mineral,height,frame)
+ Gem.prepare()
+ local template=templates[Gem.key(mineral)]
+ if not template then return nil end
+ local aspect=template:GetAttribute('GemAspect') or Vector3.one
+ local p=template:Clone();p.Size=aspect*(height/math.max(aspect.Y,.01));p.CFrame=frame
+ p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=true
+ Gem.update(p,1)
+ for _,child in ipairs(p:GetChildren()) do
+  if child:IsA('BasePart') then
+   child.Anchored=false;child.CanCollide=false;child.CanQuery=false;child.CanTouch=false;child.Massless=true
+   local weld=Instance.new('WeldConstraint');weld.Part0=p;weld.Part1=child;weld.Parent=child
+  end
+ end
+ return p
+end
 function Gem.support(part,rotation)
  local key=part:GetAttribute('GemKind')
  local points=key and supports[key..(part:GetAttribute('GemCut')=='Compact' and 'Compact' or '')]
