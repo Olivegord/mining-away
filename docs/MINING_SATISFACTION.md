@@ -1,5 +1,28 @@
 # Mining satisfaction
 
+## November 23 — why the dig was not a game, and the foreman loop
+
+**What the code showed.** In the dig the player had three things to do and none of them was a decision. (1) Rock came to the bag by itself within 14 studs of anywhere the crew digs. (2) About a third of all cells hid a gem, and every one sealed and waited for a jump: a chore the drones could obviously have done. (3) The jump streak needed two sealed gems within one hop, which almost never happens, and changed only the player's own bounce and speed; the server never saw it. Meanwhile the one command the player owns, the crew buttons, charged from dig breaks but could not be fired in the dig. The crew digs wherever the player stands and all rock was the same, so there was no reason to stand anywhere in particular: the player waited in the middle of the effects.
+
+**The direction: the player is the foreman, the drones are the labour.** Three jobs only the player does:
+
+1. **Where.** Ore is visible in the rock before it is mined, and the crew goes for ore near its focus. Walking the crew to a vein, or deeper, is the decision.
+2. **When.** The crew strikes work in the dig. A Barrage takes most of a piece however hard it is, so it is worth saving for deep rock and ore instead of firing it the moment it fills.
+3. **Catch.** Drones break ore open and the gems fly out past arm's reach. Catching them quickly is the streak, and the streak is money, counted on the server.
+
+Nothing the drones can do is left to the player (no jump to open). This is the Nov 18 rule again: automation brings the mining to the player and never asks them to do its chores.
+
+**Hypotheses, not results.** Check in Play:
+
+- Can you see a vein from where you stand and does walking to it visibly redirect the crew? If the crew got there anyway, raise `ORE_PULL` or make drones ignore ore away from the focus.
+- Is the fountain a chase or an errand? Tune the landing distance (`digLaunch`, 1.7-2.1x) and `STREAK_WINDOW`.
+- Is x3 reachable only when several veins break together (a strike on a vein cluster), or does a steady trickle hold it for free? If free, shorten the window.
+- Does holding a strike for hard rock feel like a choice, or do players fire on cooldown?
+- Is the multiplier readable from the pickup text, pitch and speed alone, or does it need a visible timer?
+- With 18 crystal clusters near you, is the field readable or busy?
+
+**Not addressed yet:** what the money is for in the dig (card and shop choices that change how the crew digs), depth as a risk (the real 9 layers), other players in the same field, and automating the catch as an upgrade (a collector drone that keeps a weaker streak).
+
 November 16 current-loop audit: [production-equation results](review/MINING_LOOP_AUDIT.md), reproduced with `python3 tools/mining_loop_audit.py`, expose a large difference between plain stone and gem progress. Test two questions in the current saved build: does a ten-stone stretch remain satisfying through tools, compaction and affordable cards, and does a gem feel like earned acceleration rather than the only worthwhile outcome? Do not retune the approved rare/high-value gem direction from expected-value arithmetic alone. The audit excludes movement and recharge and cannot measure fun.
 
 November 16 friction repair: rare gems and geodes now count toward the same temporary-tool discoveries as ordinary finished deposits, once each. Confirming the same plot releases forced focus for future assignments. Failed geodes show that the crew needs upgrading instead of looking queued. Test whether players understand the failure, resume ordinary mining, earn a useful upgrade and return to crack the shell. Compare an opened gem with a stone finish for tool-discovery progression. These are correctness fixes and a playtest hypothesis; automated checks do not establish enjoyment.

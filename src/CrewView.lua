@@ -231,7 +231,8 @@ function View:update(now)
   self.list=ok and type(decoded)=='table' and decoded or {}
  end
  local root=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
- self.visible=#self.list>0 and root~=nil and View.inField(self.refs.world,root.Position) and not self.refs.hidden()
+ -- Also in the dig field (the server's MA_Digging): the crew strikes work there now.
+ self.visible=#self.list>0 and root~=nil and (View.inField(self.refs.world,root.Position) or player:GetAttribute('MA_Digging')==true) and not self.refs.hidden()
  self.dock.Visible=self.visible
  -- Leave room for the touch jump button on phones.
  local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled

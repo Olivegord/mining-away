@@ -581,6 +581,83 @@ do -- ore (owner, Nov 23): a crystal cluster that pushes up out of the rock
  assert(#self.frags>before,'the crust is thrown off')
  print(string.format('PASS ore: %d crystals rise out of the rock one by one over %.2f s, then shimmer; the crust flies off at the seal',#g.pieces,g.settled))
 end
+do -- ore veins show in the rock before they are mined, and burst with the drone's break (owner, Nov 23)
+ local self=view()
+ local cube=self.cube
+ fakeClock=9000
+ -- One vein on top and one buried under a plain cell.
+ local topId,deep,cover
+ for _,cid in ipairs(cube.layers[1].cells) do
+  local below=DigCube.below(cube,cid)
+  if not topId and cube.cells[cid].radius>1.2 then topId=cid
+  elseif not deep and cid~=topId and #below>0 then
+   for _,b in ipairs(below) do if not table.find(DigCube.above(cube,b),topId) then cover=cid;deep=b;break end end
+  end
+  if topId and deep then break end
+ end
+ assert(topId and deep and cover,'cells for the vein check')
+ for _,c in ipairs(cube.cells) do c.ore=0 end
+ cube.cells[topId].ore=2;cube.cells[deep].ore=4
+ for _,cid in ipairs(DigCube.above(cube,deep)) do cube.cells[cid].ore=0 end
+ assert(not DigCube.SEAL_GEMS,'drones open ore by default')
+ -- Rock that is never dug (the server's Fixed rects) shows no vein.
+ do
+  local other=view()
+  for _,c in ipairs(other.cube.cells) do c.ore=0 end
+  local c=other.cube.cells[topId];c.ore=2
+  other.holder=Instance.new('Folder')
+  other.holder:SetAttribute('Fixed',string.format('%.2f,%.2f,%.2f,%.2f',c.cx-1,c.cz-1,c.cx+1,c.cz+1))
+  other:stepVeins(fakeClock)
+  assert(other.geodes[topId]==nil,'no vein on rock under the hub')
+ end
+ self:stepVeins(fakeClock)
+ local g=self.geodes[topId]
+ assert(g and g.vein and g.tier==2,'a bare ore cell wears its crystals before anyone mines it')
+ assert(self.geodes[deep]==nil,'ore still under rock is not shown')
+ self:stepGeodes(fakeClock+.02)
+ local top=self.origin.Y+cube.cells[topId].y1
+ for k,piece in ipairs(g.pieces) do assert(piece.parts[1].part.Position.Y>top,'crystal '..k..' already stands in the rock (no emergence for ore that was always bare)') end
+ assert(g.shown,'no emergence glint for ore that was always bare')
+ -- Standing on it does nothing: a vein is never jumped open.
+ local opened=false
+ local landed=self.landedOn;self.landedOn=function() opened=true;return false end
+ self:stepGeodes(fakeClock+.04);self.landedOn=landed
+ assert(not opened,'a vein is not something you land on')
+ -- The server's sealed list does not drop it.
+ self.holder=Instance.new('Folder');self:syncGeodes()
+ assert(not g.leftAt,'veins are not in the server list and stay')
+ -- Calm until a drone cuts it; then it shakes.
+ local function spread()
+  local worst=0
+  for f=1,12 do
+   self:stepGeodes(fakeClock+1+f/8)
+   for _,piece in ipairs(g.pieces) do worst=math.max(worst,math.abs(piece.parts[1].part.Position.Y-(piece.mid.Y+piece.parts[1].rel.Position.Y))) end
+  end
+  return worst
+ end
+ local calm=spread()
+ self.cellCode[topId]='L'
+ g.rays={} -- (the ray math is outside these doubles)
+ local cutting=spread()
+ assert(calm<1e-4 and cutting>calm,string.format('still in the rock, shaking while cut: %.4f -> %.4f',calm,cutting))
+ -- Rock over the buried vein is cut away: it pushes up out of the fresh surface.
+ for _,cid in ipairs(DigCube.above(cube,deep)) do DigCube.remove(cube,cid) end
+ fakeClock+=5
+ self:stepVeins(fakeClock)
+ local fresh=self.geodes[deep]
+ assert(fresh and fresh.vein and not fresh.shown and fakeClock-fresh.born<.01,'unearthed ore emerges (crystals push up)')
+ -- A drone breaks the vein cell: the crystals go with the break, as the big gem moment.
+ DigCube.remove(cube,topId)
+ local op={kind='c',cells={topId},tier=2,treasure=false,partial=false,flag='',code='L',removes={topId},parts=nil}
+ self:split(op,fakeClock)
+ assert(op.rich and g.breaking,'a gem break through a vein is the rich break (full gem blast)')
+ fakeClock+=1
+ self:stepVeins(fakeClock)
+ assert(self.geodes[topId]==g,'it stays through the hold')
+ for _,e in ipairs(self.pending) do if e.at<=fakeClock then pcall(e.run) end end
+ assert(self.geodes[topId]==nil,'then it goes with the break')
+ print('PASS ore veins: bare ore shows its crystals before it is mined, buried ore emerges when uncovered, calm until cut, never jumped on, bursts with the drone\'s break (doubles; looks NOT verified)')
+end
 do -- jumping on a sealed gem: brighter, long bolts, longer rays, combo crack after the pause
  local self=view()
  local id

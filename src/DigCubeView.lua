@@ -1579,7 +1579,7 @@ function V:buildProxy(piece: any,owned: boolean,chunk: {number},code: string?): 
  local pfx=fx.proxy
  local ids={}
  for _,id in ipairs(chunk) do
-  if not cube.removed[id] and not self.crackCells[id] and not self.sealedIds[id] and not self.geodes[id] then table.insert(ids,id) end
+  if not cube.removed[id] and not self.crackCells[id] and not self.sealedIds[id] and not (self.geodes[id] and not self.geodes[id].vein) then table.insert(ids,id) end
  end
  if #ids==0 then return nil end
  -- Halver: the final piece in two halves along the chunk's split plane.
@@ -2291,7 +2291,7 @@ function V:split(op: any,now: number)
   if op.geode then
    -- Longer with each gem opened midair (owner, Nov 22: "more of the
    -- electricity and delay"): 4 frames for the first, +2 a step, up to 14.
-   local next=os.clock()-(self.comboAt or -10)>4 and 1 or (self.combo or 0)+1
+   local next=os.clock()-(self.comboAt or -10)>DigCube.STREAK_WINDOW and 1 or (self.combo or 0)+1
    hold=math.min(14,HOLD_GEODE_FRAMES+2*(next-1))/60
   elseif op.tier>0 then hold=HOLD_GEM
   elseif op.partial then hold=HOLD_PIECE
@@ -2324,6 +2324,19 @@ function V:split(op: any,now: number)
  -- hit-stop: world, drones, particles, you and the camera), then it breaks
  -- and bounces you straight up.
  local gem=op.tier>0 and rgb(DigCube.ORES[math.clamp(op.tier,1,#DigCube.ORES)].color) or nil
+ -- A drone broke an ore vein open (or a treasure pocket): the crystals
+ -- shake hard through the hold, then go with the break, and the reveal is
+ -- the full gem blast (reveal: op.rich).
+ if op.tier>0 and not op.geode and not op.partial then
+  for _,id in ipairs(op.cells) do
+   local g=self.geodes[id]
+   if g and g.vein then
+    op.rich=true;g.breaking=now
+    table.insert(self.pending,{at=now+hold,run=function() self:dropGeode(id) end})
+   end
+   if cube.treasure and cube.treasure[id] then op.rich=true;op.treasure=true end
+  end
+ end
  local tense=op.geode and owned and hold>0
  local combo=tense and self:geodeCombo() or 1
  if tense then self.comboPower=comboPower(combo) end
@@ -2692,7 +2705,7 @@ function V:reveal(e: any,now: number)
   if ctx.impact then ctx.impact:fireworks(e.center,e.ground,light,(1.3+e.tier*.15)*2.2*weight,serverNow,e.owned==false and 6 or 12) end
   -- The rock's own break particles, in the gem's colors.
   if e.op then self:breakCloud(e.op,{primary=light,accent=color,bulk=math.max(3,e.size or 3)},e.owned~=false) end
-  if e.op and e.op.geode then self:geodeBlast(e.center,e.ground,color,light,e.tier,weight,serverNow) end
+  if e.op and (e.op.geode or e.op.rich) then self:geodeBlast(e.center,e.ground,color,light,e.tier,weight,serverNow) end
   -- An impact you feel: a heavy shake, then a second hit a beat later.
   if ctx.beat then
    ctx.beat('HeavySplit',e.center,serverNow,(1.5+e.tier*.2)*weight)
@@ -2744,7 +2757,7 @@ function V:syncGeodes()
   end
  end
  for id,g in pairs(self.geodes) do
-  if not seen[id] and not g.leftAt then g.leftAt=os.clock() end
+  if not seen[id] and not g.leftAt and not g.vein then g.leftAt=os.clock() end
  end
 end
 -- Ore (owner, Nov 23: "ores should be completeley reworked in how they look,
@@ -2767,7 +2780,7 @@ local function backOut(t: number): number
  local k=1.9
  return 1+(k+1)*(t-1)^3+k*(t-1)^2
 end
-function V:buildGeode(id: number,tier: number)
+function V:buildGeode(id: number,tier: number,vein: boolean?)
  local c=self.cube.cells[id];local o=self.origin
  local ore=DigCube.ORES[math.clamp(tier,1,#DigCube.ORES)]
  local color=rgb(ore.color)
@@ -2776,7 +2789,13 @@ function V:buildGeode(id: number,tier: number)
  local random=self.random
  -- The socket: the cell's top scorched dark where the crust came off.
  local socketTone=self:colorAt(c.y1-.01,c.cx,c.cz):Lerp(SHARD_DARK,.62)
- for _,w in ipairs(DigCube.polyWedges(DigCube.grown(c.poly,-.06),c.y1+.004,c.y1+.03)) do
+ -- A vein's socket is only the patch the crystals stand in (cells are wide).
+ local socket=DigCube.grown(c.poly,-.06)
+ if vein then
+  socket={}
+  for _,v in ipairs(c.poly) do table.insert(socket,{c.cx+(v[1]-c.cx)*.5,c.cz+(v[2]-c.cz)*.5}) end
+ end
+ for _,w in ipairs(DigCube.polyWedges(socket,c.y1+.004,c.y1+.03)) do
   local part=fxPart(model,'OreSocket',socketTone,'WedgePart');part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
   part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
   part.CFrame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
@@ -2881,7 +2900,7 @@ function V:buildGeode(id: number,tier: number)
  end
  center=o+Vector3.new(c.cx,c.y1+.05,c.cz)
  model.Parent=self.fx
- self.geodes[id]={model=model,pieces=pieces,rays=rays,core=core,halo=haloImage,motes=motes,glints=glintsMade,born=os.clock(),center=center,radius=c.radius,color=color,
+ self.geodes[id]={model=model,pieces=pieces,rays=rays,core=core,halo=haloImage,motes=motes,glints=glintsMade,born=os.clock(),center=center,radius=c.radius,color=color,vein=vein==true,tier=tier,
   settled=self:reduced() and 0 or ORE_SETTLED+ORE_STAGGER*(#pieces-1),risen=0}
  if motes then motes.Enabled=false end
  if glintsMade then glintsMade.Enabled=false end
@@ -2898,8 +2917,12 @@ function V:stepGeodes(now: number)
  local me=root and (root :: any).Position or nil
  for id,g in pairs(self.geodes) do
   if g.leftAt and now-g.leftAt>GEODE_WAIT then self:dropGeode(id);continue end
-  if g.opening or self:landedOn(id,g) then continue end
+  if g.opening or (not g.vein and self:landedOn(id,g)) then continue end
   local near=me==nil or (me-g.center).Magnitude<GEODE_NEAR
+  -- A vein sits calm in the rock (crystals, a soft glow, a few motes) and
+  -- comes alive only while a drone cuts it: shaking harder, rays and glints.
+  local cut=g.vein and (self.cellCode[id]~=nil or self.mine[id]~=nil or g.breaking~=nil)
+  if g.vein then near=near and cut end
   if near~=g.near then
    g.near=near
    if g.motes then g.motes.Rate=near and 24 or 4 end
@@ -2937,9 +2960,11 @@ function V:stepGeodes(now: number)
   -- A fast, tight shiver (owner, Nov 22: less displacement, faster), a
   -- little stronger the longer it waits.
   local eager=math.clamp((age-g.settled)/3,0,1)
+  if g.vein then eager=cut and 1 or 0 end
   -- On the rock chunks' stop-motion grid (owner, Nov 22): one new pose per
   -- 8 fps frame, a touch bigger so each step reads.
   local amp=still and 0 or .012+.01*eager
+  if g.vein then amp=still and 0 or (g.breaking and .09 or cut and .035 or 0) end
   local frameNow=math.floor(now*RockChunks.FPS)/RockChunks.FPS
   for i,piece in ipairs(g.pieces) do
    local t=frameNow*(30+14*eager)
@@ -2950,7 +2975,7 @@ function V:stepGeodes(now: number)
   end
   local glow=.3-.15*math.sin(now*3.1)
   for _,part in ipairs(g.core) do part.Transparency=glow end
-  if g.halo then g.halo.ImageTransparency=(near and .6 or .78)-.15*math.sin(now*3.1) end
+  if g.halo then g.halo.ImageTransparency=(near and .6 or g.vein and .86 or .78)-.15*math.sin(now*3.1)*(g.vein and not near and .4 or 1) end
   for _,ray in ipairs(g.rays or {}) do
    if not near then ray.beam.Enabled=false;ray.born=-10;ray.life=1;continue end
    local u=(now-ray.born)/ray.life
@@ -2977,29 +3002,87 @@ function V:stepGeodes(now: number)
   end
  end
 end
--- Midair combo (owner, Nov 22): the count of sealed gems opened since the
--- player last stood on the ground (a quarter second on solid footing, or 4 s
--- with no opening, ends it).
+-- Ore veins (owner, Nov 23: "rock ores appear lazily", and the old mining
+-- "was a LOT more visible ... ores that were lasered, then broke, and then
+-- the crystal popped out"). Every ore cell you can see (DigCube.visible)
+-- wears its crystal cluster in the rock before anyone mines it: something
+-- to spot and walk the crew to. When rock above an ore cell is cut away the
+-- crystals push up out of the fresh surface (the ORE_* emergence). A drone
+-- cuts the cell like any other; the cluster shakes while it is cut and
+-- bursts with the break (split: op.rich). The server never lists veins: a
+-- cell's ore comes from the seed, the same on every client.
+local VEIN_NEAR,VEIN_FAR,VEIN_MAX=48,62,18
+function V:stepVeins(now: number)
+ if DigCube.SEAL_GEMS or not self.cube or now<(self.veinAt or 0) then return end
+ self.veinAt=now+.35
+ local cube=self.cube
+ local first=self.veinCube~=cube
+ if first then
+  self.veinCube=cube;self.veinIds={};self.veinSeen={}
+  -- Rock that is never dug (the holder's 'Fixed' rects, cube-local: under
+  -- the hub or an old bed) shows no vein.
+  local rects={}
+  local fixed=self.holder and self.holder:GetAttribute('Fixed')
+  if type(fixed)=='string' then
+   for x0,z0,x1,z1 in string.gmatch(fixed,'([%-%d%.]+),([%-%d%.]+),([%-%d%.]+),([%-%d%.]+)') do
+    table.insert(rects,{tonumber(x0),tonumber(z0),tonumber(x1),tonumber(z1)})
+   end
+  end
+  for id,c in ipairs(cube.cells) do
+   if c.ore>0 then
+    local open=true
+    for _,r in ipairs(rects) do
+     if c.maxX>r[1] and c.minX<r[3] and c.maxZ>r[2] and c.minZ<r[4] then open=false;break end
+    end
+    if open then table.insert(self.veinIds,id) end
+   end
+  end
+ end
+ local character=Players.LocalPlayer and Players.LocalPlayer.Character
+ local root=character and character:FindFirstChild('HumanoidRootPart')
+ local me=root and (root :: any).Position or nil
+ local count=0
+ for _,g in pairs(self.geodes) do if g.vein then count+=1 end end
+ for _,id in ipairs(self.veinIds) do
+  local g=self.geodes[id]
+  if cube.removed[id] then
+   -- Its own break drops it after the hold (split); anything else, now.
+   if g and g.vein and not g.breaking then self:dropGeode(id) end
+  elseif not (cube.fixed and cube.fixed[id]) and DigCube.visible(cube,id) then
+   local c=cube.cells[id]
+   local fresh=not first and not self.veinSeen[id]
+   self.veinSeen[id]=true
+   local away=me and Vector3.new(self.origin.X+c.cx-me.X,0,self.origin.Z+c.cz-me.Z).Magnitude or 0
+   if not g and away<=VEIN_NEAR and count<VEIN_MAX then
+    self:buildGeode(id,c.ore,true)
+    count+=1
+    g=self.geodes[id]
+    if g and not fresh then
+     -- Already bare when you got here: standing in the rock, no emergence.
+     g.born=now-60;g.shown=true
+     if g.motes then g.motes.Enabled=true;g.motes.Rate=4 end
+     if g.glints then g.glints.Enabled=true;g.glints.Rate=0 end
+    end
+   elseif g and g.vein and away>VEIN_FAR then self:dropGeode(id) end
+  end
+ end
+end
+-- Gem streak (owner, Nov 23; was midair-only, Nov 22): the count of sealed
+-- gems opened within DigCube.STREAK_WINDOW seconds of each other. Touching
+-- the ground no longer ends it: gems are rarely one hop apart, so a midair
+-- rule almost never chained. The server counts the same window and pays it.
 function V:geodeCombo(): number
  local now=os.clock()
- if now-(self.comboAt or -10)>4 then self.combo=0 end
+ if now-(self.comboAt or -10)>DigCube.STREAK_WINDOW then self.combo=0 end
  self.combo=(self.combo or 0)+1;self.comboAt=now
  return self.combo
 end
 function V:stepCombo(now: number)
- if (self.combo or 0)>0 and now-(self.comboAt or -10)>4 then self.combo=0 end
+ if (self.combo or 0)>0 and now-(self.comboAt or -10)>DigCube.STREAK_WINDOW then self.combo=0 end
  if (self.combo or 0)==0 then
   if self.walkBonus then self:endWalkBonus() end
   self.comboPower=nil
-  return
  end
- local character=Players.LocalPlayer and Players.LocalPlayer.Character
- local humanoid=character and character:FindFirstChildOfClass('Humanoid')
- local grounded=humanoid~=nil and humanoid.FloorMaterial~=Enum.Material.Air
- if grounded and now-(self.comboAt or 0)>.3 then
-  self.groundSince=self.groundSince or now
-  if now-self.groundSince>.25 then self.combo=0;self.groundSince=nil end
- else self.groundSince=nil end
 end
 -- Your own landing on your sealed cell, seen here first: the game freezes
 -- this very frame (the freeze is the pause, owner Nov 22), the break plays
@@ -3996,6 +4079,7 @@ function V:update()
  self:stepShards(now)
  self:stepWaves()
  self:stepLights(now)
+ self:stepVeins(now)
  self:stepGeodes(now)
  self:stepCombo(now)
  self:stepArcs(now)

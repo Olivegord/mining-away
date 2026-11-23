@@ -264,6 +264,30 @@ end
 D.BRITTLE_BIAS=3;D.DEPTH_BITE=.35;D.SEAL_PER_BREAK=3;D.SEAL_LIVE=4
 -- A little rarer (owner, Nov 22): x.75, about 0.95 per 1000 cubic studs.
 D.GEM_P_ORE=.30;D.GEM_P_STONE=.026;D.GEM_VOL=77;D.GEM_VALUE_K=1.4;D.GEM_MAX_PER_CELL=3
+-- Owner, Nov 23: jumping on ore to open it "is sort of anithetical to the
+-- whole drone automation idea". Drones break ore open themselves: a gem
+-- cell bursts when its rock breaks and the gems fly out for you to catch.
+-- SEAL_GEMS=true restores the sealed cells you jump on (Nov 22).
+D.SEAL_GEMS=false
+-- Ore veins show in the rock before they are mined (DigCubeView veins), so
+-- a vein cell always holds at least one gem, and the crew takes ore near
+-- its focus first: walking to a vein is how you send the crew at it.
+D.ORE_PULL=3
+-- Catch streak (owner, Nov 23: "jumping streaks dont do anything"). Each gem
+-- you catch within STREAK_WINDOW seconds of the last one is worth more:
+-- x1, x1.25, x1.5 ... up to STREAK_MAX. While the streak is alive the rock
+-- you collect is worth the same multiple. The server counts and pays it;
+-- the client's walk speed and pickup pitch follow the count it publishes.
+D.STREAK_WINDOW=4;D.STREAK_STEP=.25;D.STREAK_MAX=3
+-- Crew strikes in the dig (Server crewAbilityDig). bite: share of the piece
+-- a Barrage shot takes at least. Shockwave: reach is how far from the focus
+-- the blast may start (to a cell's edge); cell centres within radius of the
+-- first cell go with it (cells are about 16 studs across: the cell and its
+-- ring), up to maxCells and `seconds` of that drone type's combined mining.
+D.STRIKE={bite=.6,reach=10,radius=20,maxCells=7,seconds=16}
+function D.streakMult(n: number): number
+ return math.min(D.STREAK_MAX,1+D.STREAK_STEP*(math.max(1,n)-1))
+end
 
 -- Park-Miller generator: exact in doubles, identical on server and clients.
 function D.rng(seed: number)
@@ -1257,6 +1281,8 @@ function D.placeGems(cube: any,random: () -> number): {[number]:any}
    local p=math.clamp(v/D.GEM_VOL,.5,10)*(c.ore>0 and D.GEM_P_ORE or D.GEM_P_STONE)
    local count=math.floor(p)
    if random()<p-count then count+=1 end
+   -- A vein shows in the rock, so it never comes up empty.
+   if c.ore>0 and count<1 then count=1 end
    if count>0 then
     local tier=c.ore
     if tier<=0 then

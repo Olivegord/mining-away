@@ -29,6 +29,10 @@ checks = r"""
 local function tick(n) for _=1,n do realTime+=C.Tick;heartbeat:Fire(C.Tick) end end
 local dig=scene.dig
 local DigCube=Config.DigCube
+-- The sections below cover the sealed-gem mode (Nov 22), kept behind
+-- DigCube.SEAL_GEMS. The default (drones open ore, Nov 23) is the last section.
+assert(DigCube.SEAL_GEMS==false,'drones open ore by default')
+DigCube.SEAL_GEMS=true
 -- A geometry double for the carve: a cut returns a new part, unless the part
 -- is marked to fail (as Roblox CSG sometimes does on much-cut parts). With
 -- cutLog set, every cut records the cube-local Y range of the block it cut.
@@ -876,6 +880,137 @@ do
 end
 scene.digRock=realRock
 print('PASS publish: an op made in tick t raises OpCount in tick t with the DigOp change, publishes at most every 1/30 s (API doubles; carving, looks, feel and multiplayer NOT verified)')
+
+-- ===== Drones open ore; the catch streak (owner, Nov 23) =====
+DigCube.SEAL_GEMS=false
+freshCube()
+useCrew({Striker=true})
+do
+ local cube=dig.cube
+ local veins=0
+ for id,c in ipairs(cube.cells) do
+  if c.ore>0 and not (cube.treasure and cube.treasure[id]) then
+   veins+=1;assert(dig.gems[id] and dig.gems[id].count>=1,'an ore vein shows in the rock, so it always holds a gem: '..id)
+  end
+ end
+ assert(veins>0,'the cube has ore veins')
+ local d=p.drones[1]
+ local L=DigCube.STYLES.Striker
+ local id
+ for _,cid in ipairs(cube.layers[1].cells) do
+  local c=cube.cells[cid]
+  if not cube.removed[cid] and c.cx>24 and c.cx<W-24 and c.cz>24 and c.cz<W-24 then id=cid;break end
+ end
+ assert(id,'a top cell away from the edges')
+ dig.gems[id]={tier=2,count=3,treasure=false}
+ local drops={}
+ local realSpawn=scene.spawnOrePickup
+ scene.spawnOrePickup=function(template,drop,...) if drop.digTier then table.insert(drops,drop) end;return realSpawn(template,drop,...) end
+ local caught={}
+ local realAdd=Pro.addCargo
+ Pro.addCargo=function(profile,material,units,capacity)
+  local accepted=realAdd(profile,material,units,capacity)
+  if accepted>0 and string.sub(material,1,4)=='Gem:' then table.insert(caught,material) end
+  return accepted
+ end
+ local n,pending=#dig.ops,#dig.pending
+ local c=cube.cells[id]
+ local sealed=scene.digBreak({ids={id},left={id},key=tostring(id),code='L',style=L,kernel='beam',cx=c.cx,cz=c.cz,hp=0,maxHp=1,volume=DigCube.cellVolume(cube,id),volFrac=0,rock=1,rockPaid=0},d,p)
+ assert(sealed==0 and cube.removed[id] and dig.geodes[id]==nil and not (cube.sealed and cube.sealed[id]),'the drone breaks the gem cell open: nothing seals')
+ local op=parsed(dig.ops[n+1])
+ assert(op.cells[1]==id and op.tier==2 and op.flag=='' and op.code=='L','the break op carries the gem tier (the client plays the gem break): '..dig.ops[n+1])
+ local high=0
+ for i=pending+1,#dig.pending do if dig.pending[i].high and dig.pending[i].tier==2 then high+=1 end end
+ assert(high==3,'its three gems are launched in a fountain: '..high)
+ -- Park the crew so nothing else pays while the streak is checked.
+ p.testFleet={};rebuildFleet(p)
+ for _=1,60 do tick(1);if #drops>=3 then break end end
+ assert(#drops==3,'three gem pickups: '..#drops)
+ local cellAt=dig.origin+Vector3.new(c.cx,c.y1,c.cz)
+ for _,drop in ipairs(drops) do
+  local out=Vector3.new(drop.arc.landX-cellAt.X,0,drop.arc.landZ-cellAt.Z).Magnitude
+  assert(out>OreDrops.CARGO_REACH+2 and out<16,'a gem lands clear of the hole, past your reach, so you run for it: '..out)
+ end
+ assert(p.streak==nil and #caught==0,'nothing is caught while you stand away')
+ local base=Workshop.saleItem((scene.digGemCargo(2,drops[1].digVolume))).cash
+ for k,drop in ipairs(drops) do
+  for _=1,math.ceil(3/C.Tick) do
+   if drop.units==0 then break end
+   pl.Character:PivotTo(CFrame.new(Vector3.new(drop.x,drop.y+2.5,drop.z)))
+   tick(1)
+  end
+  assert(drop.units==0,'gem '..k..' caught by running to it')
+  assert(p.streak==k and pl:GetAttribute('MA_DigStreak')==k,'catch '..k..' is streak '..k..': '..tostring(p.streak))
+  local want=DigCube.streakMult(k)
+  local cash=Workshop.saleItem(caught[#caught]).cash
+  assert(math.abs(cash-base*want)<=1,'gem '..k..' sells for x'..want..': '..cash..' vs '..base)
+  local receipt=Http:JSONDecode(pl:GetAttribute('MA_Collect'))
+  assert(receipt.mult==want and receipt.streak==k and receipt.streakFor==DigCube.STREAK_WINDOW,'the receipt carries the multiplier for the pickup text, pitch and speed')
+ end
+ assert(DigCube.streakMult(1)==1 and DigCube.streakMult(2)==1+DigCube.STREAK_STEP and DigCube.streakMult(999)==DigCube.STREAK_MAX,'x1, a step per catch, capped')
+ assert(scene.digStreakMult(p)==DigCube.streakMult(3),'rock collected while the streak is alive is worth the same multiple')
+ p.streakAt-=DigCube.STREAK_WINDOW+.1
+ assert(scene.digStreakNext(p)==1,'a catch after the window starts over at x1')
+ assert(scene.digStreakMult(p)==1 and p.streak==nil and pl:GetAttribute('MA_DigStreak')==0,'the streak ends after the window')
+ scene.spawnOrePickup=realSpawn;Pro.addCargo=realAdd
+end
+print('PASS drones open ore: a gem cell breaks open with its drone (no seal, no jump), every vein holds a gem, gems fountain out past reach, each catch inside the window is worth a step more (server-counted), the streak covers rock and ends after the window (API doubles; looks and feel NOT verified)')
+-- ===== Crew strikes in the dig (owner, Nov 23) =====
+freshCube()
+dig.gems={}
+useCrew({Striker=true,Charger=true})
+do
+ local runId=data(p).run.id
+ local notices={}
+ local strikers,charger={},nil
+ for _,d in ipairs(p.drones) do if d.role=='Striker' then table.insert(strikers,d) elseif d.role=='Charger' then charger=d end end
+ assert(#strikers>=1 and charger,'a Striker and a Charger crew')
+ for _=1,400 do tick(1);if p.digging and strikers[1].digJob and strikers[1].digJob.contact and strikers[1].state=='Mine' then break end end
+ assert(p.digging and pl:GetAttribute('MA_Digging')==true,'digging (the client shows the crew buttons on MA_Digging)')
+ local job=strikers[1].digJob
+ assert(job and not job.broken,'a Striker is cutting')
+ -- Not charged: refused, nothing changes.
+ p.crew.charge={}
+ local hp=job.hp
+ scene.crewAbility(p,{role='Striker',runId=runId})
+ assert(#(p.crewHits or {})==0 and job.hp==hp,'an uncharged button does nothing')
+ -- Charged: every cutting Striker takes its bite, one after another.
+ p.crew.charge.Striker=CrewAbilities.need('Striker')
+ local fired={}
+ local realFX=scene.crewFX
+ scene.crewFX={FireAllClients=function(_,record) table.insert(fired,record) end}
+ scene.crewAbility(p,{role='Striker',runId=runId})
+ assert(#p.crewHits>=1 and (p.crew.charge.Striker or 0)==0,'the Barrage spends the button and queues a shot per cutting drone: '..#p.crewHits)
+ assert(#fired==1 and fired[1].kind=='Barrage' and #fired[1].shots==#p.crewHits and (fired[1].shots[1].position-job.contact).Magnitude<1e-6,'clients get the shots at the drones\' own cuts')
+ local before=#dig.ops
+ local was=job.hp
+ for _=1,math.ceil(2/C.Tick) do tick(1);if #p.crewHits==0 then break end end
+ assert(#p.crewHits==0,'the shots land')
+ assert(job.broken or job.hp<=was-job.maxHp*.6+1e-6,'a Barrage shot is a huge bite (it finishes soft rock outright): '..was..' -> '..job.hp)
+ assert(#dig.ops>before,'the bite shows as stage or break ops')
+ -- Shockwave: the rock around the crew's focus breaks in one blast.
+ p.crew.charge.Charger=CrewAbilities.need('Charger')
+ local removed=0;for _ in pairs(dig.cube.removed) do removed+=1 end
+ table.clear(fired)
+ scene.crewAbility(p,{role='Charger',runId=runId})
+ assert(#fired==1 and fired[1].kind=='Shockwave' and (p.crew.charge.Charger or 0)==0,'the Shockwave fires in the dig')
+ local at=fired[1].position
+ local hr=pl.Character.HumanoidRootPart.Position
+ assert(Vector3.new(at.X-hr.X,0,at.Z-hr.Z).Magnitude<=30,'it lands by the player')
+ for _=1,math.ceil(1/C.Tick) do tick(1) end
+ local after=0;for _ in pairs(dig.cube.removed) do after+=1 end
+ assert(after>removed,'the blast breaks rock: '..removed..' -> '..after)
+ for id in pairs(dig.cube.removed) do assert(not (dig.cube.fixed and dig.cube.fixed[id]),'never a fixed cell') end
+ scene.crewFX=realFX
+ -- Off the dig the old field rule still applies.
+ pl.Character:PivotTo(CFrame.new(Vector3.new(-20,6,-20)));tick(3)
+ assert(not p.digging,'left the dig')
+ p.crew.charge.Striker=CrewAbilities.need('Striker')
+ scene.crewAbility(p,{role='Striker',runId=runId})
+ assert(p.crew.charge.Striker==CrewAbilities.need('Striker'),'away from any rock the button is not spent')
+ pl.Character:PivotTo(CFrame.new(spot))
+end
+print('PASS crew strikes in the dig: Barrage takes a huge bite out of every cutting drone\'s piece, Shockwave blasts the rock at the crew\'s focus, uncharged or off the rock nothing is spent (API doubles; effects NOT verified)')
 """
 source = "\n".join([
     (ROOT / "tests/mock-roblox.lua").read_text(),

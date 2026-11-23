@@ -428,20 +428,42 @@ function V.new(root,parent,audio,reducedMotion)
    local arrival=now+(r and r.physical and .18 or 0)
    self.amountAt=arrival
    self.amountGui.Adornee=torso or rootPart
-   self.amountText.Text='+'..self.amount..(receipt.physical and ' cargo' or ' ore')
+   self.amountText.Text='+'..self.amount..(receipt.physical and ' cargo' or ' ore')..((type(receipt.mult)=='number' and receipt.mult>1) and ('  x'..(receipt.mult%1==0 and string.format('%d',receipt.mult) or string.format('%.1f',receipt.mult))) or '')
   end
   if audio and not receipt.quiet then self.soundAt=now+(r and r.physical and .18 or 0);self.soundTarget=target end
+  -- Catch streak (server-counted): each gem in the streak rings higher and
+  -- walks you a little faster until the window closes (update takes it back).
+  if type(receipt.streak)=='number' and receipt.streak>=1 then
+   self.streak=receipt.streak;self.streakUntil=now+(type(receipt.streakFor)=='number' and receipt.streakFor or 4)
+  end
  end))
  return self
+end
+-- +1 walk speed per gem in the streak (max +8) while it lasts.
+local STREAK_SPEED,STREAK_SPEED_MAX=1,8
+function V:stepStreak(now)
+ local alive=self.streak~=nil and now<(self.streakUntil or 0)
+ local character=self.player and self.player.Character
+ local humanoid=character and character:FindFirstChildOfClass('Humanoid')
+ local want=alive and math.min(STREAK_SPEED_MAX,STREAK_SPEED*(self.streak-1)) or 0
+ if self.streakHumanoid and self.streakHumanoid~=humanoid then self.streakBonus=nil;self.streakHumanoid=nil end
+ local have=self.streakBonus or 0
+ if humanoid and want~=have then
+  humanoid.WalkSpeed=math.max(0,humanoid.WalkSpeed+want-have)
+  self.streakBonus=want>0 and want or nil;self.streakHumanoid=want>0 and humanoid or nil
+ end
+ if not alive then self.streak=nil end
 end
 function V:update(dt,now)
  if self.soundAt and now>=self.soundAt then
   if now-self.lastSound>.09 then
    self.pickupChain=now-self.lastSound<.6 and math.min(6,(self.pickupChain or 0)+1) or 0
-   self.lastSound=now;self.audio:play('pickup',backpack(self.player,self.soundTarget),{pitch=1+self.pickupChain*.045})
+   local streak=(self.streak and now<(self.streakUntil or 0)) and self.streak or 0
+   self.lastSound=now;self.audio:play('pickup',backpack(self.player,self.soundTarget),{pitch=1+math.max(self.pickupChain*.045,math.min(streak-1,9)*.07)})
   end
   self.soundAt=nil
  end
+ self:stepStreak(now)
  if self.amountGui then
   local age=math.max(0,now-self.amountAt)
   local reduced=self.player:GetAttribute('ReducedEffects')==true

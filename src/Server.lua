@@ -1690,14 +1690,21 @@ local function pickupStep(dt)
       drop.relayUntil=now+3;drop.queryAt=0
      end
     else
-    local accepted=Pro.addCargo(data(p),drop.material,drop.units,Ca.capacity(data(p),previewPerks(p)))
+    -- A dig gem caught inside the streak window is worth its multiple.
+    local material,streak,mult=drop.material,nil,1
+    if drop.digTier then
+     streak=scene.digStreakNext(p);mult=Config.DigCube.streakMult(streak)
+     if mult>1 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult) or material end
+    end
+    local accepted=Pro.addCargo(data(p),material,drop.units,Ca.capacity(data(p),previewPerks(p)))
     if accepted>0 then
+     if streak then scene.digStreakSet(p,streak) end
      drop.units-=accepted;p.dirty=true;p.publishDirty=true
      p.collectSerial=(p.collectSerial or 0)+1
      p.collectTotal=(p.collectTotal or 0)+accepted
      p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
      local color=drop.part.Color
-     p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=id,exhausted=drop.units==0,quiet=drop.quiet,physical=drop.raw==true,x=drop.x,y=drop.y,z=drop.z,
+     p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=id,exhausted=drop.units==0,quiet=drop.quiet,physical=drop.raw==true,mult=mult,streak=streak,streakFor=streak and Config.DigCube.STREAK_WINDOW or nil,x=drop.x,y=drop.y,z=drop.z,
       r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
      if drop.units==0 then
       drop.part:SetAttribute('Units',0);drop.part:SetAttribute('CollectedPosition',target);drop.part:SetAttribute('CollectedAt',now)
@@ -3931,7 +3938,15 @@ function scene.digReset(ch)
   if ch.generation~=generation or ch.dropped then return end
   F.perf.builds+=1;F.perf.buildTime+=seconds;F.perf.maxBuild=math.max(F.perf.maxBuild,seconds)
   ch.cube=cube
-  ch.fixedCount=DigCube.markFixed(cube,scene.digFixedRects(ch))
+  local rects=scene.digFixedRects(ch)
+  ch.fixedCount=DigCube.markFixed(cube,rects)
+  -- Clients show ore veins from the seed: tell them which rock is never dug
+  -- (under the hub or an old bed) so no vein shows there.
+  if #rects>0 then
+   local list={}
+   for _,r in ipairs(rects) do table.insert(list,string.format('%.2f,%.2f,%.2f,%.2f',r[1],r[2],r[3],r[4])) end
+   holder:SetAttribute('Fixed',table.concat(list,';'))
+  else holder:SetAttribute('Fixed',nil) end
   -- Secret gems per cell, from the server's own Random (never the public seed).
   ch.gems=DigCube.placeGems(cube,function() return ch.random:NextNumber() end)
   holder:SetAttribute('OpCount',0)
@@ -4545,6 +4560,8 @@ function scene.digPick(d,p)
     if c.layer<apex-1 then for _,o in ipairs(c.neighbors) do if cube.removed[o] then edge=true;break end end end
     w=edge and style.wall.edge or style.wall.other
    elseif mode=='ore' and c.ore>0 then w=style.oreBias end
+   -- Ore shows in the rock: the crew takes a vein near its focus first.
+   if c.ore>0 and mode~='ore' then w*=DigCube.ORE_PULL end
    local frozen=dig.brittle[id]
    if frozen and frozen>now then w*=DigCube.BRITTLE_BIAS end
    if style.hintBias and hints and hints[id] then w*=style.hintBias end
@@ -5155,16 +5172,17 @@ function scene.digBreak(job,d,p)
   -- Owner, Nov 22: drones never break a gem open; the player jumps on it.
   -- Every gem seals (no per-break or per-player cap). Only a cell already
   -- carved away (never a gem cell in practice) bursts out.
-  if not dig.carved[g.id] then
+  if DigCube.SEAL_GEMS and not dig.carved[g.id] then
    table.insert(sealed,g.id);sealedSet[g.id]=g.tier;live+=1
    dig.geodes[g.id]={id=g.id,tier=g.tier,treasure=g.treasure,count=g.count,owner=d.owner,p=p,at=now,volume=volume,ch=dig}
    cube.sealed=cube.sealed or {};cube.sealed[g.id]=true
   else
-   -- Its cell is already cut: the gem bursts out right away.
+   -- The drone breaks it open (owner, Nov 23): the gems fly out with the
+   -- break, in a fountain, for the player to catch.
    immediate=math.max(immediate,g.tier)
    local top=dig.origin+Vector3.new(c.cx,c.y1+.6,c.cz)
    for k=1,g.count do
-    table.insert(dig.pending,{at=now+.1+(k-1)*.15,p=p,owner=d.owner,tier=g.tier,volume=volume,position=top+Vector3.new(0,k*.3,0),high=false})
+    table.insert(dig.pending,{at=now+.1+(k-1)*.15,p=p,owner=d.owner,tier=g.tier,volume=volume,position=top+Vector3.new(0,k*.3,0),high=not DigCube.SEAL_GEMS})
    end
   end
  end
@@ -5430,6 +5448,21 @@ function scene.digCollapse(seeds,code,p,owner,dig)
  end
  return fallen
 end
+-- The catch streak (DigCube.STREAK_*), counted here on the server: the
+-- count the next gem caught now would be, and the commit once it is in the
+-- bag. digStreakMult is what rock collected right now is worth.
+function scene.digStreakNext(p)
+ return (now-(p.streakAt or -math.huge)<=DigCube.STREAK_WINDOW) and (p.streak or 0)+1 or 1
+end
+function scene.digStreakSet(p,n)
+ p.streak=n;p.streakAt=now
+ p.player:SetAttribute('MA_DigStreak',n)
+end
+function scene.digStreakMult(p)
+ if p.streak and now-(p.streakAt or -math.huge)<=DigCube.STREAK_WINDOW then return DigCube.streakMult(p.streak) end
+ if p.streak then p.streak=nil;p.player:SetAttribute('MA_DigStreak',0) end
+ return 1
+end
 function scene.digOpenGeode(id,g,dig)
  dig=dig or g.ch or scene.dig;local cube=dig.cube
  local c=cube.cells[id]
@@ -5505,13 +5538,15 @@ function scene.digGeodeStep(dig)
  if changed then scene.digPublishGeodes(dig) end
 end
 -- Launch one cargo pickup in its arc and land it on the real rock surface.
-function scene.digLaunch(p,owner,cargo,material,stone,rareGem,position,color,nodeId,high)
+function scene.digLaunch(p,owner,cargo,material,stone,rareGem,position,color,nodeId,high,gem)
  local F=scene.digField;local profile=data(p)
  local vx,vy,vz=OreDrops.cargoLaunch(pickupSerial+1,false)
  -- A gem out of a sealed cell flies much higher (owner, Nov 22).
  -- (Nov 22 follow-up: "much less tall" than the first x1.9+6; then
  -- "make gem arcs shorter": x1.1+2.)
- if high then vx*=.8;vz*=.8;vy=vy*1.1+2 end
+ -- Nov 23: a drone-opened gem lands well clear of the hole (about 8-11
+ -- studs out, past your reach) so the fountain is something you run through.
+ if high then local out=DigCube.SEAL_GEMS and .8 or 1.7+(pickupSerial%3)*.2;vx*=out;vz*=out;vy=vy*1.1+2 end
  local guess=position.Y-1
  -- The cube knows its own floor exactly; carving runs a moment behind, so a
  -- raycast would land drops on rock that is about to disappear (floating gems).
@@ -5528,7 +5563,8 @@ function scene.digLaunch(p,owner,cargo,material,stone,rareGem,position,color,nod
  end
  scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId=nodeId,
   material=cargo,tierMaterial=material,value=Workshop.saleItem(cargo).cash,
-  stone=stone,rareGem=rareGem,units=1,raw=true,oreArc=true,floor=(floor or guess)+.22,reachBonus=0,modifiers=0,geode=high==true},
+  stone=stone,rareGem=rareGem,units=1,raw=true,oreArc=true,floor=(floor or guess)+.22,reachBonus=0,modifiers=0,geode=high==true,
+  digTier=gem and gem.tier or nil,digVolume=gem and gem.volume or nil},
   position,Vector3.new(vx,vy,vz),color)
 end
 -- Plain rock from a chunk, in the stone of its depth (deeper rock sells for
@@ -5554,7 +5590,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  part:SetAttribute('Color',Color3.fromRGB(c[1],c[2],c[3]));part:SetAttribute('Born',now)
  part.Parent=dig.dustFolder
  table.insert(scene.digField.dust,{ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
-  cargo=cargo,units=count,readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+150,range=collect and collect.range or nil})
+  cargo=cargo,material=ore.material,value=value,units=count,readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+150,range=collect and collect.range or nil})
 end
 -- Rock dust flies into its owner's bag when they come within range.
 function scene.digDustStep()
@@ -5569,14 +5605,18 @@ function scene.digDustStep()
   elseif now>=dust.readyAt and healthy(p) then
    local hr=characterRoot(p)
    if hr and (hr.Position-dust.position).Magnitude<=math.max(dust.range or DUST_RANGE,p.cargoReach or 0) then
-    local accepted=Pro.addCargo(data(p),dust.cargo,dust.units,Ca.capacity(data(p),previewPerks(p)))
+    -- Rock collected while the gem streak is alive is worth its multiple.
+    local mult=scene.digStreakMult(p)
+    local cargo=dust.cargo
+    if mult>1 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,0,'Original') end
+    local accepted=Pro.addCargo(data(p),cargo,dust.units,Ca.capacity(data(p),previewPerks(p)))
     if accepted>0 then
      dust.units-=accepted;p.dirty=true;p.publishDirty=true
      p.collectSerial=(p.collectSerial or 0)+1
      p.collectTotal=(p.collectTotal or 0)+accepted
      p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
      local color=dust.part:GetAttribute('Color') or Color3.new(1,1,1)
-     p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=0,exhausted=dust.units==0,physical=true,
+     p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=0,exhausted=dust.units==0,physical=true,mult=mult,
       x=dust.position.X,y=dust.position.Y,z=dust.position.Z,r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
      dust.part:SetAttribute('Count',dust.units)
      if dust.units==0 then
@@ -5589,18 +5629,18 @@ function scene.digDustStep()
  end
 end
 -- A gem's cargo: its value from the volume of the cell that held it.
-function scene.digGemCargo(tier,volume)
+function scene.digGemCargo(tier,volume,mult)
  local ore=DigCube.ORES[tier]
  local material=ore and Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not material then return nil,nil end
- local value=math.clamp(math.floor(8*material.value*DigCube.gemSize(volume or DigCube.GEM_VOL)+.5),1,1000000)
+ local value=math.clamp(math.floor(8*material.value*DigCube.gemSize(volume or DigCube.GEM_VOL)*(mult or 1)+.5),1,1000000)
  return Workshop.saleCargo(ore.material,value,false,100,0,0,'Original'),ore
 end
 function scene.digGem(p,owner,tier,volume,position,high)
  if not healthy(p) then return end
  local cargo,ore=scene.digGemCargo(tier,volume)
  if not cargo then return end
- scene.digLaunch(p,owner,cargo,ore.material,false,true,position,Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3]),'dig:gem:'..scene.digNextGem(),high)
+ scene.digLaunch(p,owner,cargo,ore.material,false,true,position,Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3]),'dig:gem:'..scene.digNextGem(),high,{tier=tier,volume=volume})
  p.dirty=true;p.publishDirty=true
 end
 -- Replicate new ops at most thirty times a second, 64 per attribute so only
@@ -6873,8 +6913,121 @@ function scene.crewRockOpen(p,r,square)
  for id in pairs(r.slots) do local worker=drones[id];if not worker or worker.owner~=p.player.UserId then return false end end
  return true
 end
+-- The crew buttons in the dig field (owner, Nov 23: the player just stood
+-- around; the buttons charged from dig breaks but could never be fired
+-- there). Barrage: every drone of that type takes a huge bite out of the
+-- piece it is cutting, one after another (it finishes soft rock outright;
+-- on hard rock it is DigCube.STRIKE.bite of the piece, so it is worth saving
+-- for deep rock and ore). Shockwave: the rock around the spot the crew is
+-- digging at (your tapped spot, else you) breaks in one blast, ore first.
+-- (Numbers in DigCube.STRIKE: this script is at Luau's 200-local limit.)
+-- The open, unclaimed cell nearest a point (to its edge), in a loaded chunk.
+function scene.crewDigSeed(point)
+ local DigCube=Config.DigCube
+ local F=scene.digField
+ local best,bestDig,score=nil,nil,math.huge
+ for _,c in ipairs(DigCube.chunksNear(point.X,point.Z,DigCube.STRIKE.reach+DigCube.MINE_RADIUS)) do
+  local ch=F.chunks[DigCube.chunkKey(c[1],c[2])]
+  if ch and ch.ready and not scene.digBlocked(c[1],c[2]) then
+   local cube=ch.cube
+   local taken={}
+   for id in pairs(ch.claimed) do taken[id]=true end
+   for id in pairs(cube.frontier) do
+    local cell=cube.cells[id]
+    local s=math.max(0,math.sqrt((ch.origin.X+cell.cx-point.X)^2+(ch.origin.Z+cell.cz-point.Z)^2)-cell.radius)
+    if s<score and s<=DigCube.STRIKE.reach and not taken[id] and DigCube.diggable(cube,id,taken) then best,bestDig,score=id,ch,s end
+   end
+  end
+ end
+ return best,bestDig
+end
+function scene.crewAbilityDig(p,payload)
+ local DigCube=Config.DigCube
+ local hr=characterRoot(p)
+ if not hr or p.busy or not healthy(p) then return end
+ local role=CrewAbilities.role(payload.role)
+ local entry=CrewAbilities.ROLES[role];if not entry then return end
+ local F=scene.digField
+ local shooters,power={},0
+ for _,d in ipairs(p.drones) do
+  if CrewAbilities.role(d.role)==role and d.hp>0 then
+   power+=(d.stats.miningDPS or 0)*DigCube.style(d.role).power
+   table.insert(shooters,d)
+  end
+ end
+ if #shooters==0 then return end
+ local owner=p.player.UserId
+ local color=Color3.fromRGB(table.unpack(entry.color))
+ p.crewHits=p.crewHits or {}
+ if entry.kind=='Barrage' then
+  local cutting={}
+  for _,d in ipairs(shooters) do
+   local job=d.digJob
+   if job and not job.broken and job.contact and (job.ch or scene.dig).generation==job.generation then table.insert(cutting,d) end
+  end
+  if #cutting==0 then notice(p,'Your drones are not cutting anything yet.');return end
+  local ok,message,kind=CrewAbilities.trigger(p.crew,role,scene.crewRoles(p),now)
+  if not ok then notice(p,tostring(message));return end
+  local shots={}
+  for i,d in ipairs(cutting) do
+   local at=now+kind.lead+(i-1)*kind.stagger
+   table.insert(p.crewHits,{at=at,dig='Barrage',drone=d,job=d.digJob,seconds=kind.shotSeconds})
+   table.insert(shots,{drone=d.id,position=d.digJob.contact,at=at})
+  end
+  scene.crewFX:FireAllClients({kind='Barrage',role=role,name=entry.name,owner=owner,color=color,shots=shots,at=now})
+ else
+  -- The seed: the open cell nearest the crew's focus, in a loaded chunk.
+  local point=hr.Position
+  local tapped=p.digFocus and now<(p.digFocusUntil or 0) and p.digFocus
+  if tapped and Vector3.new(tapped.X-point.X,0,tapped.Z-point.Z).Magnitude<=DigCube.MINE_RADIUS then point=tapped end
+  local best,bestDig=scene.crewDigSeed(point)
+  if not best then notice(p,'No rock here to blast.');return end
+  local ok,message,kind=CrewAbilities.trigger(p.crew,role,scene.crewRoles(p),now)
+  if not ok then notice(p,tostring(message));return end
+  local cell=bestDig.cube.cells[best]
+  local center=bestDig.origin+Vector3.new(cell.cx,cell.y1,cell.cz)
+  table.insert(p.crewHits,{at=now+kind.impact,dig='Shockwave',drone=shooters[1],point=center,budget=power*DigCube.STRIKE.seconds})
+  scene.crewFX:FireAllClients({kind='Shockwave',role=role,name=entry.name,owner=owner,color=color,position=center,radius=DigCube.STRIKE.radius*.8,at=now,impact=kind.impact})
+ end
+ p.lastCrewJSON=nil
+ commandReply(p.player,payload,'accepted')
+end
+function scene.crewDigHit(p,hit)
+ local DigCube=Config.DigCube
+ local d=hit.drone
+ if not healthy(p) or not d or d.hp<=0 or d.owner~=p.player.UserId then return end
+ if hit.dig=='Barrage' then
+  local job=hit.job
+  local dig=job.ch or scene.dig
+  if d.digJob~=job or job.broken or dig.generation~=job.generation then return end
+  local bite=math.max((d.stats.miningDPS or 0)*job.style.power*hit.seconds,job.maxHp*DigCube.STRIKE.bite)
+  job.hp-=bite
+  d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1);d.digDirty=true
+  scene.digChips(job,d,p)
+  if job.hp<=0 then
+   scene.digBreak(job,d,p)
+   if job.queue then scene.digNextLine(d,p,job) end
+  end
+ else
+  -- Chosen again at impact: a drone may have taken the first cell meanwhile.
+  local seed,dig=scene.crewDigSeed(hit.point)
+  if not seed then return end
+  local cube=dig.cube
+  local taken={}
+  for id in pairs(dig.claimed) do taken[id]=true end
+  local style=DigCube.style(d.role)
+  local ids=DigCube.cluster(cube,seed,{radius=DigCube.STRIKE.radius,maxCells=DigCube.STRIKE.maxCells,budget=hit.budget,taken=taken,preferOre=true,
+   mul=function(id) return scene.digHpMul(id,dig) end})
+  if not dig.rendered then scene.digRender(dig) end
+  local _,cx,cz=DigCube.chunkArea(cube,ids)
+  local volume=DigCube.volume(cube,ids)
+  scene.digBreak({ch=dig,generation=dig.generation,ids=ids,left=table.clone(ids),key=DigCube.key(ids),code=style.code,style=style,kernel=style.kernel,
+   cx=cx,cz=cz,hp=0,maxHp=1,volume=volume,volFrac=0,rock=DigCube.rockDrops(volume),rockPaid=0,nodes={}},d,p)
+ end
+end
 function scene.crewAbility(p,payload)
  if type(payload)~='table' or type(payload.role)~='string' or #payload.role>24 or payload.runId~=data(p).run.id then return end
+ if p.digging and scene.digField then scene.crewAbilityDig(p,payload);return end
  local square=p.miningSquare
  local hr=characterRoot(p)
  if not square or not hr or activeAssault(p) or p.busy then notice(p,'Walk onto a field first.');return end
@@ -6944,6 +7097,7 @@ function scene.crewStep(p)
   local hit=hits[index]
   if now<hit.at then index+=1;continue end
   table.remove(hits,index)
+  if hit.dig then scene.crewDigHit(p,hit);continue end
   local r=hit.rock
   if healthy(p) and scene.crewRockOpen(p,r,nil) then
    local amount=hit.damage(r)

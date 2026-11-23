@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 23 — the game itself must be fun; ore opened by drones, not by jumping
+
+"figure out how to make this game's mining fun. currently pickign up rocks is lame, jumping streaks dotn do anything, and you just stand around trying not to get flashbanged. the idea here is novel, it is a cool game. but it currentl yis carried by effects. teh game itslef needs to be fun". Then: "also rock ores appear lazily, and opening them is sort of anithetical to the whole drone automation idea. really keep working. i need this game to be great, not good".
+
+This supersedes "gems only by jumping" (Nov 22) and "the jump-to-open gems stay" (Nov 23, earlier). What was built for it is in PROJECT_STATE; the design reasoning and what is still a hypothesis are in [MINING_SATISFACTION](MINING_SATISFACTION.md). Not yet judged by the owner in Play.
+
 ## November 23 — two layers; no falling through, just ground underneath
 
 "2 layers now, and make it so you dont fall through, its just the ground". The test field has 2 rock layers; under the last layer is solid ground that looks like the surface ground and is never dug.
