@@ -640,6 +640,18 @@ local CHAIN_STEP=.085 -- seconds per hop outward from the beam's cell
 -- near the beam (DEBRIS_NEAR at the beam, 1 at DEBRIS_FALLOFF studs and out).
 local DEBRIS_THROW,DEBRIS_UP=1.6,1.2
 local DEBRIS_NEAR,DEBRIS_FALLOFF=1.35,10
+-- Aimed throws (owner, Nov 23: "the rubble is a regression. it should be
+-- thrown better"): a piece picks where it lands, on the rock past the hole
+-- (DEBRIS_REACH studs past where it starts, times the role's spread), finds
+-- that spot's real surface by a ray, and leaves at the one velocity that
+-- arcs it there over an apex DEBRIS_APEX studs above (times the role's
+-- height). Rising it passes through the rock (DigRubbleFresh); once it falls
+-- it collides again and lands, bounces and tumbles. Plain, ring, waves,
+-- rows, jet, shatter and blast breaks aim; crumble, column, levitate and
+-- fountain keep their own motion.
+local DEBRIS_REACH={2.5,6}
+local DEBRIS_APEX={1.4,9}
+local AIMED={plain=true,ring=true,waves=true,rows=true,jet=true,shatter=true,blast=true}
 -- Light chips (owner, Nov 22): now and then a much smaller piece breaks off
 -- the top of a chunk and, weighing less, flies far higher than the rest.
 local PEBBLE_CHANCE=.25 -- per piece
@@ -714,6 +726,46 @@ function V:crackCell(poly: {{number}},pieces: number,fixed: number?,twist: numbe
  end
  return #out>0 and out or {poly}
 end
+-- The topmost dig rock under a point (nil without a hit).
+function V:surfaceY(at: Vector3): number?
+ local holder=self.holder
+ if not holder then return nil end
+ local ok,y=pcall(function()
+  local params=self.rayParams
+  if not params then
+   params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include
+   self.rayParams=params
+  end
+  params.FilterDescendantsInstances={holder}
+  local hit=workspace:Raycast(Vector3.new(at.X,self.origin.Y+self.cube.height+40,at.Z),Vector3.new(0,-(self.cube.height+80),0),params)
+  return hit and hit.Position.Y
+ end)
+ return ok and y or nil
+end
+-- Aim a released piece (AIMED): land on the rock past the hole, high arc.
+function V:aimShard(f: any,primary: BasePart,fx: any)
+ local r=self.random
+ local g=(workspace.Gravity and workspace.Gravity>0) and workspace.Gravity or 196.2
+ local dir=f.out
+ if f.pattern=='jet' then dir=f.jet
+ elseif f.pattern=='shatter' then dir=(f.out+Vector3.new(r:NextNumber(-.6,.6),0,r:NextNumber(-.6,.6))).Unit end
+ local pos=primary.Position
+ local near=f.near or 1
+ local spread=math.clamp((fx.out[1]+fx.out[2])*.5/5,.6,3.5)
+ local reach=math.max(1.5,r:NextNumber(DEBRIS_REACH[1],DEBRIS_REACH[2])*spread*near)
+ local spot=Vector3.new(pos.X,0,pos.Z)+dir*reach
+ local landY=self:surfaceY(spot) or (self.origin.Y+self.cube.height)
+ local height=math.clamp((fx.up[1]+fx.up[2])*.5/9,DEBRIS_APEX[1],DEBRIS_APEX[2])*r:NextNumber(.8,1.25)*near
+ local apex=math.max(pos.Y,landY)+height
+ local vy=math.sqrt(2*g*math.max(apex-pos.Y,.05))
+ local T=vy/g+math.sqrt(2*math.max(apex-landY,.05)/g)
+ primary.AssemblyLinearVelocity=Vector3.new(spot.X-pos.X,0,spot.Z-pos.Z)/T+Vector3.yAxis*vy
+ f.aimed={landY=landY,apex=apex}
+ if self.freshReady then
+  f.fresh=true
+  for _,q in ipairs(f.parts) do q.part.CollisionGroup='DigRubbleFresh' end
+ end
+end
 function V:physicsReady(): boolean
  local now=os.clock()
  if self.physics==nil or (not self.physics and now>=(self.physicsCheckAt or 0)) then
@@ -723,6 +775,8 @@ function V:physicsReady(): boolean
    return physics:IsCollisionGroupRegistered('DigRubble') and physics:IsCollisionGroupRegistered('DigRubbleFloor')
   end)
   self.physics=ok and ready==true
+  local okF,fresh=pcall(function() return game:GetService('PhysicsService'):IsCollisionGroupRegistered('DigRubbleFresh') end)
+  self.freshReady=okF and fresh==true
  end
  return self.physics==true
 end
@@ -1080,6 +1134,15 @@ function V:releaseShard(f: any)
   f.clear=0
   local boost=DEBRIS_UP*DEBRIS_NEAR -- light: always the strongest throw
   local lift=math.min(PEBBLE_UP_MAX*boost,math.max(fx.up[2],PEBBLE_UP_MIN)*r:NextNumber(PEBBLE_UP[1],PEBBLE_UP[2])*boost)
+  if AIMED[f.pattern or 'plain'] then
+   -- Over the aimed chunks' highest arc: 3.5x its rise (about 1.9x the speed).
+   local g=(workspace.Gravity and workspace.Gravity>0) and workspace.Gravity or 196.2
+   local pos=primary.Position
+   local landY=self:surfaceY(pos) or (self.origin.Y+self.cube.height)
+   local base=math.min(pos.Y,f.floor or pos.Y) -- from its chunk's foot
+   local rise=math.max(pos.Y,landY)+math.clamp((fx.up[1]+fx.up[2])*.5/9,DEBRIS_APEX[1],DEBRIS_APEX[2])*1.25*DEBRIS_NEAR-base
+   lift=math.max(lift,math.sqrt(2*g*3.5*math.max(rise,.05)))
+  end
   local side=f.out+Vector3.new(r:NextNumber(-.5,.5),0,r:NextNumber(-.5,.5))
   side=side.Magnitude>.05 and side.Unit or f.out
   primary.AssemblyLinearVelocity=side*r:NextNumber(3,7)+Vector3.yAxis*lift
@@ -1106,6 +1169,7 @@ function V:releaseShard(f: any)
   local away=(f.out+Vector3.new(r:NextNumber(-.6,.6),0,r:NextNumber(-.6,.6))).Unit
   primary.AssemblyLinearVelocity=away*r:NextNumber(fx.out[1],fx.out[2])+Vector3.yAxis*r:NextNumber(fx.up[1],fx.up[2])
  end
+ if AIMED[pattern or 'plain'] then self:aimShard(f,primary,fx) end
  local roll=Vector3.yAxis:Cross(f.out)
  local w=fx.spin[2]*.25
  primary.AssemblyAngularVelocity=roll*r:NextNumber(fx.spin[1],fx.spin[2])+Vector3.new(r:NextNumber(-w,w),r:NextNumber(-w,w),r:NextNumber(-w,w))
@@ -1221,6 +1285,11 @@ function V:stepShards(now: number)
     primary.AssemblyLinearVelocity=Vector3.new(v.X*.4,-48,v.Z*.4)
    end
    f.pos=primary.Position
+   if f.fresh and primary.Parent and primary.AssemblyLinearVelocity.Y<0 then
+    -- Falling now: it collides again and lands on the rock.
+    f.fresh=nil
+    for _,q in ipairs(f.parts) do q.part.CollisionGroup='DigRubble' end
+   end
    if primary.Position.Y<f.floor-8 or not primary.Parent then self:dropShard(f);table.remove(self.frags,i);continue end
    if t>=f.life or (f.flyAt and now>=f.flyAt) then self:settle(f)
    else
@@ -1233,7 +1302,7 @@ function V:stepShards(now: number)
     if f.released and not (f.keeper and f.dust and not f.dust.goneAt) then
      if not f.shrinkAt then
       local speed=primary.AssemblyLinearVelocity.Magnitude
-      if (t>RUBBLE_SETTLE and speed<RUBBLE_SLOW) or t>2.8 then f.shrinkAt=now;f.vanishing=true end
+      if (t>RUBBLE_SETTLE and speed<RUBBLE_SLOW and not f.fresh) or t>2.8 then f.shrinkAt=now;f.vanishing=true end
      end
      if f.shrinkAt then
       local u=math.clamp((now-f.shrinkAt)/RUBBLE_SHRINK,0,1)
@@ -1413,13 +1482,16 @@ local CRACK_TIP={0,.025,.055} -- radians of tilt at each stage
 local CRACK_JOLT=.2 -- seconds of the pop and settle
 -- Readable targets (owner, Nov 23: "the old one was good because there were
 -- clear standout targets"): the piece a drone is working stands up out of
--- the rock from the moment it is picked, with its own silhouette and shadow,
--- outlined and tinted in the drone's color (this supersedes the Nov 22
--- rock-colored outline). Others' pieces get the same, fainter.
-local TARGET_RAISE=.7 -- studs the target stands proud of the surface
-local TARGET_RISE=.22 -- seconds to rise (ease-out)
-local TARGET_FILL={own=.78,other=.9} -- highlight fill transparency
-local TARGET_LINE={own=.15,other=.55} -- outline transparency when not pulsing
+-- the rock, with its own silhouette and shadow, outlined and lightly tinted
+-- in the drone's color (this supersedes the Nov 22 rock-colored outline).
+-- Only while it is actually being mined (owner, Nov 23: "the raise should
+-- only happen during mining, same with the full highlight, which should
+-- also be toned down"): charging or travelling, the piece sits flush with
+-- no highlight; both ease in and out over TARGET_RISE.
+local TARGET_RAISE=.55 -- studs the target stands proud of the surface while mined
+local TARGET_RISE=.18 -- seconds to rise or settle
+local TARGET_FILL={own=.9,other=1} -- highlight fill transparency while mined
+local TARGET_LINE={own=.45,other=.8} -- outline transparency while mined (pulses brighter)
 local TARGET_HIGHLIGHTS=24 -- Roblox draws at most 31 Highlights; leave room
 local BLACK=Color3.new(0,0,0)
 function V:crackIndex(job: any,progress: number): (number,number)
@@ -1528,9 +1600,9 @@ function V:buildProxy(piece: any,owned: boolean,chunk: {number},code: string?): 
   local key=owned and 'own' or 'other'
   local tint=V.primaryColor(code)
   highlight=Instance.new('Highlight');highlight.Name='DigTarget';highlight.DepthMode=Enum.HighlightDepthMode.Occluded
-  highlight.FillColor=tint;highlight.FillTransparency=TARGET_FILL[key]
+  highlight.FillColor=tint;highlight.FillTransparency=1
   highlight.OutlineColor=tint:Lerp(Color3.new(1,1,1),.25)
-  highlight.OutlineTransparency=TARGET_LINE[key];highlight.Adornee=model;highlight.Parent=model
+  highlight.OutlineTransparency=1;highlight.Enabled=false;highlight.Adornee=model;highlight.Parent=model
   self.targetHighlights=(self.targetHighlights or 0)+1
  end
  local proxy={parts={},ids=ids,pivot=pivot,step=0,shade=0,joltAt=-10,model=model,core=core,highlight=highlight,since=os.clock(),outline=highlight and highlight.OutlineColor,
@@ -1604,8 +1676,8 @@ function V:poseProxy(proxy: any,now: number)
  end
  -- The mesh pops its own chunks, so the whole piece lifts a little less.
  if proxy.mesh and not sig then lift*=.55 end
- -- Every target stands proud of the rock (TARGET_RAISE), eased in.
- local rise=math.clamp((os.clock()-proxy.since)/TARGET_RISE,0,1)
+ -- A target stands proud of the rock only while it is mined (TARGET_*).
+ local rise=proxy.mined or 0
  lift+=TARGET_RAISE*(1-(1-rise)^3)
  local shake=Vector3.zero
  if not self:reduced() then
@@ -2028,19 +2100,26 @@ function V:crackStage(key: string,progress: number,now: number,tint: Color3,owne
  local point=source and source:GetAttribute('DigPoint')
  if typeof(point)=='Vector3' then proxy.hit=Vector3.new(point.X-proxy.pivot.X,0,point.Z-proxy.pivot.Z) end
  proxy.slamAt=job.slamAt;proxy.pulseAt=job.pulseAt
+ -- Mined amount (0 flush, 1 raised and outlined), eased toward whether a
+ -- drone is cutting it right now.
+ do
+  local dt=math.clamp(now-(proxy.minedAt or now),0,.1);proxy.minedAt=now
+  local goal=cutting and 1 or 0
+  local m=proxy.mined or 0
+  proxy.mined=goal>m and math.min(goal,m+dt/TARGET_RISE) or math.max(goal,m-dt/TARGET_RISE)
+ end
  if proxy.highlight then
-  -- Pulses while the drone works on it (owner, Nov 22), a quick strong beat
-  -- toward white; steady and faint while it only charges or travels.
-  local base=TARGET_LINE[proxy.owned and 'own' or 'other']
-  if cutting then
-   proxy.pulseStart=proxy.pulseStart or now
-   local wave=.5+.5*math.cos((now-proxy.pulseStart)*9)
-   proxy.highlight.OutlineTransparency=base*(1-wave)
-   proxy.highlight.OutlineColor=proxy.outline:Lerp(Color3.new(1,1,1),.55*wave)
-  else
-   proxy.pulseStart=nil
-   proxy.highlight.OutlineTransparency=base;proxy.highlight.OutlineColor=proxy.outline
-  end
+  -- Pulses gently while the drone works on it (owner, Nov 22); gone while
+  -- it only charges or travels.
+  local key=proxy.owned and 'own' or 'other'
+  local m=proxy.mined
+  proxy.highlight.Enabled=m>.02
+  if cutting then proxy.pulseStart=proxy.pulseStart or now else proxy.pulseStart=nil end
+  local wave=proxy.pulseStart and .5+.5*math.cos((now-proxy.pulseStart)*7) or 0
+  local line=TARGET_LINE[key]*(1-.35*wave)
+  proxy.highlight.OutlineTransparency=1-(1-line)*m
+  proxy.highlight.FillTransparency=1-(1-TARGET_FILL[key])*m
+  proxy.highlight.OutlineColor=proxy.outline:Lerp(Color3.new(1,1,1),.3*wave)
  end
  -- Darker as the drone works, back to full color at each crack (or the
  -- role's own tone and curve: over a charge, or only at its end).

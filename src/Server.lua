@@ -3541,6 +3541,12 @@ do
   if not physics:IsCollisionGroupRegistered('DigRock') then physics:RegisterCollisionGroup('DigRock') end
   physics:CollisionGroupSetCollidable('DigRubble','DigRock',true)
   physics:CollisionGroupSetCollidable('DigRubbleFloor','DigRock',false)
+  -- A thrown piece on its way up passes through everything (it arcs out of
+  -- the hole); falling, the client moves it back to DigRubble.
+  if not physics:IsCollisionGroupRegistered('DigRubbleFresh') then physics:RegisterCollisionGroup('DigRubbleFresh') end
+  for _,other in ipairs({'Default','DigRock','DigRubble','DigRubbleFloor','DigRubbleFresh'}) do
+   physics:CollisionGroupSetCollidable('DigRubbleFresh',other,false)
+  end
  end)
  local function rockGroup(d: Instance)
   if d:IsA('BasePart') and d.CollisionGroup=='Default' and d.Name~='DigCrackFloor' then

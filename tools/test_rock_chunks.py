@@ -675,6 +675,15 @@ do -- every role comes apart its own way
  -- (Nov 23: the Charger's ring timing is the chain now: its cells open hop by hop from the slam.)
  for _,x in ipairs(charger) do assert(x.f.char and x.delay>=x.f.char.start+.2-1e-6,'Charger pieces let go in the chain') end
  assert(mean(charger,function(x) return x.v.Y end)>40 and mean(charger,function(x) return x.v.Y end)>mean(ball,function(x) return x.v.Y end),'Charger launches its rock higher than any other break')
+ -- Aimed throws (owner, Nov 23): plain breaks arc out to the rock past the
+ -- hole, over an apex at least 1.4 studs above where they land, moving away.
+ for _,x in ipairs(striker) do
+  local a=x.f.aimed
+  assert(a and a.apex>=a.landY+1.4*.8-1e-6 and x.v.Y>0,'a Striker piece arcs up over its landing spot')
+  assert(v3(x.v.X,0,x.v.Z).Unit:Dot(x.f.out)>.99,'and flies away from the hit')
+ end
+ for _,x in ipairs(ball) do assert(not x.f.aimed,'the Ballcaster column keeps its own throw') end
+ print('PASS aimed throws: plain breaks arc to a chosen spot on the rock; columns, crumbles and levitations keep their own')
  -- Ballcaster: straight up
  assert(mean(ball,function(x) return x.v.Y end)>4*mean(ball,function(x) return v3(x.v.X,0,x.v.Z).Magnitude end),'Ballcaster blasts a column up')
  -- Needler: crumbles, no throw
