@@ -1312,6 +1312,16 @@ local CRACK_LIFT={0,.28,.62} -- studs out of the rock at each stage
 local CRACK_TURN={0,.06,.13} -- radians of turn at each stage
 local CRACK_TIP={0,.025,.055} -- radians of tilt at each stage
 local CRACK_JOLT=.2 -- seconds of the pop and settle
+-- Readable targets (owner, Nov 23: "the old one was good because there were
+-- clear standout targets"): the piece a drone is working stands up out of
+-- the rock from the moment it is picked, with its own silhouette and shadow,
+-- outlined and tinted in the drone's color (this supersedes the Nov 22
+-- rock-colored outline). Others' pieces get the same, fainter.
+local TARGET_RAISE=.7 -- studs the target stands proud of the surface
+local TARGET_RISE=.22 -- seconds to rise (ease-out)
+local TARGET_FILL={own=.78,other=.9} -- highlight fill transparency
+local TARGET_LINE={own=.15,other=.55} -- outline transparency when not pulsing
+local TARGET_HIGHLIGHTS=24 -- Roblox draws at most 31 Highlights; leave room
 local BLACK=Color3.new(0,0,0)
 function V:crackIndex(job: any,progress: number): (number,number)
  local prev=0
@@ -1330,6 +1340,7 @@ end
 function V:dropProxy(proxy: any)
  if proxy.dead then return end
  proxy.dead=true
+ if proxy.highlight then self.targetHighlights=math.max(0,(self.targetHighlights or 0)-1) end
  if proxy.mesh then RockChunks.destroy(proxy.mesh);proxy.mesh=nil end
  proxy.model:Destroy()
  if proxy.aux then proxy.aux:Destroy() end
@@ -1411,13 +1422,17 @@ function V:buildProxy(piece: any,owned: boolean,chunk: {number},code: string?): 
  -- Adornee model while the mesh is still being made.
  local core=fxPart(model,'DigCrackCore',shapes[1].stone);core.Transparency=1;core.Size=Vector3.one*.05;core.CFrame=CFrame.new(pivot)
  model.Parent=self.fx
- -- The old pulsing outline: your own crew's piece breathes an outline in
- -- the rock's own color, lifted toward white (owner, Nov 22: rock, not drone).
+ -- The target outline and tint in the drone's color (TARGET_*): strong on
+ -- your own crew's piece, fainter on others'. It pulses while being cut.
  local highlight
- if owned then
+ if owned or (self.targetHighlights or 0)<TARGET_HIGHLIGHTS then
+  local key=owned and 'own' or 'other'
+  local tint=V.primaryColor(code)
   highlight=Instance.new('Highlight');highlight.Name='DigTarget';highlight.DepthMode=Enum.HighlightDepthMode.Occluded
-  highlight.FillTransparency=1;highlight.OutlineColor=shapes[1].stone:Lerp(Color3.new(1,1,1),.4)
-  highlight.OutlineTransparency=.5;highlight.Adornee=model;highlight.Parent=model
+  highlight.FillColor=tint;highlight.FillTransparency=TARGET_FILL[key]
+  highlight.OutlineColor=tint:Lerp(Color3.new(1,1,1),.25)
+  highlight.OutlineTransparency=TARGET_LINE[key];highlight.Adornee=model;highlight.Parent=model
+  self.targetHighlights=(self.targetHighlights or 0)+1
  end
  local proxy={parts={},ids=ids,pivot=pivot,step=0,shade=0,joltAt=-10,model=model,core=core,highlight=highlight,since=os.clock(),outline=highlight and highlight.OutlineColor,
   turn=self.random:NextNumber(.7,1)*(self.random:NextInteger(0,1)*2-1),tipAxis=self.random:NextNumber(0,math.pi*2),
@@ -1490,6 +1505,9 @@ function V:poseProxy(proxy: any,now: number)
  end
  -- The mesh pops its own chunks, so the whole piece lifts a little less.
  if proxy.mesh and not sig then lift*=.55 end
+ -- Every target stands proud of the rock (TARGET_RAISE), eased in.
+ local rise=math.clamp((os.clock()-proxy.since)/TARGET_RISE,0,1)
+ lift+=TARGET_RAISE*(1-(1-rise)^3)
  local shake=Vector3.zero
  if not self:reduced() then
   local amp=(s>1 and not sig) and .035*math.clamp(proxy.within or 0,0,1) or 0
@@ -1914,14 +1932,15 @@ function V:crackStage(key: string,progress: number,now: number,tint: Color3,owne
  if proxy.highlight then
   -- Pulses while the drone works on it (owner, Nov 22), a quick strong beat
   -- toward white; steady and faint while it only charges or travels.
+  local base=TARGET_LINE[proxy.owned and 'own' or 'other']
   if cutting then
    proxy.pulseStart=proxy.pulseStart or now
    local wave=.5+.5*math.cos((now-proxy.pulseStart)*9)
-   proxy.highlight.OutlineTransparency=.7-.68*wave
+   proxy.highlight.OutlineTransparency=base*(1-wave)
    proxy.highlight.OutlineColor=proxy.outline:Lerp(Color3.new(1,1,1),.55*wave)
   else
    proxy.pulseStart=nil
-   proxy.highlight.OutlineTransparency=.55;proxy.highlight.OutlineColor=proxy.outline
+   proxy.highlight.OutlineTransparency=base;proxy.highlight.OutlineColor=proxy.outline
   end
  end
  -- Darker as the drone works, back to full color at each crack (or the
