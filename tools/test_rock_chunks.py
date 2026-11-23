@@ -587,7 +587,8 @@ do -- jumping on a sealed gem: brighter, long bolts, longer rays, combo crack af
  for k,ray in ipairs(g.rays) do ray.dir=v3(0,1,0);ray.base=g.center;ray.length=3 end
  self:tenseGeode(id,0)
  for _,part in ipairs(g.core) do assert(part.Transparency==0,'the ore blazes at once') end
- assert(g.hitLight and g.hitLight.Brightness>=2,'its light floods out')
+ -- (Owner, Nov 23: break lights toned down: brighter than the ore's idle glow, not a flood.)
+ assert(g.hitLight and g.hitLight.Brightness>=1 and g.hitLight.Brightness<=1.8*1.4+1e-9 and g.hitLight.Range<=6+4*1.4+1e-9,'its light flares, kept small')
  for _,ray in ipairs(g.rays) do assert((ray.tip.WorldPosition-ray.base).Magnitude>=3*2.4-1e-6,'rays shoot out much longer') end
  local long=self.arcSet.long
  assert(#long>=1 and #long<=4,'1-4 extra long bolts: '..#long)

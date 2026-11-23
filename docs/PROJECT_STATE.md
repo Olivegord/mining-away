@@ -1,3 +1,7 @@
+## November 23 — rock-breaking lights toned down
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Break lights (`DigCubeView.lightFlash`: breaks, gem reveals, ore glint, pulse shots): brightness scale .22 → .14, peak 1.6 → .9, every range × .55. Dig role effects (`RoleEffectView` dim cap for shots, volleys and impacts): 1.6 → .9 brightness, 7 → 4.5 studs. Gem-hit light 3 → 1.8 (× combo power), range 10+6p → 6+4p. Starforge heat 8 → 5 studs, about 55% the brightness. The colored flash over a breaking piece is fainter (transparency .5 / .62, was .3 / .45). Tests: rock chunks, dig flow, geodes, fun FX, beam VFX, dig field client pass. **Not seen in Play.**
+
 ## November 23 — old-rocks test: Strikers cut one cell from higher up; no raise; lasers narrow out
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (a test).

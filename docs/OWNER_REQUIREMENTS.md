@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — quieter rock-breaking light
+
+"tone down the lighting effects of rock breaking. make most effects smaller in radius and less max brigtness".
+
 ## November 23 — a test toward the old rocks: one cell, no raise, higher hover, shrinking beams
 
 "there is still somethign compelling about hte old rocks....... to test, make it so that lal the starter laser drones only break one cell at a time, remove the visual cell raise, make them hover higher above the rocks, and finnaly, make it so their beams shrink in width when they are done".
