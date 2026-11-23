@@ -1979,7 +1979,7 @@ do
  SIG.Z={ring={amp=.3,speed=20,width=.8,glow=.5},tiles=function(self,proxy,rec,p,now)
   local h=proxy.hit or Vector3.zero
   local n=proxy.hits or 0
-  local reach=.9+.45*n
+  local reach=(.9+.45*n)*DigCube.CELL_SCALE/1.4 -- (wider with the Nov 23 cells)
   local deep=math.min(2.4,.45*n)
   local flash=math.clamp(1-(now-(proxy.hitAt or -9))/.16,0,1)
   return function(tile)

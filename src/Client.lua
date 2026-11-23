@@ -334,13 +334,16 @@ local function restoreCamera(ch)
     camera.CFrame=CFrame.lookAt(focus-delta.Unit*20+Vector3.yAxis*20,focus+delta.Unit*4)
    end
    -- Begin zoomed out; the player can still scroll in. Clamp once, then release.
-   player.CameraMaxZoomDistance=math.max(player.CameraMaxZoomDistance,70)
+   -- Zoom-out is capped at 60 studs (owner, Nov 23: "cap the camera zoom out
+   -- in game at a reasonable amount"; Roblox's default is 128).
+   player.CameraMaxZoomDistance=60
    local minimum=player.CameraMinZoomDistance;player.CameraMinZoomDistance=28
    task.delay(.25,function() player.CameraMinZoomDistance=minimum end)
    RunService:UnbindFromRenderStep('MiningAwayInitialView')
   end)
  end
 end
+player.CameraMaxZoomDistance=60 -- (the zoom-out cap, also before any character)
 connect(player.CharacterAdded,restoreCamera);if player.Character then task.spawn(restoreCamera,player.Character) end
 local frame,label,corner=U.frame,U.text,U.corner
 local function button(parent,pos,size,text,callback,color)

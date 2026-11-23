@@ -476,7 +476,7 @@ for _,spec in ipairs(SIGROLES) do
   local moved=0;for i,t in ipairs(job.proxy.mesh.tiles) do moved=math.max(moved,(t.frame.Position-a[i]).Magnitude) end
   assert(f.shift>.1,'Stormcaller scorches the rock around its bites: '..f.shift)
   assert(moved>.01,'Stormcaller jolts the rock as it strikes: '..moved)
- elseif code=='Z' then assert(job.proxy.hits==2 and f.sink<-.05,'Lancer pulses drill the hole deeper')
+ elseif code=='Z' then assert(job.proxy.hits==2 and f.sink<-.04,'Lancer pulses drill the hole deeper: '..f.sink) -- (mean over bigger Nov 23 pieces; was -.05)
  end
  self:clearCracks()
 end

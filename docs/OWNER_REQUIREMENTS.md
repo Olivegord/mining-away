@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — wider cells; camera zoom-out capped
+
+"make every single voronoi cell break bigger in width so its easier to navigate. also cap the camera zoom out in game at a reasonable amount".
+
 ## November 23 — quieter rock-breaking light
 
 "tone down the lighting effects of rock breaking. make most effects smaller in radius and less max brigtness".

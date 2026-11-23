@@ -34,7 +34,13 @@ D.WIDTH=88
 -- a cell is about 1.4x the old work for about 3x the rock, and a chunk at
 -- cut size 1 is still about one cell.
 D.LAYERS=9
-D.CELL_SCALE=1.4
+-- Owner, Nov 23 (later): "make every single voronoi cell break bigger in
+-- width so its easier to navigate": CELL_SCALE 1.4 -> 2.0 (each cell about
+-- 2x the area; layers keep their depth). HP_SCALE .23 -> .16 so a cell is
+-- about 1.4x the work for about 2x the rock; BASE_CUT_AREA 94 -> 192 so a
+-- chunk at cut size 1 is still about one cell; gem chance per volume kept
+-- (the per-cell clamp and GEM_MAX_PER_CELL rise with the bigger cells).
+D.CELL_SCALE=2.0
 D.GAP=0 -- seamless: no crack lines until a drone cuts
 D.CORE=.7 -- share of a cell (about its centroid) that must be open above before it can be cut
 D.DEPTH_PULL=2^(9/(D.LAYERS-1)) -- per-layer preference for going deeper (2 per old 4.4-stud layer)
@@ -57,10 +63,10 @@ D.CENTER={160,D.GROUND-D.HEIGHT,0}
 -- Owner, Nov 22: "the first layer should be a lot hardier, and the others
 -- too. it should not melt through them super fast": 2.5x the old first layer
 -- (was .2), and steeper with depth (was .4).
-D.HP_SCALE=.23
+D.HP_SCALE=.16
 D.HARDNESS_PER_LAYER=.55*9/(D.LAYERS-1) -- the bottom layer takes about 6x the work of the top (per stud of rock)
 D.MINE_RADIUS=16 -- studs: drones only cut chunks this close to their player, so you move to keep digging
-D.BASE_CUT_AREA=94 -- square studs of top face in a chunk at cutSize 1 (about 11 studs across)
+D.BASE_CUT_AREA=192 -- square studs of top face in a chunk at cutSize 1 (about 16 studs across)
 D.MAX_CHUNK=40
 D.PAUSE=1.1 -- seconds between the split and the gem-or-nothing reveal
 D.TILE=11 -- intact stretches render as one block per tile
@@ -214,7 +220,7 @@ D.STYLES={
   shot={hover=7,chargeMin=.35,chargeMax=2,chargeDiv=1.4,rested=.4,flight=.26,recover=.15}},
  Needler={code='N',kernel='shot',pick='near',size='cell',pieces='none',power=1,color={255,195,94},shape='Dart',carveAhead=true,
   shot={hover=4.5,first=.25,rested=.6,interval=.2,windup=.05,flight=.04,adjacent=.25,deepPower=1.25,deepLayer=4,maxLive=2},
-  near={radius=7,falloff=5,adjacent=6,exposed=2},hints={radius=6,max=12,life=8}},
+  near={radius=10,falloff=7,adjacent=6,exposed=2},hints={radius=9,max=12,life=8}}, -- (radii x1.43 with the Nov 23 wider cells)
  Bubbler={code='U',kernel='beam',pick='cone',size='large',pieces='none',early=true,power=.95,color={60,232,212},beam='Repair',collect={ready=.25,range=1e6}},
  Halver={code='H',kernel='beam',pick='wall',size='medium',pieces='none',early=true,power=.8,color={80,100,255},beam='Lance',rockMul=1.5,wall={edge=4,other=.3}},
  -- Owner references, Nov 22: three painted attacks (StrikeArt) in the
@@ -237,9 +243,9 @@ D.STYLES={
  -- Ramiel charges on its original 4.94 s clock (the glass rig's filmed beats);
  -- the bigger budget keeps its rate (cycle 3.7 s -> 6.0 s).
  Ramiel={code='P',kernel='volley',pick='ore',size='cluster',pieces='none',power=1,color={249,22,60},shape='Prism',carveAhead=true,oreBias=6,
-  volley={hover=10,charge=4.94,flight=.06,beamHold=.42,breakDelay=.4,recover=.5,budget=5.4,radius=9,maxCells=8,preferOre=true}},
+  volley={hover=10,charge=4.94,flight=.06,beamHold=.42,breakDelay=.4,recover=.5,budget=5.4,radius=13,maxCells=8,preferOre=true}}, -- (radius 9 -> 13 with the Nov 23 wider cells)
  Nomad={code='A',kernel='volley',pick='cone',size='cluster',pieces='none',power=1,color={70,160,255},shape='Nomad',carveAhead=true,
-  volley={hover=16,charge=2.2,flight=.95,breakDelay=0,recover=.4,budget=3.4,radius=5.5,maxCells=7,preferOre=false,blastRadius=4}},
+  volley={hover=16,charge=2.2,flight=.95,breakDelay=0,recover=.4,budget=3.4,radius=8,maxCells=7,preferOre=false,blastRadius=6}}, -- (5.5 -> 8, blast 4 -> 6 with the wider cells)
  -- Pulse laser (owner's reference video): short punchy pulses, each bites a big piece out.
  Lancer={code='Z',kernel='pulse',pick='cone',size='medium',pieces='none',early=true,power=1,color={255,236,170},pulse={charge=.45,interval=.7,bite=.36,hover=7}},
 } :: {[string]:any}
@@ -254,7 +260,7 @@ function D.style(roleOrCode: string?): any
 end
 D.BRITTLE_BIAS=3;D.DEPTH_BITE=.35;D.SEAL_PER_BREAK=3;D.SEAL_LIVE=4
 -- A little rarer (owner, Nov 22): x.75, about 0.95 per 1000 cubic studs.
-D.GEM_P_ORE=.30;D.GEM_P_STONE=.026;D.GEM_VOL=77;D.GEM_VALUE_K=1.4;D.GEM_MAX_PER_CELL=2
+D.GEM_P_ORE=.30;D.GEM_P_STONE=.026;D.GEM_VOL=77;D.GEM_VALUE_K=1.4;D.GEM_MAX_PER_CELL=3
 
 -- Park-Miller generator: exact in doubles, identical on server and clients.
 function D.rng(seed: number)
@@ -1245,7 +1251,7 @@ function D.placeGems(cube: any,random: () -> number): {[number]:any}
    local v=c.area*(c.y1-c.y0)
    -- Nov 23 cells hold about 3x the rock: same gems per volume, so a big
    -- cell's expected count can pass 1 (up to GEM_MAX_PER_CELL gems).
-   local p=math.clamp(v/D.GEM_VOL,.5,4.8)*(c.ore>0 and D.GEM_P_ORE or D.GEM_P_STONE)
+   local p=math.clamp(v/D.GEM_VOL,.5,10)*(c.ore>0 and D.GEM_P_ORE or D.GEM_P_STONE)
    local count=math.floor(p)
    if random()<p-count then count+=1 end
    if count>0 then

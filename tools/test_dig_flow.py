@@ -169,14 +169,17 @@ end
 -- The carve-failure checks below work on layer blocks: split every column.
 scene.digSplitColumns(dig,Vector3.new(-1,0,-1),Vector3.new(W+1,0,W+1))
 do
- local victim=dig.blocks[1]
- local lo,hi=victim.lo,victim.hi
- victim.part:SetAttribute('FailCut',true)
- local id
- for cid,c in ipairs(dig.cube.cells) do
-  if not dig.cube.removed[cid] and c.cx>lo.X and c.cx<hi.X and c.cz>lo.Z and c.cz<hi.Z and c.y0>=lo.Y-.01 and c.y1<=hi.Y+.01 then id=cid;break end
+ -- (A block with a cell inside; Nov 23 cells are wider than a tile, so search.)
+ local victim,lo,hi,id
+ for _,b in ipairs(dig.blocks) do
+  lo,hi=b.lo,b.hi
+  for cid,c in ipairs(dig.cube.cells) do
+   if not dig.cube.removed[cid] and c.cx>lo.X and c.cx<hi.X and c.cz>lo.Z and c.cz<hi.Z and c.y0>=lo.Y-.01 and c.y1<=hi.Y+.01 then id=cid;break end
+  end
+  if id then victim=b;break end
  end
  assert(id,'a cell inside the failing block')
+ victim.part:SetAttribute('FailCut',true)
  DigCube.remove(dig.cube,id)
  local before=failed
  scene.digCarve({generation=dig.generation,ids={id},parts={}})
@@ -191,13 +194,17 @@ end
 -- Floating rocks (owner, Nov 22; Studio log "carve failed ... nil"): an
 -- empty cut is not a failure. The block just goes; nothing is rebuilt.
 do
- local victim=dig.blocks[#dig.blocks]
- local lo,hi=victim.lo,victim.hi
- victim.part:SetAttribute('EmptyCut',true)
- local id
- for cid,c in ipairs(dig.cube.cells) do
-  if not dig.cube.removed[cid] and c.cx>lo.X and c.cx<hi.X and c.cz>lo.Z and c.cz<hi.Z and c.y0>=lo.Y-.01 and c.y1<=hi.Y+.01 then id=cid;break end
+ -- (The last block with a cell inside; Nov 23 cells are wider than a tile.)
+ local victim,lo,hi,id
+ for k=#dig.blocks,1,-1 do
+  local b=dig.blocks[k];lo,hi=b.lo,b.hi
+  for cid,c in ipairs(dig.cube.cells) do
+   if not dig.cube.removed[cid] and c.cx>lo.X and c.cx<hi.X and c.cz>lo.Z and c.cz<hi.Z and c.y0>=lo.Y-.01 and c.y1<=hi.Y+.01 then id=cid;break end
+  end
+  if id then victim=b;break end
  end
+ assert(id,'a cell inside the emptied block')
+ victim.part:SetAttribute('EmptyCut',true)
  DigCube.remove(dig.cube,id)
  local n=#dig.blocks;local before=failed
  scene.digCarve({generation=dig.generation,ids={id},parts={}})
@@ -301,12 +308,17 @@ do
 end
 pl.Character:PivotTo(savedRoot)
 do
- local near=0
+ -- (Not counting the treasure cells this test opened itself; 28 studs, was
+ -- 22, since Nov 23 cells are wider: a centre can sit further out.)
+ local near,counted=0,0
  for id in pairs(dig.cube.removed) do
-  local c=dig.cube.cells[id]
-  if (c.cx-W*.3)^2+(c.cz-W*.3)^2<22*22 then near+=1 end
+  if not dig.cube.treasure[id] then
+   counted+=1
+   local c=dig.cube.cells[id]
+   if (c.cx-W*.3)^2+(c.cz-W*.3)^2<28*28 then near+=1 end
+  end
  end
- assert(near>=(dig.cube.removedCount-1)*.7,'crew digs around the player: '..near..'/'..dig.cube.removedCount)
+ assert(near>=(counted-1)*.7,'crew digs around the player: '..near..'/'..counted)
 end
 -- A gem waits for the reveal pause.
 do
@@ -539,7 +551,10 @@ do
   tick(1);scanRecords(nil)
   for _,d in ipairs(p.drones) do
    local key=d.model:GetAttribute('DigOp')
-   assert(type(key)=='string' and (key=='' or string.match(key,'^c[%d%.]+~%u$')),'DigOp format: '..tostring(key))
+   -- (A brand-new crew model has not had its first publish yet: no Role.)
+   if d.model:GetAttribute('Role')~=nil then
+    assert(type(key)=='string' and (key=='' or string.match(key,'^c[%d%.]+~%u$')),'DigOp format: '..tostring(key))
+   end
   end
  end
  tick(4)

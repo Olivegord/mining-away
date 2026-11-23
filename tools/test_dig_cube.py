@@ -57,7 +57,7 @@ local avg={}
 for _,cut in ipairs({1,2}) do
  local total=0
  for i=1,30 do
-  local seed=cube.layers[1].cells[i*5]
+  local seed=cube.layers[1].cells[(i*5-1)%#cube.layers[1].cells+1]
   local ids=D.chunk(cube,seed,cut,nil,chunkRnd)
   check(ids[1]~=nil and table.find(ids,seed)~=nil,'chunk holds its seed')
   for _,id in ipairs(ids) do check(cube.cells[id].layer==1,'chunk stays in one layer') end
@@ -129,7 +129,9 @@ local recent={}
 local claims={}
 local focusX,focusZ=W*.3,W*.4
 local maxLayer=1
-for step=1,200 do
+-- The same rock as 200 cuts of the 1.4-scale cells (fewer, bigger cells now).
+local STEPS=math.floor(200*(1.4/D.CELL_SCALE)^2+.5)
+for step=1,STEPS do
  local taken,points={},{}
  for _,id in ipairs(claims) do taken[id]=true;table.insert(points,{cube.cells[id].cx,cube.cells[id].cz}) end
  local id=D.pick(cube,{focusX=focusX,focusZ=focusZ,taken=taken,takenPoints=points,recent=recent,now=step,random=rnd})
@@ -139,7 +141,7 @@ for step=1,200 do
  table.insert(claims,id);if #claims>4 then table.remove(claims,1) end
  D.remove(cube,id);recent[id]=step
  maxLayer=math.max(maxLayer,cube.cells[id].layer)
- if step==180 then focusX,focusZ=W*.75,W*.7 end
+ if step==math.floor(STEPS*.9) then focusX,focusZ=W*.75,W*.7 end
 end
 -- No regular cell floats: a crew cutting whole chunks leaves every cell
 -- resting on rock under its middle (owner, Nov 22; only sealed gem cells may float).
@@ -180,8 +182,14 @@ end
 -- A sealed cell may float: it does not stop the cell under it being cut.
 do
  local probe=D.build(777)
- local top=probe.layers[1].cells[5]
- local under=D.below(probe,top)[1]
+ -- (A top cell over a lower cell's core; searched, the layout depends on geometry.)
+ local top,under
+ for _,t in ipairs(probe.layers[1].cells) do
+  for _,u in ipairs(D.below(probe,t)) do
+   if table.find(D.shoulders(probe,u),t) then top,under=t,u;break end
+  end
+  if top then break end
+ end
  for _,a in ipairs(D.shoulders(probe,under)) do if a~=top then D.remove(probe,a) end end
  for _,a in ipairs(D.above(probe,under)) do if a~=top then D.remove(probe,a) end end
  check(not D.diggable(probe,under),'a regular cell above blocks the cut')
@@ -214,11 +222,13 @@ for L=1,#cube.layers do counts[#counts+1]=string.format('%d%%',math.floor(100*(a
 -- Drone chunk sizes: tiny to huge, bigger chunks drop more rock.
 local tinyN,hugeN=0,0
 for i=1,20 do
- local seed=cube.layers[1].cells[i*3]
+ local seed=cube.layers[1].cells[(i*3-1)%#cube.layers[1].cells+1]
  tinyN+=D.rockDrops(D.volume(cube,D.chunk(cube,seed,D.CHUNK_SIZES.tiny,nil,chunkRnd)))
  hugeN+=D.rockDrops(D.volume(cube,D.chunk(cube,seed,D.CHUNK_SIZES.huge,nil,chunkRnd)))
 end
-check(hugeN>tinyN*2.5,'huge chunks drop more rock: '..hugeN..' vs '..tinyN)
+-- (Nov 23 cells are 2x wider, so even tiny chunks drop ~2 and huge ones reach
+-- the MAX_ROCK_DROPS cap of 4: 1.5x, was 2.5x.)
+check(hugeN>tinyN*1.5,'huge chunks drop more rock: '..hugeN..' vs '..tinyN)
 local sizes={}
 for slot=1,4 do sizes[D.chunkSize('Striker','x',slot)]=true end
 check(sizes.tiny and sizes.medium and sizes.large and sizes.huge,'starter drones span chunk sizes')
@@ -343,33 +353,32 @@ end
 local pieceSample=D.build(12345)
 do
  local TERRACE=[[
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=80501.566279
-1:0.25:4:4:0:false,2:0.55:9:17:0:false,3:1:29:29:5:true=204389.863524
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=50530.467627
-1:0.25:7:7:0:false,2:0.55:15:22:0:false,3:1:36:36:8:true=177289.646411
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=48886.530332
-1:0.25:5:5:0:false,2:0.55:11:20:0:false,3:1:32:32:6:true=151101.769185
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=26530.531463
-1:0.25:4:4:0:false,2:0.55:10:19:0:false,3:1:33:33:6:true=81241.245289
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=43748.190355
-1:0.25:5:5:0:false,2:0.55:11:21:0:false,3:1:32:32:6:true=139238.423624
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=63286.208225
-1:0.25:4:4:0:false,2:0.55:8:16:0:false,3:1:27:27:5:true=150441.471478
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=64354.659077
-1:0.25:4:4:0:false,2:0.55:10:20:0:false,3:1:33:33:6:true=199296.149459
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=65156.476977
-1:0.25:6:6:0:false,2:0.55:13:23:0:false,3:1:36:36:7:true=228251.378680
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=24229.895702
-1:0.25:7:7:0:false,2:0.55:15:26:0:false,3:1:41:41:8:true=88299.542278
-1:0.4:1:1:0:false,2:1:7:7:1:true=25937.758655]]
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=78973.045997
+1:0.25:3:3:0:false,2:0.55:8:16:0:false,3:1:32:32:6:true=205685.871422
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=57266.027449
+1:0.25:5:5:0:false,2:0.55:11:22:0:false,3:1:35:35:6:true=185339.876717
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=78937.467646
+1:0.25:6:6:0:false,2:0.55:13:24:0:false,3:1:42:42:7:true=291072.622669
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=49973.047142
+1:0.25:4:4:0:false,2:0.55:8:16:0:false,3:1:25:25:4:true=115955.168515
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:12:12:1:true=52243.944848
+1:0.25:5:5:0:false,2:0.55:12:22:0:false,3:1:36:36:7:true=185066.214667
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=45962.801382
+1:0.25:6:6:0:false,2:0.55:14:24:0:false,3:1:40:40:8:true=160860.416717
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=74033.065343
+1:0.25:6:6:0:false,2:0.55:14:27:0:false,3:1:44:44:8:true=288695.198504
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=48526.199859
+1:0.25:4:4:0:false,2:0.55:11:21:0:false,3:1:38:38:7:true=158947.464964
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=31877.094345
+1:0.25:4:4:0:false,2:0.55:9:16:0:false,3:1:31:31:6:true=93868.798269]]
  -- The same id lists and fingerprint the terrace code produced before the
  -- dig-roles change (commit 769110b): its geometry must not move. Refreshed
  -- for the 14 thinner layers (Nov 22), then for 9 deeper layers of bigger
- -- cells (Nov 23); stage structure unchanged.
+ -- cells (Nov 23), then 2x wider cells (Nov 23); stage structure unchanged.
  local lists={}
  for _,L in ipairs({1,4,9}) do
   for _,k in ipairs({3,50,120}) do
-   local seed=pieceSample.layers[L].cells[k]
+   local seed=pieceSample.layers[L].cells[(k-1)%#pieceSample.layers[L].cells+1]
    table.insert(lists,{seed})
    local ids={seed}
    for _,n in ipairs(pieceSample.cells[seed].neighbors) do table.insert(ids,n) end
@@ -480,7 +489,9 @@ local clusterStats={n=0,cells=0}
 local work=D.build(2024)
 do
  local r=D.rng(11)
- local budget=150
+ -- (Scaled with a cell's work: 150 at the 1.4-scale cells; Nov 23 cells are
+ -- 2x the area at .16/.23 the HP per volume.)
+ local budget=150*(D.CELL_SCALE/1.4)^2*(D.HP_SCALE/.23)
  local mul=function(id) return id%5==0 and .6 or 1 end
  local pending={}
  for step=1,160 do
@@ -488,7 +499,7 @@ do
   local claimed=merged(pending,work.sealed or {})
   local seed=D.pick(work,{focusX=W*.45,focusZ=W*.55,taken=claimed,random=r})
   if not seed then break end
-  local ids=D.cluster(work,seed,{radius=9,maxCells=6,budget=budget,taken=claimed,preferOre=step%2==0,mul=mul})
+  local ids=D.cluster(work,seed,{radius=9*D.CELL_SCALE/1.4,maxCells=6,budget=budget,taken=claimed,preferOre=step%2==0,mul=mul})
   check(ids[1]==seed,'cluster: seed first')
   check(#ids<=6,'cluster: at most maxCells')
   local hp=0
@@ -498,7 +509,7 @@ do
    check(not seen[id],'cluster: no repeats');seen[id]=true
    check(not pending[id] and not work.removed[id] and not (work.sealed and work.sealed[id]),'cluster: free cells only')
    local c=work.cells[id]
-   check(math.sqrt((c.cx-s.cx)^2+(c.cz-s.cz)^2)<=9,'cluster: within the radius')
+   check(math.sqrt((c.cx-s.cx)^2+(c.cz-s.cz)^2)<=9*D.CELL_SCALE/1.4+1e-9,'cluster: within the radius')
    hp+=c.hp*mul(id)
   end
   check(#ids==1 or hp<=budget,'cluster: within the HP budget')

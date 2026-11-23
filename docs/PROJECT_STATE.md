@@ -1,3 +1,10 @@
+## November 23 — cells 2x wider; zoom-out capped at 60 studs
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md).
+- **Cells:** `DigCube.CELL_SCALE` 1.4 → 2.0 (each cell about 2x the area; layers unchanged at 9). `HP_SCALE` .23 → .16 (a cell about 1.4x the work for 2x the rock), `BASE_CUT_AREA` 94 → 192, gem chance per volume kept (per-cell clamp 10, up to 3 gems a cell). Radii that meant "a few cells" scale too: Ramiel volley 9 → 13, Nomad 5.5 → 8 (blast 4 → 6), Needler near/hints 7/6 → 10/9, Lancer drill hole ×1.43. A chunk is 983–1,100 cells (was ~1,870): build .07 s, about 2.4 MB of Lua. Striker rock per minute rose to 3,481 (one-cell cuts, each charge pays for more rock; was 2,559 after the one-cell test, 3,190 with medium chunks).
+- **Camera:** `CameraMaxZoomDistance` 60 studs for the local player (Roblox default 128), set at start and at each spawn (the opening view starts at 28).
+- Tests: dig cube, dig flow, rock chunks, dig field, dig field client, geodes, fun FX, beam VFX, pickups, mining flight, interaction aim pass; bundles compile. Fixtures that assumed smaller cells were updated (index wrap, searched layouts, crew-sim steps and volley budget scaled by cell size, rock-drop ratio 1.5x under the 4-drop cap, Lancer sink −.04, unpublished new models skipped in the DigOp replay check). **Not seen in Play.**
+
 ## November 23 — rock-breaking lights toned down
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Break lights (`DigCubeView.lightFlash`: breaks, gem reveals, ore glint, pulse shots): brightness scale .22 → .14, peak 1.6 → .9, every range × .55. Dig role effects (`RoleEffectView` dim cap for shots, volleys and impacts): 1.6 → .9 brightness, 7 → 4.5 studs. Gem-hit light 3 → 1.8 (× combo power), range 10+6p → 6+4p. Starforge heat 8 → 5 studs, about 55% the brightness. The colored flash over a breaking piece is fainter (transparency .5 / .62, was .3 / .45). Tests: rock chunks, dig flow, geodes, fun FX, beam VFX, dig field client pass. **Not seen in Play.**
