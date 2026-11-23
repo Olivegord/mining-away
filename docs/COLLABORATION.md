@@ -28,6 +28,8 @@ Run `python3 tools/studio_apply.py` after committing. It talks to the MCP server
 | Something fails midway | Scripts already replaced are put back, and nothing is saved. |
 | Run from a worktree | Requires your branch to contain the integration branch, fast-forwards it, then installs. |
 
+**"not open in Studio. Open sessions: none" while the place is open in Edit** (seen Nov 23): the tool starts Studio's connector (`StudioMCP`, port 13469) and lists sessions at once, but Studio only reconnects to it every few seconds, so with no other program holding a connector open the tool looks before Studio has connected. Hold one open first, wait about 10 seconds, then run the tool as usual, and stop the helper afterwards: `tail -f /dev/null | /Applications/RobloxStudio.app/Contents/MacOS/StudioMCP >/dev/null 2>&1 &`. This changes nothing the tool checks.
+
 It never publishes. Sources travel through the connector in 60 KB pieces because Studio's assistant refuses localhost HTTP; the reassembled text must match the commit's fingerprint before any script is touched. `docs/studio-installed.json` records the last installed commit, time and hashes. The section below describes the older Script Sync path, kept for reference; it is not the install path while its roots error in Studio.
 
 ## Native Script Sync
