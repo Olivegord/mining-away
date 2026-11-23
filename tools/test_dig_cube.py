@@ -160,7 +160,7 @@ do
  end
  local deepest=1
  for id in pairs(dug.removed) do deepest=math.max(deepest,dug.cells[id].layer) end
- check(deepest>=3,'float check digs down: '..deepest)
+ check(deepest>=math.min(3,D.LAYERS),'float check digs down: '..deepest)
  for _,cell in ipairs(dug.cells) do
   if not dug.removed[cell.id] and not (dug.sealed and dug.sealed[cell.id]) and cell.layer<#dug.layers then
    check(D.supported(dug,cell.id,0,nil),'cell '..cell.id..' (layer '..cell.layer..') does not float')
@@ -537,7 +537,7 @@ do
  check(clusterStats.n>=100 and clusterStats.cells/clusterStats.n>1.5,'clusters hold several cells: '..clusterStats.cells..'/'..clusterStats.n)
  local deepest=1
  for id in pairs(work.removed) do deepest=math.max(deepest,work.cells[id].layer) end
- check(deepest>=3,'clusters dig down: '..deepest)
+ check(deepest>=math.min(3,D.LAYERS),'clusters dig down: '..deepest)
  for _,cell in ipairs(work.cells) do
   if not work.removed[cell.id] and not (work.sealed and work.sealed[cell.id]) and cell.layer<#work.layers then
    check(D.supported(work,cell.id,0,nil),'after clusters, cell '..cell.id..' (layer '..cell.layer..') does not float')

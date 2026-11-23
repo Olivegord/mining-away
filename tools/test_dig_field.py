@@ -221,6 +221,11 @@ local startPieces=checkGround('start')
 assert(startPieces==5,'nothing is cut while only Plot 1 (already a hole in the plates) is rendered')
 assert(not workspace.MiningAway.Map.PlotPit:FindFirstChild('ShaftNorth'),'the old shaft walls are replaced by per-chunk walls')
 assert(chunk(0,0).floor and chunk(0,0).floor.Parent==chunk(0,0).holder,'Plot 1 has its floor')
+do -- Owner, Nov 23: no falling through; under the last layer is just the ground.
+ local fl=chunk(0,0).floor
+ assert(fl.CanCollide and math.abs(fl.Position.Y+fl.Size.Y*.5-chunk(0,0).origin.Y)<1e-3,'the floor is solid, its top right under the bottom layer')
+ assert(fl.Size.X>=DigCube.WIDTH-1e-6 and fl.Size.Z>=DigCube.WIDTH-1e-6,'the floor covers the whole chunk')
+end
 assert(not scene.digBlocked(-1,0) and not scene.digBlocked(0,0) and not scene.digBlocked(2,0),'only chunks off the field are blocked whole (mine anywhere)')
 assert(scene.digBlocked(40,0),'off the field is blocked')
 assert(scene.digInBlocked(0,0,4) and not scene.digInBlocked(100,0,0),'the hub (and only it) is never dug')

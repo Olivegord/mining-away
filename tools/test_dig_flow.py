@@ -545,9 +545,9 @@ do
   local ratio=s.volume/base.volume
   -- (Upper bound 2.1, was 1.8: the Nov 23 one-cell Striker test moves about
   -- 20% less rock a minute, so the others read higher against it.)
-  -- (The 3-layer test field (Nov 23) is shallow, so the wide pullers reach
-  -- more rock: upper bound 2.4 there.)
-  local top=DigCube.LAYERS<9 and 2.4 or 2.1
+  -- (The 2-3 layer test fields (Nov 23) are shallow, so the wide pullers
+  -- reach more rock: upper bound 3 there.)
+  local top=DigCube.LAYERS<9 and 3 or 2.1
   assert(ratio>=.45 and ratio<=top,role..' rock volume/min is '..string.format('%.2f',ratio)..'x the Striker (band .45-'..top..')')
  end
 end

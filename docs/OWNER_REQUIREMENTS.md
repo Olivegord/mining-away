@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — two layers; no falling through, just ground underneath
+
+"2 layers now, and make it so you dont fall through, its just the ground". The test field has 2 rock layers; under the last layer is solid ground that looks like the surface ground and is never dug.
+
 ## November 23 — three rock layers (test)
 
 "also add just 3 layers of rock for testing purposes". The dig field has 3 layers of the usual thickness (about 14.7 studs deep) until the owner asks for the full 9 again.

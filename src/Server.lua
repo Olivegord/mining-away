@@ -3813,16 +3813,25 @@ function scene.digSkirts(ch)
   end
  end
  if ch.rendered and not ch.floor then
+  -- Owner, Nov 23: "make it so you dont fall through, its just the ground":
+  -- the floor's top is the bottom of the rock (it used to stay at the old
+  -- authored shaft floor, about 40 studs down, a drop under a shallow field)
+  -- and it looks like the ground plate, so digging out the last layer
+  -- leaves plain ground. It is never dug.
+  local look=ground.plates[1] and ground.plates[1].template
   local part
-  if ground.floor then part=ground.floor:Clone() else
+  if look then part=look:Clone()
+   for _,child in ipairs(part:GetChildren()) do if not child:IsA('Texture') then child:Destroy() end end
+  elseif ground.floor then part=ground.floor:Clone() else
    part=Instance.new('Part');part.Anchored=true;part.CanTouch=false;part.CastShadow=false
    part.Material=Enum.Material.Slate;part.Color=Color3.fromRGB(70,66,86);part.Size=Vector3.new(1,2,1)
   end
-  part.Name='DigFloor'
-  local y=ground.floor and ground.floor.Position.Y or bottom-1
-  local thick=ground.floor and ground.floor.Size.Y or 2
+  part.Name='DigFloor';part.Anchored=true;part.CanCollide=true
+  local thick=4
   part.Size=Vector3.new(W,thick,W)
-  part.CFrame=CFrame.new(ch.origin.X+W*.5,math.min(y,bottom-thick*.5),ch.origin.Z+W*.5)
+  part.CFrame=CFrame.new(ch.origin.X+W*.5,bottom-thick*.5,ch.origin.Z+W*.5)
+  -- Keep the ground texture tiling in world position, like the plate pieces.
+  if look then alignTextures(part,Vector2.new(ch.origin.X,ch.origin.Z),tilingOf(ground.plates[1])) end
   part.Parent=ch.holder;ch.floor=part
  elseif not ch.rendered and ch.floor then ch.floor:Destroy();ch.floor=nil end
 end

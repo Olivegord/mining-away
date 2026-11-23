@@ -36,7 +36,7 @@ D.WIDTH=88
 -- Owner, Nov 23 (test): "add just 3 layers of rock for testing purposes":
 -- 3 layers of the same thickness (about 4.9 studs), so the field is about
 -- 14.7 studs deep (HEIGHT scales with LAYERS). Set back to 9 for the full dig.
-D.LAYERS=3
+D.LAYERS=2
 -- Owner, Nov 23 (later): "make every single voronoi cell break bigger in
 -- width so its easier to navigate": CELL_SCALE 1.4 -> 2.0 (each cell about
 -- 2x the area; layers keep their depth). HP_SCALE .23 -> .16 so a cell is
