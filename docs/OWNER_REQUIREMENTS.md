@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — readable digging: raised targets, every cell splits, chain reactions, bigger cells
+
+"the old mining was a LOT more visible ... there were ores that were lasered, then broke, and then the crystal popped out. currently the sandbox gameplay is so hard ot see what is going on, and unclear what is being broken". Asked to choose between crystals in the field and a raised highlighted cell, the owner chose the **raised highlighted cell**. Then: "i really like the debris, but do rework it so that it actually goes further, makes use of physics and forces, and is often animated intentionally and does not just appear for no reason. also perhaps consider making each cell have a nice split animation, and for drones that mine multipel cells (while it still has the deepening crater) the end result could be a chain reaction where each cell opens one by one from the beam cell so that there can actually be a split! also make evvvvvvvvery cell bigger and deeper so the map is more navigatible". Keep the amount of debris. The jump-to-open gems stay; they exist so the player is not just standing around and has agency when opening ores. The target outline is now in the drone's color (supersedes the Nov 22 rock-colored outline).
+
 ## November 23 — flat map: shops in the middle, eight plots, a flat expanse
 
 "shops in the middle, then the expanse there should be no elevation really anywhere", with "8 player plots where you can expand" around the hub; plots grow outward, and "the entire map is now a dig cube. this will require some optimization and only spawning chunks when they are needed". Direction discussed: a circular map, the shared field around the plots is effectively infinite and anyone can mine it, and a personal plot is a major upgrade. Built so far: the flat map and the ring (see PROJECT_STATE). Not built yet: the chunked whole-map dig field and any plot gameplay.

@@ -63,7 +63,8 @@ assert(holder:GetAttribute('Seed')==DigCube.chunkSeed(root.DigField:GetAttribute
 assert(#dig.blocks==64,'solid rock columns: '..#dig.blocks)
 for _,b in ipairs(dig.blocks) do assert(b.column and b.hi.Y-b.lo.Y==dig.cube.height,'every untouched tile is one full-height column') end
 local gemTotal=0;for _ in pairs(dig.gems) do gemTotal+=1 end
-assert(gemTotal>#dig.cube.cells*.05 and gemTotal<#dig.cube.cells*.2,'secret gems placed per cell: '..gemTotal)
+-- Nov 23 cells hold about 3x the rock, so about 3x the share of cells hold a gem (same per volume).
+assert(gemTotal>#dig.cube.cells*.1 and gemTotal<#dig.cube.cells*.35,'secret gems placed per cell: '..gemTotal)
 local pl=player(4813)
 players.PlayerAdded:Fire(pl)
 local p=profiles[pl.UserId]
@@ -202,11 +203,14 @@ end
 -- Every cut failing: the last resort never puts a box back. It builds only
 -- the cells still there (not dug, not carved ahead), so nothing floats.
 do
- local victim=dig.blocks[2]
- local lo,hi=victim.lo,victim.hi
- local inside={}
- for cid,c in ipairs(dig.cube.cells) do
-  if not dig.cube.removed[cid] and c.cx>=lo.X and c.cx<hi.X and c.cz>=lo.Z and c.cz<hi.Z and (c.y0+c.y1)*.5>=lo.Y and (c.y0+c.y1)*.5<=hi.Y then table.insert(inside,cid) end
+ -- (A block holding at least three cells; Nov 23 cells are bigger, so search.)
+ local victim,lo,hi,inside
+ for k=2,#dig.blocks do
+  victim=dig.blocks[k];lo,hi=victim.lo,victim.hi;inside={}
+  for cid,c in ipairs(dig.cube.cells) do
+   if not dig.cube.removed[cid] and c.cx>=lo.X and c.cx<hi.X and c.cz>=lo.Z and c.cz<hi.Z and (c.y0+c.y1)*.5>=lo.Y and (c.y0+c.y1)*.5<=hi.Y then table.insert(inside,cid) end
+  end
+  if #inside>=3 then break end
  end
  assert(#inside>=3,'cells in the block: '..#inside)
  DigCube.remove(dig.cube,inside[1])

@@ -28,7 +28,13 @@ D.WIDTH=88
 -- studs each (was 4.4), so each step down is a short hop and, with the same
 -- RUN, the crater walls slope about 30 degrees (were about 40). The per-layer
 -- rules below are scaled by depth so the bottom is as hard and as rich as before.
-D.LAYERS=14
+-- Owner, Nov 23: "make evvvvvvvvery cell bigger and deeper so the map is
+-- more navigatible": 9 layers (about 4.9 studs each, was 14 at 3.1) and
+-- cells about 1.4x wider (CELL_SCALE). HP_SCALE and BASE_CUT_AREA follow so
+-- a cell is about 1.4x the old work for about 3x the rock, and a chunk at
+-- cut size 1 is still about one cell.
+D.LAYERS=9
+D.CELL_SCALE=1.4
 D.GAP=0 -- seamless: no crack lines until a drone cuts
 D.CORE=.7 -- share of a cell (about its centroid) that must be open above before it can be cut
 D.DEPTH_PULL=2^(9/(D.LAYERS-1)) -- per-layer preference for going deeper (2 per old 4.4-stud layer)
@@ -51,10 +57,10 @@ D.CENTER={160,D.GROUND-D.HEIGHT,0}
 -- Owner, Nov 22: "the first layer should be a lot hardier, and the others
 -- too. it should not melt through them super fast": 2.5x the old first layer
 -- (was .2), and steeper with depth (was .4).
-D.HP_SCALE=.5
+D.HP_SCALE=.23
 D.HARDNESS_PER_LAYER=.55*9/(D.LAYERS-1) -- the bottom layer takes about 6x the work of the top (per stud of rock)
 D.MINE_RADIUS=16 -- studs: drones only cut chunks this close to their player, so you move to keep digging
-D.BASE_CUT_AREA=48 -- square studs of top face in a chunk at cutSize 1 (about 8 studs across)
+D.BASE_CUT_AREA=94 -- square studs of top face in a chunk at cutSize 1 (about 11 studs across)
 D.MAX_CHUNK=40
 D.PAUSE=1.1 -- seconds between the split and the gem-or-nothing reveal
 D.TILE=11 -- intact stretches render as one block per tile
@@ -240,7 +246,7 @@ function D.style(roleOrCode: string?): any
 end
 D.BRITTLE_BIAS=3;D.DEPTH_BITE=.35;D.SEAL_PER_BREAK=3;D.SEAL_LIVE=4
 -- A little rarer (owner, Nov 22): x.75, about 0.95 per 1000 cubic studs.
-D.GEM_P_ORE=.30;D.GEM_P_STONE=.026;D.GEM_VOL=77;D.GEM_VALUE_K=1.4
+D.GEM_P_ORE=.30;D.GEM_P_STONE=.026;D.GEM_VOL=77;D.GEM_VALUE_K=1.4;D.GEM_MAX_PER_CELL=2
 
 -- Park-Miller generator: exact in doubles, identical on server and clients.
 function D.rng(seed: number)
@@ -431,7 +437,7 @@ function D.build(seed: number,opts: any?)
   local y1=top;local y0=top-thick[L];top=y0
   -- Each layer gets its own cut size: big slabs, medium blocks or small chips,
   -- with a regional swing so one layer mixes large and small cells.
-  local size=L==1 and R(3.1,3.5) or R(2.9,4)
+  local size=(L==1 and R(3.1,3.5) or R(2.9,4))*D.CELL_SCALE
   local swing=R(.12,.3)
   local rmin,rmax=size*(1-swing),size*(1+swing)
   local function radius(x: number,z: number)
@@ -892,7 +898,7 @@ function D.line(cube: any,seed: number,o: any?): {number}
  local sign=(opts.sign or 1)<0 and -1 or 1
  local minN=opts.min or 3
  local maxN=opts.max or 6
- local width=opts.width or 2
+ local width=(opts.width or 2)*D.CELL_SCALE -- studs off the axis, wider with the Nov 23 cells
  local taken=opts.taken
  local sealed=cube.sealed
  local s=cube.cells[seed]
@@ -1229,14 +1235,18 @@ function D.placeGems(cube: any,random: () -> number): {[number]:any}
    gems[id]={tier=math.max(3,math.min(ores,D.layerTier(c.layer)+1)),count=D.TREASURE_GEMS,treasure=true}
   else
    local v=c.area*(c.y1-c.y0)
-   local p=math.clamp(v/D.GEM_VOL,.5,1.6)*(c.ore>0 and D.GEM_P_ORE or D.GEM_P_STONE)
-   if random()<p then
+   -- Nov 23 cells hold about 3x the rock: same gems per volume, so a big
+   -- cell's expected count can pass 1 (up to GEM_MAX_PER_CELL gems).
+   local p=math.clamp(v/D.GEM_VOL,.5,4.8)*(c.ore>0 and D.GEM_P_ORE or D.GEM_P_STONE)
+   local count=math.floor(p)
+   if random()<p-count then count+=1 end
+   if count>0 then
     local tier=c.ore
     if tier<=0 then
      local t=(c.layer-1)/math.max(1,D.LAYERS-1)
      tier=math.clamp(math.floor(1+t*4.2+random()*1.4-.7),1,ores)
     end
-    gems[id]={tier=tier,count=1,treasure=false}
+    gems[id]={tier=tier,count=math.min(count,D.GEM_MAX_PER_CELL),treasure=false}
    end
   end
  end

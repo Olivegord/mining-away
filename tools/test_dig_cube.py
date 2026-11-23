@@ -343,30 +343,31 @@ end
 local pieceSample=D.build(12345)
 do
  local TERRACE=[[
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=82362.492310
-1:0.25:7:7:0:false,2:0.55:15:22:0:false,3:1:36:36:8:true=293517.260930
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=81169.224724
-1:0.25:4:4:0:false,2:0.55:10:19:0:false,3:1:33:33:6:true=239045.444191
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=61947.686265
-1:0.25:3:3:0:false,2:0.55:8:14:0:false,3:1:25:25:5:true=139818.318841
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=60194.008083
-1:0.25:6:6:0:false,2:0.55:14:26:0:false,3:1:42:42:8:true=228192.609913
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=39043.447011
-1:0.25:4:4:0:false,2:0.55:11:20:0:false,3:1:35:35:7:true=125127.313643
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=65854.761198
-1:0.25:4:4:0:false,2:0.55:11:22:0:false,3:1:37:37:7:true=222326.178870
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=28201.799748
-1:0.25:5:5:0:false,2:0.55:12:23:0:false,3:1:39:39:7:true=102042.744923
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=27648.485876
-1:0.25:5:5:0:false,2:0.55:13:21:0:false,3:1:37:37:8:true=93359.385435
-1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=7514.485640
-1:0.25:3:3:0:false,2:0.55:7:14:0:false,3:1:26:26:4:true=18628.089215
-1:0.4:1:1:0:false,2:1:7:7:1:true=24098.512281]]
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=80501.566279
+1:0.25:4:4:0:false,2:0.55:9:17:0:false,3:1:29:29:5:true=204389.863524
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=50530.467627
+1:0.25:7:7:0:false,2:0.55:15:22:0:false,3:1:36:36:8:true=177289.646411
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=48886.530332
+1:0.25:5:5:0:false,2:0.55:11:20:0:false,3:1:32:32:6:true=151101.769185
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=26530.531463
+1:0.25:4:4:0:false,2:0.55:10:19:0:false,3:1:33:33:6:true=81241.245289
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=43748.190355
+1:0.25:5:5:0:false,2:0.55:11:21:0:false,3:1:32:32:6:true=139238.423624
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=63286.208225
+1:0.25:4:4:0:false,2:0.55:8:16:0:false,3:1:27:27:5:true=150441.471478
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=64354.659077
+1:0.25:4:4:0:false,2:0.55:10:20:0:false,3:1:33:33:6:true=199296.149459
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=65156.476977
+1:0.25:6:6:0:false,2:0.55:13:23:0:false,3:1:36:36:7:true=228251.378680
+1:0.25:1:1:0:false,2:0.55:2:7:0:false,3:1:13:13:1:true=24229.895702
+1:0.25:7:7:0:false,2:0.55:15:26:0:false,3:1:41:41:8:true=88299.542278
+1:0.4:1:1:0:false,2:1:7:7:1:true=25937.758655]]
  -- The same id lists and fingerprint the terrace code produced before the
  -- dig-roles change (commit 769110b): its geometry must not move. Refreshed
- -- for the 14 thinner layers (Nov 22); stage structure unchanged.
+ -- for the 14 thinner layers (Nov 22), then for 9 deeper layers of bigger
+ -- cells (Nov 23); stage structure unchanged.
  local lists={}
- for _,L in ipairs({1,4,10}) do
+ for _,L in ipairs({1,4,9}) do
   for _,k in ipairs({3,50,120}) do
    local seed=pieceSample.layers[L].cells[k]
    table.insert(lists,{seed})
@@ -439,11 +440,11 @@ do
    vol+=v;table.insert(vols,{id=id,v=v})
    local gem=placed[id]
    if gem then
-    gems+=1
+    gems+=gem.treasure and 1 or gem.count
     if g.treasure[id] then
      check(gem.treasure==true and gem.count==3 and gem.count==D.TREASURE_GEMS and gem.tier>=3 and gem.tier<=#D.ORES,'treasure holds 3 rich gems')
     else
-     check(gem.treasure==false and gem.count==1 and gem.tier>=1 and gem.tier<=#D.ORES,'a cell gem')
+     check(gem.treasure==false and gem.count>=1 and gem.count<=D.GEM_MAX_PER_CELL and gem.tier>=1 and gem.tier<=#D.ORES,'a cell gem')
      if c.ore>0 then check(gem.tier==c.ore,'an ore cell holds its own ore') end
     end
    end
@@ -451,8 +452,9 @@ do
   for id in pairs(g.treasure) do check(placed[id]~=nil,'every treasure cell holds gems') end
   table.sort(vols,function(a,b) return a.v<b.v end)
   local q=math.floor(#vols/4)
-  for i=1,q do local e=vols[i];lowV+=e.v;if placed[e.id] then lowG+=1 end end
-  for i=#vols-q+1,#vols do local e=vols[i];highV+=e.v;if placed[e.id] then highG+=1 end end
+  local function n(e) local gm=placed[e.id];return gm and (gm.treasure and 1 or gm.count) or 0 end
+  for i=1,q do local e=vols[i];lowV+=e.v;lowG+=n(e) end
+  for i=#vols-q+1,#vols do local e=vols[i];highV+=e.v;highG+=n(e) end
   if k==1 then
    local other=D.placeGems(g,D.rng(seed+2))
    local same=true
@@ -538,7 +540,7 @@ do
    for k,id in ipairs(ids) do
     local c=source.cells[id]
     check(c.layer==s.layer,'line: same layer')
-    check(math.abs((axis=='x' and c.cz-s.cz or c.cx-s.cx))<=2,'line: centres within 2 studs of the axis')
+    check(math.abs((axis=='x' and c.cz-s.cz or c.cx-s.cx))<=2*D.CELL_SCALE+1e-9,'line: centres within 2 (cell-scaled) studs of the axis')
     check(not inside[id],'line: no repeats')
     if k>1 then check(table.find(c.neighbors,ids[k-1])~=nil,'line: contiguous neighbours') end
     check(D.diggable(source,id,inside),'line: each cell diggable with the line gone');inside[id]=true
@@ -566,8 +568,11 @@ do
  check(meanLayer[2]>meanLayer[1]+.1,'depthPow 2 goes deeper: '..meanLayer[1]..' -> '..meanLayer[2])
  -- A constructed case: U (top layer) rests on exactly A and B below it,
  -- and is over neither one's core, so either can go alone but not both.
- local probe=D.build(31337)
+ -- (Searched over a few seeds: the layout is geometry-dependent.)
+ local probe
  local found
+ for trySeed=31337,31337+40 do
+ probe=D.build(trySeed)
  for _,u in ipairs(probe.layers[1].cells) do
   local below=D.below(probe,u)
   for i=1,#below do
@@ -583,6 +588,8 @@ do
    if found then break end
   end
   if found then break end
+ end
+ if found then break end
  end
  check(found~=nil,'a top cell resting on exactly two cells')
  for _,id in ipairs(probe.layers[1].cells) do if id~=found.u then D.remove(probe,id) end end
@@ -617,9 +624,11 @@ local biteRatio
 do
  local r1,r10=D.rng(5),D.rng(5)
  local a1,a10=0,0
- for i=1,60 do a1+=D.chunkArea(pieceSample,D.chunk(pieceSample,pieceSample.layers[1].cells[i*5],1.4,nil,r1)) end
- for L=1,9 do for _,id in ipairs(pieceSample.layers[L].cells) do D.remove(pieceSample,id) end end
- for i=1,60 do a10+=D.chunkArea(pieceSample,D.chunk(pieceSample,pieceSample.layers[10].cells[i*3],1.4,nil,r10)) end
+ for i=1,60 do a1+=D.chunkArea(pieceSample,D.chunk(pieceSample,pieceSample.layers[1].cells[(i*5-1)%#pieceSample.layers[1].cells+1],1.4,nil,r1)) end
+ -- (The deepest layer: 10 of 14 before Nov 23, now the last of 9.)
+ local deep=math.min(10,D.LAYERS)
+ for L=1,deep-1 do for _,id in ipairs(pieceSample.layers[L].cells) do D.remove(pieceSample,id) end end
+ for i=1,60 do a10+=D.chunkArea(pieceSample,D.chunk(pieceSample,pieceSample.layers[deep].cells[(i*3-1)%#pieceSample.layers[deep].cells+1],1.4,nil,r10)) end
  biteRatio=a10/a1
  check(biteRatio>=.45 and biteRatio<=.75,'mean chunk area L10/L1: '..biteRatio)
 end

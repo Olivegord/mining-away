@@ -1,3 +1,12 @@
+## November 23 — readable digging: raised targets, chain splits, thrown debris, bigger cells
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Branch `codex/readable-targets`. Details in [VFX instructions](VFX_INSTRUCTIONS.md).
+- **Target:** the piece a drone works rises 0.7 studs out of the rock the moment it is picked (0.22 s ease-out), outlined and tinted in the drone's color (yours strong, others' faint, at most 24 highlights), pulsing while cut.
+- **Split + chain:** every cell of a break cracks along a line pointing back at the beam and its halves tip open on hinges; cells open one by one in hops outward from the beam's cell (0.085 s a hop), each holds open 0.2 s, then its halves break into the role's rubble. Striker char, Halver, Gridcutter, Singularity and Bubbler keep their own breaks.
+- **Debris:** same amount; thrown 1.6x further out and 1.2x higher, up to 1.35x more near the beam; the dig rock is a new `DigRock` collision group so rubble lands on pit walls, terraces and the surface (players and drones collide with it as before).
+- **Cells:** 9 layers (about 4.9 studs, was 14 at 3.1), cells 1.4x wider (`DigCube.CELL_SCALE`); per-cell work about 1.4x for about 3x the rock (`HP_SCALE` .23, `BASE_CUT_AREA` 94); gems per volume unchanged (a big cell can hold 2). A chunk is now 1,870 cells (was about 6,000): build 0.13 s (was 0.44), about 4.7 MB of Lua (was 13.4), mean heartbeat in the field test 1.8 ms (was 4.4).
+- Tests: dig cube (terrace fingerprint refreshed; fixtures that assumed 14 layers or small cells updated), dig flow, rock chunks (new chain-split check), dig field and dig field client pass. **Not seen in Play.**
+
 ## November 23 — dig field: chunks look like the ground; dig right up to the hub
 
 Owner, after Play: loaded chunks turned entirely blue ("they should look the same"), and at the edge of a loaded chunk the drones would not mine past it.

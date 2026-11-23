@@ -623,6 +623,23 @@ local CHAR_OPEN,CHAR_DELAY=.24,.42
 local CHAR_ANGLE={.46,.63}
 local CHAR=Color3.new(0,0,0)
 local CHAR_MAX=.45 -- the most a char half darkens toward black
+-- Every cell splits (owner, Nov 23: "each cell have a nice split animation"
+-- and, for multi-cell cuts, "a chain reaction where each cell opens one by
+-- one from the beam cell"). Each cell cracks along a line pointing back at
+-- the beam, its two halves fall open on hinges at their outer feet (the
+-- char split's motion, without the char), then each half breaks into the
+-- role's rubble and is thrown. Cells open in hops outward from the beam's
+-- cell. The Striker keeps its darker, wider char split; the Halver (its own
+-- halves), Gridcutter (grid), Singularity (implosion) and Bubbler (glass)
+-- keep their own breaks.
+local SPLIT_ANGLE={.2,.3} -- radians each half falls open
+local SPLIT_HOLD=.2 -- seconds a cell stays open before its halves break and fly
+local CHAIN_STEP=.085 -- seconds per hop outward from the beam's cell
+-- Thrown further, by real velocity (owner: "actually goes further, makes use
+-- of physics and forces"): the role's throw times DEBRIS_THROW, stronger
+-- near the beam (DEBRIS_NEAR at the beam, 1 at DEBRIS_FALLOFF studs and out).
+local DEBRIS_THROW,DEBRIS_UP=1.6,1.2
+local DEBRIS_NEAR,DEBRIS_FALLOFF=1.35,10
 -- Light chips (owner, Nov 22): now and then a much smaller piece breaks off
 -- the top of a chunk and, weighing less, flies far higher than the rest.
 local PEBBLE_CHANCE=.25 -- per piece
@@ -739,12 +756,60 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
    reach[1]=math.max(reach[1],d);reach[-1]=math.max(reach[-1],-d)
   end end
  end
+ -- Split every cell (SPLIT_*), in hops out from the beam's cell (CHAIN_STEP).
+ local splitAll=not plane and not fx.grid and not fx.implode and not fx.glass
+ local hops: {[number]:number}={}
+ if splitAll then
+  local inOp,seedId,best={},nil,math.huge
+  for _,c in ipairs(order) do
+   if c.cell then
+    inOp[c.cell]=true
+    local cell=cube.cells[c.cell]
+    local d=cell and (o.X+cell.cx-center.X)^2+(o.Z+cell.cz-center.Z)^2 or math.huge
+    if d<best then seedId,best=c.cell,d end
+   end
+  end
+  if seedId then
+   hops[seedId]=0
+   local queue,head={seedId},1
+   while head<=#queue do
+    local id=queue[head];head+=1
+    for _,nb in ipairs(cube.cells[id].neighbors) do
+     if inOp[nb] and hops[nb]==nil then hops[nb]=hops[id]+1;table.insert(queue,nb) end
+    end
+   end
+   -- The cap keeps the chain's start: the beam's cell first, then by hop.
+   table.sort(order,function(a,b)
+    local ha,hb=a.cell and hops[a.cell] or 1e3,b.cell and hops[b.cell] or 1e3
+    if ha~=hb then return ha<hb end
+    return DigCube.polyArea(a.poly)>DigCube.polyArea(b.poly)
+   end)
+  end
+ end
  local hot=0
  -- One direction for a jet (Lancer), one sweep axis for rows (Gridcutter).
  local ja=self.random:NextNumber(0,math.pi*2)
  local jetAxis=Vector3.new(math.cos(ja),0,math.sin(ja))
  for i,c in ipairs(order) do
   if #self.frags>=SHARD_MAX or #made>=cap then break end
+  -- This cell's own split: a line through its middle pointing at the beam.
+  local cellSplit
+  if splitAll then
+   local _,cx,cz=middle(c.poly)
+   local radial=Vector3.new(o.X+cx-center.X,0,o.Z+cz-center.Z)
+   local hop=c.cell and hops[c.cell]
+   if hop==nil then hop=math.floor(radial.Magnitude/6) end
+   local a=self.random:NextNumber(0,math.pi*2)
+   local dir=radial.Magnitude>.6 and radial.Unit or Vector3.new(math.cos(a),0,math.sin(a))
+   local n=Vector3.new(-dir.Z,0,dir.X)
+   local reachS={[-1]=.5,[1]=.5}
+   for _,v in ipairs(c.poly) do
+    local d=(v[1]-cx)*n.X+(v[2]-cz)*n.Z
+    reachS[1]=math.max(reachS[1],d);reachS[-1]=math.max(reachS[-1],-d)
+   end
+   cellSplit={cx=cx,cz=cz,n=n,dir=dir,radial=radial.Magnitude,start=self:reduced() and 0 or hop*CHAIN_STEP,reach=reachS,
+    angle={self.random:NextNumber(SPLIT_ANGLE[1],SPLIT_ANGLE[2]),self.random:NextNumber(SPLIT_ANGLE[1],SPLIT_ANGLE[2])}}
+  end
   for _,v in ipairs(c.poly) do
    lo=Vector3.new(math.min(lo.X,v[1]),0,math.min(lo.Z,v[2]));hi=Vector3.new(math.max(hi.X,v[1]),0,math.max(hi.Z,v[2]))
   end
@@ -759,6 +824,16 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
     local half=cutPoly(c.poly,plane.cx,plane.cz,-side*plane.nx,-side*plane.nz)
     if #half>=3 and DigCube.polyArea(half)>.03 then
      local n=cut and math.clamp(math.floor(DigCube.polyArea(half)/fx.per+.5),fx.min,fx.max) or 1
+     for _,q in ipairs(DigCube.voronoiSplit(half,n,random)) do table.insert(pieces,{poly=q,side=side}) end
+    end
+   end
+  elseif cellSplit then
+   -- Two halves along the cell's own split line, then the role's pieces.
+   local share=math.max(1,math.floor(math.min(budget,fx.max*2)/2))
+   for side=-1,1,2 do
+    local half=cutPoly(c.poly,cellSplit.cx,cellSplit.cz,-side*cellSplit.n.X,-side*cellSplit.n.Z)
+    if #half>=3 and DigCube.polyArea(half)>.03 then
+     local n=cut and math.clamp(math.floor(DigCube.polyArea(half)/fx.per+.5),1,math.max(fx.min,share)) or 1
      for _,q in ipairs(DigCube.voronoiSplit(half,n,random)) do table.insert(pieces,{poly=q,side=side}) end
     end
    end
@@ -788,7 +863,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
    -- straight black (CHAR_MAX), so the rock still reads.
    if fx.char then color=color:Lerp(CHAR,math.min(CHAR_MAX,fx.charDark or .86)) end
    -- (The char halves are drawn whole while they open; they crack on release.)
-   local k=fx.char and .985 or SHARD_GAP*(fx.implode and .75 or 1)
+   local k=(fx.char or cellSplit) and .985 or SHARD_GAP*(fx.implode and .75 or 1)
    local inverse=CFrame.new(mid):Inverse()
    local parts={}
    for _,w in ipairs(DigCube.polyWedges(poly,c.y0,c.y1)) do
@@ -805,6 +880,10 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
     local height=c.y1-c.y0
     local out
     if plane then out=Vector3.new(plane.nx,0,plane.nz)*piece.side
+    elseif cellSplit then
+     -- Away from the beam, and off to its own half's side.
+     local v=cellSplit.dir+cellSplit.n*(piece.side*.6)
+     out=v.Unit
     else
      out=Vector3.new(mid.X-center.X,0,mid.Z-center.Z)
      local a=self.random:NextNumber(0,math.pi*2)
@@ -823,14 +902,21 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
     local flat=Vector3.new(mid.X-center.X,0,mid.Z-center.Z)
     local dist=flat.Magnitude
     local pattern=fx.pattern or (fx.char and 'char' or nil)
-    if pattern=='char' then delay+=CHAR_DELAY+self.random:NextNumber(0,.05)
+    if cellSplit then
+     -- The chain: this cell opens at its hop, holds open, then lets go.
+     delay+=cellSplit.start+(fx.char and CHAR_DELAY or SPLIT_HOLD)+self.random:NextNumber(0,.04)
+     if pattern=='char' then pattern=nil end
+    end
+    if cellSplit and pattern~='crumble' and pattern~='levitate' and pattern~='fountain' then
+     -- (A role's own wave timing is replaced by the chain.)
+    elseif pattern=='char' then delay+=CHAR_DELAY+self.random:NextNumber(0,.05)
     elseif pattern=='ring' then delay+=dist*.035          -- a shockwave from the slam
     elseif pattern=='waves' then delay+=math.floor(dist/1.5)*.12 -- ringing out in steps
     elseif pattern=='rows' then delay+=math.max(0,(flat:Dot(jetAxis)+8))*.045 -- a sweep across
     elseif pattern=='crumble' then delay+=self.random:NextNumber(0,.35)
     elseif pattern=='fountain' then delay+=self.random:NextNumber(0,.4)
     elseif pattern=='levitate' then delay+=self.random:NextNumber(0,.12) end
-    local ripple=not RIPPLE_OWN[pattern or '']
+    local ripple=not RIPPLE_OWN[pattern or ''] and not cellSplit
     if ripple then delay+=dist*RIPPLE_DELAY end
     local f={ripple=ripple and dist*RIPPLE_DELAY>.01,parts=parts,pattern=pattern,jet=jetAxis,k=k,scale=k,axis=axis.Magnitude>.05 and axis.Unit or Vector3.xAxis,
      turn=self.random:NextNumber(.6,1.8),
@@ -842,6 +928,15 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
      local swing=CHAR_ANGLE[piece.side<0 and 1 or 2]
      local foot=o+Vector3.new(plane.cx,baseY,plane.cz)+out*reach[piece.side]
      f.char={hinge=foot,axis=Vector3.yAxis:Cross(out).Unit,out=out,angle=swing,gap=math.clamp(reach[piece.side]*.08,.1,.5)}
+    elseif cellSplit and piece.side then
+     -- Each half of this cell tips open on a hinge at its own outer foot.
+     local side=piece.side
+     local hingeOut=cellSplit.n*side
+     local r=cellSplit.reach[side]
+     local swing=fx.char and CHAR_ANGLE[side<0 and 1 or 2] or cellSplit.angle[side<0 and 1 or 2]
+     f.char={hinge=o+Vector3.new(cellSplit.cx,c.y0,cellSplit.cz)+hingeOut*r,axis=Vector3.yAxis:Cross(hingeOut).Unit,out=hingeOut,
+      angle=swing,gap=math.clamp(r*.08,.1,.5),start=cellSplit.start}
+     f.near=1+(DEBRIS_NEAR-1)*math.clamp(1-cellSplit.radial/DEBRIS_FALLOFF,0,1)
     end
     -- Starforge: the rock by the hit comes out molten and cools.
     if fx.molten and near>.3 and hot<20 then
@@ -869,7 +964,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
  for _,p in ipairs(pebbles) do table.insert(made,p) end
  -- The invisible floor the loose pieces land and pile on.
  if loose and #made>0 then
-  local size=Vector3.new(hi.X-lo.X+10,2,hi.Z-lo.Z+10)
+  local size=Vector3.new(hi.X-lo.X+14,2,hi.Z-lo.Z+14)
   local floor=fxPart(self.fx,'DigRubbleFloor',SHARD_DARK);floor.Transparency=1;floor.CanCollide=true
   floor.CollisionGroup='DigRubbleFloor';floor.Size=size
   floor.CFrame=CFrame.new(o.X+(lo.X+hi.X)*.5,o.Y+floorY-1,o.Z+(lo.Z+hi.Z)*.5)
@@ -915,7 +1010,7 @@ function V:pebble(poly: {{number}},c: any,mx: number,mz: number,color: Color3,f:
   table.insert(parts,{part=part,size=size,rel=rel})
  end
  if #parts==0 then return nil end
- local p={parts=parts,pebble=true,hidden=true,clear=1,pattern=f.pattern,jet=f.jet,k=1,scale=1,axis=f.axis,
+ local p={near=f.near,parts=parts,pebble=true,hidden=true,clear=1,pattern=f.pattern,jet=f.jet,k=1,scale=1,axis=f.axis,
   turn=f.turn*2.5,from=mid,land=Vector3.new(mid.X,f.land.Y,mid.Z)+f.out*self.random:NextNumber(.8,1.8),
   at=f.at,pre=false,center=f.center,fx=fx,T=f.T*1.6,hop=self.random:NextNumber(2,3),wait=f.wait,born=f.born,
   pos=mid,out=f.out,floor=f.floor}
@@ -983,7 +1078,8 @@ function V:releaseShard(f: any)
   -- A light chip: far higher than the chunks, a little wider, spinning fast.
   for _,q in ipairs(parts) do q.part.Transparency=0;q.part.CanCollide=true end
   f.clear=0
-  local lift=math.min(PEBBLE_UP_MAX,math.max(fx.up[2],PEBBLE_UP_MIN)*r:NextNumber(PEBBLE_UP[1],PEBBLE_UP[2]))
+  local boost=DEBRIS_UP*DEBRIS_NEAR -- light: always the strongest throw
+  local lift=math.min(PEBBLE_UP_MAX*boost,math.max(fx.up[2],PEBBLE_UP_MIN)*r:NextNumber(PEBBLE_UP[1],PEBBLE_UP[2])*boost)
   local side=f.out+Vector3.new(r:NextNumber(-.5,.5),0,r:NextNumber(-.5,.5))
   side=side.Magnitude>.05 and side.Unit or f.out
   primary.AssemblyLinearVelocity=side*r:NextNumber(3,7)+Vector3.yAxis*lift
@@ -991,11 +1087,14 @@ function V:releaseShard(f: any)
   primary.AssemblyAngularVelocity=(spin.Magnitude>.05 and spin.Unit or Vector3.xAxis)*r:NextNumber(12,22)
   return
  end
- primary.AssemblyLinearVelocity=f.out*r:NextNumber(fx.out[1],fx.out[2])+Vector3.yAxis*r:NextNumber(fx.up[1],fx.up[2])
+ -- Further, by real velocity (DEBRIS_*): stronger by the beam.
+ local throw=DEBRIS_THROW*(f.near or 1)
+ local up=DEBRIS_UP*(f.near or 1)
+ primary.AssemblyLinearVelocity=f.out*r:NextNumber(fx.out[1],fx.out[2])*throw+Vector3.yAxis*r:NextNumber(fx.up[1],fx.up[2])*up
  local pattern=f.pattern
  if pattern=='jet' then
   -- All down one line, like the lance blew through it.
-  primary.AssemblyLinearVelocity=f.jet*r:NextNumber(fx.out[1],fx.out[2])+f.out*r:NextNumber(0,3)+Vector3.yAxis*r:NextNumber(fx.up[1],fx.up[2])
+  primary.AssemblyLinearVelocity=f.jet*r:NextNumber(fx.out[1],fx.out[2])*throw+f.out*r:NextNumber(0,3)+Vector3.yAxis*r:NextNumber(fx.up[1],fx.up[2])*up
  elseif pattern=='crumble' then
   -- No throw: it just falls apart where it was.
   primary.CFrame-=Vector3.yAxis*.12
@@ -1035,7 +1134,7 @@ end
 -- middle (it starts smaller), a Resonator piece shivers.
 function V:charPose(f: any,now: number): any
  local h=f.char
- local age=now-f.born
+ local age=now-f.born-(h.start or 0)
  local open=1-(1-math.clamp(age/CHAR_OPEN,0,1))^3
  local settle=math.clamp((age-CHAR_OPEN)/.38,0,1)
  local angle=open*h.angle+settle*.10

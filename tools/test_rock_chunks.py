@@ -640,13 +640,23 @@ do -- every role comes apart its own way
   assert(not lowest.parts[1].part.Anchored,'and keeps tumbling while it shrinks')
   print('PASS rubble: dark scorch back; loose pieces shrink when slow (velocity) or at their timed turn, lowest first, still tumbling')
  end
- -- The ripple: the middle lets go first, the rest in a fast wave outward.
- local far=0
- -- (The Striker's char split has its own timing now; the Ballcaster keeps the plain ripple.)
+ -- The chain (owner, Nov 23): every cell splits in two halves that tip open
+ -- on hinges, the beam's cell first, the rest in hops outward (0.085 s a
+ -- hop); each half holds open 0.2 s (+ up to 0.04) before it flies.
+ local starts,sides={},{}
  for _,x in ipairs(ball) do
-  assert(math.abs(x.delay-x.dist*.014)<1e-6,string.format('ripple: delay %.3f at %.2f studs',x.delay,x.dist));far=math.max(far,x.delay)
+  local h=x.f.char
+  assert(h and h.start and h.angle>0,'every Ballcaster piece is a hinged half of its cell')
+  assert(x.delay>=h.start+.2-1e-6 and x.delay<=h.start+.24+1e-6,string.format('a half flies after it held open: delay %.3f, opened %.3f',x.delay,h.start))
+  local hop=h.start/.085
+  assert(math.abs(hop-math.floor(hop+.5))<1e-6,'opens on a hop')
+  starts[h.start]=true;sides[x.f.out.X>0 and 1 or -1]=true
  end
- assert(far>0 and far<.2,'the ripple runs out fast: '..far)
+ local first,last=math.huge,0
+ for t in pairs(starts) do first=math.min(first,t);last=math.max(last,t) end
+ assert(first==0 and last>0,string.format('the beam cell opens first, the rest after (last hop at %.3f s)',last))
+ assert(last<.6,'the chain runs out quickly: '..last)
+ print(string.format('PASS chain split: every cell opens in two hinged halves, the beam cell first, out to %.2f s, each holding open 0.2 s before it flies',last))
  -- Light chips: smaller than the chunks and thrown far higher.
  local chips,up={},0
  for _,code in ipairs({'L','L','L','L','N','B','Z'}) do
@@ -660,9 +670,10 @@ do -- every role comes apart its own way
   end
  end
  assert(#chips>0,'some breaks throw light chips')
- print(string.format('PASS ripple out from the hit (last piece %.0f ms) and %d light chips thrown far higher (mean up %.0f)',far*1000,#chips,up/#chips))
+ print(string.format('PASS %d light chips thrown far higher (mean up %.0f)',#chips,up/#chips))
  -- Charger: a ring from the middle; the weight launches the rock highest of all (owner, Nov 22)
- for _,x in ipairs(charger) do assert(math.abs(x.delay-x.dist*.035)<1e-6,'Charger pieces let go farther out later') end
+ -- (Nov 23: the Charger's ring timing is the chain now: its cells open hop by hop from the slam.)
+ for _,x in ipairs(charger) do assert(x.f.char and x.delay>=x.f.char.start+.2-1e-6,'Charger pieces let go in the chain') end
  assert(mean(charger,function(x) return x.v.Y end)>40 and mean(charger,function(x) return x.v.Y end)>mean(ball,function(x) return x.v.Y end),'Charger launches its rock higher than any other break')
  -- Ballcaster: straight up
  assert(mean(ball,function(x) return x.v.Y end)>4*mean(ball,function(x) return v3(x.v.X,0,x.v.Z).Magnitude end),'Ballcaster blasts a column up')

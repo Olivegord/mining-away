@@ -3534,6 +3534,22 @@ do
   physics:CollisionGroupSetCollidable('DigRubbleFloor','Default',false)
   physics:CollisionGroupSetCollidable('DigRubble','DigRubbleFloor',true)
   physics:CollisionGroupSetCollidable('DigRubble','DigRubble',true)
+  -- Owner, Nov 23: debris should go further and use physics, so it lands on
+  -- the real rock (pit walls, terraces, the surface) instead of sinking into
+  -- it. The dig rock is its own group: everything still collides with it as
+  -- with Default (players, drones), and so does the rubble now.
+  if not physics:IsCollisionGroupRegistered('DigRock') then physics:RegisterCollisionGroup('DigRock') end
+  physics:CollisionGroupSetCollidable('DigRubble','DigRock',true)
+  physics:CollisionGroupSetCollidable('DigRubbleFloor','DigRock',false)
+ end)
+ local function rockGroup(d: Instance)
+  if d:IsA('BasePart') and d.CollisionGroup=='Default' and d.Name~='DigCrackFloor' then
+   pcall(function() d.CollisionGroup='DigRock' end)
+  end
+ end
+ pcall(function()
+  for _,d in ipairs(folder:GetDescendants()) do rockGroup(d) end
+  folder.DescendantAdded:Connect(rockGroup)
  end)
 end
 -- Never dug: the hub (SimpleFlatTestMap, or a HubPad, or DigCube.FIELD.HUB
