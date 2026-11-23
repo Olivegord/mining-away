@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — rock-breaking lights back
+
+"also get the lights around breaking rocks back". The toned-down break lights (`b92d88a`) are reverted to their earlier brightness and range.
+
 ## November 23 — wider cells; camera zoom-out capped
 
 "make every single voronoi cell break bigger in width so its easier to navigate. also cap the camera zoom out in game at a reasonable amount".

@@ -481,7 +481,7 @@ local function burst(self,from,direction,color,ball,impact,grade,at,lightContact
   if lamps<6 then
    lamp=Instance.new('PointLight');lamp.Name='ShotContactLight';lamp.Color=color
    lamp.Range=ball and 7 or 4;lamp.Brightness=(ball and 3.2 or 1.7)*grade
-   if dim then lamp.Range=math.min(lamp.Range,4.5);lamp.Brightness=math.min(lamp.Brightness,.9) end
+   if dim then lamp.Range=math.min(lamp.Range,7);lamp.Brightness=math.min(lamp.Brightness,1.6) end
    lamp.Shadows=false;lamp.Parent=node
   end
  end
@@ -545,8 +545,7 @@ function View.new(audio,onPrism,onNomadImpact,onPrismCharge,onCameraBeat,holdNom
    -- beats and Ramiel's charge and beam pressure are back (owner, Nov 22:
    -- "bring back old effects").
    local dig=kind=='MiningShot' and node:GetAttribute('Dig')==true
-   -- (Owner, Nov 23: rock-breaking lights toned down: cap 1.6 -> .9, range 7 -> 4.5.)
-   if RoleVisuals.setDim then RoleVisuals.setDim(dig and .9 or nil,dig and 4.5 or nil) end
+   if RoleVisuals.setDim then RoleVisuals.setDim(dig and 1.6 or nil,dig and 7 or nil) end
    if not node.Parent then
     if not r.detached then
      r.detached=true

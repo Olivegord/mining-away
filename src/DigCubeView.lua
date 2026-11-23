@@ -1417,7 +1417,7 @@ end
 function V:flash(op: any,now: number,holdUntil: number,color: Color3,glow: boolean?)
  local o=self.origin
  local parts={}
- local base=glow and .5 or .62 -- fainter (owner, Nov 23; was .3 / .45)
+ local base=glow and .3 or .45
  for n,c in ipairs(self:opParts(op)) do
   if n>16 then break end
   for _,w in ipairs(DigCube.polyWedges(DigCube.grown(c.poly,.06),c.y0+.02,c.y1+.08)) do
@@ -1434,11 +1434,8 @@ end
 -- light where something breaks lights up the pit walls around it. Pooled.
 local LIGHT_MAX=6
 -- Owner, Nov 22: the first pass was "like a flashbang". Every break light
--- is scaled down and capped. Owner, Nov 23: "tone down the lighting effects
--- of rock breaking. make most effects smaller in radius and less max
--- brigtness": brightness scale .22 -> .14, peak 1.6 -> .9, and every range
--- now x LIGHT_RANGE (.55).
-local LIGHT_SCALE,LIGHT_PEAK,LIGHT_RANGE=.14,.9,.55
+-- is scaled down and capped.
+local LIGHT_SCALE,LIGHT_PEAK=.22,1.6
 function V:lightFlash(at: Vector3,color: Color3,range: number,brightness: number,life: number)
  if self:reduced() then return end
  self.lights=self.lights or {}
@@ -1449,7 +1446,7 @@ function V:lightFlash(at: Vector3,color: Color3,range: number,brightness: number
   local light=Instance.new('PointLight');light.Shadows=false;light.Parent=anchor
   entry={anchor=anchor,light=light}
  end
- entry.anchor.Position=at;entry.light.Color=color;entry.light.Range=range*LIGHT_RANGE;entry.light.Enabled=true
+ entry.anchor.Position=at;entry.light.Color=color;entry.light.Range=range;entry.light.Enabled=true
  entry.peak=math.min(brightness*LIGHT_SCALE,LIGHT_PEAK);entry.at=os.clock();entry.life=life;entry.light.Brightness=entry.peak
  table.insert(self.lights,entry)
 end
@@ -1650,7 +1647,7 @@ function V:buildProxy(piece: any,owned: boolean,chunk: {number},code: string?): 
  if pfx.light then
   -- Starforge: the piece heats up and glows a little on the pit walls.
   local light=Instance.new('PointLight');light.Name='DigHeat';light.Shadows=false
-  light.Color=Color3.fromRGB(255,140,60);light.Range=5;light.Brightness=0;light.Parent=core -- (Nov 23: was 8)
+  light.Color=Color3.fromRGB(255,140,60);light.Range=8;light.Brightness=0;light.Parent=core
   proxy.light=light
  end
  aux.Parent=self.fx;proxy.aux=aux
@@ -2167,7 +2164,7 @@ function V:crackStage(key: string,progress: number,now: number,tint: Color3,owne
  -- start), then deepens with the work, so the target reads at a glance.
  if cutting then local start=fx.start or MINING_MARK;amount=start+(1-start)*amount end
  self:shadeProxy(proxy,(fx.cap or CRACK_SHADE)*amount)
- if proxy.light then proxy.light.Brightness=proxy.sig and 1.2*progress or .55*math.clamp(within,0,1)^1.5 end
+ if proxy.light then proxy.light.Brightness=proxy.sig and 2.2*progress or .9*math.clamp(within,0,1)^1.5 end
  if fx.ice and progress>=fx.ice and not proxy.iced then
   proxy.iced=true
   for _,e in ipairs(proxy.parts) do e.part.Material=Enum.Material.Ice end
@@ -3114,12 +3111,11 @@ function V:tenseGeode(id: number,u: number)
  end end
  if not g.hitLight then
   local light=Instance.new('PointLight');light.Name='GeodeHitLight';light.Shadows=false
-  light.Color=(g.color or white):Lerp(white,.3);light.Range=10;light.Brightness=1.8
+  light.Color=(g.color or white):Lerp(white,.3);light.Range=16;light.Brightness=3
   local holder=g.model and g.model:FindFirstChild('GeodeTop')
   if holder then light.Parent=holder;g.hitLight=light end
  end
- -- (Nov 23: toned down, was 3x brightness and 10+6x range.)
- if g.hitLight then g.hitLight.Brightness=1.8*(1-.3*u)*power;g.hitLight.Range=6+4*power end
+ if g.hitLight then g.hitLight.Brightness=3*(1-.3*u)*power;g.hitLight.Range=10+6*power end
  self:arcs(g,u)
  if g.halo then
   g.halo.ImageTransparency=.15-.15*u

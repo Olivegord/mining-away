@@ -1,3 +1,7 @@
+## November 23 — rock-breaking lights back
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Reverts the code of `b92d88a`: `DigCubeView.lightFlash` scale .22, peak 1.6, full range; break flash transparency .3 / .45; Starforge heat range 8 and brightness 2.2 / .9; gem-hit light 3 × power, range 10+6p; `RoleEffectView` dig dim cap 1.6 brightness, 7 studs. Tests: rock chunks, geodes, fun FX, beam VFX, dig cube, dig field client pass. **Not seen in Play.**
+
 ## November 23 — cells 2x wider; zoom-out capped at 60 studs
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md).
