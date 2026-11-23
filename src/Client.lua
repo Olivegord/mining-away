@@ -51,11 +51,15 @@ local function freezeGame(duration,opts)
   grade.Parent=game:GetService('Lighting');hitStop.grade=grade
  end
  hitStop.emitters,hitStop.parts,hitStop.tracks={},{},{}
- -- A short break pause (opts.light) leaves particles running: scanning the
- -- whole place for a few frames would itself hitch.
- if not opts.light then
-  for _,v in ipairs(workspace:GetDescendants()) do
-   if v:IsA('ParticleEmitter') then hitStop.emitters[v]=v.TimeScale;v.TimeScale=0 end
+ -- A short break pause (opts.light) does not scan the whole place (that
+ -- would itself hitch), but it still stops the particles of the dig and the
+ -- local effects (owner, Nov 23: a pause must freeze everything).
+ local scan=opts.light and {workspace:FindFirstChild('DigCubeFX'),localFX} or {workspace}
+ for _,root in ipairs(scan) do
+  if root then
+   for _,v in ipairs(root:GetDescendants()) do
+    if v:IsA('ParticleEmitter') then hitStop.emitters[v]=v.TimeScale;v.TimeScale=0 end
+   end
   end
  end
  local function hold(part)

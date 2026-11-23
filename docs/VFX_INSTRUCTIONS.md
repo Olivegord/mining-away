@@ -1,5 +1,11 @@
 # VFX instructions — owner feedback and implementation
 
+## November 23 — no hold before the rubble; freezes; frantic radial jitter
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md).
+- **No rock-only pause:** `SPLIT_HOLD` 0; a split half releases at its hop (`CHAIN_STEP` .05, + ≤.015) with angular velocity `SPLIT_SPIN` 7–12 rad/s about its hinge axis and `SPLIT_PUSH` 3–6 studs/s off its side (not for column, crumble or levitate). Every hold of your own non-gem break now calls `ctx.freeze(hold,{light=true})` (`frozeFor` guards a double freeze with the big-break pause). `freezeGame` light scans `DigCubeFX` and the local FX folder for particle emitters; the full freeze still scans the workspace. The Striker's char split keeps its own open-then-crumble motion.
+- **Frantic** (`FRANTIC_*`, `RockChunks.step` `s.frantic={amp,fps,center}`): fr = progress^1.7 × mined. Chunks: a per-frame radial shove (noise + .35, × amp) out from the hit with .45 sideways and .5 upward kicks; stop-motion at 10→30 fps (instead of 8). Whole piece: .008→.11 studs at 28→70 Hz, a little vertical. The beam ripple's amplitude follows overall progress too.
+
 ## November 23 — target only while mined; aimed rubble; ore crystals
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md).

@@ -243,11 +243,13 @@ end
 --  (toward the pivot); tremble=studs of per-chunk shiver.
 function M.step(rec: any,now: number,s: any)
  if not rec or rec.dead then return end
- -- Stop-motion: one pose per 1/FPS. A hit (dirty) draws at once.
- local frame=math.floor(now*M.FPS)
+ -- Stop-motion: one pose per 1/FPS. A hit (dirty) draws at once. A rock
+ -- about to break (s.frantic) steps faster, up to its own rate.
+ local fps=s.frantic and math.max(M.FPS,s.frantic.fps or M.FPS) or M.FPS
+ local frame=math.floor(now*fps)
  if frame==rec.frameIndex and not rec.dirty then return end
  rec.frameIndex=frame
- if not rec.dirty then now=frame/M.FPS end
+ if not rec.dirty then now=frame/fps end
  local ripple=s.ripple
  local rings=rec.rings
  for i=#rings,1,-1 do
@@ -273,7 +275,8 @@ function M.step(rec: any,now: number,s: any)
  -- color?, hidden?, material?: a role's own way of breaking the rock down
  -- (DigCubeView SIGNATURE), on top of everything else.
  local sig=s.sig
- local active=ripple~=nil or #rings>0 or (s.bulge or 0)>0 or tremble>0 or sig~=nil
+ local frantic=s.frantic
+ local active=ripple~=nil or #rings>0 or (s.bulge or 0)>0 or tremble>0 or sig~=nil or frantic~=nil
  if not (active or animating or rec.dirty or rec.colorDirty or rec.wasActive or scale~=(rec.lastScale or 1) or slide~=rec.lastSlide) then return end
  rec.wasActive=active;rec.lastScale=scale;rec.lastSlide=slide
  local glowColor=s.glowColor or Color3.new(1,1,1)
@@ -310,6 +313,19 @@ function M.step(rec: any,now: number,s: any)
   if tremble>0 then
    local q=math.floor(now*36)*.71+i*3.1
    offset+=Vector3.new(math.noise(q,i,.3),math.noise(i,q,.9)*.4,math.noise(.5,i,q))*tremble
+  end
+  if frantic and frantic.amp>0 then
+   -- Pressure before the break (owner, Nov 23: "more frantic as it gets
+   -- closer to BREAKING ... and also somewhat radial"): each chunk shoves
+   -- out from the hit and snaps back, a new shove every frame, with a
+   -- little sideways and upward kick.
+   local c=frantic.center or Vector3.zero
+   local out=Vector3.new(x-c.X,0,z-c.Z)
+   out=out.Magnitude>.05 and out.Unit or Vector3.xAxis
+   local side=Vector3.new(-out.Z,0,out.X)
+   local q=frame*.613+i*2.37
+   local push=(math.noise(q,i*.37,.11)+.35)*frantic.amp
+   offset+=out*push+side*(math.noise(i*.53,q,.77)*frantic.amp*.45)+Vector3.yAxis*(math.abs(math.noise(.29,i*.81,q))*frantic.amp*.5)
   end
   local turn,sigColor=nil,nil
   if sig then

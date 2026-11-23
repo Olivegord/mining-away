@@ -633,8 +633,14 @@ local CHAR_MAX=.45 -- the most a char half darkens toward black
 -- halves), Gridcutter (grid), Singularity (implosion) and Bubbler (glass)
 -- keep their own breaks.
 local SPLIT_ANGLE={.2,.3} -- radians each half falls open
-local SPLIT_HOLD=.2 -- seconds a cell stays open before its halves break and fly
-local CHAIN_STEP=.085 -- seconds per hop outward from the beam's cell
+-- No hold: a cell's halves fly apart the moment it cracks (owner, Nov 23:
+-- "there is still some lag between the rock breaking and the rocks flying
+-- out"), spinning open about their hinges (SPLIT_SPIN) and pushed apart
+-- (SPLIT_PUSH). Any pause is the client freeze, which stops everything.
+local SPLIT_HOLD=0 -- seconds a cell stays open before its halves fly
+local SPLIT_SPIN={7,12} -- rad/s each half turns open about its hinge as it flies
+local SPLIT_PUSH={3,6} -- studs/s the halves are pushed apart
+local CHAIN_STEP=.05 -- seconds per hop outward from the beam's cell
 -- Thrown further, by real velocity (owner: "actually goes further, makes use
 -- of physics and forces"): the role's throw times DEBRIS_THROW, stronger
 -- near the beam (DEBRIS_NEAR at the beam, 1 at DEBRIS_FALLOFF studs and out).
@@ -958,7 +964,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
     local pattern=fx.pattern or (fx.char and 'char' or nil)
     if cellSplit then
      -- The chain: this cell opens at its hop, holds open, then lets go.
-     delay+=cellSplit.start+(fx.char and CHAR_DELAY or SPLIT_HOLD)+self.random:NextNumber(0,.04)
+     delay+=cellSplit.start+(fx.char and CHAR_DELAY or SPLIT_HOLD)+self.random:NextNumber(0,.015)
      if pattern=='char' then pattern=nil end
     end
     if cellSplit and pattern~='crumble' and pattern~='levitate' and pattern~='fountain' then
@@ -1175,6 +1181,13 @@ function V:releaseShard(f: any)
  primary.AssemblyAngularVelocity=roll*r:NextNumber(fx.spin[1],fx.spin[2])+Vector3.new(r:NextNumber(-w,w),r:NextNumber(-w,w),r:NextNumber(-w,w))
  if pattern=='shatter' or pattern=='blast' then
   primary.AssemblyAngularVelocity=Vector3.new(r:NextNumber(-1,1),r:NextNumber(-1,1),r:NextNumber(-1,1)).Unit*r:NextNumber(fx.spin[1],fx.spin[2])
+ end
+ -- A split half (SPLIT_*): it turns open about its hinge and is pushed off
+ -- its own side as it flies, so the crack reads in the throw itself.
+ if f.char and f.char.start and pattern~='crumble' and pattern~='levitate' and pattern~='column' then
+  primary.AssemblyAngularVelocity=f.char.axis*r:NextNumber(SPLIT_SPIN[1],SPLIT_SPIN[2])
+   +Vector3.new(r:NextNumber(-1.5,1.5),r:NextNumber(-1.5,1.5),r:NextNumber(-1.5,1.5))
+  primary.AssemblyLinearVelocity+=f.char.out*r:NextNumber(SPLIT_PUSH[1],SPLIT_PUSH[2])
  end
  if fx.float then f.floatUntil=os.clock()+fx.float end
  -- What the attack left on the rock flies with it (smoke, embers, dust).
@@ -1480,6 +1493,18 @@ local CRACK_LIFT={0,.28,.62} -- studs out of the rock at each stage
 local CRACK_TURN={0,.06,.13} -- radians of turn at each stage
 local CRACK_TIP={0,.025,.055} -- radians of tilt at each stage
 local CRACK_JOLT=.2 -- seconds of the pop and settle
+-- Frantic before the break (owner, Nov 23: "make the rock jittering under the
+-- laser animation get more frantic as it gets closer to BREAKING, not just
+-- the next stage, and make it more frantic, and also somewhat radial"): by
+-- the whole piece's progress to its final break, only while it is mined.
+-- The chunks shove radially out from the hit (RockChunks frantic) at a
+-- frame rate climbing to FRANTIC_FPS, and the whole piece shakes harder and
+-- faster.
+local FRANTIC_AMP=.34 -- studs, chunk shove just before the break
+local FRANTIC_FPS={10,30} -- chunk stop-motion rate, start to break
+local FRANTIC_SHAKE={.008,.11} -- studs, whole-piece shake, start to break
+local FRANTIC_HZ={28,70} -- whole-piece shake rate, start to break
+local FRANTIC_POW=1.7 -- how late it builds (higher: more of it at the end)
 -- Readable targets (owner, Nov 23: "the old one was good because there were
 -- clear standout targets"): the piece a drone is working stands up out of
 -- the rock, with its own silhouette and shadow, outlined and lightly tinted
@@ -1681,12 +1706,14 @@ function V:poseProxy(proxy: any,now: number)
  lift+=TARGET_RAISE*(1-(1-rise)^3)
  local shake=Vector3.zero
  if not self:reduced() then
-  local amp=(s>1 and not sig) and .035*math.clamp(proxy.within or 0,0,1) or 0
+  -- Builds to the final break (FRANTIC_*), only while it is being mined.
+  local fr=progress^FRANTIC_POW*(proxy.mined or 0)
+  local amp=(FRANTIC_SHAKE[1]+(FRANTIC_SHAKE[2]-FRANTIC_SHAKE[1])*fr)*math.min(1,(proxy.mined or 0)*4)
   if fx.jitter then amp+=fx.jitter[1]+(fx.jitter[2]-fx.jitter[1])*progress end
   if fx.tremble then amp+=fx.tremble*math.clamp((progress-.7)/.3,0,1) end
   if amp>0 then
-   local q=math.floor(now*40)*.37
-   shake=Vector3.new(math.noise(q,proxy.seed,.1),0,math.noise(proxy.seed,q,.7))*(2*amp)
+   local q=math.floor(now*(FRANTIC_HZ[1]+(FRANTIC_HZ[2]-FRANTIC_HZ[1])*fr))*.37
+   shake=Vector3.new(math.noise(q,proxy.seed,.1),math.noise(.3,q,proxy.seed)*.35,math.noise(proxy.seed,q,.7))*(2*amp)
   end
   if fx.vibrate then
    shake+=proxy.vibAxis*((fx.vibrate[1]+(fx.vibrate[2]-fx.vibrate[1])*progress)*math.sin(now*34*2*math.pi))
@@ -2045,7 +2072,11 @@ function V:stepMesh(proxy: any,now: number,cutting: boolean?)
  if m.ripple and kernel=='beam' and cutting and not reduced then
   local r=m.ripple
   local beat=.7+.3*math.sin(now*math.pi*2*(r.beat or 2.2))
-  state.ripple={amp=1.8*r.amp*(.55+.45*math.clamp(proxy.within or 0,0,1))*beat,len=r.len,speed=r.speed,square=r.square,glow=r.glow,center=proxy.hit}
+  state.ripple={amp=1.8*r.amp*(.55+.45*progress)*beat,len=r.len,speed=r.speed,square=r.square,glow=r.glow,center=proxy.hit}
+ end
+ if cutting and not reduced then
+  local fr=progress^FRANTIC_POW*(proxy.mined or 1)
+  if fr>.01 then state.frantic={amp=FRANTIC_AMP*fr,fps=FRANTIC_FPS[1]+(FRANTIC_FPS[2]-FRANTIC_FPS[1])*fr,center=proxy.hit} end
  end
  if m.bulge then state.bulge=m.bulge*progress end
  if m.tremble and not reduced then state.tremble=m.tremble*progress*progress end
@@ -2280,6 +2311,13 @@ function V:split(op: any,now: number)
    self.pausedAt=os.clock()
    self.ctx.freeze(pause,{light=true,shake=.035,punch=1.5})
    hold=math.max(hold,pause);self.heldAt=now
+   self.frozeFor=op
+  end
+  -- Any other hold of your own break is the client freeze too (owner, Nov
+  -- 23: a pause must freeze everything, not just the rock): a light one.
+  if hold>0 and self.frozeFor~=op and self.ctx.freeze and not op.geode then
+   self.ctx.freeze(hold,{light=true,shake=.02,punch=.6})
+   self.frozeFor=op
   end
  end
  -- Opening your sealed gem: the whole game freezes for the hold (the client

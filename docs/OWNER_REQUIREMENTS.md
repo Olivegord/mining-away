@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — no lag before the rubble; any pause is the full freeze; frantic radial jitter
+
+"there is still some lag between the rock breaking and the rocks flying out. if it is an intentional pause, make sure it is the client side freeze and it freezes everything. also make the rock jittering under the laser animation get more frantic as it gets closer to BREAKING, not just the next stage, and make it more frantic, and also somewhat radial".
+
 ## November 23 — raise only while mined; rubble thrown better; ores reworked
 
 After trying the raised targets: "the raise should only happen during mining, same with the full highlight, which should also be toned down. also teh rubble is a regression. it should be thrown better. finnaly, ores should be completeley reworked in how they look, and how they appear. currently they just, appear".

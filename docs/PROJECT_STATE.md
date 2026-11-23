@@ -1,3 +1,10 @@
+## November 23 — rubble flies at the crack; pauses freeze everything; frantic jitter to the break
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Details in [VFX instructions](VFX_INSTRUCTIONS.md).
+- **Lag:** the 0.2 s split hold is gone: a cell's halves fly apart the moment it cracks, spinning open about their hinges and pushed off the crack; the chain is 0.05 s a hop. The 1–3 frame holds on your own breaks, which only held the rock, now call the client freeze; its light form also stops the particles in `DigCubeFX` and the local effects (it still does not scan the whole workspace).
+- **Jitter:** builds with the whole piece's progress to its final break (not per stage), only while it is mined: chunks shove radially out from the hit (up to .34 studs) at a stop-motion rate climbing from 10 to 30 fps; the whole piece shakes up to .11 studs at 28→70 Hz.
+- Tests: rock chunks (no-hold chain with spin, radial frantic), dig cube, dig flow, dig field, dig field client, geodes, fun FX, pickups, beam VFX, rock damage pass; bundles compile. **Not seen in Play.**
+
 ## November 23 — target only while mined; aimed rubble; ore crystals that grow out of the rock
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Details in [VFX instructions](VFX_INSTRUCTIONS.md).

@@ -233,6 +233,33 @@ for k,p in ipairs(rec.parts) do assert(p.CFrame.Position==snap[k],'no motion ins
 RockChunks.step(rec,3.13,{ripple={amp=.2,len=2.4,speed=4.5,glow=.6}})
 local changed=false;for k,p in ipairs(rec.parts) do if p.CFrame.Position~=snap[k] then changed=true end end
 assert(changed,'the next 1/8 s frame moves')
+-- Frantic before the break (owner, Nov 23): chunks shove mostly out from
+-- the hit (radial), stepping much faster than the 8 fps stop-motion.
+do
+ local big={}
+ for k=0,5 do local a=k*math.pi/3;table.insert(big,{math.cos(a)*6,math.sin(a)*6}) end
+ local fr=RockChunks.build({{poly=big,y0=-2,y1=0,color=stone}},DigCube.voronoiSplit,rng)
+ RockChunks.setPose(fr,CFrame.new())
+ local base={};for _,t in ipairs(fr.tiles) do base[t]=t.parts[1].part.CFrame.Position end
+ local radial,sideways,frames=0,0,0
+ local last=nil
+ for f=0,29 do
+  local now=50+f/30
+  RockChunks.step(fr,now,{frantic={amp=.3,fps=30,center=Vector3.zero}})
+  local key=fr.tiles[1].parts[1].part.CFrame.Position
+  if key~=last then frames+=1;last=key end
+  for _,t in ipairs(fr.tiles) do
+   local d=t.parts[1].part.CFrame.Position-base[t]
+   local out=Vector3.new(t.cx,0,t.cz);if out.Magnitude>.3 then out=out.Unit
+    radial+=math.abs(d:Dot(out));sideways+=math.abs(d:Dot(Vector3.new(-out.Z,0,out.X)))
+   end
+  end
+ end
+ assert(radial>1.5*sideways,string.format('frantic shoves are mostly radial: %.2f vs %.2f sideways',radial,sideways))
+ assert(frames>=20,'and step at its own fast rate: '..frames..' poses in 1 s')
+ RockChunks.destroy(fr)
+ print(string.format('PASS frantic: chunks shove radially out from the hit (%.1fx more than sideways), %d poses a second',radial/sideways,frames))
+end
 -- Outward and inward: the lifted chunks' mean radius moves with the wave.
 local big={}
 for k=0,5 do local a=k*math.pi/3;table.insert(big,{math.cos(a)*7,math.sin(a)*7}) end
@@ -667,23 +694,29 @@ do -- every role comes apart its own way
   assert(not lowest.parts[1].part.Anchored,'and keeps tumbling while it shrinks')
   print('PASS rubble: dark scorch back; loose pieces shrink when slow (velocity) or at their timed turn, lowest first, still tumbling')
  end
- -- The chain (owner, Nov 23): every cell splits in two halves that tip open
- -- on hinges, the beam's cell first, the rest in hops outward (0.085 s a
- -- hop); each half holds open 0.2 s (+ up to 0.04) before it flies.
+ -- The chain (owner, Nov 23): every cell splits in two halves, the beam's
+ -- cell first, the rest in hops outward (0.05 s a hop); no hold (owner: no
+ -- lag between the break and the rubble): each half flies the moment its
+ -- cell cracks (+ up to 0.015), spinning open about its hinge.
  local starts,sides={},{}
  for _,x in ipairs(ball) do
   local h=x.f.char
   assert(h and h.start and h.angle>0,'every Ballcaster piece is a hinged half of its cell')
-  assert(x.delay>=h.start+.2-1e-6 and x.delay<=h.start+.24+1e-6,string.format('a half flies after it held open: delay %.3f, opened %.3f',x.delay,h.start))
-  local hop=h.start/.085
+  assert(x.delay>=h.start-1e-6 and x.delay<=h.start+.015+1e-6,string.format('a half flies as its cell cracks: delay %.3f, cracked %.3f',x.delay,h.start))
+  local hop=h.start/.05
   assert(math.abs(hop-math.floor(hop+.5))<1e-6,'opens on a hop')
   starts[h.start]=true;sides[x.f.out.X>0 and 1 or -1]=true
+ end
+ -- (The Ballcaster's column goes straight up; the Striker's halves spin open.)
+ for _,x in ipairs(striker) do
+  local w=x.f.parts[1].part.AssemblyAngularVelocity
+  assert(x.f.char and w and w:Dot(x.f.char.axis)>=7-1.5*math.sqrt(3)-1e-6,'a Striker half spins open about its hinge')
  end
  local first,last=math.huge,0
  for t in pairs(starts) do first=math.min(first,t);last=math.max(last,t) end
  assert(first==0 and last>0,string.format('the beam cell opens first, the rest after (last hop at %.3f s)',last))
- assert(last<.6,'the chain runs out quickly: '..last)
- print(string.format('PASS chain split: every cell opens in two hinged halves, the beam cell first, out to %.2f s, each holding open 0.2 s before it flies',last))
+ assert(last<.4,'the chain runs out quickly: '..last)
+ print(string.format('PASS chain split: every cell cracks in two halves that fly apart spinning open at once, the beam cell first, out to %.2f s',last))
  -- Light chips: smaller than the chunks and thrown far higher.
  local chips,up={},0
  for _,code in ipairs({'L','L','L','L','N','B','Z'}) do
@@ -700,14 +733,15 @@ do -- every role comes apart its own way
  print(string.format('PASS %d light chips thrown far higher (mean up %.0f)',#chips,up/#chips))
  -- Charger: a ring from the middle; the weight launches the rock highest of all (owner, Nov 22)
  -- (Nov 23: the Charger's ring timing is the chain now: its cells open hop by hop from the slam.)
- for _,x in ipairs(charger) do assert(x.f.char and x.delay>=x.f.char.start+.2-1e-6,'Charger pieces let go in the chain') end
+ for _,x in ipairs(charger) do assert(x.f.char and x.delay>=x.f.char.start-1e-6 and x.delay<=x.f.char.start+.015+1e-6,'Charger pieces let go in the chain') end
  assert(mean(charger,function(x) return x.v.Y end)>40 and mean(charger,function(x) return x.v.Y end)>mean(ball,function(x) return x.v.Y end),'Charger launches its rock higher than any other break')
  -- Aimed throws (owner, Nov 23): plain breaks arc out to the rock past the
  -- hole, over an apex at least 1.4 studs above where they land, moving away.
  for _,x in ipairs(striker) do
   local a=x.f.aimed
   assert(a and a.apex>=a.landY+1.4*.8-1e-6 and x.v.Y>0,'a Striker piece arcs up over its landing spot')
-  assert(v3(x.v.X,0,x.v.Z).Unit:Dot(x.f.out)>.99,'and flies away from the hit')
+  -- (plus its half's push off the crack, SPLIT_PUSH)
+  assert(v3(x.v.X,0,x.v.Z).Unit:Dot(x.f.out)>.5,'and flies away from the hit')
  end
  for _,x in ipairs(ball) do assert(not x.f.aimed,'the Ballcaster column keeps its own throw') end
  print('PASS aimed throws: plain breaks arc to a chosen spot on the rock; columns, crumbles and levitations keep their own')
