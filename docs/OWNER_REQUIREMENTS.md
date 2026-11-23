@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — three rock layers (test)
+
+"also add just 3 layers of rock for testing purposes". The dig field has 3 layers of the usual thickness (about 14.7 studs deep) until the owner asks for the full 9 again.
+
 ## November 23 — rock-breaking lights back
 
 "also get the lights around breaking rocks back". The toned-down break lights (`b92d88a`) are reverted to their earlier brightness and range.

@@ -1,3 +1,7 @@
+## November 23 — three rock layers (test)
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). `DigCube.LAYERS` 9 → 3 and `HEIGHT` is now `44*LAYERS/9` (about 14.7 studs), so each layer keeps its ~4.9-stud thickness; hardness per layer, ore tiers and depth pull already scale with `LAYERS` (the bottom layer is still about 6x the top's work and holds the richest ore). Set `D.LAYERS=9` to restore the full dig. Tests that hard-coded 9 layers now follow `D.LAYERS` (ore depth bands, prism ids, crew depth, treasure depth, the Lancer hole is checked at its deepest tile); for the shallow field only: the terrace fingerprint is skipped, the Singularity band tops at 2.4x, a one-piece Charger may need only one break, the gem size ratio floor is .65 and it samples 9 cubes. Dig cube, dig flow, dig field, dig field client, rock chunks, geodes, fun FX, beam VFX, pickups and mining flight pass at 3 layers; dig cube, dig flow and rock chunks also pass at 9. **Not seen in Play** (the authored Plot 1 pit and field edges at the new depth are unchecked).
+
 ## November 23 — rock-breaking lights back
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Reverts the code of `b92d88a`: `DigCubeView.lightFlash` scale .22, peak 1.6, full range; break flash transparency .3 / .45; Starforge heat range 8 and brightness 2.2 / .9; gem-hit light 3 × power, range 10+6p; `RoleEffectView` dig dim cap 1.6 brightness, 7 studs. Tests: rock chunks, geodes, fun FX, beam VFX, dig cube, dig field client pass. **Not seen in Play.**

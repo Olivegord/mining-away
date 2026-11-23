@@ -33,7 +33,10 @@ D.WIDTH=88
 -- cells about 1.4x wider (CELL_SCALE). HP_SCALE and BASE_CUT_AREA follow so
 -- a cell is about 1.4x the old work for about 3x the rock, and a chunk at
 -- cut size 1 is still about one cell.
-D.LAYERS=9
+-- Owner, Nov 23 (test): "add just 3 layers of rock for testing purposes":
+-- 3 layers of the same thickness (about 4.9 studs), so the field is about
+-- 14.7 studs deep (HEIGHT scales with LAYERS). Set back to 9 for the full dig.
+D.LAYERS=3
 -- Owner, Nov 23 (later): "make every single voronoi cell break bigger in
 -- width so its easier to navigate": CELL_SCALE 1.4 -> 2.0 (each cell about
 -- 2x the area; layers keep their depth). HP_SCALE .23 -> .16 so a cell is
@@ -54,7 +57,7 @@ D.APEX_RADIUS=9 -- studs around the focus that set the current floor
 D.CROWD_RADIUS=7
 D.RECENT_TIME=20
 D.GROUND=3.8 -- top of the ground plate around the cube
-D.HEIGHT=44 -- every cube is this deep; its layers vary in thickness inside it
+D.HEIGHT=44*D.LAYERS/9 -- every cube is this deep; its layers vary in thickness inside it
 -- Bottom center in world space. The cube is sunk into a pit in the ground
 -- east of the hub, its top flush with the ground, so drones mine down into it.
 -- It fills Plot 1 of the plot ring (Map.PlotRing, centers 160 studs from the hub;
