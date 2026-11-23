@@ -95,4 +95,43 @@ assert(#crew.banners==0,'banner must clear')
 -- Someone else's shockwave: visible, but no banner for this player.
 fx.OnClientEvent:Fire({kind='Shockwave',name='Mega Ball',owner=99,position=Vector3.new(0,5,-82),color=Color3.new(1,0,1),radius=12,impact=.42})
 assert(#crew.banners==0 and #crew.shocks==1)
-print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam and Shockwave cleanup (API doubles; not engine QA)')
+-- The plot button (owner, Nov 23): on the dig field, one button (or E)
+-- stamps a square around the player; a faint square shows where.
+do
+ local plot=crew.plot
+ assert(plot and plot.holder.Visible==false,'no plot button off the dig field')
+ local before=#sent
+ uis.InputBegan:Fire({KeyCode=Enum.KeyCode.E},false)
+ assert(#sent==before,'E does nothing off the dig field')
+ pl.Character:PivotTo(CFrame.new(Vector3.new(161,6.8,3)))
+ pl:SetAttribute('MA_Digging',true);pl:SetAttribute('MA_DigPlotSize',40);pl:SetAttribute('MA_DigGround',3.8)
+ realTime+=1;crew:update(realTime)
+ assert(plot.holder.Visible,'the plot button shows on the dig field')
+ for _,strip in ipairs(plot.ghost) do assert(strip.Transparency<1 and math.abs(strip.Position.Y-3.94)<1e-3,'the preview square lies on the ground') end
+ local xs={}
+ for _,strip in ipairs(plot.ghost) do table.insert(xs,strip.Position.X) end
+ table.sort(xs)
+ assert(xs[1]==142 and xs[4]==182,'a 40-stud square around the player, on the 2-stud grid: '..xs[1]..'..'..xs[4])
+ for _,strip in ipairs(plot.mark) do assert(strip.Transparency==1,'no marked plot yet') end
+ uis.InputBegan:Fire({KeyCode=Enum.KeyCode.E},false)
+ assert(#sent==before+1 and sent[#sent].action=='DigPlot','E marks the plot')
+ uis.InputBegan:Fire({KeyCode=Enum.KeyCode.E},false)
+ assert(#sent==before+1,'a second press right away is ignored')
+ plot.firedAt=-10
+ plot.ring.Activated:Fire()
+ assert(#sent==before+2 and sent[#sent].action=='DigPlot','tapping the button marks the plot')
+ -- The server's plot: a solid edge; no preview while you stand inside it.
+ pl:SetAttribute('MA_DigPlot','142,-17,182,23,1')
+ realTime+=1;crew:update(realTime)
+ for _,strip in ipairs(plot.mark) do assert(strip.Transparency<.5,'the marked plot has a solid edge') end
+ for _,strip in ipairs(plot.ghost) do assert(strip.Transparency==1,'no preview inside your own plot') end
+ pl.Character:PivotTo(CFrame.new(Vector3.new(230,6.8,3)))
+ realTime+=1;crew:update(realTime)
+ for _,strip in ipairs(plot.ghost) do assert(strip.Transparency<1,'outside it, the preview is back (mark the next one)') end
+ pl:SetAttribute('MA_DigPlot',nil);pl:SetAttribute('MA_Digging',false)
+ realTime+=1;crew:update(realTime)
+ assert(not plot.holder.Visible,'leaving the dig hides the button')
+ for _,strip in ipairs(plot.mark) do assert(strip.Transparency==1,'a finished plot loses its edge') end
+ for _,strip in ipairs(plot.ghost) do assert(strip.Transparency==1) end
+end
+print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam, Shockwave cleanup, and the plot button, preview square and marked edge (API doubles; not engine QA)')

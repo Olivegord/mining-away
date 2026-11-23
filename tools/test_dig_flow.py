@@ -33,6 +33,10 @@ local DigCube=Config.DigCube
 -- DigCube.SEAL_GEMS. The default (drones open ore, Nov 23) is the last section.
 assert(DigCube.SEAL_GEMS==false,'drones open ore by default')
 DigCube.SEAL_GEMS=true
+-- Likewise the crew digging around its player (before plots) with every type
+-- near the Striker's power: the default is plots and tiered power (last sections).
+assert(DigCube.PLOT.only==true and DigCube.TIER_POWER==true,'plots and tiered power by default')
+DigCube.PLOT.only=false;DigCube.TIER_POWER=false
 -- A geometry double for the carve: a cut returns a new part, unless the part
 -- is marked to fail (as Roblox CSG sometimes does on much-cut parts). With
 -- cutLog set, every cut records the cube-local Y range of the block it cut.
@@ -1011,6 +1015,97 @@ do
  pl.Character:PivotTo(CFrame.new(spot))
 end
 print('PASS crew strikes in the dig: Barrage takes a huge bite out of every cutting drone\'s piece, Shockwave blasts the rock at the crew\'s focus, uncharged or off the rock nothing is spent (API doubles; effects NOT verified)')
+
+-- ===== Plots: a button stamps a rectangle and the crew digs it out (owner, Nov 23) =====
+DigCube.PLOT.only=true;DigCube.TIER_POWER=true
+local function removedVolume(cube)
+ local v=0
+ for id in pairs(cube.removed) do v+=DigCube.cellVolume(cube,id) end
+ return v
+end
+do
+ freshCube()
+ dig.gems={}
+ useCrew({Striker=true,Lancer=true,Ramiel=true})
+ scene.digPlotClear(p)
+ local cube=dig.cube
+ -- No plot: the crew does not dig.
+ tick(math.ceil(3/C.Tick))
+ local n=0;for _ in pairs(cube.removed) do n+=1 end
+ for _,d in ipairs(p.drones) do assert(d.digJob==nil,'without a plot nobody digs') end
+ assert(n==0 and p.digging,'standing on the field alone breaks nothing: '..n)
+ assert(pl:GetAttribute('MA_DigPlotSize')==DigCube.PLOT.size and pl:GetAttribute('MA_DigGround')==DigCube.GROUND,'the client knows the plot size and ground height')
+ -- Off the field the button does nothing.
+ pl.Character:PivotTo(CFrame.new(Vector3.new(-20,6,-20)));tick(3)
+ scene.digMarkPlot(p)
+ assert(p.digPlot==nil and pl:GetAttribute('MA_DigPlot')==nil,'no plot away from the dig field')
+ -- Mark one around the player.
+ pl.Character:PivotTo(CFrame.new(spot));tick(3)
+ p.digPlotAt=0
+ scene.digMarkPlot(p)
+ local plot=p.digPlot
+ assert(plot and plot.x1-plot.x0==DigCube.PLOT.size and plot.z1-plot.z0==DigCube.PLOT.size,'the button stamps a square of PLOT.size')
+ assert(math.abs(plot.cx-spot.X)<=1 and math.abs(plot.cz-spot.Z)<=1,'around where the player stands')
+ local x0,z0,x1,z1,serial=string.match(pl:GetAttribute('MA_DigPlot'),'^(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%d+)$')
+ assert(tonumber(x0)==plot.x0 and tonumber(z1)==plot.z1 and tonumber(serial)>=1,'the plot replicates to its player: '..tostring(pl:GetAttribute('MA_DigPlot')))
+ local function inPlot(id)
+  local c=cube.cells[id]
+  local x,z=c.cx+dig.origin.X,c.cz+dig.origin.Z
+  return x>=plot.x0 and x<=plot.x1 and z>=plot.z0 and z<=plot.z1
+ end
+ local total=0
+ for id in ipairs(cube.cells) do if inPlot(id) and not (cube.fixed and cube.fixed[id]) then total+=1 end end
+ assert(total>=6,'the plot covers several cells: '..total)
+ -- The crew goes to work in it; then the player walks far off and leaves the field.
+ for _=1,math.ceil(8/C.Tick) do tick(1);if next(cube.removed) then break end end
+ assert(next(cube.removed),'the crew digs the plot')
+ pl.Character:PivotTo(CFrame.new(Vector3.new(-20,6,-20)));tick(5)
+ assert(not p.digging and pl:GetAttribute('MA_Digging')==false and p.digPlot==plot,'off the field: not digging yourself, the plot stays')
+ local before=0;for _ in pairs(cube.removed) do before+=1 end
+ local cleared=false
+ for _=1,math.ceil(240/C.Tick) do
+  tick(1)
+  if not p.digPlot then cleared=true;break end
+ end
+ local after=0;for _ in pairs(cube.removed) do after+=1 end
+ assert(after>before,'the crew keeps digging the plot while its player is away: '..before..' -> '..after)
+ assert(cleared,'the plot ends once it is dug out')
+ assert(pl:GetAttribute('MA_DigPlot')==nil and pl:GetAttribute('MA_DigPlotDone')~=nil,'the outline goes and the player is told')
+ local stray,left,inside=0,0,0
+ for id in pairs(cube.removed) do if inPlot(id) then inside+=1 else stray+=1 end end
+ for id in ipairs(cube.cells) do if inPlot(id) and not cube.removed[id] and not (cube.fixed and cube.fixed[id]) then left+=1 end end
+ -- (A cell outside may fall when what held it up is dug: DigCube.collapse.)
+ assert(stray<=math.max(2,inside*.2),'the crew keeps to the plot: '..stray..' cells outside, '..inside..' inside')
+ assert(left<=total*.35,'the whole plot is dug out, bar cells still held under rock outside it: '..left..'/'..total)
+ for _,d in ipairs(p.drones) do assert(d.digJob==nil,'the crew is released when the plot is done') end
+ pl.Character:PivotTo(CFrame.new(spot));tick(3)
+ print(string.format('PASS plots: no plot no digging, the button stamps a %d-stud square around the player, the crew digs it out (%d of %d cells, %d outside) while the player is away, then it ends (API doubles; button, outline and feel NOT verified)',DigCube.PLOT.size,inside,total,stray))
+end
+-- ===== Better drones dig much harder (owner, Nov 23: a test) =====
+do
+ local function run(role)
+  freshCube()
+  dig.gems={}
+  useCrew({[role]=true})
+  assert(#p.drones==1 and p.drones[1].role==role,'a crew of one '..role)
+  scene.digPlotClear(p);p.digPlotAt=0
+  scene.digMarkPlot(p)
+  tick(math.ceil(45/C.Tick))
+  return removedVolume(dig.cube)
+ end
+ local striker,needler,lancer,ramiel=run('Striker'),run('Needler'),run('Lancer'),run('Ramiel')
+ assert(striker>0,'the Striker digs')
+ assert(needler>=striker*1.3,string.format('a Needler out-digs the starter: %.0f vs %.0f',needler,striker))
+ assert(lancer>=striker*2.2,string.format('a Lancer digs much harder than the starter: %.0f vs %.0f',lancer,striker))
+ assert(ramiel>=striker*3,string.format('Ramiel digs far harder than the starter: %.0f vs %.0f',ramiel,striker))
+ assert(DigCube.power(DigCube.STYLES.Striker)==1 and DigCube.power(DigCube.STYLES.Ramiel)==16,'power per type')
+ DigCube.TIER_POWER=false
+ assert(DigCube.power(DigCube.STYLES.Ramiel)==DigCube.STYLES.Ramiel.power,'TIER_POWER=false puts the types back level')
+ DigCube.TIER_POWER=true
+ scene.digPlotClear(p)
+ print(string.format('PASS drone power: rock dug in 45 s by one drone in a plot: Striker %.0f, Needler %.0f (x%.1f), Lancer %.0f (x%.1f), Ramiel %.0f (x%.1f) (API doubles, not a playtest)',
+  striker,needler,needler/striker,lancer,lancer/striker,ramiel,ramiel/striker))
+end
 """
 source = "\n".join([
     (ROOT / "tests/mock-roblox.lua").read_text(),

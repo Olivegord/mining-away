@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 23 — mark a rectangle plot, the crew digs it all out; better drones hit much harder (test)
+
+"hmmm. also mining gameplay is not satisfying in the grand scheme of things. try the player chooses a rectnagle plot and the drones just dig the whole thing out. to test this make different drones do MUCH more damage. better drones should not just be cosmetic". Then: "and by choose a rectnagle plot i still mean in the open world, and you press a button to mark the surrounding area with a rectnagle".
+
+So: in the open dig field, one button marks a rectangle around where you stand, and the drones dig that whole rectangle out. This replaces "the crew digs within 16 studs of you" and the tap that moved the crater. The power differences are a test, not final numbers.
+
 ## November 23 — the game itself must be fun; ore opened by drones, not by jumping
 
 "figure out how to make this game's mining fun. currently pickign up rocks is lame, jumping streaks dotn do anything, and you just stand around trying not to get flashbanged. the idea here is novel, it is a cool game. but it currentl yis carried by effects. teh game itslef needs to be fun". Then: "also rock ores appear lazily, and opening them is sort of anithetical to the whole drone automation idea. really keep working. i need this game to be great, not good".

@@ -285,6 +285,25 @@ D.STREAK_WINDOW=4;D.STREAK_STEP=.25;D.STREAK_MAX=3
 -- first cell go with it (cells are about 16 studs across: the cell and its
 -- ring), up to maxCells and `seconds` of that drone type's combined mining.
 D.STRIKE={bite=.6,reach=10,radius=20,maxCells=7,seconds=16}
+-- Plots (owner, Nov 23: "the player chooses a rectnagle plot and the drones
+-- just dig the whole thing out ... in the open world, and you press a
+-- button to mark the surrounding area with a rectnagle"). One button stamps
+-- a size x size square around the player; the crew digs every cell whose
+-- centre is inside it, top to bottom, from the middle outward, wherever the
+-- player goes meanwhile. only=true: with no plot marked the crew does not
+-- dig (false restores digging around the player). gemWait: seconds a gem
+-- from a plot waits on the ground (you may be away while it is dug).
+D.PLOT={only=true,size=40,gemWait=150,cooldown=.6}
+-- A test (same request): "make different drones do MUCH more damage. better
+-- drones should not just be cosmetic". Dig power per type, on top of each
+-- style's own power; the starter Striker is 1. TIER_POWER=false puts every
+-- type back within about 2x of the Striker.
+D.TIER_POWER=true
+D.ROLE_POWER={Striker=1,Needler=2,Ballcaster=2.5,Charger=3,Frostbite=4,Bubbler=4,Lancer=5,Gridcutter=6,Halver=7,Resonator=8,Starforge=10,
+ Singularity=12,Nomad=12,Ramiel=16}
+function D.power(style: any): number
+ return style.power*(D.TIER_POWER and D.ROLE_POWER[style.role] or 1)
+end
 function D.streakMult(n: number): number
  return math.min(D.STREAK_MAX,1+D.STREAK_STEP*(math.max(1,n)-1))
 end
@@ -809,6 +828,9 @@ function D.pick(cube: any,opts: any): (number?,number)
  for id in pairs(cube.frontier) do
   local cell=cube.cells[id]
   local near=not opts.anchorX or math.sqrt((cell.cx-opts.anchorX)^2+(cell.cz-opts.anchorZ)^2)-cell.radius<=(opts.radius or D.MINE_RADIUS)
+  -- A plot (opts.rect={x0,z0,x1,z1}, cube-local): only cells centred in it.
+  local rect=opts.rect
+  if rect then near=cell.cx>=rect[1] and cell.cx<=rect[3] and cell.cz>=rect[2] and cell.cz<=rect[4] end
   if near and not (opts.taken and opts.taken[id]) and not (opts.gone and opts.gone[id]) and D.diggable(cube,id,gone) then
    local w=D.DEPTH_PULL^((cell.layer-1)*depthPow)
    if opts.focusX then

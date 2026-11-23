@@ -148,6 +148,8 @@ end
 checks = r"""
 local function tick(n) for _=1,n do realTime+=C.Tick;heartbeat:Fire(C.Tick) end end
 local DigCube=Config.DigCube
+-- These checks run the crews digging around their players (before plots, Nov 23).
+DigCube.PLOT.only=false;DigCube.TIER_POWER=false
 local FIELD=DigCube.FIELD
 local F=scene.digField
 local W=DigCube.WIDTH

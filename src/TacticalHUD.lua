@@ -466,7 +466,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   guidance=r.packReadyToOpen and r.packReadyToOpen() and HUD.packHoldHint(self.input)
    or HUD.nextStationHint(p,pinned,pinned and r.depotApproach(pin))
   if not guidance and HUD.needsFirstCutHint(p,pinned) then
-   guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and 'Walk your drones to the crystals. Catch the gems!'
+   guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and 'Stand where you want to dig and mark a plot. Catch the gems!'
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
  end

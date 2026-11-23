@@ -21,6 +21,8 @@ Nothing the drones can do is left to the player (no jump to open). This is the N
 - Is the multiplier readable from the pickup text, pitch and speed alone, or does it need a visible timer?
 - With 18 crystal clusters near you, is the field readable or busy?
 
+**Later the same day: plots.** The owner found the loop still unsatisfying "in the grand scheme" and asked to try marking a rectangle and letting the drones dig all of it. That makes "where" one explicit decision with a visible start and finish, and lets the crew work while the player is elsewhere. Check in Play: does a finished plot feel like something you did? Is 40 studs the right size against how fast the crew is? Does coming back to a pit full of gems make the catch better or trivial (x3 is easy when twenty gems are lying there)? Do stronger drones read as stronger without being told?
+
 **Not addressed yet:** what the money is for in the dig (card and shop choices that change how the crew digs), depth as a risk (the real 9 layers), other players in the same field, and automating the catch as an upgrade (a collector drone that keeps a weaker streak).
 
 November 16 current-loop audit: [production-equation results](review/MINING_LOOP_AUDIT.md), reproduced with `python3 tools/mining_loop_audit.py`, expose a large difference between plain stone and gem progress. Test two questions in the current saved build: does a ten-stone stretch remain satisfying through tools, compaction and affordable cards, and does a gem feel like earned acceleration rather than the only worthwhile outcome? Do not retune the approved rare/high-value gem direction from expected-value arithmetic alone. The audit excludes movement and recharge and cannot measure fun.

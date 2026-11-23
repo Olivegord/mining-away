@@ -11,6 +11,7 @@ local KEYS={{Enum.KeyCode.Q,Enum.KeyCode.ButtonX,'Q'},{Enum.KeyCode.F,Enum.KeyCo
 local INK=Color3.fromRGB(16,18,32)
 local WHITE=Color3.new(1,1,1)
 local SIZE=84
+local PLOT_KEYS={Enum.KeyCode.E,Enum.KeyCode.DPadDown,'E'}
 
 local function corner(parent,radius)
  local c=Instance.new('UICorner');c.CornerRadius=radius or UDim.new(1,0);c.Parent=parent;return c
@@ -51,16 +52,112 @@ function View.new(refs)
  row.HorizontalAlignment=Enum.HorizontalAlignment.Right;row.VerticalAlignment=Enum.VerticalAlignment.Bottom
  row.Padding=UDim.new(0,12);row.SortOrder=Enum.SortOrder.LayoutOrder;row.Parent=dock
  self.dock=dock
+ self:buildPlot()
  self.input=UIS.InputBegan:Connect(function(input,processed)
   if processed then return end
   for i,keys in ipairs(KEYS) do
    if input.KeyCode==keys[1] or input.KeyCode==keys[2] then self:fire(i) end
   end
+  if input.KeyCode==PLOT_KEYS[1] or input.KeyCode==PLOT_KEYS[2] then self:markPlot() end
  end)
  local net=game:GetService('ReplicatedStorage'):WaitForChild('MiningAway')
  local event=net:WaitForChild('CrewFX',10)
  if event then self.fxConnection=event.OnClientEvent:Connect(function(record) self:onFX(record) end) end
  return self
+end
+
+-- The plot button (owner, Nov 23: "you press a button to mark the
+-- surrounding area with a rectnagle"): one round button above the crew
+-- buttons while you are on the dig field (E, gamepad D-pad down, or tap).
+-- A faint square on the ground around you shows what it would mark; the
+-- marked plot is a solid outline the crew digs out (the server's
+-- MA_DigPlot 'x0,z0,x1,z1,serial'; size and ground height in
+-- MA_DigPlotSize / MA_DigGround).
+local PLOT_COLOR=Color3.fromRGB(255,226,160)
+local function plotStrips(folder,name)
+ local strips={}
+ for i=1,4 do
+  local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+  p.CastShadow=false;p.Material=Enum.Material.SmoothPlastic;p.Color=PLOT_COLOR;p.Transparency=1;p.Parent=folder
+  strips[i]=p
+ end
+ return strips
+end
+local function placeStrips(strips,x0,z0,x1,z1,y,width,transparency)
+ local cx,cz=(x0+x1)*.5,(z0+z1)*.5
+ local w,d=x1-x0,z1-z0
+ local spec={{cx,z0,w+width,width},{cx,z1,w+width,width},{x0,cz,width,d+width},{x1,cz,width,d+width}}
+ for i,s in ipairs(spec) do
+  strips[i].Size=Vector3.new(s[3],.2,s[4]);strips[i].CFrame=CFrame.new(s[1],y,s[2]);strips[i].Transparency=transparency
+ end
+end
+function View:buildPlot()
+ local refs=self.refs
+ local holder=Instance.new('Frame');holder.Name='PlotButton';holder.BackgroundTransparency=1;holder.Visible=false
+ holder.AnchorPoint=Vector2.new(1,1);holder.Size=UDim2.fromOffset(SIZE,SIZE+26);holder.Parent=refs.gui
+ local ring=Instance.new('TextButton');ring.Name='Button';ring.Text='';ring.AutoButtonColor=false
+ ring.Size=UDim2.fromOffset(SIZE,SIZE);ring.BackgroundColor3=INK;ring.BackgroundTransparency=.15;ring.Parent=holder;corner(ring)
+ local scale=Instance.new('UIScale');scale.Parent=ring
+ local stroke=Instance.new('UIStroke');stroke.Thickness=3;stroke.Color=PLOT_COLOR;stroke.Transparency=.1;stroke.Parent=ring
+ -- A little square: what the button does.
+ local icon=Instance.new('Frame');icon.Name='Square';icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.36)
+ icon.Size=UDim2.fromOffset(26,26);icon.BackgroundTransparency=1;icon.Parent=ring
+ local edge=Instance.new('UIStroke');edge.Thickness=3;edge.Color=PLOT_COLOR;edge.Parent=icon
+ local name=label(ring,'MARK PLOT',15);name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.74);name.Size=UDim2.fromScale(.86,.3)
+ local key=label(holder,PLOT_KEYS[3],15,Color3.fromRGB(230,232,255));key.Size=UDim2.new(1,0,0,20);key.Position=UDim2.new(0,0,1,-20)
+ ring.Activated:Connect(function() self:markPlot() end)
+ local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
+ self.plot={holder=holder,ring=ring,scale=scale,key=key,folder=folder,ghost=plotStrips(folder,'PlotGhost'),mark=plotStrips(folder,'PlotEdge')}
+end
+function View:markPlot()
+ local plot=self.plot
+ if not plot or not plot.holder.Visible then return end
+ if os.clock()<(plot.firedAt or 0)+.5 then return end
+ plot.firedAt=os.clock()
+ self.refs.command:FireServer('DigPlot',{})
+ self.refs.audio:play('click',nil,{level=.7,pitch=1.1})
+end
+function View:stepPlot(now,root)
+ local plot=self.plot
+ if not plot then return end
+ local player=self.refs.player
+ local digging=player:GetAttribute('MA_Digging')==true
+ local size=tonumber(player:GetAttribute('MA_DigPlotSize'))
+ local ground=tonumber(player:GetAttribute('MA_DigGround'))
+ local raw=player:GetAttribute('MA_DigPlot')
+ local x0,z0,x1,z1,serial
+ if type(raw)=='string' then
+  local a,b,c,d,e=string.match(raw,'^(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%d+)$')
+  x0,z0,x1,z1,serial=tonumber(a),tonumber(b),tonumber(c),tonumber(d),tonumber(e)
+ end
+ local show=digging and size~=nil and root~=nil and not self.refs.hidden()
+ plot.holder.Visible=show
+ if show then
+  local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
+  local lift=(self.dock.Visible and SIZE+44 or 0)
+  plot.holder.Position=touch and UDim2.new(1,-150,1,-18-lift) or UDim2.new(1,-20,1,-20-lift)
+  plot.key.Visible=not touch
+  plot.scale.Scale=1+.14*pulse(os.clock()-(plot.firedAt or -10),.3)
+ end
+ local y=(ground or (root and root.Position.Y-3) or 0)+.14
+ -- The marked plot: a solid edge, brighter for a moment when it is stamped.
+ if x0 and serial then
+  if serial~=plot.serial then plot.serial=serial;plot.stampedAt=os.clock() end
+  local flash=pulse(os.clock()-(plot.stampedAt or -10),.6)
+  placeStrips(plot.mark,x0,z0,x1,z1,y,.7+.9*flash,.12)
+ else
+  plot.serial=nil
+  for _,p in ipairs(plot.mark) do p.Transparency=1 end
+ end
+ -- The ghost: where the button would mark, while you stand outside your plot.
+ local outside=root~=nil and not (x0 and root.Position.X>=x0 and root.Position.X<=x1 and root.Position.Z>=z0 and root.Position.Z<=z1)
+ if show and outside and size then
+  local cx,cz=math.floor(root.Position.X/2+.5)*2,math.floor(root.Position.Z/2+.5)*2
+  local half=size*.5
+  placeStrips(plot.ghost,cx-half,cz-half,cx+half,cz+half,y,.35,.62+.1*math.sin(now*3))
+ else
+  for _,p in ipairs(plot.ghost) do p.Transparency=1 end
+ end
 end
 
 function View:button(i)
@@ -282,9 +379,15 @@ function View:update(now)
  end
  self:stepShocks(now)
  self:stepBeams(serverNow)
+ self:stepPlot(now,root)
 end
 
 function View:blocks(point)
+ local plot=self.plot
+ if plot and plot.holder.Visible then
+  local p,s=plot.holder.AbsolutePosition,plot.holder.AbsoluteSize
+  if point.X>=p.X and point.X<=p.X+s.X and point.Y>=p.Y and point.Y<=p.Y+s.Y then return true end
+ end
  if not self.dock.Visible then return false end
  local p,s=self.dock.AbsolutePosition,self.dock.AbsoluteSize
  return point.X>=p.X and point.X<=p.X+s.X and point.Y>=p.Y and point.Y<=p.Y+s.Y
@@ -293,6 +396,7 @@ end
 function View:destroy()
  if self.input then self.input:Disconnect() end
  if self.fxConnection then self.fxConnection:Disconnect() end
+ if self.plot then self.plot.holder:Destroy();self.plot.folder:Destroy() end
  self.dock:Destroy()
 end
 return View

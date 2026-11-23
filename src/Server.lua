@@ -4048,6 +4048,10 @@ function scene.digFieldStep()
  for _,p in pairs(profiles) do
   local hr=characterRoot(p)
   if hr then table.insert(points,hr.Position) end
+  -- A marked plot keeps (and loads) its chunks while its player is away.
+  if p.digPlot then
+   for _,x in ipairs({p.digPlot.x0,p.digPlot.x1}) do for _,z in ipairs({p.digPlot.z0,p.digPlot.z1}) do table.insert(points,Vector3.new(x,DigCube.GROUND,z)) end end
+  end
  end
  for _,d in pairs(drones) do
   local job=d.digJob
@@ -4510,14 +4514,29 @@ function scene.digPick(d,p)
  local point=hr.Position
  local tapped=p.digFocus and now<(p.digFocusUntil or 0) and p.digFocus
  if tapped and Vector3.new(tapped.X-point.X,0,tapped.Z-point.Z).Magnitude<=DigCube.MINE_RADIUS then point=tapped end
+ -- A marked plot (DigCube.PLOT): the crew digs that rectangle out, from its
+ -- middle, wherever the player is. Without one it does not dig (only=true).
+ local plot=p.digPlot
+ if DigCube.PLOT.only and not plot then return nil end
+ local reach=DigCube.MINE_RADIUS
+ local from=hr.Position
+ if plot then
+  point=Vector3.new(plot.cx,point.Y,plot.cz);from=point
+  reach=math.sqrt((plot.x1-plot.x0)^2+(plot.z1-plot.z0)^2)*.5
+ end
  -- Every live claim on the field, as a world point (crews spread out across borders too).
  local claims={}
  local candidates={}
- for _,c in ipairs(DigCube.chunksNear(hr.Position.X,hr.Position.Z,DigCube.MINE_RADIUS)) do
+ local building=false
+ for _,c in ipairs(DigCube.chunksNear(from.X,from.Z,reach)) do
   local ch=F.chunks[DigCube.chunkKey(c[1],c[2])]
-  if ch and ch.ready and not scene.digBlocked(c[1],c[2]) then table.insert(candidates,ch) end
+  if ch and ch.ready and not scene.digBlocked(c[1],c[2]) then table.insert(candidates,ch)
+  elseif not scene.digBlocked(c[1],c[2]) then building=true end
  end
- if #candidates==0 then return nil end
+ if #candidates==0 then
+  if plot then scene.digPlotIdle(p,plot,building) end
+  return nil
+ end
  for _,ch in pairs(F.chunks) do
   for id,droneId in pairs(ch.claimed) do
    local worker=drones[droneId]
@@ -4541,6 +4560,10 @@ function scene.digPick(d,p)
   -- Claimed cells also count as gone for support (two jobs never float a cell).
   local opts={taken=taken,gone=taken,takenPoints=points,recent=dig.recent,now=now,random=random,anchorX=lx,anchorZ=lz}
   opts.focusX=point.X-dig.origin.X;opts.focusZ=point.Z-dig.origin.Z
+  if plot then
+   opts.anchorX=nil;opts.anchorZ=nil
+   opts.rect={plot.x0-dig.origin.X,plot.z0-dig.origin.Z,plot.x1-dig.origin.X,plot.z1-dig.origin.Z}
+  end
   local hints=dig.hints[d.owner]
   local dx,dz=d.pos.X-dig.origin.X,d.pos.Z-dig.origin.Z
   if mode=='near' then opts.radius=style.near.radius;opts.falloff=style.near.falloff
@@ -4572,7 +4595,11 @@ function scene.digPick(d,p)
    table.insert(picks,{dig=dig,seed=seed,total=total,taken=taken,random=random,lx=lx,lz=lz});sum+=total
   end
  end
- if #picks==0 then return nil end
+ if #picks==0 then
+  if plot then scene.digPlotIdle(p,plot,building) end
+  return nil
+ end
+ if plot then plot.busyAt=now end
  local chosen=picks[1]
  if #picks>1 then
   local roll=F.random:NextNumber()*sum
@@ -4594,11 +4621,30 @@ function scene.digPick(d,p)
   ids={queue[1]}
  elseif size=='cluster' then
   local v=style.volley
-  ids=DigCube.cluster(cube,seed,{radius=v.radius,maxCells=v.maxCells,budget=v.budget*d.stats.miningDPS*style.power,taken=taken,preferOre=v.preferOre,mul=mul})
+  -- With tiered power a volley also reaches wider: its extra budget is
+  -- more cells, not just the same few cells broken sooner.
+  local wide=DigCube.TIER_POWER and (DigCube.ROLE_POWER[style.role] or 1)>1
+  ids=DigCube.cluster(cube,seed,{radius=v.radius*(wide and 1.5 or 1),maxCells=v.maxCells*(wide and 2 or 1),budget=v.budget*d.stats.miningDPS*DigCube.power(style),taken=taken,preferOre=v.preferOre,mul=mul})
  else
   size=size or DigCube.chunkSize(d.role,d.id,d.slot)
   cut=DigCube.CHUNK_SIZES[size]*cutSize
   ids=DigCube.chunk(cube,seed,cut,taken,random)
+ end
+ -- A plot's edge is the edge: a bigger cut keeps only the cells centred in it.
+ if plot then
+  local function inside(id)
+   local c=cube.cells[id]
+   local x,z=c.cx+dig.origin.X,c.cz+dig.origin.Z
+   return id==seed or (x>=plot.x0 and x<=plot.x1 and z>=plot.z0 and z<=plot.z1)
+  end
+  local kept={}
+  for _,id in ipairs(ids) do if inside(id) then table.insert(kept,id) end end
+  ids=kept
+  if queue then
+   local line={}
+   for _,id in ipairs(queue) do if inside(id) then table.insert(line,id) else break end end
+   queue=line
+  end
  end
  for _,id in ipairs(ids) do dig.claimed[id]=d.id end
  -- First job on this chunk: its rock replaces the ground.
@@ -4699,7 +4745,7 @@ function scene.digWork(d,p,dt)
  if job and (jc.cube.removed[job.left[1]] or jc.claimed[job.left[1]]~=d.id) then scene.digDrop(d);job=nil end
  -- Walked away: let go of chunks left behind so the crew follows you (a
  -- committed shot still lands: scene.digDrop finishes it).
- if job and hr then
+ if job and hr and not p.digPlot then
   local lx,lz=hr.Position.X-jc.origin.X,hr.Position.Z-jc.origin.Z
   if math.sqrt((job.cx-lx)^2+(job.cz-lz)^2)>DigCube.MINE_RADIUS+8 then scene.digDrop(d);job=nil end
  end
@@ -4769,13 +4815,13 @@ function scene.digBeamStep(d,p,job,dt)
   d.digWarmFor=job.hot and 0 or (rested and 1.3 or math.clamp(d.stats.warmup or .8,.7,1.1))
  end
  if not d.mining then d.warmAt=d.digWarm end
- local dps=d.stats.miningDPS*job.style.power
+ local dps=d.stats.miningDPS*DigCube.power(job.style)
  local warmLeft=math.max(0,d.digWarmFor-(now-d.digWarm))
  scene.digAhead(job,dps*math.max(0,scene.digCarveLead()-warmLeft))
  if now-d.digWarm<d.digWarmFor then d.state='Warmup';d.mining=false;return end
  if not d.mining then d.beamSince=now end
  d.state='Mine';d.mining=true;d.lastBeamAt=now
- job.hp-=d.stats.miningDPS*job.style.power*dt
+ job.hp-=d.stats.miningDPS*DigCube.power(job.style)*dt
  d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1)
  scene.digChips(job,d,p)
  if job.hp<=0 then
@@ -4893,7 +4939,7 @@ function scene.digShotStep(d,p,job,dt)
   job.lockAt=now
   local rested=now-(d.lastBeamAt or -math.huge)>scene.FIRST_CHARGE_REST
   if style.shape=='Ball' or style.shape=='Star' then
-   job.charge=math.clamp(job.hp/(d.stats.miningDPS*shot.chargeDiv),shot.chargeMin,shot.chargeMax)+(rested and shot.rested or 0)
+   job.charge=math.clamp(job.hp/(d.stats.miningDPS*(DigCube.TIER_POWER and DigCube.power(style) or 1)*shot.chargeDiv),shot.chargeMin,shot.chargeMax)+(rested and shot.rested or 0)
    job.from=d.pos-Vector3.new(0,1.1,0)
    d.warmAt=now;d.digWarmFor=job.charge
    scene.digTrack(job,RoleEffects.Projectile(style.shape,job.from,job.contact,scene.digColor(style),now,job.charge,shot.flight,d.id,''),
@@ -4927,7 +4973,7 @@ function scene.digShotStep(d,p,job,dt)
  local layer=dig.cube.cells[job.ids[1]].layer
  while job.darts[1] and now>=job.darts[1].at do
   local dart=table.remove(job.darts,1)
-  job.hp-=d.stats.miningDPS*shot.interval*style.power*(layer>=shot.deepLayer and shot.deepPower or 1)
+  job.hp-=d.stats.miningDPS*shot.interval*DigCube.power(style)*(layer>=shot.deepLayer and shot.deepPower or 1)
   if dart.node then RoleEffects.ProjectileContact(dart.node,dart.point,Vector3.yAxis,true,job.hp<=0,false,now) end
   if job.hp<=0 then break end
  end
@@ -4970,7 +5016,7 @@ function scene.digSlamStep(d,p,job,dt)
   -- The heavy lift (Feel.heavyLift): published so every client draws the same rise.
   slam.liftFrom=d.pos;slam.liftTo=job.contact+Vector3.new(0,cfg.lift,0);slam.liftFor=cfg.windup;slam.diveDuration=cfg.dive
   d.warmAt=now;d.digWarmFor=cfg.windup
-  scene.digAhead(job,d.stats.miningDPS*style.power*(cfg.windup+cfg.dive+cfg.hold+cfg.recover))
+  scene.digAhead(job,d.stats.miningDPS*DigCube.power(style)*(cfg.windup+cfg.dive+cfg.hold+cfg.recover))
   publishBreakerPhase(d,slam)
   RoleEffects.BreakerPhase(d.pos,job.contact,'Windup',diameter)
   return
@@ -4995,7 +5041,7 @@ function scene.digSlamStep(d,p,job,dt)
   d.contactSerial=(d.contactSerial or 0)+1;d.contactAt=now;d.impactSerial=(d.impactSerial or 0)+1;d.impactAt=now
   publishBreakerPhase(d,slam)
   -- One slam does a whole cycle's work (windup+dive+hold+recover).
-  job.hp-=d.stats.miningDPS*style.power*(cfg.windup+cfg.dive+cfg.hold+cfg.recover)
+  job.hp-=d.stats.miningDPS*DigCube.power(style)*(cfg.windup+cfg.dive+cfg.hold+cfg.recover)
   scene.digQuake(d,p,job)
   scene.digChips(job,d,p)
   d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1)
@@ -5078,7 +5124,7 @@ end
 -- pulses, owner Nov 22: "should not melt through them super fast").
 function scene.digPulseBite(job,d)
  local cfg=job.style.pulse
- return math.min(job.maxHp*cfg.bite,d.stats.miningDPS*job.style.power*cfg.interval*1.1)
+ return math.min(job.maxHp*cfg.bite,d.stats.miningDPS*DigCube.power(job.style)*cfg.interval*1.1)
 end
 -- Lancer (the owner's pulse-laser reference): hover, charge, then a short
 -- punchy pulse every interval; each pulse bites a fixed share of the chunk
@@ -5448,6 +5494,38 @@ function scene.digCollapse(seeds,code,p,owner,dig)
  end
  return fallen
 end
+-- Plots (DigCube.PLOT). The player's button stamps a square around them;
+-- digPick keeps the crew inside it; it ends when nothing in it can be cut
+-- any more and no drone is still working (or building chunks).
+function scene.digMarkPlot(p)
+ local hr=characterRoot(p)
+ if not hr or not healthy(p) or p.busy or now<(p.digPlotAt or 0) then return end
+ if not scene.digActive(p) then notice(p,'Stand on open ground to mark a plot.');return end
+ local half=DigCube.PLOT.size*.5
+ local cx,cz=math.floor(hr.Position.X/2+.5)*2,math.floor(hr.Position.Z/2+.5)*2
+ p.digPlotAt=now+DigCube.PLOT.cooldown
+ p.digPlotSerial=(p.digPlotSerial or 0)+1
+ p.digPlot={x0=cx-half,z0=cz-half,x1=cx+half,z1=cz+half,cx=cx,cz=cz,at=now,busyAt=now}
+ p.player:SetAttribute('MA_DigPlot',string.format('%d,%d,%d,%d,%d',cx-half,cz-half,cx+half,cz+half,p.digPlotSerial))
+ -- The crew lets go of what it was cutting and comes to the plot (a
+ -- committed shot still lands: scene.digDrop finishes it).
+ for _,d in ipairs(p.drones) do scene.digDrop(d);d.digPickAt=0 end
+end
+function scene.digPlotClear(p,done)
+ if not p.digPlot then return end
+ p.digPlot=nil;p.player:SetAttribute('MA_DigPlot',nil)
+ if done then
+  p.player:SetAttribute('MA_DigPlotDone',now)
+  notice(p,'Plot dug out. Mark the next one.')
+ end
+ if not p.digging then scene.digRelease(p) end
+end
+function scene.digPlotIdle(p,plot,building)
+ local busy=building
+ for _,o in ipairs(p.drones) do if o.digJob then busy=true;break end end
+ if busy then plot.busyAt=now
+ elseif now-plot.busyAt>1.5 then scene.digPlotClear(p,true) end
+end
 -- The catch streak (DigCube.STREAK_*), counted here on the server: the
 -- count the next gem caught now would be, and the commit once it is in the
 -- bag. digStreakMult is what rock collected right now is worth.
@@ -5564,7 +5642,7 @@ function scene.digLaunch(p,owner,cargo,material,stone,rareGem,position,color,nod
  scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId=nodeId,
   material=cargo,tierMaterial=material,value=Workshop.saleItem(cargo).cash,
   stone=stone,rareGem=rareGem,units=1,raw=true,oreArc=true,floor=(floor or guess)+.22,reachBonus=0,modifiers=0,geode=high==true,
-  digTier=gem and gem.tier or nil,digVolume=gem and gem.volume or nil},
+  digTier=gem and gem.tier or nil,digVolume=gem and gem.volume or nil,returnUntil=(gem and p.digPlot) and now+DigCube.PLOT.gemWait or nil},
   position,Vector3.new(vx,vy,vz),color)
 end
 -- Plain rock from a chunk, in the stone of its depth (deeper rock sells for
@@ -5794,12 +5872,16 @@ local function droneStep(d: any,dt: number)
   -- Owner, Nov 22: rocks never block the camera while digging; they turn
   -- see-through (Invisicam; only the server can set it). Restored on leaving.
   if not p.digging then p.digging=true;p.player:SetAttribute('MA_Digging',true);leaveField(p)
+   p.player:SetAttribute('MA_DigPlotSize',Config.DigCube.PLOT.only and Config.DigCube.PLOT.size or nil);p.player:SetAttribute('MA_DigGround',Config.DigCube.GROUND)
    pcall(function() p.cameraMode=p.cameraMode or p.player.DevCameraOcclusionMode;p.player.DevCameraOcclusionMode=Enum.DevCameraOcclusionMode.Invisicam end)
   end
   scene.digDrone(d,p,dt);return
- elseif p.digging then p.digging=false;p.digLeftAt=now;p.player:SetAttribute('MA_Digging',false);scene.digRelease(p)
+ elseif p.digging then p.digging=false;p.digLeftAt=now;p.player:SetAttribute('MA_Digging',false)
+  -- A marked plot keeps being dug while its player is away from the field.
+  if not p.digPlot then scene.digRelease(p) end
   pcall(function() p.player.DevCameraOcclusionMode=p.cameraMode or Enum.DevCameraOcclusionMode.Zoom;p.cameraMode=nil end)
  end
+ if p.digPlot and DroneRoles.isWorker(d.role) then scene.digDrone(d,p,dt);return end
  if scene.chargingStation and not d.carrierId and d.stats.batteryCapacity>0 then
   local committed=scene.committedWork(d)
   if d.chargedPin and (d.chargedPin~=p.miningSquare or committed) then d.chargedPin=nil end
@@ -6951,7 +7033,7 @@ function scene.crewAbilityDig(p,payload)
  local shooters,power={},0
  for _,d in ipairs(p.drones) do
   if CrewAbilities.role(d.role)==role and d.hp>0 then
-   power+=(d.stats.miningDPS or 0)*DigCube.style(d.role).power
+   power+=(d.stats.miningDPS or 0)*DigCube.power(DigCube.style(d.role))
    table.insert(shooters,d)
   end
  end
@@ -6980,6 +7062,8 @@ function scene.crewAbilityDig(p,payload)
   local point=hr.Position
   local tapped=p.digFocus and now<(p.digFocusUntil or 0) and p.digFocus
   if tapped and Vector3.new(tapped.X-point.X,0,tapped.Z-point.Z).Magnitude<=DigCube.MINE_RADIUS then point=tapped end
+  local plot=p.digPlot
+  if plot and (point.X<plot.x0 or point.X>plot.x1 or point.Z<plot.z0 or point.Z>plot.z1) then point=Vector3.new(plot.cx,point.Y,plot.cz) end
   local best,bestDig=scene.crewDigSeed(point)
   if not best then notice(p,'No rock here to blast.');return end
   local ok,message,kind=CrewAbilities.trigger(p.crew,role,scene.crewRoles(p),now)
@@ -7000,7 +7084,7 @@ function scene.crewDigHit(p,hit)
   local job=hit.job
   local dig=job.ch or scene.dig
   if d.digJob~=job or job.broken or dig.generation~=job.generation then return end
-  local bite=math.max((d.stats.miningDPS or 0)*job.style.power*hit.seconds,job.maxHp*DigCube.STRIKE.bite)
+  local bite=math.max((d.stats.miningDPS or 0)*DigCube.power(job.style)*hit.seconds,job.maxHp*DigCube.STRIKE.bite)
   job.hp-=bite
   d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1);d.digDirty=true
   scene.digChips(job,d,p)
@@ -7267,6 +7351,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.crewAbility(p,payload)
  elseif action=='DigOpen' then
   scene.digRequestOpen(p,payload)
+ elseif action=='DigPlot' then
+  scene.digMarkPlot(p)
  elseif action=='DigFocus' then
   local point=type(payload)=='table' and payload.point
   if typeof(point)=='Vector3' and scene.digInside(point,2) then
