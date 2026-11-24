@@ -4117,7 +4117,7 @@ function V:pullTrail(f: any,on: boolean)
  local part=f.parts[1] and f.parts[1].part
  if not part then return end
  f.plit=true
- for _,q in ipairs(f.parts) do q.litFrom=q.part.Color;q.part.Color=q.part.Color:Lerp(PULL_LIT,.55) end
+ for _,q in ipairs(f.parts) do q.litFrom=q.part.Color;q.part.Color=q.part.Color:Lerp(PULL_LIT,.15) end -- (owner: "dont change the color of rocks that much")
  local a0=Instance.new('Attachment');a0.Position=Vector3.new(0,.22,0);a0.Parent=part
  local a1=Instance.new('Attachment');a1.Position=Vector3.new(0,-.22,0);a1.Parent=part
  local trail=Instance.new('Trail');trail.Attachment0=a0;trail.Attachment1=a1;trail.Lifetime=.2;trail.LightEmission=.8;trail.FaceCamera=true

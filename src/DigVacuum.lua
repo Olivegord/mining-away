@@ -61,7 +61,8 @@ local MOUTH_X=.92
 local TOOL=1.5
 local TAIL=.55 -- seconds the vacuum spins down after it is put away
 local CONE_BEAMS=9
-local CONE_MOTES=18
+local CONE_MOTES=22
+local CONE_RING=28 -- segments of the dashed ring round the end of the reach
 local GRIP=Vector3.new(1.35,-.15,-1.5)
 
 -- Still taking in what is already on its way (on, or spinning down).
@@ -144,7 +145,20 @@ function Vac:rig(player: Player): any
    local p=part(model,'Mote',AIR);p.Shape=Enum.PartType.Ball;p.Material=Enum.Material.Neon;p.Transparency=1
    motes[n]={part=p,a=n*2.399,r=.45+.55*((n*.618)%1),o=n/CONE_MOTES,s=.12+.1*((n*.37)%1)}
   end
-  cone={anchor=anchor,inner=inner,beams=beams,rims=rims,motes=motes}
+  -- The end of the reach: a dashed ring (owner, Nov 24: "make sure the cone
+  -- is much more visible and looks better so it is clear what you are
+  -- vacuuming").
+  local ringAt,ringBeams={},{}
+  for n=1,CONE_RING do
+   local a=Instance.new('Attachment');a.Name='ConeRing';a.Parent=anchor;ringAt[n]=a
+  end
+  for n=1,CONE_RING do
+   local beam=Instance.new('Beam');beam.Attachment0=ringAt[n];beam.Attachment1=ringAt[n%CONE_RING+1];beam.FaceCamera=true;beam.Segments=1
+   beam.LightEmission=.5;beam.LightInfluence=0;beam.Color=ColorSequence.new(AIR:Lerp(MOUTH,.4))
+   beam.Width0=.16;beam.Width1=.16;beam.Enabled=false;beam.Parent=anchor
+   ringBeams[n]=beam
+  end
+  cone={anchor=anchor,inner=inner,beams=beams,rims=rims,motes=motes,ringAt=ringAt,ringBeams=ringBeams}
  end
  r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false}
  if player==Players.LocalPlayer then
@@ -391,13 +405,14 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  if cone then
   local show=not reduced and w>.02
   for _,beam in ipairs(cone.beams) do beam.Enabled=show end
+  for _,beam in ipairs(cone.ringBeams) do beam.Enabled=show end
   if not show then
    for _,m in ipairs(cone.motes) do m.part.Transparency=1 end
   else
    local side=aim:Cross(Vector3.yAxis)
    side=side.Magnitude>1e-3 and side.Unit or Vector3.xAxis
    local upv=side:Cross(aim).Unit
-   local len=Vac.RANGE*.85
+   local len=Vac.RANGE -- (the visible cone ends where the catch does)
    local radius=len*math.tan(Vac.ANGLE)
    local fade=w
    local spin=now*.7
@@ -413,7 +428,18 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
     local beam=cone.beams[n]
     beam.CurveSize1=radius*.55
     beam.Width1=radius*2*math.pi/CONE_BEAMS*1.25
-    beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-.22*fade-.1*flash),NumberSequenceKeypoint.new(.4,1-.1*fade),NumberSequenceKeypoint.new(1,1)})
+    -- Visible all the way to the end of the reach (it used to fade out
+    -- before it got there), a touch brighter at the mouth and on a gulp.
+    beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-.42*fade-.12*flash),NumberSequenceKeypoint.new(.5,1-.26*fade),NumberSequenceKeypoint.new(1,1-.34*fade)})
+   end
+   -- The dashed ring at the end of the reach, turning slowly.
+   local turn=now*.35
+   for n,a in ipairs(cone.ringAt) do
+    local ang=turn+n*(math.pi*2/CONE_RING)
+    a.WorldPosition=mouth+aim*len+(side*math.cos(ang)+upv*math.sin(ang))*radius
+   end
+   for n,beam in ipairs(cone.ringBeams) do
+    beam.Transparency=NumberSequence.new(n%2==0 and 1-.6*fade or 1-.25*fade)
    end
    -- Specks drawn in along a tightening spiral, faster near the mouth.
    for _,m in ipairs(cone.motes) do
@@ -423,7 +449,7 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
     local off=(side*math.cos(a)+upv*math.sin(a))*(along*math.tan(Vac.ANGLE))*m.r
     m.part.Size=Vector3.one*m.s*(.4+.6*(1-phase))
     m.part.CFrame=CFrame.new(mouth+aim*along+off)
-    m.part.Transparency=1-.55*math.sin(phase*math.pi)*fade
+    m.part.Transparency=1-.8*math.sin(phase*math.pi)*fade
    end
   end
  end
