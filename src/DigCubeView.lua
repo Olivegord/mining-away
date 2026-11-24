@@ -4049,7 +4049,7 @@ end
 function V:startPull(f: any,at: number)
  f.pull=at;f.pullStep=nil
  f.ppos=f.base.Position;f.prot=f.base.Rotation
- f.pvel=Vector3.yAxis*self.random:NextNumber(8,13)
+ f.pvel=Vector3.yAxis*self.random:NextNumber(4,6)
  f.pspin=self.random:NextUnitVector();f.pk=f.scale or f.k
 end
 -- Let go (vacuum off, or aimed away before the pile was credited): it drops
@@ -4106,22 +4106,19 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
   return 'gone',nil,nil
  end
  if not credited and dist>DigVacuum.RANGE+4 then return self:dropPull(f) end
- -- Pulled in along a vortex: straight suction plus a swirl round the cone's
- -- axis that tightens as it nears the mouth.
- local aim=vac.aim or dir
- local swirl=aim:Cross(dir)
- swirl=swirl.Magnitude>1e-3 and swirl.Unit or Vector3.zero
- local v=f.pvel*math.exp(-2.5*dt)+dir*(70+800/(dist+1.5))*dt+swirl*math.min(30,90/(dist+2))*dt
+ -- Straight in (owner, Nov 24: no whirlwind): the hop off the rock dies
+ -- away fast and the pull snaps it to the mouth, harder the closer it gets.
+ local v=f.pvel*math.exp(-7*dt)+dir*(140+1100/(dist+1))*dt
  if not credited and dist<2.4 then
   -- No credit yet (or a full backpack): it rattles at the mouth.
   v=Vector3.zero
   f.ppos=mouth-dir*2.3+self.random:NextUnitVector()*.12
  else
-  if v.Magnitude>80 then v=v.Unit*80 end
+  if v.Magnitude>95 then v=v.Unit*95 end
   f.ppos+=v*dt
  end
  f.pvel=v
- f.prot=f.prot*CFrame.fromAxisAngle(f.pspin,dt*(5+50/(dist+1)))
+ f.prot=f.prot*CFrame.fromAxisAngle(f.pspin,dt*(3+14/(dist+1)))
  -- Stretches a little as it speeds up, then shrinks into the mouth.
  local speed=math.min(1,v.Magnitude/60)
  return 'pull',CFrame.new(f.ppos)*f.prot,(f.pk or f.k)*math.clamp(.3+dist/4,.3,1)*(1+.12*speed)

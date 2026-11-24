@@ -3,8 +3,10 @@
 -- left) and it runs until you put it away (owner, Nov 24: "no need to hold"):
 --  * you hold a cone-shaped tool, its wide mouth forward, and turn to face
 --    where the camera looks
---  * rings of air run down a cone in front of the mouth (RANGE studs long,
---    ANGLE either side) and specks of dust stream in with them; a hum spins up
+--  * no visible wind (owner, Nov 24: the air rings and streaks "just look
+--    like a whirlwind. not good at all"): the cone shows only through what
+--    it grabs. The mouth is a dark hole with a rim that flares as each piece
+--    goes in; a hum spins up
 --  * your own rubble in the cone is lifted and sucked in, faster the closer
 --    it gets (DigCubeView: vacuumDust, stepPull). Each pile it touches is
 --    asked for through CollectRubble, as a touch is; a piece only goes in
@@ -21,7 +23,7 @@
 -- sounds with a little pitch variation, resistance before release (a big
 -- piece jams the mouth and the tool strains before it goes in), rumble,
 -- milestone rewards, and the camera kept for the big moments only:
---  * start: a blast of air rushes into the cone; stop: a sputter
+--  * start: a whoosh as it spins up; stop: a sputter
 --  * gulp: the canister squashes and the tool recoils and twists; a big piece
 --    strains first (Vac:strain), then goes in with a heavier thunk
 --  * gamepads (and phones that support it) rumble: a low purr while it
@@ -52,9 +54,6 @@ local FUNNEL={
  {x=.86,len=.12,d=2.1,c=TRIM,name='Lip'},
 }
 local MOUTH_X=.92
-local RINGS=6
-local SPECKS=16
-local STREAKS=6
 
 function Vac.new(ctx: any)
  return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10},Vac)
@@ -104,23 +103,12 @@ function Vac:rig(player: Player): any
   if s.c==MOUTH then p.Material=Enum.Material.Metal end
   table.insert(parts,{part=p,x=s.x,mouth=s.c==MOUTH or s.name=='Lip'})
  end
- local rings,specks={},{}
- for n=1,RINGS do
-  local p=part(model,'Air',AIR,true);p.Transparency=1;rings[n]=p
- end
- for n=1,SPECKS do
-  local p=part(model,'Speck',AIR);p.Size=Vector3.one*.16;p.Transparency=1
-  specks[n]={part=p,a=n*2.399,f=.35+.6*((n*.618)%1),o=n/SPECKS}
- end
- -- Long thin streaks of wind along the cone's edge.
- local streaks={}
- for n=1,STREAKS do
-  local p=part(model,'Streak',AIR);p.Material=Enum.Material.Neon;p.Transparency=1
-  streaks[n]={part=p,a=n*(math.pi*2/STREAKS)+.4,o=(n*.37)%1}
- end
+ -- The hole in the mouth, and a rim light that flares with each gulp.
+ local hole=part(model,'Hole',Color3.fromRGB(14,16,24),true);hole.Material=Enum.Material.SmoothPlastic
+ local flare=part(model,'Flare',AIR,true);flare.Material=Enum.Material.Neon;flare.Transparency=1
  -- A glowing band on the canister: the color of what went in last.
  local glow=part(model,'Glow',MOUTH,true);glow.Material=Enum.Material.Neon;glow.Size=Vector3.new(.5,.84,.84)
- r={model=model,parts=parts,rings=rings,specks=specks,streaks=streaks,glow=glow,glowColor=MOUTH,weight=0,shown=false}
+ r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,glowColor=MOUTH,weight=0,shown=false}
  if player==Players.LocalPlayer then
   -- The run counter over the tool.
   local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(120,46)
@@ -344,46 +332,16 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  end
  local mouth=axis:PointToWorldSpace(Vector3.new(MOUTH_X*pop,0,0))
  if mine then self.mouth=mouth end
- local right=aim:Cross(Vector3.yAxis)
- right=right.Magnitude>.01 and right.Unit or Vector3.xAxis
- local up=right:Cross(aim).Unit
- local spread=math.tan(Vac.ANGLE)
- -- Rings of air running down the cone into the mouth.
  local run=mine and math.min(1,self.chain/25) or 0
- local rush=mine and math.clamp(1-(os.clock()-self.startAt)/.45,0,1) or 0
- local speed=1.8+1.6*(mine and self.boost or 0)+.8*run+3*rush
- for n,ring in ipairs(r.rings) do
-  if reduced or w<.05 then ring.Transparency=1;continue end
-  local phase=(now*speed+n/RINGS)%1
-  local along=Vac.RANGE*.8*(1-phase)^1.4+.3
-  local d=(spread*along+1)*2
-  ring.Size=Vector3.new(.06,d,d)
-  ring.CFrame=CFrame.lookAt(mouth+aim*along,mouth+aim*along+aim)*CFrame.Angles(0,math.pi/2,0)
-  ring.Transparency=1-(.22*math.sin(phase*math.pi))*w
- end
- -- Streaks of wind racing in along the cone's edge, spiralling.
- for _,s in ipairs(r.streaks) do
-  if reduced or w<.05 then s.part.Transparency=1;continue end
-  local phase=(now*speed*1.6+s.o)%1
-  local along=Vac.RANGE*.85*(1-phase)^1.6+.6
-  local a=s.a+phase*2.5
-  local off=(right*math.cos(a)+up*math.sin(a))*(spread*along+.4)*.9
-  local at=mouth+aim*along+off
-  local len=1.2+3*(1-phase)
-  s.part.Size=Vector3.new(.07,.07,len)
-  s.part.CFrame=CFrame.lookAt(at,mouth)*CFrame.new(0,0,-len*.5)
-  s.part.Transparency=1-.45*math.sin(phase*math.pi)*w
- end
- -- Specks of dust streaming in, curling a little as they go.
- for _,s in ipairs(r.specks) do
-  if reduced or w<.05 then s.part.Transparency=1;continue end
-  local phase=(now*speed*1.3+s.o)%1
-  local along=Vac.RANGE*.75*(1-phase)^2
-  local a=s.a+phase*4
-  local off=(right*math.cos(a)+up*math.sin(a))*spread*along*s.f
-  s.part.CFrame=CFrame.new(mouth+aim*along+off)*CFrame.Angles(phase*9,phase*7,0)
-  s.part.Transparency=1-.75*math.sin(phase*math.pi)*w
- end
+ -- The mouth: a dark hole, and a rim that flares as a piece goes in.
+ local lip=FUNNEL[#FUNNEL].d*pop
+ r.hole.Size=Vector3.new(.04,lip*.82,lip*.82)
+ r.hole.CFrame=axis*CFrame.new((MOUTH_X-.03)*pop,wobble,0)
+ r.hole.Transparency=w>.02 and 0 or 1
+ local flash=reduced and 0 or math.min(1,bulge)
+ r.flare.Size=Vector3.new(.05,lip*(1.02+.25*flash),lip*(1.02+.25*flash))
+ r.flare.CFrame=axis*CFrame.new((MOUTH_X+.02)*pop,wobble,0)
+ r.flare.Transparency=(w>.02 and flash>.02) and 1-.8*flash or 1
  -- The hum: spins up, and lifts while pieces go in.
  if self.ctx.audio and w>.5 then
   local key=mine and self or r
