@@ -24,7 +24,12 @@
   - A paid pile's part is dropped by the server 2 s after the credit, and its untaken pieces then faded. They now stay.
   - Its pieces outside the cone were then sent into the backpack, which reads as vanishing from behind. While the vacuum is on they are now pulled into its mouth after 2 s.
   - A Studio-only tally (`DigDebug` player attribute, `e59748f`) checked this in agent-started Play probes (stopped; Studio in Edit). Before: 123 vacuumed, 155 bagged. After: all 404 pieces vacuumed, none faded or bagged.
-- **Not verified:** whether it now feels satisfying (owner's call), phone and gamepad, two players, sound mix.
+- **Javelin flag and vacuum sounds (`dcfc43d`, `0835459`):**
+  - Vacuum: on, loop and off sounds from the Creator Store (a slice of a long ProSoundEffects recording for the loop). Putting it away spins it down over 0.55 s: the hum fades and drops in pitch, the specks finish, and pieces in flight still go in.
+  - Flag: with it out you strafe facing the camera. Hold (mouse, touch, R2) to stretch the arc from 8 to 46 studs over 1.1 s, and let go to throw along the camera. It is 1.8x larger, sticks in with a squash, a damped wobble, dirt, dust and rock chips, and settles for 0.5 s before the plot is asked for. The square then appears with faint walls of light rising off its edges, sparkles and a small camera shake.
+  - Sounds are cloth and flag flaps, rock-into-dirt impacts, a shovel of dirt and a lowered deep rock scrape. All load (checked in Edit).
+  - One agent-started Play recording of a throw (stopped; Studio in Edit) showed the charge, flight, stick-in, burst and reveal working. The reveal walls were then made fainter after they blanked the view.
+- **Not verified:** whether it now feels satisfying (owner's call), the sound choices and mix (not listened to), phone and gamepad, two players.
 
 ## November 23 — rock shadows, a darker sunset, no outline or wash on mined rock (test)
 
