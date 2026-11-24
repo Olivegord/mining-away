@@ -5683,6 +5683,17 @@ end
 -- more). No physical pickups: the chunk leaves a little pile of glowing rock
 -- dust on the pit floor that flies into your bag once you come close.
 local DUST_RANGE=14
+-- Owner, Nov 23 (night): "make it so that rock debris is picked up when you
+-- touch it instead of fading overtime". true: every chunk's rock (plots
+-- too) is left as rubble that stays until its owner touches a piece of it
+-- (the client reports the touch: 'CollectRubble'); then the pile flies into
+-- the bag. A plot's rock still counts toward its haul. false: the Nov 23
+-- behaviour (a plot's rock straight into the bag; dust collected within
+-- DUST_RANGE).
+scene.DIG_TOUCH_RUBBLE=true
+local DUST_TOUCH_CHECK=24 -- studs: how far a reported touch may be from the pile's middle
+local DUST_STAND=3 -- studs: standing right on the pile's middle collects it too (no client report needed)
+local DUST_KEEP=900 -- seconds touch rubble waits before it crumbles
 function scene.digRock(p,owner,ids,count,position,collect,dig)
  if not healthy(p) then return end
  dig=dig or scene.dig;local cube=dig.cube
@@ -5698,7 +5709,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  -- A plot's rock is the drones' haul: straight into the bag, no pile to
  -- walk to and no pickup text (owner, Nov 23: picking up rocks is lame;
  -- far too cluttered). It is paid out when the plot is finished.
- if p.digPlot then
+ if p.digPlot and not scene.DIG_TOUCH_RUBBLE then
   local accepted=Pro.addCargo(data(p),cargo,count,scene.bagCapacity(p))
   if accepted>0 then
    p.digHaul=(p.digHaul or 0)+Workshop.saleItem(cargo).cash*accepted
@@ -5713,7 +5724,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  part:SetAttribute('Color',Color3.fromRGB(c[1],c[2],c[3]));part:SetAttribute('Born',now)
  part.Parent=dig.dustFolder
  table.insert(scene.digField.dust,{ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
-  cargo=cargo,material=ore.material,value=value,units=count,readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+150,range=collect and collect.range or nil})
+  cargo=cargo,material=ore.material,value=value,units=count,readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil})
 end
 -- Rock dust flies into its owner's bag when they come within range.
 function scene.digDustStep()
@@ -5727,27 +5738,60 @@ function scene.digDustStep()
    dust.part:Destroy();table.remove(dig.dust,i)
   elseif now>=dust.readyAt and healthy(p) then
    local hr=characterRoot(p)
-   if hr and (hr.Position-dust.position).Magnitude<=math.max(dust.range or DUST_RANGE,p.cargoReach or 0) then
-    -- Rock collected while the gem streak is alive is worth its multiple.
-    local mult=scene.digStreakMult(p)
-    local cargo=dust.cargo
-    if mult>1 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,0,'Original') end
-    local accepted=Pro.addCargo(data(p),cargo,dust.units,scene.bagCapacity(p))
-    if accepted>0 then
-     dust.units-=accepted;p.dirty=true;p.publishDirty=true
-     p.collectSerial=(p.collectSerial or 0)+1
-     p.collectTotal=(p.collectTotal or 0)+accepted
-     p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
-     local color=dust.part:GetAttribute('Color') or Color3.new(1,1,1)
-     p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=0,exhausted=dust.units==0,physical=true,mult=mult,
-      x=dust.position.X,y=dust.position.Y,z=dust.position.Z,r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
-     dust.part:SetAttribute('Count',dust.units)
-     if dust.units==0 then
-      dust.part:SetAttribute('CollectedAt',now)
-      Debris:AddItem(dust.part,2);table.remove(dig.dust,i)
-     end
-    end
+   local reach=scene.DIG_TOUCH_RUBBLE and DUST_STAND or math.max(dust.range or DUST_RANGE,p.cargoReach or 0)
+   if hr and (hr.Position-dust.position).Magnitude<=reach+(scene.DIG_TOUCH_RUBBLE and 3 or 0) then
+    if scene.digDustCredit(p,dust) then table.remove(dig.dust,i) end
    end
+  end
+ end
+end
+-- Credits a pile of rock dust to its owner's bag; true once it is empty.
+function scene.digDustCredit(p,dust)
+ -- Rock collected while the gem streak is alive is worth its multiple.
+ local mult=scene.digStreakMult(p)
+ local cargo=dust.cargo
+ if mult>1 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,0,'Original') end
+ local accepted=Pro.addCargo(data(p),cargo,dust.units,scene.bagCapacity(p))
+ if accepted>0 then
+  dust.units-=accepted;p.dirty=true;p.publishDirty=true
+  p.collectSerial=(p.collectSerial or 0)+1
+  p.collectTotal=(p.collectTotal or 0)+accepted
+  p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
+  local color=dust.part:GetAttribute('Color') or Color3.new(1,1,1)
+  p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=0,exhausted=dust.units==0,physical=true,mult=mult,
+   x=dust.position.X,y=dust.position.Y,z=dust.position.Z,r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
+  dust.part:SetAttribute('Count',dust.units)
+  -- A plot's rock counts toward the plot's haul, as when it went straight in.
+  if p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(cargo).cash*accepted end
+  if dust.units==0 then
+   dust.part:SetAttribute('CollectedAt',now)
+   Debris:AddItem(dust.part,2)
+   return true
+  end
+ elseif now>=(p.rubbleFullAt or 0) then
+  p.rubbleFullAt=now+4
+  notice(p,'Backpack full. Sell to pick up more rock.')
+ end
+ return false
+end
+-- A client reports touching rubble (DigCubeView): each reported pile of
+-- yours that is ready and near you is collected.
+function scene.digCollectRubble(p,payload)
+ if not scene.DIG_TOUCH_RUBBLE or type(payload)~='table' then return end
+ local hr=characterRoot(p)
+ if not hr or not healthy(p) then return end
+ local wanted={}
+ for n=1,math.min(#payload,12) do
+  -- (Only a lookup key: it must be one of the server's own dust parts.)
+  local part=payload[n]
+  if part~=nil then wanted[part]=true end
+ end
+ local list=scene.digField.dust
+ for i=#list,1,-1 do
+  local dust=list[i]
+  if wanted[dust.part] and dust.p==p and now>=dust.readyAt and dust.part.Parent
+   and (hr.Position-dust.position).Magnitude<=DUST_TOUCH_CHECK then
+   if scene.digDustCredit(p,dust) then table.remove(list,i) end
   end
  end
 end
@@ -7399,6 +7443,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.digRequestOpen(p,payload)
  elseif action=='DigPlot' then
   scene.digMarkPlot(p)
+ elseif action=='CollectRubble' then
+  scene.digCollectRubble(p,payload)
  elseif action=='DigFocus' then
   local point=type(payload)=='table' and payload.point
   if typeof(point)=='Vector3' and scene.digInside(point,2) then

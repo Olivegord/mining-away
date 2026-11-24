@@ -594,6 +594,25 @@ end
 -- and tip by hand. One pebble per rock drop stays to collect and flies to
 -- its owner when the server credits it.
 local SHARD_CUT,SHARD_MAX=60,110 -- live pieces: cells stop being cut up, then stop making rubble
+-- Owner, Nov 23 (night): "make it so that rock debris is picked up when you
+-- touch it instead of fading overtime". true: rubble that belongs to rock
+-- dust (rock the server will pay for) no longer shrinks or sinks away. It
+-- lands, comes to rest (anchored, so a resting pile costs no physics),
+-- drops again when the rock under it is dug, and stays until its owner
+-- touches a piece; then the whole pile flies into their bag. Other rubble
+-- still fades. false: one pebble per pile stays (the Nov 23 behaviour).
+V.TOUCH_RUBBLE=true
+local TOUCH_REACH=2.2 -- studs past a piece's own radius that count as touching it
+local TOUCH_SEND=.45 -- seconds between collect requests
+local TOUCH_RETRY=1.2 -- seconds before the same pile is asked for again
+local RESTING_MAX=220 -- resting pieces kept per chunk view; past it the oldest piles thin to one piece
+local REST_SPEED=1.2 -- studs/s: a loose piece this slow comes to rest
+local REST_BY=3.5 -- seconds after release a loose piece rests at the latest
+local REST_CHECK=1 -- seconds between checks that the rock under a resting piece is still there
+-- A piece that stays until it is collected (or its dust crumbles).
+local function stays(f: any): boolean
+ return f.dust~=nil and not f.dust.goneAt and (V.TOUCH_RUBBLE or f.keeper==true)
+end
 -- Owner, Nov 23, on a frame of the Nov 22 12:45 build (578ded8): "that old
 -- picture ... had much better debris. get that debrris treatment vibe back.
 -- where the rocks did not go flying, they were the same color". That
@@ -811,6 +830,9 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
  local o=self.origin;local cube=self.cube
  local fx=rf or ROLE_FX.L.rubble
  if V.CLASSIC_RUBBLE then fx=CLASSIC_FX end
+ -- Resting touch rubble checks the rock under it for a while after a break
+ -- (the server carves the hole a moment later).
+ self.brokeAt=math.max(self.brokeAt or 0,os.clock()+2.5)
  local loose=self:physicsReady()
  local made={}
  local pebbles={}
@@ -869,7 +891,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
  local ja=self.random:NextNumber(0,math.pi*2)
  local jetAxis=Vector3.new(math.cos(ja),0,math.sin(ja))
  for i,c in ipairs(order) do
-  if #self.frags>=SHARD_MAX or #made>=cap then break end
+  if #self.frags-(self.resting or 0)>=SHARD_MAX or #made>=cap then break end
   -- This cell's own split: a line through its middle pointing at the beam.
   local cellSplit
   if splitAll then
@@ -893,7 +915,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
   end
   floorY=math.min(floorY,c.y0)
   -- Each part breaks into pieces of its own, the way the role cuts.
-  local cut=#self.frags<SHARD_CUT
+  local cut=#self.frags-(self.resting or 0)<SHARD_CUT
   local budget=math.max(1,cap-#made-(#order-i))
   local pieces={}
   if plane then
@@ -922,7 +944,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
    for _,q in ipairs(DigCube.voronoiSplit(c.poly,math.min(n,math.max(budget,fx.min)),random)) do table.insert(pieces,{poly=q}) end
   end
   for _,piece in ipairs(pieces) do
-   if #made>=cap or #self.frags>=SHARD_MAX then break end
+   if #made>=cap or #self.frags-(self.resting or 0)>=SHARD_MAX then break end
    local poly=piece.poly
    local _,mx,mz=middle(poly)
    local mid=o+Vector3.new(mx,(c.y0+c.y1)*.5,mz)
@@ -1031,7 +1053,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
      end
     end
     table.insert(self.frags,f);table.insert(made,f)
-    if not fx.classic and #pebbles<PEBBLE_MAX and #self.frags<SHARD_MAX and not self:reduced() and self.random:NextNumber()<PEBBLE_CHANCE then
+    if not fx.classic and #pebbles<PEBBLE_MAX and #self.frags-(self.resting or 0)<SHARD_MAX and not self:reduced() and self.random:NextNumber()<PEBBLE_CHANCE then
      local p=self:pebble(poly,c,mx,mz,color,f,fx,loose)
      if p then table.insert(self.frags,p);table.insert(pebbles,p) end
     end
@@ -1112,6 +1134,40 @@ end
 function V:claim(entry: any,f: any)
  f.dust=entry;table.insert(entry.frags,f)
  if not entry.keeper then entry.keeper=f;f.keeper=true end
+end
+-- A resting piece drops when the rock under it is dug away (checked every
+-- REST_CHECK, only after a break in this view), falling to the new surface.
+function V:restOnRock(f: any,now: number)
+ local dt=math.clamp(now-(f.restStep or now),0,.1);f.restStep=now
+ if now>=(f.restCheck or 0) and (f.restSeen or -1)<(self.brokeAt or 0) then
+  f.restCheck=now+REST_CHECK+self.random:NextNumber(0,.3);f.restSeen=now
+  local y=self:surfaceY(f.base.Position)
+  if y then
+   if not f.restOff then f.restOff=math.clamp(f.base.Position.Y-y,.1,3) end
+   f.restTo=y+f.restOff
+  end
+ end
+ if f.restTo and f.restTo<f.base.Position.Y-.02 then
+  f.fallV=(f.fallV or 0)+GRAVITY*dt
+  local down=math.min(f.fallV*dt,f.base.Position.Y-f.restTo)
+  f.base-=Vector3.yAxis*down
+ else f.fallV=0 end
+end
+-- Rock dust with no piece drawn (its rubble was never made here, or this
+-- view was rebuilt): one rock piece marks it, to touch.
+function V:dustPebble(entry: any,now: number)
+ entry.fallback=true
+ local color=entry.part:GetAttribute('Color')
+ if typeof(color)~='Color3' then color=SHARD_DARK end
+ local y=self:surfaceY(entry.at) or entry.part:GetAttribute('FloorY') or entry.at.Y
+ local size=Vector3.new(1.4,.9,1.1)
+ local pos=Vector3.new(entry.at.X,y+size.Y*.5,entry.at.Z)
+ local part=fxPart(self.fx,'DigShard',color);part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT;part.CastShadow=true;part.Size=size
+ local frame=CFrame.new(pos)*CFrame.Angles(0,self.random:NextNumber(0,math.pi*2),0)
+ part.CFrame=frame
+ local f={parts={{part=part,size=size,rel=CFrame.new()}},settled=true,base=frame,settledAt=now,k=1,scale=1,at=now,T=0,wait=0,born=now,
+  pos=pos,clear=0,axis=Vector3.xAxis,turn=0,from=pos,land=pos,hop=0,out=Vector3.xAxis,floor=y}
+ self:claim(entry,f);table.insert(self.frags,f)
 end
 function V:dropShard(f: any)
  f.dead=true
@@ -1266,7 +1322,7 @@ function V:stepSinks(now: number)
   if now>=sink.nextAt then
    local lowest,lowY=nil,math.huge
    for _,f in ipairs(sink.frags) do
-    if not f.dead and not f.vanishing and not (f.loose and (f.shrinkAt or not f.released or f.settled)) and not (f.keeper and f.dust and not f.dust.goneAt) then
+    if not f.dead and not f.vanishing and not (f.loose and (f.shrinkAt or not f.released or f.settled)) and not stays(f) then
      local y=f.parts[1] and f.parts[1].part.Position.Y or math.huge
      if y<lowY then lowest,lowY=f,y end
     end
@@ -1336,7 +1392,10 @@ function V:stepShards(now: number)
     -- just before it would stop), or its turn in the timed pile clear
     -- (stepSinks: from RUBBLE_REST, lowest first, one every RUBBLE_STEP).
     -- 2.8 s at the latest.
-    if f.released and not (f.keeper and f.dust and not f.dust.goneAt) then
+    if f.released and stays(f) and V.TOUCH_RUBBLE and not f.shrinkAt then
+     -- Touch rubble comes to rest once it has landed (or by REST_BY).
+     if (t>RUBBLE_SETTLE+.4 and primary.AssemblyLinearVelocity.Magnitude<REST_SPEED) or t>REST_BY then self:settle(f) end
+    elseif f.released and not stays(f) then
      if not f.shrinkAt then
       local speed=primary.AssemblyLinearVelocity.Magnitude
       -- (Classic rubble rests in the hole until its turn in the pile clear.)
@@ -1387,9 +1446,12 @@ function V:stepShards(now: number)
    else
     frame=CFrame.new(f.from+rippleLift(f,now));age=-1
    end
-   if f.keeper and f.dust and not f.dust.goneAt then
-    -- The pebble left to collect.
-    k=f.k*(1-.55*math.clamp(age/SHARD_FADE,0,1))
+   if stays(f) then
+    -- The pebble left to collect (touch rubble keeps its size and drops
+    -- with the rock under it).
+    if V.TOUCH_RUBBLE then
+     if f.settled then self:restOnRock(f,now);frame=f.base end
+    else k=f.k*(1-.55*math.clamp(age/SHARD_FADE,0,1)) end
    elseif age>0 then
     local fade=math.clamp(age/(f.fadeT or SHARD_FADE),0,1)
     k=f.k*(1-.75*fade);clear=fade*fade
@@ -3844,11 +3906,91 @@ function V:addDust(part: Instance,live: boolean)
  end))
 end
 
+-- Your own rubble: touching any piece of a pile asks the server for it
+-- (scene.digCollectRubble), at most every TOUCH_SEND. Also keeps the
+-- resting-piece count (self.resting) and thins the oldest piles past
+-- RESTING_MAX to one piece each (their rock is still all there).
+function V:touchDust(now: number)
+ if now>=(self.restCountAt or 0) then
+  self.restCountAt=now+.25
+  local count,piles=0,{}
+  for _,entry in pairs(self.dust) do
+   local n=0
+   for _,f in ipairs(entry.frags) do if not f.dead and not f.flyAt and stays(f) then n+=1 end end
+   count+=n
+   if n>1 then table.insert(piles,entry) end
+  end
+  if count>RESTING_MAX then
+   table.sort(piles,function(a,b) return a.born<b.born end)
+   for _,entry in ipairs(piles) do
+    if count<=RESTING_MAX then break end
+    local kept=false
+    for _,f in ipairs(entry.frags) do
+     if not f.dead and not f.flyAt and stays(f) and (f.settled or not f.loose) then
+      if not kept then kept=true
+      else
+       -- Leaves the pile and fades like ordinary rubble.
+       f.dust=nil;f.keeper=nil;f.settledAt=now;f.fadeT=.5;f.at=math.min(f.at,now-f.T-f.wait);count-=1
+      end
+     end
+    end
+   end
+  end
+  self.resting=count
+ end
+ local player=Players.LocalPlayer
+ local root=player and player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+ if not root or not root:IsA('BasePart') or now<(self.touchAt or 0) then return end
+ local me=root.Position
+ local ask={}
+ for part,entry in pairs(self.dust) do
+  if entry.owner==player.UserId and entry.units>0 and part.Parent and now>=(entry.askAt or 0) then
+   for _,f in ipairs(entry.frags) do
+    if not f.dead and not f.flyAt and f.pos then
+     if not f.radius then
+      local size=f.parts[1] and f.parts[1].size or Vector3.one
+      f.radius=size.Magnitude*.5*(f.k or 1)
+     end
+     local d=f.pos-me
+     if d.Y>-5 and d.Y<2.5 and Vector3.new(d.X,0,d.Z).Magnitude<=TOUCH_REACH+f.radius then
+      entry.askAt=now+TOUCH_RETRY;table.insert(ask,part);break
+     end
+    end
+   end
+   if #ask>=12 then break end
+  end
+ end
+ if #ask>0 and self.ctx.command then
+  self.touchAt=now+TOUCH_SEND
+  pcall(function() self.ctx.command:FireServer('CollectRubble',ask) end)
+ end
+end
 function V:stepDust(now: number)
+ if V.TOUCH_RUBBLE then self:touchDust(now) end
  for part,entry in pairs(self.dust) do
   local keeper=entry.keeper
   local collected=entry.units<entry.initial or (part:GetAttribute('CollectedAt') or 0)>0
-  if collected and keeper and not keeper.dead and not keeper.flyAt then
+  if V.TOUCH_RUBBLE then
+   -- Collected (all or part): that share of the pile flies to its owner,
+   -- the pieces one after another.
+   local share=(part:GetAttribute('CollectedAt') or 0)>0 and 1 or (entry.initial>0 and 1-entry.units/entry.initial or 1)
+   if share>0 then
+    local want=math.ceil(#entry.frags*share-1e-6)
+    local gone=0
+    for _,f in ipairs(entry.frags) do if f.dead or f.flyAt then gone+=1 end end
+    for _,f in ipairs(entry.frags) do
+     if gone>=want then break end
+     if not f.dead and not f.flyAt then
+      f.flyAt=now+.025*gone;f.flyFrom=f.pos;f.flyK=f.scale;gone+=1
+     end
+    end
+   end
+   if part.Parent and entry.units>0 and not entry.fallback and now-entry.born>1.2 then
+    local any=false
+    for _,f in ipairs(entry.frags) do if not f.dead then any=true;break end end
+    if not any then self:dustPebble(entry,now) end
+   end
+  elseif collected and keeper and not keeper.dead and not keeper.flyAt then
    keeper.flyAt=now;keeper.flyFrom=keeper.pos;keeper.flyK=keeper.scale
   end
   if not part.Parent then

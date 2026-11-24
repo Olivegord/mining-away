@@ -116,8 +116,27 @@ do
  assert(#dig.ops>=10,'the crew breaks chunks, got '..#dig.ops)
  -- (One-cell Striker cuts, Nov 23, reach ten breaks sooner: give the last
  -- dust a moment to fly in.)
- for _=1,60 do if (p.collectTotal or 0)>0 then break end;tick(10) end
- assert((p.collectTotal or 0)>0,'rock dust flies into the bag of a player standing by')
+ -- Touch rubble (owner, Nov 23 night): the rock stays as rubble until its
+ -- owner touches a piece (the client reports it: CollectRubble). A report
+ -- from far away or for someone else's pile is ignored.
+ assert(scene.DIG_TOUCH_RUBBLE,'touch rubble is on')
+ local mine={}
+ for _,d in ipairs(scene.digField.dust) do if d.p==p then table.insert(mine,d) end end
+ assert(#mine>0,'breaks leave rock piles to collect')
+ for _=1,20 do tick(10) end -- every pile is ready
+ local here=pl.Character.HumanoidRootPart.CFrame
+ pl.Character:PivotTo(CFrame.new(dig.origin+Vector3.new(W*.3,dig.cube.height+3,W*.3)+Vector3.new(200,0,200)))
+ local before=p.collectTotal or 0
+ scene.digCollectRubble(p,{mine[1].part})
+ assert((p.collectTotal or 0)==before,'a touch reported far from the pile collects nothing')
+ scene.digCollectRubble(p,{Instance.new('Part')})
+ assert((p.collectTotal or 0)==before,'a part that is not a pile collects nothing')
+ pl.Character:PivotTo(CFrame.new(mine[1].position+Vector3.new(0,3,0)))
+ data(p).run.cargo={} -- (room in the bag)
+ scene.digCollectRubble(p,{mine[1].part})
+ assert((p.collectTotal or 0)>before,'touching a pile puts its rock in the bag')
+ assert(mine[1].units==0 and mine[1].part:GetAttribute('CollectedAt'),'the touched pile is emptied and marked collected')
+ pl.Character:PivotTo(here)
 end
 tick(10)
 -- Chunks break in nested stages first (flag S, no gem), then the final break.
@@ -950,7 +969,8 @@ do
   local out=Vector3.new(drop.arc.landX-cellAt.X,0,drop.arc.landZ-cellAt.Z).Magnitude
   assert(out>OreDrops.CARGO_REACH+2 and out<16,'a gem lands clear of the hole, past your reach, so you run for it: '..out)
  end
- assert(p.streak==nil and #caught==0,'nothing is caught while you stand away')
+ -- (An earlier section's streak has lapsed; rock collection used to clear it.)
+ assert(scene.digStreakMult(p)==1 and p.streak==nil and #caught==0,'nothing is caught while you stand away')
  local base=Workshop.saleItem((scene.digGemCargo(2,drops[1].digVolume))).cash
  for k,drop in ipairs(drops) do
   for _=1,math.ceil(3/C.Tick) do
@@ -1058,6 +1078,9 @@ do
  pl.Character:PivotTo(CFrame.new(spot));tick(3)
  p.digPlotAt=0
  data(p).run.cargo={} -- (what earlier sections left in the bag)
+ -- The straight-into-the-bag plot economy (DIG_TOUCH_RUBBLE=false); touch
+ -- rubble in a plot is checked after it.
+ scene.DIG_TOUCH_RUBBLE=false
  scene.digMarkPlot(p)
  local plot=p.digPlot
  assert(plot and plot.x1-plot.x0==DigCube.PLOT.size and plot.z1-plot.z0==DigCube.PLOT.size,'the button stamps a square of PLOT.size')
@@ -1112,6 +1135,7 @@ do
  assert(math.abs(sales[1].quartz-haul)<=math.max(2,haul*.02),'the payout is the haul shown: '..tostring(sales[1].quartz)..' vs '..haul)
  scene.sendSaleReceipt=realReceipt
  assert(pl:GetAttribute('MA_DigPlot')==nil and pl:GetAttribute('MA_DigPlotDone')~=nil,'the outline goes and the player is told')
+ scene.DIG_TOUCH_RUBBLE=true
  -- A pit (owner, Nov 23): the top layer is the widest and each layer below
  -- narrower; nothing was cut from under rock and nothing outside the square.
  local pit=DigCube.plotCells(cube,{plot.x0-dig.origin.X,plot.z0-dig.origin.Z,plot.x1-dig.origin.X,plot.z1-dig.origin.Z})
