@@ -1,3 +1,39 @@
+## November 24 — vacuum and javelin reworked for fun and impact (`62122d2`)
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 574; canonical `build/DRONE_GAME.rbxl` refreshed (`0d645ca`). **Not published.**
+
+- **Vacuum (`DigVacuum`, `DigCubeView` vacuumDust / stepPull):**
+  - Forward only: it follows the camera's heading, never its pitch. It catches a flat fan (18 studs, 34° each side, down 14 into a pit, up 5), drawn as a wide flat cone with a solid rim, four edge lines and straight air streaks. The twisting ribbons, dashed ring and spiralling specks are gone.
+  - Power: spins up in .45 s, then a run of pieces drives it (40 to full). More drive means faster pulls, more pieces in flight (8 up to 30), a quicker grab beat, racing streaks, a brighter cone, a rising hum with a whine layered in, and a 2.5° camera pull.
+  - Every piece in the fan is taken, nearest first, several at once. Each pops loose, skids and rolls along the ground toward you, and within 5.5 studs is flung up into the mouth. Pieces no longer wait at the lip for the server's credit; a touched pile is asked for every .35 s until it is paid.
+  - With a full backpack it takes nothing: the cone turns red and stutters, the motor chokes, and FULL shows over the tool.
+  - Loop: "Hair Dryer 1 (SFX)" 3–23 s, flat within ~10% (AudioAnalyzer in Edit; the old "Vacuum Cleaner 2" bed swung 2x). "Dustbuster 1 (SFX)" 2–10 s comes in with drive. Loops now survive a 1.5 s hitch (`hold`, others .3 s) and have top priority, so drone motors cannot evict them.
+  - The toolbar keeps a tool in hand through a hide of up to 2.5 s (a menu, the field edge): it pauses and resumes instead of being put away.
+  - Server: a vacuum ask may be 30 studs from the pile (was 24).
+- **Javelin (the PLOT tool, `CrewView`):**
+  - The marker is a javelin: a steel point (four corner wedges), a shaft, a grip wrap, a flag and a glowing cap. It flies and sticks in point first; the old stake flew top first and flipped on landing.
+  - Arm pose on R15, client only (other players do not see it). It works with Motor6D or AnimationConstraint joints; this place's characters use AnimationConstraint.
+    - Out: carried over the shoulder.
+    - Hold: draw back side on, throwing arm straight back at shoulder height, the other arm pointing at the target.
+    - Let go: the arm whips over the top (.15 s), follows through and recovers. It leaves the hand .085 s into the whip.
+    - The poses were checked on an R15 dummy in Edit (removed afterwards).
+  - Camera: drawing back eases the FOV in by up to 8° and slides the camera 1.8 studs over the right shoulder. The release kicks the FOV out by up to 7° and the hit punches it in by up to 4.5°. All of this is added on top of other FOV and offset changes and given back exactly; in Play the FOV went 70 → 62 → 70.
+  - Arc: the preview and the flight are one path. The apex is 3 + .24 × distance; it leaves fast, hangs at the top and dives, spinning on its axis with a flex. The ring where it will land tightens as it falls.
+  - Hit:
+    - a light hit-stop on throws over 35% power, and a camera beat
+    - it drives in and springs back up a touch, with a damped twang
+    - dirt, a dust skirt over the ground, chips, a shock ring, a flash and a scar
+    - sounds: "Pole Plant 4", "Whoosh Heavy Punches 1" on release, "Air Whoosh Heavy Bys" in flight
+  - Finish: the square snaps out with an overshoot and four corner posts pop up in turn with soft knocks. The walls rise and fade, and the flag shakes out. The javelin stays planted while the plot is dug, then pulls out. If no plot comes back within 3 s, it topples over.
+- **Seen in one muted agent-started Play** (stopped; Studio back in Edit), recorded and reviewed frame by frame:
+  - the draw, the release, the point-first flight, the dust on landing, the reveal and the planted javelin
+  - the flat cone in front of the player
+  - pieces streaming into the mouth once in range: 64 pieces taken (`DigDebug` vacuumed:claimed 64), 19 ore credited
+  - no script errors in the log
+  - The default camera is high overhead, so the arm pose is small on screen.
+- **Tests:** `test_crew_loop.py` passes, with the crew-view double extended for the javelin's CFrame use. It covers the whip, stick, planting, pull-out, the refused topple and the short-hide pause. `test_dig_field_client.py` passes. `test_audio.py` and the `test.py` schema-six fixture fail exactly as on `34d7cdb` (a register limit in a generated bundle; a known fixture).
+- **Not verified:** whether it is fun (the owner's call), the sound mix (nothing was listened to), phone and gamepad, and two players.
+
 ## November 24 — dig toolbar, thrown plot marker, vacuum reworked from recorded Play
 
 - **Toolbar (`CrewView`):** two slots on the dig field, VACUUM (1 / V / D-pad left) and PLOT (2 / E / D-pad down). A press takes the tool out and the same press puts it away; one tool at a time. A tool in hand slows walking (vacuum −5, plot −3 studs/s, given back exactly).

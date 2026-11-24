@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 24 — vacuum and javelin: polish, fun and impact
+
+"the vacuum and javelin placer need to be a LOT more polished. javelin should actually have an animation wind up etc, some fov work, and a much better arc, arrivial and finish. vacuum needs even more work. the vacuum effect itself is very sloppy, and shoul only look forward, not up and down. it should have a nice looping sound, and not randomly pause. its behavior needs to be reworked quite a bit as it is NOT fun to use currently. overall these tools need much mroe FUN and impact". What was built is in PROJECT_STATE (Nov 24, vacuum and javelin rework). Not yet judged by the owner in Play.
+
 ## November 23 — rock shadows, a little darker, a sunset sky; test: no outline or wash on mined rock
 
 "do rock shaders, and fix top layer walls", then "no teh layers thing is actually fine nvm. just shadows and make the world overall a little darker, sunset skybox", then "also test removing the outline and wash of rocks being mined". ("shaders" was read as shadows: it answered the note that rock casts none.) The top layer's walls stay as they are. The outline and wash removal is a test.
