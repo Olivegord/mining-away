@@ -31,16 +31,16 @@ local function ns(...) local t={} for i,v in ipairs({...}) do t[i]=NumberSequenc
 V.LOOKS={
  -- A rust wall of grit right up to the camera: the base is a shape, the
  -- far side of the dig is gone, everything goes copper.
- dust={air=rgb(186,120,70),decay=rgb(70,40,24),density=.96,offset=.86,haze=6,glare=0,sun=.74,fill=.92,tint=rgb(255,196,140),bottom=rgb(90,40,10),
+ dust={air=rgb(214,140,84),decay=rgb(110,62,34),density=.96,offset=.86,haze=6,glare=0,sun=.74,fill=.92,tint=rgb(255,196,140),bottom=rgb(90,40,10),
   exposure=.1,saturation=-.3,contrast=.14,sunTint=rgb(255,180,120),grade=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
   cloud={cover=.8,density=.7,color=rgb(110,74,50)}},
  -- A charged violet murk, lightning walking the horizon: cold, drained,
  -- the ground washed steel-blue.
- ion={air=rgb(96,96,150),decay=rgb(26,24,60),density=.84,offset=.66,haze=4,glare=0,sun=.74,fill=.9,tint=rgb(196,200,255),bottom=rgb(20,16,70),
+ ion={air=rgb(150,140,210),decay=rgb(60,50,110),density=.84,offset=.66,haze=4,glare=0,sun=.74,fill=.9,tint=rgb(196,200,255),bottom=rgb(20,16,70),
   exposure=.06,saturation=-.5,contrast=.16,sunTint=rgb(176,186,255),grade=rgb(196,204,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
   cloud={cover=.84,density=.72,color=rgb(54,52,88)}},
  -- Warm grey fallout drifting down, the world gone to monochrome.
- ash={air=rgb(150,140,132),decay=rgb(60,54,50),density=.78,offset=.55,haze=3.6,glare=0,sun=.74,fill=.92,tint=rgb(240,232,226),bottom=rgb(50,46,44),
+ ash={air=rgb(178,166,156),decay=rgb(90,82,76),density=.78,offset=.55,haze=3.6,glare=0,sun=.74,fill=.92,tint=rgb(240,232,226),bottom=rgb(50,46,44),
   exposure=-.04,saturation=-.6,contrast=.06,sunTint=rgb(240,214,190),grade=rgb(236,226,216),hud=rgb(216,206,198),dome=rgb(236,222,210),
   cloud={cover=.82,density=.7,color=rgb(92,86,82)}},
  -- A cold white-out with ice glinting in it and mist on the ground.
@@ -51,11 +51,12 @@ V.LOOKS={
 local NIGHT_AIR=.8 -- the day sky's air brightness; darker skies darken the front
 -- Skyboxes (free Creator Store skies, read in Edit on Nov 24 and deleted
 -- again): "Sunset Dawn Skybox" (dearjournal), "Dark Night Sky" (Witkf1914)
--- and "Dark Storms Skybox". The day keeps the authored sky.
+-- The day keeps the authored sky. The fog takes its brightness from the
+-- sky, so a dark storm skybox turned the fronts black (Play, Nov 24): the
+-- rock storm runs under the warm sunset sky and colours the air itself.
 V.SKIES={
  sunset={bk='rbxassetid://323494035',dn='rbxassetid://323494368',ft='rbxassetid://323494130',lf='rbxassetid://323494252',rt='rbxassetid://323494067',up='rbxassetid://323493360',stars=1200},
  night={bk='rbxassetid://116758234',dn='rbxassetid://116758314',ft='rbxassetid://116758367',lf='rbxassetid://116758446',rt='rbxassetid://116758478',up='rbxassetid://116758496',stars=3000},
- storm={bk='rbxassetid://150283828',dn='rbxassetid://150283728',ft='rbxassetid://150283781',lf='rbxassetid://150283702',rt='rbxassetid://150283748',up='rbxassetid://150283877',stars=0},
 }
 -- The clear sky's clouds and sun rays by preset (FunFX.LIGHTS index).
 V.DAY_CLOUDS={
@@ -167,8 +168,9 @@ function V:overlay(v,look,L)
  local k=math.clamp(lum(v.airColor)/NIGHT_AIR,.22,1)
  v.airColor=v.airColor:Lerp(scale(look.air,k),L)
  v.airDecay=v.airDecay:Lerp(scale(look.decay,k),L)
- v.density+=(math.max(v.density,look.density)-v.density)*L
- v.offset+=(math.max(v.offset,look.offset)-v.offset)*L
+ -- At night the sky gives the fog no light, so it thins to keep the lamps.
+ v.density+=(math.max(v.density,look.density*(.5+.5*k))-v.density)*L
+ v.offset+=(math.max(v.offset,look.offset*(.45+.55*k))-v.offset)*L
  v.tint=v.tint:Lerp(look.grade,L)
  v.bottomTint=v.bottomTint:Lerp(look.bottom,L)
  v.haze+=(look.haze-v.haze)*L
@@ -276,7 +278,7 @@ end
 function V:stepSky(current,kind,L,look,dt)
  local want='day'
  if current==4 then want='night' elseif current==2 or current==5 then want='sunset' end
- if (kind=='dust' or kind=='ion' or kind=='ash') and L>=.5 then want='storm' end
+ if kind=='dust' and L>=.5 and current~=4 then want='sunset' end
  self:setSky(want)
  local day=V.DAY_CLOUDS[current] or V.DAY_CLOUDS[1]
  local cover,density,color,rays=day.cover,day.density,day.color,day.rays
