@@ -602,7 +602,8 @@ local SHARD_CUT,SHARD_MAX=60,110 -- live pieces: cells stop being cut up, then s
 -- touches a piece; then the whole pile flies into their bag. Other rubble
 -- still fades. false: one pebble per pile stays (the Nov 23 behaviour).
 V.TOUCH_RUBBLE=true
-local TOUCH_REACH=2.2 -- studs past a piece's own radius that count as touching it
+local TOUCH_REACH=3 -- studs past a piece's own radius that count as touching it
+local MAGNET_REACH=7 -- your own pieces this close quiver and lean toward you
 local TOUCH_SEND=.45 -- seconds between collect requests
 local TOUCH_RETRY=1.2 -- seconds before the same pile is asked for again
 local RESTING_MAX=220 -- resting pieces kept per chunk view; past it the oldest piles thin to one piece
@@ -1421,14 +1422,36 @@ function V:stepShards(now: number)
    end
   end
   if f.flyAt and now>=f.flyAt then
-   local player=f.dust and f.dust.owner and Players:GetPlayerByUserId(f.dust.owner)
-   local root=player and player.Character and player.Character:FindFirstChild('HumanoidRootPart')
-   local e=math.clamp((now-f.flyAt)/.36,0,1)
-   if not root or not root:IsA('BasePart') or e>=1 then self:dropShard(f);table.remove(self.frags,i);continue end
-   local pos=f.flyFrom:Lerp(root.Position,e*e)+Vector3.yAxis*math.sin(e*math.pi)*1.6
-   local spin=(f.base and f.base.Rotation or CFrame.fromAxisAngle(f.axis,f.turn))*CFrame.Angles(e*4,0,0)
+   local target=self:rubbleTarget(f.dust and f.dust.owner)
+   if not f.flyDur then
+    -- Owner, Nov 23: "WAY more satisfying". A pop up and out, a beat at the
+    -- top, then sucked in faster and faster, spinning, into the backpack.
+    local dist=target and (target-f.flyFrom).Magnitude or 10
+    f.flyDur=math.clamp(.36+dist*.012,.36,.62)
+    local side=self.random:NextUnitVector()
+    f.flyLift=Vector3.yAxis*self.random:NextNumber(1.8,3.2)+Vector3.new(side.X,0,side.Z)*self.random:NextNumber(.6,1.8)
+    f.flySpin=self.random:NextUnitVector()
+   end
+   local u=math.clamp((now-f.flyAt)/f.flyDur,0,1)
+   if not target or u>=1 then
+    if target then self:rubbleArrive(f,target,now) end
+    self:dropShard(f);table.remove(self.frags,i);continue
+   end
+   local POP=.28
+   local pos
+   if u<POP then
+    local o=1-(1-u/POP)^3
+    pos=f.flyFrom+f.flyLift*o
+    k=(f.flyK or f.k)*(1+.2*math.sin(u/POP*math.pi))
+   else
+    local s=(u-POP)/(1-POP)
+    local g=s*s*(.4+.6*s)
+    local top=f.flyFrom+f.flyLift
+    pos=top:Lerp(target,g)+Vector3.yAxis*math.sin(s*math.pi)*.7*(1-s)
+    k=(f.flyK or f.k)*(1-.8*s*s)
+   end
+   local spin=(f.base and f.base.Rotation or CFrame.fromAxisAngle(f.axis,f.turn))*CFrame.fromAxisAngle(f.flySpin,u*u*16)
    frame=CFrame.new(pos)*spin
-   k=(f.flyK or f.k)*(1-.7*e)
   else
    local age
    if f.settled then
@@ -1450,7 +1473,11 @@ function V:stepShards(now: number)
     -- The pebble left to collect (touch rubble keeps its size and drops
     -- with the rock under it).
     if V.TOUCH_RUBBLE then
-     if f.settled then self:restOnRock(f,now);frame=f.base end
+     if f.settled then
+      self:restOnRock(f,now);frame=f.base
+      local nudge=self:rubbleEager(f,now)
+      if nudge then frame=frame+nudge end
+     end
     else k=f.k*(1-.55*math.clamp(age/SHARD_FADE,0,1)) end
    elseif age>0 then
     local fade=math.clamp(age/(f.fadeT or SHARD_FADE),0,1)
@@ -3906,6 +3933,91 @@ function V:addDust(part: Instance,live: boolean)
  end))
 end
 
+-- Pickup feel (owner, Nov 23: "make it WAY more satisfying"). Client-only;
+-- the server still decides what is collected.
+--  * near: your own pieces within MAGNET_REACH quiver and lean toward you
+--  * touch: the whole pile hops at once (nearest first) with a rattle, before
+--    the server's answer arrives, so the touch lands on the same frame
+--  * collected: each piece pops up, hangs, then is sucked into the backpack
+--  * arrival: a tick that climbs in pitch piece after piece (a run of piles
+--    keeps climbing), a puff of sparkles in the rock's color, and a deeper
+--    chime and a bigger puff when the last piece of a pile goes in
+function V:rubbleTarget(ownerId: number?): Vector3?
+ local player=ownerId and Players:GetPlayerByUserId(ownerId)
+ local character=player and player.Character
+ if not character then return nil end
+ local torso=character:FindFirstChild('UpperTorso') or character:FindFirstChild('Torso')
+ if torso and torso:IsA('BasePart') then return torso.CFrame:PointToWorldSpace(Vector3.new(0,.3,.8)) end
+ local root=character:FindFirstChild('HumanoidRootPart')
+ return root and root:IsA('BasePart') and root.Position or nil
+end
+function V:rubbleEager(f: any,now: number): Vector3?
+ local entry=f.dust
+ local me=self.mePos
+ if not entry or not me or entry.owner~=self.meId or self:reduced() then return nil end
+ local off=Vector3.zero
+ if entry.touchedAt then
+  local u=(now-entry.touchedAt-(f.hopDelay or 0))/.24
+  if u>0 and u<1 then off+=Vector3.yAxis*math.sin(u*math.pi)*1.1 end
+ end
+ local d=me-f.base.Position
+ local flat=Vector3.new(d.X,0,d.Z)
+ local dist=flat.Magnitude
+ if dist<MAGNET_REACH and dist>.05 and math.abs(d.Y)<8 then
+  local w=(1-dist/MAGNET_REACH)^2
+  if not f.seed then f.seed=self.random:NextNumber(0,math.pi*2) end
+  off+=flat.Unit*w*.5+Vector3.yAxis*w*.16*(1+math.sin(now*24+f.seed))
+ end
+ return off~=Vector3.zero and off or nil
+end
+function V:rubbleTouched(entry: any,me: Vector3,now: number)
+ if entry.touchedAt and now-entry.touchedAt<.5 then return end
+ entry.touchedAt=now
+ for _,f in ipairs(entry.frags) do
+  if f.pos then f.hopDelay=math.min(.18,(f.pos-me).Magnitude*.025) end
+ end
+ if self.ctx.audio then self.ctx.audio:play('rock_clack',entry.at,{level=.6,pitch=1.3}) end
+end
+function V:rubbleSpark(at: Vector3,color: Color3,count: number)
+ if self:reduced() then return end
+ local spark=self.rubbleSparks
+ if not spark or not spark.part.Parent then
+  local part=fxPart(self.fx,'RubbleSpark',Color3.new(1,1,1))
+  part.Transparency=1;part.Size=Vector3.one*.2;part.CastShadow=false
+  local emitter=Instance.new('ParticleEmitter')
+  emitter.Texture='rbxasset://textures/particles/sparkles_main.dds'
+  emitter.Rate=0;emitter.Lifetime=NumberRange.new(.22,.42);emitter.Speed=NumberRange.new(5,10)
+  emitter.SpreadAngle=Vector2.new(180,180);emitter.Drag=7;emitter.LightEmission=.5
+  emitter.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.45),NumberSequenceKeypoint.new(1,0)})
+  emitter.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.1),NumberSequenceKeypoint.new(1,.8)})
+  emitter.Parent=part
+  spark={part=part,emitter=emitter};self.rubbleSparks=spark
+ end
+ spark.part.CFrame=CFrame.new(at)
+ spark.emitter.Color=ColorSequence.new(color:Lerp(Color3.new(1,1,1),.45))
+ spark.emitter:Emit(count)
+end
+function V:rubbleArrive(f: any,target: Vector3,now: number)
+ local entry=f.dust
+ local mine=entry~=nil and entry.owner==self.meId
+ local first=f.parts[1] and f.parts[1].part
+ local color=first and first.Color or SHARD_DARK
+ local last,big=false,false
+ if entry then
+  entry.arrived=(entry.arrived or 0)+1
+  big=(entry.flyTotal or 0)>=5
+  last=entry.arrived>=(entry.flyTotal or 0) and (entry.part:GetAttribute('CollectedAt') or 0)>0
+ end
+ self:rubbleSpark(target,color,last and (big and 14 or 6) or 2)
+ if not mine or not self.ctx.audio then return end
+ local chain=self.gulp
+ if not chain or now-chain.at>.8 then chain={n=0,at=now};self.gulp=chain end
+ chain.n+=1;chain.at=now
+ local climb=math.min(chain.n,25)
+ self.ctx.audio:play('rubble_gulp',target,{pitch=1+.03*climb})
+ if last then self.ctx.audio:play('rubble_pile',target,{pitch=.95+.02*climb,level=big and 1.2 or .8}) end
+end
+
 -- Your own rubble: touching any piece of a pile asks the server for it
 -- (scene.digCollectRubble), at most every TOUCH_SEND. Also keeps the
 -- resting-piece count (self.resting) and thins the oldest piles past
@@ -3953,7 +4065,9 @@ function V:touchDust(now: number)
      end
      local d=f.pos-me
      if d.Y>-5 and d.Y<2.5 and Vector3.new(d.X,0,d.Z).Magnitude<=TOUCH_REACH+f.radius then
-      entry.askAt=now+TOUCH_RETRY;table.insert(ask,part);break
+      entry.askAt=now+TOUCH_RETRY;table.insert(ask,part)
+      self:rubbleTouched(entry,me,now)
+      break
      end
     end
    end
@@ -3966,6 +4080,10 @@ function V:touchDust(now: number)
  end
 end
 function V:stepDust(now: number)
+ local me=Players.LocalPlayer
+ local root=me and me.Character and me.Character:FindFirstChild('HumanoidRootPart')
+ self.meId=me and me.UserId
+ self.mePos=root and root:IsA('BasePart') and root.Position or nil
  if V.TOUCH_RUBBLE then self:touchDust(now) end
  for part,entry in pairs(self.dust) do
   local keeper=entry.keeper
@@ -3977,12 +4095,22 @@ function V:stepDust(now: number)
    if share>0 then
     local want=math.ceil(#entry.frags*share-1e-6)
     local gone=0
-    for _,f in ipairs(entry.frags) do if f.dead or f.flyAt then gone+=1 end end
+    local wait={}
     for _,f in ipairs(entry.frags) do
-     if gone>=want then break end
-     if not f.dead and not f.flyAt then
-      f.flyAt=now+.025*gone;f.flyFrom=f.pos;f.flyK=f.scale;gone+=1
+     if f.dead or f.flyAt then gone+=1 else table.insert(wait,f) end
+    end
+    if gone<want and #wait>0 then
+     -- Nearest piece first, so the pile is pulled up toward you in a wave.
+     local to=self:rubbleTarget(entry.owner)
+     if to then table.sort(wait,function(a,b) return ((a.pos or a.from)-to).Magnitude<((b.pos or b.from)-to).Magnitude end) end
+     local step=math.min(.032,.5/math.max(1,want-gone))
+     local n=0
+     for _,f in ipairs(wait) do
+      if gone>=want then break end
+      f.flyAt=now+step*n;f.flyFrom=f.pos or f.from;f.flyK=f.scale
+      n+=1;gone+=1
      end
+     entry.flyTotal=(entry.flyTotal or 0)+n
     end
    end
    if part.Parent and entry.units>0 and not entry.fallback and now-entry.born>1.2 then
