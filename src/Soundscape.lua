@@ -57,6 +57,8 @@ local CUES = {
  -- "Pole Plant 4 (SFX)" (a pole stabbed into snow) as it sticks in.
  jav_whoosh={id='9120728815',volume=.42,attack=.003,cooldown=.2,range=60,naturalTail=true,duration=.67,skipMissing=true},
  jav_fly={id='9113077334',region={.35,1.75},volume=.26,attack=.02,cooldown=.3,range=90,skipMissing=true,duration=1.4},
+ -- A gem popping into the vacuum: "Suction Pop 2 / 1 (SFX)".
+ gem_pop={ids={'9119669295','9119669224'},volume=.6,attack=.002,cooldown=.08,range=70,naturalTail=true,duration=.6,skipMissing=true},
  jav_stick={id='9117738493',volume=.62,attack=.002,cooldown=.15,range=80,naturalTail=true,duration=1.3,skipMissing=true},
  vac_off={id='9116984708',region={0,1.8},volume=.42,attack=.01,cooldown=.3,skipMissing=true,duration=1.8}, -- "Motor Wind- Down 7 (SFX)"
  flag_charge={id='9113819190',volume=.35,attack=.01,cooldown=.2,naturalTail=true,duration=.63,skipMissing=true}, -- "Cloth Flap 1 (SFX)"

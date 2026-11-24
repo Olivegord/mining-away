@@ -132,8 +132,8 @@ end
 --  * finish: the plot is stamped round it (server DigPlot): the square snaps
 --    out with an overshoot, posts of light pop up at its corners one after
 --    another with soft knocks, the walls rise and fade, the flag shakes out.
---    The javelin stays planted while the plot is dug, then pulls out and
---    fades. If the server refuses the spot it topples over and fades
+--    Then the javelin sinks a little and fades (owner: "make it fade after
+--    it lands"). If the server refuses the spot it topples over and fades
 local STAKE=1.8
 local SHAFT=2.4*STAKE -- the foot (the base of the point) to the top
 local POINT=.55*STAKE -- the steel point below the foot
@@ -143,26 +143,36 @@ local STEEL=Color3.fromRGB(176,182,196)
 local WOOD=Color3.fromRGB(128,96,70)
 local WRAP=Color3.fromRGB(70,58,64)
 local CHARGE_TIME=1.0
-local CHARGE_FOV=8 -- degrees in at full draw
+local CHARGE_FOV=12 -- degrees in at full draw
 local RELEASE_FOV=7 -- degrees out on a full throw
 local HIT_FOV=4.5 -- degrees punched in on the hit
 local SHOULDER=Vector3.new(1.8,.55,0) -- camera offset at full draw
-local RELEASE_AT=.085 -- seconds into the whip it leaves the hand
-local WHIP,FOLLOW,RECOVER=.15,.3,.42
+local RELEASE_AT=.1 -- seconds into the whip it leaves the hand
+local WHIP,FOLLOW,RECOVER=.17,.35,.45
 local SETTLE=.45 -- seconds stuck in before the plot is asked for
 local REFUSED=3 -- seconds without a plot before it counts as refused
--- Arm and body poses (radians): rx raises the right arm forward (pi is
--- straight up, more is back), rz takes it out to the side; ex bends the
+-- Body poses (radians; dy studs). rx raises the right arm forward (pi is
+-- straight up, more is back), rz takes it out to the side, ex bends the
 -- elbow; lx / lz the left arm; wy turns the body (negative: right shoulder
--- back), wx leans it back.
+-- back), wx leans it back; rh / lh swing the right / left leg forward,
+-- rk / lk bend the knees (negative); dy drops the body (a crouch).
+-- Owner, Nov 24: "make sure the javelin actually has an animation for
+-- winding up". Drawing back is now a whole-body wind-up: from the carry
+-- (ready) it first loads (coil: a dip, knees bend, the arm starts back, the
+-- body starts to turn), then draws right back (drawn: side on, leaning
+-- back, back leg behind and bent, front leg out, the other arm pointing),
+-- and holds there breathing with tension. The throw whips the arm over the
+-- top while the body unwinds forward onto the front leg and the back leg
+-- swings through.
 local POSES={
- rest={rx=0,rz=0,ex=0,lx=0,lz=0,wy=0,wx=0},
- ready={rx=2.6,rz=.3,ex=.95,lx=.3,lz=-.12,wy=-.15,wx=0},
- drawn={rx=4.55,rz=.2,ex=.2,lx=1.45,lz=-.25,wy=-.65,wx=.12},
- release={rx=1.4,rz=.12,ex=.45,lx=-.45,lz=-.1,wy=.45,wx=-.22},
- follow={rx=.55,rz=.05,ex=.25,lx=-.25,lz=0,wy=.3,wx=-.12},
+ rest={rx=0,rz=0,ex=0,lx=0,lz=0,wy=0,wx=0,rh=0,rk=0,lh=0,lk=0,dy=0},
+ ready={rx=2.6,rz=.3,ex=.95,lx=.3,lz=-.12,wy=-.15,wx=0,rh=0,rk=0,lh=0,lk=0,dy=0},
+ coil={rx=3.35,rz=.35,ex=.75,lx=.85,lz=-.2,wy=-.5,wx=.06,rh=-.2,rk=-.4,lh=.25,lk=-.35,dy=-.35},
+ drawn={rx=4.55,rz=.2,ex=.2,lx=1.5,lz=-.25,wy=-.9,wx=.28,rh=-.45,rk=-.5,lh=.45,lk=-.15,dy=-.25},
+ release={rx=1.4,rz=.12,ex=.45,lx=-.45,lz=-.1,wy=.55,wx=-.35,rh=.2,rk=-.25,lh=-.1,lk=-.35,dy=-.3},
+ follow={rx=.55,rz=.05,ex=.25,lx=-.25,lz=0,wy=.35,wx=-.2,rh=.45,rk=-.7,lh=-.25,lk=-.2,dy=-.15},
 }
-
+local COIL=.2 -- of the charge spent loading before it draws back
 local function stakePart(parent,class,name,color,material)
  local p=Instance.new(class);p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
  p.Color=color;p.Material=material;p.Transparency=1;p.Parent=parent
@@ -256,7 +266,9 @@ local function throwJoints(character)
  if not character then return nil end
  local rs,waist=joint(character,'RightUpperArm','RightShoulder'),joint(character,'UpperTorso','Waist')
  if not rs or not waist then return nil end
- return {character=character,rs=rs,re=joint(character,'RightLowerArm','RightElbow'),ls=joint(character,'LeftUpperArm','LeftShoulder'),waist=waist}
+ return {character=character,rs=rs,re=joint(character,'RightLowerArm','RightElbow'),ls=joint(character,'LeftUpperArm','LeftShoulder'),waist=waist,
+  rh=joint(character,'RightUpperLeg','RightHip'),rk=joint(character,'RightLowerLeg','RightKnee'),
+  lh=joint(character,'LeftUpperLeg','LeftHip'),lk=joint(character,'LeftLowerLeg','LeftKnee'),root=joint(character,'LowerTorso','Root')}
 end
 function View:applyPose(pose,w)
  local character=self.refs.player.Character
@@ -272,11 +284,16 @@ function View:applyPose(pose,w)
  poseJoint(j.re,CFrame.Angles(pose.ex*w,0,0))
  poseJoint(j.ls,CFrame.Angles(pose.lx*w,0,pose.lz*w))
  poseJoint(j.waist,CFrame.Angles(pose.wx*w,pose.wy*w,0))
+ poseJoint(j.rh,CFrame.Angles(pose.rh*w,0,0))
+ poseJoint(j.rk,CFrame.Angles(pose.rk*w,0,0))
+ poseJoint(j.lh,CFrame.Angles(pose.lh*w,0,0))
+ poseJoint(j.lk,CFrame.Angles(pose.lk*w,0,0))
+ poseJoint(j.root,CFrame.new(0,pose.dy*w,0))
 end
 function View:restorePose()
  local j=self.joints
  if not j then return end
- for _,k in ipairs({'rs','re','ls','waist'}) do
+ for _,k in ipairs({'rs','re','ls','waist','rh','rk','lh','lk','root'}) do
   if j[k] then poseJoint(j[k],CFrame.identity) end
  end
  self.joints=nil
@@ -293,7 +310,14 @@ function View:stepPose(clock,dt,aiming,power)
   else self.throwAnim=nil;pose=POSES.rest end
   target=1
  elseif aiming then
-  pose=power and mix(POSES.ready,POSES.drawn,1-(1-power)^2) or POSES.ready
+  if not power then pose=POSES.ready
+  elseif power<COIL then pose=mix(POSES.ready,POSES.coil,ease(power/COIL))
+  else
+   pose=mix(POSES.coil,POSES.drawn,1-(1-(power-COIL)/(1-COIL))^2)
+   -- Held back: breathing with tension, harder at full draw.
+   local b=math.sin(clock*7)*(.02+.03*power)
+   pose.wx+=b;pose.rx+=b*1.5;pose.dy+=b*.5
+  end
   target=1
  else
   -- Put away: the arm comes down the short way (from drawn back, down
@@ -577,7 +601,7 @@ function View:stepPlot(now,root)
  local y=(ground or (root and root.Position.Y-3) or 0)+.14
  -- The marked plot: once the javelin has settled the server stamps it, and
  -- the square snaps out from it (revealPlot); the javelin that asked for it
- -- stays planted while it is dug.
+ -- shakes its flag out, then fades.
  if x0 and serial then
   if serial~=plot.serial then
    local mine
@@ -782,9 +806,22 @@ function View:stepThrows(now,clock,dt)
    local squash=math.clamp(math.exp(-after*10)*math.cos(after*34)*.8,-.6,1)
    local tilt,sink,clear=0,0,0
    local flap=1
+   -- Owner, Nov 24: "make it fade after it lands". Once its plot is stamped
+   -- and the flag has shaken out, it sinks a little and fades.
+   if t.state=='planted' and clock>=math.max(t.landAt+1.6,(t.revealAt or 0)+.9) then
+    t.state='fade';t.fadeAt=clock
+    if t.puff and t.puff.Parent then
+     local dust=t.puff:FindFirstChildWhichIsA('ParticleEmitter')
+     if dust and dust.Emit then dust:Emit(6) end
+    end
+   end
    if t.state=='planted' then
     -- The plot is stamped: the flag shakes out.
     flap=1+.35*pulse(clock-(t.revealAt or -10),.5)
+   elseif t.state=='fade' then
+    local v=clock-t.fadeAt
+    sink=-.7*ease(v/.7);clear=math.clamp(v/.7,0,1)
+    if v>=.75 then clearThrow(t);table.remove(plot.throws,i);continue end
    elseif t.state=='pull' then
     -- The plot is done: it pulls out and fades.
     local v=clock-t.pullAt

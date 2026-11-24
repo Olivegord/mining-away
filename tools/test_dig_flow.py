@@ -973,12 +973,22 @@ do
  assert(scene.digStreakMult(p)==1 and p.streak==nil and #caught==0,'nothing is caught while you stand away')
  local base=Workshop.saleItem((scene.digGemCargo(2,drops[1].digVolume))).cash
  for k,drop in ipairs(drops) do
-  for _=1,math.ceil(3/C.Tick) do
-   if drop.units==0 then break end
+  -- Owner, Nov 24: "no more picking up gems by walking through them".
+  for _=1,math.ceil(1/C.Tick) do
    pl.Character:PivotTo(CFrame.new(Vector3.new(drop.x,drop.y+2.5,drop.z)))
    tick(1)
   end
-  assert(drop.units==0,'gem '..k..' caught by running to it')
+  assert(drop.units>0,'gem '..k..': walking onto it no longer picks it up')
+  -- The vacuum takes it (the client asks at the gem's pop: VacuumGem).
+  local hr=pl.Character.HumanoidRootPart
+  pl.Character:PivotTo(CFrame.new(Vector3.new(drop.x,drop.y+2.5,drop.z)+Vector3.new(80,0,0)))
+  scene.vacuumGem(p,{id=drop.part:GetAttribute('PickupId')})
+  assert(drop.units>0,'gem '..k..': too far away for the vacuum')
+  pl.Character:PivotTo(CFrame.new(Vector3.new(drop.x,drop.y+2.5,drop.z)+Vector3.new(10,0,0)))
+  scene.vacuumGem(p,{id=drop.part:GetAttribute('PickupId')})
+  assert(drop.units==0 and drop.part:GetAttribute('VacuumCollected')==true,'gem '..k..' caught by the vacuum')
+  assert(Http:JSONDecode(pl:GetAttribute('MA_Collect')).quiet==true,'a vacuumed gem\'s receipt is quiet (the vacuum plays its pop)')
+  tick(1)
   assert(p.streak==k and pl:GetAttribute('MA_DigStreak')==k,'catch '..k..' is streak '..k..': '..tostring(p.streak))
   local want=DigCube.streakMult(k)
   local cash=Workshop.saleItem(caught[#caught]).cash

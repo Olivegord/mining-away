@@ -2059,6 +2059,7 @@ pickupView.crew=CrewView.new({gui=safeRoot,player=player,world=world,localFX=loc
 pickupView.dig=DigCubeView.new({world=world,player=player,command=command,audio=soundscape,crack=crystalAudio,presentation=presentation,freeze=hitStop.freeze,withRole=Presentation.Fun.withRole,styleParticle=Presentation.Fun.styleParticle,lightSwitch=Presentation.Fun.lightSwitch,
  beat=cameraBeat,splitBeat=rockDamage.splitBeat,reduced=CrystalImpactView.reducedMotion,impact=rockDamage.feedback,effects=RoleVisuals,gems=RockFinish.Gems,
  vacuum=function() return pickupView.crew:vacuumHeld() end,
+ pickups=pickupView,
  bagFull=function() local p=profile;local capacity=p and (p.capacity or 10) or 1e9;return capacity<1e8 and cargoUnits(p)>=capacity end,
  fractures=function(name) local folder=command.Parent:FindFirstChild('CrystalFractures');return folder and folder:FindFirstChild(name) end})
 RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value+3,function()

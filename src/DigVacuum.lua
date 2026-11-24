@@ -12,12 +12,11 @@
 --    you (RANGE studs, ANGLE either side) that reaches down into a pit
 --    (DROP) and a little up (RISE); the cone is drawn wide and flat, its
 --    floor never below your feet.
---  * a clean cone: a solid rim, four edge lines and air streaks flowing
---    straight in to the mouth (no twisting ribbons, no dashed ring, no
---    spiralling specks)
+--  * a cone with a solid rim (now in layers, with swirling specks and
+--    clouds: see below)
 --  * power: it spins up as it comes out, and a run of pieces drives it
 --    harder (DRIVE_RUN pieces to full): it pulls faster, takes more at once,
---    the streaks race, the cone brightens, the hum climbs and a whine
+--    the specks race, the cone brightens, the hum climbs and a whine
 --    comes in, and the camera eases in a little
 --  * a river of rock, not a queue: every piece in the fan is taken, nearest
 --    first, several at once (DigCubeView: vacuumDust, stepPull); each skids
@@ -29,17 +28,35 @@
 --    hitch, under on / off sounds; the run counter and the gulp (lip bulge,
 --    recoil, canister glow, rumble) stay
 --  * every player sees everyone's vacuum (the server's Vacuuming attribute)
+-- Then (owner, Nov 24: "make sure the cone of the vacuum is a cone, and has
+-- layers to it! physics based particles, a swirl, clouds coming in"; "when a
+-- gem gets sucked up it hits the front of the vacuum making it more high
+-- pitched for a few seconds -- the vacuum also starts shaking a bit -- and
+-- then it gets sucked up with some particles, a slight fov pop, and a
+-- delicious pop noise"):
+--  * the cone is round, in three layers (SHELLS): nested cone shells, each
+--    a ring of flat ribbons twisted between rim and mouth and turning at its
+--    own speed and way, the outer two with cloud texture flowing in. Its
+--    floor fades where it goes into the ground
+--  * MOTES: specks that move by forces (pulled to the mouth, harder the
+--    closer they get, and swirled round the axis faster near the mouth, with
+--    drag) and CLOUDS: soft puffs carried in on the same forces
+--  * gems (stepGems): the only way to pick up a dig gem (the server no longer
+--    collects them by walking). One at a time, it flies to the mouth and
+--    jams on the lip for JAM seconds: the hum shrieks up, the tool shakes,
+--    sparkles leak; then it pops in: a burst of its color, a small field of
+--    view pop and a suction pop; the server is asked (VacuumGem) then
 local MILESTONES={[10]=true,[25]=true,[50]=true,[100]=true}
 -- Client-only drawing; the server decides what is collected.
 local Players=game:GetService('Players')
 local Vac={}
 Vac.__index=Vac
 Vac.RANGE=18 -- studs (flat) the fan reaches from the mouth
-Vac.ANGLE=math.rad(34) -- either side of straight ahead
+Vac.ANGLE=math.rad(30) -- either side of straight ahead
 Vac.DROP=14 -- studs below your feet it still reaches (down into a pit)
 Vac.RISE=5 -- studs above your feet
-Vac.TILT=math.rad(-6) -- the tool and cone point this much down, always
-local VERT=math.rad(9) -- the drawn cone's half-height (a wide, flat fan)
+Vac.TILT=math.rad(-10) -- the tool and cone point this much down, always
+local CONE_ANGLE=math.rad(24) -- the drawn cone's half-angle
 local COS=math.cos(Vac.ANGLE)
 local MOUTH=Color3.fromRGB(120,226,214)
 local BODY=Color3.fromRGB(58,66,92)
@@ -68,7 +85,20 @@ local TAIL=.55 -- seconds the vacuum spins down after it is put away
 local SPIN_UP=.45 -- seconds to working power
 local DRIVE_RUN=40 -- pieces in a run to full drive
 local RIM=32 -- segments of the rim
-local STREAKS=30
+-- The cone's layers, outside in: r, its radius (of the full cone); n
+-- ribbons; twist, how far the mouth end turns ahead of the rim end; spin,
+-- radians a second (and which way); alpha, how see-through; cloud, a cloud
+-- texture flowing in, len studs a repeat, speed its flow.
+local SHELLS={
+ {r=1,n=18,twist=.6,spin=.45,alpha=.9,cloud=true,len=9,speed=1},
+ {r=.62,n=14,twist=-.9,spin=-.85,alpha=.84,cloud=true,len=6,speed=1.6},
+ {r=.3,n=10,twist=1.4,spin=1.6,alpha=.8},
+}
+local CLOUD_TEX='rbxasset://textures/particles/smoke_main.dds'
+local SPARK_TEX='rbxasset://textures/particles/sparkles_main.dds'
+local MOTES=40
+local CLOUDS=9
+local JAM=1.5 -- seconds a gem sticks on the lip before it pops in
 local FOV_PULL=2.5 -- degrees the camera eases in at full power
 local GRIP=Vector3.new(1.35,-.15,-1.5)
 
@@ -77,7 +107,7 @@ function Vac:live(now: number): boolean
  return self.on or now<(self.tail or 0)
 end
 function Vac.new(ctx: any)
- return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,drive=0,power=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10,full=false,chokeAt=-10,fovApplied=0},Vac)
+ return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,drive=0,power=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10,full=false,chokeAt=-10,fovApplied=0,fovKick=0,gemHeat=0},Vac)
 end
 
 -- Rumble: a gamepad (or a phone that supports it) gets a short buzz on top
@@ -134,28 +164,59 @@ function Vac:rig(player: Player): any
  local flare=part(model,'Flare',AIR,true);flare.Material=Enum.Material.Neon;flare.Transparency=1
  -- A glowing band on the canister: the color of what went in last.
  local glow=part(model,'Glow',MOUTH,true);glow.Material=Enum.Material.Neon;glow.Size=Vector3.new(.5,.84,.84)
- -- The cone (your own only): a rim round the end of the reach, four edge
- -- lines from the mouth to it, and air streaks flowing straight in.
+ -- The cone (your own only): its layered shells, a rim round the end of
+ -- the reach, specks and clouds pulled in; and the gem's sparkles.
  local cone
  if player==Players.LocalPlayer then
   local anchor=part(model,'ConeAnchor',AIR);anchor.Transparency=1;anchor.Size=Vector3.one*.1;anchor.CFrame=CFrame.new()
-  local mouthAt=Instance.new('Attachment');mouthAt.Name='ConeMouth';mouthAt.Parent=anchor
+  local shells={}
+  for i,spec in ipairs(SHELLS) do
+   local sh={spec=spec,rim={},mouth={},beams={}}
+   for k=1,spec.n do
+    -- (Attachment0 at the rim, so a cloud texture flows in to the mouth.)
+    local a0=Instance.new('Attachment');a0.Name='ShellRim';a0.Parent=anchor
+    local a1=Instance.new('Attachment');a1.Name='ShellMouth';a1.Parent=anchor
+    local b=Instance.new('Beam');b.Name='Shell'..i;b.Attachment0=a0;b.Attachment1=a1;b.FaceCamera=false;b.Segments=4
+    b.LightEmission=.35;b.LightInfluence=0;b.Enabled=false
+    if spec.cloud then b.Texture=CLOUD_TEX;b.TextureMode=Enum.TextureMode.Wrap;b.TextureLength=spec.len end
+    b.Parent=anchor
+    sh.rim[k]=a0;sh.mouth[k]=a1;sh.beams[k]=b
+   end
+   shells[i]=sh
+  end
   local rimAt,rimBeams={},{}
   for n=1,RIM do
    local a=Instance.new('Attachment');a.Name='ConeRim';a.Parent=anchor;rimAt[n]=a
   end
   for n=1,RIM do rimBeams[n]=beam(anchor,rimAt[n],rimAt[n%RIM+1],.13,.6) end
-  local edges={}
-  for n=1,4 do
-   local e=beam(anchor,mouthAt,rimAt[(n-1)*RIM/4+1],.08,.5);e.Width1=.14
-   edges[n]=e
+  local motes={}
+  for n=1,MOTES do
+   local p=part(model,'Mote',AIR);p.Material=Enum.Material.Neon;p.Transparency=1;p.Size=Vector3.new(.08,.08,.3)
+   motes[n]={part=p,s=.06+.06*((n*.377)%1)}
   end
-  local streaks={}
-  for n=1,STREAKS do
-   local p=part(model,'Streak',AIR);p.Material=Enum.Material.Neon;p.Transparency=1;p.Size=Vector3.new(.07,.07,1)
-   streaks[n]={part=p,a=(n*.618)%1,r=.25+.75*((n*.377)%1),o=n/STREAKS,v=.85+.3*((n*.731)%1)}
+  local clouds={}
+  for n=1,CLOUDS do
+   local carrier=part(model,'Cloud',AIR);carrier.Transparency=1;carrier.Size=Vector3.one*.2
+   local e=Instance.new('ParticleEmitter');e.Texture=CLOUD_TEX;e.LockedToPart=true;e.Rate=16;e.Enabled=false
+   e.Lifetime=NumberRange.new(.45,.8);e.Speed=NumberRange.new(.3,1.2);e.SpreadAngle=Vector2.new(180,180)
+   e.Rotation=NumberRange.new(0,360);e.RotSpeed=NumberRange.new(-60,60);e.LightEmission=.25;e.LightInfluence=.4
+   e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,2.2)})
+   e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.3,.72),NumberSequenceKeypoint.new(1,1)})
+   e.Color=ColorSequence.new(AIR);e.Parent=carrier
+   clouds[n]={part=carrier,emitter=e}
   end
-  cone={anchor=anchor,mouthAt=mouthAt,rimAt=rimAt,rimBeams=rimBeams,edges=edges,streaks=streaks}
+  -- Sparkles: leaking from a jammed gem, and its burst as it pops in.
+  local burst=part(model,'GemBurst',AIR);burst.Transparency=1;burst.Size=Vector3.one*.3
+  local spark=Instance.new('ParticleEmitter');spark.Texture=SPARK_TEX;spark.Rate=0;spark.LightEmission=.8;spark.LightInfluence=0
+  spark.Lifetime=NumberRange.new(.25,.6);spark.Speed=NumberRange.new(6,16);spark.SpreadAngle=Vector2.new(180,180);spark.Drag=5
+  spark.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.55),NumberSequenceKeypoint.new(1,0)})
+  spark.Parent=burst
+  local chunk=Instance.new('ParticleEmitter');chunk.Rate=0;chunk.LightEmission=.5;chunk.LightInfluence=.3
+  chunk.Lifetime=NumberRange.new(.3,.55);chunk.Speed=NumberRange.new(4,10);chunk.SpreadAngle=Vector2.new(70,70);chunk.Drag=3
+  chunk.Acceleration=Vector3.new(0,-30,0);chunk.Rotation=NumberRange.new(0,360);chunk.RotSpeed=NumberRange.new(-300,300)
+  chunk.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.3),NumberSequenceKeypoint.new(1,0)})
+  chunk.Parent=burst
+  cone={anchor=anchor,shells=shells,rimAt=rimAt,rimBeams=rimBeams,motes=motes,clouds=clouds,burst=burst,spark=spark,chunk=chunk}
  end
  r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false,hum={},whine={}}
  if player==Players.LocalPlayer then
@@ -339,7 +400,10 @@ function Vac:step(now: number)
  self.strainV=math.max(0,self.strainV-dt*2.5)
  self:stepRumble(dt)
  local reduced=self.ctx.reduced~=nil and self.ctx.reduced()==true
- self:stepFov((self.on and not reduced and not self.full) and -FOV_PULL*self.power*(.4+.6*self.drive) or 0)
+ -- (A gem popping in kicks the view out a touch.)
+ self.fovKick*=math.exp(-dt*7)
+ if self.gem and self.gem.phase=='jam' then self.gemHeat=1 else self.gemHeat=math.max(0,self.gemHeat-dt*2) end
+ self:stepFov(reduced and 0 or ((self.on and not self.full) and -FOV_PULL*self.power*(.4+.6*self.drive) or 0)+self.fovKick)
  local camera=workspace.CurrentCamera
  for _,player in ipairs(Players:GetPlayers()) do
   local proot=torsoRoot(player)
@@ -371,6 +435,7 @@ function Vac:step(now: number)
    if self.ctx.audio then self.ctx.audio:stopLoop(r.hum);self.ctx.audio:stopLoop(r.whine) end
   end
  end
+ self:stepGems(now,dt)
 end
 
 function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number,reduced: boolean,mine: boolean)
@@ -387,6 +452,9 @@ function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number
  local shake=Vector3.zero
  if strain>0 then shake=Vector3.new(0,math.sin(now*90)*.06,math.cos(now*77)*.06)*strain end
  if choke then shake+=Vector3.new(0,math.sin(now*23)*.03,0)*(math.sin(now*5)>.3 and 1 or 0) end
+ -- A gem jammed on the lip: it shakes.
+ local jammed=mine and self.gemHeat or 0
+ if jammed>0 then shake+=Vector3.new(math.random()-.5,math.random()-.5,math.random()-.5)*.14*jammed end
  local axis=CFrame.lookAt(grip,grip+aim)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
  local w=r.weight
  local pop=(w<1 and (1-(1-w)^3)*(1+.15*math.sin(w*math.pi)) or 1)*TOOL
@@ -457,78 +525,253 @@ function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number
    local level=w*(mine and 1 or .55)*(.8+.25*self.boost*(mine and 1 or 0))
    local pitch=(.82+.26*power+.05*(mine and self.boost or 0)-.08*strain)*(.7+.3*w)
    if choke then pitch*=.92+.06*math.sin(now*9) end
-   audio:setLoop(r.hum,'vac_loop',mouth,level,pitch)
-   local drive=mine and self.drive or 0
-   if drive>.05 and w>.5 then audio:setLoop(r.whine,'vac_turbo',mouth,w*drive,.9+.3*drive) else audio:stopLoop(r.whine) end
+   -- A gem on the lip: the hum shrieks up and wavers, the whine with it.
+   pitch*=1+.45*jammed+.04*jammed*math.sin(now*38)
+   audio:setLoop(r.hum,'vac_loop',mouth,level*(1+.25*jammed),pitch)
+   local drive=math.max(mine and self.drive or 0,jammed)
+   if drive>.05 and w>.5 then audio:setLoop(r.whine,'vac_turbo',mouth,w*drive*(1+jammed),.9+.3*drive+.35*jammed) else audio:stopLoop(r.whine) end
   else
    audio:stopLoop(r.hum);audio:stopLoop(r.whine)
   end
  end
 end
 
--- The cone, drawn the way it catches: forward and flat, its floor never
--- below your feet. A rim at the end of the reach, four edge lines and air
--- streaks flowing straight in to the mouth,
--- faster the harder it pulls. Red and stuttering with a full backpack.
+-- A point somewhere in the far part of the cone (where specks and clouds
+-- start), not under the ground.
+local function conePoint(mouth: Vector3,aim: Vector3,side: Vector3,upv: Vector3,len: number,radius: number,floor: number,near: number): Vector3
+ local along=len*(near+(1-near)*math.random())
+ local a=math.random()*math.pi*2
+ local rr=radius*(along/len)*math.sqrt(math.random())
+ local p=mouth+aim*along+(side*math.cos(a)+upv*math.sin(a))*rr
+ if p.Y<floor+.3 then p=Vector3.new(p.X,floor+.3+math.random()*1.5,p.Z) end
+ return p
+end
+-- Moves a speck or cloud one step: pulled to the mouth (harder the closer
+-- it is) and swirled round the cone's axis (faster near the mouth), with
+-- drag. False once it has gone in.
+local function pull(m: any,mouth: Vector3,aim: Vector3,dt: number,suck: number,swirl: number,drag: number): boolean
+ local to=mouth-m.pos
+ local d=to.Magnitude
+ if d<.6 then return false end
+ local rel=m.pos-mouth
+ local along=rel:Dot(aim)
+ local radial=rel-aim*along
+ local tangent=aim:Cross(radial)
+ tangent=tangent.Magnitude>1e-3 and tangent.Unit or Vector3.zero
+ local close=1/(.25+math.max(0,along)/Vac.RANGE)
+ local acc=(to/d)*suck*close+tangent*swirl*math.min(3,close)
+ m.vel=m.vel*math.exp(-dt*drag)+acc*dt
+ m.pos+=m.vel*dt
+ return true
+end
+-- The cone, in layers: three nested shells of twisted ribbons turning
+-- different ways (the outer two with clouds flowing in), the rim, specks
+-- and clouds pulled in on a swirl. Brighter and faster with power; red and
+-- stuttering with a full backpack. Its floor fades where it goes into the
+-- ground.
 function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: number,reduced: boolean,w: number,power: number,choke: boolean?)
  local cone=r.cone
  if not cone then return end
+ local dt=math.clamp(now-(cone.t or now),0,.05);cone.t=now
  local show=not reduced and w>.02
+ for _,sh in ipairs(cone.shells) do for _,b in ipairs(sh.beams) do b.Enabled=show end end
  for _,b in ipairs(cone.rimBeams) do b.Enabled=show end
- for _,b in ipairs(cone.edges) do b.Enabled=show end
  if not show then
-  for _,s in ipairs(cone.streaks) do s.part.Transparency=1 end
+  for _,m in ipairs(cone.motes) do m.part.Transparency=1;m.pos=nil end
+  for _,c in ipairs(cone.clouds) do if c.emitter.Enabled then c.emitter.Enabled=false;c.emitter:Clear() end;c.pos=nil end
   return
  end
  local side=aim:Cross(Vector3.yAxis)
  side=side.Magnitude>1e-3 and side.Unit or Vector3.xAxis
  local upv=side:Cross(aim).Unit
- local len=Vac.RANGE
- local rh=len*math.tan(Vac.ANGLE)
- local rv=len*math.tan(VERT)
- local floor=(self.feet or mouth.Y-2.6)+.2
- local function rimPoint(a: number): Vector3
-  local p=mouth+aim*len+side*math.cos(a)*rh+upv*math.sin(a)*rv
-  if p.Y<floor then p=Vector3.new(p.X,floor,p.Z) end
-  return p
- end
- local color=choke and CHOKE or AIR:Lerp(MOUTH,.35)
- -- The rim grows out from the mouth as it comes out.
  local grow=1-(1-math.min(1,w))^3
- local function at(p: Vector3): Vector3 return mouth:Lerp(p,grow) end
- cone.mouthAt.WorldCFrame=CFrame.new(mouth+aim*.2)
- for n,a in ipairs(cone.rimAt) do a.WorldPosition=at(rimPoint((n-1)/RIM*math.pi*2)) end
- local bright=.35+.45*power
- local rimT=NumberSequence.new(1-w*bright*(choke and (.6+.4*math.sin(now*12)) or 1))
- for _,b in ipairs(cone.rimBeams) do b.Transparency=rimT;b.Color=ColorSequence.new(color) end
- local edgeT=NumberSequence.new({NumberSequenceKeypoint.new(0,1-w*.25*bright),NumberSequenceKeypoint.new(1,1-w*.8*bright)})
- for _,b in ipairs(cone.edges) do b.Transparency=edgeT;b.Color=ColorSequence.new(color) end
- -- Streaks: each starts somewhere across the far part of the fan and runs
- -- straight in, accelerating, stretched along its run; faster with power,
- -- stuttering when choked.
- local rate=choke and .35 or (.45+1.1*power)
- local dt=math.clamp(now-(cone.t or now),0,.05);cone.t=now
- for _,s in ipairs(cone.streaks) do
-  s.phase=((s.phase or s.o)+dt*rate*s.v)%1
-  local u=s.phase
-  local e=u*u
-  local start=mouth:Lerp(rimPoint(s.a*math.pi*2),.45+.55*s.r)
-  local pos=start:Lerp(mouth,e)
-  local ahead=start:Lerp(mouth,math.min(1,e+.06+.1*power))
-  local dir=ahead-pos
-  local l=dir.Magnitude
-  if l<.05 or (choke and math.sin(now*12+s.a*20)<0) then
-   s.part.Transparency=1
-  else
-   s.part.Size=Vector3.new(.06+.03*power,.06+.03*power,math.clamp(l,.3,3.2))
-   s.part.CFrame=CFrame.lookAt(pos+dir*.5,ahead)
-   s.part.Color=color
-   s.part.Transparency=1-w*(.25+.5*power)*math.sin(u*math.pi)
+ local len=Vac.RANGE*grow
+ local radius=len*math.tan(CONE_ANGLE)
+ local lip=FUNNEL[#FUNNEL].d*TOOL*.5
+ local floor=(self.feet or mouth.Y-2.6)
+ local color=choke and CHOKE or AIR
+ local inner=choke and CHOKE or MOUTH:Lerp(AIR,.4)
+ local bright=(.7+.6*power)*w*(choke and (.6+.4*math.sin(now*12)) or 1)
+ local flow=choke and .3 or (.6+1.6*power)
+ local function frame(pos: Vector3,y: Vector3,along: Vector3): CFrame
+  local x=along-y*along:Dot(y)
+  x=x.Magnitude>1e-3 and x.Unit or aim
+  return CFrame.fromMatrix(pos,x,y)
+ end
+ for _,sh in ipairs(cone.shells) do
+  local spec=sh.spec
+  local R=radius*spec.r
+  local r0=lip*(.35+.55*spec.r)
+  local turn=(sh.turn or 0)+dt*spec.spin*(.5+.9*power)*(choke and .3 or 1);sh.turn=turn
+  local step=math.pi*2/spec.n
+  local twist=spec.twist*(.7+.5*power)
+  local seen=(1-spec.alpha)*bright
+  for k=1,spec.n do
+   local th=turn+k*step
+   local tm=th+twist
+   local out=side*math.cos(th)+upv*math.sin(th)
+   local tan=-side*math.sin(th)+upv*math.cos(th)
+   local outM=side*math.cos(tm)+upv*math.sin(tm)
+   local tanM=-side*math.sin(tm)+upv*math.cos(tm)
+   local P=mouth+aim*len+out*R
+   local M=mouth+aim*.3+outM*r0
+   local dir=M-P
+   sh.rim[k].WorldCFrame=frame(P,tan,dir)
+   sh.mouth[k].WorldCFrame=frame(M,tanM,dir)
+   local b=sh.beams[k]
+   b.Width0=R*step*1.15;b.Width1=r0*step*1.5+.04
+   -- Into the ground: that ribbon fades.
+   local under=math.clamp((floor-P.Y+.5)/3,0,1)
+   local v=seen*(1-under)
+   b.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-v*.55),NumberSequenceKeypoint.new(.35,1-v),NumberSequenceKeypoint.new(.85,1-v*.8),NumberSequenceKeypoint.new(1,1)})
+   b.Color=ColorSequence.new(color,inner)
+   if spec.cloud then b.TextureSpeed=spec.speed*flow end
   end
+ end
+ -- The rim at the end of the reach (hidden where it is in the ground).
+ for n,a in ipairs(cone.rimAt) do
+  local ang=(n-1)/RIM*math.pi*2
+  a.WorldPosition=mouth+aim*len+(side*math.cos(ang)+upv*math.sin(ang))*radius
+ end
+ for n,b in ipairs(cone.rimBeams) do
+  local y=math.min(cone.rimAt[n].WorldPosition.Y,cone.rimAt[n%RIM+1].WorldPosition.Y)
+  local under=math.clamp((floor-y+.3)/1.5,0,1)
+  b.Transparency=NumberSequence.new(1-.55*bright*(1-under))
+  b.Color=ColorSequence.new(color)
+ end
+ -- Specks, by forces: pulled in and swirled; stretched along their speed.
+ local suck=choke and 4 or (18+40*power)
+ local swirl=(choke and 2 or (5+12*power))
+ for _,m in ipairs(cone.motes) do
+  if not m.pos or not pull(m,mouth,aim,dt,suck,swirl,2.4) or (m.pos-mouth).Magnitude>Vac.RANGE+6 then
+   m.pos=conePoint(mouth,aim,side,upv,len,radius,floor,.35)
+   m.vel=(mouth-m.pos).Unit*(2+3*power)
+   m.born=now
+  end
+  local v=m.vel
+  local speed=v.Magnitude
+  local age=math.clamp((now-(m.born or now))/.25,0,1)
+  if speed<.05 or (choke and math.sin(now*12+m.s*90)<0) then m.part.Transparency=1
+  else
+   local l=math.clamp(speed*.045,.15,1.6)
+   m.part.Size=Vector3.new(m.s,m.s,l)
+   m.part.CFrame=CFrame.lookAt(m.pos,m.pos+v)
+   m.part.Color=color
+   m.part.Transparency=1-(.3+.45*power)*w*age
+  end
+ end
+ -- Clouds: soft puffs carried in on the same forces, slower and wider.
+ for _,c in ipairs(cone.clouds) do
+  if not c.pos or not pull(c,mouth,aim,dt,suck*.45,swirl*1.3,1.6) or (c.pos-mouth).Magnitude<1.6 then
+   c.emitter:Clear()
+   c.pos=conePoint(mouth,aim,side,upv,len,radius,floor,.6)
+   c.vel=Vector3.zero
+  end
+  c.part.CFrame=CFrame.new(c.pos)
+  c.emitter.Color=ColorSequence.new(color)
+  local near=math.clamp((c.pos-mouth).Magnitude/len,0,1)
+  c.emitter.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.5+1.1*near),NumberSequenceKeypoint.new(1,1+1.8*near)})
+  c.emitter.Rate=choke and 4 or (10+14*power)
+  if not c.emitter.Enabled then c.emitter.Enabled=true end
+ end
+end
+
+-- ===== Gems (owner, Nov 24) =====
+-- One at a time: the nearest of your dig gems in the catch flies to the
+-- mouth and jams on the lip (the hum shrieks up, the tool shakes, sparkles
+-- leak), then after JAM pops in (a burst, a field of view pop, a suction
+-- pop) and the server is asked for it (VacuumGem). Put the vacuum away (or
+-- the server refuses) and the gem is let go.
+function Vac:gemBurst(at: Vector3,color: Color3,big: boolean)
+ local cone=self.rigs[Players.LocalPlayer] and self.rigs[Players.LocalPlayer].cone
+ if not cone or (self.ctx.reduced and self.ctx.reduced()) then return end
+ cone.burst.CFrame=CFrame.new(at)
+ cone.spark.Color=ColorSequence.new(Color3.new(1,1,1),color)
+ cone.chunk.Color=ColorSequence.new(color)
+ if big then cone.spark:Emit(30);cone.chunk:Emit(12) else cone.spark:Emit(1) end
+end
+function Vac:stepGems(now: number,dt: number)
+ local pickups=self.ctx.pickups
+ local me=Players.LocalPlayer
+ if not pickups or not me then return end
+ local g=self.gem
+ if not g then
+  if not self.on or self.full or not self.mouth or now<(self.gemScanAt or 0) then return end
+  self.gemScanAt=now+.1
+  local best,bestD
+  for _,c in ipairs(pickups:digGems(me.UserId)) do
+   if c.r.pos and self:inCone(c.r.pos) then
+    local d=(c.r.pos-self.mouth).Magnitude
+    if not bestD or d<bestD then best,bestD=c,d end
+   end
+  end
+  if not best then return end
+  pickups:vacuumTake(best.r)
+  local from=best.r.pos
+  g={c=best,r=best.r,phase='fly',pos=from,vel=Vector3.yAxis*9+(self.mouth-from).Unit*3,rot=best.r.view.CFrame.Rotation,
+   axis=Vector3.new(math.random()-.5,1,math.random()-.5).Unit,at=now,color=best.r.color or MOUTH}
+  self.gem=g
+  if self.ctx.audio then self.ctx.audio:play('crystal_release_tink',from,{level=.8}) end
+ end
+ local r=g.r
+ if not r.view.Parent then self.gem=nil;return end
+ local mouth,aim=self.mouth,self.aim
+ if g.phase~='popped' and (not self.on or not mouth or not aim) then
+  pickups:vacuumRelease(r);self.gem=nil;return
+ end
+ local rig=self.rigs[me]
+ if g.phase=='fly' then
+  local lip=mouth+aim*.8
+  local to=lip-g.pos
+  local d=to.Magnitude
+  if d<.5 or now-g.at>1.4 then
+   -- It hits the front of the vacuum.
+   g.phase='jam';g.jamAt=now;g.pos=lip
+   self.gemHeat=1;self.bulge=math.max(self.bulge,1.3);self:rumble(.6)
+   if rig then rig.kick=2 end
+   if self.ctx.audio then self.ctx.audio:play('gem_land',lip,{level=1.3,pitch=1.3}) end
+  else
+   local speed=16+34*(1-math.clamp(d/Vac.RANGE,0,1))
+   g.vel+=(to.Unit*speed-g.vel)*math.min(1,dt*6)
+   g.pos+=g.vel*dt
+   g.rot=CFrame.fromAxisAngle(g.axis,dt*10)*g.rot
+  end
+  pickups:vacuumPose(r,CFrame.new(g.pos)*g.rot,1)
+ elseif g.phase=='jam' then
+  -- Stuck on the lip, rattling harder, slowly drawn in.
+  local u=math.clamp((now-g.jamAt)/JAM,0,1)
+  self.gemHeat=1
+  local j=.03+.1*u
+  local pos=mouth+aim*(.8-.55*u*u)+Vector3.new(math.random()-.5,math.random()-.5,math.random()-.5)*j*2
+  g.rot=CFrame.fromAxisAngle(aim,dt*(5+20*u))*g.rot
+  pickups:vacuumPose(r,CFrame.new(pos)*g.rot,1)
+  if now>=(g.leakAt or 0) then g.leakAt=now+.06;self:gemBurst(pos,g.color,false) end
+  if u>=1 then
+   -- Pop.
+   g.phase='popped';g.popAt=now
+   pickups:vacuumPopped(r)
+   self:gemBurst(mouth,g.color,true)
+   self.fovKick+=3.2;self.squash=1;self.bulge=1.8
+   if rig then rig.kick=2.4 end
+   self:rumble(.9)
+   if self.ctx.audio then
+    self.ctx.audio:play('gem_pop',mouth,{level=1.2})
+    self.ctx.audio:play('crystal_release_tink',mouth,{level=.6,pitch=1.35})
+   end
+   self:gulp(g.color,true)
+   if self.ctx.command then pcall(function() self.ctx.command:FireServer('VacuumGem',{id=g.c.id}) end) end
+  end
+ else
+  -- Waiting on the server's credit (PickupView lets the gem go then).
+  local source=g.c.source
+  if (source:GetAttribute('CollectedAt') or 0)>0 or not source.Parent then self.gem=nil
+  elseif now-g.popAt>2.5 then pickups:vacuumRelease(r);self.gem=nil end
  end
 end
 
 function Vac:destroy()
+ if self.gem and self.ctx.pickups and self.gem.phase~='popped' then self.ctx.pickups:vacuumRelease(self.gem.r) end
+ self.gem=nil
  if self.turned and self.turned.Parent then self.turned.AutoRotate=true end
  self:stepFov(0)
  pcall(function()

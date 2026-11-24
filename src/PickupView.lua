@@ -489,6 +489,14 @@ function V:update(dt,now)
  local focusId=self.pickupFocus and self.pickupFocus()
  table.clear(self.displayCandidates)
  for source,r in pairs(self.records) do
+  -- A gem the vacuum has taken (DigVacuum) is drawn by the vacuum; once it
+  -- has popped in and the server has credited it, it goes.
+  if r.vacTake then
+   if r.vacTake=='popped' and ((source:GetAttribute('CollectedAt') or 0)>0 or not source.Parent or r.removedAt) then
+    r.view:Destroy();self.byId[r.seed]=nil;self.records[source]=nil
+   end
+   continue
+  end
   local replayAt=r.previewReplayAt
   if replayAt and displayAt>=replayAt then
    r.born=replayAt;r.previewReplayAt=nil;replayAt=nil
@@ -772,6 +780,40 @@ function V:update(dt,now)
   end
  end
  updateDisplays(self,now,reducedMotion,reducedEffects)
+end
+-- The rock vacuum takes dig gems (owner, Nov 24: "no more picking up gems by
+-- walking through them"; the server never collects them by walking). These
+-- hand a gem's drawing to the vacuum (DigVacuum) and back.
+function V:digGems(userId)
+ local list={}
+ for source,r in pairs(self.records) do
+  if r.owner==userId and not r.vacTake and not r.collectAt and not r.removedAt and source.Parent
+   and source:GetAttribute('DigGem')==true and r.view and r.view.Parent and (source:GetAttribute('CollectedAt') or 0)==0 then
+   table.insert(list,{r=r,source=source,id=source:GetAttribute('PickupId')})
+  end
+ end
+ return list
+end
+function V:vacuumTake(r)
+ r.vacTake='held'
+ showSelection(self,r,false,false);clearGrapple(r);removeTrail(self,r);removeIdle(self,r)
+ if r.liftDust then r.liftDust.Enabled=false end
+end
+function V:vacuumPose(r,frame,opacity)
+ if not r.view.Parent then return end
+ r.view.CFrame=frame;r.pos=frame.Position;r.drawPosition=frame.Position
+ if r.faceted then GemAppearance.update(r.view,opacity) else r.view.Transparency=1-opacity end
+end
+-- In the vacuum: hidden until the server's credit lets it go.
+function V:vacuumPopped(r)
+ r.vacTake='popped'
+ if r.view.Parent then
+  if r.faceted then GemAppearance.update(r.view,0) else r.view.Transparency=1 end
+ end
+end
+-- Not taken after all (the server refused): drawn on the ground again.
+function V:vacuumRelease(r)
+ r.vacTake=nil
 end
 function V:destroy()
  if self.sales then self.sales:destroy() end

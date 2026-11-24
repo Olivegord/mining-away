@@ -181,13 +181,11 @@ do
  realTime+=1.4;crew:update(realTime)
  for _,strip in ipairs(plot.mark) do assert(strip.Transparency<.5,'the marked plot has a solid edge') end
  assert(plot.reveal==nil,'the walls and posts fade and clean up')
- realTime+=6;crew:update(realTime)
- assert(#plot.throws==1 and plot.throws[1].state=='planted','it stays planted while the plot is dug')
+ assert(#plot.throws==1 and plot.throws[1].state=='fade','once the plot is stamped and the flag has shaken out, it fades (owner: "make it fade after it lands")')
+ realTime+=.8;crew:update(realTime)
+ assert(#plot.throws==0,'and is gone')
  pl:SetAttribute('MA_DigPlot',nil)
  realTime+=.05;crew:update(realTime)
- assert(plot.throws[1].state=='pull','the plot done: it pulls out')
- realTime+=.6;crew:update(realTime)
- assert(#plot.throws==0,'and cleans up')
  -- A throw the server refuses topples over and goes.
  uis.InputBegan:Fire({KeyCode=Enum.KeyCode.Two},false)
  assert(crew.tool=='plot' and crew:press(),'out again, drawing back')
@@ -214,4 +212,4 @@ do
  assert(not crew.bar.Visible and crew.tool==nil,'leaving the dig hides the toolbar and empties your hand')
  for _,strip in ipairs(plot.mark) do assert(strip.Transparency==1,'a finished plot loses its edge') end
 end
-print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam, Shockwave cleanup, and the dig toolbar (press-to-equip vacuum, javelin: charge, whip, throw, stick, reveal, planted until the plot is done, refused throws topple; a short hide keeps the tool) (API doubles; not engine QA)')
+print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam, Shockwave cleanup, and the dig toolbar (press-to-equip vacuum, javelin: charge, whip, throw, stick, reveal, fades after it lands, refused throws topple; a short hide keeps the tool) (API doubles; not engine QA)')

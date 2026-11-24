@@ -1091,6 +1091,8 @@ function scene.spawnOrePickup(template,drop,position,velocity,color)
  chip.Anchored=true;chip.CanCollide=false;chip.CanTouch=false;chip.CanQuery=false;chip.Transparency=0
  chip:SetAttribute('Owner',drop.owner);chip:SetAttribute('RunId',drop.runId);chip:SetAttribute('Units',drop.units);chip:SetAttribute('Mineral',drop.material)
  if drop.modifiers and drop.modifiers~=0 then chip:SetAttribute('RockModifiers',drop.modifiers) end
+ -- A dig gem is taken by the vacuum only (DigVacuum; 'VacuumGem').
+ if drop.digTier then chip:SetAttribute('DigGem',true) end
  chip:SetAttribute('SpawnAt',launchAt);chip:SetAttribute('ExpiresAt',(drop.modifiers or 0)==0 and OreDrops.deadline(launchAt,drop.returnUntil) or nil);chip:SetAttribute('FloorY',drop.floor);chip:SetAttribute('Homing',false)
  chip:SetAttribute('PickupId',pickupSerial);chip:SetAttribute('Position',position);chip:SetAttribute('Velocity',velocity);chip:SetAttribute('SnapshotAt',launchAt)
  if drop.oreArc then
@@ -1487,7 +1489,9 @@ function scene.vacuumApproach(drop,from,hr)
 end
 function scene.playerCanPickOre(p,drop,id,hr,from,reach)
  local job=drop.pressCarrier and drop.pressCarrier.pressJob
- return drop.raw and drop.owner==p.player.UserId and drop.runId==data(p).run.id
+ -- (Owner, Nov 24: "no more picking up gems by walking through them". A dig
+ -- gem is never walked up or prompted; the vacuum takes it: scene.vacuumGem.)
+ return drop.raw and not drop.digTier and drop.owner==p.player.UserId and drop.runId==data(p).run.id
   and drop.part.Parent and drop.units>0 and not (job and job.castAt)
   and not (drop.homing and drop.dronePull) and OreDrops.collectible(drop)
   and now>=(drop.launchAt or 0) and not scene.oreExpired(drop,now)
@@ -1517,6 +1521,48 @@ function scene.offerOrePickup(p,id,distance)
  if distance<p.orePromptDistance or distance==p.orePromptDistance and id<p.orePromptId then
   p.orePromptId=id;p.orePromptDistance=distance
  end
+end
+-- Credits a loose ore drop to its owner's bag (walked up, or vacuumed).
+-- quiet: the client plays its own arrival (the vacuum's gem pop).
+function scene.creditOreDrop(p,drop,id,target,quiet)
+ -- A dig gem caught inside the streak window is worth its multiple.
+ local material,streak,mult=drop.material,nil,1
+ if drop.digTier then
+  streak=scene.digStreakNext(p);mult=Config.DigCube.streakMult(streak)
+  if mult>1 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult) or material end
+ end
+ local accepted=Pro.addCargo(data(p),material,drop.units,scene.bagCapacity(p))
+ if accepted>0 then
+  if streak then scene.digStreakSet(p,streak) end
+  if drop.digTier and p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(material).cash*accepted end
+  drop.units-=accepted;p.dirty=true;p.publishDirty=true
+  p.collectSerial=(p.collectSerial or 0)+1
+  p.collectTotal=(p.collectTotal or 0)+accepted
+  p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
+  local color=drop.part.Color
+  p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=id,exhausted=drop.units==0,quiet=quiet or drop.quiet,physical=drop.raw==true,mult=mult,streak=streak,streakFor=streak and Config.DigCube.STREAK_WINDOW or nil,x=drop.x,y=drop.y,z=drop.z,
+   r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
+  if drop.units==0 then
+   if quiet then drop.part:SetAttribute('VacuumCollected',true) end
+   drop.part:SetAttribute('Units',0);drop.part:SetAttribute('CollectedPosition',target);drop.part:SetAttribute('CollectedAt',now)
+   drop.part.Transparency=1;Debris:AddItem(drop.part,.35);pickups[id]=nil
+  else drop.part:SetAttribute('Units',drop.units);drop.clearPath=false;drop.queryAt=0 end
+ end
+ return accepted
+end
+-- The vacuum swallowed a dig gem (client DigVacuum, at the gem's pop): it is
+-- credited if it is yours, still there, and near you.
+local VACUUM_GEM_REACH=34
+function scene.vacuumGem(p,payload)
+ local id=type(payload)=='table' and payload.id
+ if not R.finite(id) or id%1~=0 then return end
+ local drop=pickups[id]
+ local hr=characterRoot(p)
+ if not drop or not hr or not healthy(p) or not drop.digTier or not scene.digActive(p) then return end
+ if not (drop.raw and drop.owner==p.player.UserId and drop.runId==data(p).run.id and drop.part.Parent and drop.units>0 and not scene.oreExpired(drop,now)) then return end
+ if (hr.Position-Vector3.new(drop.x,drop.y,drop.z)).Magnitude>VACUUM_GEM_REACH then return end
+ if Pro.cargoUnits(data(p))>=scene.bagCapacity(p) then return end
+ scene.creditOreDrop(p,drop,id,hr.Position,true)
 end
 local function pickupStep(dt)
  local activePresses={}
@@ -1690,28 +1736,7 @@ local function pickupStep(dt)
       drop.relayUntil=now+3;drop.queryAt=0
      end
     else
-    -- A dig gem caught inside the streak window is worth its multiple.
-    local material,streak,mult=drop.material,nil,1
-    if drop.digTier then
-     streak=scene.digStreakNext(p);mult=Config.DigCube.streakMult(streak)
-     if mult>1 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult) or material end
-    end
-    local accepted=Pro.addCargo(data(p),material,drop.units,scene.bagCapacity(p))
-    if accepted>0 then
-     if streak then scene.digStreakSet(p,streak) end
-     if drop.digTier and p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(material).cash*accepted end
-     drop.units-=accepted;p.dirty=true;p.publishDirty=true
-     p.collectSerial=(p.collectSerial or 0)+1
-     p.collectTotal=(p.collectTotal or 0)+accepted
-     p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
-     local color=drop.part.Color
-     p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=id,exhausted=drop.units==0,quiet=drop.quiet,physical=drop.raw==true,mult=mult,streak=streak,streakFor=streak and Config.DigCube.STREAK_WINDOW or nil,x=drop.x,y=drop.y,z=drop.z,
-      r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
-     if drop.units==0 then
-      drop.part:SetAttribute('Units',0);drop.part:SetAttribute('CollectedPosition',target);drop.part:SetAttribute('CollectedAt',now)
-      drop.part.Transparency=1;Debris:AddItem(drop.part,.35);pickups[id]=nil
-     else drop.part:SetAttribute('Units',drop.units);drop.clearPath=false;drop.queryAt=0 end
-    end
+    scene.creditOreDrop(p,drop,id,target)
     end
    end
    if pickups[id] and now>=(drop.snapshotAt or 0) then scene.snapshotOrePickup(drop) end
@@ -7465,6 +7490,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.digMarkPlot(p,payload)
  elseif action=='CollectRubble' then
   scene.digCollectRubble(p,payload)
+ elseif action=='VacuumGem' then
+  scene.vacuumGem(p,payload)
  elseif action=='Vacuum' then
   -- The rock vacuum (DigVacuum) is drawn for everyone while it runs. What it
   -- picks up still goes through CollectRubble.
