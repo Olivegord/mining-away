@@ -4039,12 +4039,13 @@ end
 -- pile is asked for (CollectRubble) as soon as the cone touches it, so its
 -- credit is usually back before the first piece arrives.
 local GRAB_GAP=.07 -- seconds between pieces the vacuum takes
+local PAID_WAIT=6 -- seconds a paid pile's last pieces wait for the vacuum before flying to the backpack
 function V:vacuumDust(vac: any,now: number)
  local ask={}
  local send=now>=(self.touchAt or 0)
  local best,bestD
  for part,entry in pairs(self.dust) do
-  if entry.owner==self.meId and part.Parent and not entry.goneAt then
+  if entry.owner==self.meId and (part.Parent or entry.paid) and not entry.goneAt then
    local touched=false
    for _,f in ipairs(entry.frags) do
     if not f.dead and not f.flyAt and not f.pull and stays(f) and f.pos and vac:inCone(f.pos) then
@@ -4057,7 +4058,7 @@ function V:vacuumDust(vac: any,now: number)
     end
    end
    if touched then entry.pulling=true end
-   if send and entry.pulling and entry.units>0 and now>=(entry.askAt or 0) and #ask<12 then
+   if send and part.Parent and entry.pulling and entry.units>0 and now>=(entry.askAt or 0) and #ask<12 then
     entry.askAt=now+TOUCH_RETRY;table.insert(ask,part)
    end
   end
@@ -4328,7 +4329,28 @@ function V:stepDust(now: number)
   elseif collected and keeper and not keeper.dead and not keeper.flyAt then
    keeper.flyAt=now;keeper.flyFrom=keeper.pos;keeper.flyK=keeper.scale
   end
-  if not part.Parent then
+  if collected then entry.paid=true end
+  if not part.Parent and entry.paid and not entry.goneAt then
+   -- Paid for, and the server has dropped its part (2 s after the credit),
+   -- but the vacuum has not taken every piece yet (owner, Nov 24: "there
+   -- are still chunks disappearing while vacuuming"). The pieces stay for
+   -- the vacuum; with it off, or after PAID_WAIT, they fly to the backpack.
+   entry.paidGone=entry.paidGone or now
+   local left=false
+   for _,f in ipairs(entry.frags) do
+    if not f.dead and not f.flyAt and not f.pull then
+     left=true
+     if not vacOn or now-entry.paidGone>PAID_WAIT then
+      f.flyAt=now+self.random:NextNumber(0,.25);f.flyFrom=f.pos or f.from;f.flyK=f.scale
+     end
+    end
+   end
+   if not left then
+    local busy=false
+    for _,f in ipairs(entry.frags) do if not f.dead then busy=true;break end end
+    if not busy then entry.goneAt=now end
+   end
+  elseif not part.Parent then
    -- Never collected: the pebble crumbles like the rest.
    if not entry.goneAt then
     entry.goneAt=now
