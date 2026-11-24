@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 24 (later) — weather: skies, 90 s presets, danger and scale, the shelter dome, real fog
+
+"ok, make sure it changes skyboxes, lighting, all that stuff. also make the day night cycle 90 seconds for each right now so i can test. also ion front and rock storm there should be a greater sense of danger and scale. ion storm needs ot have giant lightning strikes in the distance (use billboards for ones that are far away) thunder etc. rock storm should have rocks visually flying through the wind that may sometimes hit you and ragdoll you. also, it should be clear what is happning when you enter the safe zone. add one of those forcefield parts where you can only see it at an angle so its clear when you enter it. also make it clear that the forcefield exists as a physical object, so rocks in the rock storm can hit the edge with a thud. inside the dome these sounds and enviromental particles should be muffled. overall make it seem much more dangerous and cool and harder to see". Then, on the first build: "no no no. the atmosphere effects are not being used nearly enough. there is no visible fog or real recolorign, it just looks cheap. keep trying". What was built is in PROJECT_STATE (Nov 24 later, weather). Not yet judged by the owner in Play.
+
 ## November 24 — weather and a day-night cycle
 
 "add a weather system to the game, with a litle bit of sci fi extreme conditions that are cool and understated and not cartoony. use the current lighting presets as part of a new day night cycle too, with weather that works on both. some weither like rock storm reduces visibility and does damage, punishing you for going too far from the base. of course there is like 20 seconds where the effects start up until when you actually start taking damage. add a few ones". What was built is in PROJECT_STATE (Nov 24, weather and day-night cycle). Not yet judged by the owner in Play.
