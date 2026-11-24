@@ -29,22 +29,24 @@ local function ns(...) local t={} for i,v in ipairs({...}) do t[i]=NumberSequenc
 -- Each front at full strength, laid over the day's light. air/decay are
 -- daylight colors, darkened with the sky at night. Owner: "harder to see".
 V.LOOKS={
- -- A rust-ochre wall of grit: the horizon goes, then the mid distance.
- dust={air=rgb(170,126,92),decay=rgb(104,72,52),density=.74,haze=3.4,glare=0,sun=.62,fill=.9,tint=rgb(255,222,190),
-  exposure=-.04,saturation=-.2,contrast=.08,sunTint=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
-  cloud={cover=.96,density=.9,color=rgb(118,92,72)}},
- -- A charged steel-violet overcast, lightning walking the horizon.
- ion={air=rgb(108,108,146),decay=rgb(48,48,86),density=.52,haze=2.4,glare=0,sun=.64,fill=.86,tint=rgb(206,208,255),
-  exposure=-.03,saturation=-.26,contrast=.1,sunTint=rgb(190,200,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
-  cloud={cover=.97,density=.86,color=rgb(66,68,96)}},
- -- Warm grey fallout drifting down, a few embers in it.
- ash={air=rgb(150,142,136),decay=rgb(90,84,82),density=.42,haze=1.9,glare=0,sun=.7,fill=.9,tint=rgb(240,232,226),
-  exposure=-.04,saturation=-.22,contrast=.02,sunTint=rgb(240,214,190),hud=rgb(216,206,198),dome=rgb(236,222,210),
-  cloud={cover=.9,density=.8,color=rgb(108,102,98)}},
- -- A cold white haze with ice glinting in it and mist on the ground.
- rime={air=rgb(202,218,236),decay=rgb(118,146,182),density=.46,haze=2.2,glare=.1,sun=.86,fill=.95,tint=rgb(220,232,255),
-  exposure=0,saturation=-.16,contrast=.04,sunTint=rgb(214,230,255),hud=rgb(204,228,255),dome=rgb(200,232,255),
-  cloud={cover=.7,density=.6,color=rgb(214,224,238)}},
+ -- A rust wall of grit right up to the camera: the base is a shape, the
+ -- far side of the dig is gone, everything goes copper.
+ dust={air=rgb(186,120,70),decay=rgb(70,40,24),density=.98,offset=.92,haze=6,glare=0,sun=.5,fill=.86,tint=rgb(255,196,140),bottom=rgb(90,40,10),
+  exposure=.02,saturation=-.3,contrast=.14,sunTint=rgb(255,180,120),grade=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
+  cloud={cover=1,density=1,color=rgb(96,62,40)}},
+ -- A charged violet murk, lightning walking the horizon: cold, drained,
+ -- the ground washed steel-blue.
+ ion={air=rgb(96,96,150),decay=rgb(26,24,60),density=.86,offset=.7,haze=4,glare=0,sun=.55,fill=.82,tint=rgb(196,200,255),bottom=rgb(20,16,70),
+  exposure=-.02,saturation=-.5,contrast=.16,sunTint=rgb(176,186,255),grade=rgb(196,204,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
+  cloud={cover=1,density=.95,color=rgb(44,42,76)}},
+ -- Warm grey fallout drifting down, the world gone to monochrome.
+ ash={air=rgb(150,140,132),decay=rgb(60,54,50),density=.8,offset=.6,haze=3.6,glare=0,sun=.62,fill=.9,tint=rgb(240,232,226),bottom=rgb(50,46,44),
+  exposure=-.04,saturation=-.6,contrast=.06,sunTint=rgb(240,214,190),grade=rgb(236,226,216),hud=rgb(216,206,198),dome=rgb(236,222,210),
+  cloud={cover=.98,density=.9,color=rgb(84,78,74)}},
+ -- A cold white-out with ice glinting in it and mist on the ground.
+ rime={air=rgb(214,228,244),decay=rgb(130,160,200),density=.9,offset=.75,haze=4.5,glare=.1,sun=.9,fill=1,tint=rgb(220,232,255),bottom=rgb(60,90,130),
+  exposure=.06,saturation=-.4,contrast=.02,sunTint=rgb(214,230,255),grade=rgb(214,232,255),hud=rgb(204,228,255),dome=rgb(200,232,255),
+  cloud={cover=.85,density=.7,color=rgb(214,224,238)}},
 }
 local NIGHT_AIR=.8 -- the day sky's air brightness; darker skies darken the front
 -- Skyboxes (free Creator Store skies, read in Edit on Nov 24 and deleted
@@ -166,6 +168,9 @@ function V:overlay(v,look,L)
  v.airColor=v.airColor:Lerp(scale(look.air,k),L)
  v.airDecay=v.airDecay:Lerp(scale(look.decay,k),L)
  v.density+=(math.max(v.density,look.density)-v.density)*L
+ v.offset+=(math.max(v.offset,look.offset)-v.offset)*L
+ v.tint=v.tint:Lerp(look.grade,L)
+ v.bottomTint=v.bottomTint:Lerp(look.bottom,L)
  v.haze+=(look.haze-v.haze)*L
  v.glare+=(look.glare-v.glare)*L
  v.brightness*=1+(look.sun-1)*L
@@ -214,7 +219,7 @@ function V:step(dt)
  if os.clock()>=self.writeAt or self.flash>.02 then
   self.writeAt=os.clock()+1/20
   local v,name,current=self:dayValues(now)
-  local Leff=L*(1-.3*m)
+  local Leff=L*(1-.2*m)
   if look then self:overlay(v,look,Leff) end
   if self.flash>.01 then
    local f=self.flash*L

@@ -540,7 +540,7 @@ end
 -- day: a mid-afternoon sun at full strength over low fill light, crisp
 -- shadows, less haze, a near-neutral grade.
 Fun.LIGHTS={
- {name='Pastel day',lamp=rgb(150,205,255),saturation=-.16,contrast=.03},
+ {name='Pastel day',lamp=rgb(150,205,255),saturation=-.16,contrast=.03,tint=rgb(255,253,248)},
  -- Owner, Nov 23: "i like the dark lighting the most, but it is too dark.
  -- keep it dim and moody with emphasis on lights, but not that dark".
  -- Brighter than ff69838 (sun x.78 -> x.92, ambient x.36 -> x.52, a
@@ -555,8 +555,8 @@ Fun.LIGHTS={
  -- (sunTint), and a slightly lower sun (17.35 -> 17.6). The other presets
  -- put the authored atmosphere back.
  {name='Sunset',lamp=rgb(255,150,90),sun=.8,ambient=.44,outdoor=.42,haze=.9,density=.95,diffuse=.6,clock=17.6,shadow=.18,saturation=-.1,contrast=.1,
-  airColor=rgb(255,168,112),airDecay=rgb(112,74,140),glare=.45,minHaze=1.9,sunTint=rgb(255,196,150)},
- {name='Shadow day',lamp=rgb(255,240,200),sun=1.1,ambient=.42,outdoor=.4,haze=.35,density=.75,diffuse=.5,specular=1.6,clock=15.3,shadow=.06,exposure=-.1,saturation=-.05,contrast=.1},
+  airColor=rgb(255,168,112),airDecay=rgb(112,74,140),glare=.45,minHaze=1.9,sunTint=rgb(255,196,150),tint=rgb(255,222,196),bottomTint=rgb(70,30,60),offset=.4},
+ {name='Shadow day',lamp=rgb(255,240,200),sun=1.1,ambient=.42,outdoor=.4,haze=.35,density=.75,diffuse=.5,specular=1.6,clock=15.3,shadow=.06,exposure=-.1,saturation=-.05,contrast=.1,tint=rgb(248,250,255)},
 }
 -- Owner, Nov 24: "use the current lighting presets as part of a new day
 -- night cycle". Two presets join the three above so the day can turn: a
@@ -565,9 +565,9 @@ Fun.LIGHTS={
 -- Night is moonlit, not black (seen in Play: the first try was too dark to
 -- read the ground): strong cool fill and a lifted exposure.
 table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.7,ambient=.86,outdoor=.84,haze=.8,density=1,diffuse=.5,clock=.5,shadow=.3,exposure=.32,saturation=-.24,contrast=.1,
- airColor=rgb(74,88,134),airDecay=rgb(30,36,72),glare=0,sunTint=rgb(170,190,255),ambientTint=rgb(190,205,255),outdoorTint=rgb(165,185,255)})
+ airColor=rgb(74,88,134),airDecay=rgb(30,36,72),glare=0,sunTint=rgb(170,190,255),ambientTint=rgb(190,205,255),outdoorTint=rgb(165,185,255),tint=rgb(182,198,255),bottomTint=rgb(20,30,70),offset=.45})
 table.insert(Fun.LIGHTS,{name='Dawn',lamp=rgb(255,186,176),sun=.78,ambient=.56,outdoor=.5,haze=1,density=.95,diffuse=.62,clock=6.4,shadow=.2,saturation=-.12,contrast=.06,
- airColor=rgb(236,172,162),airDecay=rgb(108,104,160),glare=.3,minHaze=1.6,sunTint=rgb(255,204,186)})
+ airColor=rgb(236,172,162),airDecay=rgb(108,104,160),glare=.3,minHaze=1.6,sunTint=rgb(255,204,186),tint=rgb(255,230,226),bottomTint=rgb(80,50,80),offset=.4})
 -- Owner, Nov 23 (night): "keep the current lighting as a preset, but bring
 -- back the pastel lighting for the default". Pastel day stays the preset a
 -- fresh start shows; since Nov 24 the lamp's first setting is the day
@@ -585,7 +585,7 @@ function Fun.snapshotLight()
   sunTint=lighting.ColorShift_Top,air={}}
  for _,air in ipairs(lighting:GetChildren()) do
   if air:IsA('Atmosphere') then
-   b.air[air]={haze=air.Haze,density=air.Density,color=air.Color,decay=air.Decay,glare=air.Glare}
+   b.air[air]={haze=air.Haze,density=air.Density,color=air.Color,decay=air.Decay,glare=air.Glare,offset=air.Offset}
    b.mainAir=b.mainAir or b.air[air]
   end
  end
@@ -614,7 +614,7 @@ end
 -- preset's own time of day.
 function Fun.lightValues(p,clock)
  local b=Fun.snapshotLight()
- local air=b.mainAir or {haze=0,density=.3,color=Color3.new(1,1,1),decay=Color3.new(1,1,1),glare=0}
+ local air=b.mainAir or {haze=0,density=.3,color=Color3.new(1,1,1),decay=Color3.new(1,1,1),glare=0,offset=.25}
  return {
   brightness=b.brightness*(p.sun or 1),clock=clock or p.clock or b.clock,
   ambient=tinted(b.ambient,p.ambient or 1,p.ambientTint),outdoor=tinted(b.outdoor,p.outdoor or 1,p.outdoorTint),
@@ -624,6 +624,7 @@ function Fun.lightValues(p,clock)
   haze=math.max(air.haze*(p.haze or 1),p.minHaze or 0),density=air.density*(p.density or 1),
   airColor=p.airColor or air.color,airDecay=p.airDecay or air.decay,glare=p.glare or air.glare,
   saturation=p.saturation or 0,contrast=p.contrast or 0,lamp=p.lamp,
+  offset=p.offset or air.offset,tint=p.tint or Color3.new(1,1,1),bottomTint=p.bottomTint or Color3.new(0,0,0),
  }
 end
 -- Blend two value tables (numbers and colors); t=0 is all a.
@@ -663,17 +664,18 @@ function Fun.writeLight(v)
   lighting.ShadowSoftness=v.shadow
   lighting.ExposureCompensation=v.exposure+(s.pitExposure or 0)
   lighting.ColorShift_Top=v.sunTint
+  lighting.ColorShift_Bottom=v.bottomTint
  end)
  for air in pairs(b.air) do
   if air.Parent then
    pcall(function()
-    air.Haze=v.haze;air.Density=v.density;air.Color=v.airColor;air.Decay=v.airDecay;air.Glare=v.glare
+    air.Haze=v.haze;air.Density=v.density;air.Color=v.airColor;air.Decay=v.airDecay;air.Glare=v.glare;air.Offset=v.offset
    end)
   end
  end
  s.written=written;s.writing=false
  local grade=lighting:FindFirstChild('FunColorPop')
- if grade then grade.Saturation=v.saturation;grade.Contrast=v.contrast end
+ if grade then grade.Saturation=v.saturation;grade.Contrast=v.contrast;grade.TintColor=v.tint end
 end
 -- The lamp's label and color.
 function Fun.updateSwitches(label,color)
