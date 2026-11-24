@@ -29,6 +29,13 @@
   - Flag: with it out you strafe facing the camera. Hold (mouse, touch, R2) to stretch the arc from 8 to 46 studs over 1.1 s, and let go to throw along the camera. It is 1.8x larger, sticks in with a squash, a damped wobble, dirt, dust and rock chips, and settles for 0.5 s before the plot is asked for. The square then appears with faint walls of light rising off its edges, sparkles and a small camera shake.
   - Sounds are cloth and flag flaps, rock-into-dirt impacts, a shovel of dirt and a lowered deep rock scrape. All load (checked in Edit).
   - One agent-started Play recording of a throw (stopped; Studio in Edit) showed the charge, flight, stick-in, burst and reveal working. The reveal walls were then made fainter after they blanked the view.
+- **Vacuum cleanup and drone pause (`3d25e63`):**
+  - The running hum is removed; on and off are kept at half volume.
+  - The tool points along its cone, and only the cone in front of the mouth takes rubble: no ball round the mouth, nothing behind it, no pulling in of a paid pile's pieces from anywhere.
+  - Put away, the vacuum drops everything it was pulling. Paid pieces lie until vacuumed, crumbling after 5 min, and are never flown to the backpack.
+  - Server: while `p.vacuuming`, the crew lets go and follows.
+  - Pieces going in knock ("Rock Impacts Throwing Stones At A Big Rock", first impact) over a pebble clink ("Pebbles Movement"); a piece breaking loose and each wading step clink; run milestones knock instead of dinging.
+  - Play probe (agent-started, stopped; Studio in Edit): dig ops were 7 in the 3 s before, 0 in 4 s of vacuuming and 5 in the 4 s after; every piece was vacuumed.
 - **Not verified:** whether it now feels satisfying (owner's call), the sound choices and mix (not listened to), phone and gamepad, two players.
 
 ## November 23 — rock shadows, a darker sunset, no outline or wash on mined rock (test)
