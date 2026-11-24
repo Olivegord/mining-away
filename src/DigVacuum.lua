@@ -129,7 +129,7 @@ function Vac:rig(player: Player): any
   for n=1,CONE_BEAMS do
    local rim=Instance.new('Attachment');rim.Name='ConeRim';rim.Parent=anchor
    local beam=Instance.new('Beam');beam.Attachment0=inner;beam.Attachment1=rim;beam.FaceCamera=true;beam.Segments=14
-   beam.LightEmission=.7;beam.LightInfluence=0;beam.Color=ColorSequence.new(AIR,MOUTH)
+   beam.LightEmission=.25;beam.LightInfluence=0;beam.Color=ColorSequence.new(MOUTH:Lerp(AIR,.35),MOUTH)
    beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.75),NumberSequenceKeypoint.new(.35,.9),NumberSequenceKeypoint.new(1,1)})
    beam.Width0=.18;beam.Width1=1.8;beam.Enabled=false;beam.Parent=anchor
    beams[n]=beam;rims[n]=rim
@@ -318,13 +318,13 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  local twist=(r.twist or 0);r.twist=twist*.82
  local strain=mine and self.strainV or 0
  local shake=strain>0 and Vector3.new(0,math.sin(now*90)*.06,math.cos(now*77)*.06)*strain or Vector3.zero
- -- Drawn pointing well down and a little inward (the cone itself follows
- -- the camera): from the camera behind you the tool shows its length
- -- instead of an end-on disc.
+ -- Drawn pointing down and turned outward (the cone itself follows the
+ -- camera): from the camera behind you the tool shows its side and length
+ -- instead of an end-on disc (seen in two recorded Plays).
  local flat=Vector3.new(aim.X,0,aim.Z)
  flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zAxis
- local inward=(CFrame.fromAxisAngle(Vector3.yAxis,math.rad(14))*flat)
- local look=(inward*math.cos(math.rad(36))-Vector3.yAxis*math.sin(math.rad(36))).Unit
+ local inward=(CFrame.fromAxisAngle(Vector3.yAxis,math.rad(-38))*flat)
+ local look=(inward*math.cos(math.rad(28))-Vector3.yAxis*math.sin(math.rad(28))).Unit
  local axis=CFrame.lookAt(grip,grip+look)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
  local w=r.weight
  local pop=(w<1 and (1-(1-w)^3)*(1+.15*math.sin(w*math.pi)) or 1)*TOOL
