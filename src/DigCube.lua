@@ -125,33 +125,38 @@ local ALPHA='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 -- lilac at the top deepening through periwinkle and powder blue to slate
 -- violet at the bottom: depth reads at a glance, the palette stays calm
 -- (not candyland), and the warm beams and ores pop against it.
--- Owner, Nov 23: "the main issue i found is depth. it is REALLY hard to see
--- depth". The same lilac-to-slate family, but a steep, even ramp: every
--- layer is clearly darker than the one above (about 30% a step at 4
--- layers: ground, then 140 / 95 / 58 of 255), so a terrace's floor always
--- stands out from the wall above it. Before: {176,174,206} {160,166,210}
--- {148,168,210} {136,170,204} {126,164,194} {116,148,190} {108,128,184}
--- {100,108,170} {92,92,152} {80,76,130} with every other layer banded 14%
--- darker, which left layers 2 and 3 of 4 nearly the same brightness.
+-- Owner, Nov 23 (night): "make teh rock layers more pastel like that
+-- reference you found, while keeping lighting dark" (docs/review/media/
+-- pastel-dim/pit.png: the pastel rainbow of d74413c). Sand, peach, coral,
+-- rose, orchid, periwinkle, sky, teal (then mint and lemon for a full
+-- 9-layer dig), mixed with pale stone so they stay pastel. A shallow
+-- dig runs sand to teal (LAYER_SPAN), as in the picture; every layer is a
+-- different hue from its neighbours, and LAYER_DEEPEN dims the bottom a
+-- little, so depth still reads. Earlier the same evening this was a steep
+-- lilac-to-slate ramp: {190,196,222} {176,188,218} {164,180,212}
+-- {150,170,206} {134,150,194} {118,130,182} {104,112,170} {90,96,152}
+-- {76,78,132} {62,62,112}, mute .14, value .86, stone {150,150,166}.
 D.LAYER_HUES={
- {190,196,222},{176,188,218},{164,180,212},{150,170,206},{134,150,194},
- {118,130,182},{104,112,170},{90,96,152},{76,78,132},{62,62,112},
+ {238,208,142},{242,170,92},{228,122,86},{216,106,130},{180,110,192},
+ {122,126,216},{88,162,216},{80,184,168},{126,198,114},{204,208,98},
 }
-D.LAYER_SHIFT=.5 -- how far a layer's second tone leans toward the next hue
-D.LAYER_MUTE=.14 -- share of neutral stone mixed into every hue (the rock stays below the beams and gems)
-D.LAYER_VALUE=.86 -- overall brightness of the rock
+D.LAYER_SPAN=D.LAYERS>=9 and 10 or 8 -- how much of the ramp the dig's layers run through
+D.LAYER_DEEPEN=.28 -- the bottom layer is this much dimmer than the top (evenly in between)
+D.LAYER_SHIFT=.22 -- how far a layer's second tone leans toward the next hue (.5 before the pastel ramp: its hues are far apart, and half-mixing them went grey)
+D.LAYER_MUTE=.26 -- share of pale stone mixed into every hue (pastel; .14 with the lilac ramp, .5 of a darker stone in d74413c)
+D.LAYER_VALUE=1 -- overall brightness of the rock: light, so it stays pastel under the dark lighting (.76 in d74413c)
 -- Owner, Nov 22 (after the 14 thinner layers): "there should still be ...
 -- color differences between layers!" The depth ramp alone changes too little
 -- from one thin layer to the next, so every other layer is a band a step
 -- darker and a touch warmer: neighbors read apart at a glance.
 D.LAYER_BAND=D.LAYERS>=7 and .14 or 0 -- (only a deep dig needs the banding: its steps are small)
-local STONE_TONE={150,150,166}
+local STONE_TONE={214,206,200} -- pale warm stone (d74413c mixed a dark {132,124,120}, which reads muddy in dim light)
 local function mix(a: {number},b: {number},t: number): {number}
  return {a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t}
 end
 -- The hue ramp sampled by depth, so any layer count spans sand to slate.
 local function hueAt(L: number): {number}
- local n=#D.LAYER_HUES
+ local n=math.min(#D.LAYER_HUES,D.LAYER_SPAN)
  local f=1+math.clamp((L-1)/math.max(1,D.LAYERS-1),0,1)*(n-1)
  local i=math.min(n-1,math.floor(f))
  return mix(D.LAYER_HUES[i],D.LAYER_HUES[i+1],f-i)
@@ -170,7 +175,7 @@ function D.layerColor(cube: any,L: number,x: number,z: number): {number}
  local t=D.noise3((x+(cube and cube.offsetX or 0))/22,L*5.7,(z+(cube and cube.offsetZ or 0))/22,(cube and (cube.colorSeed or cube.seed) or 1)%100000)
  t=math.clamp((t-.2)/.6,0,1)
  local c=mix(mix(a,b,t),STONE_TONE,D.LAYER_MUTE)
- local v=D.LAYER_VALUE
+ local v=D.LAYER_VALUE*(1-D.LAYER_DEEPEN*math.clamp((L-1)/math.max(1,D.LAYERS-1),0,1))
  if L%2==0 then v*=1-D.LAYER_BAND;c=mix(c,{c[1]*1.06,c[2],c[3]*.94},1) end
  return {c[1]*v,c[2]*v,c[3]*v}
 end
@@ -317,7 +322,7 @@ D.STRIKE={bite=.6,reach=10,radius=20,maxCells=7,seconds=16}
 -- a cell a layer, so a wider square is what reaches deep). only=true: with no plot marked the crew does not
 -- dig (false restores digging around the player). gemWait: seconds a gem
 -- from a plot waits on the ground (you may be away while it is dug).
-D.PLOT={only=true,size=48,gemWait=150,cooldown=.6}
+D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5} -- centerOut: studs over which a cell further from the middle is e times less likely to be next
 -- A test (same request): "make different drones do MUCH more damage. better
 -- drones should not just be cosmetic". Dig power per type, on top of each
 -- style's own power; the starter Striker is 1. TIER_POWER=false puts every
@@ -889,7 +894,13 @@ function D.pick(cube: any,opts: any): (number?,number)
   if opts.allow then near=opts.allow[id]==true and D.open(cube,id) end
   if near and not (opts.taken and opts.taken[id]) and not (opts.gone and opts.gone[id]) and D.diggable(cube,id,gone) then
    local w=D.DEPTH_PULL^((cell.layer-1)*depthPow)
-   if opts.focusX then
+   if opts.centerOut and opts.focusX then
+    -- A plot is dug from its middle outward (owner, Nov 23: "make drones
+    -- work from the center out from the hole"): the open cell nearest the
+    -- centre first, whatever its layer, so the hole starts in the middle
+    -- and each terrace widens ring by ring.
+    w=math.exp(-math.sqrt((cell.cx-opts.focusX)^2+(cell.cz-opts.focusZ)^2)/opts.centerOut)
+   elseif opts.focusX then
     local d=math.sqrt((cell.cx-opts.focusX)^2+(cell.cz-opts.focusZ)^2)
     local wanted=apex-math.max(0,d-cell.radius)/D.RUN
     if cell.layer>wanted+.5 then w*=.004 end

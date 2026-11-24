@@ -873,8 +873,8 @@ do -- classic debris (owner, Nov 23 evening): the Nov 22 12:45 treatment for eve
   local pieces,self=run(code)
   assert(#pieces>=2 and #pieces<=18,code..' breaks into a handful of pieces: '..#pieces)
   for _,q in ipairs(pieces) do
-   assert(q.up>=5-1e-6 and q.up<=11+1e-6,string.format('%s: a small pop up, not a throw: %.1f',code,q.up))
-   assert(q.flat<=6+1e-6,string.format('%s: it does not go flying: %.1f studs/s sideways',code,q.flat))
+   assert(q.up>=14-1e-6 and q.up<=24+1e-6,string.format('%s: a push up, not a throw (about a stud or two): %.1f',code,q.up))
+   assert(q.flat>=6-1e-6 and q.flat<=12+1e-6,string.format('%s: pushed away from the hit, but it does not go flying: %.1f studs/s sideways',code,q.flat))
    assert(q.shade>=.55,string.format('%s: the rock\'s own colour, only a little darker: %.2f',code,q.shade))
   end
   -- It rests in the hole: slow pieces are not shrunk away early.
@@ -886,7 +886,7 @@ do -- classic debris (owner, Nov 23 evening): the Nov 22 12:45 treatment for eve
   for f=1,60*6 do fakeClock+=1/60;self:stepShards(fakeClock) end
   assert(#self.frags==0,code..': the pile sinks away: '..#self.frags..' left')
  end
- print('PASS classic debris: every type breaks into a few pieces in the rock\'s own colour that pop a little (5-11 up, at most 6 sideways), rest in the hole and sink away; no aimed throws, halves or chips (doubles; looks NOT verified)')
+ print('PASS classic debris: every type breaks into a few pieces in the rock\'s own colour that are pushed a little (14-24 up, 6-12 sideways), rest in the hole and sink away; no aimed throws, halves or chips (doubles; looks NOT verified)')
 end
 '''
 

@@ -606,7 +606,11 @@ local SHARD_CUT,SHARD_MAX=60,110 -- live pieces: cells stop being cut up, then s
 -- high-flying chips, no smoke trails. V.CLASSIC_RUBBLE=false restores the
 -- per-type throws of Nov 22-23.
 V.CLASSIC_RUBBLE=true
-local CLASSIC_FX={classic=true,per=11,min=1,max=6,up={5,11},out={2,6},spin={4,7},dark={.06,.3},near=0,dcap=.3,friction=.8}
+-- Owner, Nov 23 (night): "also have some force applied to broken rocks, just
+-- not nearly as much" (as the flying throws): out 6-12 and up 14-24 studs/s
+-- (was 2-6 and 5-11), about a stud or two up and two to four along, away
+-- from the hit; friction .6 (was .8) so a piece slides a little.
+local CLASSIC_FX={classic=true,per=11,min=1,max=6,up={14,24},out={6,12},spin={4,7},dark={.06,.3},near=0,dcap=.3,friction=.6}
 local SHARD_DARK=Color3.fromRGB(46,38,36)
 local SHARD_GAP=.9 -- pieces start slightly apart, so the cracks between them show
 local SHARD_FADE=.45
@@ -1173,7 +1177,7 @@ function V:releaseShard(f: any)
  if fx.classic then
   -- Cracks free: a small pop up and out, a random tumble, then gravity.
   primary.AssemblyLinearVelocity=f.out*r:NextNumber(fx.out[1],fx.out[2])+Vector3.yAxis*r:NextNumber(fx.up[1],fx.up[2])
-  primary.AssemblyAngularVelocity=Vector3.new(r:NextNumber(-7,7),r:NextNumber(-4,4),r:NextNumber(-7,7))
+  primary.AssemblyAngularVelocity=Vector3.new(r:NextNumber(-9,9),r:NextNumber(-5,5),r:NextNumber(-9,9))
   return
  end
  -- Further, by real velocity (DEBRIS_*): stronger by the beam.

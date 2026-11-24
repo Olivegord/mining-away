@@ -1074,11 +1074,19 @@ do
  assert(total>=6,'the plot covers several cells: '..total)
  -- One haul, one payout: rock goes straight into the bag (no piles, no
  -- bag limit), nothing sells on the way, and the plot pays out when it ends.
- local pitShape='?'
+ local pitShape,centreOut='?','?'
  local sales={}
  local realReceipt=scene.sendSaleReceipt
  scene.sendSaleReceipt=function(pp,id,result,...) if pp==p then table.insert(sales,result) end;return realReceipt(pp,id,result,...) end
  local dust=root.DigField:FindFirstChild('DigDust',true)
+ -- The order the cells go in (for the centre-out check below).
+ local order={}
+ local realRemove=DigCube.remove
+ DigCube.remove=function(c,id)
+  local ok=realRemove(c,id)
+  if ok and c==cube then table.insert(order,id) end
+  return ok
+ end
  -- The crew goes to work in it; then the player walks far off and leaves the field.
  for _=1,math.ceil(8/C.Tick) do tick(1);if next(cube.removed) then break end end
  assert(next(cube.removed),'the crew digs the plot')
@@ -1124,9 +1132,23 @@ do
  end
  assert(shape[1]>=20 and shape[2]>=8,'a real pit, two layers and more: '..table.concat(shape,' > '))
  pitShape=table.concat(shape,' > ')
+ -- From the centre out (owner, Nov 23): the top layer's first cells are by
+ -- the middle and its last ones at the edge.
+ DigCube.remove=realRemove
+ local tops={}
+ for _,id in ipairs(order) do
+  local c=cube.cells[id]
+  if c.layer==1 then table.insert(tops,math.sqrt((c.cx+dig.origin.X-plot.cx)^2+(c.cz+dig.origin.Z-plot.cz)^2)) end
+ end
+ local third=math.floor(#tops/3)
+ local early,late=0,0
+ for i=1,third do early+=tops[i];late+=tops[#tops-third+i] end
+ early/=third;late/=third
+ assert(third>=5 and early<late*.6,string.format('the top layer is dug from the centre out: first third %.1f studs from the middle, last third %.1f',early,late))
+ centreOut=string.format('%.0f then %.0f studs',early,late)
  for _,d in ipairs(p.drones) do assert(d.digJob==nil,'the crew is released when the plot is done') end
  pl.Character:PivotTo(CFrame.new(spot));tick(3)
- print(string.format('PASS plots: no plot no digging, the button stamps a %d-stud square around the player, the crew digs it out as a pit (%d cells, per layer %s, none outside, nothing cut from under rock) while the player is away, then it ends (API doubles; button, outline and feel NOT verified)',DigCube.PLOT.size,inside,pitShape))
+ print(string.format('PASS plots: no plot no digging, the button stamps a %d-stud square around the player, the crew digs it out as a pit (%d cells, per layer %s, none outside, nothing cut from under rock; from the centre out: top layer %s from the middle) while the player is away, then it ends (API doubles; button, outline and feel NOT verified)',DigCube.PLOT.size,inside,pitShape,centreOut))
 end
 -- ===== Better drones dig much harder (owner, Nov 23: a test) =====
 do

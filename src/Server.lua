@@ -4564,6 +4564,7 @@ function scene.digPick(d,p)
   if plot then
    opts.anchorX=nil;opts.anchorZ=nil
    opts.allow=scene.digPlotCells(plot,dig)
+   opts.centerOut=DigCube.PLOT.centerOut
   end
   local hints=dig.hints[d.owner]
   local dx,dz=d.pos.X-dig.origin.X,d.pos.Z-dig.origin.Z

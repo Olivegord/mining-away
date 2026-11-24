@@ -3,8 +3,8 @@
 ## November 23 (evening) — the Nov 22 12:45 debris is the standard again; depth ramp; pits
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **This supersedes the debris sections below** (aimed throws, further/higher throws, hinged halves and chain hops, scorched rubble, light chips): they are kept in code behind `V.CLASSIC_RUBBLE=false` only.
-- **Debris** (`CLASSIC_FX` in `DigCubeView.lua`, from `578ded8`): the rock's own colour (lerp to `SHARD_DARK` by .06-.3 at random), `SHARD_GAP` .9, release velocity out 2-6 + up 5-11 studs/s with angular (+-7, +-4, +-7), `PhysicalProperties(2.6,.8,.12)`, rests until `RUBBLE_REST` 1.15 s then lowest first every `RUBBLE_STEP` .07 s. Do not make rubble fly, darken it by the hit, or add per-type throws without the owner asking.
-- **Depth**: `DigCube.LAYER_HUES` is a steep even ramp; keep every layer clearly darker than the one above. Plots are stepped pits (`DigCube.plotCells`), never undercut.
+- **Debris** (`CLASSIC_FX` in `DigCubeView.lua`, from `578ded8`): the rock's own colour (lerp to `SHARD_DARK` by .06-.3 at random), `SHARD_GAP` .9, release velocity out 6-12 + up 14-24 studs/s with angular (+-9, +-5, +-9), `PhysicalProperties(2.6,.6,.12)` (owner later that night: "some force ... just not nearly as much"; `578ded8` itself was out 2-6, up 5-11, friction .8), rests until `RUBBLE_REST` 1.15 s then lowest first every `RUBBLE_STEP` .07 s. Do not make rubble fly, darken it by the hit, or add per-type throws without the owner asking.
+- **Depth**: `DigCube.LAYER_HUES` is the pastel rainbow of `pastel-dim/pit.png` (owner, later that night), a different hue per layer and dimmed toward the bottom (`LAYER_DEEPEN`); keep neighbouring layers clearly different. Do not brighten the lighting to get the pastel look. Plots are stepped pits (`DigCube.plotCells`), never undercut.
 - **Target outline**: `TARGET_LINE` own .2 / other .65, `TARGET_FILL` own .84.
 
 ## November 23 — no hold before the rubble; freezes; frantic radial jitter

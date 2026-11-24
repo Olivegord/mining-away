@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — centre out, a little force on the rubble, pastel layers under the dark lighting
+
+"make drones work from the center out from the hole. also have some force applied to broken rocks, just not nearly as much. also make teh rock layers more pastel like that reference you found, while keeping lighting dark". The reference is `docs/review/media/pastel-dim/pit.png`. The lighting was not touched.
+
 ## November 23 — visibility: every hole a pit, the Nov 22 debris back, depth you can see
 
 "hmm. the main issue is its just too hard ot see what is happening, and ores dotn feel rare. figure out visibility. its just hard to see that you are mining. one idea is to make sure every hole is a hole, so the top layer is the wides, and the bottom is the least wide so there are no outcrops and it looks like a pit. other than that, you have ot figure out how to tune rock bits and highlights so it is clear what the heck is happening when drones mines". Then, on a frame of `docs/review/media/dig-nested-stages-gems.mp4` (the Nov 22 12:45 build, `578ded8`): "whoa. that old picture you pulled up had much better debris. get that debrris treatment vibe back. where the rocks did not go flying, they were the same color, etc. the main issue i found is depth. it is REALLY hard to see depth".

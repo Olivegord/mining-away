@@ -1,3 +1,12 @@
+## November 23 — plots dug from the centre out, a moderate push on rubble, pastel layers
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **Not seen in Play.**
+
+- **Centre out** (`DigCube.PLOT.centerOut` 2.5, `DigCube.pick` `opts.centerOut`): in a plot the next cell is the open one nearest the plot's middle (weight e^(-distance/2.5 studs), whatever its layer; the depth pull and crater cone do not apply). The hole starts in the middle and each terrace widens ring by ring. Test: the top layer's first third of cells average 14 studs from the middle, its last third 26.
+- **Rubble push** (`CLASSIC_FX`): out 6-12 and up 14-24 studs/s (were 2-6 and 5-11), a slightly faster tumble, friction .6 (was .8). About a stud or two up and two to four along, away from the hit. Still no aimed throws, halves or chips.
+- **Pastel layers** (`DigCube.LAYER_HUES`): the pastel rainbow of `d74413c` (sand, peach, coral, rose, orchid, periwinkle, sky, teal; mint and lemon only in a 9-layer dig, `LAYER_SPAN`), mixed 26% with a pale stone at full value so it stays pastel under the dark lighting, and dimmed evenly to 28% at the bottom (`LAYER_DEEPEN`) so depth still reads. At 4 layers under the ground-coloured top: coral (196,139,129), periwinkle (128,130,164), teal (89,137,120). `LAYER_SHIFT` .5 -> .22 (half-mixing hues this far apart went grey). This replaces the steep lilac-to-slate ramp from earlier this evening (values in the comment). Lighting (`FunFX`) is unchanged.
+- Tests: centre-out order in `test_dig_flow.py`; rubble speeds in `test_rock_chunks.py`. All 32 suites pass/fail as before.
+
 ## November 23 — visibility: plots dig as stepped pits, the Nov 22 debris, a steep depth ramp, ore rarer again
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **Not seen in Play**; the debris was matched to the code of `578ded8` and one frame of its recording, not to a new recording.
