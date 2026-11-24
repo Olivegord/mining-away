@@ -14,7 +14,13 @@
     - a faint static fan on the ground shows the reach.
   - Kept: strain on a pile's last piece, the x-run counter, layered sounds and rumble.
 - **Revisions:** `9a2fc59`, `418b2d2`, `27d556a`, `7d8309d`, `cfb2b16`, `dd642de`, `7aeafcc`, `dc9f86e`, all installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335). Last Team Create save is for `dc9f86e`. Not published.
-- **Not verified:** whether it now feels satisfying (owner's call), phone and gamepad, two players, sound mix.
+- **Later the same day (`5211c26`, `8bcf8ba`):**
+  - Rubble pieces now join their rock dust up to 2 s late and within 14 studs, so they no longer sink away when the dust part arrives after the break. The resting cap is 480, and piles within 45 studs of you are never thinned.
+  - The ground triangle is replaced by a faint teal twisting cone of beams, with specks drawn into the mouth.
+  - Wading through resting rubble plays a gravel step ("gravel_walk1-4", free Creator Store; all four load in this experience, checked in Play) and slows you by up to 4 studs/s. The vacuum now slows by 6.
+  - The tool is drawn turned outward, so it reads as a funnel from behind.
+  - Checked in two more agent-started Play recordings (stopped; Studio in Edit).
+- **Not verified:** whether it now feels satisfying (owner's call), whether gravel still vanishes in long sessions, phone and gamepad, two players, sound mix.
 
 ## November 23 — rock shadows, a darker sunset, no outline or wash on mined rock (test)
 
