@@ -52,6 +52,13 @@ local CUES = {
  flag_settle={id='9119120449',region={0,1.1},volume=.22,attack=.02,cooldown=.3,range=60,skipMissing=true,duration=1.1}, -- "Shovel Dirt 1 (SFX)"
  plot_reveal={id='9125879362',volume=.45,pitch=.85,attack=.01,cooldown=.3,range=90,naturalTail=true,duration=1.07,layers={'plot_reveal_dirt'},skipMissing=true}, -- "Rock Scrape Deep Clunky Slides Rumbling Thun (SFX)", lowered
  plot_reveal_dirt={id='9114083394',region={0,1.3},volume=.2,attack=.03,cooldown=.3,range=90,skipMissing=true,duration=1.3}, -- "Dirt Dig Dirt Throws From Shovel 2 (SFX)"
+ -- Rock going into the vacuum, and gravel clinks (owner, Nov 24: "the rocks
+ -- themselves entering the backpack need sounds, and there should be gravel
+ -- clinking noises for both walking through and sucking rocks").
+ -- ProSoundEffects "Rock Impacts Throwing Stones At A Big Rock 6/1" (the
+ -- first impact) and "Pebbles Movement 3/6".
+ rubble_in={ids={'9118634451','9125871199'},region={0,.45},volume=.3,attack=.003,cooldown=.035,range=50,maxVoices=4,skipMissing=true,duration=.45},
+ gravel_clink={ids={'9117268552','9117267146'},volume=.26,attack=.004,cooldown=.06,range=50,maxVoices=3,naturalTail=true,duration=.7,skipMissing=true},
  -- Wading through rubble (owner, Nov 24: "make wading through the gravel
  -- chunks have a gravel sound you find"): free Creator Store gravel steps
  -- ("gravel_walk1-4"), one picked at random per step.

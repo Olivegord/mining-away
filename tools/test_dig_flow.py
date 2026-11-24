@@ -1094,6 +1094,12 @@ do
  assert(math.abs(plot.cx-spot.X)<=1 and math.abs(plot.cz-spot.Z)<=1,'around where the player stands')
  local x0,z0,x1,z1,serial=string.match(pl:GetAttribute('MA_DigPlot'),'^(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%d+)$')
  assert(tonumber(x0)==plot.x0 and tonumber(z1)==plot.z1 and tonumber(serial)>=1,'the plot replicates to its player: '..tostring(pl:GetAttribute('MA_DigPlot')))
+ -- While the vacuum runs the crew does not mine (owner, Nov 24); it goes
+ -- back to work when the vacuum is put away.
+ p.vacuuming=true
+ tick(math.ceil(1.5/C.Tick))
+ for _,d in ipairs(p.drones) do assert(d.digJob==nil and d.state=='Follow','no mining while vacuuming') end
+ p.vacuuming=nil
  local function inPlot(id)
   local c=cube.cells[id]
   local x,z=c.cx+dig.origin.X,c.cz+dig.origin.Z

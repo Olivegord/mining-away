@@ -603,6 +603,9 @@ local SHARD_CUT,SHARD_MAX=60,110 -- live pieces: cells stop being cut up, then s
 -- touches a piece; then the whole pile flies into their bag. Other rubble
 -- still fades. false: one pebble per pile stays (the Nov 23 behaviour).
 V.TOUCH_RUBBLE=true
+-- Owner, Nov 24: only the vacuum takes rubble, and a paid pile's pieces are
+-- not flown to the backpack when the vacuum is off; they wait for it.
+V.VACUUM_ONLY=true
 local TOUCH_RETRY=1.2 -- seconds before the same pile is asked for again
 local RESTING_MAX=480 -- resting pieces kept per chunk view; past it the oldest piles far from you thin to one piece
 local THIN_NEAR=45 -- studs: piles this close to you are never thinned (owner, Nov 24: "large chunks of gravel randomly disappear")
@@ -4037,10 +4040,12 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  -- Layered: the climbing tick with a little random pitch (so a fast run
  -- never sounds like one sample repeating), and on the pile's last piece a
  -- deeper chime with a bright credit ding over it.
- self.ctx.audio:play('rubble_gulp',target,{pitch=(1+.03*climb)*self.random:NextNumber(.96,1.04)})
+ -- Each piece: a stone knock (climbing a little through a run) with a
+ -- gravel clink under it; the pile's last piece knocks lower and fuller.
+ self.ctx.audio:play('rubble_in',target,{pitch=(.95+.015*climb)*self.random:NextNumber(.95,1.05),level=.9})
+ self.ctx.audio:play('gravel_clink',target,{pitch=self.random:NextNumber(.95,1.15),level=.7})
  if last then
-  self.ctx.audio:play('rubble_pile',target,{pitch=.95+.02*climb,level=big and 1.2 or .8})
-  self.ctx.audio:play('sale_dust_credit',target,{pitch=1.1+.02*climb,level=big and .7 or .45})
+  self.ctx.audio:play('rubble_in',target,{pitch=.8,level=big and 1.4 or 1.1})
  end
 end
 
@@ -4052,7 +4057,7 @@ end
 -- pile is asked for (CollectRubble) as soon as the cone touches it, so its
 -- credit is usually back before the first piece arrives.
 local GRAB_GAP=.07 -- seconds between pieces the vacuum takes
-local PAID_WAIT=2 -- seconds a paid pile's last pieces wait in place before the vacuum pulls them in
+local PAID_KEEP=300 -- seconds a paid pile's untaken pieces lie before they crumble
 function V:vacuumDust(vac: any,now: number)
  local ask={}
  local send=now>=(self.touchAt or 0)
@@ -4155,18 +4160,12 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local first=f.pstart==nil
  local entry=f.dust
  local credited=entry~=nil and (entry.units<entry.initial or (entry.part:GetAttribute('CollectedAt') or 0)>0)
- local mouth=vac and vac:live(now) and vac.mouth
+ -- (Owner, Nov 24: "does not drop rocks when it is turned off". Put
+ -- away, everything it was pulling drops where it is and falls to the rock,
+ -- paid for or not; the vacuum picks it up again later.)
+ local mouth=vac and vac.on and vac.mouth
  local aim=vac and vac.aim
- if not mouth or not aim then
-  if credited then
-   -- Already paid for: it finishes the trip into the backpack instead.
-   self:pullTrail(f,false)
-   f.pull=nil;f.base=CFrame.new(f.ppos)*f.prot
-   f.flyAt=now;f.flyFrom=f.ppos;f.flyK=f.pk;f.flyDur=nil
-   return 'fly',f.base,f.pk
-  end
-  return self:dropPull(f)
- end
+ if not mouth or not aim then return self:dropPull(f) end
  local mass=self:pullMass(f)
  local k=f.pk or f.k
  if first then
@@ -4178,7 +4177,7 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
   self:rubbleSpark(f.ppos,part and part.Color or SHARD_DARK,2)
   if self.ctx.audio and now>=(self.ripAt or 0) then
    self.ripAt=now+.05
-   self.ctx.audio:play('rock_clack',f.ppos,{level=.3+.12*mass,pitch=(1.45-.2*mass)*self.random:NextNumber(.95,1.05)})
+   self.ctx.audio:play('gravel_clink',f.ppos,{level=.6+.15*mass,pitch=(1.15-.1*mass)*self.random:NextNumber(.95,1.05)})
   end
  end
  local into=mouth-aim*.2
@@ -4284,6 +4283,7 @@ function V:stepWade(root: BasePart?,now: number)
   if speed>2.5 and now>=(self.wadeSoundAt or 0) then
    self.wadeSoundAt=now+math.clamp(3.4/speed,.22,.5)
    self.ctx.audio:play('gravel_step',root.Position-Vector3.yAxis*3,{level=.55+.09*n,pitch=self.random:NextNumber(.9,1.1)})
+   self.ctx.audio:play('gravel_clink',root.Position-Vector3.yAxis*3,{level=.4+.08*n,pitch=self.random:NextNumber(.9,1.1)})
   end
  end
 end
@@ -4313,7 +4313,7 @@ function V:stepDust(now: number)
    local share=(part:GetAttribute('CollectedAt') or 0)>0 and 1 or (entry.initial>0 and 1-entry.units/entry.initial or 1)
    -- (With the vacuum running, it takes the pile's pieces itself, one at a
    -- time; the rest fly to the backpack once it is off.)
-   if share>0 and not vacOn then
+   if share>0 and not vacOn and not V.VACUUM_ONLY then
     local want=math.ceil(#entry.frags*share-1e-6)
     local gone=0
     local wait={}
@@ -4347,21 +4347,16 @@ function V:stepDust(now: number)
    -- Paid for, and the server has dropped its part (2 s after the credit),
    -- but the vacuum has not taken every piece yet (owner, Nov 24: "there
    -- are still chunks disappearing while vacuuming"). The pieces stay for
-   -- the vacuum; with it off, or after PAID_WAIT, they fly to the backpack.
+   -- the vacuum.
+   -- They lie where they are until the vacuum takes them (only from its
+   -- cone: owner, "it sometimes sucks from the side and back"), and crumble
+   -- after PAID_KEEP.
    entry.paidGone=entry.paidGone or now
    local left=false
-   local n=0
    for _,f in ipairs(entry.frags) do
     if not f.dead and not f.flyAt and not f.pull then
      left=true
-     if not vacOn then
-      f.flyAt=now+self.random:NextNumber(0,.25);f.flyFrom=f.pos or f.from;f.flyK=f.scale
-     elseif now-entry.paidGone>PAID_WAIT and f.base and entry.owner==self.meId then
-      -- (Into the vacuum, one after another, like the rest: a piece that
-      -- shot into your back read as vanishing in a recorded Play.)
-      if not f.settled and f.loose and f.released then self:settle(f) end
-      if f.settled then self:startPull(f,now+self:pullRattle(f)+n*.08);n+=1 end
-     end
+     if now-entry.paidGone>PAID_KEEP then f.dust=nil;f.keeper=nil;f.settledAt=now;f.fadeT=1;f.at=math.min(f.at,now-f.T-f.wait) end
     end
    end
    if not left then

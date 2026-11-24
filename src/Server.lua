@@ -4736,6 +4736,14 @@ function scene.digDrone(d,p,dt)
 end
 function scene.digWork(d,p,dt)
  local hr=characterRoot(p)
+ -- Owner, Nov 24: "make it so drones dont mine while vacuuming". While its
+ -- owner runs the vacuum the crew lets go of its rock (a committed shot
+ -- still lands) and follows; it goes back to the plot when it is put away.
+ if p.vacuuming and p.digging then
+  scene.digDrop(d);d.state='Follow';d.mining=false;d.digPickAt=0
+  if hr then move(d,scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt),dt) end
+  return
+ end
  if not DroneRoles.isWorker(d.role) or d.hp<=0 then
   scene.digDrop(d);d.state='Follow';d.mining=false
   move(d,scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt),dt);return
@@ -7462,6 +7470,7 @@ local function commandPlayer(pl: any,action: any,payload: any)
   -- picks up still goes through CollectRubble.
   local on=type(payload)=='table' and payload.on==true and p.digging==true
   p.player:SetAttribute('Vacuuming',on or nil)
+  p.vacuuming=on or nil
  elseif action=='DigFocus' then
   local point=type(payload)=='table' and payload.point
   if typeof(point)=='Vector3' and scene.digInside(point,2) then

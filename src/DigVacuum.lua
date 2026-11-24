@@ -28,7 +28,7 @@
 --    strains first (Vac:strain), then goes in with a heavier thunk
 --  * gamepads (and phones that support it) rumble: a low purr while it
 --    runs, a tick per piece, a thump per big piece
---  * runs of 10, 25, 50, 100 pieces flash the counter with a ding
+--  * runs of 10, 25, 50, 100 pieces flash the counter with a deep knock
 local MILESTONES={[10]=true,[25]=true,[50]=true,[100]=true}
 -- Client-only drawing; the server decides what is collected.
 local Players=game:GetService('Players')
@@ -62,7 +62,7 @@ local TOOL=1.5
 local TAIL=.55 -- seconds the vacuum spins down after it is put away
 local CONE_BEAMS=9
 local CONE_MOTES=18
-local GRIP=Vector3.new(1.6,0,-1.3)
+local GRIP=Vector3.new(1.35,-.15,-1.5)
 
 -- Still taking in what is already on its way (on, or spinning down).
 function Vac:live(now: number): boolean
@@ -169,13 +169,16 @@ end
 
 -- The cone: from just behind the mouth, out RANGE studs, ANGLE either side.
 -- Pieces right at the mouth count too.
+-- Owner, Nov 24: "it sometimes sucks from the side and back". Only the
+-- cone in front of the mouth counts now (no catch-all ball round the mouth),
+-- and never anything behind the mouth.
 function Vac:inCone(position: Vector3): boolean
  if not self.on or not self.mouth or not self.aim then return false end
- local apex=self.mouth-self.aim*1.5
+ local apex=self.mouth-self.aim*.8
  local v=position-apex
  local d=v.Magnitude
- if d>Vac.RANGE+1.5 then return false end
- if d<2.4 then return true end
+ if d>Vac.RANGE+.8 or d<1e-3 then return false end
+ if (position-self.mouth):Dot(self.aim)<-.3 then return false end
  return v:Dot(self.aim)/d>=COS
 end
 
@@ -224,7 +227,7 @@ function Vac:gulp(color: Color3?,big: boolean?)
  -- Milestone runs: a bright ding and a big flash of the counter.
  if MILESTONES[self.chain] then
   if r and r.count then r.count.punch=2.2;r.count.flash=now end
-  if audio and self.mouth then audio:play('sale_credit',self.mouth,{level=.8,pitch=1.2+.1*math.log(self.chain/10+1)}) end
+  if audio and self.mouth then audio:play('rubble_in',self.mouth,{level=1.4,pitch=.72});audio:play('gravel_clink',self.mouth,{level=1,pitch=.85}) end
   if self.ctx.beat and self.mouth then self.ctx.beat('Pop',self.mouth,workspace:GetServerTimeNow(),.7) end
   self:rumble(.7)
  end
@@ -250,7 +253,7 @@ function Vac:step(now: number)
  if held and not self.on then
   self.on=true;self.spin=0;self.startAt=os.clock()
   if self.ctx.audio then
-   self.ctx.audio:play('vac_on',nil,{level=1})
+   self.ctx.audio:play('vac_on',nil,{level=.5})
   end
   self:rumble(.35)
  elseif not held and self.on then
@@ -259,7 +262,7 @@ function Vac:step(now: number)
   -- hum fades and drops in pitch with the tool, the specks still in the cone
   -- finish their way in, and pieces already flying in still go in.
   self.on=false;self.strainV=0;self.tail=os.clock()+TAIL
-  if self.ctx.audio then self.ctx.audio:play('vac_off',nil,{level=.9}) end
+  if self.ctx.audio then self.ctx.audio:play('vac_off',nil,{level=.45}) end
  end
  -- Face the cone's way while it runs (and give turning back when it stops).
  if self.on and root then
@@ -323,13 +326,9 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  local twist=(r.twist or 0);r.twist=twist*.82
  local strain=mine and self.strainV or 0
  local shake=strain>0 and Vector3.new(0,math.sin(now*90)*.06,math.cos(now*77)*.06)*strain or Vector3.zero
- -- Drawn pointing down and turned outward (the cone itself follows the
- -- camera): from the camera behind you the tool shows its side and length
- -- instead of an end-on disc (seen in two recorded Plays).
- local flat=Vector3.new(aim.X,0,aim.Z)
- flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zAxis
- local inward=(CFrame.fromAxisAngle(Vector3.yAxis,math.rad(-38))*flat)
- local look=(inward*math.cos(math.rad(28))-Vector3.yAxis*math.sin(math.rad(28))).Unit
+ -- (Owner, Nov 24: "it is angled weird". The tool points exactly where its
+ -- cone goes: along the aim.)
+ local look=aim
  local axis=CFrame.lookAt(grip,grip+look)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
  local w=r.weight
  local pop=(w<1 and (1-(1-w)^3)*(1+.15*math.sin(w*math.pi)) or 1)*TOOL
@@ -432,7 +431,9 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  -- (Fades with the tool, and drops in pitch as it spins down.)
  if self.ctx.audio and w>.02 then
   local key=mine and self or r
-  self.ctx.audio:setLoop(key,'vac_loop',mouth,(mine and .9+.3*run or .5)*w,(.85+.15*(mine and self.spin or 1)+.12*(mine and self.boost or 0)+.1*run-.12*strain)*(.7+.3*w))
+  -- (Owner, Nov 24: "the vacuum noise needs to go. it has these nasty
+  -- sucking noises": no running hum; the pieces going in are the sound.)
+  self.ctx.audio:stopLoop(key)
  elseif self.ctx.audio then self.ctx.audio:stopLoop(mine and self or r) end
 end
 
