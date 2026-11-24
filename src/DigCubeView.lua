@@ -4078,17 +4078,26 @@ end
 function V:pullRattle(f: any): number return .08+.05*self:pullMass(f) end
 -- A short streak of light behind a piece in flight (so it reads from the
 -- third-person camera); removed when it lands or is let go.
+-- A piece in flight is also lit up (pale and bright), so it stands out
+-- from the grey rock it came off.
+local PULL_LIT=Color3.fromRGB(236,255,250)
 function V:pullTrail(f: any,on: boolean)
  if not on then
   if f.ptrail then for _,x in ipairs(f.ptrail) do x:Destroy() end;f.ptrail=nil end
+  if f.plit then
+   for _,q in ipairs(f.parts) do if q.litFrom then q.part.Color=q.litFrom;q.litFrom=nil end end
+   f.plit=nil
+  end
   return
  end
  if f.ptrail or self:reduced() then return end
  local part=f.parts[1] and f.parts[1].part
  if not part then return end
- local a0=Instance.new('Attachment');a0.Position=Vector3.new(0,.12,0);a0.Parent=part
- local a1=Instance.new('Attachment');a1.Position=Vector3.new(0,-.12,0);a1.Parent=part
- local trail=Instance.new('Trail');trail.Attachment0=a0;trail.Attachment1=a1;trail.Lifetime=.14;trail.LightEmission=.6;trail.FaceCamera=true
+ f.plit=true
+ for _,q in ipairs(f.parts) do q.litFrom=q.part.Color;q.part.Color=q.part.Color:Lerp(PULL_LIT,.55) end
+ local a0=Instance.new('Attachment');a0.Position=Vector3.new(0,.22,0);a0.Parent=part
+ local a1=Instance.new('Attachment');a1.Position=Vector3.new(0,-.22,0);a1.Parent=part
+ local trail=Instance.new('Trail');trail.Attachment0=a0;trail.Attachment1=a1;trail.Lifetime=.2;trail.LightEmission=.8;trail.FaceCamera=true
  trail.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(120,226,214))
  trail.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.25),NumberSequenceKeypoint.new(1,1)})
  trail.WidthScale=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,.2)})

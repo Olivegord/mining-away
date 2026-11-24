@@ -59,7 +59,7 @@ local MOUTH_X=.92
 -- in hidden behind the body. It is half as big again and held out to the
 -- right and forward, so the mouth and what goes into it are in view.
 local TOOL=1.5
-local GRIP=Vector3.new(1.55,-.35,-1.5)
+local GRIP=Vector3.new(1.6,0,-1.3)
 
 function Vac.new(ctx: any)
  return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10},Vac)
@@ -319,7 +319,14 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  local twist=(r.twist or 0);r.twist=twist*.82
  local strain=mine and self.strainV or 0
  local shake=strain>0 and Vector3.new(0,math.sin(now*90)*.06,math.cos(now*77)*.06)*strain or Vector3.zero
- local axis=CFrame.lookAt(grip,grip+aim)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
+ -- Drawn pointing well down and a little inward (the cone itself follows
+ -- the camera): from the camera behind you the tool shows its length
+ -- instead of an end-on disc.
+ local flat=Vector3.new(aim.X,0,aim.Z)
+ flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zAxis
+ local inward=(CFrame.fromAxisAngle(Vector3.yAxis,math.rad(14))*flat)
+ local look=(inward*math.cos(math.rad(36))-Vector3.yAxis*math.sin(math.rad(36))).Unit
+ local axis=CFrame.lookAt(grip,grip+look)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
  local w=r.weight
  local pop=(w<1 and (1-(1-w)^3)*(1+.15*math.sin(w*math.pi)) or 1)*TOOL
  local wobble=math.sin(now*55)*.025*w
