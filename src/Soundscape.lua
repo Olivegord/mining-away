@@ -60,6 +60,15 @@ local CUES = {
  -- A gem popping into the vacuum: "Suction Pop 2 / 1 (SFX)".
  gem_pop={ids={'9119669295','9119669224'},volume=.6,attack=.002,cooldown=.08,range=70,naturalTail=true,duration=.6,skipMissing=true},
  jav_stick={id='9117738493',volume=.62,attack=.002,cooldown=.15,range=80,naturalTail=true,duration=1.3,skipMissing=true},
+ -- Weather (WeatherView, Nov 24), all ProSoundEffects: the storm bed is
+ -- "Plasma Trails Constant Airy Whooshing Windy 2", the ion bed "Spiraling
+ -- Wind Data Tunnel Travelling 1", thunder "Thunder Distant Boom Thud Rapid
+ -- Hits 20/21/15", a strike "Lightning Flashes Quick Electrical Bursts 36/32".
+ wx_wind={id='9125742262',region={2,31},volume=.3,attack=.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=1.5,skipMissing=true},
+ wx_ion={id='9119462099',region={1,17},volume=.16,attack=.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=1.5,skipMissing=true},
+ wx_thunder={ids={'9120018172','9120018216','9120018050'},volume=.32,pitch=.9,attack=.02,cooldown=1.5,naturalTail=true,duration=5,maxVoices=2,skipMissing=true},
+ wx_strike={ids={'9116274415','9116277954'},volume=.5,attack=.003,cooldown=.15,range=240,nearDistance=30,naturalTail=true,duration=2.2,maxVoices=3,skipMissing=true},
+ wx_arm={id='9126066421',volume=.16,pitch=.5,duration=1.2,attack=.2,cooldown=.2,range=120,maxVoices=3,skipMissing=true},
  vac_off={id='9116984708',region={0,1.8},volume=.42,attack=.01,cooldown=.3,skipMissing=true,duration=1.8}, -- "Motor Wind- Down 7 (SFX)"
  flag_charge={id='9113819190',volume=.35,attack=.01,cooldown=.2,naturalTail=true,duration=.63,skipMissing=true}, -- "Cloth Flap 1 (SFX)"
  flag_throw={id='9114461101',region={0,.9},volume=.45,attack=.005,cooldown=.2,range=60,layers={'flag_swish'},skipMissing=true,duration=0.9}, -- "Flag Flap 1 (SFX)"

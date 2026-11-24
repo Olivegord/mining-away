@@ -486,6 +486,29 @@ local function abilityLineOfSight(p,from,r)
 end
 scene.hazards=ToolRules.Hazards.new({players=profiles,root=characterRoot,home=home,now=function() return now end,
  clear=function(from,to,character) return los(from,to,character,{droneFolder}) end})
+-- Weather and the day-night cycle (owner, Nov 24; ToolRules.Weather is
+-- src/Weather.lua). One front at a time for everyone; damage only after its
+-- 20 s build-up and only away from the base. For a test, set the workspace
+-- attribute MA_WeatherForce to dust / ion / ash / rime / clear on the server.
+do
+ local strikeEvent=Instance.new('RemoteEvent');strikeEvent.Name='WeatherStrike';strikeEvent.Parent=net
+ scene.weather=ToolRules.Weather.server({players=profiles,root=characterRoot,home=home,hazards=scene.hazards,random=Random.new(),
+  publish=function(key,value) workspace:SetAttribute(key,value) end,
+  strike=function(position,at) strikeEvent:FireAllClients(position,at) end,
+  force=function()
+   local kind=workspace:GetAttribute('MA_WeatherForce')
+   if kind~=nil then workspace:SetAttribute('MA_WeatherForce',nil) end
+   return type(kind)=='string' and kind or nil
+  end,
+  ground=function(position)
+   local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+   local skip={droneFolder}
+   for _,pl in ipairs(Players:GetPlayers()) do if pl.Character then table.insert(skip,pl.Character) end end
+   params.FilterDescendantsInstances=skip
+   local hit=workspace:Raycast(position+Vector3.new(0,40,0),Vector3.new(0,-120,0),params)
+   return hit and hit.Position or position-Vector3.new(0,3,0)
+  end},workspace:GetServerTimeNow())
+end
 scene.classicCrystal=game:GetService('ServerStorage'):FindFirstChild('MiningAwayCrystal')
 RoleConfig.prepareRamielHull(RS)
 if scene.runStart and scene.classicCrystal then
@@ -7805,6 +7828,7 @@ RunService.Heartbeat:Connect(function(dt: number)
  now=workspace:GetServerTimeNow()
  scene.stepClusterShots()
  discoveries:Step()
+ scene.weather:step(now)
  elapsed=math.min(elapsed+math.max(0,dt),C.Tick*(C.MaxCatchup or 6))
  local steps=0
  while elapsed>=C.Tick and steps<(C.MaxCatchup or 6) do

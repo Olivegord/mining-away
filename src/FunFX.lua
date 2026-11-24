@@ -558,73 +558,161 @@ Fun.LIGHTS={
   airColor=rgb(255,168,112),airDecay=rgb(112,74,140),glare=.45,minHaze=1.9,sunTint=rgb(255,196,150)},
  {name='Shadow day',lamp=rgb(255,240,200),sun=1.1,ambient=.42,outdoor=.4,haze=.35,density=.75,diffuse=.5,specular=1.6,clock=15.3,shadow=.06,exposure=-.1,saturation=-.05,contrast=.1},
 }
+-- Owner, Nov 24: "use the current lighting presets as part of a new day
+-- night cycle". Two presets join the three above so the day can turn: a
+-- moonlit Night (cool, dim fill, the lamps and beams carry it) and a Dawn
+-- (a pale rose low sun). WeatherView blends them through the day.
+table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.55,ambient=.42,outdoor=.36,haze=.85,density=1.05,diffuse=.5,clock=.5,shadow=.3,exposure=-.06,saturation=-.24,contrast=.12,
+ airColor=rgb(56,68,110),airDecay=rgb(20,24,50),glare=0,sunTint=rgb(170,190,255),ambientTint=rgb(205,215,255),outdoorTint=rgb(175,195,255)})
+table.insert(Fun.LIGHTS,{name='Dawn',lamp=rgb(255,186,176),sun=.78,ambient=.56,outdoor=.5,haze=1,density=.95,diffuse=.62,clock=6.4,shadow=.2,saturation=-.12,contrast=.06,
+ airColor=rgb(236,172,162),airDecay=rgb(108,104,160),glare=.3,minHaze=1.6,sunTint=rgb(255,204,186)})
 -- Owner, Nov 23 (night): "keep the current lighting as a preset, but bring
--- back the pastel lighting for the default". Players start on Pastel day
--- (1); the lamp near spawn still cycles to Sunset (the Nov 23 night look,
--- unchanged) and Shadow day.
+-- back the pastel lighting for the default". Pastel day stays the preset a
+-- fresh start shows; since Nov 24 the lamp's first setting is the day
+-- cycle, then each preset held fixed.
 Fun.DEFAULT_LIGHT=1
-local lightState={index=Fun.DEFAULT_LIGHT}
-function Fun.applyLight(index)
+local lightState={index=Fun.DEFAULT_LIGHT,lock=Fun.DEFAULT_LIGHT,pitFill=1,pitExposure=0}
+Fun.lightState=lightState
+-- The authored Lighting, snapshotted once; every preset is relative to it.
+function Fun.snapshotLight()
  local lighting=game:GetService('Lighting')
  local s=lightState
- if not s.base then
-  local b={brightness=lighting.Brightness,ambient=lighting.Ambient,outdoor=lighting.OutdoorAmbient,diffuse=lighting.EnvironmentDiffuseScale,
-   specular=lighting.EnvironmentSpecularScale,shadow=lighting.ShadowSoftness,exposure=lighting.ExposureCompensation,clock=lighting.ClockTime,
-   sunTint=lighting.ColorShift_Top,air={}}
-  for _,air in ipairs(lighting:GetChildren()) do
-   if air:IsA('Atmosphere') then b.air[air]={haze=air.Haze,density=air.Density,color=air.Color,decay=air.Decay,glare=air.Glare} end
+ if s.base then return s.base end
+ local b={brightness=lighting.Brightness,ambient=lighting.Ambient,outdoor=lighting.OutdoorAmbient,diffuse=lighting.EnvironmentDiffuseScale,
+  specular=lighting.EnvironmentSpecularScale,shadow=lighting.ShadowSoftness,exposure=lighting.ExposureCompensation,clock=lighting.ClockTime,
+  sunTint=lighting.ColorShift_Top,air={}}
+ for _,air in ipairs(lighting:GetChildren()) do
+  if air:IsA('Atmosphere') then
+   b.air[air]={haze=air.Haze,density=air.Density,color=air.Color,decay=air.Decay,glare=air.Glare}
+   b.mainAir=b.mainAir or b.air[air]
   end
-  s.base=b
-  -- Something resetting the sun or the clock (a replicated change) becomes
-  -- the new base and the chosen preset is laid over it again.
-  local function watch(property,key)
-   lighting:GetPropertyChangedSignal(property):Connect(function()
-    if s.writing or not s.written then return end
-    local value=lighting[property]
-    if math.abs(value-s.written[key])>1e-3 then b[key]=value;Fun.applyLight(s.index) end
-   end)
-  end
-  watch('Brightness','brightness');watch('ClockTime','clock')
  end
- local b=s.base
- index=((index-1)%#Fun.LIGHTS)+1
- s.index=index
- local p=Fun.LIGHTS[index]
- local function dim(c,k) return Color3.new(c.R*k,c.G*k,c.B*k) end
- local written={brightness=b.brightness*(p.sun or 1),clock=p.clock or b.clock}
+ s.base=b
+ -- Something resetting the sun or the clock (a replicated change) becomes
+ -- the new base and the chosen look is laid over it again.
+ local function watch(property,key)
+  lighting:GetPropertyChangedSignal(property):Connect(function()
+   if s.writing or not s.written then return end
+   local value=lighting[property]
+   if math.abs(value-s.written[key])>1e-3 then
+    b[key]=value
+    if s.last then Fun.writeLight(s.last) end
+   end
+  end)
+ end
+ watch('Brightness','brightness');watch('ClockTime','clock')
+ return b
+end
+local function tinted(c,k,t)
+ c=Color3.new(c.R*k,c.G*k,c.B*k)
+ if t then c=Color3.new(c.R*t.R,c.G*t.G,c.B*t.B) end
+ return c
+end
+-- A preset's values (everything Fun.writeLight sets). clock overrides the
+-- preset's own time of day.
+function Fun.lightValues(p,clock)
+ local b=Fun.snapshotLight()
+ local air=b.mainAir or {haze=0,density=.3,color=Color3.new(1,1,1),decay=Color3.new(1,1,1),glare=0}
+ return {
+  brightness=b.brightness*(p.sun or 1),clock=clock or p.clock or b.clock,
+  ambient=tinted(b.ambient,p.ambient or 1,p.ambientTint),outdoor=tinted(b.outdoor,p.outdoor or 1,p.outdoorTint),
+  diffuse=b.diffuse*(p.diffuse or 1),specular=math.min(1,b.specular*(p.specular or 1)),shadow=p.shadow or b.shadow,
+  exposure=b.exposure+(p.exposure or 0),sunTint=p.sunTint or b.sunTint,
+  -- A sunset needs enough haze for the horizon colour and glare to show.
+  haze=math.max(air.haze*(p.haze or 1),p.minHaze or 0),density=air.density*(p.density or 1),
+  airColor=p.airColor or air.color,airDecay=p.airDecay or air.decay,glare=p.glare or air.glare,
+  saturation=p.saturation or 0,contrast=p.contrast or 0,lamp=p.lamp,
+ }
+end
+-- Blend two value tables (numbers and colors); t=0 is all a.
+function Fun.blendLight(a,b,t)
+ if t<=0 then return table.clone(a) end
+ if t>=1 then return table.clone(b) end
+ local out={}
+ for key,x in pairs(a) do
+  local y=b[key]
+  if type(x)=='number' and type(y)=='number' then out[key]=x+(y-x)*t
+  elseif typeof(x)=='Color3' and typeof(y)=='Color3' then out[key]=x:Lerp(y,t)
+  else out[key]=x end
+ end
+ return out
+end
+-- The pit's shade (DigCubeView): fill multiplies ambient light, exposure
+-- is added, on top of whatever the day and weather set.
+function Fun.setPitShade(fill,exposure)
+ lightState.pitFill=fill or 1;lightState.pitExposure=exposure or 0
+ if lightState.last then Fun.writeLight(lightState.last) end
+end
+function Fun.writeLight(v)
+ local lighting=game:GetService('Lighting')
+ local s=lightState
+ local b=Fun.snapshotLight()
+ s.last=v
+ local fill=s.pitFill or 1
+ local written={brightness=v.brightness,clock=v.clock%24}
  s.writing=true
  pcall(function()
   lighting.Brightness=written.brightness
   lighting.ClockTime=written.clock
-  lighting.Ambient=dim(b.ambient,p.ambient or 1)
-  lighting.OutdoorAmbient=dim(b.outdoor,p.outdoor or 1)
-  lighting.EnvironmentDiffuseScale=b.diffuse*(p.diffuse or 1)
-  lighting.EnvironmentSpecularScale=math.min(1,b.specular*(p.specular or 1))
-  lighting.ShadowSoftness=p.shadow or b.shadow
-  lighting.ExposureCompensation=b.exposure+(p.exposure or 0)
-  lighting.ColorShift_Top=p.sunTint or b.sunTint
+  lighting.Ambient=v.ambient:Lerp(Color3.new(0,0,0),1-fill)
+  lighting.OutdoorAmbient=v.outdoor:Lerp(Color3.new(0,0,0),1-fill)
+  lighting.EnvironmentDiffuseScale=v.diffuse
+  lighting.EnvironmentSpecularScale=v.specular
+  lighting.ShadowSoftness=v.shadow
+  lighting.ExposureCompensation=v.exposure+(s.pitExposure or 0)
+  lighting.ColorShift_Top=v.sunTint
  end)
- for air,a in pairs(b.air) do
+ for air in pairs(b.air) do
   if air.Parent then
    pcall(function()
-    -- A sunset needs enough haze for the horizon colour and glare to show.
-    air.Haze=math.max(a.haze*(p.haze or 1),p.minHaze or 0);air.Density=a.density*(p.density or 1)
-    air.Color=p.airColor or a.color;air.Decay=p.airDecay or a.decay;air.Glare=p.glare or a.glare
+    air.Haze=v.haze;air.Density=v.density;air.Color=v.airColor;air.Decay=v.airDecay;air.Glare=v.glare
    end)
   end
  end
  s.written=written;s.writing=false
  local grade=lighting:FindFirstChild('FunColorPop')
- if grade then grade.Saturation=p.saturation;grade.Contrast=p.contrast end
- for _,switch in ipairs(s.switches or {}) do
+ if grade then grade.Saturation=v.saturation;grade.Contrast=v.contrast end
+end
+-- The lamp's label and color.
+function Fun.updateSwitches(label,color)
+ local s=lightState
+ for i=#(s.switches or {}),1,-1 do
+  local switch=s.switches[i]
   if switch.lamp.Parent then
-   switch.lamp.Color=p.lamp;switch.glow.Color=p.lamp;switch.prompt.ObjectText='Lighting: '..p.name
+   if switch.lamp.Color~=color then switch.lamp.Color=color;switch.glow.Color=color end
+   local text='Lighting: '..label
+   if switch.prompt.ObjectText~=text then switch.prompt.ObjectText=text end
+  else
+   table.remove(s.switches,i)
   end
  end
+end
+function Fun.lightLabel()
+ local s=lightState
+ if s.lock then return Fun.LIGHTS[s.lock].name,Fun.LIGHTS[s.lock].lamp end
+ return 'Day cycle',(s.last and s.last.lamp) or Fun.LIGHTS[1].lamp
+end
+-- Hold one preset (nil: follow the day cycle, drawn by WeatherView).
+function Fun.applyLight(index)
+ local s=lightState
+ index=((index-1)%#Fun.LIGHTS)+1
+ s.index=index;s.lock=index
+ local p=Fun.LIGHTS[index]
+ Fun.writeLight(Fun.lightValues(p))
+ Fun.updateSwitches(Fun.lightLabel())
  return p
 end
+function Fun.followDay()
+ lightState.lock=nil
+ Fun.updateSwitches(Fun.lightLabel())
+end
+-- The lamp: day cycle -> each preset held -> back to the day cycle. Without
+-- a day cycle running it only steps through the presets.
 function Fun.cycleLight()
- return Fun.applyLight(lightState.index+1)
+ local s=lightState
+ if s.lock==nil then return Fun.applyLight(1) end
+ if s.lock>=#Fun.LIGHTS and s.cycleRunning then Fun.followDay();return nil end
+ return Fun.applyLight(s.lock+1)
 end
 -- The lighting switch beside the dig field: a short post with a glowing
 -- lamp in the current preset's color. Hold-free prompt (L) or a click cycles.
@@ -640,11 +728,11 @@ function Fun.lightSwitch(parent,at,beforeCycle)
  end
  local post=make('Post',Enum.PartType.Cylinder,Vector3.new(3.4,.35,.35),CFrame.new(at+Vector3.new(0,1.7,0))*UP,rgb(70,74,86),METAL)
  make('Base',Enum.PartType.Cylinder,Vector3.new(.3,1.6,1.6),CFrame.new(at+Vector3.new(0,.15,0))*UP,rgb(70,74,86),METAL)
- local p=Fun.LIGHTS[lightState.index]
- local lamp=make('Lamp',Enum.PartType.Ball,Vector3.new(1.1,1.1,1.1),CFrame.new(at+Vector3.new(0,3.8,0)),p.lamp,NEON)
- local glow=Instance.new('PointLight');glow.Range=8;glow.Brightness=.8;glow.Color=p.lamp;glow.Shadows=false;glow.Parent=lamp
+ local label,color=Fun.lightLabel()
+ local lamp=make('Lamp',Enum.PartType.Ball,Vector3.new(1.1,1.1,1.1),CFrame.new(at+Vector3.new(0,3.8,0)),color,NEON)
+ local glow=Instance.new('PointLight');glow.Range=8;glow.Brightness=.8;glow.Color=color;glow.Shadows=false;glow.Parent=lamp
  local prompt=Instance.new('ProximityPrompt');prompt.Name='CycleLighting'
- prompt.ActionText='Change lighting';prompt.ObjectText='Lighting: '..p.name
+ prompt.ActionText='Change lighting';prompt.ObjectText='Lighting: '..label
  prompt.KeyboardKeyCode=Enum.KeyCode.L;prompt.GamepadKeyCode=Enum.KeyCode.ButtonY
  prompt.MaxActivationDistance=10;prompt.RequiresLineOfSight=false;prompt.HoldDuration=0
  prompt.Parent=post

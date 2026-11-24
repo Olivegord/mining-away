@@ -107,6 +107,12 @@ return {frozen=frozen,freeze=freezeGame}
 end)()
 local presentation=Presentation.new({parent=localFX,audio=soundscape})
 Presentation.Fun.colorPop();Presentation.Fun.applyLight(Presentation.Fun.DEFAULT_LIGHT);Presentation.Fun.particles() -- start on Pastel day (owner, Nov 23 night); the lamp switches
+-- The day-night cycle and the weather (owner, Nov 24) take the light over
+-- from here; the lamp can still hold a preset.
+do
+ local ok,err=pcall(Presentation.Weather.new,{fun=Presentation.Fun,audio=soundscape,parent=localFX,player=player})
+ if not ok then warn('[Weather] '..tostring(err)) end
+end
 -- Dig role colors and kernels (shared DigCube styles, via the DigCubeView statics).
 -- Kept on Presentation.Fun so drone closures never capture another top-level
 -- local: the bundle is at Luau's 200-register limit for captured locals.
@@ -2056,7 +2062,7 @@ end)
 if profile then pickupView.sales:receiveProfile(profile) end
 pickupView.crew=CrewView.new({gui=safeRoot,player=player,world=world,localFX=localFX,command=command,audio=soundscape,
  presentation=presentation,reduced=CrystalImpactView.reducedMotion,hidden=menusVisible,profile=function() return profile end,freeze=hitStop.freeze})
-pickupView.dig=DigCubeView.new({world=world,player=player,command=command,audio=soundscape,crack=crystalAudio,presentation=presentation,freeze=hitStop.freeze,withRole=Presentation.Fun.withRole,styleParticle=Presentation.Fun.styleParticle,lightSwitch=Presentation.Fun.lightSwitch,
+pickupView.dig=DigCubeView.new({world=world,player=player,command=command,audio=soundscape,crack=crystalAudio,presentation=presentation,freeze=hitStop.freeze,withRole=Presentation.Fun.withRole,styleParticle=Presentation.Fun.styleParticle,lightSwitch=Presentation.Fun.lightSwitch,pitShade=Presentation.Fun.setPitShade,
  beat=cameraBeat,splitBeat=rockDamage.splitBeat,reduced=CrystalImpactView.reducedMotion,impact=rockDamage.feedback,effects=RoleVisuals,gems=RockFinish.Gems,
  vacuum=function() return pickupView.crew:vacuumHeld() end,
  pickups=pickupView,

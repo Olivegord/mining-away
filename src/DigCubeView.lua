@@ -4425,6 +4425,12 @@ function V:stepPitLight(depth: number,dt: number)
  local target=self:reduced() and 0 or depth
  local shade=was+(target-was)*math.clamp(dt*2.5,0,1)
  if math.abs(shade-target)<.002 then shade=target end
+ -- With the day cycle (Nov 24) the light keeps changing, so the shade is
+ -- handed to its writer rather than written over a stale snapshot.
+ if self.ctx.pitShade then
+  if shade~=was then self.pitDepth=shade;self.ctx.pitShade(1-(1-PIT_FILL)*shade,PIT_EXPOSURE*shade) end
+  return
+ end
  if shade==was and (shade==0 or self.pitBase) then return end
  if not self.pitBase then
   if shade<=0 then return end
@@ -4439,6 +4445,10 @@ function V:stepPitLight(depth: number,dt: number)
  if shade<=0 then self:restorePitLight() end
 end
 function V:restorePitLight()
+ if self.ctx.pitShade then
+  if (self.pitDepth or 0)~=0 then self.pitDepth=0;self.ctx.pitShade(1,0) end
+  return
+ end
  local base=self.pitBase
  if not base then return end
  local lighting=game:GetService('Lighting')
