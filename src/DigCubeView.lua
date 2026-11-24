@@ -4052,7 +4052,7 @@ end
 -- pile is asked for (CollectRubble) as soon as the cone touches it, so its
 -- credit is usually back before the first piece arrives.
 local GRAB_GAP=.07 -- seconds between pieces the vacuum takes
-local PAID_WAIT=6 -- seconds a paid pile's last pieces wait for the vacuum before flying to the backpack
+local PAID_WAIT=2 -- seconds a paid pile's last pieces wait in place before the vacuum pulls them in
 function V:vacuumDust(vac: any,now: number)
  local ask={}
  local send=now>=(self.touchAt or 0)
@@ -4350,11 +4350,17 @@ function V:stepDust(now: number)
    -- the vacuum; with it off, or after PAID_WAIT, they fly to the backpack.
    entry.paidGone=entry.paidGone or now
    local left=false
+   local n=0
    for _,f in ipairs(entry.frags) do
     if not f.dead and not f.flyAt and not f.pull then
      left=true
-     if not vacOn or now-entry.paidGone>PAID_WAIT then
+     if not vacOn then
       f.flyAt=now+self.random:NextNumber(0,.25);f.flyFrom=f.pos or f.from;f.flyK=f.scale
+     elseif now-entry.paidGone>PAID_WAIT and f.base and entry.owner==self.meId then
+      -- (Into the vacuum, one after another, like the rest: a piece that
+      -- shot into your back read as vanishing in a recorded Play.)
+      if not f.settled and f.loose and f.released then self:settle(f) end
+      if f.settled then self:startPull(f,now+self:pullRattle(f)+n*.08);n+=1 end
      end
     end
    end
