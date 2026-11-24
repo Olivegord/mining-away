@@ -20,7 +20,11 @@
   - Wading through resting rubble plays a gravel step ("gravel_walk1-4", free Creator Store; all four load in this experience, checked in Play) and slows you by up to 4 studs/s. The vacuum now slows by 6.
   - The tool is drawn turned outward, so it reads as a funnel from behind.
   - Checked in two more agent-started Play recordings (stopped; Studio in Edit).
-- **Not verified:** whether it now feels satisfying (owner's call), whether gravel still vanishes in long sessions, phone and gamepad, two players, sound mix.
+- **Chunks vanishing while vacuuming (`b5ad302`, `9a881c4`):** two separate causes.
+  - A paid pile's part is dropped by the server 2 s after the credit, and its untaken pieces then faded. They now stay.
+  - Its pieces outside the cone were then sent into the backpack, which reads as vanishing from behind. While the vacuum is on they are now pulled into its mouth after 2 s.
+  - A Studio-only tally (`DigDebug` player attribute, `e59748f`) checked this in agent-started Play probes (stopped; Studio in Edit). Before: 123 vacuumed, 155 bagged. After: all 404 pieces vacuumed, none faded or bagged.
+- **Not verified:** whether it now feels satisfying (owner's call), phone and gamepad, two players, sound mix.
 
 ## November 23 — rock shadows, a darker sunset, no outline or wash on mined rock (test)
 
