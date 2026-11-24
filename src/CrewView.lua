@@ -49,13 +49,12 @@ end
 -- field. Press one (tap, 1 / 2, V / E, gamepad D-pad left / down) to take that
 -- tool out; press it again to put it away. One tool at a time.
 --  * VACUUM: out means running (DigVacuum); nothing to hold down
---  * PLOT: you hold a marker stake. A dotted arc shows where it would land
---    and a faint square the plot it would stamp; aim with the mouse (the
---    camera on gamepad / touch), click / R2 / tap in the world to throw. It
---    flies the arc, sticks in the ground, and the plot is stamped round it
+--  * PLOT: the javelin. Hold to draw it back (a dotted arc to a landing
+--    ring, and a faint square the plot it would stamp), let go to throw it
+--    along the camera. It sticks in and the plot is stamped round it
 --    (server: DigPlot {point}). The marked plot is a solid outline the crew
 --    digs out (MA_DigPlot 'x0,z0,x1,z1,serial'; size and ground height in
---    MA_DigPlotSize / MA_DigGround).
+--    MA_DigPlotSize / MA_DigGround). See "The javelin" below.
 local PLOT_COLOR=Color3.fromRGB(255,226,160)
 local VACUUM_COLOR=Color3.fromRGB(120,226,214)
 local TOOLS={
@@ -65,7 +64,7 @@ local TOOLS={
 local SLOT=72
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
 local THROW_MIN=8
-local ARC_DOTS=18
+local ARC_DOTS=24
 local function plotStrips(folder,name)
  local strips={}
  for i=1,4 do
@@ -90,35 +89,252 @@ local function fxPart(parent,name,color,shape)
  p.Parent=parent
  return p
 end
--- The marker stake: a post with a flag and a glowing tip. Owner, Nov 24:
--- "it should be overall larger" (STAKE times the first one).
-local STAKE=1.8
-local function stake(parent,trail)
- local post=fxPart(parent,'MarkerPost',Color3.fromRGB(120,92,70));post.Material=Enum.Material.Wood;post.Size=Vector3.new(.22,2.2,.22)*STAKE
- local flag=fxPart(parent,'MarkerFlag',PLOT_COLOR);flag.Material=Enum.Material.Fabric;flag.Size=Vector3.new(.06,.6,.9)*STAKE
- local tip=fxPart(parent,'MarkerTip',PLOT_COLOR,Enum.PartType.Ball);tip.Size=Vector3.one*.42*STAKE
- if trail then
-  -- A ribbon of light behind it in flight.
-  local a0=Instance.new('Attachment');a0.Position=Vector3.new(0,.35,0);a0.Parent=tip
-  local a1=Instance.new('Attachment');a1.Position=Vector3.new(0,-.35,0);a1.Parent=tip
-  local t=Instance.new('Trail');t.Attachment0=a0;t.Attachment1=a1;t.Lifetime=.3;t.LightEmission=.5
-  t.Color=ColorSequence.new(PLOT_COLOR);t.FaceCamera=true
-  t.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.3),NumberSequenceKeypoint.new(1,1)})
-  t.Parent=tip
- end
- return {post=post,flag=flag,tip=tip}
+local function flatRing(part,at,diameter)
+ part.Size=Vector3.new(.08,diameter,diameter);part.CFrame=CFrame.new(at)*CFrame.Angles(0,0,math.pi/2)
 end
--- Pose a stake: `frame` is its foot, pointing up its UpVector. `squash`
--- (-1 to 1) makes the post short and fat (or long and thin) for a moment.
-local function poseStake(s,frame,transparency,wave,squash)
+local function mix(a,b,t)
+ local o={}
+ for k,v in pairs(a) do o[k]=v+(b[k]-v)*t end
+ return o
+end
+local function backOut(t)
+ t=math.clamp(t,0,1)
+ local c=1.9
+ return 1+(c+1)*(t-1)^3+c*(t-1)^2
+end
+
+-- ===== The javelin (the plot marker) =====
+-- Owner, Nov 24: "the vacuum and javelin placer need to be a LOT more
+-- polished. javelin should actually have an animation wind up etc, some fov
+-- work, and a much better arc, arrival and finish ... these tools need much
+-- more FUN and impact".
+--  * it is a javelin: a steel point, a wooden shaft with a grip wrap, a flag
+--    and a glowing cap. It flies point first and sticks in point first (it
+--    used to fly top first and flip over as it landed)
+--  * your arms throw it (R15: a pose on the shoulders, right elbow and
+--    waist; client only, so only you see it). Out, it rests over your right
+--    shoulder. Hold to draw it back: you turn side on, the arm goes back,
+--    the other arm points at the target. Let go: the arm whips over the top,
+--    the body unwinds and follows through; it leaves the hand at the top of
+--    the whip (RELEASE_AT)
+--  * the camera: drawing back eases the field of view in (CHARGE_FOV) and
+--    slides the camera over your right shoulder; the throw kicks it out wide
+--    and the hit punches it back in
+--  * the arc: the preview and the flight are one path, from the javelin's
+--    point to the ground. Longer throws go higher (arcHeight); it leaves
+--    fast, hangs a little at the top and dives at the end (hang), spinning
+--    on its axis with a flex, and the ring where it will land tightens as
+--    it comes down
+--  * arrival: a short hit-stop on a strong throw, it drives in and springs
+--    back up a touch, the shaft twangs (a fast damped wobble about the
+--    point), and dirt, dust, chips, a ring of dust over the ground, a flash
+--    and a scar
+--  * finish: the plot is stamped round it (server DigPlot): the square snaps
+--    out with an overshoot, posts of light pop up at its corners one after
+--    another with soft knocks, the walls rise and fade, the flag shakes out.
+--    The javelin stays planted while the plot is dug, then pulls out and
+--    fades. If the server refuses the spot it topples over and fades
+local STAKE=1.8
+local SHAFT=2.4*STAKE -- the foot (the base of the point) to the top
+local POINT=.55*STAKE -- the steel point below the foot
+local GRIP_AT=.42*SHAFT -- where the hand holds it, from the foot
+local BURY=.45*STAKE -- how far the point ends up in the ground
+local STEEL=Color3.fromRGB(176,182,196)
+local WOOD=Color3.fromRGB(128,96,70)
+local WRAP=Color3.fromRGB(70,58,64)
+local CHARGE_TIME=1.0
+local CHARGE_FOV=8 -- degrees in at full draw
+local RELEASE_FOV=7 -- degrees out on a full throw
+local HIT_FOV=4.5 -- degrees punched in on the hit
+local SHOULDER=Vector3.new(1.8,.55,0) -- camera offset at full draw
+local RELEASE_AT=.085 -- seconds into the whip it leaves the hand
+local WHIP,FOLLOW,RECOVER=.15,.3,.42
+local SETTLE=.45 -- seconds stuck in before the plot is asked for
+local REFUSED=3 -- seconds without a plot before it counts as refused
+-- Arm and body poses (radians): rx raises the right arm forward (pi is
+-- straight up, more is back), rz takes it out to the side; ex bends the
+-- elbow; lx / lz the left arm; wy turns the body (negative: right shoulder
+-- back), wx leans it back.
+local POSES={
+ rest={rx=0,rz=0,ex=0,lx=0,lz=0,wy=0,wx=0},
+ ready={rx=2.6,rz=.3,ex=.95,lx=.3,lz=-.12,wy=-.15,wx=0},
+ drawn={rx=4.55,rz=.2,ex=.2,lx=1.45,lz=-.25,wy=-.65,wx=.12},
+ release={rx=1.4,rz=.12,ex=.45,lx=-.45,lz=-.1,wy=.45,wx=-.22},
+ follow={rx=.55,rz=.05,ex=.25,lx=-.25,lz=0,wy=.3,wx=-.12},
+}
+
+local function stakePart(parent,class,name,color,material)
+ local p=Instance.new(class);p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
+ p.Color=color;p.Material=material;p.Transparency=1;p.Parent=parent
+ return p
+end
+-- A javelin, built along +Y from its foot (the point hangs below the foot).
+local function stake(parent,trail)
+ local s={parts={},clear=1}
+ local function add(p,size,off,kind)
+  p.Size=size;table.insert(s.parts,{part=p,size=size,off=off,kind=kind,y=off.Y})
+  return p
+ end
+ -- The point: four corner wedges make a square pyramid.
+ local a=.17*STAKE
+ for q=0,3 do
+  add(stakePart(parent,'CornerWedgePart','MarkerPoint',STEEL,Enum.Material.Metal),Vector3.new(a,POINT,a),
+   CFrame.Angles(math.pi,0,0)*CFrame.Angles(0,q*math.pi/2,0)*CFrame.new(-a/2,POINT/2,a/2),'point')
+ end
+ add(stakePart(parent,'Part','MarkerCollar',STEEL,Enum.Material.Metal),Vector3.new(.25,.14,.25)*STAKE,CFrame.new(0,.07*STAKE,0),'fixed')
+ s.post=add(stakePart(parent,'Part','MarkerPost',WOOD,Enum.Material.Wood),Vector3.new(.16*STAKE,SHAFT,.16*STAKE),CFrame.new(0,SHAFT/2,0),'post')
+ add(stakePart(parent,'Part','MarkerGrip',WRAP,Enum.Material.Fabric),Vector3.new(.2,.5,.2)*STAKE,CFrame.new(0,GRIP_AT,0),'fixed')
+ s.flag=add(stakePart(parent,'Part','MarkerFlag',PLOT_COLOR,Enum.Material.Fabric),Vector3.new(.05,.62,.95)*STAKE,CFrame.new(0,SHAFT-.36*STAKE,0),'flag')
+ s.tip=add(stakePart(parent,'Part','MarkerTip',PLOT_COLOR,Enum.Material.Neon),Vector3.one*.34*STAKE,CFrame.new(0,SHAFT,0),'fixed')
+ s.tip.Shape=Enum.PartType.Ball
+ if trail then
+  -- A ribbon of light off the cap in flight.
+  local a0=Instance.new('Attachment');a0.Position=Vector3.new(.3,0,0);a0.Parent=s.tip
+  local a1=Instance.new('Attachment');a1.Position=Vector3.new(-.3,0,0);a1.Parent=s.tip
+  local t=Instance.new('Trail');t.Attachment0=a0;t.Attachment1=a1;t.Lifetime=.35;t.LightEmission=.6
+  t.Color=ColorSequence.new(Color3.new(1,1,1),PLOT_COLOR);t.FaceCamera=true;t.MinLength=.05
+  t.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.2),NumberSequenceKeypoint.new(1,1)})
+  t.WidthScale=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,.1)})
+  t.Parent=s.tip;s.trail=t
+ end
+ return s
+end
+-- A frame at `pos` whose UpVector is `up`, turned `roll` about it.
+local function upFrame(pos,up,roll)
+ local right=up:Cross(Vector3.yAxis)
+ right=right.Magnitude>1e-3 and right.Unit or Vector3.xAxis
+ local cf=CFrame.fromMatrix(pos,right,up)
+ return roll and cf*CFrame.Angles(0,roll,0) or cf
+end
+-- Pose a javelin: `frame` is its foot, the shaft up its UpVector. `squash`
+-- (-1 to 1) makes the shaft short and fat (or long and thin) for a moment;
+-- `wave` swings the flag, `flap` scales how far it stands out.
+local function poseStake(s,frame,transparency,wave,squash,flap)
  local q=squash or 0
- local size=Vector3.new(.22*(1+.5*q),2.2*(1-.25*q),.22*(1+.5*q))*STAKE
- if s.post.Size~=size then s.post.Size=size end
- local h=1.1*STAKE*(1-.25*q)
- s.post.CFrame=frame*CFrame.new(0,h,0)
- s.flag.CFrame=frame*CFrame.new(0,h*1.68,.48*STAKE)*CFrame.Angles(0,math.sin(wave or 0)*.3,0)
- s.tip.CFrame=frame*CFrame.new(0,h*2.05,0)
- s.post.Transparency=transparency;s.flag.Transparency=transparency;s.tip.Transparency=transparency
+ local long,fat=1-.22*q,1+.45*q
+ for _,e in ipairs(s.parts) do
+  local off=e.off
+  if e.kind~='point' then off=off.Rotation+Vector3.new(off.X,e.y*long,off.Z) end
+  local cf=frame*off
+  if e.kind=='flag' then
+   cf=cf*CFrame.Angles(0,math.sin(wave or 0)*.35,0)*CFrame.new(0,0,.5*STAKE*(flap or 1))
+  elseif e.kind=='post' then
+   local size=Vector3.new(e.size.X*fat,e.size.Y*long,e.size.Z*fat)
+   if e.part.Size~=size then e.part.Size=size end
+  end
+  e.part.CFrame=cf
+ end
+ if s.clear~=transparency then
+  s.clear=transparency
+  for _,e in ipairs(s.parts) do e.part.Transparency=transparency end
+ end
+end
+local function dropStake(s)
+ for _,e in ipairs(s.parts) do e.part:Destroy() end
+end
+-- The R15 joints the throw poses (nil on R6: the javelin still flies, held
+-- where the hand would be). A joint is a Motor6D (posed through its C0) or,
+-- with Roblox's avatar joint upgrade, an AnimationConstraint (posed through
+-- its Attachment0, the same frame in the parent part). Each keeps where it
+-- started, and is put back exactly.
+local function joint(character,partName,jointName)
+ local p=character:FindFirstChild(partName)
+ local m=p and p:FindFirstChild(jointName)
+ if m and m:IsA('Motor6D') then return {motor=m,base=m.C0} end
+ if m and m:IsA('AnimationConstraint') then
+  local a=m.Attachment0
+  if a then return {attachment=a,base=a.CFrame} end
+ end
+ return nil
+end
+local function poseJoint(j,cf)
+ if not j then return end
+ if j.motor and j.motor.Parent then j.motor.C0=j.base*cf
+ elseif j.attachment and j.attachment.Parent then j.attachment.CFrame=j.base*cf end
+end
+local function throwJoints(character)
+ if not character then return nil end
+ local rs,waist=joint(character,'RightUpperArm','RightShoulder'),joint(character,'UpperTorso','Waist')
+ if not rs or not waist then return nil end
+ return {character=character,rs=rs,re=joint(character,'RightLowerArm','RightElbow'),ls=joint(character,'LeftUpperArm','LeftShoulder'),waist=waist}
+end
+function View:applyPose(pose,w)
+ local character=self.refs.player.Character
+ if self.joints and self.joints.character~=character then self.joints=nil end
+ if w<.002 then self:restorePose();return end
+ local j=self.joints
+ if not j then
+  j=throwJoints(character)
+  if not j then return end
+  self.joints=j
+ end
+ poseJoint(j.rs,CFrame.Angles(pose.rx*w,0,pose.rz*w))
+ poseJoint(j.re,CFrame.Angles(pose.ex*w,0,0))
+ poseJoint(j.ls,CFrame.Angles(pose.lx*w,0,pose.lz*w))
+ poseJoint(j.waist,CFrame.Angles(pose.wx*w,pose.wy*w,0))
+end
+function View:restorePose()
+ local j=self.joints
+ if not j then return end
+ for _,k in ipairs({'rs','re','ls','waist'}) do
+  if j[k] then poseJoint(j[k],CFrame.identity) end
+ end
+ self.joints=nil
+end
+-- Holding, drawing back, the whip and follow-through, then back to rest.
+function View:stepPose(clock,dt,aiming,power)
+ local pose,target
+ local a=self.throwAnim
+ if a then
+  local t=clock-a.at
+  if t<WHIP then local u=t/WHIP;pose=mix(a.from,POSES.release,u*u)
+  elseif t<WHIP+FOLLOW then pose=mix(POSES.release,POSES.follow,ease((t-WHIP)/FOLLOW))
+  elseif t<WHIP+FOLLOW+RECOVER then pose=mix(POSES.follow,POSES.rest,ease((t-WHIP-FOLLOW)/RECOVER))
+  else self.throwAnim=nil;pose=POSES.rest end
+  target=1
+ elseif aiming then
+  pose=power and mix(POSES.ready,POSES.drawn,1-(1-power)^2) or POSES.ready
+  target=1
+ else
+  -- Put away: the arm comes down the short way (from drawn back, down
+  -- behind; not over the top).
+  pose=self.lastPose or POSES.rest
+  if pose.rx>math.pi then pose=table.clone(pose);pose.rx-=math.pi*2 end
+  target=0
+ end
+ self.poseW=(self.poseW or 0)+(target-(self.poseW or 0))*math.min(1,dt*(target>0 and 14 or 8))
+ self.lastPose=pose
+ self:applyPose(pose,self.poseW)
+end
+-- The camera: in and over the shoulder as you draw back, kicked out wide by
+-- the throw, punched in by the hit. Both are added on top of whatever else
+-- sets them, and given back exactly.
+function View:stepCamera(dt,charge)
+ local cam=self.cam
+ local reduced=self.refs.reduced and self.refs.reduced()
+ cam.view+=(charge-cam.view)*math.min(1,dt*(charge>cam.view and 10 or 8))
+ cam.kick*=math.exp(-dt*5.5)
+ local fov=reduced and 0 or (-CHARGE_FOV*cam.view+cam.kick)
+ local camera=workspace.CurrentCamera
+ if camera and camera.CameraType~=Enum.CameraType.Scriptable then
+  local d=fov-cam.fov
+  if math.abs(d)>.01 then camera.FieldOfView=math.clamp(camera.FieldOfView+d,20,110);cam.fov=fov end
+ end
+ local character=self.refs.player.Character
+ local humanoid=character and character:FindFirstChildOfClass('Humanoid')
+ if cam.humanoid~=humanoid then cam.humanoid=humanoid;cam.offset=Vector3.zero end
+ local want=reduced and Vector3.zero or SHOULDER*cam.view
+ if humanoid and (want-cam.offset).Magnitude>.005 then
+  humanoid.CameraOffset+=want-cam.offset;cam.offset=want
+ end
+end
+function View:restoreCamera()
+ local cam=self.cam
+ if not cam then return end
+ local camera=workspace.CurrentCamera
+ if camera and cam.fov~=0 then camera.FieldOfView-=cam.fov end
+ if cam.humanoid and cam.humanoid.Parent then cam.humanoid.CameraOffset-=cam.offset end
+ cam.fov=0;cam.offset=Vector3.zero;cam.kick=0;cam.view=0
 end
 function View:buildTools()
  local refs=self.refs
@@ -139,11 +355,11 @@ function View:buildTools()
    local neck=Instance.new('Frame');neck.AnchorPoint=Vector2.new(.5,.5);neck.Position=UDim2.fromScale(.5,.4)
    neck.Size=UDim2.fromOffset(11,11);neck.BackgroundColor3=tool.color;neck.BorderSizePixel=0;neck.Rotation=45;neck.Parent=ring
   else
-   -- A little stake with a flag.
-   local post=Instance.new('Frame');post.AnchorPoint=Vector2.new(.5,.5);post.Position=UDim2.fromScale(.44,.36)
-   post.Size=UDim2.fromOffset(4,28);post.BackgroundColor3=Color3.fromRGB(200,170,140);post.BorderSizePixel=0;post.Parent=ring
-   local flag=Instance.new('Frame');flag.AnchorPoint=Vector2.new(0,.5);flag.Position=UDim2.fromScale(.47,.26)
-   flag.Size=UDim2.fromOffset(15,11);flag.BackgroundColor3=tool.color;flag.BorderSizePixel=0;flag.Parent=ring
+   -- A little javelin with a flag, tipped up.
+   local post=Instance.new('Frame');post.AnchorPoint=Vector2.new(.5,.5);post.Position=UDim2.fromScale(.48,.36)
+   post.Size=UDim2.fromOffset(4,34);post.Rotation=35;post.BackgroundColor3=Color3.fromRGB(200,170,140);post.BorderSizePixel=0;post.Parent=ring
+   local flag=Instance.new('Frame');flag.AnchorPoint=Vector2.new(0,.5);flag.Position=UDim2.fromScale(.28,.28)
+   flag.Size=UDim2.fromOffset(13,10);flag.Rotation=35;flag.BackgroundColor3=tool.color;flag.BorderSizePixel=0;flag.Parent=ring
   end
   local name=label(ring,tool.name,13);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.76);name.Size=UDim2.fromScale(.9,.3)
   local key=label(ring,tool.hint,12,Color3.fromRGB(200,205,235));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(6,3);key.Size=UDim2.fromOffset(14,14)
@@ -155,19 +371,23 @@ function View:buildTools()
  for n=1,ARC_DOTS do
   local d=fxPart(folder,'ArcDot',PLOT_COLOR,Enum.PartType.Ball);d.Size=Vector3.one*.3;dots[n]=d
  end
- local landing=fxPart(folder,'ArcLanding',PLOT_COLOR,Enum.PartType.Cylinder);landing.Size=Vector3.new(.08,2.4,2.4)
+ local landing=fxPart(folder,'ArcLanding',PLOT_COLOR,Enum.PartType.Cylinder)
+ local fill=fxPart(folder,'ArcFill',PLOT_COLOR,Enum.PartType.Cylinder)
  self.bar=bar;self.slots=slots
- self.plot={folder=folder,ghost=plotStrips(folder,'PlotGhost'),mark=plotStrips(folder,'PlotEdge'),dots=dots,landing=landing,
+ self.cam={fov=0,kick=0,view=0,offset=Vector3.zero}
+ self.plot={folder=folder,ghost=plotStrips(folder,'PlotGhost'),mark=plotStrips(folder,'PlotEdge'),dots=dots,landing=landing,fill=fill,
   held=stake(folder),throws={},name=slots.plot.name}
 end
 -- Take a tool out, or put it away (pressing the one in your hand).
 function View:equip(id)
- if not self.bar or not self.bar.Visible then return end
+ if not self.bar or not self.bar.Visible or self.throwAnim then return end
  if os.clock()<(self.equipAt or -10)+.12 then return end
  self.equipAt=os.clock()
  local was=self.tool
  self.tool=(was~=id) and id or nil
+ self.charging=nil
  self.refs.audio:play('click',nil,{level=.7,pitch=self.tool and 1.25 or .8})
+ if self.tool=='plot' then self.refs.audio:play('flag_charge',nil,{level=.45,pitch=1.15}) end
 end
 -- True while the vacuum is out (Client hands this to DigVacuum).
 function View:vacuumHeld(): boolean
@@ -175,18 +395,20 @@ function View:vacuumHeld(): boolean
 end
 -- The javelin throw (owner, Nov 24: "it should be sorta like a javelin. you
 -- hold down and the arc gets longer, and when you let go it launches in the
--- direction of the camera"). With the flag out you strafe (you face where
--- the camera faces, so you can walk one way and throw another); press and
--- hold (mouse, touch, R2) to draw it back: the arc stretches from THROW_MIN
--- to THROW_RANGE over CHARGE_TIME; let go to throw it along the camera.
-local CHARGE_TIME=1.1
--- How far a throw at `power` (0 to 1) goes, along the camera's heading.
-function View:throwTarget(root,power,ground)
+-- direction of the camera"). With it out you strafe (you face where the
+-- camera faces); press and hold (mouse, touch, R2) to draw it back: the arc
+-- stretches from THROW_MIN to THROW_RANGE over CHARGE_TIME; let go to throw
+-- it along the camera.
+function View:heading(root)
  local camera=workspace.CurrentCamera
  local look=camera and camera.CFrame.LookVector or root.CFrame.LookVector
  local flat=Vector3.new(look.X,0,look.Z)
  if flat.Magnitude<1e-3 then flat=Vector3.new(root.CFrame.LookVector.X,0,root.CFrame.LookVector.Z) end
- flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zAxis
+ return flat.Magnitude>1e-3 and flat.Unit or Vector3.zAxis
+end
+-- Where a throw at `power` (0 to 1) lands, along the camera's heading.
+function View:throwTarget(root,power,ground)
+ local flat=self:heading(root)
  local e=1-(1-math.clamp(power,0,1))^2
  local at=root.Position+flat*(THROW_MIN+(THROW_RANGE-THROW_MIN)*e)
  local y=ground
@@ -199,13 +421,21 @@ function View:throwTarget(root,power,ground)
  end
  return Vector3.new(at.X,y,at.Z)
 end
--- The throw's arc from your hand to `to` (u from 0 to 1).
-local function arcAt(from,to,u)
- local h=2.5+(to-from).Magnitude*.22
- return from:Lerp(to,u)+Vector3.yAxis*h*4*u*(1-u)
+-- The flight path from the javelin's point to `to` (s from 0 to 1): a
+-- parabola, higher for longer throws. hang(u) runs along it in time: fast
+-- off the hand, slower over the top, fast into the ground.
+local function arcHeight(from,to)
+ return 3+.24*Vector3.new(to.X-from.X,0,to.Z-from.Z).Magnitude
 end
-local function handOf(root)
- return root.CFrame:PointToWorldSpace(Vector3.new(1.1,1.4,-.2))
+local function arcAt(from,to,s)
+ return from:Lerp(to,s)+Vector3.yAxis*arcHeight(from,to)*4*s*(1-s)
+end
+local HANG=.34
+local function hang(u)
+ return u+HANG*math.sin(2*math.pi*u)/(2*math.pi)
+end
+local function flightTime(from,to)
+ return .5+.011*Vector3.new(to.X-from.X,0,to.Z-from.Z).Magnitude
 end
 -- Charge strength now (0 to 1), or nil when not drawing back.
 function View:power()
@@ -214,9 +444,9 @@ function View:power()
 end
 -- Mouse / touch / R2 down in the world: start drawing back. True if used.
 function View:press()
- if self.tool~='plot' or not self.bar or not self.bar.Visible or not self.root then return false end
+ if self.tool~='plot' or not self.bar or not self.bar.Visible or not self.root or self.throwAnim then return false end
  if not self.charging and os.clock()>=(self.plot.firedAt or 0)+.4 then
-  self.charging=os.clock()
+  self.charging=os.clock();self.fullAt=nil
   self.refs.audio:play('flag_charge',nil,{level=.8})
  end
  return true
@@ -229,43 +459,80 @@ function View:release()
  self:throwPlot(power)
  return true
 end
--- A world tap / click while the flag is out belongs to the throw (Client
+-- A world tap / click while the javelin is out belongs to the throw (Client
 -- asks first so it does not also command drones).
 function View:click()
- return (self.tool=='plot' and self.bar~=nil and self.bar.Visible) or os.clock()<(self.plot and self.plot.firedAt or -10)+.3
+ return (self.tool=='plot' and self.bar~=nil and self.bar.Visible) or self.throwAnim~=nil or os.clock()<(self.plot and self.plot.firedAt or -10)+.3
 end
+-- Let go: the whip starts; the javelin leaves the hand RELEASE_AT later
+-- (stepHeld), for where you were aiming when you let go.
 function View:throwPlot(power)
  local plot=self.plot
  local root=self.root
- if not plot or not root or self.tool~='plot' then return end
+ if not plot or not root or self.tool~='plot' or self.throwAnim then return end
  local ground=self.ground or (root.Position.Y-3)
- local to=self:throwTarget(root,power,ground)
- local from=handOf(root)
+ self.throwAnim={at=os.clock(),from=self.lastPose or POSES.drawn,power=power,to=self:throwTarget(root,power,ground),heading=self:heading(root)}
  plot.firedAt=os.clock()
- local dist=(to-from).Magnitude
- table.insert(plot.throws,{from=from,to=to,at=os.clock(),T=.42+dist*.0095,stake=stake(plot.folder,true),root=root,power=power})
- self.tool=nil
- self.refs.audio:play('flag_throw',from,{level=.7+.3*power,pitch=1.1-.15*power})
+ self.cam.kick+=RELEASE_FOV*(.35+.65*power)
+ self.refs.audio:play('jav_whoosh',root.Position,{level=.6+.4*power,pitch=1.12-.2*power})
+ self.refs.audio:play('flag_throw',root.Position,{level=.45+.25*power,pitch=1.1-.15*power})
 end
 -- Owner, Nov 24: "make it slow the movement speed when holding items". A
 -- tool in hand takes TOOL_SLOW studs/s off your walk speed while it is out
--- (added on top of whatever else changes the speed, and given back exactly).
+-- (more while you draw the javelin back), added on top of whatever else
+-- changes the speed and given back exactly.
 local TOOL_SLOW={vacuum=6,plot=3}
+local DRAW_SLOW=5
 function View:stepToolSlow()
  local character=self.refs.player.Character
  local humanoid=character and character:FindFirstChildOfClass('Humanoid')
  if self.slowHumanoid and self.slowHumanoid~=humanoid then self.slow=nil;self.slowHumanoid=nil end
  local want=self.tool and TOOL_SLOW[self.tool] or 0
+ local power=self:power()
+ if power then want+=math.floor(DRAW_SLOW*power*2+.5)/2 end
  local have=self.slow or 0
  if humanoid and want~=have then
   humanoid.WalkSpeed=math.max(0,humanoid.WalkSpeed-want+have)
   self.slow=want>0 and want or nil;self.slowHumanoid=want>0 and humanoid or nil
  end
 end
+-- The javelin in your hand: point forward along the throw, tipped up more as
+-- you draw back, trembling at full draw; flat and forward through the whip.
+-- Returns where its point is.
+function View:stepHeld(root,now,clock,power)
+ local plot=self.plot
+ local a=self.throwAnim
+ local fwd=a and a.heading or self:heading(root)
+ local e=1-(1-(power or 0))^2
+ local whip=a and math.clamp((clock-a.at)/WHIP,0,1) or 0
+ local tilt=math.rad(18+16*e)
+ if a then tilt=math.rad(18+16*(1-(1-a.power)^2))*(1-whip)+math.rad(4)*whip end
+ local along=(fwd*math.cos(tilt)+Vector3.yAxis*math.sin(tilt)).Unit
+ local hand
+ local character=root.Parent
+ local rh=self.joints and character and character:FindFirstChild('RightHand')
+ if rh and rh:IsA('BasePart') then
+  local grip=rh:FindFirstChild('RightGripAttachment')
+  hand=grip and grip:IsA('Attachment') and grip.WorldPosition or rh.Position
+ else
+  -- (No arm pose on this rig: held over the shoulder, drawn back by hand.)
+  hand=root.CFrame:PointToWorldSpace(Vector3.new(1.1,1.5,-.2))-fwd*(1.5*e)+Vector3.yAxis*(.3*e)
+  if a then hand+=fwd*(2.4*whip*whip) end
+ end
+ if power and power>=1 and not a then hand+=Vector3.new(math.sin(now*47),math.sin(now*53),math.sin(now*41))*.025 end
+ local foot=hand+along*GRIP_AT
+ poseStake(plot.held,upFrame(foot,-along,0),0,now*5,0,1)
+ return foot+along*POINT
+end
+function View:hideHeld()
+ poseStake(self.plot.held,CFrame.new(0,-500,0),1)
+end
 function View:stepPlot(now,root)
  local plot=self.plot
  if not plot then return end
  local player=self.refs.player
+ local clock=os.clock()
+ local dt=math.clamp(clock-(self.plotStep or clock),0,.1);self.plotStep=clock
  local digging=player:GetAttribute('MA_Digging')==true
  local size=tonumber(player:GetAttribute('MA_DigPlotSize'))
  local ground=tonumber(player:GetAttribute('MA_DigGround'))
@@ -278,9 +545,15 @@ function View:stepPlot(now,root)
  local show=digging and size~=nil and root~=nil and not self.refs.hidden()
  self.root=root;self.ground=ground
  self.bar.Visible=show
- if not show then self.tool=nil end
+ -- A tool stays in hand through a short hide (a menu, a step off the field
+ -- edge): it pauses and picks up again (owner, Nov 24: the vacuum should
+ -- "not randomly pause"). Away longer than 2.5 s, it is put away.
+ if show then self.hideAt=nil
+ elseif self.tool then
+  self.hideAt=self.hideAt or clock
+  if clock-self.hideAt>2.5 then self.tool=nil end
+ end
  self:stepToolSlow()
- local clock=os.clock()
  if show then
   local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
   self.bar.Position=UDim2.new(.5,0,1,touch and -20 or -14)
@@ -302,99 +575,133 @@ function View:stepPlot(now,root)
   else plot.name.Text='PLOT' end
  end
  local y=(ground or (root and root.Position.Y-3) or 0)+.14
- -- The marked plot: once the flag has settled the server stamps it, and the
- -- square appears (owner, Nov 24: "with the old beam and particles to
- -- signify it is placed with a little bit of screenshake"): its outline
- -- snaps out from the flag while walls of light rise off all four edges
- -- (the square selector's old reveal) with sparkles along them, and fade.
+ -- The marked plot: once the javelin has settled the server stamps it, and
+ -- the square snaps out from it (revealPlot); the javelin that asked for it
+ -- stays planted while it is dug.
  if x0 and serial then
   if serial~=plot.serial then
-   if plot.serial~=nil or #plot.throws>0 then self:revealPlot(x0,z0,x1,z1,y,now) end
+   local mine
+   for i=#plot.throws,1,-1 do
+    local t=plot.throws[i]
+    if t.state=='wait' and not mine then mine=t;t.state='planted';t.serial=serial;t.revealAt=clock
+    elseif t.state=='planted' then t.state='pull';t.pullAt=clock end
+   end
+   if plot.serial~=nil or mine then self:revealPlot(x0,z0,x1,z1,y,now,mine) end
    plot.serial=serial;plot.stampedAt=clock
   end
   local age=clock-(plot.stampedAt or -10)
-  local grow=age<.32 and 1-(1-age/.32)^3 or 1
+  local grow=backOut(age/.38)
   local cx,cz=(x0+x1)*.5,(z0+z1)*.5
   local hx,hz=(x1-x0)*.5*grow,(z1-z0)*.5*grow
   local flash=pulse(age,.7)
   placeStrips(plot.mark,cx-hx,cz-hz,cx+hx,cz+hz,y,.7+.9*flash,.12)
  else
+  if plot.serial~=nil then
+   for _,t in ipairs(plot.throws) do if t.state=='planted' then t.state='pull';t.pullAt=clock end end
+  end
   plot.serial=nil
   for _,p in ipairs(plot.mark) do p.Transparency=1 end
  end
  self:stepReveal(clock)
- -- Holding the flag: you face where the camera faces (strafe), the flag is
- -- held up like a javelin and drawn back as you charge, and a dotted arc,
- -- a landing ring and the square it would stamp stretch out with it.
- local aiming=show and self.tool=='plot' and root~=nil
+ -- Holding the javelin: you face where the camera faces (strafe) and the
+ -- arm poses it; drawing back stretches a dotted arc to a landing ring and
+ -- the square it would stamp.
+ local aiming=show and self.tool=='plot' and root~=nil and not self.throwAnim
+ if not aiming then self.charging=nil end
+ local power=aiming and self:power() or nil
+ if power and power>=1 and not self.fullAt then
+  -- Fully drawn: a soft cloth snap.
+  self.fullAt=clock
+  self.refs.audio:play('flag_charge',nil,{level=.6,pitch=.78})
+ end
+ self:stepPose(clock,dt,aiming,power)
+ self:stepCamera(dt,power and (1-(1-power)^2) or 0)
+ local a=self.throwAnim
  local character=root and root.Parent
  local humanoid=character and character:FindFirstChildOfClass('Humanoid')
- if aiming and humanoid then
-  local camera=workspace.CurrentCamera
-  local look=camera and camera.CFrame.LookVector
-  local flat=look and Vector3.new(look.X,0,look.Z)
-  if flat and flat.Magnitude>1e-3 then
-   if humanoid.AutoRotate then humanoid.AutoRotate=false;self.turned=humanoid end
-   root.CFrame=CFrame.lookAt(root.Position,root.Position+flat.Unit)
-  end
+ local facing=(aiming or (a and clock-a.at<WHIP+.2)) and root~=nil
+ if facing and humanoid then
+  local flat=a and a.heading or self:heading(root)
+  if humanoid.AutoRotate then humanoid.AutoRotate=false;self.turned=humanoid end
+  root.CFrame=CFrame.lookAt(root.Position,root.Position+flat)
  elseif self.turned then
   if self.turned.Parent and self.tool~='vacuum' then self.turned.AutoRotate=true end
   self.turned=nil
  end
- if not aiming then self.charging=nil end
- if aiming and size then
-  local power=self:power() or 0
-  local to=self:throwTarget(root,power,ground or root.Position.Y-3)
-  local from=handOf(root)
-  local charging=self.charging~=nil
+ local point
+ if root and (aiming or (a and not a.fired)) then point=self:stepHeld(root,now,clock,power) else self:hideHeld() end
+ -- It leaves the hand at the top of the whip.
+ if a and not a.fired and clock-a.at>=RELEASE_AT and point then
+  a.fired=true
+  self.tool=nil
+  self:launch(point,a.to,a.power)
+  self:hideHeld()
+ end
+ if aiming and size and point then
+  local p=power or 0
+  local charging=power~=nil
+  local to=self:throwTarget(root,p,ground or root.Position.Y-3)
   for n,d in ipairs(plot.dots) do
-   local u=((n-1)+(now*2.2)%1)/ARC_DOTS
-   d.CFrame=CFrame.new(arcAt(from,to,u))
-   d.Size=Vector3.one*(.22+.16*u)
-   d.Transparency=(charging and .1 or .45)+.5*u*u
+   local u=((n-1)+(now*(charging and 2.6 or 1.4))%1)/ARC_DOTS
+   local s=hang(u)
+   d.CFrame=CFrame.new(arcAt(point,to,s))
+   d.Size=Vector3.one*(.18+.18*u)*(charging and 1 or .8)
+   d.Transparency=charging and (.08+.55*u*u) or (.55+.4*u)
   end
-  plot.landing.CFrame=CFrame.new(to+Vector3.yAxis*.12)*CFrame.Angles(0,0,math.pi/2)
-  local beat=1+.12*math.sin(now*6)
-  plot.landing.Size=Vector3.new(.08,2.4*beat,2.4*beat);plot.landing.Transparency=charging and .25 or .5
+  local beat=1+.1*math.sin(now*(charging and 10 or 5))
+  flatRing(plot.landing,to+Vector3.yAxis*.12,(2.8-.6*p)*beat)
+  plot.landing.Transparency=charging and .25 or .55
+  -- The ring fills as the throw is drawn back, and flashes at full.
+  local full=power and power>=1
+  flatRing(plot.fill,to+Vector3.yAxis*.1,math.max(.05,(2.8-.6*p)*p*.92))
+  plot.fill.Transparency=charging and (full and .35+.2*math.sin(now*14) or .62) or 1
   local cx,cz=math.floor(to.X/2+.5)*2,math.floor(to.Z/2+.5)*2
   local half=size*.5
-  placeStrips(plot.ghost,cx-half,cz-half,cx+half,cz+half,to.Y+.14,.35,(charging and .45 or .65)+.08*math.sin(now*3))
-  -- In hand: held up over the shoulder, point forward, drawn back and
-  -- trembling a little as the charge fills.
-  local fwd=Vector3.new(to.X-from.X,0,to.Z-from.Z)
-  fwd=fwd.Magnitude>1e-3 and fwd.Unit or Vector3.zAxis
-  local e=1-(1-power)^2
-  local shake=power>=1 and Vector3.new(math.sin(now*47),math.sin(now*53),0)*.03 or Vector3.zero
-  local grip=from-fwd*(1.3*e)+Vector3.yAxis*(.3*e)+shake
-  -- The post lies along the throw, tipped up 20-35 degrees.
-  local tilt=math.rad(20+15*e)
-  local along=(fwd*math.cos(tilt)+Vector3.yAxis*math.sin(tilt)).Unit
-  local frame=CFrame.lookAt(grip,grip+along)*CFrame.Angles(-math.pi/2,0,0)
-  poseStake(plot.held,frame*CFrame.new(0,-1.1*STAKE,0),0,now*5)
+  placeStrips(plot.ghost,cx-half,cz-half,cx+half,cz+half,to.Y+.14,.35,(charging and .45 or .7)+.08*math.sin(now*3))
  else
   for _,d in ipairs(plot.dots) do d.Transparency=1 end
-  plot.landing.Transparency=1
+  plot.landing.Transparency=1;plot.fill.Transparency=1
   for _,p in ipairs(plot.ghost) do p.Transparency=1 end
-  poseStake(plot.held,CFrame.new(0,-500,0),1)
  end
- self:stepThrows(now,clock,size)
+ self:stepThrows(now,clock,dt)
 end
--- Owner, Nov 24: "make the flag much more satisfying when it lands ... stick
--- in the ground with an elastic wiggle, with some rock and dust particles.
--- after the flag lands, there is a beat for it to settle". In flight it
--- flies point first like a javelin; it sticks in at the angle it came in,
--- squashes, then springs back and forth (a damped wobble) while dirt, dust
--- and rock chips fly out; SETTLE seconds later the dust has dropped, the
--- plot is asked for (server stamps it; the square appears, revealPlot) and
--- the flag stays planted a while, then sinks away.
-local SETTLE=.5
+-- Off it goes: from the javelin's point along the arc to `to`.
+function View:launch(from,to,power)
+ local plot=self.plot
+ local T=flightTime(from,to)
+ local t={state='fly',from=from,to=to,at=os.clock(),T=T,power=power,stake=stake(plot.folder,true),spin=(math.random()<.5 and -1 or 1)*(7+5*power)}
+ -- The ring where it will come down, tightening as it falls.
+ t.ring=fxPart(plot.folder,'ThrowRing',PLOT_COLOR,Enum.PartType.Cylinder)
+ table.insert(plot.throws,t)
+ if (to-from).Magnitude>14 then self.refs.audio:play('jav_fly',from:Lerp(to,.3),{level=.5+.5*power,pitch=1.05-.1*power}) end
+end
+-- The hit: dirt, dust, chips, a ring of dust over the ground, a flash and a
+-- scar; a short hit-stop on a strong throw, the camera punched in.
 local CHIP_COLOR=Color3.fromRGB(128,112,98)
-function View:landBurst(t)
- local folder=self.plot.folder
+function View:landJavelin(t,clock)
+ t.state='stuck';t.landAt=clock
+ local power=t.power or 0
+ local audio=self.refs.audio
+ audio:play('jav_stick',t.to,{level=.7+.3*power,pitch=1.05-.12*power})
+ audio:play('flag_land',t.to,{level=.6+.3*power})
+ if self.refs.presentation then self.refs.presentation:cameraBeat(power>.6 and 'Split' or 'Pop',t.to,workspace:GetServerTimeNow(),.45+.6*power) end
+ self.cam.kick-=HIT_FOV*(.45+.55*power)
+ local reduced=self.refs.reduced and self.refs.reduced()
+ if self.refs.freeze and power>.35 and not reduced then
+  self.refs.freeze(.04+.05*power,{light=true,punch=1.5+2*power,shake=.04+.04*power,tint=PLOT_COLOR})
+ end
+ -- Stuck in at the angle it came in (about half of it, so it reads upright).
+ local inDir=t.dir or Vector3.new(0,-1,0)
+ t.lean=((-inDir):Lerp(Vector3.yAxis,.5)).Unit
+ local side=Vector3.yAxis:Cross(t.lean)
+ t.wobAxis=side.Magnitude>1e-3 and side.Unit or Vector3.xAxis
+ if t.ring then t.ring:Destroy();t.ring=nil end
+ if t.stake.trail then t.stake.trail.Enabled=false end
  t.chips={}
- if self.refs.reduced and self.refs.reduced() then return end
+ if reduced then return end
+ local folder=self.plot.folder
  local puff=fxPart(folder,'MarkerPuff',PLOT_COLOR);puff.Size=Vector3.one*.2;puff.CFrame=CFrame.new(t.to)
- local dirt=Instance.new('ParticleEmitter');dirt.Rate=0;dirt.Speed=NumberRange.new(9,18);dirt.SpreadAngle=Vector2.new(50,50)
+ local dirt=Instance.new('ParticleEmitter');dirt.Rate=0;dirt.Speed=NumberRange.new(9,18+8*power);dirt.SpreadAngle=Vector2.new(50,50)
  dirt.Lifetime=NumberRange.new(.35,.7);dirt.Acceleration=Vector3.new(0,-50,0);dirt.Drag=2
  dirt.Color=ColorSequence.new(Color3.fromRGB(150,120,92),Color3.fromRGB(110,92,78))
  dirt.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(1,0)})
@@ -405,87 +712,140 @@ function View:landBurst(t)
  dust.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,1.2),NumberSequenceKeypoint.new(1,3.6)})
  dust.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.45),NumberSequenceKeypoint.new(1,1)})
  dust.EmissionDirection=Enum.NormalId.Top;dust.Parent=puff
- if dirt.Emit then dirt:Emit(26);dust:Emit(10) end
- t.puff=puff
+ -- A ring of dust running out over the ground.
+ local skirt=Instance.new('ParticleEmitter');skirt.Rate=0;skirt.Speed=NumberRange.new(10,16);skirt.SpreadAngle=Vector2.new(4,180)
+ skirt.Texture='rbxasset://textures/particles/smoke_main.dds';skirt.Lifetime=NumberRange.new(.45,.7);skirt.Drag=6
+ skirt.Color=ColorSequence.new(Color3.fromRGB(206,190,170));skirt.LightInfluence=1
+ skirt.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.8),NumberSequenceKeypoint.new(1,2.2)})
+ skirt.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(1,1)})
+ skirt.EmissionDirection=Enum.NormalId.Right;skirt.Parent=puff
+ local light=Instance.new('PointLight');light.Color=PLOT_COLOR;light.Range=10+6*power;light.Brightness=0;light.Shadows=false;light.Parent=puff
+ if dirt.Emit then dirt:Emit(math.floor(22+14*power));dust:Emit(10);skirt:Emit(math.floor(18+14*power)) end
+ t.puff=puff;t.light=light
+ -- A shock ring on the ground and a dark scar where it went in.
+ t.shock=fxPart(folder,'MarkerShock',Color3.new(1,1,1):Lerp(PLOT_COLOR,.4),Enum.PartType.Cylinder)
+ t.scar=fxPart(folder,'MarkerScar',Color3.fromRGB(70,56,46),Enum.PartType.Cylinder);t.scar.Material=Enum.Material.SmoothPlastic
+ flatRing(t.scar,t.to+Vector3.yAxis*.05,1.6+1.2*power)
  -- Rock chips: little wedges flung out, tumbling, falling back.
  for n=1,9 do
   local chip=Instance.new('WedgePart');chip.Name='MarkerChip';chip.Anchored=true;chip.CanCollide=false;chip.CanQuery=false;chip.CanTouch=false
   chip.CastShadow=false;chip.Material=Enum.Material.Slate;chip.Color=CHIP_COLOR:Lerp(Color3.new(1,1,1),math.random()*.25)
   chip.Size=Vector3.new(.25+math.random()*.35,.2+math.random()*.3,.25+math.random()*.35);chip.Parent=folder
   local a=n/9*math.pi*2+math.random()*.5
-  table.insert(t.chips,{part=chip,pos=t.to+Vector3.yAxis*.3,vel=Vector3.new(math.cos(a)*(5+math.random()*6),9+math.random()*8,math.sin(a)*(5+math.random()*6)),
+  local push=1+.5*power
+  table.insert(t.chips,{part=chip,pos=t.to+Vector3.yAxis*.3,vel=Vector3.new(math.cos(a)*(5+math.random()*6)*push,(9+math.random()*8)*push,math.sin(a)*(5+math.random()*6)*push),
    rot=CFrame.Angles(math.random()*6,math.random()*6,math.random()*6),spin=Vector3.new(math.random()-.5,math.random()-.5,math.random()-.5)*16})
  end
 end
-function View:stepThrows(now,clock,size)
+local function clearThrow(t)
+ dropStake(t.stake)
+ for _,c in ipairs(t.chips or {}) do c.part:Destroy() end
+ for _,k in ipairs({'puff','ring','shock','scar'}) do if t[k] then t[k]:Destroy();t[k]=nil end end
+end
+function View:stepThrows(now,clock,dt)
  local plot=self.plot
  for i=#plot.throws,1,-1 do
   local t=plot.throws[i]
-  local age=clock-t.at
-  local u=age/t.T
-  local dt=math.clamp(clock-(t.step or clock),0,.05);t.step=clock
-  if u<1 then
-   -- Point first along the arc, the flag flapping.
-   local pos=arcAt(t.from,t.to,u)
-   local ahead=arcAt(t.from,t.to,math.min(1,u+.02))
+  if t.state=='fly' then
+   local u=math.clamp((clock-t.at)/t.T,0,1)
+   local s=hang(u)
+   local pos=arcAt(t.from,t.to,s)
+   local ahead=arcAt(t.from,t.to,math.min(1,s+.015))
    local dir=ahead-pos
-   t.dir=dir.Magnitude>1e-3 and dir.Unit or (t.dir or Vector3.zAxis)
-   local frame=CFrame.lookAt(pos,pos+t.dir)*CFrame.Angles(-math.pi/2,0,0)
-   poseStake(t.stake,frame*CFrame.new(0,-1.1*STAKE,0),0,now*16,-.15)
-  else
-   local after=age-t.T
-   if not t.landed then
-    t.landed=true
-    self.refs.audio:play('flag_land',t.to,{level=.8+.2*(t.power or 0)})
-    if self.refs.presentation then self.refs.presentation:cameraBeat('Pop',t.to,workspace:GetServerTimeNow(),.4) end
-    self:landBurst(t)
-    -- Stuck in at the angle it came in (half of it, so it reads upright).
-    local inDir=t.dir or Vector3.new(0,-1,0)
-    local up=(-inDir):Lerp(Vector3.yAxis,.55).Unit
-    t.lean=up
-    local side=Vector3.yAxis:Cross(up)
-    t.wobAxis=side.Magnitude>1e-3 and side.Unit or Vector3.xAxis
+   if dir.Magnitude>1e-3 then t.dir=dir.Unit end
+   local dirv=t.dir or Vector3.new(0,-1,0)
+   -- Point first: the foot trails the point by POINT; it spins on its
+   -- axis and flexes a little.
+   local flex=math.sin((clock-t.at)*38)*.05*(1-u)
+   local frame=upFrame(pos-dirv*POINT,-dirv,t.spin*(clock-t.at))*CFrame.Angles(flex,0,0)
+   poseStake(t.stake,frame,0,now*18,-.12,1.15)
+   if t.ring then
+    flatRing(t.ring,t.to+Vector3.yAxis*.12,3.6-2.2*u*u)
+    t.ring.Transparency=.6-.4*u
    end
-   if not t.asked and after>=SETTLE then
-    t.asked=true
+   if u>=1 then self:landJavelin(t,clock) end
+  else
+   local after=clock-(t.landAt or clock)
+   if t.state=='stuck' and after>=SETTLE then
+    t.state='wait';t.askedAt=clock
     self.refs.audio:play('flag_settle',t.to,{level=.8})
     self.refs.command:FireServer('DigPlot',{point=t.to})
+   elseif t.state=='wait' and clock-t.askedAt>REFUSED then
+    t.state='fall';t.fallAt=clock
+    self.refs.audio:play('stone_land',t.to,{level=.5,pitch=.8})
    end
-   -- Elastic: a hard squash, then a damped spring back and forth.
-   local wob=math.exp(-after*4.2)*math.sin(after*24)*.55
-   local squash=math.exp(-after*9)*math.cos(after*30)*.9
-   local stay=after>4.5 and (after-4.5)/.6 or 0
-   local base=CFrame.lookAt(t.to,t.to+t.lean)*CFrame.Angles(-math.pi/2,0,0)
-   local frame=CFrame.fromAxisAngle(t.wobAxis,wob)*base.Rotation+(t.to-t.lean*(.9+2.6*stay))
-   poseStake(t.stake,frame,stay>.6 and (stay-.6)/.4 or 0,now*6*math.exp(-after),math.clamp(squash,-.6,1))
+   -- Driven in, then a touch back up; the shaft twangs about the point.
+   local power=t.power or 0
+   local drive=math.min(1,after/.035)
+   local bury=BURY*drive*(1+.3*math.exp(-after*10)*math.cos(after*30))
+   local twang=(.32+.22*power)*math.exp(-after*5.5)*math.sin(after*32)
+   local squash=math.clamp(math.exp(-after*10)*math.cos(after*34)*.8,-.6,1)
+   local tilt,sink,clear=0,0,0
+   local flap=1
+   if t.state=='planted' then
+    -- The plot is stamped: the flag shakes out.
+    flap=1+.35*pulse(clock-(t.revealAt or -10),.5)
+   elseif t.state=='pull' then
+    -- The plot is done: it pulls out and fades.
+    local v=clock-t.pullAt
+    if v<.02 and t.puff and t.puff.Parent then
+     local dust=t.puff:FindFirstChildWhichIsA('ParticleEmitter')
+     if dust and dust.Emit then dust:Emit(8) end
+    end
+    sink=-1.1*ease(v/.4);clear=math.clamp((v-.15)/.35,0,1)
+    if v>=.55 then clearThrow(t);table.remove(plot.throws,i);continue end
+   elseif t.state=='fall' then
+    -- Refused: it topples over, bounces once and fades.
+    local v=clock-t.fallAt
+    local f=math.clamp(v/.42,0,1)
+    tilt=math.rad(78)*(f*f)+math.rad(8)*math.sin(math.clamp((v-.42)/.25,0,1)*math.pi)*(1-math.clamp((v-.42)/.25,0,1))
+    clear=math.clamp((v-.7)/.4,0,1)
+    if v>=1.1 then clearThrow(t);table.remove(plot.throws,i);continue end
+   end
+   local rot=CFrame.fromAxisAngle(t.wobAxis,twang+tilt)
+   local base=upFrame(Vector3.zero,t.lean)
+   local foot=t.to+rot:VectorToWorldSpace(t.lean*(POINT-bury+sink))
+   local planted=t.state=='planted'
+   poseStake(t.stake,CFrame.new(foot)*rot*base.Rotation,clear,now*(planted and 3 or 6)*(planted and 1 or math.exp(-after)),squash,flap)
    -- Rock chips fly and fall, then fade.
    for _,c in ipairs(t.chips or {}) do
-    c.vel+=Vector3.new(0,-55,0)*dt
-    c.pos+=c.vel*dt
-    if c.pos.Y<t.to.Y and c.vel.Y<0 then c.pos=Vector3.new(c.pos.X,t.to.Y,c.pos.Z);c.vel=Vector3.new(c.vel.X*.4,-c.vel.Y*.25,c.vel.Z*.4) end
-    c.rot=c.rot*CFrame.Angles(c.spin.X*dt,c.spin.Y*dt,c.spin.Z*dt)
-    c.part.CFrame=CFrame.new(c.pos)*c.rot
-    c.part.Transparency=math.clamp((after-.9)/.4,0,1)
+    if c.part.Parent then
+     c.vel+=Vector3.new(0,-55,0)*dt
+     c.pos+=c.vel*dt
+     if c.pos.Y<t.to.Y and c.vel.Y<0 then c.pos=Vector3.new(c.pos.X,t.to.Y,c.pos.Z);c.vel=Vector3.new(c.vel.X*.4,-c.vel.Y*.25,c.vel.Z*.4) end
+     c.rot=c.rot*CFrame.Angles(c.spin.X*dt,c.spin.Y*dt,c.spin.Z*dt)
+     c.part.CFrame=CFrame.new(c.pos)*c.rot
+     c.part.Transparency=math.clamp((after-.9)/.4,0,1)
+     if after>1.4 then c.part:Destroy() end
+    end
    end
-   if stay>=1 then
-    for _,p in pairs(t.stake) do p:Destroy() end
-    for _,c in ipairs(t.chips or {}) do c.part:Destroy() end
-    if t.puff then t.puff:Destroy() end
-    table.remove(plot.throws,i)
+   if t.light then t.light.Brightness=4*(.5+.5*power)*math.exp(-after*12) end
+   if t.shock then
+    local u=math.clamp(after/.38,0,1)
+    flatRing(t.shock,t.to+Vector3.yAxis*.1,1+(7+5*power)*(1-(1-u)^3))
+    t.shock.Transparency=.25+.75*u
+    if u>=1 then t.shock:Destroy();t.shock=nil end
    end
+   if t.scar then t.scar.Transparency=math.max(clear,.45+.4*math.clamp((after-6)/3,0,1)) end
   end
  end
 end
--- The square appears: walls of light rise off the four edges and fade, with
--- sparkles along them, a soft low thud and a small screen shake.
+-- The square appears: it snaps out from the javelin, posts of light pop up
+-- at its corners one after another with soft knocks, walls of light rise
+-- off the edges and fade, with sparkles, a low thud and a small shake.
 local WALL_RISE,WALL_FADE,WALL_HEIGHT=.35,.9,4.5
-function View:revealPlot(x0,z0,x1,z1,y,now)
+local POST_GAP,POST_HEIGHT=.07,3.2
+function View:revealPlot(x0,z0,x1,z1,y,now,mine)
  local plot=self.plot
  local cx,cz=(x0+x1)*.5,(z0+z1)*.5
  self.refs.audio:play('plot_reveal',Vector3.new(cx,y,cz),{level=1})
  if self.refs.presentation then self.refs.presentation:cameraBeat('Split',Vector3.new(cx,y,cz),workspace:GetServerTimeNow(),.6) end
- if plot.reveal then for _,w in ipairs(plot.reveal.walls) do w:Destroy() end end
- local walls={}
+ if mine then self.cam.kick-=2.5 end
+ if plot.reveal then
+  for _,w in ipairs(plot.reveal.walls) do w.part:Destroy() end
+  for _,p in ipairs(plot.reveal.posts) do p.part:Destroy() end
+ end
+ local walls,posts={},{}
  if not (self.refs.reduced and self.refs.reduced()) then
   local spec={{cx,z0,x1-x0,.25},{cx,z1,x1-x0,.25},{x0,cz,.25,z1-z0},{x1,cz,.25,z1-z0}}
   for n,sp in ipairs(spec) do
@@ -499,8 +859,22 @@ function View:revealPlot(x0,z0,x1,z1,y,now)
    if g.Emit then g:Emit(30) end
    walls[n]={part=w,x=sp[1],z=sp[2],sx=sp[3],sz=sp[4]}
   end
+  -- Corner posts, nearest the javelin first, round the square.
+  local corners={{x0,z0},{x1,z0},{x1,z1},{x0,z1}}
+  local from=mine and mine.to or Vector3.new(cx,y,cz)
+  local first,best=1,math.huge
+  for n,c in ipairs(corners) do
+   local d=(Vector3.new(c[1],y,c[2])-from).Magnitude
+   if d<best then first,best=n,d end
+  end
+  for k=0,3 do
+   local c=corners[(first-1+k)%4+1]
+   local p=fxPart(plot.folder,'PlotPost',Color3.new(1,1,1):Lerp(PLOT_COLOR,.3))
+   p.Size=Vector3.new(.35,.1,.35);p.CFrame=CFrame.new(c[1],y,c[2])
+   posts[k+1]={part=p,x=c[1],z=c[2],at=k*POST_GAP}
+  end
  end
- plot.reveal={at=os.clock(),walls=walls,y=y}
+ plot.reveal={at=os.clock(),walls=walls,posts=posts,y=y}
 end
 function View:stepReveal(clock)
  local r=self.plot.reveal
@@ -508,6 +882,7 @@ function View:stepReveal(clock)
  local age=clock-r.at
  if age>WALL_RISE+WALL_FADE then
   for _,w in ipairs(r.walls) do w.part:Destroy() end
+  for _,p in ipairs(r.posts) do p.part:Destroy() end
   self.plot.reveal=nil
   return
  end
@@ -519,6 +894,17 @@ function View:stepReveal(clock)
   w.part.CFrame=CFrame.new(w.x,r.y+h*.5,w.z)
   -- (Faint: a recorded Play showed near-solid walls blanking the view.)
   w.part.Transparency=.72+.28*fade
+ end
+ for n,p in ipairs(r.posts) do
+  local v=age-p.at
+  if v>=0 and not p.popped then
+   p.popped=true
+   self.refs.audio:play('stone_land',Vector3.new(p.x,r.y,p.z),{level=.45,pitch=1.05+.12*n})
+  end
+  local ph=v<0 and 0 or POST_HEIGHT*backOut(v/.22)*(1-.5*math.clamp((v-.25)/.5,0,1))
+  p.part.Size=Vector3.new(.35,math.max(.1,ph),.35)
+  p.part.CFrame=CFrame.new(p.x,r.y+ph*.5,p.z)
+  p.part.Transparency=v<0 and 1 or .15+.85*math.clamp((v-.35)/.6,0,1)
  end
 end
 
@@ -793,7 +1179,9 @@ function View:destroy()
  if self.input then self.input:Disconnect() end
 
  if self.fxConnection then self.fxConnection:Disconnect() end
- self.tool=nil;self:stepToolSlow()
+ self.tool=nil;self.charging=nil;self:stepToolSlow()
+ self:restorePose();self:restoreCamera()
+ if self.turned and self.turned.Parent then self.turned.AutoRotate=true end
  if self.inputUp then self.inputUp:Disconnect() end
  if self.bar then self.bar:Destroy() end
  if self.plot then self.plot.folder:Destroy() end

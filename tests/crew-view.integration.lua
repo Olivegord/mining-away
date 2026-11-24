@@ -16,12 +16,26 @@ local stockNew=Instance.new
 Instance.new=function(class)
  local i=stockNew(class)
  if class=='TextButton' then i.Activated=signal() end
+ if class=='Humanoid' then i.CameraOffset=Vector3.zero end
  return i
 end
 Color3.fromRGB=Color3.fromRGB or function(r,g,b) return Color3.new(r/255,g/255,b/255) end
 -- (CFrame pieces the flag's landing uses that the doubles lack.)
 CFrame.fromAxisAngle=CFrame.fromAxisAngle or function() return CFrame.new(0,0,0) end
 do local mt=getmetatable(CFrame.new(0,0,0));mt.__add=mt.__add or function(c,v) local n=CFrame.new(c.Position+v);n.yaw=c.yaw;return n end end
+-- (And what the javelin's pose uses: X/Y/Z, VectorToWorldSpace, a
+-- three-argument fromMatrix. The double only tracks yaw.)
+do
+ local mt=getmetatable(CFrame.new(0,0,0))
+ local index=mt.__index
+ mt.__index=function(c,k)
+  if k=='X' or k=='Y' or k=='Z' then return c.Position[k] end
+  if k=='VectorToWorldSpace' then return function(self,v) return self:PointToWorldSpace(v)-self.Position end end
+  return index(c,k)
+ end
+ local fromMatrix=CFrame.fromMatrix
+ CFrame.fromMatrix=function(p,r,u,b) return fromMatrix(p,r,u,b or Vector3.new(0,0,1)) end
+end
 -- @module
 local net=Instance.new('Folder');net.Name='MiningAway';net.Parent=game:GetService('ReplicatedStorage')
 local fx=Instance.new('RemoteEvent');fx.Name='CrewFX';fx.Parent=net
@@ -144,31 +158,60 @@ do
  local half=crew:power()
  assert(half and half>.4 and half<.6,'the charge fills over about a second: '..tostring(half))
  assert(crew:release(),'letting go throws')
- assert(crew.tool==nil and #plot.throws==1 and #sent==before,'the flag leaves your hand; nothing is asked yet')
+ assert(crew.throwAnim and #plot.throws==0 and #sent==before,'the arm whips forward; it is still in your hand')
+ assert(not crew:release(),'a second release does nothing')
+ assert(crew:click(),'a tap during the throw is still the throw\'s')
+ realTime+=.1;crew:update(realTime)
+ assert(crew.tool==nil and #plot.throws==1 and #sent==before,'it leaves your hand at the top of the whip; nothing is asked yet')
  local target=plot.throws[1].to
  assert(flatD(target)>8 and flatD(target)<46,'a half charge lands between the ends')
- assert(not crew:release(),'a second release does nothing')
- assert(crew:click(),'a tap right after the throw is still the throw\'s')
  local flight=plot.throws[1].T
  realTime+=.1;crew:update(realTime)
- assert(#sent==before,'still flying')
+ assert(#sent==before and plot.throws[1].state=='fly','still flying')
  realTime+=flight;crew:update(realTime)
- assert(plot.throws[1].landed and #sent==before,'landed, settling: the plot is not asked for yet')
+ assert(plot.throws[1].state=='stuck' and #sent==before,'stuck in, settling: the plot is not asked for yet')
  realTime+=.5;crew:update(realTime)
  local last=sent[#sent]
  assert(#sent==before+1 and last.action=='DigPlot' and (last.payload.point-target).Magnitude<1e-3,'after the settle beat the plot is asked for where it landed')
  -- The server's plot: a solid edge.
  pl:SetAttribute('MA_DigPlot','162,-17,202,23,1')
  realTime+=.05;crew:update(realTime)
- assert(plot.reveal and #plot.reveal.walls==4,'the square appears with walls of light on its edges')
+ assert(plot.reveal and #plot.reveal.walls==4 and #plot.reveal.posts==4,'the square appears with walls of light on its edges and posts at its corners')
+ assert(plot.throws[1].state=='planted','the javelin that asked for it stays planted')
  realTime+=1.4;crew:update(realTime)
  for _,strip in ipairs(plot.mark) do assert(strip.Transparency<.5,'the marked plot has a solid edge') end
- assert(plot.reveal==nil,'the walls fade and clean up')
+ assert(plot.reveal==nil,'the walls and posts fade and clean up')
  realTime+=6;crew:update(realTime)
- assert(#plot.throws==0,'the stake sinks away and cleans up')
- pl:SetAttribute('MA_DigPlot',nil);pl:SetAttribute('MA_Digging',false)
+ assert(#plot.throws==1 and plot.throws[1].state=='planted','it stays planted while the plot is dug')
+ pl:SetAttribute('MA_DigPlot',nil)
+ realTime+=.05;crew:update(realTime)
+ assert(plot.throws[1].state=='pull','the plot done: it pulls out')
+ realTime+=.6;crew:update(realTime)
+ assert(#plot.throws==0,'and cleans up')
+ -- A throw the server refuses topples over and goes.
+ uis.InputBegan:Fire({KeyCode=Enum.KeyCode.Two},false)
+ assert(crew.tool=='plot' and crew:press(),'out again, drawing back')
+ realTime+=.3;crew:update(realTime)
+ assert(crew:release());realTime+=.1;crew:update(realTime)
+ realTime+=plot.throws[1].T+.05;crew:update(realTime)
+ realTime+=.5;crew:update(realTime)
+ assert(plot.throws[1].state=='wait','asked for')
+ realTime+=3.1;crew:update(realTime)
+ assert(plot.throws[1].state=='fall','no plot came: it topples')
+ realTime+=1.2;crew:update(realTime)
+ assert(#plot.throws==0,'and cleans up')
+ -- A short hide (a menu, the field edge) keeps the tool in hand; a long one puts it away.
+ uis.InputBegan:Fire({KeyCode=Enum.KeyCode.V},false)
+ assert(crew:vacuumHeld(),'vacuum out')
+ pl:SetAttribute('MA_Digging',false)
  realTime+=1;crew:update(realTime)
+ assert(crew.tool=='vacuum' and not crew:vacuumHeld(),'off the field a moment: paused, still in hand')
+ pl:SetAttribute('MA_Digging',true)
+ realTime+=.1;crew:update(realTime)
+ assert(crew:vacuumHeld(),'back on: it runs again')
+ pl:SetAttribute('MA_Digging',false)
+ realTime+=1;crew:update(realTime);realTime+=2.6;crew:update(realTime)
  assert(not crew.bar.Visible and crew.tool==nil,'leaving the dig hides the toolbar and empties your hand')
  for _,strip in ipairs(plot.mark) do assert(strip.Transparency==1,'a finished plot loses its edge') end
 end
-print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam, Shockwave cleanup, and the dig toolbar (press-to-equip vacuum, javelin flag: charge, throw, settle, reveal) (API doubles; not engine QA)')
+print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam, Shockwave cleanup, and the dig toolbar (press-to-equip vacuum, javelin: charge, whip, throw, stick, reveal, planted until the plot is done, refused throws topple; a short hide keeps the tool) (API doubles; not engine QA)')

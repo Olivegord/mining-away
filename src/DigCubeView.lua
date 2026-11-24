@@ -606,7 +606,6 @@ V.TOUCH_RUBBLE=true
 -- Owner, Nov 24: only the vacuum takes rubble, and a paid pile's pieces are
 -- not flown to the backpack when the vacuum is off; they wait for it.
 V.VACUUM_ONLY=true
-local TOUCH_RETRY=1.2 -- seconds before the same pile is asked for again
 local RESTING_MAX=480 -- resting pieces kept per chunk view; past it the oldest piles far from you thin to one piece
 local THIN_NEAR=45 -- studs: piles this close to you are never thinned (owner, Nov 24: "large chunks of gravel randomly disappear")
 local REST_SPEED=1.2 -- studs/s: a loose piece this slow comes to rest
@@ -4042,51 +4041,72 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  -- deeper chime with a bright credit ding over it.
  -- Each piece: a stone knock (climbing a little through a run) with a
  -- gravel clink under it; the pile's last piece knocks lower and fuller.
- self.ctx.audio:play('rubble_in',target,{pitch=(.95+.015*climb)*self.random:NextNumber(.95,1.05),level=.9})
- self.ctx.audio:play('gravel_clink',target,{pitch=self.random:NextNumber(.95,1.15),level=.7})
+ -- (In a fast stream every piece still clicks in, but the knock and the
+ -- clink are spaced so it rattles instead of machine-gunning.)
+ if now>=(self.knockAt or 0) then
+  self.knockAt=now+.07
+  self.ctx.audio:play('rubble_in',target,{pitch=(.95+.015*climb)*self.random:NextNumber(.95,1.05),level=.9})
+ end
+ if now>=(self.clinkAt or 0) then
+  self.clinkAt=now+.11
+  self.ctx.audio:play('gravel_clink',target,{pitch=self.random:NextNumber(.95,1.15),level=.7})
+ end
  if last then
   self.ctx.audio:play('rubble_in',target,{pitch=.8,level=big and 1.4 or 1.1})
  end
 end
 
--- The rock vacuum (DigVacuum): your own pieces in its cone are lifted and
--- sucked toward the mouth, and their piles are asked for (CollectRubble).
--- Owner, Nov 24 (after a recorded Play): the in-world queue fell apart
--- while walking. Now the vacuum takes your rubble one piece at a time on a
--- beat (GRAB_GAP, nearest first), so pieces leave in a readable stream; a
--- pile is asked for (CollectRubble) as soon as the cone touches it, so its
--- credit is usually back before the first piece arrives.
-local GRAB_GAP=.07 -- seconds between pieces the vacuum takes
+-- The rock vacuum (DigVacuum): your own pieces in its fan are taken, nearest
+-- first, and their piles are asked for (CollectRubble).
+-- Owner, Nov 24: "its behavior needs to be reworked quite a bit as it is
+-- NOT fun to use currently", and it should "not randomly pause". It used to
+-- take one piece every .07 s, only from a cone that tipped with the camera,
+-- and a piece whose pile the server had not credited yet waited at the lip.
+-- Now every piece in the fan is taken, several at once (more, and faster,
+-- as the vacuum works up to power: vac:grabGap, vac:flyMax), and a piece
+-- goes in when it gets there while its pile keeps being asked for (every
+-- VAC_RETRY, until it is paid). A full backpack takes nothing (vac:choke).
+local VAC_RETRY=.35 -- seconds before the same pile is asked for again while vacuuming
 local PAID_KEEP=300 -- seconds a paid pile's untaken pieces lie before they crumble
 function V:vacuumDust(vac: any,now: number)
  local ask={}
  local send=now>=(self.touchAt or 0)
- local best,bestD
+ local list={}
+ local flying=0
  for part,entry in pairs(self.dust) do
   if entry.owner==self.meId and (part.Parent or entry.paid) and not entry.goneAt then
-   local touched=false
    for _,f in ipairs(entry.frags) do
-    if not f.dead and not f.flyAt and not f.pull and stays(f) and f.pos and vac:inCone(f.pos) then
-     touched=true
+    if f.pull and not f.dead then flying+=1
+    elseif not f.dead and not f.flyAt and stays(f) and f.pos and vac:inCone(f.pos) then
      if not f.settled and f.loose and f.released then self:settle(f) end
      if f.settled and f.base then
-      local d=(f.pos-vac.mouth).Magnitude
-      if not bestD or d<bestD then best,bestD=f,d end
+      entry.pulling=true
+      table.insert(list,{f=f,d=(f.pos-vac.mouth).Magnitude})
      end
     end
    end
-   if touched then entry.pulling=true end
-   if send and part.Parent and entry.pulling and entry.units>0 and now>=(entry.askAt or 0) and #ask<12 then
-    entry.askAt=now+TOUCH_RETRY;table.insert(ask,part)
+   -- A pile it has touched is asked for until it is paid, even after its
+   -- pieces have gone in (they never wait at the lip).
+   if send and part.Parent and entry.pulling and entry.units>0 and now>=(entry.askAt or 0) and #ask<12 and not vac.full then
+    entry.askAt=now+VAC_RETRY;table.insert(ask,part)
    end
   end
  end
- if best and now>=(vac.grabAt or 0) then
-  vac.grabAt=now+GRAB_GAP*math.sqrt(self:pullMass(best))
-  self:startPull(best,now+self:pullRattle(best))
+ if #list>0 and vac.full then vac:choke(now);list={} end
+ if #list>0 then
+  table.sort(list,function(a,b) return a.d<b.d end)
+  if (vac.grabAt or 0)<now-.1 then vac.grabAt=now end
+  local n=0
+  while n<#list and now>=vac.grabAt and flying<vac:flyMax() do
+   n+=1
+   local f=list[n].f
+   vac.grabAt+=vac:grabGap()*math.sqrt(self:pullMass(f))
+   self:startPull(f,now+self:pullRattle(f))
+   flying+=1
+  end
  end
  if #ask>0 and self.ctx.command then
-  self.touchAt=now+.2
+  self.touchAt=now+.15
   pcall(function() self.ctx.command:FireServer('CollectRubble',ask) end)
  end
 end
@@ -4098,7 +4118,7 @@ function V:pullMass(f: any): number
  end
  return f.pmass
 end
-function V:pullRattle(f: any): number return .08+.05*self:pullMass(f) end
+function V:pullRattle(f: any): number return .04+.035*self:pullMass(f) end
 -- A short streak of light behind a piece in flight (so it reads from the
 -- third-person camera); removed when it lands or is let go.
 -- A piece in flight is also lit up (pale and bright), so it stands out
@@ -4128,87 +4148,101 @@ function V:pullTrail(f: any,on: boolean)
  f.ptrail={trail,a0,a1}
 end
 function V:startPull(f: any,at: number)
- f.pull=at;f.pullStep=nil;f.pullFrom=at-self:pullRattle(f)
+ f.pull=at;f.pullFrom=at-self:pullRattle(f)
  f.ppos=f.base.Position;f.prot=f.base.Rotation
  f.pk=f.scale or f.k
- f.pphase='fly';f.pstart=nil
+ f.pvel=nil;f.pstep=nil;f.proll=nil;f.pt0=nil
  self:pullMass(f)
 end
 -- Let go (vacuum off, or aimed away before the pile was credited): it drops
 -- back onto the rock where it is.
 function V:dropPull(f: any): (string,CFrame,number)
  self:pullTrail(f,false)
- f.pull=nil
- f.base=CFrame.new(f.ppos)*f.prot
+ f.pull=nil;f.pvel=nil
+ f.base=CFrame.new(f.ppos)*(f.proll or CFrame.identity)*f.prot
  f.restTo=nil;f.restSeen=nil;f.restCheck=0;f.restOff=.4;f.fallV=0;f.settled=true
  return 'drop',f.base,f.pk or f.k
 end
 -- The pull (owner, Nov 24: "no weight, no anticipation"; "make pieces
--- shrink a little and spin less. it looks really erratic"; after a recorded
--- Play, the in-world queue fell apart while walking: "try a different
--- approach"). One piece at a time (vacuumDust), each:
---  * rattles and leans toward you (rubbleEager), then
---  * hops up off the rock and arcs into the nozzle, slow off the mark and
---    faster and faster (it feels heavy), always aimed at where the nozzle is
---    now, so walking or turning never strands it; it keeps its orientation,
---    only tipping toward the mouth, and shrinks as it arrives
---  * goes in on arrival with the pop (rubbleArrive, vac:gulp); the last
---    piece of a pile, or a heavy one, lands with the big thunk. If its pile
---    has not been credited yet it waits, small, at the lip.
+-- shrink a little and spin less. it looks really erratic"; then "NOT fun to
+-- use ... much more FUN and impact"). Each piece:
+--  * rattles and leans toward you for a moment (rubbleEager), then
+--  * pops loose (a hop, a puff of grit, a clink) and skids along the ground
+--    toward you, bouncing and rolling, faster and faster
+--  * within LIFT studs it is flung up into the mouth, always aimed at where
+--    the mouth is now, so walking or turning never strands it; it shrinks
+--    only in the last few studs
+--  * goes in on arrival with the gulp (rubbleArrive, vac:gulp); the last
+--    piece of a pile, or a heavy one, lands with the big thunk
+local LIFT=5.5 -- studs (flat) from the mouth where a piece leaves the ground
+local PULL_GRAVITY=-60
 function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local vac=self.ctx.field and self.ctx.field.vac
- local first=f.pstart==nil
  local entry=f.dust
- local credited=entry~=nil and (entry.units<entry.initial or (entry.part:GetAttribute('CollectedAt') or 0)>0)
- -- (Owner, Nov 24: "does not drop rocks when it is turned off". Put
- -- away, everything it was pulling drops where it is and falls to the rock,
- -- paid for or not; the vacuum picks it up again later.)
+ -- (Owner, Nov 24: "does not drop rocks when it is turned off". Put away,
+ -- everything it was pulling drops where it is and falls to the rock; the
+ -- vacuum picks it up again later.)
  local mouth=vac and vac.on and vac.mouth
  local aim=vac and vac.aim
  if not mouth or not aim then return self:dropPull(f) end
  local mass=self:pullMass(f)
  local k=f.pk or f.k
- if first then
-  f.pstart=now;f.pfrom=f.ppos
+ local power=vac.power or .6
+ local dt=math.clamp(now-(f.pstep or now),0,1/20);f.pstep=now
+ if not f.pvel then
+  -- Pops loose: a hop up and toward the mouth, a puff of grit and a click.
+  local to=mouth-f.ppos
+  local flat=Vector3.new(to.X,0,to.Z)
+  flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zero
+  f.pvel=flat*(3+4*power)+Vector3.yAxis*(4+3*power-1.2*mass+self.random:NextNumber(0,2))
+  f.pfloor=f.ppos.Y;f.pt0=now;f.proll=CFrame.identity
   self:pullTrail(f,true)
-  f.pdur=math.clamp(.2+(f.ppos-mouth).Magnitude*.016,.2,.5)+.05*mass
-  -- Breaks loose: a puff of grit and a click.
   local part=f.parts[1] and f.parts[1].part
   self:rubbleSpark(f.ppos,part and part.Color or SHARD_DARK,2)
   if self.ctx.audio and now>=(self.ripAt or 0) then
-   self.ripAt=now+.05
-   self.ctx.audio:play('gravel_clink',f.ppos,{level=.6+.15*mass,pitch=(1.15-.1*mass)*self.random:NextNumber(.95,1.05)})
+   self.ripAt=now+.06
+   self.ctx.audio:play('gravel_clink',f.ppos,{level=.5+.15*mass,pitch=(1.15-.1*mass)*self.random:NextNumber(.95,1.05)})
   end
  end
- local into=mouth-aim*.2
- local u=math.clamp((now-f.pstart)/f.pdur,0,1)
- if u<1 then
-  -- Up off the rock first, then in: a curve through a point above the start.
-  local e=u*u*(.35+.65*u)
-  local lift=f.pfrom+Vector3.yAxis*(.8+.25*mass)
-  local a,b=f.pfrom:Lerp(lift,math.min(1,e*2.2)),lift:Lerp(into,e)
-  f.ppos=a:Lerp(b,e)
-  local tip=CFrame.identity
-  local to=into-f.ppos
-  if to.Magnitude>.05 then
-   local axis=Vector3.yAxis:Cross(to.Unit)
-   if axis.Magnitude>1e-3 then tip=CFrame.fromAxisAngle(axis.Unit,.35*e) end
-  end
-  return 'pull',CFrame.new(f.ppos)*tip*f.prot,k*(1-.55*e)
+ local into=mouth-aim*.15
+ local to=into-f.ppos
+ local d=to.Magnitude
+ local flatD=Vector3.new(to.X,0,to.Z).Magnitude
+ if flatD>DigVacuum.RANGE+8 then return self:dropPull(f) end
+ if d<.8 or now-f.pt0>2.5 then
+  local last=entry~=nil and #entry.frags>=3
+  if last then for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end end
+  self:pullTrail(f,false)
+  self:rubbleArrive(f,mouth,now)
+  local part=f.parts[1] and f.parts[1].part
+  vac:gulp(part and part.Color,last or mass>1.8)
+  return 'gone',nil,nil
  end
- if not credited then
-  -- (Waiting on the server: small, at the lip.)
-  f.ppos=into-aim*.4+self.random:NextUnitVector()*.05
-  if (f.ppos-mouth).Magnitude>DigVacuum.RANGE+5 then return self:dropPull(f) end
-  return 'pull',CFrame.new(f.ppos)*f.prot,k*.45
+ -- Along the ground until LIFT studs out, then up into the mouth.
+ local lift=math.clamp(1-(flatD-1.2)/LIFT,0,1)
+ local goal=Vector3.new(into.X,f.pfloor+(into.Y-f.pfloor)*lift*lift,into.Z)
+ local near=1-math.clamp(flatD/(DigVacuum.RANGE+2),0,1)
+ local speed=(10+40*near*near)*(.5+.5*power)/mass^.3
+ local dir=goal-f.ppos
+ dir=dir.Magnitude>1e-3 and dir.Unit or Vector3.zero
+ local steer=5+16*lift
+ local v=f.pvel+(dir*speed-f.pvel)*math.min(1,dt*steer)
+ if lift<.35 then v+=Vector3.yAxis*PULL_GRAVITY*dt*(1-lift/.35) end
+ local pos=f.ppos+v*dt
+ -- Skidding: it bounces off the floor it lay on.
+ if lift<.35 and pos.Y<f.pfloor then
+  pos=Vector3.new(pos.X,f.pfloor,pos.Z)
+  if v.Y<0 then v=Vector3.new(v.X,-v.Y*.3,v.Z) end
  end
- local last=entry~=nil and #entry.frags>=3
- if last then for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end end
- self:pullTrail(f,false)
- self:rubbleArrive(f,mouth,now)
- local part=f.parts[1] and f.parts[1].part
- vac:gulp(part and part.Color,last or mass>1.8)
- return 'gone',nil,nil
+ f.pvel=v;f.ppos=pos
+ -- It rolls as it skids (less as it is lifted).
+ local flatV=Vector3.new(v.X,0,v.Z)
+ if flatV.Magnitude>.1 then
+  local axis=Vector3.yAxis:Cross(flatV.Unit)
+  f.proll=CFrame.fromAxisAngle(axis,flatV.Magnitude*dt*(1-lift)*.9/math.max(.4,mass))*f.proll
+ end
+ local shrink=math.clamp(d/3.5,0,1)
+ return 'pull',CFrame.new(pos)*f.proll*f.prot,k*(.45+.55*shrink)
 end
 
 -- The resting-piece count (self.resting); thins the oldest piles past
@@ -4826,7 +4860,7 @@ Field.__index=Field
 V.Field=Field
 function V.newField(ctx: any)
  local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil},Field)
- self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat})
+ self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat,bagFull=ctx.bagFull})
  table.insert(self.connections,UIS.InputBegan:Connect(function(input,processed) V.inputBegan(self :: any,input,processed) end))
  table.insert(self.connections,UIS.InputEnded:Connect(function(input,processed) self:inputEnded(input,processed) end))
  return self

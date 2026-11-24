@@ -1,46 +1,51 @@
 -- The rock vacuum (owner, Nov 23: "lets try the vacuum. make it a cone shaped
 -- tool"). Take it out from the dig toolbar (CrewView; 1 / V, gamepad D-pad
--- left) and it runs until you put it away (owner, Nov 24: "no need to hold"):
---  * you hold a cone-shaped tool, its wide mouth forward, and turn to face
---    where the camera looks
---  * no visible wind (owner, Nov 24: the air rings and streaks "just look
---    like a whirlwind. not good at all"): the cone shows only through what
---    it grabs. The mouth is a dark hole with a rim that flares as each piece
---    goes in; a hum spins up
---  * your own rubble in the cone is lifted and sucked in, faster the closer
---    it gets (DigCubeView: vacuumDust, stepPull). Each pile it touches is
---    asked for through CollectRubble, as a touch is; a piece only goes in
---    once the server has credited its pile, so with a full backpack the
---    pieces clog and rattle at the mouth and drop when you let go
+-- left) and it runs until you put it away (owner, Nov 24: "no need to hold").
+--
+-- Reworked (owner, Nov 24: "the vacuum effect itself is very sloppy, and
+-- should only look forward, not up and down. it should have a nice looping
+-- sound, and not randomly pause. its behavior needs to be reworked quite a
+-- bit as it is NOT fun to use currently ... these tools need much more FUN
+-- and impact"):
+--  * forward only: the tool, its cone and what it catches follow the
+--    camera's heading, never its pitch. The catch is a flat fan in front of
+--    you (RANGE studs, ANGLE either side) that reaches down into a pit
+--    (DROP) and a little up (RISE); the cone is drawn wide and flat, its
+--    floor never below your feet.
+--  * a clean cone: a solid rim, four edge lines and air streaks flowing
+--    straight in to the mouth (no twisting ribbons, no dashed ring, no
+--    spiralling specks)
+--  * power: it spins up as it comes out, and a run of pieces drives it
+--    harder (DRIVE_RUN pieces to full): it pulls faster, takes more at once,
+--    the streaks race, the cone brightens, the hum climbs and a whine
+--    comes in, and the camera eases in a little
+--  * a river of rock, not a queue: every piece in the fan is taken, nearest
+--    first, several at once (DigCubeView: vacuumDust, stepPull); each skids
+--    along the ground toward you and is flung up into the mouth at the end
+--  * it never stalls waiting for the server: a piece goes in when it gets
+--    there and its pile keeps being asked for. With a full backpack it takes
+--    nothing: the cone turns red, the motor chokes and the counter says FULL
+--  * one steady loop (Soundscape vac_loop, "Hair Dryer 1") that survives a
+--    hitch, under on / off sounds; the run counter and the gulp (lip bulge,
+--    recoil, canister glow, rumble) stay
 --  * every player sees everyone's vacuum (the server's Vacuuming attribute)
--- More satisfying (owner, Nov 24): each piece that goes in bulges the lip,
--- kicks the tool and lifts the hum; the canister glows in the rock's color;
--- a run of pieces counts up over the tool (x12, x13...) and a long run
--- swells the count and the hum.
--- Juice pass (owner, Nov 24: "look up how to make stuff like that satisfying
--- and just make it really super satisfying"), after the usual game-feel
--- advice: anticipation before the action, squash and stretch, layered
--- sounds with a little pitch variation, resistance before release (a big
--- piece jams the mouth and the tool strains before it goes in), rumble,
--- milestone rewards, and the camera kept for the big moments only:
---  * start: a whoosh as it spins up; stop: a sputter
---  * gulp: the canister squashes and the tool recoils and twists; a big piece
---    strains first (Vac:strain), then goes in with a heavier thunk
---  * gamepads (and phones that support it) rumble: a low purr while it
---    runs, a tick per piece, a thump per big piece
---  * runs of 10, 25, 50, 100 pieces flash the counter with a deep knock
 local MILESTONES={[10]=true,[25]=true,[50]=true,[100]=true}
 -- Client-only drawing; the server decides what is collected.
 local Players=game:GetService('Players')
 local Vac={}
 Vac.__index=Vac
-Vac.RANGE=16
-Vac.ANGLE=math.rad(30)
+Vac.RANGE=18 -- studs (flat) the fan reaches from the mouth
+Vac.ANGLE=math.rad(34) -- either side of straight ahead
+Vac.DROP=14 -- studs below your feet it still reaches (down into a pit)
+Vac.RISE=5 -- studs above your feet
+Vac.TILT=math.rad(-6) -- the tool and cone point this much down, always
+local VERT=math.rad(9) -- the drawn cone's half-height (a wide, flat fan)
 local COS=math.cos(Vac.ANGLE)
 local MOUTH=Color3.fromRGB(120,226,214)
 local BODY=Color3.fromRGB(58,66,92)
 local TRIM=Color3.fromRGB(255,214,120)
 local AIR=Color3.fromRGB(214,250,244)
+local CHOKE=Color3.fromRGB(255,120,104)
 -- The tool along its aim (x): a canister, a neck, then the funnel stepped out
 -- in widening rings to a lip. (Roblox has no cone part.)
 local FUNNEL={
@@ -55,14 +60,16 @@ local FUNNEL={
 }
 local MOUTH_X=.92
 -- Owner, Nov 24 (seen in a recorded Play): from the usual camera behind the
--- player the tool was a small blob on the hip and everything it took went
--- in hidden behind the body. It is half as big again and held out to the
--- right and forward, so the mouth and what goes into it are in view.
+-- player the tool was a small blob on the hip. It is half as big again and
+-- held out to the right and forward, so the mouth and what goes into it are
+-- in view.
 local TOOL=1.5
 local TAIL=.55 -- seconds the vacuum spins down after it is put away
-local CONE_BEAMS=9
-local CONE_MOTES=22
-local CONE_RING=28 -- segments of the dashed ring round the end of the reach
+local SPIN_UP=.45 -- seconds to working power
+local DRIVE_RUN=40 -- pieces in a run to full drive
+local RIM=32 -- segments of the rim
+local STREAKS=30
+local FOV_PULL=2.5 -- degrees the camera eases in at full power
 local GRIP=Vector3.new(1.35,-.15,-1.5)
 
 -- Still taking in what is already on its way (on, or spinning down).
@@ -70,7 +77,7 @@ function Vac:live(now: number): boolean
  return self.on or now<(self.tail or 0)
 end
 function Vac.new(ctx: any)
- return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10},Vac)
+ return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,drive=0,power=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10,full=false,chokeAt=-10,fovApplied=0},Vac)
 end
 
 -- Rumble: a gamepad (or a phone that supports it) gets a short buzz on top
@@ -84,7 +91,7 @@ function Vac:stepRumble(dt: number)
  local pad=last and last.Name:match('^Gamepad')~=nil
  local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
  self.rumbleV=math.max(0,self.rumbleV-dt*6)
- local level=(pad or touch) and math.min(1,(self.on and .06 or 0)+self.rumbleV+self.strainV*.25) or 0
+ local level=(pad or touch) and math.min(1,(self.on and .05+.06*self.power or 0)+self.rumbleV+self.strainV*.25) or 0
  if math.abs(level-(self.rumbleSent or 0))<.02 and not (level==0 and (self.rumbleSent or 0)>0) then return end
  self.rumbleSent=level
  pcall(function()
@@ -102,6 +109,11 @@ local function part(parent: Instance,name: string,color: Color3,cylinder: boolea
  p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
  p.Parent=parent
  return p
+end
+local function beam(parent: Instance,a0: Attachment,a1: Attachment,width: number,emission: number): Beam
+ local b=Instance.new('Beam');b.Attachment0=a0;b.Attachment1=a1;b.FaceCamera=true;b.Segments=1
+ b.LightEmission=emission;b.LightInfluence=0;b.Width0=width;b.Width1=width;b.Enabled=false;b.Parent=parent
+ return b
 end
 
 function Vac:rig(player: Player): any
@@ -122,45 +134,30 @@ function Vac:rig(player: Player): any
  local flare=part(model,'Flare',AIR,true);flare.Material=Enum.Material.Neon;flare.Transparency=1
  -- A glowing band on the canister: the color of what went in last.
  local glow=part(model,'Glow',MOUTH,true);glow.Material=Enum.Material.Neon;glow.Size=Vector3.new(.5,.84,.84)
- -- The reach (owner, Nov 24: "remove the weird triangle indicator and
- -- replace it with a swirling almost transparent cone that pulls in effect
- -- particles"): CONE_BEAMS faint ribbons from the mouth out to a ring
- -- RANGE away, curved so the cone reads as a slow twist, turning round its
- -- axis; and CONE_MOTES specks drawn in along it into the mouth.
+ -- The cone (your own only): a rim round the end of the reach, four edge
+ -- lines from the mouth to it, and air streaks flowing straight in.
  local cone
  if player==Players.LocalPlayer then
   local anchor=part(model,'ConeAnchor',AIR);anchor.Transparency=1;anchor.Size=Vector3.one*.1;anchor.CFrame=CFrame.new()
-  local inner=Instance.new('Attachment');inner.Name='ConeMouth';inner.Parent=anchor
-  local beams,rims={},{}
-  for n=1,CONE_BEAMS do
-   local rim=Instance.new('Attachment');rim.Name='ConeRim';rim.Parent=anchor
-   local beam=Instance.new('Beam');beam.Attachment0=inner;beam.Attachment1=rim;beam.FaceCamera=true;beam.Segments=14
-   beam.LightEmission=.25;beam.LightInfluence=0;beam.Color=ColorSequence.new(MOUTH:Lerp(AIR,.35),MOUTH)
-   beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.75),NumberSequenceKeypoint.new(.35,.9),NumberSequenceKeypoint.new(1,1)})
-   beam.Width0=.18;beam.Width1=1.8;beam.Enabled=false;beam.Parent=anchor
-   beams[n]=beam;rims[n]=rim
+  local mouthAt=Instance.new('Attachment');mouthAt.Name='ConeMouth';mouthAt.Parent=anchor
+  local rimAt,rimBeams={},{}
+  for n=1,RIM do
+   local a=Instance.new('Attachment');a.Name='ConeRim';a.Parent=anchor;rimAt[n]=a
   end
-  local motes={}
-  for n=1,CONE_MOTES do
-   local p=part(model,'Mote',AIR);p.Shape=Enum.PartType.Ball;p.Material=Enum.Material.Neon;p.Transparency=1
-   motes[n]={part=p,a=n*2.399,r=.45+.55*((n*.618)%1),o=n/CONE_MOTES,s=.12+.1*((n*.37)%1)}
+  for n=1,RIM do rimBeams[n]=beam(anchor,rimAt[n],rimAt[n%RIM+1],.13,.6) end
+  local edges={}
+  for n=1,4 do
+   local e=beam(anchor,mouthAt,rimAt[(n-1)*RIM/4+1],.08,.5);e.Width1=.14
+   edges[n]=e
   end
-  -- The end of the reach: a dashed ring (owner, Nov 24: "make sure the cone
-  -- is much more visible and looks better so it is clear what you are
-  -- vacuuming").
-  local ringAt,ringBeams={},{}
-  for n=1,CONE_RING do
-   local a=Instance.new('Attachment');a.Name='ConeRing';a.Parent=anchor;ringAt[n]=a
+  local streaks={}
+  for n=1,STREAKS do
+   local p=part(model,'Streak',AIR);p.Material=Enum.Material.Neon;p.Transparency=1;p.Size=Vector3.new(.07,.07,1)
+   streaks[n]={part=p,a=(n*.618)%1,r=.25+.75*((n*.377)%1),o=n/STREAKS,v=.85+.3*((n*.731)%1)}
   end
-  for n=1,CONE_RING do
-   local beam=Instance.new('Beam');beam.Attachment0=ringAt[n];beam.Attachment1=ringAt[n%CONE_RING+1];beam.FaceCamera=true;beam.Segments=1
-   beam.LightEmission=.5;beam.LightInfluence=0;beam.Color=ColorSequence.new(AIR:Lerp(MOUTH,.4))
-   beam.Width0=.16;beam.Width1=.16;beam.Enabled=false;beam.Parent=anchor
-   ringBeams[n]=beam
-  end
-  cone={anchor=anchor,inner=inner,beams=beams,rims=rims,motes=motes,ringAt=ringAt,ringBeams=ringBeams}
+  cone={anchor=anchor,mouthAt=mouthAt,rimAt=rimAt,rimBeams=rimBeams,edges=edges,streaks=streaks}
  end
- r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false}
+ r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false,hum={},whine={}}
  if player==Players.LocalPlayer then
   -- The run counter over the tool.
   local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(120,46)
@@ -181,34 +178,57 @@ local function torsoRoot(player: Player): BasePart?
  return root and root:IsA('BasePart') and root or nil
 end
 
--- The cone: from just behind the mouth, out RANGE studs, ANGLE either side.
--- Pieces right at the mouth count too.
--- Owner, Nov 24: "it sometimes sucks from the side and back". Only the
--- cone in front of the mouth counts now (no catch-all ball round the mouth),
--- and never anything behind the mouth.
-function Vac:inCone(position: Vector3): boolean
- if not self.on or not self.mouth or not self.aim then return false end
- local apex=self.mouth-self.aim*.8
- local v=position-apex
- local d=v.Magnitude
- if d>Vac.RANGE+.8 or d<1e-3 then return false end
- if (position-self.mouth):Dot(self.aim)<-.3 then return false end
- return v:Dot(self.aim)/d>=COS
+-- The catch: a flat fan in front of the mouth (owner, Nov 24: "only look
+-- forward, not up and down"; earlier "it sometimes sucks from the side and
+-- back"). Measured flat from a point just behind the mouth: within RANGE,
+-- within ANGLE of the heading, in front of the mouth, and from DROP below
+-- your feet to RISE above them.
+function Vac:fan(position: Vector3,range: number,cos: number): number?
+ if not self.mouth or not self.flat or not self.feet then return nil end
+ local apex=self.mouth-self.flat*1.6
+ local d=Vector3.new(position.X-apex.X,0,position.Z-apex.Z)
+ local m=d.Magnitude
+ if m>range+1.6 or m<1e-3 then return nil end
+ local dy=position.Y-self.feet
+ if dy< -Vac.DROP or dy>Vac.RISE then return nil end
+ local along=d:Dot(self.flat)
+ if along<1 then return nil end
+ local c=along/m
+ if c<cos then return nil end
+ return m
 end
-
--- How close a position is to being caught (0 to 1): inside a wider,
--- longer cone around the real one. Pieces there quiver toward the mouth.
+function Vac:inCone(position: Vector3): boolean
+ if not self.on then return false end
+ return self:fan(position,Vac.RANGE,COS)~=nil
+end
+-- How close a position is to being caught (0 to 1): inside a wider, longer
+-- fan around the real one. Pieces there quiver toward the mouth.
+local NEAR_COS=math.cos(math.min(math.pi*.45,Vac.ANGLE*1.5))
 function Vac:near(position: Vector3): number
- if not self.on or not self.mouth or not self.aim then return 0 end
- local apex=self.mouth-self.aim*1.5
- local v=position-apex
- local d=v.Magnitude
- local reach=Vac.RANGE+7
- if d>reach or d<1e-3 then return d<1e-3 and 1 or 0 end
- local cos=v:Dot(self.aim)/d
- local edge=math.cos(math.min(math.pi*.5,Vac.ANGLE*1.8))
- if cos<edge then return 0 end
- return math.clamp((cos-edge)/(1-edge),0,1)*(1-d/reach)^.5
+ if not self.on or self.full then return 0 end
+ local m=self:fan(position,Vac.RANGE+6,NEAR_COS)
+ if not m then return 0 end
+ local apex=self.mouth-self.flat*1.6
+ local d=Vector3.new(position.X-apex.X,0,position.Z-apex.Z)
+ local c=d:Dot(self.flat)/math.max(1e-3,m)
+ return math.clamp((c-NEAR_COS)/(1-NEAR_COS),0,1)*(1-m/(Vac.RANGE+8))^.5*(.5+.5*self.power)
+end
+-- Seconds between pieces it takes, and how many may be on their way at
+-- once: faster and more as it works up to full power.
+function Vac:grabGap(): number
+ return .055-.037*self.power
+end
+function Vac:flyMax(): number
+ return math.floor(8+22*self.power)
+end
+-- With a full backpack it takes nothing: there was something to take, so
+-- the motor chokes (DigCubeView calls this).
+function Vac:choke(now: number)
+ if now-self.chokeAt>1.4 then
+  self.chokeAt=now
+  if self.ctx.audio then self.ctx.audio:play('vac_off',self.mouth,{level=.35,pitch=1.25}) end
+  self:rumble(.3)
+ end
 end
 
 -- A big piece jammed in the mouth: the tool strains and shakes (and the
@@ -217,45 +237,58 @@ function Vac:strain()
  self.strainV=1
 end
 -- A piece went in: the lip bulges, the canister squashes, the tool kicks,
--- the hum lifts, the canister takes the rock's color and the run counts up.
+-- the hum lifts, the canister takes the rock's color and the run counts up
+-- (and drives the vacuum harder).
 function Vac:gulp(color: Color3?,big: boolean?)
  local now=os.clock()
- self.boost=math.min(1,self.boost+(big and .6 or .35))
- self.bulge=big and 1.5 or 1
- self.squash=big and 1 or math.max(self.squash,.6)
+ self.boost=math.min(1,self.boost+(big and .45 or .18))
+ self.bulge=math.max(self.bulge,big and 1.5 or .8)
+ self.squash=big and 1 or math.max(self.squash,.5)
  self.strainV=0
- if now-self.chainAt>.9 then self.chain=0 end
+ if now-self.chainAt>1.1 then self.chain=0 end
  self.chain+=1;self.chainAt=now
- self:rumble(big and .55 or .22)
+ self:rumble(big and .5 or .16)
  local r=self.rigs[Players.LocalPlayer]
  local audio=self.ctx.audio
  if big and audio and self.mouth then
   audio:play('stone_land',self.mouth,{level=.7,pitch=.95+math.random()*.1})
-  if self.ctx.beat then self.ctx.beat('Pop',self.mouth,workspace:GetServerTimeNow(),.5) end
+  if self.ctx.beat then self.ctx.beat('Pop',self.mouth,workspace:GetServerTimeNow(),.35) end
  end
  if r then
-  r.kick=big and 1.6 or 1;r.twist=(math.random()<.5 and -1 or 1)*(big and 1 or .5)
+  r.kick=math.max(r.kick or 0,big and 1.6 or .7);r.twist=(math.random()<.5 and -1 or 1)*(big and 1 or .4)
   if color then r.glowColor=color;r.glowAt=now end
   if r.count then r.count.punch=big and 1.4 or 1 end
  end
- -- Milestone runs: a bright ding and a big flash of the counter.
+ -- Milestone runs: a deep knock and a big flash of the counter.
  if MILESTONES[self.chain] then
   if r and r.count then r.count.punch=2.2;r.count.flash=now end
   if audio and self.mouth then audio:play('rubble_in',self.mouth,{level=1.4,pitch=.72});audio:play('gravel_clink',self.mouth,{level=1,pitch=.85}) end
-  if self.ctx.beat and self.mouth then self.ctx.beat('Pop',self.mouth,workspace:GetServerTimeNow(),.7) end
+  if self.ctx.beat and self.mouth then self.ctx.beat('Pop',self.mouth,workspace:GetServerTimeNow(),.6) end
   self:rumble(.7)
  end
 end
 
--- Aim: the camera's heading, pitched down toward the ground in front.
-local function aimFrom(root: BasePart): Vector3
+-- Aim: the camera's heading only (never its pitch), tipped down by TILT.
+local function headingFrom(root: BasePart): Vector3
  local camera=workspace.CurrentCamera
  local look=camera and camera.CFrame.LookVector or root.CFrame.LookVector
  local flat=Vector3.new(look.X,0,look.Z)
  if flat.Magnitude<.05 then flat=Vector3.new(root.CFrame.LookVector.X,0,root.CFrame.LookVector.Z) end
- flat=flat.Unit
- local pitch=math.clamp(math.asin(math.clamp(look.Y,-1,1))*.6-math.rad(12),math.rad(-40),math.rad(-8))
- return (flat*math.cos(pitch)+Vector3.yAxis*math.sin(pitch)).Unit
+ return flat.Magnitude>1e-3 and flat.Unit or Vector3.zAxis
+end
+local function tilted(flat: Vector3): Vector3
+ return (flat*math.cos(Vac.TILT)+Vector3.yAxis*math.sin(Vac.TILT)).Unit
+end
+
+-- The camera eases in a little as it pulls hard. Added on top of whatever
+-- else sets the field of view, and given back exactly.
+function Vac:stepFov(want: number)
+ local camera=workspace.CurrentCamera
+ if not camera or camera.CameraType==Enum.CameraType.Scriptable then return end
+ local d=want-self.fovApplied
+ if math.abs(d)<.01 then return end
+ camera.FieldOfView=math.clamp(camera.FieldOfView+d,20,110)
+ self.fovApplied=want
 end
 
 function Vac:step(now: number)
@@ -266,24 +299,23 @@ function Vac:step(now: number)
  local humanoid=root and root.Parent and root.Parent:FindFirstChildOfClass('Humanoid')
  if held and not self.on then
   self.on=true;self.spin=0;self.startAt=os.clock()
-  if self.ctx.audio then
-   self.ctx.audio:play('vac_on',nil,{level=.5})
-  end
+  if self.ctx.audio then self.ctx.audio:play('vac_on',nil,{level=.5}) end
   self:rumble(.35)
  elseif not held and self.on then
-  -- Owner, Nov 24: "make the vacuum sound fade out when you switch tools
-  -- (and ... those particles suddenly drop)". It spins down over TAIL: the
-  -- hum fades and drops in pitch with the tool, the specks still in the cone
-  -- finish their way in, and pieces already flying in still go in.
+  -- Owner, Nov 24: "make the vacuum sound fade out when you switch tools".
+  -- It spins down over TAIL: the hum fades and drops in pitch with the
+  -- tool, and pieces already flying in still go in.
   self.on=false;self.strainV=0;self.tail=os.clock()+TAIL
   if self.ctx.audio then self.ctx.audio:play('vac_off',nil,{level=.45}) end
  end
- -- Face the cone's way while it runs (and give turning back when it stops).
+ self.full=self.on and self.ctx.bagFull~=nil and self.ctx.bagFull()==true
+ -- Face the heading while it runs (and give turning back when it stops).
  if self.on and root then
-  self.aim=aimFrom(root)
-  local flat=Vector3.new(self.aim.X,0,self.aim.Z).Unit
+  self.flat=headingFrom(root)
+  self.aim=tilted(self.flat)
+  self.feet=root.Position.Y-(humanoid and humanoid.HipHeight+root.Size.Y*.5 or 3)
   if humanoid and humanoid.AutoRotate then humanoid.AutoRotate=false;self.turned=humanoid end
-  root.CFrame=CFrame.lookAt(root.Position,root.Position+flat)
+  root.CFrame=CFrame.lookAt(root.Position,root.Position+self.flat)
  elseif self.turned then
   if self.turned.Parent then self.turned.AutoRotate=true end
   self.turned=nil
@@ -293,15 +325,22 @@ function Vac:step(now: number)
   self.sent=self.on;self.sendAt=now+.15
   pcall(function() self.ctx.command:FireServer('Vacuum',{on=self.on}) end)
  end
- self.spin=math.min(1,self.spin+dt/.35)
+ -- Power: spin-up, then a run of pieces drives it harder. A full backpack
+ -- holds it at a choked idle.
+ if self.on then self.spin=math.min(1,self.spin+dt/SPIN_UP) else self.spin=math.max(0,self.spin-dt/TAIL) end
+ if os.clock()-self.chainAt>1.1 then self.chain=0 end
+ local wantDrive=self.on and not self.full and math.min(1,self.chain/DRIVE_RUN) or 0
+ self.drive+=(wantDrive-self.drive)*math.min(1,dt*(wantDrive>self.drive and 3 or 1.2))
+ local s=1-(1-self.spin)^2
+ self.power=s*(self.full and .3 or .55+.45*self.drive)
  self.boost=math.max(0,self.boost-dt*2.2)
  self.bulge=math.max(0,self.bulge-dt*7)
  self.squash=math.max(0,self.squash-dt*6)
  self.strainV=math.max(0,self.strainV-dt*2.5)
- if not self.on then self.chain=0 end
  self:stepRumble(dt)
- local camera=workspace.CurrentCamera
  local reduced=self.ctx.reduced~=nil and self.ctx.reduced()==true
+ self:stepFov((self.on and not reduced and not self.full) and -FOV_PULL*self.power*(.4+.6*self.drive) or 0)
+ local camera=workspace.CurrentCamera
  for _,player in ipairs(Players:GetPlayers()) do
   local proot=torsoRoot(player)
   local local_=player==me
@@ -313,42 +352,49 @@ function Vac:step(now: number)
    if active and near then r.weight=math.min(1,r.weight+dt/.1) else r.weight=math.max(0,r.weight-dt/(local_ and TAIL or .2)) end
    if r.weight<=0 and not active then
     r.model:Destroy();self.rigs[player]=nil
-    if self.ctx.audio then self.ctx.audio:stopLoop(local_ and self or r) end
+    if self.ctx.audio then self.ctx.audio:stopLoop(r.hum);self.ctx.audio:stopLoop(r.whine) end
     continue
    end
-   local aim=local_ and self.aim or nil
-   if not aim and proot then
+   local flat=local_ and self.flat or nil
+   if not flat and proot then
     local f=proot.CFrame.LookVector
-    local flat=Vector3.new(f.X,0,f.Z)
+    flat=Vector3.new(f.X,0,f.Z)
     flat=flat.Magnitude>.05 and flat.Unit or Vector3.zAxis
-    aim=(flat*math.cos(math.rad(-18))+Vector3.yAxis*math.sin(math.rad(-18))).Unit
    end
-   if not proot or not aim then continue end
-   self:draw(r,player,proot,aim,now,reduced,local_)
+   if not proot or not flat then continue end
+   self:draw(r,player,proot,flat,now,reduced,local_)
   end
  end
  for player,r in pairs(self.rigs) do
-  if not player.Parent then r.model:Destroy();self.rigs[player]=nil end
+  if not player.Parent then
+   r.model:Destroy();self.rigs[player]=nil
+   if self.ctx.audio then self.ctx.audio:stopLoop(r.hum);self.ctx.audio:stopLoop(r.whine) end
+  end
  end
 end
 
-function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,reduced: boolean,mine: boolean)
+function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number,reduced: boolean,mine: boolean)
+ local aim=tilted(flat)
  -- Held at the right hip, pointing along the aim; pops to size as it comes
- -- out. Each gulp recoils it back and twists it; a jammed piece shakes it.
+ -- out. Each gulp recoils it back and twists it; a jammed piece shakes it;
+ -- a full backpack makes it judder.
  local grip=root.CFrame:PointToWorldSpace(GRIP)
- local kick=(r.kick or 0);r.kick=math.max(0,kick-.14)
- local twist=(r.twist or 0);r.twist=twist*.82
+ local kick=(r.kick or 0);r.kick=math.max(0,kick-.16)
+ local twist=(r.twist or 0);r.twist=twist*.8
  local strain=mine and self.strainV or 0
- local shake=strain>0 and Vector3.new(0,math.sin(now*90)*.06,math.cos(now*77)*.06)*strain or Vector3.zero
- -- (Owner, Nov 24: "it is angled weird". The tool points exactly where its
- -- cone goes: along the aim.)
- local look=aim
- local axis=CFrame.lookAt(grip,grip+look)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
+ local power=mine and self.power or .6
+ local choke=mine and self.full
+ local shake=Vector3.zero
+ if strain>0 then shake=Vector3.new(0,math.sin(now*90)*.06,math.cos(now*77)*.06)*strain end
+ if choke then shake+=Vector3.new(0,math.sin(now*23)*.03,0)*(math.sin(now*5)>.3 and 1 or 0) end
+ local axis=CFrame.lookAt(grip,grip+aim)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
  local w=r.weight
  local pop=(w<1 and (1-(1-w)^3)*(1+.15*math.sin(w*math.pi)) or 1)*TOOL
- local wobble=math.sin(now*55)*.025*w
+ -- A fine buzz that rises with power.
+ local wobble=math.sin(now*(40+30*power))*(.012+.02*power)*w
+ local turn=now*(4+10*power)
  for _,q in ipairs(r.parts) do
-  q.part.CFrame=axis*CFrame.new(q.x*pop,wobble,0)*CFrame.Angles(now*(q.part.Name=='Canister' and 0 or 6),0,0)
+  q.part.CFrame=axis*CFrame.new(q.x*pop,wobble,0)*CFrame.Angles(q.part.Name=='Canister' and 0 or turn,0,0)
   q.part.Transparency=w>.02 and 0 or 1
  end
  -- The lip bulges with each gulp and settles back.
@@ -371,15 +417,17 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  local heat=math.clamp(1-age/1.2,0,1)
  r.glow.CFrame=axis*CFrame.new(-1.15*pop,wobble,0)
  r.glow.Size=Vector3.new(.5*TOOL,(.84+.08*heat)*pop,(.84+.08*heat)*pop)
- r.glow.Color=MOUTH:Lerp(r.glowColor or MOUTH,.35+.65*heat)
- r.glow.Transparency=w>.02 and .55-.5*heat or 1
+ r.glow.Color=(choke and CHOKE or MOUTH):Lerp(r.glowColor or MOUTH,choke and 0 or .35+.65*heat)
+ r.glow.Transparency=w>.02 and .55-.5*math.max(heat,choke and .5 or 0) or 1
  if r.count then
   local run=mine and self.chain or 0
   local fresh=os.clock()-self.chainAt
-  local show=run>=3 and fresh<1.1 and w>.5
   local c=r.count
   c.punch=math.max(0,(c.punch or 0)-.12)
-  if show then
+  if choke and w>.5 then
+   c.text.Text='FULL';c.text.TextTransparency=0;c.text.TextStrokeTransparency=.2
+   c.text.TextColor3=CHOKE;c.scale.Scale=.85+.05*math.sin(now*8)
+  elseif run>=3 and fresh<1.1 and w>.5 then
    c.text.Text='x'..run
    c.text.TextTransparency=math.clamp((fresh-.8)/.3,0,1)
    c.text.TextStrokeTransparency=.2+.8*c.text.TextTransparency
@@ -390,7 +438,6 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  end
  local mouth=axis:PointToWorldSpace(Vector3.new(MOUTH_X*pop,0,0))
  if mine then self.mouth=mouth end
- local run=mine and math.min(1,self.chain/25) or 0
  -- The mouth: a dark hole, and a rim that flares as a piece goes in.
  local lip=FUNNEL[#FUNNEL].d*pop
  r.hole.Size=Vector3.new(.04,lip*.82,lip*.82)
@@ -400,79 +447,97 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  r.flare.Size=Vector3.new(.05,lip*(1.02+.25*flash),lip*(1.02+.25*flash))
  r.flare.CFrame=axis*CFrame.new((MOUTH_X+.02)*pop,wobble,0)
  r.flare.Transparency=(w>.02 and flash>.02) and 1-.8*flash or 1
- -- The cone: slowly twisting ribbons and specks pulled in to the mouth.
- local cone=r.cone
- if cone then
-  local show=not reduced and w>.02
-  for _,beam in ipairs(cone.beams) do beam.Enabled=show end
-  for _,beam in ipairs(cone.ringBeams) do beam.Enabled=show end
-  if not show then
-   for _,m in ipairs(cone.motes) do m.part.Transparency=1 end
+ self:drawCone(r,mouth,flat,aim,now,reduced,w,power,choke)
+ -- The hum: one steady loop that spins up with the tool, climbs with power
+ -- and with each gulp, chokes with a full backpack, and fades and drops in
+ -- pitch as it spins down. The whine comes in with the drive.
+ local audio=self.ctx.audio
+ if audio then
+  if w>.02 then
+   local level=w*(mine and 1 or .55)*(.8+.25*self.boost*(mine and 1 or 0))
+   local pitch=(.82+.26*power+.05*(mine and self.boost or 0)-.08*strain)*(.7+.3*w)
+   if choke then pitch*=.92+.06*math.sin(now*9) end
+   audio:setLoop(r.hum,'vac_loop',mouth,level,pitch)
+   local drive=mine and self.drive or 0
+   if drive>.05 and w>.5 then audio:setLoop(r.whine,'vac_turbo',mouth,w*drive,.9+.3*drive) else audio:stopLoop(r.whine) end
   else
-   local side=aim:Cross(Vector3.yAxis)
-   side=side.Magnitude>1e-3 and side.Unit or Vector3.xAxis
-   local upv=side:Cross(aim).Unit
-   local len=Vac.RANGE -- (the visible cone ends where the catch does)
-   local radius=len*math.tan(Vac.ANGLE)
-   local fade=w
-   local spin=now*.7
-   cone.inner.WorldCFrame=CFrame.lookAt(mouth+aim*.3,mouth+aim)
-   for n,rim in ipairs(cone.rims) do
-    local a=spin+n*(math.pi*2/CONE_BEAMS)
-    local out=side*math.cos(a)+upv*math.sin(a)
-    local at=mouth+aim*len+out*radius
-    -- Facing along the ring, so each ribbon bends round the axis (the twist).
-    -- (a Beam curves along its attachment's Axis, the X direction)
-    local tangent=out:Cross(aim).Unit
-    rim.WorldCFrame=CFrame.fromMatrix(at,tangent,aim)
-    local beam=cone.beams[n]
-    beam.CurveSize1=radius*.55
-    beam.Width1=radius*2*math.pi/CONE_BEAMS*1.25
-    -- Visible all the way to the end of the reach (it used to fade out
-    -- before it got there), a touch brighter at the mouth and on a gulp.
-    beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-.42*fade-.12*flash),NumberSequenceKeypoint.new(.5,1-.26*fade),NumberSequenceKeypoint.new(1,1-.34*fade)})
-   end
-   -- The dashed ring at the end of the reach, turning slowly.
-   local turn=now*.35
-   for n,a in ipairs(cone.ringAt) do
-    local ang=turn+n*(math.pi*2/CONE_RING)
-    a.WorldPosition=mouth+aim*len+(side*math.cos(ang)+upv*math.sin(ang))*radius
-   end
-   for n,beam in ipairs(cone.ringBeams) do
-    beam.Transparency=NumberSequence.new(n%2==0 and 1-.6*fade or 1-.25*fade)
-   end
-   -- Specks drawn in along a tightening spiral, faster near the mouth.
-   for _,m in ipairs(cone.motes) do
-    local phase=(now*(.55+.25*self.boost)+m.o)%1
-    local along=len*(1-phase)^1.6
-    local a=m.a+spin*1.5+phase*3
-    local off=(side*math.cos(a)+upv*math.sin(a))*(along*math.tan(Vac.ANGLE))*m.r
-    m.part.Size=Vector3.one*m.s*(.4+.6*(1-phase))
-    m.part.CFrame=CFrame.new(mouth+aim*along+off)
-    m.part.Transparency=1-.8*math.sin(phase*math.pi)*fade
-   end
+   audio:stopLoop(r.hum);audio:stopLoop(r.whine)
   end
  end
- -- The hum: spins up, and lifts while pieces go in.
- -- (Fades with the tool, and drops in pitch as it spins down.)
- if self.ctx.audio and w>.02 then
-  local key=mine and self or r
-  -- (Owner, Nov 24: "the vacuum noise needs to go. it has these nasty
-  -- sucking noises": no running hum; the pieces going in are the sound.)
-  self.ctx.audio:stopLoop(key)
- elseif self.ctx.audio then self.ctx.audio:stopLoop(mine and self or r) end
+end
+
+-- The cone, drawn the way it catches: forward and flat, its floor never
+-- below your feet. A rim at the end of the reach, four edge lines and air
+-- streaks flowing straight in to the mouth,
+-- faster the harder it pulls. Red and stuttering with a full backpack.
+function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: number,reduced: boolean,w: number,power: number,choke: boolean?)
+ local cone=r.cone
+ if not cone then return end
+ local show=not reduced and w>.02
+ for _,b in ipairs(cone.rimBeams) do b.Enabled=show end
+ for _,b in ipairs(cone.edges) do b.Enabled=show end
+ if not show then
+  for _,s in ipairs(cone.streaks) do s.part.Transparency=1 end
+  return
+ end
+ local side=aim:Cross(Vector3.yAxis)
+ side=side.Magnitude>1e-3 and side.Unit or Vector3.xAxis
+ local upv=side:Cross(aim).Unit
+ local len=Vac.RANGE
+ local rh=len*math.tan(Vac.ANGLE)
+ local rv=len*math.tan(VERT)
+ local floor=(self.feet or mouth.Y-2.6)+.2
+ local function rimPoint(a: number): Vector3
+  local p=mouth+aim*len+side*math.cos(a)*rh+upv*math.sin(a)*rv
+  if p.Y<floor then p=Vector3.new(p.X,floor,p.Z) end
+  return p
+ end
+ local color=choke and CHOKE or AIR:Lerp(MOUTH,.35)
+ -- The rim grows out from the mouth as it comes out.
+ local grow=1-(1-math.min(1,w))^3
+ local function at(p: Vector3): Vector3 return mouth:Lerp(p,grow) end
+ cone.mouthAt.WorldCFrame=CFrame.new(mouth+aim*.2)
+ for n,a in ipairs(cone.rimAt) do a.WorldPosition=at(rimPoint((n-1)/RIM*math.pi*2)) end
+ local bright=.35+.45*power
+ local rimT=NumberSequence.new(1-w*bright*(choke and (.6+.4*math.sin(now*12)) or 1))
+ for _,b in ipairs(cone.rimBeams) do b.Transparency=rimT;b.Color=ColorSequence.new(color) end
+ local edgeT=NumberSequence.new({NumberSequenceKeypoint.new(0,1-w*.25*bright),NumberSequenceKeypoint.new(1,1-w*.8*bright)})
+ for _,b in ipairs(cone.edges) do b.Transparency=edgeT;b.Color=ColorSequence.new(color) end
+ -- Streaks: each starts somewhere across the far part of the fan and runs
+ -- straight in, accelerating, stretched along its run; faster with power,
+ -- stuttering when choked.
+ local rate=choke and .35 or (.45+1.1*power)
+ local dt=math.clamp(now-(cone.t or now),0,.05);cone.t=now
+ for _,s in ipairs(cone.streaks) do
+  s.phase=((s.phase or s.o)+dt*rate*s.v)%1
+  local u=s.phase
+  local e=u*u
+  local start=mouth:Lerp(rimPoint(s.a*math.pi*2),.45+.55*s.r)
+  local pos=start:Lerp(mouth,e)
+  local ahead=start:Lerp(mouth,math.min(1,e+.06+.1*power))
+  local dir=ahead-pos
+  local l=dir.Magnitude
+  if l<.05 or (choke and math.sin(now*12+s.a*20)<0) then
+   s.part.Transparency=1
+  else
+   s.part.Size=Vector3.new(.06+.03*power,.06+.03*power,math.clamp(l,.3,3.2))
+   s.part.CFrame=CFrame.lookAt(pos+dir*.5,ahead)
+   s.part.Color=color
+   s.part.Transparency=1-w*(.25+.5*power)*math.sin(u*math.pi)
+  end
+ end
 end
 
 function Vac:destroy()
  if self.turned and self.turned.Parent then self.turned.AutoRotate=true end
+ self:stepFov(0)
  pcall(function()
   local haptics=game:GetService('HapticService')
   haptics:SetMotor(Enum.UserInputType.Gamepad1,Enum.VibrationMotor.Small,0)
   haptics:SetMotor(Enum.UserInputType.Touch,Enum.VibrationMotor.Small,0)
  end)
  if self.ctx.audio then
-  self.ctx.audio:stopLoop(self)
-  for _,r in pairs(self.rigs) do self.ctx.audio:stopLoop(r) end
+  for _,r in pairs(self.rigs) do self.ctx.audio:stopLoop(r.hum);self.ctx.audio:stopLoop(r.whine) end
  end
  if self.folder then self.folder:Destroy() end
  self.rigs={}

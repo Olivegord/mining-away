@@ -5709,7 +5709,7 @@ local DUST_RANGE=14
 -- behaviour (a plot's rock straight into the bag; dust collected within
 -- DUST_RANGE).
 scene.DIG_TOUCH_RUBBLE=true
-local DUST_TOUCH_CHECK=24 -- studs: how far a reported touch may be from the pile's middle
+local DUST_TOUCH_CHECK=30 -- studs: how far a reported touch may be from the pile's middle (the vacuum reaches 18 flat and 14 down)
 local DUST_STAND=3 -- studs: standing right on the pile's middle collects it too (no client report needed)
 local DUST_KEEP=900 -- seconds touch rubble waits before it crumbles
 function scene.digRock(p,owner,ids,count,position,collect,dig)
