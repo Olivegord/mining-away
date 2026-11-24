@@ -179,14 +179,14 @@ function V:buildParticles()
  self.layers={
   -- Rock storm: thin grit streaks along the wind, slow veils of dust.
   grit=emitter(self.wind,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(70,96),Lifetime=NumberRange.new(1.2,1.9),
-   Size=ns({0,.09},{1,.07}),Squash=ns({0,2.6},{1,2.6}),Orientation=Enum.ParticleOrientation.VelocityParallel,
-   Transparency=ns({0,1},{.12,.35},{.8,.5},{1,1}),Color=ColorSequence.new(rgb(206,170,134),rgb(150,112,82)),SpreadAngle=Vector2.new(4,7),
+   Size=ns({0,.3},{1,.22}),Squash=ns({0,3},{1,3}),Orientation=Enum.ParticleOrientation.VelocityParallel,
+   Transparency=ns({0,1},{.12,.45},{.8,.6},{1,1}),Color=ColorSequence.new(rgb(206,170,134),rgb(150,112,82)),SpreadAngle=Vector2.new(4,7),
    Acceleration=Vector3.new(0,-6,0)}),
   veil=emitter(self.wind,{Texture=SMOKE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(38,52),Lifetime=NumberRange.new(2.6,3.6),
-   Size=ns({0,16},{1,30}),Transparency=ns({0,1},{.25,.8},{.75,.86},{1,1}),Color=ColorSequence.new(rgb(172,132,98)),
+   Size=ns({0,16},{1,30}),Transparency=ns({0,1},{.25,.7},{.75,.8},{1,1}),Color=ColorSequence.new(rgb(172,132,98)),
    Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-12,12),SpreadAngle=Vector2.new(6,4)}),
   pebble=emitter(self.wind,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(48,64),Lifetime=NumberRange.new(1.4,2),
-   Size=ns({0,.16},{1,.12}),Transparency=ns({0,1},{.1,.1},{.9,.2},{1,1}),Color=ColorSequence.new(rgb(84,66,54)),
+   Size=ns({0,.32},{1,.26}),Transparency=ns({0,1},{.1,.1},{.9,.2},{1,1}),Color=ColorSequence.new(rgb(84,66,54)),
    Acceleration=Vector3.new(0,-30,0),SpreadAngle=Vector2.new(8,10)}),
   -- Ion front: ionised specks rising slowly, flickering.
   ions=emitter(self.around,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Top,Speed=NumberRange.new(.6,2.4),Lifetime=NumberRange.new(3,5),
@@ -194,7 +194,7 @@ function V:buildParticles()
    Color=ColorSequence.new(rgb(196,214,255),rgb(168,150,255)),LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(25,25)}),
   -- Ashfall: flakes drifting down, a few embers.
   ash=emitter(self.above,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(2.5,4.5),Lifetime=NumberRange.new(8,11),
-   Size=ns({0,.22},{1,.16}),Transparency=ns({0,1},{.1,.15},{.85,.25},{1,1}),Color=ColorSequence.new(rgb(206,200,194),rgb(120,114,110)),
+   Size=ns({0,.3},{1,.22}),Transparency=ns({0,1},{.1,.15},{.85,.25},{1,1}),Color=ColorSequence.new(rgb(206,200,194),rgb(120,114,110)),
    Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-60,60),SpreadAngle=Vector2.new(20,20)}),
   ember=emitter(self.above,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(2,3.5),Lifetime=NumberRange.new(7,10),
    Size=ns({0,.09},{1,.03}),Transparency=ns({0,1},{.1,.2},{.6,.4},{1,1}),Color=ColorSequence.new(rgb(255,150,84),rgb(255,96,60)),
@@ -207,7 +207,7 @@ function V:buildParticles()
    Size=ns({0,12},{1,22}),Transparency=ns({0,1},{.3,.86},{.7,.88},{1,1}),Color=ColorSequence.new(rgb(226,236,248)),
    Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-6,6),SpreadAngle=Vector2.new(30,5)}),
  }
- self.RATES={dust={grit=420,veil=10,pebble=18},ion={ions=70},ash={ash=140,ember=8},rime={glint=70,mist=6}}
+ self.RATES={dust={grit=420,veil=10,pebble=18},ion={ions=70},ash={ash=180,ember=8},rime={glint=70,mist=6}}
 end
 
 function V:stepParticles(now,kind,L,look)
