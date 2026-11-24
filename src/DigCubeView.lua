@@ -1544,6 +1544,10 @@ local TARGET_RISE=.18 -- seconds to rise or settle
 local TARGET_FILL={own=.84,other=1} -- highlight fill transparency while mined (own .9 before Nov 23 evening: hard to see what is mined)
 local TARGET_LINE={own=.2,other=.65} -- outline transparency while mined (pulses brighter; .45/.8 before)
 local TARGET_HIGHLIGHTS=24 -- Roblox draws at most 31 Highlights; leave room
+-- Owner, Nov 23 (night), a test: "also test removing the outline and wash of
+-- rocks being mined". false: no outline and no tint on the piece a drone is
+-- cutting (it still darkens and shakes as it is cut). true brings them back.
+V.TARGET_HIGHLIGHT=false
 local BLACK=Color3.new(0,0,0)
 function V:crackIndex(job: any,progress: number): (number,number)
  local prev=0
@@ -1647,7 +1651,7 @@ function V:buildProxy(piece: any,owned: boolean,chunk: {number},code: string?): 
  -- The target outline and tint in the drone's color (TARGET_*): strong on
  -- your own crew's piece, fainter on others'. It pulses while being cut.
  local highlight
- if owned or (self.targetHighlights or 0)<TARGET_HIGHLIGHTS then
+ if V.TARGET_HIGHLIGHT and (owned or (self.targetHighlights or 0)<TARGET_HIGHLIGHTS) then
   local key=owned and 'own' or 'other'
   local tint=V.primaryColor(code)
   highlight=Instance.new('Highlight');highlight.Name='DigTarget';highlight.DepthMode=Enum.HighlightDepthMode.Occluded

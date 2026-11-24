@@ -4100,8 +4100,11 @@ local function rockBlock(ch,x0,x1,y0,y1,z0,z1,L)
  local cube=ch.cube
  local c=DigCube.layerColor(cube,L,(x0+x1)*.5,(z0+z1)*.5)
  local part=Instance.new('Part');part.Name='RockBlock'
- -- No cast shadows: the low morning sun would fill every pit with shadow.
- part.Anchored=true;part.CanTouch=false;part.CastShadow=false
+ -- Rock casts shadows (owner, Nov 23 night: "just shadows"): a pit's walls
+ -- shade its terraces, which is what makes depth read. (They were off so a
+ -- low sun would not fill every pit; DigCube.ROCK_SHADOWS=false turns them
+ -- off again.)
+ part.Anchored=true;part.CanTouch=false;part.CastShadow=DigCube.ROCK_SHADOWS
  -- Real rock, not plastic (owner, Nov 22): the client pieces and rubble
  -- use the same look (DigCube.rockLook) so they match.
  local rockMaterial,rockVariant=DigCube.rockLook()
@@ -4256,7 +4259,7 @@ function scene.digCarve(job)
    end
    if not ok and not string.find(tostring(result),'empty') then F.stats.fails+=1 end
    if ok and result then
-    result.Anchored=true;result.CanTouch=false;result.CastShadow=false;result.UsePartColor=true;result.Color=block.part.Color
+    result.Anchored=true;result.CanTouch=false;result.CastShadow=DigCube.ROCK_SHADOWS;result.UsePartColor=true;result.Color=block.part.Color
     result.Material=block.part.Material;result.MaterialVariant=block.part.MaterialVariant;result.Name='RockBlock'
     for _,tex in ipairs(block.part:GetChildren()) do if tex:IsA('Texture') then tex:Clone().Parent=result end end
     result.Parent=dig.rock
@@ -4297,7 +4300,7 @@ function scene.digRebuildBlock(block,stageParts,depth,dig)
  dig.carveFailures=(dig.carveFailures or 0)+1
  if dig.carveFailures<=20 then (warn or print)('[DigCube] carve failed; rebuilding block '..tostring(lo)..' (depth '..depth..'): '..string.sub(dig.lastCarveError or '?',1,160)) end
  local box=Instance.new('Part');box.Name='RockBlock'
- box.Anchored=true;box.CanTouch=false;box.CastShadow=false
+ box.Anchored=true;box.CanTouch=false;box.CastShadow=DigCube.ROCK_SHADOWS
  box.Material=material;box.MaterialVariant=block.part.MaterialVariant;box.Color=color;box.TopSurface=Enum.SurfaceType.Smooth;box.BottomSurface=Enum.SurfaceType.Smooth
  box.Size=hi-lo;box.CFrame=CFrame.new(o+(lo+hi)*.5)
  local negatives={}
@@ -4341,7 +4344,7 @@ function scene.digRebuildBlock(block,stageParts,depth,dig)
  if ok and #negatives==0 then box.Parent=dig.rock;return {{part=box,lo=lo,hi=hi}} end
  if ok and result then
   box:Destroy()
-  result.Anchored=true;result.CanTouch=false;result.CastShadow=false;result.UsePartColor=true;result.Color=color
+  result.Anchored=true;result.CanTouch=false;result.CastShadow=DigCube.ROCK_SHADOWS;result.UsePartColor=true;result.Color=color
   result.Material=material;result.Name='RockBlock';result.Parent=dig.rock
   return {{part=result,lo=lo,hi=hi}}
  end
@@ -4368,7 +4371,7 @@ function scene.digRebuildBlock(block,stageParts,depth,dig)
   if not cube.removed[id] and not dig.carved[id] and c.cx>=lo.X and c.cx<hi.X and c.cz>=lo.Z and c.cz<hi.Z and (c.y0+c.y1)*.5>=lo.Y and (c.y0+c.y1)*.5<=hi.Y then
    local col=DigCube.layerColor(cube,c.layer,c.cx,c.cz)
    for _,w in ipairs(DigCube.polyWedges(c.poly,c.y0,c.y1)) do
-    local p=Instance.new('WedgePart');p.Name='RockBlock';p.Anchored=true;p.CanTouch=false;p.CastShadow=false
+    local p=Instance.new('WedgePart');p.Name='RockBlock';p.Anchored=true;p.CanTouch=false;p.CastShadow=DigCube.ROCK_SHADOWS
     p.Material=material;p.MaterialVariant=block.part.MaterialVariant;p.Color=Color3.fromRGB(col[1],col[2],col[3])
     p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
     p.CFrame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),

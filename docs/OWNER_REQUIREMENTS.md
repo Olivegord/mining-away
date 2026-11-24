@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 23 — rock shadows, a little darker, a sunset sky; test: no outline or wash on mined rock
+
+"do rock shaders, and fix top layer walls", then "no teh layers thing is actually fine nvm. just shadows and make the world overall a little darker, sunset skybox", then "also test removing the outline and wash of rocks being mined". ("shaders" was read as shadows: it answered the note that rock casts none.) The top layer's walls stay as they are. The outline and wash removal is a test.
+
 ## November 23 — centre out, a little force on the rubble, pastel layers under the dark lighting
 
 "make drones work from the center out from the hole. also have some force applied to broken rocks, just not nearly as much. also make teh rock layers more pastel like that reference you found, while keeping lighting dark". The reference is `docs/review/media/pastel-dim/pit.png`. The lighting was not touched.

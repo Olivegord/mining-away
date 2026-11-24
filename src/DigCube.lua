@@ -84,6 +84,7 @@ D.TILE=11 -- intact stretches render as one block per tile
 -- strata below (set ROCK_VARIANT to an authored MaterialVariant name to
 -- bring a surface back).
 D.ROCK_VARIANT=''
+D.ROCK_SHADOWS=true -- the dig rock casts shadows (off before Nov 23 night)
 function D.rockLook(): (Enum.Material,string)
  if D.ROCK_VARIANT=='' then return Enum.Material.SmoothPlastic,'' end
  local ok,material,variant=pcall(function()

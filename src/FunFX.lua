@@ -546,7 +546,16 @@ Fun.LIGHTS={
  -- Brighter than ff69838 (sun x.78 -> x.92, ambient x.36 -> x.52, a
  -- slightly higher sun) but the fill stays well under the pastel day, so
  -- beams, gems and lamps still carry the scene. Now the default.
- {name='Sunset',lamp=rgb(255,150,90),sun=.92,ambient=.52,outdoor=.5,haze=.55,density=.85,diffuse=.68,clock=17.35,shadow=.18,saturation=-.13,contrast=.1},
+ -- Owner, Nov 23 (night): "make the world overall a little darker, sunset
+ -- skybox". A little darker (sun x.92 -> x.8, ambient x.52 -> x.44,
+ -- outdoor x.5 -> x.42, diffuse x.68 -> x.6). The sunset sky is made with
+ -- the atmosphere, not a skybox image (the place has none and no asset id
+ -- was given): a warm orange horizon (airColor) fading to dusk violet away
+ -- from the sun (airDecay), a glare around the low sun, warm sunlight
+ -- (sunTint), and a slightly lower sun (17.35 -> 17.6). The other presets
+ -- put the authored atmosphere back.
+ {name='Sunset',lamp=rgb(255,150,90),sun=.8,ambient=.44,outdoor=.42,haze=.9,density=.95,diffuse=.6,clock=17.6,shadow=.18,saturation=-.1,contrast=.1,
+  airColor=rgb(255,168,112),airDecay=rgb(112,74,140),glare=.45,minHaze=1.9,sunTint=rgb(255,196,150)},
  {name='Shadow day',lamp=rgb(255,240,200),sun=1.1,ambient=.42,outdoor=.4,haze=.35,density=.75,diffuse=.5,specular=1.6,clock=15.3,shadow=.06,exposure=-.1,saturation=-.05,contrast=.1},
 }
 local lightState={index=2}
@@ -555,9 +564,10 @@ function Fun.applyLight(index)
  local s=lightState
  if not s.base then
   local b={brightness=lighting.Brightness,ambient=lighting.Ambient,outdoor=lighting.OutdoorAmbient,diffuse=lighting.EnvironmentDiffuseScale,
-   specular=lighting.EnvironmentSpecularScale,shadow=lighting.ShadowSoftness,exposure=lighting.ExposureCompensation,clock=lighting.ClockTime,air={}}
+   specular=lighting.EnvironmentSpecularScale,shadow=lighting.ShadowSoftness,exposure=lighting.ExposureCompensation,clock=lighting.ClockTime,
+   sunTint=lighting.ColorShift_Top,air={}}
   for _,air in ipairs(lighting:GetChildren()) do
-   if air:IsA('Atmosphere') then b.air[air]={haze=air.Haze,density=air.Density} end
+   if air:IsA('Atmosphere') then b.air[air]={haze=air.Haze,density=air.Density,color=air.Color,decay=air.Decay,glare=air.Glare} end
   end
   s.base=b
   -- Something resetting the sun or the clock (a replicated change) becomes
@@ -587,9 +597,16 @@ function Fun.applyLight(index)
   lighting.EnvironmentSpecularScale=math.min(1,b.specular*(p.specular or 1))
   lighting.ShadowSoftness=p.shadow or b.shadow
   lighting.ExposureCompensation=b.exposure+(p.exposure or 0)
+  lighting.ColorShift_Top=p.sunTint or b.sunTint
  end)
  for air,a in pairs(b.air) do
-  if air.Parent then pcall(function() air.Haze=a.haze*(p.haze or 1);air.Density=a.density*(p.density or 1) end) end
+  if air.Parent then
+   pcall(function()
+    -- A sunset needs enough haze for the horizon colour and glare to show.
+    air.Haze=math.max(a.haze*(p.haze or 1),p.minHaze or 0);air.Density=a.density*(p.density or 1)
+    air.Color=p.airColor or a.color;air.Decay=p.airDecay or a.decay;air.Glare=p.glare or a.glare
+   end)
+  end
  end
  s.written=written;s.writing=false
  local grade=lighting:FindFirstChild('FunColorPop')

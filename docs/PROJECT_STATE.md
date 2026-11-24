@@ -1,3 +1,14 @@
+## November 23 — rock shadows, a darker sunset, no outline or wash on mined rock (test)
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **Not seen in Play.**
+
+- **Rock shadows** (`DigCube.ROCK_SHADOWS=true`): the dig rock's blocks, carved results, rebuilt blocks and wedges cast shadows (they were off). Chunk skirts and floors still do not. With the sunset's low sun most of a deep pit is in shadow; that is the trade-off the earlier pass avoided, so judge it in Play.
+- **A little darker** (`FunFX.LIGHTS[2]`, Sunset, the default): sun x.8 (was x.92), ambient x.44 (x.52), outdoor x.42 (x.5), diffuse x.6 (x.68).
+- **Sunset sky, without a skybox image**: the place has no sunset skybox and no asset id was given (none was guessed), so the sky is the authored `ToyWorldSky` under a sunset atmosphere: horizon `airColor` (255,168,112), `airDecay` (112,74,140) away from the sun, glare .45, haze at least 1.9, warm sunlight (`ColorShift_Top` 255,196,150), clock 17.6 (was 17.35). Pastel day and Shadow day put the authored atmosphere and sun colour back. A real skybox needs six image ids (or the sky the owner dragged in on Nov 22, archived in `ServerStorage.OwnerSkyArchive`).
+- **Test: no outline or wash** (`V.TARGET_HIGHLIGHT=false` in `DigCubeView.lua`): the piece being cut gets no Highlight at all; it still darkens and shakes. `true` restores the outline and tint.
+- The top layer's walls were not changed (owner: fine as is).
+- All 32 suites pass/fail as before. Nothing tests the lighting preset; its property writes sit in `pcall`, so a wrong property would fail silently.
+
 ## November 23 — plots dug from the centre out, a moderate push on rubble, pastel layers
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **Not seen in Play.**
