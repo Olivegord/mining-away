@@ -36,6 +36,11 @@
   - Server: while `p.vacuuming`, the crew lets go and follows.
   - Pieces going in knock ("Rock Impacts Throwing Stones At A Big Rock", first impact) over a pebble clink ("Pebbles Movement"); a piece breaking loose and each wading step clink; run milestones knock instead of dinging.
   - Play probe (agent-started, stopped; Studio in Edit): dig ops were 7 in the 3 s before, 0 in 4 s of vacuuming and 5 in the 4 s after; every piece was vacuumed.
+- **Mute and cone (`0a6708a`, `2dbde8a`):**
+  - A 🔊/🔇 mute-all button sits at the top right (M toggles it). `Soundscape:setAllMuted` zeroes the soundscape and holds every other client Sound at 0; the `MA_AllMuted` attribute reports the state.
+  - Every agent-started Play now goes through `tools/studio_play.py` `muted_play()` (rule added to AGENTS.md). A smoke run returned muted=true and then Edit.
+  - The vacuum cone stays visible all the way to the end of the catch, is exactly as long as it, and has a dashed rim. Pulled rocks are tinted only 15%.
+  - Seen in a muted recorded Play as a clear translucent teal cone over what is being vacuumed.
 - **Not verified:** whether it now feels satisfying (owner's call), the sound choices and mix (not listened to), phone and gamepad, two players.
 
 ## November 23 — rock shadows, a darker sunset, no outline or wash on mined rock (test)
