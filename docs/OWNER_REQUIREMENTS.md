@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 24 — a layered swirling cone; gems only by vacuum, with a jam and a pop; a real javelin wind-up that fades
+
+"very nice! but make sure the cone of the vacuum is a cone, and has layers too it! physics based particles, a swirl, clouds coming in! also, no more picking up gems by walking through them, when a gem gets sucked up it hits the front of the vacuum making it more high pitched for a few seconds -- teh vacuum also starts shaking a bit -- and then it gets sucked up with some particles, a slight fov pop, and a delicious pop noise. also make sure the javelin actually has an animation for winding up, and make it fade after it landss". This supersedes the earlier "no visible wind ... whirlwind" and "no spiralling" vacuum notes: the swirl is now asked for. What was built is in PROJECT_STATE.
+
 ## November 24 — vacuum and javelin: polish, fun and impact
 
 "the vacuum and javelin placer need to be a LOT more polished. javelin should actually have an animation wind up etc, some fov work, and a much better arc, arrivial and finish. vacuum needs even more work. the vacuum effect itself is very sloppy, and shoul only look forward, not up and down. it should have a nice looping sound, and not randomly pause. its behavior needs to be reworked quite a bit as it is NOT fun to use currently. overall these tools need much mroe FUN and impact". What was built is in PROJECT_STATE (Nov 24, vacuum and javelin rework). Not yet judged by the owner in Play.

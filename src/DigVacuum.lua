@@ -90,9 +90,9 @@ local RIM=32 -- segments of the rim
 -- radians a second (and which way); alpha, how see-through; cloud, a cloud
 -- texture flowing in, len studs a repeat, speed its flow.
 local SHELLS={
- {r=1,n=18,twist=.6,spin=.45,alpha=.9,cloud=true,len=9,speed=1},
- {r=.62,n=14,twist=-.9,spin=-.85,alpha=.84,cloud=true,len=6,speed=1.6},
- {r=.3,n=10,twist=1.4,spin=1.6,alpha=.8},
+ {r=1,n=18,twist=.6,spin=.45,alpha=.62,cloud=true,len=9,speed=1},
+ {r=.62,n=14,twist=-.9,spin=-.85,alpha=.6,cloud=true,len=6,speed=1.6},
+ {r=.3,n=10,twist=1.4,spin=1.6,alpha=.82},
 }
 local CLOUD_TEX='rbxasset://textures/particles/smoke_main.dds'
 local SPARK_TEX='rbxasset://textures/particles/sparkles_main.dds'
@@ -623,7 +623,7 @@ function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: numb
    -- Into the ground: that ribbon fades.
    local under=math.clamp((floor-P.Y+.5)/3,0,1)
    local v=seen*(1-under)
-   b.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-v*.55),NumberSequenceKeypoint.new(.35,1-v),NumberSequenceKeypoint.new(.85,1-v*.8),NumberSequenceKeypoint.new(1,1)})
+   b.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-v*.35),NumberSequenceKeypoint.new(.3,1-v),NumberSequenceKeypoint.new(.8,1-v*.75),NumberSequenceKeypoint.new(1,1)})
    b.Color=ColorSequence.new(color,inner)
    if spec.cloud then b.TextureSpeed=spec.speed*flow end
   end
