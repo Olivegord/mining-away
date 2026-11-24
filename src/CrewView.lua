@@ -478,7 +478,7 @@ function View:stepThrows(now,clock,size)
 end
 -- The square appears: walls of light rise off the four edges and fade, with
 -- sparkles along them, a soft low thud and a small screen shake.
-local WALL_RISE,WALL_FADE,WALL_HEIGHT=.35,.9,6
+local WALL_RISE,WALL_FADE,WALL_HEIGHT=.35,.9,4.5
 function View:revealPlot(x0,z0,x1,z1,y,now)
  local plot=self.plot
  local cx,cz=(x0+x1)*.5,(z0+z1)*.5
@@ -517,7 +517,8 @@ function View:stepReveal(clock)
  for _,w in ipairs(r.walls) do
   w.part.Size=Vector3.new(w.sx,math.max(.1,h),w.sz)
   w.part.CFrame=CFrame.new(w.x,r.y+h*.5,w.z)
-  w.part.Transparency=.35+.65*fade
+  -- (Faint: a recorded Play showed near-solid walls blanking the view.)
+  w.part.Transparency=.72+.28*fade
  end
 end
 
