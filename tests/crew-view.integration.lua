@@ -95,43 +95,56 @@ assert(#crew.banners==0,'banner must clear')
 -- Someone else's shockwave: visible, but no banner for this player.
 fx.OnClientEvent:Fire({kind='Shockwave',name='Mega Ball',owner=99,position=Vector3.new(0,5,-82),color=Color3.new(1,0,1),radius=12,impact=.42})
 assert(#crew.banners==0 and #crew.shocks==1)
--- The plot button (owner, Nov 23): on the dig field, one button (or E)
--- stamps a square around the player; a faint square shows where.
+-- The dig toolbar (owner, Nov 24): on the dig field, two slots. A press
+-- takes a tool out and the same press puts it away (no holding). The plot
+-- marker is thrown: it flies an arc and the plot is asked for where it lands.
 do
  local plot=crew.plot
- assert(plot and plot.holder.Visible==false,'no plot button off the dig field')
+ assert(crew.bar and crew.bar.Visible==false,'no toolbar off the dig field')
  local before=#sent
- uis.InputBegan:Fire({KeyCode=Enum.KeyCode.E},false)
- assert(#sent==before,'E does nothing off the dig field')
+ uis.InputBegan:Fire({KeyCode=Enum.KeyCode.Two},false)
+ assert(crew.tool==nil,'2 does nothing off the dig field')
  pl.Character:PivotTo(CFrame.new(Vector3.new(161,6.8,3)))
  pl:SetAttribute('MA_Digging',true);pl:SetAttribute('MA_DigPlotSize',40);pl:SetAttribute('MA_DigGround',3.8)
  realTime+=1;crew:update(realTime)
- assert(plot.holder.Visible,'the plot button shows on the dig field')
- for _,strip in ipairs(plot.ghost) do assert(strip.Transparency<1 and math.abs(strip.Position.Y-3.94)<1e-3,'the preview square lies on the ground') end
- local xs={}
- for _,strip in ipairs(plot.ghost) do table.insert(xs,strip.Position.X) end
- table.sort(xs)
- assert(xs[1]==142 and xs[4]==182,'a 40-stud square around the player, on the 2-stud grid: '..xs[1]..'..'..xs[4])
- for _,strip in ipairs(plot.mark) do assert(strip.Transparency==1,'no marked plot yet') end
- uis.InputBegan:Fire({KeyCode=Enum.KeyCode.E},false)
- assert(#sent==before+1 and sent[#sent].action=='DigPlot','E marks the plot')
- uis.InputBegan:Fire({KeyCode=Enum.KeyCode.E},false)
- assert(#sent==before+1,'a second press right away is ignored')
- plot.firedAt=-10
- plot.ring.Activated:Fire()
- assert(#sent==before+2 and sent[#sent].action=='DigPlot','tapping the button marks the plot')
- -- The server's plot: a solid edge; no preview while you stand inside it.
- pl:SetAttribute('MA_DigPlot','142,-17,182,23,1')
+ assert(crew.bar.Visible,'the toolbar shows on the dig field')
+ for _,strip in ipairs(plot.ghost) do assert(strip.Transparency==1,'no preview square until the marker is out') end
+ -- The vacuum: one press and it runs; press again and it stops.
+ uis.InputBegan:Fire({KeyCode=Enum.KeyCode.V},false)
+ assert(crew.tool=='vacuum' and crew:vacuumHeld(),'V takes the vacuum out and it runs')
+ realTime+=.5;crew:update(realTime)
+ assert(crew:vacuumHeld(),'it keeps running with nothing held down')
+ crew.slots.vacuum.ring.Activated:Fire()
+ assert(crew.tool==nil and not crew:vacuumHeld(),'pressing the slot again puts it away')
+ realTime+=.5
+ uis.InputBegan:Fire({KeyCode=Enum.KeyCode.One},false)
+ assert(crew.tool=='vacuum','1 is the vacuum slot')
+ realTime+=.5
+ uis.InputBegan:Fire({KeyCode=Enum.KeyCode.Two},false)
+ assert(crew.tool=='plot' and not crew:vacuumHeld(),'2 swaps to the plot marker')
+ -- Throw: a click lands where the aim meets the ground, inside the range.
+ local ray={Origin=Vector3.new(161,23.8,3),Direction=Vector3.new(1,-1,0)}
+ local target=crew:plotTarget(ray,pl.Character.HumanoidRootPart,3.8)
+ assert(math.abs(target.X-181)<1e-3 and math.abs(target.Y-3.8)<1e-3 and math.abs(target.Z-3)<1e-3,'aim meets the ground 20 studs out')
+ local far=crew:plotTarget({Origin=Vector3.new(161,23.8,3),Direction=Vector3.new(10,-.2,0)},pl.Character.HumanoidRootPart,3.8)
+ assert(math.abs(far.X-207)<1e-3 and math.abs(far.Y-3.8)<1e-3,'a long aim is pulled in to the throw range')
+ assert(crew:click(ray),'a click with the marker out is a throw')
+ assert(crew.tool==nil and #plot.throws==1 and #sent==before,'the marker leaves your hand; nothing is asked yet')
+ assert(not crew:click(ray),'with nothing in hand a click is not taken')
+ realTime+=.1;crew:update(realTime)
+ assert(#sent==before,'still flying')
+ realTime+=1;crew:update(realTime)
+ local last=sent[#sent]
+ assert(#sent==before+1 and last.action=='DigPlot' and (last.payload.point-target).Magnitude<1e-3,'on landing the plot is asked for where it landed')
+ -- The server's plot: a solid edge.
+ pl:SetAttribute('MA_DigPlot','162,-17,202,23,1')
  realTime+=1;crew:update(realTime)
  for _,strip in ipairs(plot.mark) do assert(strip.Transparency<.5,'the marked plot has a solid edge') end
- for _,strip in ipairs(plot.ghost) do assert(strip.Transparency==1,'no preview inside your own plot') end
- pl.Character:PivotTo(CFrame.new(Vector3.new(230,6.8,3)))
- realTime+=1;crew:update(realTime)
- for _,strip in ipairs(plot.ghost) do assert(strip.Transparency<1,'outside it, the preview is back (mark the next one)') end
+ realTime+=3;crew:update(realTime)
+ assert(#plot.throws==0,'the stake sinks away and cleans up')
  pl:SetAttribute('MA_DigPlot',nil);pl:SetAttribute('MA_Digging',false)
  realTime+=1;crew:update(realTime)
- assert(not plot.holder.Visible,'leaving the dig hides the button')
+ assert(not crew.bar.Visible and crew.tool==nil,'leaving the dig hides the toolbar and empties your hand')
  for _,strip in ipairs(plot.mark) do assert(strip.Transparency==1,'a finished plot loses its edge') end
- for _,strip in ipairs(plot.ghost) do assert(strip.Transparency==1) end
 end
-print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam, Shockwave cleanup, and the plot button, preview square and marked edge (API doubles; not engine QA)')
+print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam, Shockwave cleanup, and the dig toolbar (press-to-equip vacuum, thrown plot marker, marked edge) (API doubles; not engine QA)')

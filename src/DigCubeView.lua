@@ -603,9 +603,6 @@ local SHARD_CUT,SHARD_MAX=60,110 -- live pieces: cells stop being cut up, then s
 -- touches a piece; then the whole pile flies into their bag. Other rubble
 -- still fades. false: one pebble per pile stays (the Nov 23 behaviour).
 V.TOUCH_RUBBLE=true
-local TOUCH_REACH=3 -- studs past a piece's own radius that count as touching it
-local MAGNET_REACH=7 -- your own pieces this close quiver and lean toward you
-local TOUCH_SEND=.45 -- seconds between collect requests
 local TOUCH_RETRY=1.2 -- seconds before the same pile is asked for again
 local RESTING_MAX=220 -- resting pieces kept per chunk view; past it the oldest piles thin to one piece
 local REST_SPEED=1.2 -- studs/s: a loose piece this slow comes to rest
@@ -3939,11 +3936,11 @@ function V:addDust(part: Instance,live: boolean)
 end
 
 -- Pickup feel (owner, Nov 23: "make it WAY more satisfying"). Client-only;
--- the server still decides what is collected.
---  * near: your own pieces within MAGNET_REACH quiver and lean toward you
---  * touch: the whole pile hops at once (nearest first) with a rattle, before
---    the server's answer arrives, so the touch lands on the same frame
---  * collected: each piece pops up, hangs, then is sucked into the backpack
+-- the server still decides what is collected. Rubble is only picked up by
+-- the vacuum (owner, Nov 24: "remove the passive rock sucking"):
+--  * near the cone: your own pieces quiver and lean toward the mouth; one
+--    the cone has caught rattles hard for a moment, then rips free
+--  * collected: each piece is sucked into the vacuum (stepPull)
 --  * arrival: a tick that climbs in pitch piece after piece (a run of piles
 --    keeps climbing), a puff of sparkles in the rock's color, and a deeper
 --    chime and a bigger puff when the last piece of a pile goes in
@@ -3958,30 +3955,20 @@ function V:rubbleTarget(ownerId: number?): Vector3?
 end
 function V:rubbleEager(f: any,now: number): Vector3?
  local entry=f.dust
- local me=self.mePos
- if not entry or not me or entry.owner~=self.meId or self:reduced() then return nil end
- local off=Vector3.zero
- if entry.touchedAt then
-  local u=(now-entry.touchedAt-(f.hopDelay or 0))/.24
-  if u>0 and u<1 then off+=Vector3.yAxis*math.sin(u*math.pi)*1.1 end
+ if not entry or entry.owner~=self.meId or self:reduced() then return nil end
+ if not f.seed then f.seed=self.random:NextNumber(0,math.pi*2) end
+ -- About to be ripped up: a hard rattle in place.
+ if f.pull and now<f.pull then
+  local r=self.random
+  return Vector3.new(r:NextNumber(-.12,.12),r:NextNumber(0,.22),r:NextNumber(-.12,.12))
  end
- local d=me-f.base.Position
- local flat=Vector3.new(d.X,0,d.Z)
- local dist=flat.Magnitude
- if dist<MAGNET_REACH and dist>.05 and math.abs(d.Y)<8 then
-  local w=(1-dist/MAGNET_REACH)^2
-  if not f.seed then f.seed=self.random:NextNumber(0,math.pi*2) end
-  off+=flat.Unit*w*.5+Vector3.yAxis*w*.16*(1+math.sin(now*24+f.seed))
- end
- return off~=Vector3.zero and off or nil
-end
-function V:rubbleTouched(entry: any,me: Vector3,now: number)
- if entry.touchedAt and now-entry.touchedAt<.5 then return end
- entry.touchedAt=now
- for _,f in ipairs(entry.frags) do
-  if f.pos then f.hopDelay=math.min(.18,(f.pos-me).Magnitude*.025) end
- end
- if self.ctx.audio then self.ctx.audio:play('rock_clack',entry.at,{level=.6,pitch=1.3}) end
+ -- Near the vacuum's cone: it quivers and leans toward the mouth.
+ local vac=self.ctx.field and self.ctx.field.vac
+ local w=vac and vac.on and vac.mouth and vac:near(f.base.Position) or 0
+ if w<=0 then return nil end
+ local to=vac.mouth-f.base.Position
+ local dir=to.Magnitude>1e-3 and to.Unit or Vector3.zero
+ return dir*w*.4+Vector3.yAxis*w*.14*(1+math.sin(now*34+f.seed))
 end
 function V:rubbleSpark(at: Vector3,color: Color3,count: number)
  if self:reduced() then return end
@@ -4035,7 +4022,11 @@ function V:vacuumDust(vac: any,now: number)
    for _,f in ipairs(entry.frags) do
     if not f.dead and not f.flyAt and not f.pull and stays(f) and f.pos and vac:inCone(f.pos) then
      if not f.settled and f.loose and f.released then self:settle(f) end
-     if f.settled and f.base then self:startPull(f,now);grabbed=true end
+     -- Caught: it rattles for a beat (longer the further out it is), then
+     -- rips free, so a sweep tears a pile up in a wave.
+     if f.settled and f.base then
+      self:startPull(f,now+.05+math.min(.16,(f.pos-vac.mouth).Magnitude*.009)+self.random:NextNumber(0,.04));grabbed=true
+     end
     end
    end
    if grabbed then entry.pulling=true end
@@ -4052,7 +4043,7 @@ end
 function V:startPull(f: any,at: number)
  f.pull=at;f.pullStep=nil
  f.ppos=f.base.Position;f.prot=f.base.Rotation
- f.pvel=Vector3.yAxis*self.random:NextNumber(5,9)
+ f.pvel=Vector3.yAxis*self.random:NextNumber(8,13)
  f.pspin=self.random:NextUnitVector();f.pk=f.scale or f.k
 end
 -- Let go (vacuum off, or aimed away before the pile was credited): it drops
@@ -4065,6 +4056,7 @@ function V:dropPull(f: any): (string,CFrame,number)
 end
 function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local vac=self.ctx.field and self.ctx.field.vac
+ local first=f.pullStep==nil
  local dt=math.clamp(now-(f.pullStep or now),0,.05);f.pullStep=now
  local entry=f.dust
  local credited=entry~=nil and (entry.units<entry.initial or (entry.part:GetAttribute('CollectedAt') or 0)>0)
@@ -4078,33 +4070,50 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
   end
   return self:dropPull(f)
  end
+ if first then
+  -- Ripped free: a puff of grit off the rock and a crack.
+  local part=f.parts[1] and f.parts[1].part
+  self:rubbleSpark(f.ppos,part and part.Color or SHARD_DARK,3)
+  if self.ctx.audio and now>=(self.ripAt or 0) then
+   self.ripAt=now+.05
+   self.ctx.audio:play('rock_clack',f.ppos,{level=.45,pitch=1.2+self.random:NextNumber(0,.4)})
+  end
+ end
  local to=mouth-f.ppos
  local dist=to.Magnitude
  if credited and dist<1.3 then
-  self:rubbleArrive(f,mouth,now);vac:gulp()
+  self:rubbleArrive(f,mouth,now)
+  local part=f.parts[1] and f.parts[1].part
+  vac:gulp(part and part.Color)
   return 'gone',nil,nil
  end
  if not credited and dist>DigVacuum.RANGE+4 then return self:dropPull(f) end
  local dir=dist>1e-3 and to/dist or Vector3.zero
- local v=f.pvel*math.exp(-2.5*dt)+dir*(60+700/(dist+1.5))*dt
+ -- Pulled in along a vortex: straight suction plus a swirl round the cone's
+ -- axis that tightens as it nears the mouth.
+ local aim=vac.aim or dir
+ local swirl=aim:Cross(dir)
+ swirl=swirl.Magnitude>1e-3 and swirl.Unit or Vector3.zero
+ local v=f.pvel*math.exp(-2.5*dt)+dir*(70+800/(dist+1.5))*dt+swirl*math.min(30,90/(dist+2))*dt
  if not credited and dist<2.4 then
   -- No credit yet (or a full backpack): it rattles at the mouth.
   v=Vector3.zero
   f.ppos=mouth-dir*2.3+self.random:NextUnitVector()*.12
  else
-  if v.Magnitude>70 then v=v.Unit*70 end
+  if v.Magnitude>80 then v=v.Unit*80 end
   f.ppos+=v*dt
  end
  f.pvel=v
- f.prot=f.prot*CFrame.fromAxisAngle(f.pspin,dt*(4+40/(dist+1)))
- return 'pull',CFrame.new(f.ppos)*f.prot,(f.pk or f.k)*math.clamp(.35+dist/4,.35,1)
+ f.prot=f.prot*CFrame.fromAxisAngle(f.pspin,dt*(5+50/(dist+1)))
+ -- Stretches a little as it speeds up, then shrinks into the mouth.
+ local speed=math.min(1,v.Magnitude/60)
+ return 'pull',CFrame.new(f.ppos)*f.prot,(f.pk or f.k)*math.clamp(.3+dist/4,.3,1)*(1+.12*speed)
 end
 
--- Your own rubble: touching any piece of a pile asks the server for it
--- (scene.digCollectRubble), at most every TOUCH_SEND. Also keeps the
--- resting-piece count (self.resting) and thins the oldest piles past
--- RESTING_MAX to one piece each (their rock is still all there).
-function V:touchDust(now: number)
+-- The resting-piece count (self.resting); thins the oldest piles past
+-- RESTING_MAX to one piece each (their rock is still all there). Walking
+-- into rubble no longer collects it (owner, Nov 24): only the vacuum does.
+function V:countResting(now: number)
  if now>=(self.restCountAt or 0) then
   self.restCountAt=now+.25
   local count,piles=0,{}
@@ -4132,34 +4141,6 @@ function V:touchDust(now: number)
   end
   self.resting=count
  end
- local player=Players.LocalPlayer
- local root=player and player.Character and player.Character:FindFirstChild('HumanoidRootPart')
- if not root or not root:IsA('BasePart') or now<(self.touchAt or 0) then return end
- local me=root.Position
- local ask={}
- for part,entry in pairs(self.dust) do
-  if entry.owner==player.UserId and entry.units>0 and part.Parent and now>=(entry.askAt or 0) then
-   for _,f in ipairs(entry.frags) do
-    if not f.dead and not f.flyAt and f.pos then
-     if not f.radius then
-      local size=f.parts[1] and f.parts[1].size or Vector3.one
-      f.radius=size.Magnitude*.5*(f.k or 1)
-     end
-     local d=f.pos-me
-     if d.Y>-5 and d.Y<2.5 and Vector3.new(d.X,0,d.Z).Magnitude<=TOUCH_REACH+f.radius then
-      entry.askAt=now+TOUCH_RETRY;table.insert(ask,part)
-      self:rubbleTouched(entry,me,now)
-      break
-     end
-    end
-   end
-   if #ask>=12 then break end
-  end
- end
- if #ask>0 and self.ctx.command then
-  self.touchAt=now+TOUCH_SEND
-  pcall(function() self.ctx.command:FireServer('CollectRubble',ask) end)
- end
 end
 function V:stepDust(now: number)
  local me=Players.LocalPlayer
@@ -4170,7 +4151,7 @@ function V:stepDust(now: number)
  local vacOn=vac~=nil and vac.on==true and vac.mouth~=nil
  if V.TOUCH_RUBBLE then
   if vacOn then self:vacuumDust(vac,now) end
-  self:touchDust(now)
+  self:countResting(now)
  end
  for part,entry in pairs(self.dust) do
   local keeper=entry.keeper

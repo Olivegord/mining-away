@@ -1,5 +1,6 @@
 -- The rock vacuum (owner, Nov 23: "lets try the vacuum. make it a cone shaped
--- tool"). Hold the VACUUM button (CrewView; V, gamepad L2) on the dig field:
+-- tool"). Take it out from the dig toolbar (CrewView; 1 / V, gamepad D-pad
+-- left) and it runs until you put it away (owner, Nov 24: "no need to hold"):
 --  * you hold a cone-shaped tool, its wide mouth forward, and turn to face
 --    where the camera looks
 --  * rings of air run down a cone in front of the mouth (RANGE studs long,
@@ -10,6 +11,10 @@
 --    once the server has credited its pile, so with a full backpack the
 --    pieces clog and rattle at the mouth and drop when you let go
 --  * every player sees everyone's vacuum (the server's Vacuuming attribute)
+-- More satisfying (owner, Nov 24): each piece that goes in bulges the lip,
+-- kicks the tool and lifts the hum; the canister glows in the rock's color;
+-- a run of pieces counts up over the tool (x12, x13...) and a long run
+-- swells the count and the hum.
 -- Client-only drawing; the server decides what is collected.
 local Players=game:GetService('Players')
 local Vac={}
@@ -34,11 +39,12 @@ local FUNNEL={
  {x=.86,len=.12,d=2.1,c=TRIM,name='Lip'},
 }
 local MOUTH_X=.92
-local RINGS=4
-local SPECKS=10
+local RINGS=6
+local SPECKS=16
+local STREAKS=6
 
 function Vac.new(ctx: any)
- return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0},Vac)
+ return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,chain=0,chainAt=-10,bulge=0},Vac)
 end
 
 local function part(parent: Instance,name: string,color: Color3,cylinder: boolean?): BasePart
@@ -62,7 +68,7 @@ function Vac:rig(player: Player): any
  for _,s in ipairs(FUNNEL) do
   local p=part(model,s.name or 'Funnel',s.c,true);p.Size=Vector3.new(s.len,s.d,s.d)
   if s.c==MOUTH then p.Material=Enum.Material.Metal end
-  table.insert(parts,{part=p,x=s.x})
+  table.insert(parts,{part=p,x=s.x,mouth=s.c==MOUTH or s.name=='Lip'})
  end
  local rings,specks={},{}
  for n=1,RINGS do
@@ -72,7 +78,25 @@ function Vac:rig(player: Player): any
   local p=part(model,'Speck',AIR);p.Size=Vector3.one*.16;p.Transparency=1
   specks[n]={part=p,a=n*2.399,f=.35+.6*((n*.618)%1),o=n/SPECKS}
  end
- r={model=model,parts=parts,rings=rings,specks=specks,weight=0,shown=false}
+ -- Long thin streaks of wind along the cone's edge.
+ local streaks={}
+ for n=1,STREAKS do
+  local p=part(model,'Streak',AIR);p.Material=Enum.Material.Neon;p.Transparency=1
+  streaks[n]={part=p,a=n*(math.pi*2/STREAKS)+.4,o=(n*.37)%1}
+ end
+ -- A glowing band on the canister: the color of what went in last.
+ local glow=part(model,'Glow',MOUTH,true);glow.Material=Enum.Material.Neon;glow.Size=Vector3.new(.5,.84,.84)
+ r={model=model,parts=parts,rings=rings,specks=specks,streaks=streaks,glow=glow,glowColor=MOUTH,weight=0,shown=false}
+ if player==Players.LocalPlayer then
+  -- The run counter over the tool.
+  local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(120,46)
+  board.StudsOffsetWorldSpace=Vector3.new(0,1.8,0);board.AlwaysOnTop=true;board.LightInfluence=0;board.Adornee=glow;board.Parent=model
+  local text=Instance.new('TextLabel');text.BackgroundTransparency=1;text.Size=UDim2.fromScale(1,1);text.Font=Enum.Font.GothamBlack
+  text.TextScaled=true;text.TextColor3=Color3.new(1,1,1);text.TextStrokeColor3=Color3.fromRGB(16,18,32);text.TextStrokeTransparency=.2
+  text.TextTransparency=1;text.Text='';text.Parent=board
+  local scale=Instance.new('UIScale');scale.Parent=text
+  r.count={board=board,text=text,scale=scale}
+ end
  self.rigs[player]=r
  return r
 end
@@ -95,11 +119,35 @@ function Vac:inCone(position: Vector3): boolean
  return v:Dot(self.aim)/d>=COS
 end
 
--- A piece went in: the hum lifts for a moment and the tool kicks.
-function Vac:gulp()
+-- How close a position is to being caught (0 to 1): inside a wider,
+-- longer cone around the real one. Pieces there quiver toward the mouth.
+function Vac:near(position: Vector3): number
+ if not self.on or not self.mouth or not self.aim then return 0 end
+ local apex=self.mouth-self.aim*1.5
+ local v=position-apex
+ local d=v.Magnitude
+ local reach=Vac.RANGE+7
+ if d>reach or d<1e-3 then return d<1e-3 and 1 or 0 end
+ local cos=v:Dot(self.aim)/d
+ local edge=math.cos(math.min(math.pi*.5,Vac.ANGLE*1.8))
+ if cos<edge then return 0 end
+ return math.clamp((cos-edge)/(1-edge),0,1)*(1-d/reach)^.5
+end
+
+-- A piece went in: the lip bulges, the tool kicks, the hum lifts, the
+-- canister takes the rock's color and the run counts up.
+function Vac:gulp(color: Color3?)
+ local now=os.clock()
  self.boost=math.min(1,self.boost+.35)
+ self.bulge=1
+ if now-self.chainAt>.9 then self.chain=0 end
+ self.chain+=1;self.chainAt=now
  local r=self.rigs[Players.LocalPlayer]
- if r then r.kick=1 end
+ if r then
+  r.kick=1
+  if color then r.glowColor=color;r.glowAt=now end
+  if r.count then r.count.punch=1 end
+ end
 end
 
 -- Aim: the camera's heading, pitched down toward the ground in front.
@@ -143,6 +191,8 @@ function Vac:step(now: number)
  end
  self.spin=math.min(1,self.spin+dt/.35)
  self.boost=math.max(0,self.boost-dt*2.2)
+ self.bulge=math.max(0,self.bulge-dt*7)
+ if not self.on then self.chain=0 end
  local camera=workspace.CurrentCamera
  local reduced=self.ctx.reduced~=nil and self.ctx.reduced()==true
  for _,player in ipairs(Players:GetPlayers()) do
@@ -187,12 +237,37 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
   q.part.CFrame=axis*CFrame.new(q.x*pop,wobble,0)*CFrame.Angles(now*(q.part.Name=='Canister' and 0 or 6),0,0)
   q.part.Transparency=w>.02 and 0 or 1
  end
- if pop~=r.pop then
-  r.pop=pop
+ -- The lip bulges with each gulp and settles back.
+ local bulge=mine and self.bulge or 0
+ local size=pop*1000+math.floor(bulge*40)
+ if size~=r.size then
+  r.size=size
   for n,q in ipairs(r.parts) do
    local s=FUNNEL[n]
-   q.part.Size=Vector3.new(s.len,s.d*pop,s.d*pop)
+   local b=q.mouth and 1+.22*bulge*(q.x+.3) or 1
+   q.part.Size=Vector3.new(s.len,s.d*pop*b,s.d*pop*b)
   end
+ end
+ -- The canister band glows in the color of the last rock in, then cools.
+ local age=os.clock()-(r.glowAt or -10)
+ local heat=math.clamp(1-age/1.2,0,1)
+ r.glow.CFrame=axis*CFrame.new(-1.15*pop,wobble,0)
+ r.glow.Size=Vector3.new(.5,(.84+.08*heat)*pop,(.84+.08*heat)*pop)
+ r.glow.Color=MOUTH:Lerp(r.glowColor or MOUTH,.35+.65*heat)
+ r.glow.Transparency=w>.02 and .55-.5*heat or 1
+ if r.count then
+  local run=mine and self.chain or 0
+  local fresh=os.clock()-self.chainAt
+  local show=run>=3 and fresh<1.1 and w>.5
+  local c=r.count
+  c.punch=math.max(0,(c.punch or 0)-.12)
+  if show then
+   c.text.Text='x'..run
+   c.text.TextTransparency=math.clamp((fresh-.8)/.3,0,1)
+   c.text.TextStrokeTransparency=.2+.8*c.text.TextTransparency
+   c.text.TextColor3=Color3.new(1,1,1):Lerp(TRIM,math.min(1,run/30))
+   c.scale.Scale=(.8+math.min(.6,run*.015))*(1+.35*c.punch)
+  else c.text.TextTransparency=1;c.text.TextStrokeTransparency=1 end
  end
  local mouth=axis:PointToWorldSpace(Vector3.new(MOUTH_X*pop,0,0))
  if mine then self.mouth=mouth end
@@ -201,7 +276,8 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  local up=right:Cross(aim).Unit
  local spread=math.tan(Vac.ANGLE)
  -- Rings of air running down the cone into the mouth.
- local speed=1.6+1.4*(mine and self.boost or 0)
+ local run=mine and math.min(1,self.chain/25) or 0
+ local speed=1.8+1.6*(mine and self.boost or 0)+.8*run
  for n,ring in ipairs(r.rings) do
   if reduced or w<.05 then ring.Transparency=1;continue end
   local phase=(now*speed+n/RINGS)%1
@@ -210,6 +286,19 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
   ring.Size=Vector3.new(.06,d,d)
   ring.CFrame=CFrame.lookAt(mouth+aim*along,mouth+aim*along+aim)*CFrame.Angles(0,math.pi/2,0)
   ring.Transparency=1-(.22*math.sin(phase*math.pi))*w
+ end
+ -- Streaks of wind racing in along the cone's edge, spiralling.
+ for _,s in ipairs(r.streaks) do
+  if reduced or w<.05 then s.part.Transparency=1;continue end
+  local phase=(now*speed*1.6+s.o)%1
+  local along=Vac.RANGE*.85*(1-phase)^1.6+.6
+  local a=s.a+phase*2.5
+  local off=(right*math.cos(a)+up*math.sin(a))*(spread*along+.4)*.9
+  local at=mouth+aim*along+off
+  local len=1.2+3*(1-phase)
+  s.part.Size=Vector3.new(.07,.07,len)
+  s.part.CFrame=CFrame.lookAt(at,mouth)*CFrame.new(0,0,-len*.5)
+  s.part.Transparency=1-.45*math.sin(phase*math.pi)*w
  end
  -- Specks of dust streaming in, curling a little as they go.
  for _,s in ipairs(r.specks) do
@@ -224,7 +313,7 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  -- The hum: spins up, and lifts while pieces go in.
  if self.ctx.audio and w>.5 then
   local key=mine and self or r
-  self.ctx.audio:setLoop(key,'cutting_hum',mouth,(mine and .9 or .5)*w,.85+.3*(mine and self.spin or 1)+.25*(mine and self.boost or 0))
+  self.ctx.audio:setLoop(key,'cutting_hum',mouth,(mine and .9+.3*run or .5)*w,.85+.3*(mine and self.spin or 1)+.25*(mine and self.boost or 0)+.2*run)
  elseif self.ctx.audio then self.ctx.audio:stopLoop(mine and self or r) end
 end
 

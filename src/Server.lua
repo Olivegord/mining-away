@@ -5502,12 +5502,22 @@ end
 -- While a plot is being dug everything goes into one haul, paid out when
 -- the plot is finished (no bag limit, no small sales on the way).
 function scene.bagCapacity(p) return p.digPlot and 1e9 or Ca.capacity(data(p),previewPerks(p)) end
-function scene.digMarkPlot(p)
+-- The plot marker is thrown (owner, Nov 24: "a sort of object you throw
+-- with an arc, and then it places the plot"): payload.point is where it
+-- landed, within PLOT.throw studs of you and over the dig field.
+function scene.digMarkPlot(p,payload)
  local hr=characterRoot(p)
  if not hr or not healthy(p) or p.busy or now<(p.digPlotAt or 0) then return end
  if not scene.digActive(p) then notice(p,'Stand on open ground to mark a plot.');return end
+ local at=hr.Position
+ local point=type(payload)=='table' and payload.point
+ if typeof(point)=='Vector3' then
+  local flat=Vector3.new(point.X-at.X,0,point.Z-at.Z).Magnitude
+  if flat~=flat or flat>(DigCube.PLOT.throw or 48)+8 or not scene.digInside(point,4) then notice(p,'Throw the marker onto the dig field.');return end
+  at=point
+ end
  local half=DigCube.PLOT.size*.5
- local cx,cz=math.floor(hr.Position.X/2+.5)*2,math.floor(hr.Position.Z/2+.5)*2
+ local cx,cz=math.floor(at.X/2+.5)*2,math.floor(at.Z/2+.5)*2
  p.digPlotAt=now+DigCube.PLOT.cooldown
  p.digPlotSerial=(p.digPlotSerial or 0)+1
  -- Marking again ends the plot before it: its haul is paid out first.
@@ -7442,7 +7452,7 @@ local function commandPlayer(pl: any,action: any,payload: any)
  elseif action=='DigOpen' then
   scene.digRequestOpen(p,payload)
  elseif action=='DigPlot' then
-  scene.digMarkPlot(p)
+  scene.digMarkPlot(p,payload)
  elseif action=='CollectRubble' then
   scene.digCollectRubble(p,payload)
  elseif action=='Vacuum' then

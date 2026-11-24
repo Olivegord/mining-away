@@ -2246,6 +2246,7 @@ connect(UIS.TouchTapInWorld,function(position,processed)
  if processed or menusVisible() or tacticalHUD:blocksPoint(position) then return end
  if toolView and toolView:click(position) then return end
  local camera=workspace.CurrentCamera;if not camera then return end
+ if pickupView.crew and pickupView.crew:click(camera:ScreenPointToRay(position.X,position.Y)) then return end
  if selectorView.crackGeode and selectorView.crackGeode(Vector2.new(position.X,position.Y)) then return end
  local ray=camera:ScreenPointToRay(position.X,position.Y)
  if selectorView:aimPreview(ray) then return end
@@ -2274,6 +2275,8 @@ connect(UIS.InputBegan,function(input,processed)
  if input.UserInputType==Enum.UserInputType.MouseButton1 then
   local point=UIS:GetMouseLocation()
   if not tacticalHUD:blocksPoint(point-game:GetService('GuiService'):GetGuiInset()) then
+   -- The dig toolbar's plot marker in hand: the click throws it (CrewView).
+   if pickupView.crew and pickupView.crew:click(mouse.UnitRay) then return end
    if selectorView.crackGeode and selectorView.crackGeode(point-game:GetService('GuiService'):GetGuiInset()) then return end
    if selectorView:aimPreview(mouse.UnitRay) then return end
    commandView:beginDrag();assignField(mouse.Target)

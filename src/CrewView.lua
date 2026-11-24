@@ -11,8 +11,6 @@ local KEYS={{Enum.KeyCode.Q,Enum.KeyCode.ButtonX,'Q'},{Enum.KeyCode.F,Enum.KeyCo
 local INK=Color3.fromRGB(16,18,32)
 local WHITE=Color3.new(1,1,1)
 local SIZE=84
-local PLOT_KEYS={Enum.KeyCode.E,Enum.KeyCode.DPadDown,'E'}
-local VACUUM_KEYS={Enum.KeyCode.V,Enum.KeyCode.ButtonL2,'Hold V'}
 
 local function corner(parent,radius)
  local c=Instance.new('UICorner');c.CornerRadius=radius or UDim.new(1,0);c.Parent=parent;return c
@@ -44,44 +42,30 @@ function View.inField(world,position)
  return false
 end
 
-function View.new(refs)
- local self=setmetatable({refs=refs,buttons={},list={},effects={},shocks={},banners={},beams={}},View)
- local dock=Instance.new('Frame');dock.Name='CrewAbilities';dock.BackgroundTransparency=1
- dock.AnchorPoint=Vector2.new(1,1);dock.Size=UDim2.fromOffset(3*(SIZE+12),SIZE+30)
- dock.Parent=refs.gui
- local row=Instance.new('UIListLayout');row.FillDirection=Enum.FillDirection.Horizontal
- row.HorizontalAlignment=Enum.HorizontalAlignment.Right;row.VerticalAlignment=Enum.VerticalAlignment.Bottom
- row.Padding=UDim.new(0,12);row.SortOrder=Enum.SortOrder.LayoutOrder;row.Parent=dock
- self.dock=dock
- self:buildPlot()
- self:buildVacuum()
- if UIS.InputEnded then
-  self.inputUp=UIS.InputEnded:Connect(function(input)
-   if input.KeyCode==VACUUM_KEYS[1] or input.KeyCode==VACUUM_KEYS[2] then self.vacuumKey=false end
-  end)
- end
- self.input=UIS.InputBegan:Connect(function(input,processed)
-  if processed then return end
-  for i,keys in ipairs(KEYS) do
-   if input.KeyCode==keys[1] or input.KeyCode==keys[2] then self:fire(i) end
-  end
-  if input.KeyCode==PLOT_KEYS[1] or input.KeyCode==PLOT_KEYS[2] then self:markPlot() end
-  if input.KeyCode==VACUUM_KEYS[1] or input.KeyCode==VACUUM_KEYS[2] then self.vacuumKey=true end
- end)
- local net=game:GetService('ReplicatedStorage'):WaitForChild('MiningAway')
- local event=net:WaitForChild('CrewFX',10)
- if event then self.fxConnection=event.OnClientEvent:Connect(function(record) self:onFX(record) end) end
- return self
-end
-
--- The plot button (owner, Nov 23: "you press a button to mark the
--- surrounding area with a rectnagle"): one round button above the crew
--- buttons while you are on the dig field (E, gamepad D-pad down, or tap).
--- A faint square on the ground around you shows what it would mark; the
--- marked plot is a solid outline the crew digs out (the server's
--- MA_DigPlot 'x0,z0,x1,z1,serial'; size and ground height in
--- MA_DigPlotSize / MA_DigGround).
+-- The dig toolbar (owner, Nov 24: "it should be part of a toolbar system. so
+-- you just press the button and its held, no need to hold. the plot selecter
+-- is now part of this system too, where it is a sort of object you throw with
+-- an arc, and then it places the plot"). Two slots while you are on the dig
+-- field. Press one (tap, 1 / 2, V / E, gamepad D-pad left / down) to take that
+-- tool out; press it again to put it away. One tool at a time.
+--  * VACUUM: out means running (DigVacuum); nothing to hold down
+--  * PLOT: you hold a marker stake. A dotted arc shows where it would land
+--    and a faint square the plot it would stamp; aim with the mouse (the
+--    camera on gamepad / touch), click / R2 / tap in the world to throw. It
+--    flies the arc, sticks in the ground, and the plot is stamped round it
+--    (server: DigPlot {point}). The marked plot is a solid outline the crew
+--    digs out (MA_DigPlot 'x0,z0,x1,z1,serial'; size and ground height in
+--    MA_DigPlotSize / MA_DigGround).
 local PLOT_COLOR=Color3.fromRGB(255,226,160)
+local VACUUM_COLOR=Color3.fromRGB(120,226,214)
+local TOOLS={
+ {id='vacuum',name='VACUUM',color=VACUUM_COLOR,keys={Enum.KeyCode.One,Enum.KeyCode.V,Enum.KeyCode.DPadLeft},hint='1'},
+ {id='plot',name='PLOT',color=PLOT_COLOR,keys={Enum.KeyCode.Two,Enum.KeyCode.E,Enum.KeyCode.DPadDown},hint='2'},
+}
+local SLOT=72
+local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
+local THROW_MIN=6
+local ARC_DOTS=18
 local function plotStrips(folder,name)
  local strips={}
  for i=1,4 do
@@ -99,83 +83,149 @@ local function placeStrips(strips,x0,z0,x1,z1,y,width,transparency)
   strips[i].Size=Vector3.new(s[3],.2,s[4]);strips[i].CFrame=CFrame.new(s[1],y,s[2]);strips[i].Transparency=transparency
  end
 end
-function View:buildPlot()
- local refs=self.refs
- local holder=Instance.new('Frame');holder.Name='PlotButton';holder.BackgroundTransparency=1;holder.Visible=false
- holder.AnchorPoint=Vector2.new(1,1);holder.Size=UDim2.fromOffset(SIZE,SIZE+26);holder.Parent=refs.gui
- local ring=Instance.new('TextButton');ring.Name='Button';ring.Text='';ring.AutoButtonColor=false
- ring.Size=UDim2.fromOffset(SIZE,SIZE);ring.BackgroundColor3=INK;ring.BackgroundTransparency=.15;ring.Parent=holder;corner(ring)
- local scale=Instance.new('UIScale');scale.Parent=ring
- local stroke=Instance.new('UIStroke');stroke.Thickness=3;stroke.Color=PLOT_COLOR;stroke.Transparency=.1;stroke.Parent=ring
- -- A little square: what the button does.
- local icon=Instance.new('Frame');icon.Name='Square';icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.36)
- icon.Size=UDim2.fromOffset(26,26);icon.BackgroundTransparency=1;icon.Parent=ring
- local edge=Instance.new('UIStroke');edge.Thickness=3;edge.Color=PLOT_COLOR;edge.Parent=icon
- local name=label(ring,'MARK PLOT',15);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.74);name.Size=UDim2.fromScale(.86,.3)
- local key=label(holder,PLOT_KEYS[3],15,Color3.fromRGB(230,232,255));key.Size=UDim2.new(1,0,0,20);key.Position=UDim2.new(0,0,1,-20)
- ring.Activated:Connect(function() self:markPlot() end)
- local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
- self.plot={holder=holder,ring=ring,scale=scale,key=key,name=name,folder=folder,ghost=plotStrips(folder,'PlotGhost'),mark=plotStrips(folder,'PlotEdge')}
+local function fxPart(parent,name,color,shape)
+ local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+ p.CastShadow=false;p.Material=Enum.Material.Neon;p.Color=color;p.Transparency=1
+ if shape then p.Shape=shape end
+ p.Parent=parent
+ return p
 end
--- The rock vacuum button (owner, Nov 23: "lets try the vacuum. make it a cone
--- shaped tool"): beside the plot button while you are on the dig field. Hold
--- it (or V, gamepad L2) to run the vacuum; DigVacuum does the rest.
-local VACUUM_COLOR=Color3.fromRGB(120,226,214)
-function View:buildVacuum()
+-- The marker stake: a post with a little flag and a glowing tip.
+local function stake(parent)
+ local post=fxPart(parent,'MarkerPost',Color3.fromRGB(120,92,70));post.Material=Enum.Material.Wood;post.Size=Vector3.new(.22,2.2,.22)
+ local flag=fxPart(parent,'MarkerFlag',PLOT_COLOR);flag.Material=Enum.Material.SmoothPlastic;flag.Size=Vector3.new(.06,.6,.9)
+ local tip=fxPart(parent,'MarkerTip',PLOT_COLOR,Enum.PartType.Ball);tip.Size=Vector3.one*.42
+ return {post=post,flag=flag,tip=tip}
+end
+-- Pose a stake: `frame` is its foot, pointing up its UpVector.
+local function poseStake(s,frame,transparency,wave)
+ s.post.CFrame=frame*CFrame.new(0,1.1,0)
+ s.flag.CFrame=frame*CFrame.new(0,1.85,.48)*CFrame.Angles(0,math.sin(wave or 0)*.25,0)
+ s.tip.CFrame=frame*CFrame.new(0,2.25,0)
+ s.post.Transparency=transparency;s.flag.Transparency=transparency;s.tip.Transparency=transparency
+end
+function View:buildTools()
  local refs=self.refs
- local holder=Instance.new('Frame');holder.Name='VacuumButton';holder.BackgroundTransparency=1;holder.Visible=false
- holder.AnchorPoint=Vector2.new(1,1);holder.Size=UDim2.fromOffset(SIZE,SIZE+26);holder.Parent=refs.gui
- local ring=Instance.new('TextButton');ring.Name='Button';ring.Text='';ring.AutoButtonColor=false
- ring.Size=UDim2.fromOffset(SIZE,SIZE);ring.BackgroundColor3=INK;ring.BackgroundTransparency=.15;ring.Parent=holder;corner(ring)
- local scale=Instance.new('UIScale');scale.Parent=ring
- local stroke=Instance.new('UIStroke');stroke.Thickness=3;stroke.Color=VACUUM_COLOR;stroke.Transparency=.1;stroke.Parent=ring
- -- A little funnel: a wide mouth over a narrow neck.
- local mouth=Instance.new('Frame');mouth.AnchorPoint=Vector2.new(.5,.5);mouth.Position=UDim2.fromScale(.5,.28)
- mouth.Size=UDim2.fromOffset(30,6);mouth.BackgroundColor3=VACUUM_COLOR;mouth.BorderSizePixel=0;mouth.Parent=ring;corner(mouth,UDim.new(0,3))
- local neck=Instance.new('Frame');neck.AnchorPoint=Vector2.new(.5,.5);neck.Position=UDim2.fromScale(.5,.42)
- neck.Size=UDim2.fromOffset(12,12);neck.BackgroundColor3=VACUUM_COLOR;neck.BorderSizePixel=0;neck.Rotation=45;neck.Parent=ring
- local name=label(ring,'VACUUM',15);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.74);name.Size=UDim2.fromScale(.86,.3)
- local key=label(holder,VACUUM_KEYS[3],15,Color3.fromRGB(230,232,255));key.Size=UDim2.new(1,0,0,20);key.Position=UDim2.new(0,0,1,-20)
- local function press(input)
-  local t=input.UserInputType
-  return t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch
+ local bar=Instance.new('Frame');bar.Name='DigToolbar';bar.BackgroundTransparency=1;bar.Visible=false
+ bar.AnchorPoint=Vector2.new(.5,1);bar.Size=UDim2.fromOffset(#TOOLS*(SLOT+10)-10,SLOT+8);bar.Parent=refs.gui
+ local slots={}
+ for i,tool in ipairs(TOOLS) do
+  local holder=Instance.new('Frame');holder.Name='Slot_'..tool.id;holder.BackgroundTransparency=1
+  holder.Size=UDim2.fromOffset(SLOT,SLOT);holder.Position=UDim2.fromOffset((i-1)*(SLOT+10),0);holder.Parent=bar
+  local ring=Instance.new('TextButton');ring.Name='Button';ring.Text='';ring.AutoButtonColor=false
+  ring.Size=UDim2.fromOffset(SLOT,SLOT);ring.BackgroundColor3=INK;ring.BackgroundTransparency=.15;ring.Parent=holder;corner(ring,UDim.new(0,16))
+  local scale=Instance.new('UIScale');scale.Parent=ring
+  local stroke=Instance.new('UIStroke');stroke.Thickness=2;stroke.Color=tool.color;stroke.Transparency=.35;stroke.Parent=ring
+  if tool.id=='vacuum' then
+   -- A little funnel: a wide mouth over a narrow neck.
+   local mouth=Instance.new('Frame');mouth.AnchorPoint=Vector2.new(.5,.5);mouth.Position=UDim2.fromScale(.5,.26)
+   mouth.Size=UDim2.fromOffset(28,6);mouth.BackgroundColor3=tool.color;mouth.BorderSizePixel=0;mouth.Parent=ring;corner(mouth,UDim.new(0,3))
+   local neck=Instance.new('Frame');neck.AnchorPoint=Vector2.new(.5,.5);neck.Position=UDim2.fromScale(.5,.4)
+   neck.Size=UDim2.fromOffset(11,11);neck.BackgroundColor3=tool.color;neck.BorderSizePixel=0;neck.Rotation=45;neck.Parent=ring
+  else
+   -- A little stake with a flag.
+   local post=Instance.new('Frame');post.AnchorPoint=Vector2.new(.5,.5);post.Position=UDim2.fromScale(.44,.36)
+   post.Size=UDim2.fromOffset(4,28);post.BackgroundColor3=Color3.fromRGB(200,170,140);post.BorderSizePixel=0;post.Parent=ring
+   local flag=Instance.new('Frame');flag.AnchorPoint=Vector2.new(0,.5);flag.Position=UDim2.fromScale(.47,.26)
+   flag.Size=UDim2.fromOffset(15,11);flag.BackgroundColor3=tool.color;flag.BorderSizePixel=0;flag.Parent=ring
+  end
+  local name=label(ring,tool.name,13);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.76);name.Size=UDim2.fromScale(.9,.3)
+  local key=label(ring,tool.hint,12,Color3.fromRGB(200,205,235));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(6,3);key.Size=UDim2.fromOffset(14,14)
+  ring.Activated:Connect(function() self:equip(tool.id) end)
+  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool}
  end
- -- (Signals the test doubles lack are skipped.)
- local function hook(signal,fn) return signal and signal:Connect(fn) or nil end
- hook(ring.InputBegan,function(input) if press(input) then self.vacuumPress=input end end)
- hook(ring.InputEnded,function(input) if press(input) then self.vacuumPress=nil end end)
- -- A finger that slides off the button keeps the vacuum running until lifted.
- self.vacuumUp=hook(UIS.InputEnded,function(input)
-  if self.vacuumPress and (input==self.vacuumPress or (input.UserInputType==Enum.UserInputType.MouseButton1 and self.vacuumPress.UserInputType==Enum.UserInputType.MouseButton1)) then self.vacuumPress=nil end
- end)
- self.vacuum={holder=holder,ring=ring,scale=scale,stroke=stroke,key=key}
+ local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
+ local dots={}
+ for n=1,ARC_DOTS do
+  local d=fxPart(folder,'ArcDot',PLOT_COLOR,Enum.PartType.Ball);d.Size=Vector3.one*.3;dots[n]=d
+ end
+ local landing=fxPart(folder,'ArcLanding',PLOT_COLOR,Enum.PartType.Cylinder);landing.Size=Vector3.new(.08,2.4,2.4)
+ self.bar=bar;self.slots=slots
+ self.plot={folder=folder,ghost=plotStrips(folder,'PlotGhost'),mark=plotStrips(folder,'PlotEdge'),dots=dots,landing=landing,
+  held=stake(folder),throws={},name=slots.plot.name}
 end
--- True while the vacuum is held and the button is showing.
+-- Take a tool out, or put it away (pressing the one in your hand).
+function View:equip(id)
+ if not self.bar or not self.bar.Visible then return end
+ if os.clock()<(self.equipAt or -10)+.12 then return end
+ self.equipAt=os.clock()
+ local was=self.tool
+ self.tool=(was~=id) and id or nil
+ self.refs.audio:play('click',nil,{level=.7,pitch=self.tool and 1.25 or .8})
+end
+-- True while the vacuum is out (Client hands this to DigVacuum).
 function View:vacuumHeld(): boolean
- local v=self.vacuum
- return v~=nil and v.holder.Visible and (self.vacuumKey==true or self.vacuumPress~=nil)
+ return self.tool=='vacuum' and self.bar~=nil and self.bar.Visible
 end
-function View:stepVacuum(now)
- local v=self.vacuum;local plot=self.plot
- if not v or not plot then return end
- v.holder.Visible=plot.holder.Visible
- if not v.holder.Visible then self.vacuumPress=nil;return end
- local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
- -- Just left of the plot button (stepPlot places that one the same way).
- local lift=(self.dock.Visible and SIZE+44 or 0)
- v.holder.Position=touch and UDim2.new(1,-150-SIZE-14,1,-18-lift) or UDim2.new(1,-20-SIZE-14,1,-20-lift)
- v.key.Visible=not touch
- local held=self:vacuumHeld()
- v.scale.Scale=held and .92+.03*math.sin(now*40) or 1
- v.ring.BackgroundColor3=held and VACUUM_COLOR:Lerp(INK,.55) or INK
+-- Where a throw along `ray` would land: what the ray hits (or the ground
+-- plane), pulled in to between THROW_MIN and THROW_RANGE studs from you.
+function View:plotTarget(ray,root,ground)
+ local hit
+ if workspace.Raycast and RaycastParams then
+  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances={self.refs.player.Character,self.refs.localFX,self.plot.folder}
+  local r=workspace:Raycast(ray.Origin,ray.Direction.Unit*400,params)
+  if r then hit=r.Position end
+ end
+ local dir=ray.Direction.Unit
+ if not hit and dir.Y<-.02 then hit=ray.Origin+dir*((ground-ray.Origin.Y)/dir.Y) end
+ local at=root.Position
+ if not hit then
+  local f=Vector3.new(dir.X,0,dir.Z)
+  hit=Vector3.new(at.X,ground,at.Z)+(f.Magnitude>1e-3 and f.Unit or Vector3.zAxis)*THROW_RANGE
+ end
+ local flat=Vector3.new(hit.X-at.X,0,hit.Z-at.Z)
+ local dist=flat.Magnitude
+ if dist<1e-3 then
+  local look=root.CFrame.LookVector;flat=Vector3.new(look.X,0,look.Z);dist=0
+  if flat.Magnitude<1e-3 then flat=Vector3.zAxis end
+ end
+ local clamped=math.clamp(dist,THROW_MIN,THROW_RANGE)
+ local y=hit.Y
+ if clamped~=dist then y=ground end
+ local p=at+flat.Unit*clamped
+ return Vector3.new(p.X,y,p.Z)
 end
-function View:markPlot()
+-- The throw's arc from your hand to `to` (u from 0 to 1).
+local function arcAt(from,to,u)
+ local h=2.5+(to-from).Magnitude*.22
+ return from:Lerp(to,u)+Vector3.yAxis*h*4*u*(1-u)
+end
+local function handOf(root)
+ return root.CFrame:PointToWorldSpace(Vector3.new(1.1,1,-.6))
+end
+-- The aim ray: the mouse on a desktop, the middle of the screen otherwise.
+function View:aimRay()
+ local camera=workspace.CurrentCamera
+ if not camera then return nil end
+ local last=UIS.GetLastInputType and UIS:GetLastInputType()
+ local center=(UIS.TouchEnabled and not UIS.KeyboardEnabled) or (last and last.Name:match('^Gamepad'))
+ if center or not UIS.GetMouseLocation then
+  return camera:ViewportPointToRay(camera.ViewportSize.X/2,camera.ViewportSize.Y*.45)
+ end
+ local m=UIS:GetMouseLocation()
+ return camera:ViewportPointToRay(m.X,m.Y)
+end
+-- A world click / tap while the plot marker is out throws it (Client asks
+-- this first, so the click does not also command drones). True if used.
+function View:click(ray)
+ if self.tool~='plot' or not self.bar or not self.bar.Visible or not ray then return false end
+ self:throwPlot(ray)
+ return true
+end
+function View:throwPlot(ray)
  local plot=self.plot
- if not plot or not plot.holder.Visible then return end
+ local root=self.root
+ if not plot or not root or self.tool~='plot' then return end
  if os.clock()<(plot.firedAt or 0)+.5 then return end
+ local ground=self.ground or (root.Position.Y-3)
+ local to=self:plotTarget(ray,root,ground)
+ local from=handOf(root)
  plot.firedAt=os.clock()
- self.refs.command:FireServer('DigPlot',{})
- self.refs.audio:play('click',nil,{level=.7,pitch=1.1})
+ local dist=(to-from).Magnitude
+ table.insert(plot.throws,{from=from,to=to,at=os.clock(),T=.42+dist*.009,stake=stake(plot.folder),spin=math.random()*6})
+ self.tool=nil
+ self.refs.audio:play('tool_throw',from,{level=.8,pitch=1.2})
 end
 function View:stepPlot(now,root)
  local plot=self.plot
@@ -191,40 +241,138 @@ function View:stepPlot(now,root)
   x0,z0,x1,z1,serial=tonumber(a),tonumber(b),tonumber(c),tonumber(d),tonumber(e)
  end
  local show=digging and size~=nil and root~=nil and not self.refs.hidden()
- plot.holder.Visible=show
+ self.root=root;self.ground=ground
+ self.bar.Visible=show
+ if not show then self.tool=nil end
+ local clock=os.clock()
  if show then
   local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
-  local lift=(self.dock.Visible and SIZE+44 or 0)
-  plot.holder.Position=touch and UDim2.new(1,-150,1,-18-lift) or UDim2.new(1,-20,1,-20-lift)
-  plot.key.Visible=not touch
-  plot.scale.Scale=1+.14*pulse(os.clock()-(plot.firedAt or -10),.3)
-  -- While a plot is dug the button shows how far along it is and what the
+  self.bar.Position=UDim2.new(.5,0,1,touch and -20 or -14)
+  for id,s in pairs(self.slots) do
+   local out=self.tool==id
+   s.key.Visible=not touch
+   s.ring.BackgroundColor3=out and s.tool.color:Lerp(INK,.45) or INK
+   s.stroke.Thickness=out and 4 or 2;s.stroke.Transparency=out and 0 or .35
+   local pop=pulse(clock-(self.equipAt or -10),.22)
+   s.scale.Scale=(out and 1.08 or 1)+(out and .12*pop or 0)
+  end
+  if self.tool=='vacuum' then self.slots.vacuum.scale.Scale=1.08+.025*math.sin(now*30) end
+  -- While a plot is dug its slot shows how far along it is and what the
   -- haul is worth so far (paid once, when the plot is finished).
   local progress=tonumber(player:GetAttribute('MA_DigPlotProgress'))
   local haul=tonumber(player:GetAttribute('MA_DigHaul'))
   if x0 and progress then
-   plot.name.Text=string.format('%d%%%s',progress,(haul and haul>0) and string.format('\n$%d',haul) or '')
-  else plot.name.Text='MARK PLOT' end
+   plot.name.Text=string.format('%d%%%s',progress,(haul and haul>0) and string.format(' $%d',haul) or '')
+  else plot.name.Text='PLOT' end
  end
  local y=(ground or (root and root.Position.Y-3) or 0)+.14
- -- The marked plot: a solid edge, brighter for a moment when it is stamped.
+ -- The marked plot: a solid edge that snaps out from where the marker
+ -- landed, brighter for a moment when it is stamped.
  if x0 and serial then
-  if serial~=plot.serial then plot.serial=serial;plot.stampedAt=os.clock() end
-  local flash=pulse(os.clock()-(plot.stampedAt or -10),.6)
-  placeStrips(plot.mark,x0,z0,x1,z1,y,.7+.9*flash,.12)
+  if serial~=plot.serial then plot.serial=serial;plot.stampedAt=clock end
+  local age=clock-(plot.stampedAt or -10)
+  local grow=age<.28 and 1-(1-age/.28)^3 or 1
+  local cx,cz=(x0+x1)*.5,(z0+z1)*.5
+  local hx,hz=(x1-x0)*.5*grow,(z1-z0)*.5*grow
+  local flash=pulse(age,.6)
+  placeStrips(plot.mark,cx-hx,cz-hz,cx+hx,cz+hz,y,.7+.9*flash,.12)
  else
   plot.serial=nil
   for _,p in ipairs(plot.mark) do p.Transparency=1 end
  end
- -- The ghost: where the button would mark, while you stand outside your plot.
- local outside=root~=nil and not (x0 and root.Position.X>=x0 and root.Position.X<=x1 and root.Position.Z>=z0 and root.Position.Z<=z1)
- if show and outside and size then
-  local cx,cz=math.floor(root.Position.X/2+.5)*2,math.floor(root.Position.Z/2+.5)*2
+ -- Aiming: the stake in your hand, the dotted arc, a landing ring and the
+ -- square it would stamp.
+ local aiming=show and self.tool=='plot' and root~=nil
+ local ray=aiming and self:aimRay()
+ if aiming and ray and size then
+  local to=self:plotTarget(ray,root,ground or root.Position.Y-3)
+  local from=handOf(root)
+  for n,d in ipairs(plot.dots) do
+   local u=((n-1)+(now*2.2)%1)/ARC_DOTS
+   d.CFrame=CFrame.new(arcAt(from,to,u))
+   d.Size=Vector3.one*(.22+.16*u)
+   d.Transparency=.15+.6*u*u
+  end
+  plot.landing.CFrame=CFrame.new(to+Vector3.yAxis*.12)*CFrame.Angles(0,0,math.pi/2)
+  local beat=1+.12*math.sin(now*6)
+  plot.landing.Size=Vector3.new(.08,2.4*beat,2.4*beat);plot.landing.Transparency=.35
+  local cx,cz=math.floor(to.X/2+.5)*2,math.floor(to.Z/2+.5)*2
   local half=size*.5
-  placeStrips(plot.ghost,cx-half,cz-half,cx+half,cz+half,y,.35,.62+.1*math.sin(now*3))
+  placeStrips(plot.ghost,cx-half,cz-half,cx+half,cz+half,to.Y+.14,.35,.55+.1*math.sin(now*3))
+  local grip=CFrame.new(from)*CFrame.Angles(0,math.atan2(-(to-from).X,-(to-from).Z),0)*CFrame.Angles(-.5+.06*math.sin(now*4),0,0)
+  poseStake(plot.held,grip*CFrame.new(0,-1,0),0,now*5)
  else
+  for _,d in ipairs(plot.dots) do d.Transparency=1 end
+  plot.landing.Transparency=1
   for _,p in ipairs(plot.ghost) do p.Transparency=1 end
+  poseStake(plot.held,CFrame.new(0,-500,0),1)
  end
+ -- Thrown markers: tumble along the arc, stick in point first, wobble,
+ -- then the plot is asked for and the stake sinks away.
+ for i=#plot.throws,1,-1 do
+  local t=plot.throws[i]
+  local age=clock-t.at
+  local u=age/t.T
+  if u<1 then
+   local pos=arcAt(t.from,t.to,u)
+   local ahead=arcAt(t.from,t.to,math.min(1,u+.02))
+   local dir=ahead-pos
+   local frame=CFrame.lookAt(pos,pos+(dir.Magnitude>1e-3 and dir or Vector3.zAxis))*CFrame.Angles(-math.pi/2,0,0)
+   poseStake(t.stake,frame*CFrame.Angles(0,t.spin+u*9,0)*CFrame.new(0,-1.1,0),0,now*12)
+  else
+   if not t.landed then
+    t.landed=true
+    self.refs.command:FireServer('DigPlot',{point=t.to})
+    self.refs.audio:play('tool_stick',t.to,{level=.9,pitch=1.1})
+    self.refs.audio:play('plant',t.to,{level=.7,pitch=1.2})
+    if self.refs.presentation then self.refs.presentation:cameraBeat('Split',t.to,clock,.35) end
+    t.ring=fxPart(plot.folder,'MarkerRing',PLOT_COLOR,Enum.PartType.Cylinder)
+   end
+   local after=age-t.T
+   local wobble=math.exp(-after*7)*math.sin(after*38)*.35
+   local sink=after>1.4 and (after-1.4)/.5 or 0
+   poseStake(t.stake,CFrame.new(t.to-Vector3.yAxis*(.35+2.4*sink))*CFrame.Angles(wobble,0,wobble*.6),sink>.6 and (sink-.6)/.4 or 0,now*8)
+   local r=math.min(1,after/.35)
+   local width=(size or 40)*.75*(1-(1-r)^3)+1
+   t.ring.Size=Vector3.new(.1,width,width)
+   t.ring.CFrame=CFrame.new(t.to+Vector3.yAxis*.18)*CFrame.Angles(0,0,math.pi/2)
+   t.ring.Transparency=.3+.7*r
+   if sink>=1 then
+    for _,p in pairs(t.stake) do p:Destroy() end
+    t.ring:Destroy()
+    table.remove(plot.throws,i)
+   end
+  end
+ end
+end
+
+function View.new(refs)
+ local self=setmetatable({refs=refs,buttons={},list={},effects={},shocks={},banners={},beams={}},View)
+ local dock=Instance.new('Frame');dock.Name='CrewAbilities';dock.BackgroundTransparency=1
+ dock.AnchorPoint=Vector2.new(1,1);dock.Size=UDim2.fromOffset(3*(SIZE+12),SIZE+30)
+ dock.Parent=refs.gui
+ local row=Instance.new('UIListLayout');row.FillDirection=Enum.FillDirection.Horizontal
+ row.HorizontalAlignment=Enum.HorizontalAlignment.Right;row.VerticalAlignment=Enum.VerticalAlignment.Bottom
+ row.Padding=UDim.new(0,12);row.SortOrder=Enum.SortOrder.LayoutOrder;row.Parent=dock
+ self.dock=dock
+ self:buildTools()
+ self.input=UIS.InputBegan:Connect(function(input,processed)
+  if processed then return end
+  for i,keys in ipairs(KEYS) do
+   if input.KeyCode==keys[1] or input.KeyCode==keys[2] then self:fire(i) end
+  end
+  for _,tool in ipairs(TOOLS) do
+   for _,key in ipairs(tool.keys) do
+    if input.KeyCode==key then self:equip(tool.id) end
+   end
+  end
+  -- Gamepad: R2 throws the plot marker where the camera looks.
+  if input.KeyCode==Enum.KeyCode.ButtonR2 and self.tool=='plot' then self:click(self:aimRay()) end
+ end)
+ local net=game:GetService('ReplicatedStorage'):WaitForChild('MiningAway')
+ local event=net:WaitForChild('CrewFX',10)
+ if event then self.fxConnection=event.OnClientEvent:Connect(function(record) self:onFX(record) end) end
+ return self
 end
 
 function View:button(i)
@@ -447,18 +595,12 @@ function View:update(now)
  self:stepShocks(now)
  self:stepBeams(serverNow)
  self:stepPlot(now,root)
- self:stepVacuum(now)
 end
 
 function View:blocks(point)
- local vac=self.vacuum
- if vac and vac.holder.Visible then
-  local p,s=vac.holder.AbsolutePosition,vac.holder.AbsoluteSize
-  if point.X>=p.X and point.X<=p.X+s.X and point.Y>=p.Y and point.Y<=p.Y+s.Y then return true end
- end
- local plot=self.plot
- if plot and plot.holder.Visible then
-  local p,s=plot.holder.AbsolutePosition,plot.holder.AbsoluteSize
+ local bar=self.bar
+ if bar and bar.Visible then
+  local p,s=bar.AbsolutePosition,bar.AbsoluteSize
   if point.X>=p.X and point.X<=p.X+s.X and point.Y>=p.Y and point.Y<=p.Y+s.Y then return true end
  end
  if not self.dock.Visible then return false end
@@ -468,11 +610,10 @@ end
 
 function View:destroy()
  if self.input then self.input:Disconnect() end
- if self.inputUp then self.inputUp:Disconnect() end
- if self.vacuumUp then self.vacuumUp:Disconnect() end
- if self.vacuum then self.vacuum.holder:Destroy() end
+
  if self.fxConnection then self.fxConnection:Disconnect() end
- if self.plot then self.plot.holder:Destroy();self.plot.folder:Destroy() end
+ if self.bar then self.bar:Destroy() end
+ if self.plot then self.plot.folder:Destroy() end
  self.dock:Destroy()
 end
 return View

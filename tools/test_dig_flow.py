@@ -1077,6 +1077,13 @@ do
  -- Mark one around the player.
  pl.Character:PivotTo(CFrame.new(spot));tick(3)
  p.digPlotAt=0
+ -- The thrown marker (owner, Nov 24): the plot is centred where it lands,
+ -- and a throw past the range is refused.
+ scene.digMarkPlot(p,{point=spot+Vector3.new(DigCube.PLOT.throw+20,0,0)})
+ assert(p.digPlot==nil,'a marker landing past the throw range is refused')
+ scene.digMarkPlot(p,{point=spot+Vector3.new(14,0,6)})
+ assert(p.digPlot and math.abs(p.digPlot.cx-(spot.X+14))<=1 and math.abs(p.digPlot.cz-(spot.Z+6))<=1,'the plot is centred where the marker landed')
+ scene.digPlotClear(p);p.digPlotAt=0
  data(p).run.cargo={} -- (what earlier sections left in the bag)
  -- The straight-into-the-bag plot economy (DIG_TOUCH_RUBBLE=false); touch
  -- rubble in a plot is checked after it.

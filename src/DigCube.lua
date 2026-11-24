@@ -323,7 +323,7 @@ D.STRIKE={bite=.6,reach=10,radius=20,maxCells=7,seconds=16}
 -- a cell a layer, so a wider square is what reaches deep). only=true: with no plot marked the crew does not
 -- dig (false restores digging around the player). gemWait: seconds a gem
 -- from a plot waits on the ground (you may be away while it is dug).
-D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5} -- centerOut: studs over which a cell further from the middle is e times less likely to be next
+D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5,throw=48} -- centerOut: studs over which a cell further from the middle is e times less likely to be next; throw: how far the plot marker can be thrown
 -- A test (same request): "make different drones do MUCH more damage. better
 -- drones should not just be cosmetic". Dig power per type, on top of each
 -- style's own power; the starter Striker is 1. TIER_POWER=false puts every
