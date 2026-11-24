@@ -5746,7 +5746,9 @@ function scene.digDustStep()
   local p=dust.p
   if profiles[dust.owner]~=p or now>=dust.expires or not dust.part.Parent then
    dust.part:Destroy();table.remove(dig.dust,i)
-  elseif now>=dust.readyAt and healthy(p) then
+  elseif now>=dust.readyAt and healthy(p) and not scene.DIG_TOUCH_RUBBLE then
+   -- (Touch rubble is only picked up by the vacuum, through CollectRubble:
+   -- owner, Nov 24, "remove the passive rock sucking".)
    local hr=characterRoot(p)
    local reach=scene.DIG_TOUCH_RUBBLE and DUST_STAND or math.max(dust.range or DUST_RANGE,p.cargoReach or 0)
    if hr and (hr.Position-dust.position).Magnitude<=reach+(scene.DIG_TOUCH_RUBBLE and 3 or 0) then
