@@ -604,7 +604,8 @@ local SHARD_CUT,SHARD_MAX=60,110 -- live pieces: cells stop being cut up, then s
 -- still fades. false: one pebble per pile stays (the Nov 23 behaviour).
 V.TOUCH_RUBBLE=true
 local TOUCH_RETRY=1.2 -- seconds before the same pile is asked for again
-local RESTING_MAX=220 -- resting pieces kept per chunk view; past it the oldest piles thin to one piece
+local RESTING_MAX=480 -- resting pieces kept per chunk view; past it the oldest piles far from you thin to one piece
+local THIN_NEAR=45 -- studs: piles this close to you are never thinned (owner, Nov 24: "large chunks of gravel randomly disappear")
 local REST_SPEED=1.2 -- studs/s: a loose piece this slow comes to rest
 local REST_BY=3.5 -- seconds after release a loose piece rests at the latest
 local REST_CHECK=1 -- seconds between checks that the rock under a resting piece is still there
@@ -1076,7 +1077,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
  end
  -- Rock dust the server already dropped here claims these pieces.
  for _,entry in pairs(self.dust) do
-  if now-entry.born<2.5 and Vector3.new(entry.at.X-center.X,0,entry.at.Z-center.Z).Magnitude<10 then
+  if now-entry.born<4 and Vector3.new(entry.at.X-center.X,0,entry.at.Z-center.Z).Magnitude<14 then
    for _,f in ipairs(made) do self:claim(entry,f) end
    break
   end
@@ -3924,7 +3925,10 @@ function V:addDust(part: Instance,live: boolean)
  local entry={part=part,owner=part:GetAttribute('Owner'),units=count,initial=count,frags={},born=live and now or now-10,flown=0,at=part.Position}
  if live then
   for _,f in ipairs(self.frags) do
-   if not f.dust and now-f.born<.5 and Vector3.new(f.pos.X-entry.at.X,0,f.pos.Z-entry.at.Z).Magnitude<10 then
+   -- (Up to 2 s back: the dust part can arrive well after the break's
+   -- pieces, and an unclaimed piece sinks away; owner, Nov 24: "large
+   -- chunks of gravel randomly disappear".)
+   if not f.dust and not f.vanishing and now-f.born<2 and Vector3.new(f.pos.X-entry.at.X,0,f.pos.Z-entry.at.Z).Magnitude<14 then
     self:claim(entry,f)
    end
   end
@@ -4209,8 +4213,10 @@ function V:countResting(now: number)
   end
   if count>RESTING_MAX then
    table.sort(piles,function(a,b) return a.born<b.born end)
+   local me=self.mePos
    for _,entry in ipairs(piles) do
     if count<=RESTING_MAX then break end
+    if me and Vector3.new(entry.at.X-me.X,0,entry.at.Z-me.Z).Magnitude<THIN_NEAR then continue end
     local kept=false
     for _,f in ipairs(entry.frags) do
      if not f.dead and not f.flyAt and not f.pull and stays(f) and (f.settled or not f.loose) then
@@ -4226,11 +4232,58 @@ function V:countResting(now: number)
   self.resting=count
  end
 end
+-- Wading through rubble (owner, Nov 24: "make wading through the gravel
+-- chunks have a gravel sound ... and also slow the player down further"):
+-- resting pieces (anyone's) round your feet crunch with a gravel step as you
+-- walk, and slow you by up to WADE_SLOW studs/s (eased in and out, taken
+-- off on top of anything else and given back exactly).
+local WADE_REACH=2.8 -- studs (flat) from your feet that count as wading
+local WADE_SLOW=4
+function V:stepWade(root: BasePart?,now: number)
+ local dt=math.clamp(now-(self.wadeStep or now),0,.1);self.wadeStep=now
+ local n=0
+ if root then
+  local feet=root.Position-Vector3.yAxis*3
+  for _,f in ipairs(self.frags) do
+   if f.settled and f.base and not f.dead and not f.pull and not f.flyAt and stays(f) then
+    local d=f.base.Position-feet
+    if math.abs(d.Y)<2.5 and d.X*d.X+d.Z*d.Z<WADE_REACH*WADE_REACH then n+=1;if n>=6 then break end end
+   end
+  end
+ end
+ local character=root and root.Parent
+ local humanoid=character and character:FindFirstChildOfClass('Humanoid')
+ -- Slow, eased so it never snaps.
+ local want=math.min(WADE_SLOW,n*1.1)
+ self.wadeWant=(self.wadeWant or 0)+(want-(self.wadeWant or 0))*math.min(1,dt*6)
+ if self.wadeHumanoid and self.wadeHumanoid~=humanoid then self.wadeSlow=nil;self.wadeHumanoid=nil end
+ local have=self.wadeSlow or 0
+ local next_=math.floor(self.wadeWant*10+.5)/10
+ if humanoid and next_~=have then
+  humanoid.WalkSpeed=math.max(0,humanoid.WalkSpeed-next_+have)
+  self.wadeSlow=next_>0 and next_ or nil;self.wadeHumanoid=next_>0 and humanoid or nil
+ end
+ -- Crunch: one gravel step per stride while you move through it.
+ if n>0 and root and self.ctx.audio then
+  local v=root.AssemblyLinearVelocity
+  local speed=Vector3.new(v.X,0,v.Z).Magnitude
+  if speed>2.5 and now>=(self.wadeSoundAt or 0) then
+   self.wadeSoundAt=now+math.clamp(3.4/speed,.22,.5)
+   self.ctx.audio:play('gravel_step',root.Position-Vector3.yAxis*3,{level=.55+.09*n,pitch=self.random:NextNumber(.9,1.1)})
+  end
+ end
+end
+function V:endWade()
+ local humanoid=self.wadeHumanoid
+ if humanoid and self.wadeSlow and humanoid.Parent then humanoid.WalkSpeed=math.max(0,humanoid.WalkSpeed+self.wadeSlow) end
+ self.wadeSlow=nil;self.wadeHumanoid=nil;self.wadeWant=0
+end
 function V:stepDust(now: number)
  local me=Players.LocalPlayer
  local root=me and me.Character and me.Character:FindFirstChild('HumanoidRootPart')
  self.meId=me and me.UserId
  self.mePos=root and root:IsA('BasePart') and root.Position or nil
+ self:stepWade(root and root:IsA('BasePart') and root or nil,now)
  local vac=self.ctx.field and self.ctx.field.vac
  local vacOn=vac~=nil and vac.on==true and vac.mouth~=nil
  if V.TOUCH_RUBBLE then
@@ -4727,6 +4780,7 @@ function V:destroy()
   if self.lamp then self.lamp:Destroy() end
  self:restorePitLight()
  self:endWalkBonus()
+ self:endWade()
  self.fx:Destroy()
 end
 

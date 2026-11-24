@@ -37,6 +37,10 @@ local CUES = {
  stone_land={id='9125869495',volume=.36,duration=.29,pitch=.71,cooldown=.06,range=62,maxVoices=3},
  rubble_gulp={id='9125869138',volume=.15,duration=.2,pitch=1.25,attack=.003,cooldown=.028,range=40,maxVoices=5},
  rubble_pile={id='9126066421',volume=.2,duration=.24,pitch=1.35,attack=.003,cooldown=.08,range=40,maxVoices=3},
+ -- Wading through rubble (owner, Nov 24: "make wading through the gravel
+ -- chunks have a gravel sound you find"): free Creator Store gravel steps
+ -- ("gravel_walk1-4"), one picked at random per step.
+ gravel_step={ids={'108156337638491','135358247451382','100803250447550','72126724696774'},volume=.4,duration=.6,pitch=1,attack=.004,cooldown=.12,range=40,maxVoices=3,fallback='action_footsteps_plastic.mp3'},
  pickup={id='soft-pickup',localSound='rbxasset://sounds/volume_slider.ogg',volume=.11,duration=.3,pitch=1.2,cooldown=.09,fallback='volume_slider.ogg'},
  crystal_electric={id='9126066421',volume=.10,duration=.13,pitch=1.6,cooldown=.08,range=42,maxVoices=2},
  crystal_snap={ids={'9125869504','9125869495','9125869138'},volume=.22,duration=.24,pitch=1.12,cooldown=.07,range=60,maxVoices=3,fallback='action_jump_land.mp3'},

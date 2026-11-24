@@ -246,7 +246,7 @@ end
 -- Owner, Nov 24: "make it slow the movement speed when holding items". A
 -- tool in hand takes TOOL_SLOW studs/s off your walk speed while it is out
 -- (added on top of whatever else changes the speed, and given back exactly).
-local TOOL_SLOW={vacuum=5,plot=3}
+local TOOL_SLOW={vacuum=6,plot=3}
 function View:stepToolSlow()
  local character=self.refs.player.Character
  local humanoid=character and character:FindFirstChildOfClass('Humanoid')

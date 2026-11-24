@@ -59,6 +59,8 @@ local MOUTH_X=.92
 -- in hidden behind the body. It is half as big again and held out to the
 -- right and forward, so the mouth and what goes into it are in view.
 local TOOL=1.5
+local CONE_BEAMS=9
+local CONE_MOTES=18
 local GRIP=Vector3.new(1.6,0,-1.3)
 
 function Vac.new(ctx: any)
@@ -96,24 +98,6 @@ local function part(parent: Instance,name: string,color: Color3,cylinder: boolea
  return p
 end
 
--- A flat triangle a, b, c from two wedges (the usual two-wedge triangle).
-local function triangle(w1: BasePart,w2: BasePart,a: Vector3,b: Vector3,c: Vector3)
- local ab,ac,bc=b-a,c-a,c-b
- local abd,acd,bcd=ab:Dot(ab),ac:Dot(ac),bc:Dot(bc)
- if abd>acd and abd>bcd then c,a=a,c elseif acd>bcd and acd>abd then a,b=b,a end
- ab,ac,bc=b-a,c-a,c-b
- local right=ac:Cross(ab)
- if right.Magnitude<1e-4 then return end
- right=right.Unit
- local up=bc:Cross(right).Unit
- local back=bc.Unit
- local height=math.abs(ab:Dot(up))
- w1.Size=Vector3.new(.05,height,math.abs(ab:Dot(back)))
- w1.CFrame=CFrame.fromMatrix((a+b)/2,right,up,back)
- w2.Size=Vector3.new(.05,height,math.abs(ac:Dot(back)))
- w2.CFrame=CFrame.fromMatrix((a+c)/2,-right,up,-back)
-end
-
 function Vac:rig(player: Player): any
  local r=self.rigs[player]
  if r then return r end
@@ -132,17 +116,32 @@ function Vac:rig(player: Player): any
  local flare=part(model,'Flare',AIR,true);flare.Material=Enum.Material.Neon;flare.Transparency=1
  -- A glowing band on the canister: the color of what went in last.
  local glow=part(model,'Glow',MOUTH,true);glow.Material=Enum.Material.Neon;glow.Size=Vector3.new(.5,.84,.84)
- -- The reach: a faint fan on the ground over what the cone can take
- -- (static, no moving wind: the owner turned the air rings down).
- local fan={}
+ -- The reach (owner, Nov 24: "remove the weird triangle indicator and
+ -- replace it with a swirling almost transparent cone that pulls in effect
+ -- particles"): CONE_BEAMS faint ribbons from the mouth out to a ring
+ -- RANGE away, curved so the cone reads as a slow twist, turning round its
+ -- axis; and CONE_MOTES specks drawn in along it into the mouth.
+ local cone
  if player==Players.LocalPlayer then
-  for n=1,2 do
-   local wedge=Instance.new('WedgePart');wedge.Name='Reach';wedge.Anchored=true;wedge.CanCollide=false;wedge.CanQuery=false;wedge.CanTouch=false
-   wedge.CastShadow=false;wedge.Material=Enum.Material.Neon;wedge.Color=MOUTH;wedge.Transparency=1;wedge.Parent=model
-   fan[n]=wedge
+  local anchor=part(model,'ConeAnchor',AIR);anchor.Transparency=1;anchor.Size=Vector3.one*.1;anchor.CFrame=CFrame.new()
+  local inner=Instance.new('Attachment');inner.Name='ConeMouth';inner.Parent=anchor
+  local beams,rims={},{}
+  for n=1,CONE_BEAMS do
+   local rim=Instance.new('Attachment');rim.Name='ConeRim';rim.Parent=anchor
+   local beam=Instance.new('Beam');beam.Attachment0=inner;beam.Attachment1=rim;beam.FaceCamera=true;beam.Segments=14
+   beam.LightEmission=.7;beam.LightInfluence=0;beam.Color=ColorSequence.new(AIR,MOUTH)
+   beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.75),NumberSequenceKeypoint.new(.35,.9),NumberSequenceKeypoint.new(1,1)})
+   beam.Width0=.18;beam.Width1=1.8;beam.Enabled=false;beam.Parent=anchor
+   beams[n]=beam;rims[n]=rim
   end
+  local motes={}
+  for n=1,CONE_MOTES do
+   local p=part(model,'Mote',AIR);p.Shape=Enum.PartType.Ball;p.Material=Enum.Material.Neon;p.Transparency=1
+   motes[n]={part=p,a=n*2.399,r=.45+.55*((n*.618)%1),o=n/CONE_MOTES,s=.12+.1*((n*.37)%1)}
+  end
+  cone={anchor=anchor,inner=inner,beams=beams,rims=rims,motes=motes}
  end
- r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,fan=fan,glowColor=MOUTH,weight=0,shown=false}
+ r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false}
  if player==Players.LocalPlayer then
   -- The run counter over the tool.
   local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(120,46)
@@ -383,20 +382,45 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  r.flare.Size=Vector3.new(.05,lip*(1.02+.25*flash),lip*(1.02+.25*flash))
  r.flare.CFrame=axis*CFrame.new((MOUTH_X+.02)*pop,wobble,0)
  r.flare.Transparency=(w>.02 and flash>.02) and 1-.8*flash or 1
- -- The reach fan, flat on the ground in front, a touch brighter on a gulp.
- if r.fan[1] then
-  local flat=Vector3.new(aim.X,0,aim.Z)
-  if reduced or w<.3 or flat.Magnitude<1e-3 then
-   for _,f in ipairs(r.fan) do f.Transparency=1 end
+ -- The cone: slowly twisting ribbons and specks pulled in to the mouth.
+ local cone=r.cone
+ if cone then
+  local show=not reduced and w>.3
+  for _,beam in ipairs(cone.beams) do beam.Enabled=show end
+  if not show then
+   for _,m in ipairs(cone.motes) do m.part.Transparency=1 end
   else
-   flat=flat.Unit
-   local side=flat:Cross(Vector3.yAxis).Unit
-   local y=root.Position.Y-2.85
-   local apex=Vector3.new(mouth.X,y,mouth.Z)-flat*.6
-   local reach=Vac.RANGE*.92
-   local half=reach*math.tan(Vac.ANGLE)
-   triangle(r.fan[1],r.fan[2],apex,apex+flat*reach+side*half,apex+flat*reach-side*half)
-   for _,f in ipairs(r.fan) do f.Transparency=.9-.08*flash-.04*(w-.3) end
+   local side=aim:Cross(Vector3.yAxis)
+   side=side.Magnitude>1e-3 and side.Unit or Vector3.xAxis
+   local upv=side:Cross(aim).Unit
+   local len=Vac.RANGE*.85
+   local radius=len*math.tan(Vac.ANGLE)
+   local fade=math.min(1,(w-.3)/.7)
+   local spin=now*.7
+   cone.inner.WorldCFrame=CFrame.lookAt(mouth+aim*.3,mouth+aim)
+   for n,rim in ipairs(cone.rims) do
+    local a=spin+n*(math.pi*2/CONE_BEAMS)
+    local out=side*math.cos(a)+upv*math.sin(a)
+    local at=mouth+aim*len+out*radius
+    -- Facing along the ring, so each ribbon bends round the axis (the twist).
+    -- (a Beam curves along its attachment's Axis, the X direction)
+    local tangent=out:Cross(aim).Unit
+    rim.WorldCFrame=CFrame.fromMatrix(at,tangent,aim)
+    local beam=cone.beams[n]
+    beam.CurveSize1=radius*.55
+    beam.Width1=radius*2*math.pi/CONE_BEAMS*1.25
+    beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-.22*fade-.1*flash),NumberSequenceKeypoint.new(.4,1-.1*fade),NumberSequenceKeypoint.new(1,1)})
+   end
+   -- Specks drawn in along a tightening spiral, faster near the mouth.
+   for _,m in ipairs(cone.motes) do
+    local phase=(now*(.55+.25*self.boost)+m.o)%1
+    local along=len*(1-phase)^1.6
+    local a=m.a+spin*1.5+phase*3
+    local off=(side*math.cos(a)+upv*math.sin(a))*(along*math.tan(Vac.ANGLE))*m.r
+    m.part.Size=Vector3.one*m.s*(.4+.6*(1-phase))
+    m.part.CFrame=CFrame.new(mouth+aim*along+off)
+    m.part.Transparency=1-.55*math.sin(phase*math.pi)*fade
+   end
   end
  end
  -- The hum: spins up, and lifts while pieces go in.

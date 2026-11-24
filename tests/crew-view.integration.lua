@@ -116,7 +116,7 @@ do
  local hum=pl.Character:FindFirstChildOfClass('Humanoid')
  local walk=hum and hum.WalkSpeed
  realTime+=.5;crew:update(realTime)
- if hum then assert(hum.WalkSpeed==walk-5,'holding the vacuum slows you: '..tostring(hum.WalkSpeed)) end
+ if hum then assert(hum.WalkSpeed==walk-6,'holding the vacuum slows you: '..tostring(hum.WalkSpeed)) end
  assert(crew:vacuumHeld(),'it keeps running with nothing held down')
  crew.slots.vacuum.ring.Activated:Fire()
  assert(crew.tool==nil and not crew:vacuumHeld(),'pressing the slot again puts it away')
