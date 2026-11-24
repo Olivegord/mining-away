@@ -39,11 +39,11 @@ W.KINDS={
 W.ORDER={'dust','ion','ash','rime'}
 
 -- Rock storm: damage per second at the edge of shelter and far out.
-W.STORM_DPS={2,10}
+W.STORM_DPS={2,8}
 -- Rocks in the wind (server-thrown at exposed players; the clients also draw
 -- their own harmless ones). G is the drop, SPEED the wind carry, EVERY the
 -- seconds between throws at one player, HIT the radius added to the rock's.
-W.ROCK={G=-16,SPEED={58,88},EVERY={.9,1.7},FROM={95,140},HEIGHT={5,22},SIZE={1.2,3},
+W.ROCK={G=-16,SPEED={58,88},EVERY={1.4,2.6},FROM={95,140},HEIGHT={5,22},SIZE={1.2,3},
  AIM=.45,SCATTER=9,LEAD=.9,HIT=2.6,DAMAGE={12,26},IMPULSE=46,LIFE=4.5,STEP=.05}
 -- Ion front: a strike lands ARM seconds after its mark appears, hits
 -- within RADIUS, and an exposed player draws one every INTERVAL seconds

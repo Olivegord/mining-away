@@ -30,12 +30,12 @@ local function ns(...) local t={} for i,v in ipairs({...}) do t[i]=NumberSequenc
 -- daylight colors, darkened with the sky at night. Owner: "harder to see".
 V.LOOKS={
  -- A rust-ochre wall of grit: the horizon goes, then the mid distance.
- dust={air=rgb(170,126,92),decay=rgb(104,72,52),density=.74,haze=3.4,glare=0,sun=.4,fill=.78,tint=rgb(255,222,190),
-  exposure=-.14,saturation=-.2,contrast=.08,sunTint=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
+ dust={air=rgb(170,126,92),decay=rgb(104,72,52),density=.74,haze=3.4,glare=0,sun=.62,fill=.9,tint=rgb(255,222,190),
+  exposure=-.04,saturation=-.2,contrast=.08,sunTint=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
   cloud={cover=.96,density=.9,color=rgb(118,92,72)}},
  -- A charged steel-violet overcast, lightning walking the horizon.
- ion={air=rgb(108,108,146),decay=rgb(48,48,86),density=.52,haze=2.4,glare=0,sun=.5,fill=.74,tint=rgb(206,208,255),
-  exposure=-.1,saturation=-.26,contrast=.1,sunTint=rgb(190,200,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
+ ion={air=rgb(108,108,146),decay=rgb(48,48,86),density=.52,haze=2.4,glare=0,sun=.64,fill=.86,tint=rgb(206,208,255),
+  exposure=-.03,saturation=-.26,contrast=.1,sunTint=rgb(190,200,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
   cloud={cover=.97,density=.86,color=rgb(66,68,96)}},
  -- Warm grey fallout drifting down, a few embers in it.
  ash={air=rgb(150,142,136),decay=rgb(90,84,82),density=.42,haze=1.9,glare=0,sun=.7,fill=.9,tint=rgb(240,232,226),
@@ -398,7 +398,7 @@ function V:stepDome(now,kind,L,look,home)
  end
  local color=look and look.dome or rgb(200,220,255)
  self.dome.Color=self.dome.Color:Lerp(color,.1)
- self.dome.Transparency=1-want*.92
+ self.dome.Transparency=1-want*.55
 end
 -- Crossing the shell: a ripple where you pass, a low pulse, a tint beat.
 function V:crossDome(inside,position,look)
@@ -418,10 +418,11 @@ function V:ripple(position,color,size)
  local d=position-home
  if d.Magnitude<1 then return end
  local on=home+d.Unit*Weather.SAFE
- local disc=Instance.new('Part');disc.Name='DomeRipple';disc.Shape=Enum.PartType.Cylinder;disc.Material=Enum.Material.ForceField
+ local disc=Instance.new('Part');disc.Name='DomeRipple';disc.Shape=Enum.PartType.Cylinder;disc.Material=Enum.Material.Neon
  disc.Anchored=true;disc.CanCollide=false;disc.CanTouch=false;disc.CanQuery=false;disc.CastShadow=false;disc.Color=color
- disc.Size=Vector3.new(.4,2*size,2*size);disc.CFrame=CFrame.lookAt(on,home)*CFrame.Angles(0,math.pi/2,0);disc.Transparency=.2;disc.Parent=self.folder
- TweenService:Create(disc,TweenInfo.new(.7,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=Vector3.new(.4,22*size,22*size),Transparency=1}):Play()
+ disc.Size=Vector3.new(.2,1.5*size,1.5*size);disc.CFrame=CFrame.lookAt(on,home)*CFrame.Angles(0,math.pi/2,0);disc.Transparency=.35;disc.Parent=self.folder
+ TweenService:Create(disc,TweenInfo.new(.55,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=Vector3.new(.2,9*size,9*size),Transparency=1}):Play()
+ self.folder:SetAttribute('Ripples',(self.folder:GetAttribute('Ripples') or 0)+1)
  local light=Instance.new('PointLight');light.Range=30*size;light.Brightness=2.5;light.Color=color;light.Shadows=false;light.Parent=disc
  TweenService:Create(light,TweenInfo.new(.5),{Brightness=0}):Play()
  Debris:AddItem(disc,.75)
@@ -545,6 +546,7 @@ function V:ragdoll(impulse)
  local root=character and character:FindFirstChild('HumanoidRootPart')
  if not humanoid or not root or humanoid.Health<=0 then return end
  self.ragdolling=true
+ self.folder:SetAttribute('Ragdolls',(self.folder:GetAttribute('Ragdolls') or 0)+1)
  local undo={}
  for _,d in ipairs(character:GetDescendants()) do
   if d:IsA('Motor6D') and d.Part0 and d.Part1 and d.Enabled then
@@ -690,6 +692,7 @@ function V:distantBolt(now,L)
  local base=Vector3.new(x,self:groundY(Vector3.new(x,at.Y,z)),z)
  local top=base+Vector3.new((math.random()-.5)*80,430,(math.random()-.5)*80)
  local near=1-math.clamp((distance-380)/600,0,1)
+ self.folder:SetAttribute('Bolts',(self.folder:GetAttribute('Bolts') or 0)+1)
  if distance>540 then self:billboardBolt(top,base,.32) else self:bolt(top,base,1.6,11,.36) end
  self.flash=math.max(self.flash,.45+.5*near)
  local glow=holder('BoltGlow',self.folder);glow.Position=base+Vector3.new(0,6,0)
