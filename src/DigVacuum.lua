@@ -15,6 +15,19 @@
 -- kicks the tool and lifts the hum; the canister glows in the rock's color;
 -- a run of pieces counts up over the tool (x12, x13...) and a long run
 -- swells the count and the hum.
+-- Juice pass (owner, Nov 24: "look up how to make stuff like that satisfying
+-- and just make it really super satisfying"), after the usual game-feel
+-- advice: anticipation before the action, squash and stretch, layered
+-- sounds with a little pitch variation, resistance before release (a big
+-- piece jams the mouth and the tool strains before it goes in), rumble,
+-- milestone rewards, and the camera kept for the big moments only:
+--  * start: a blast of air rushes into the cone; stop: a sputter
+--  * gulp: the canister squashes and the tool recoils and twists; a big piece
+--    strains first (Vac:strain), then goes in with a heavier thunk
+--  * gamepads (and phones that support it) rumble: a low purr while it
+--    runs, a tick per piece, a thump per big piece
+--  * runs of 10, 25, 50, 100 pieces flash the counter with a ding
+local MILESTONES={[10]=true,[25]=true,[50]=true,[100]=true}
 -- Client-only drawing; the server decides what is collected.
 local Players=game:GetService('Players')
 local Vac={}
@@ -44,7 +57,28 @@ local SPECKS=16
 local STREAKS=6
 
 function Vac.new(ctx: any)
- return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,chain=0,chainAt=-10,bulge=0},Vac)
+ return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10},Vac)
+end
+
+-- Rumble: a gamepad (or a phone that supports it) gets a short buzz on top
+-- of a low purr while the vacuum runs.
+function Vac:rumble(amount: number)
+ self.rumbleV=math.max(self.rumbleV,amount)
+end
+function Vac:stepRumble(dt: number)
+ local UIS=game:GetService('UserInputService')
+ local last=UIS.GetLastInputType and UIS:GetLastInputType()
+ local pad=last and last.Name:match('^Gamepad')~=nil
+ local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
+ self.rumbleV=math.max(0,self.rumbleV-dt*6)
+ local level=(pad or touch) and math.min(1,(self.on and .06 or 0)+self.rumbleV+self.strainV*.25) or 0
+ if math.abs(level-(self.rumbleSent or 0))<.02 and not (level==0 and (self.rumbleSent or 0)>0) then return end
+ self.rumbleSent=level
+ pcall(function()
+  local haptics=game:GetService('HapticService')
+  haptics:SetMotor(Enum.UserInputType.Gamepad1,Enum.VibrationMotor.Small,pad and level or 0)
+  haptics:SetMotor(Enum.UserInputType.Touch,Enum.VibrationMotor.Small,(touch and not pad) and level or 0)
+ end)
 end
 
 local function part(parent: Instance,name: string,color: Color3,cylinder: boolean?): BasePart
@@ -134,19 +168,39 @@ function Vac:near(position: Vector3): number
  return math.clamp((cos-edge)/(1-edge),0,1)*(1-d/reach)^.5
 end
 
--- A piece went in: the lip bulges, the tool kicks, the hum lifts, the
--- canister takes the rock's color and the run counts up.
-function Vac:gulp(color: Color3?)
+-- A big piece jammed in the mouth: the tool strains and shakes (and the
+-- hum dips) until it goes in.
+function Vac:strain()
+ self.strainV=1
+end
+-- A piece went in: the lip bulges, the canister squashes, the tool kicks,
+-- the hum lifts, the canister takes the rock's color and the run counts up.
+function Vac:gulp(color: Color3?,big: boolean?)
  local now=os.clock()
- self.boost=math.min(1,self.boost+.35)
- self.bulge=1
+ self.boost=math.min(1,self.boost+(big and .6 or .35))
+ self.bulge=big and 1.5 or 1
+ self.squash=big and 1 or math.max(self.squash,.6)
+ self.strainV=0
  if now-self.chainAt>.9 then self.chain=0 end
  self.chain+=1;self.chainAt=now
+ self:rumble(big and .55 or .22)
  local r=self.rigs[Players.LocalPlayer]
+ local audio=self.ctx.audio
+ if big and audio and self.mouth then
+  audio:play('stone_land',self.mouth,{level=.7,pitch=.95+math.random()*.1})
+  if self.ctx.beat then self.ctx.beat('Pop',self.mouth,workspace:GetServerTimeNow(),.5) end
+ end
  if r then
-  r.kick=1
+  r.kick=big and 1.6 or 1;r.twist=(math.random()<.5 and -1 or 1)*(big and 1 or .5)
   if color then r.glowColor=color;r.glowAt=now end
-  if r.count then r.count.punch=1 end
+  if r.count then r.count.punch=big and 1.4 or 1 end
+ end
+ -- Milestone runs: a bright ding and a big flash of the counter.
+ if MILESTONES[self.chain] then
+  if r and r.count then r.count.punch=2.2;r.count.flash=now end
+  if audio and self.mouth then audio:play('sale_credit',self.mouth,{level=.8,pitch=1.2+.1*math.log(self.chain/10+1)}) end
+  if self.ctx.beat and self.mouth then self.ctx.beat('Pop',self.mouth,workspace:GetServerTimeNow(),.7) end
+  self:rumble(.7)
  end
 end
 
@@ -168,11 +222,18 @@ function Vac:step(now: number)
  local held=self.ctx.vacuum~=nil and self.ctx.vacuum()==true and root~=nil
  local humanoid=root and root.Parent and root.Parent:FindFirstChildOfClass('Humanoid')
  if held and not self.on then
-  self.on=true;self.spin=0
-  if self.ctx.audio then self.ctx.audio:play('ignite',nil,{level=.55,pitch=1.35}) end
+  self.on=true;self.spin=0;self.startAt=os.clock()
+  if self.ctx.audio then
+   self.ctx.audio:play('ignite',nil,{level=.55,pitch=1.35})
+   self.ctx.audio:play('flight',nil,{level=.45,pitch=1.4})
+  end
+  self:rumble(.35)
  elseif not held and self.on then
-  self.on=false
-  if self.ctx.audio then self.ctx.audio:stopLoop(self) end
+  self.on=false;self.strainV=0
+  if self.ctx.audio then
+   self.ctx.audio:stopLoop(self)
+   self.ctx.audio:play('laser_stop',nil,{level=.45,pitch=.75})
+  end
  end
  -- Face the cone's way while it runs (and give turning back when it stops).
  if self.on and root then
@@ -192,7 +253,10 @@ function Vac:step(now: number)
  self.spin=math.min(1,self.spin+dt/.35)
  self.boost=math.max(0,self.boost-dt*2.2)
  self.bulge=math.max(0,self.bulge-dt*7)
+ self.squash=math.max(0,self.squash-dt*6)
+ self.strainV=math.max(0,self.strainV-dt*2.5)
  if not self.on then self.chain=0 end
+ self:stepRumble(dt)
  local camera=workspace.CurrentCamera
  local reduced=self.ctx.reduced~=nil and self.ctx.reduced()==true
  for _,player in ipairs(Players:GetPlayers()) do
@@ -226,10 +290,14 @@ function Vac:step(now: number)
 end
 
 function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,reduced: boolean,mine: boolean)
- -- Held at the right hip, pointing along the aim; pops to size as it comes out.
+ -- Held at the right hip, pointing along the aim; pops to size as it comes
+ -- out. Each gulp recoils it back and twists it; a jammed piece shakes it.
  local grip=root.CFrame:PointToWorldSpace(Vector3.new(.75,-.15,-1.2))
- local kick=(r.kick or 0);r.kick=math.max(0,kick-.12)
- local axis=CFrame.lookAt(grip,grip+aim)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(-.12*kick,0,0)
+ local kick=(r.kick or 0);r.kick=math.max(0,kick-.14)
+ local twist=(r.twist or 0);r.twist=twist*.82
+ local strain=mine and self.strainV or 0
+ local shake=strain>0 and Vector3.new(0,math.sin(now*90)*.06,math.cos(now*77)*.06)*strain or Vector3.zero
+ local axis=CFrame.lookAt(grip,grip+aim)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
  local w=r.weight
  local pop=w<1 and (1-(1-w)^3)*(1+.15*math.sin(w*math.pi)) or 1
  local wobble=math.sin(now*55)*.025*w
@@ -239,13 +307,17 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  end
  -- The lip bulges with each gulp and settles back.
  local bulge=mine and self.bulge or 0
- local size=pop*1000+math.floor(bulge*40)
+ local squash=mine and self.squash or 0
+ local size=pop*1000+math.floor(bulge*40)+math.floor(squash*20)*.001
  if size~=r.size then
   r.size=size
   for n,q in ipairs(r.parts) do
    local s=FUNNEL[n]
    local b=q.mouth and 1+.22*bulge*(q.x+.3) or 1
-   q.part.Size=Vector3.new(s.len,s.d*pop*b,s.d*pop*b)
+   -- The canister squashes short and fat as a piece lands in it.
+   local long,fat=1,1
+   if q.part.Name=='Canister' then long,fat=1-.22*squash,1+.2*squash end
+   q.part.Size=Vector3.new(s.len*long,s.d*pop*b*fat,s.d*pop*b*fat)
   end
  end
  -- The canister band glows in the color of the last rock in, then cools.
@@ -265,7 +337,8 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
    c.text.Text='x'..run
    c.text.TextTransparency=math.clamp((fresh-.8)/.3,0,1)
    c.text.TextStrokeTransparency=.2+.8*c.text.TextTransparency
-   c.text.TextColor3=Color3.new(1,1,1):Lerp(TRIM,math.min(1,run/30))
+   local flash=math.clamp(1-(os.clock()-(c.flash or -10))/.5,0,1)
+   c.text.TextColor3=Color3.new(1,1,1):Lerp(TRIM,math.min(1,run/30)):Lerp(MOUTH,flash)
    c.scale.Scale=(.8+math.min(.6,run*.015))*(1+.35*c.punch)
   else c.text.TextTransparency=1;c.text.TextStrokeTransparency=1 end
  end
@@ -277,7 +350,8 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  local spread=math.tan(Vac.ANGLE)
  -- Rings of air running down the cone into the mouth.
  local run=mine and math.min(1,self.chain/25) or 0
- local speed=1.8+1.6*(mine and self.boost or 0)+.8*run
+ local rush=mine and math.clamp(1-(os.clock()-self.startAt)/.45,0,1) or 0
+ local speed=1.8+1.6*(mine and self.boost or 0)+.8*run+3*rush
  for n,ring in ipairs(r.rings) do
   if reduced or w<.05 then ring.Transparency=1;continue end
   local phase=(now*speed+n/RINGS)%1
@@ -313,12 +387,17 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  -- The hum: spins up, and lifts while pieces go in.
  if self.ctx.audio and w>.5 then
   local key=mine and self or r
-  self.ctx.audio:setLoop(key,'cutting_hum',mouth,(mine and .9+.3*run or .5)*w,.85+.3*(mine and self.spin or 1)+.25*(mine and self.boost or 0)+.2*run)
+  self.ctx.audio:setLoop(key,'cutting_hum',mouth,(mine and .9+.3*run or .5)*w,.85+.3*(mine and self.spin or 1)+.25*(mine and self.boost or 0)+.2*run-.25*strain)
  elseif self.ctx.audio then self.ctx.audio:stopLoop(mine and self or r) end
 end
 
 function Vac:destroy()
  if self.turned and self.turned.Parent then self.turned.AutoRotate=true end
+ pcall(function()
+  local haptics=game:GetService('HapticService')
+  haptics:SetMotor(Enum.UserInputType.Gamepad1,Enum.VibrationMotor.Small,0)
+  haptics:SetMotor(Enum.UserInputType.Touch,Enum.VibrationMotor.Small,0)
+ end)
  if self.ctx.audio then
   self.ctx.audio:stopLoop(self)
   for _,r in pairs(self.rigs) do self.ctx.audio:stopLoop(r) end

@@ -3997,7 +3997,7 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  local last,big=false,false
  if entry then
   entry.arrived=(entry.arrived or 0)+1
-  big=(entry.flyTotal or 0)>=5
+  big=#entry.frags>=5
   last=(entry.part:GetAttribute('CollectedAt') or 0)>0
   for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end
  end
@@ -4007,8 +4007,14 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  if not chain or now-chain.at>.8 then chain={n=0,at=now};self.gulp=chain end
  chain.n+=1;chain.at=now
  local climb=math.min(chain.n,25)
- self.ctx.audio:play('rubble_gulp',target,{pitch=1+.03*climb})
- if last then self.ctx.audio:play('rubble_pile',target,{pitch=.95+.02*climb,level=big and 1.2 or .8}) end
+ -- Layered: the climbing tick with a little random pitch (so a fast run
+ -- never sounds like one sample repeating), and on the pile's last piece a
+ -- deeper chime with a bright credit ding over it.
+ self.ctx.audio:play('rubble_gulp',target,{pitch=(1+.03*climb)*self.random:NextNumber(.96,1.04)})
+ if last then
+  self.ctx.audio:play('rubble_pile',target,{pitch=.95+.02*climb,level=big and 1.2 or .8})
+  self.ctx.audio:play('sale_dust_credit',target,{pitch=1.1+.02*climb,level=big and .7 or .45})
+ end
 end
 
 -- The rock vacuum (DigVacuum): your own pieces in its cone are lifted and
@@ -4081,14 +4087,25 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  end
  local to=mouth-f.ppos
  local dist=to.Magnitude
- if credited and dist<1.3 then
+ local dir=dist>1e-3 and to/dist or Vector3.zero
+ if credited and dist<1.6 then
+  -- The last piece of a pile jams in the mouth for a moment: the tool
+  -- strains, then it goes in with a heavier thunk (resistance, release).
+  local last=entry~=nil and #entry.frags>=3
+  if last then for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end end
+  if last and not f.strainUntil then f.strainUntil=now+.2;vac:strain() end
+  if f.strainUntil and now<f.strainUntil then
+   vac:strain()
+   f.ppos=mouth-dir*1.1+self.random:NextUnitVector()*.14
+   f.prot=f.prot*CFrame.fromAxisAngle(f.pspin,dt*25)
+   return 'pull',CFrame.new(f.ppos)*f.prot,(f.pk or f.k)*(.7+.08*math.sin(now*70))
+  end
   self:rubbleArrive(f,mouth,now)
   local part=f.parts[1] and f.parts[1].part
-  vac:gulp(part and part.Color)
+  vac:gulp(part and part.Color,f.strainUntil~=nil)
   return 'gone',nil,nil
  end
  if not credited and dist>DigVacuum.RANGE+4 then return self:dropPull(f) end
- local dir=dist>1e-3 and to/dist or Vector3.zero
  -- Pulled in along a vortex: straight suction plus a swirl round the cone's
  -- axis that tightens as it nears the mouth.
  local aim=vac.aim or dir
@@ -4652,7 +4669,7 @@ Field.__index=Field
 V.Field=Field
 function V.newField(ctx: any)
  local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil},Field)
- self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced})
+ self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat})
  table.insert(self.connections,UIS.InputBegan:Connect(function(input,processed) V.inputBegan(self :: any,input,processed) end))
  table.insert(self.connections,UIS.InputEnded:Connect(function(input,processed) self:inputEnded(input,processed) end))
  return self

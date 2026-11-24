@@ -91,14 +91,27 @@ local function fxPart(parent,name,color,shape)
  return p
 end
 -- The marker stake: a post with a little flag and a glowing tip.
-local function stake(parent)
+local function stake(parent,trail)
  local post=fxPart(parent,'MarkerPost',Color3.fromRGB(120,92,70));post.Material=Enum.Material.Wood;post.Size=Vector3.new(.22,2.2,.22)
  local flag=fxPart(parent,'MarkerFlag',PLOT_COLOR);flag.Material=Enum.Material.SmoothPlastic;flag.Size=Vector3.new(.06,.6,.9)
  local tip=fxPart(parent,'MarkerTip',PLOT_COLOR,Enum.PartType.Ball);tip.Size=Vector3.one*.42
+ if trail then
+  -- A ribbon of light behind it in flight.
+  local a0=Instance.new('Attachment');a0.Position=Vector3.new(0,.22,0);a0.Parent=tip
+  local a1=Instance.new('Attachment');a1.Position=Vector3.new(0,-.22,0);a1.Parent=tip
+  local t=Instance.new('Trail');t.Attachment0=a0;t.Attachment1=a1;t.Lifetime=.22;t.LightEmission=.7
+  t.Color=ColorSequence.new(PLOT_COLOR);t.FaceCamera=true
+  t.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.2),NumberSequenceKeypoint.new(1,1)})
+  t.Parent=tip
+ end
  return {post=post,flag=flag,tip=tip}
 end
--- Pose a stake: `frame` is its foot, pointing up its UpVector.
-local function poseStake(s,frame,transparency,wave)
+-- Pose a stake: `frame` is its foot, pointing up its UpVector. `squash`
+-- (0 to 1) makes the post short and fat for a moment as it hits.
+local function poseStake(s,frame,transparency,wave,squash)
+ local q=squash or 0
+ local size=Vector3.new(.22*(1+.6*q),2.2*(1-.3*q),.22*(1+.6*q))
+ if s.post.Size~=size then s.post.Size=size end
  s.post.CFrame=frame*CFrame.new(0,1.1,0)
  s.flag.CFrame=frame*CFrame.new(0,1.85,.48)*CFrame.Angles(0,math.sin(wave or 0)*.25,0)
  s.tip.CFrame=frame*CFrame.new(0,2.25,0)
@@ -223,9 +236,12 @@ function View:throwPlot(ray)
  local from=handOf(root)
  plot.firedAt=os.clock()
  local dist=(to-from).Magnitude
- table.insert(plot.throws,{from=from,to=to,at=os.clock(),T=.42+dist*.009,stake=stake(plot.folder),spin=math.random()*6})
+ -- Anticipation: a short wind-up (the stake drawn back over your shoulder),
+ -- then the release.
+ local WINDUP=.11
+ table.insert(plot.throws,{from=from,to=to,windup=os.clock(),at=os.clock()+WINDUP,T=.42+dist*.009,stake=stake(plot.folder,true),spin=math.random()*6,root=root})
  self.tool=nil
- self.refs.audio:play('tool_throw',from,{level=.8,pitch=1.2})
+ self.refs.audio:play('tool_windup',from,{level=.5,pitch=1.5})
 end
 function View:stepPlot(now,root)
  local plot=self.plot
@@ -269,7 +285,11 @@ function View:stepPlot(now,root)
  -- The marked plot: a solid edge that snaps out from where the marker
  -- landed, brighter for a moment when it is stamped.
  if x0 and serial then
-  if serial~=plot.serial then plot.serial=serial;plot.stampedAt=clock end
+  if serial~=plot.serial then
+   -- Stamped: the outline snaps out from the marker with a bright chord.
+   if plot.serial~=nil or #plot.throws>0 then self.refs.audio:play('sale_confirm',nil,{level=.6,pitch=1.3}) end
+   plot.serial=serial;plot.stampedAt=clock
+  end
   local age=clock-(plot.stampedAt or -10)
   local grow=age<.28 and 1-(1-age/.28)^3 or 1
   local cx,cz=(x0+x1)*.5,(z0+z1)*.5
@@ -313,7 +333,19 @@ function View:stepPlot(now,root)
   local t=plot.throws[i]
   local age=clock-t.at
   local u=age/t.T
-  if u<1 then
+  if age<0 then
+   -- Wind-up: drawn back behind the shoulder, ready to throw.
+   local back=1-(-age)/math.max(.01,t.at-t.windup)
+   local hand=t.root and t.root.Parent and handOf(t.root) or t.from
+   local away=Vector3.new(t.from.X-t.to.X,0,t.from.Z-t.to.Z)
+   away=away.Magnitude>1e-3 and away.Unit or Vector3.zAxis
+   local pos=hand+away*.9*back+Vector3.yAxis*.6*back
+   poseStake(t.stake,CFrame.lookAt(pos,pos-away)*CFrame.Angles(-1.2*back,0,0)*CFrame.new(0,-1.1,0),0,now*5)
+  elseif u<1 then
+   if not t.released then
+    t.released=true
+    self.refs.audio:play('tool_throw',t.from,{level=.85,pitch=1.15+math.random()*.1})
+   end
    local pos=arcAt(t.from,t.to,u)
    local ahead=arcAt(t.from,t.to,math.min(1,u+.02))
    local dir=ahead-pos
@@ -323,15 +355,28 @@ function View:stepPlot(now,root)
    if not t.landed then
     t.landed=true
     self.refs.command:FireServer('DigPlot',{point=t.to})
-    self.refs.audio:play('tool_stick',t.to,{level=.9,pitch=1.1})
+    self.refs.audio:play('tool_stick',t.to,{level=.9,pitch=1.05+math.random()*.1})
     self.refs.audio:play('plant',t.to,{level=.7,pitch=1.2})
-    if self.refs.presentation then self.refs.presentation:cameraBeat('Split',t.to,clock,.35) end
+    self.refs.audio:play('stone_land',t.to,{level=.5,pitch=.8})
+    if self.refs.presentation then self.refs.presentation:cameraBeat('Split',t.to,workspace:GetServerTimeNow(),.4) end
     t.ring=fxPart(plot.folder,'MarkerRing',PLOT_COLOR,Enum.PartType.Cylinder)
+    -- A burst of dirt and sparkle where it sticks in.
+    if not (self.refs.reduced and self.refs.reduced()) then
+     local puff=fxPart(plot.folder,'MarkerPuff',PLOT_COLOR);puff.Size=Vector3.one*.2;puff.CFrame=CFrame.new(t.to)
+     local dirt=Instance.new('ParticleEmitter');dirt.Rate=0;dirt.Speed=NumberRange.new(8,16);dirt.SpreadAngle=Vector2.new(55,55)
+     dirt.Lifetime=NumberRange.new(.3,.6);dirt.Acceleration=Vector3.new(0,-45,0);dirt.Drag=2
+     dirt.Color=ColorSequence.new(Color3.fromRGB(150,120,92),PLOT_COLOR)
+     dirt.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.45),NumberSequenceKeypoint.new(1,0)})
+     dirt.EmissionDirection=Enum.NormalId.Top;dirt.Parent=puff
+     if dirt.Emit then dirt:Emit(22) end
+     t.puff=puff
+    end
    end
    local after=age-t.T
    local wobble=math.exp(-after*7)*math.sin(after*38)*.35
    local sink=after>1.4 and (after-1.4)/.5 or 0
-   poseStake(t.stake,CFrame.new(t.to-Vector3.yAxis*(.35+2.4*sink))*CFrame.Angles(wobble,0,wobble*.6),sink>.6 and (sink-.6)/.4 or 0,now*8)
+   local squash=math.clamp(1-after/.16,0,1)
+   poseStake(t.stake,CFrame.new(t.to-Vector3.yAxis*(.35+2.4*sink))*CFrame.Angles(wobble,0,wobble*.6),sink>.6 and (sink-.6)/.4 or 0,now*8,squash)
    local r=math.min(1,after/.35)
    local width=(size or 40)*.75*(1-(1-r)^3)+1
    t.ring.Size=Vector3.new(.1,width,width)
@@ -340,6 +385,7 @@ function View:stepPlot(now,root)
    if sink>=1 then
     for _,p in pairs(t.stake) do p:Destroy() end
     t.ring:Destroy()
+    if t.puff then t.puff:Destroy() end
     table.remove(plot.throws,i)
    end
   end
