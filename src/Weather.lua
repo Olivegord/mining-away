@@ -6,23 +6,30 @@
 -- like rock storm reduces visibility and does damage, punishing you for
 -- going too far from the base. of course there is like 20 seconds where the
 -- effects start up until when you actually start taking damage").
+-- Then (Nov 24, later): skyboxes and lighting must change with it, 90 s per
+-- preset for testing, far more danger and scale: giant distant lightning,
+-- rocks flying in the wind that can hit and ragdoll you, and a visible
+-- shelter dome at the base that rocks thud against; inside it the storm is
+-- muffled.
 --
--- The server owns the clock, the fronts and every hit; clients draw from
--- the replicated state (workspace attributes MA_DayStart / MA_DayLength /
--- MA_Weather and the WeatherStrike event). The rules here are pure so they
--- can be tested without the engine.
+-- The server owns the clock, the fronts, every rock that can hit and every
+-- hit; clients draw from the replicated state (workspace attributes
+-- MA_DayStart / MA_DayLength / MA_Weather and the WeatherStrike /
+-- WeatherRock / WeatherRockEnd / WeatherHit events). The rules here are pure
+-- so they can be tested without the engine.
 local W={}
 
 W.RAMP=20 -- seconds a front builds up before it can hurt anyone
 W.FADE=14 -- seconds it takes to clear after it ends
-W.SAFE=210 -- studs (flat) from the base: sheltered, covers Plot 1
+W.SAFE=210 -- studs from the base: the shelter dome's radius, covers Plot 1
 W.FAR=560 -- studs: fully exposed
-W.DAY_LENGTH=16*60
+W.HOLD=90 -- seconds each lighting preset is held (owner, Nov 24: "90 seconds for each right now so i can test")
+W.BLEND=14 -- seconds of the hold spent blending into the next preset
 W.CLEAR={60,140} -- seconds of open sky between fronts
 W.FIRST={40,80} -- the first front after the server starts
 
--- harm: 'storm' hurts every exposed player over time, 'strike' aims
--- telegraphed discharges at exposed players, nil is weather only.
+-- harm: 'storm' hurts every exposed player over time and throws rocks,
+-- 'strike' aims telegraphed discharges at exposed players, nil is weather only.
 W.KINDS={
  dust={name='Rock storm',harm='storm',weight=3,duration={75,115}},
  ion={name='Ion front',harm='strike',weight=2,duration={65,100}},
@@ -33,28 +40,36 @@ W.ORDER={'dust','ion','ash','rime'}
 
 -- Rock storm: damage per second at the edge of shelter and far out.
 W.STORM_DPS={2,10}
+-- Rocks in the wind (server-thrown at exposed players; the clients also draw
+-- their own harmless ones). G is the drop, SPEED the wind carry, EVERY the
+-- seconds between throws at one player, HIT the radius added to the rock's.
+W.ROCK={G=-16,SPEED={58,88},EVERY={.9,1.7},FROM={95,140},HEIGHT={5,22},SIZE={1.2,3},
+ AIM=.45,SCATTER=9,LEAD=.9,HIT=2.6,DAMAGE={12,26},IMPULSE=46,LIFE=4.5,STEP=.05}
 -- Ion front: a strike lands ARM seconds after its mark appears, hits
 -- within RADIUS, and an exposed player draws one every INTERVAL seconds
 -- (sooner the farther out they are).
 W.STRIKE={ARM=1.7,RADIUS=7,DAMAGE=34,INTERVAL={9,4.5},LEAD=1.1,SCATTER=5}
 
--- The day: the existing lighting presets in order (FunFX.LIGHTS: 1 Pastel
--- day, 2 Sunset, 3 Shadow day, 4 Night, 5 Dawn), holding at each and
--- blending between. clock runs on past 24 through the night (mod 24).
-W.DAY={
- {at=0,light=5,clock=6.2},
- {at=.06,light=1,clock=8.2},
- {at=.36,light=1,clock=12.9},
- {at=.44,light=3,clock=14.5},
- {at=.56,light=3,clock=16.1},
- {at=.63,light=2,clock=17.2},
- {at=.69,light=2,clock=17.6}, -- never later than the owner's Sunset (17.6)
- {at=.77,light=4,clock=21},
- {at=.93,light=4,clock=27.5},
- {at=1,light=5,clock=30.2},
-}
--- Where a new server starts the day: mid morning.
-W.START_PHASE=.12
+-- The day: the lighting presets in order (FunFX.LIGHTS: 1 Pastel day,
+-- 2 Sunset, 3 Shadow day, 4 Night, 5 Dawn), each held HOLD seconds, the
+-- last BLEND of which blends into the next. A preset's hold runs from its
+-- first clock to its second. clock runs on past 24 through the night.
+W.DAY_ORDER={{5,6.3,6.9},{1,8.2,12.9},{3,14.5,16.1},{2,17.2,17.6},{4,21,27.6}}
+W.DAY_LENGTH=W.HOLD*#W.DAY_ORDER
+W.DAY={}
+do
+ local n=#W.DAY_ORDER
+ local blend=W.BLEND/W.HOLD/n
+ for i,entry in ipairs(W.DAY_ORDER) do
+  local at=(i-1)/n
+  table.insert(W.DAY,{at=at,light=entry[1],clock=entry[2]})
+  table.insert(W.DAY,{at=at+1/n-blend,light=entry[1],clock=entry[3]})
+ end
+ local first=W.DAY_ORDER[1]
+ table.insert(W.DAY,{at=1,light=first[1],clock=first[2]+24})
+end
+-- Where a new server starts the day: the pastel morning.
+W.START_PHASE=1/#W.DAY_ORDER
 
 local function smooth(t: number): number
  t=math.clamp(t,0,1)
@@ -89,7 +104,7 @@ function W.isNight(phase: number): boolean
  return (a==4 and t<.5) or (b==4 and t>=.5)
 end
 
--- 0 inside shelter, rising smoothly to 1 at FAR.
+-- 0 inside the shelter, rising smoothly to 1 at FAR.
 function W.exposure(distance: number): number
  return smooth((distance-W.SAFE)/(W.FAR-W.SAFE))
 end
@@ -97,6 +112,13 @@ end
 function W.flatDistance(a: Vector3,b: Vector3): number
  local d=a-b
  return math.sqrt(d.X*d.X+d.Z*d.Z)
+end
+
+-- The shelter dome is a sphere of radius SAFE centred on the base at
+-- ground level: half of it stands over the base.
+function W.inDome(position: Vector3,home: Vector3): boolean
+ local d=position-home
+ return d.X*d.X+d.Y*d.Y+d.Z*d.Z<W.SAFE*W.SAFE
 end
 
 -- How strong a front is now: builds over RAMP, holds, clears over FADE.
@@ -141,14 +163,79 @@ function W.pick(random: Random,previous: string?): string
  return W.ORDER[1]
 end
 
+-- Rocks: a rock is {o=origin, v=velocity, t0=start, r=radius}; its path is
+-- a throw under W.ROCK.G. plan() walks the path and sets where it ends:
+-- tEnd and endKind 'dome' (it hits the shelter) or 'ground' (it lands on
+-- groundY) or 'time' (it flew its LIFE). The server and every client plan
+-- the same rock the same way.
+function W.rockAt(rock: any,t: number): Vector3
+ local u=math.max(0,t-rock.t0)
+ return Vector3.new(rock.o.X+rock.v.X*u,rock.o.Y+rock.v.Y*u+.5*W.ROCK.G*u*u,rock.o.Z+rock.v.Z*u)
+end
+function W.rockPlan(rock: any,home: Vector3,groundY: number)
+ local step=W.ROCK.STEP
+ local startInside=W.inDome(rock.o,home)
+ local last=rock.o
+ for i=1,math.ceil(W.ROCK.LIFE/step) do
+  local t=rock.t0+i*step
+  local p=W.rockAt(rock,t)
+  if not startInside and W.inDome(p,home) then
+   -- The hit point: where the line from the last sample crosses the sphere.
+   local d=p-last
+   local lo,hi=0,1
+   for _=1,10 do
+    local mid=(lo+hi)/2
+    if W.inDome(last+d*mid,home) then hi=mid else lo=mid end
+   end
+   local hit=last+d*lo
+   rock.tEnd=t-step+step*lo;rock.endKind='dome';rock.endPos=hit
+   return rock
+  end
+  if p.Y<=groundY+rock.r*.5 then
+   local u=(last.Y-(groundY+rock.r*.5))/math.max(1e-3,last.Y-p.Y)
+   rock.tEnd=t-step+step*math.clamp(u,0,1);rock.endKind='ground';rock.endPos=Vector3.new(last.X+(p.X-last.X)*u,groundY+rock.r*.5,last.Z+(p.Z-last.Z)*u)
+   return rock
+  end
+  last=p
+ end
+ rock.tEnd=rock.t0+W.ROCK.LIFE;rock.endKind='time';rock.endPos=last
+ return rock
+end
+-- A throw from upwind of `target`, arriving there at about `speed`.
+-- `random` is any object with NextNumber(a,b). scatter is the miss radius.
+function W.rockThrow(random: any,wind: number,target: Vector3,groundY: number,home: Vector3,t0: number,scatter: number): any
+ local R=W.ROCK
+ local dir=Vector3.new(math.cos(wind),0,math.sin(wind))
+ local side=Vector3.new(-dir.Z,0,dir.X)
+ local from=random:NextNumber(R.FROM[1],R.FROM[2])
+ local o=target-dir*from+side*random:NextNumber(-30,30)+Vector3.new(0,random:NextNumber(R.HEIGHT[1],R.HEIGHT[2]),0)
+ -- Never from inside the shelter: push the origin out along the wind.
+ for _=1,8 do
+  if not W.inDome(o,home) then break end
+  o=o-dir*40
+ end
+ local angle=random:NextNumber(0,math.pi*2)
+ local miss=random:NextNumber(0,scatter)
+ local aim=target+Vector3.new(math.cos(angle),0,math.sin(angle))*miss
+ local flat=Vector3.new(aim.X-o.X,0,aim.Z-o.Z)
+ local distance=math.max(1,math.sqrt(flat.X*flat.X+flat.Z*flat.Z))
+ local speed=random:NextNumber(R.SPEED[1],R.SPEED[2])
+ local T=distance/speed
+ local vy=(aim.Y-o.Y-.5*R.G*T*T)/T
+ local v=Vector3.new(flat.X/distance*speed,vy,flat.Z/distance*speed)
+ local rock={o=o,v=v,t0=t0,r=random:NextNumber(R.SIZE[1],R.SIZE[2]),spin=random:NextNumber(0,1000)}
+ return W.rockPlan(rock,home,groundY)
+end
+
 -- Server: one front at a time, shared by every player.
 -- ctx: players (profiles), root(p) -> HumanoidRootPart?, home, hazards
 -- (PlayerHazards), random, publish(key,value), strike(position,at),
--- ground(position) -> Vector3, force() -> string? (a front to start now).
+-- rock(rock), rockEnd(id,position,kind), hit(p,impulse), ground(position)
+-- -> Vector3, force() -> string? (a front to start now).
 local Server={};Server.__index=Server
 W.Server=Server
 function W.server(ctx: any,now: number)
- local self=setmetatable({ctx=ctx,random=ctx.random or Random.new(),state=nil,strikes={},nextStormAt=0},Server)
+ local self=setmetatable({ctx=ctx,random=ctx.random or Random.new(),state=nil,strikes={},rocks={},rockSerial=0,nextStormAt=0},Server)
  self.dayStart=now-W.START_PHASE*W.DAY_LENGTH
  self.nextAt=now+self.random:NextNumber(W.FIRST[1],W.FIRST[2])
  ctx.publish('MA_DayStart',self.dayStart)
@@ -161,8 +248,8 @@ function Server:publish()
  local home=self.ctx.home
  local value=''
  if s then
-  value=string.format('{"kind":"%s","start":%.3f,"ending":%.3f,"wind":%.4f,"safe":%d,"far":%d,"hx":%.2f,"hz":%.2f}',
-   s.kind,s.start,s.ending,s.wind,W.SAFE,W.FAR,home.X,home.Z)
+  value=string.format('{"kind":"%s","start":%.3f,"ending":%.3f,"wind":%.4f,"safe":%d,"far":%d,"hx":%.2f,"hy":%.2f,"hz":%.2f}',
+   s.kind,s.start,s.ending,s.wind,W.SAFE,W.FAR,home.X,home.Y,home.Z)
  end
  self.ctx.publish('MA_Weather',value)
 end
@@ -171,13 +258,13 @@ function Server:begin(kind: string,now: number)
  local duration=self.random:NextNumber(spec.duration[1],spec.duration[2])
  self.state={kind=kind,start=now,ending=now+W.RAMP+duration,wind=self.random:NextNumber(0,math.pi*2)}
  self.last=kind
- self.strikes={}
- for _,p in pairs(self.ctx.players) do p.wxStrikeAt=nil end
+ self.strikes={};self.rocks={}
+ for _,p in pairs(self.ctx.players) do p.wxStrikeAt=nil;p.wxRockAt=nil end
  self:publish()
 end
 function Server:finish(now: number)
  self.state=nil
- self.strikes={}
+ self.strikes={};self.rocks={}
  self.nextAt=now+self.random:NextNumber(W.CLEAR[1],W.CLEAR[2])
  self:publish()
 end
@@ -185,7 +272,48 @@ end
 function Server:exposed(p: any): (number,any)
  local hr=self.ctx.root(p)
  if not hr then return 0,nil end
+ if W.inDome(hr.Position,self.ctx.home) then return 0,hr end
  return W.exposure(W.flatDistance(hr.Position,self.ctx.home)),hr
+end
+function Server:throwRock(p: any,hr: any,now: number)
+ local ctx=self.ctx
+ local v=hr.AssemblyLinearVelocity
+ local target=hr.Position+Vector3.new(v.X,0,v.Z)*W.ROCK.LEAD
+ local groundY=(ctx.ground and ctx.ground(target) or Vector3.new(target.X,target.Y-3,target.Z)).Y
+ local tight=self.random:NextNumber()<W.ROCK.AIM
+ local rock=W.rockThrow(self.random,self.state.wind,target,groundY,ctx.home,now,tight and 1.5 or W.ROCK.SCATTER)
+ self.rockSerial+=1
+ rock.id=self.rockSerial
+ table.insert(self.rocks,rock)
+ if ctx.rock then ctx.rock(rock) end
+end
+function Server:stepRocks(now: number)
+ local ctx=self.ctx
+ for i=#self.rocks,1,-1 do
+  local rock=self.rocks[i]
+  if now>=rock.tEnd then
+   table.remove(self.rocks,i)
+  else
+   local pos=W.rockAt(rock,now)
+   for _,p in pairs(ctx.players) do
+    local e,hr=self:exposed(p)
+    if e>0 and hr then
+     local d=hr.Position-pos
+     if d.Magnitude<rock.r+W.ROCK.HIT then
+      local size=(rock.r-W.ROCK.SIZE[1])/(W.ROCK.SIZE[2]-W.ROCK.SIZE[1])
+      local damage=W.ROCK.DAMAGE[1]+(W.ROCK.DAMAGE[2]-W.ROCK.DAMAGE[1])*size
+      local flat=Vector3.new(rock.v.X,0,rock.v.Z)
+      local away=flat.Magnitude>.01 and flat.Unit or Vector3.new(1,0,0)
+      if ctx.hazards then ctx.hazards:hit(p,damage,pos,'rock',.4) end
+      if ctx.hit then ctx.hit(p,away*W.ROCK.IMPULSE*(.7+.5*size)+Vector3.new(0,W.ROCK.IMPULSE*.45,0)) end
+      if ctx.rockEnd then ctx.rockEnd(rock.id,pos,'player') end
+      table.remove(self.rocks,i)
+      break
+     end
+    end
+   end
+  end
+ end
 end
 function Server:step(now: number)
  local ctx=self.ctx
@@ -203,15 +331,30 @@ function Server:step(now: number)
  if now>=s.ending+W.FADE then self:finish(now);return end
  local spec=W.KINDS[s.kind]
  local harmful=W.harmful(s,now)
- if harmful and spec.harm=='storm' and now>=self.nextStormAt then
-  self.nextStormAt=now+1
-  for _,p in pairs(ctx.players) do
-   local e,hr=self:exposed(p)
-   if e>0 and hr and ctx.hazards then
-    -- From high overhead: a roof or an overhang is cover.
-    ctx.hazards:hit(p,W.stormDps(e),hr.Position+Vector3.new(0,70,0),'weather',.9)
+ if harmful and spec.harm=='storm' then
+  if now>=self.nextStormAt then
+   self.nextStormAt=now+1
+   for _,p in pairs(ctx.players) do
+    local e,hr=self:exposed(p)
+    if e>0 and hr and ctx.hazards then
+     -- From high overhead: a roof or an overhang is cover.
+     ctx.hazards:hit(p,W.stormDps(e),hr.Position+Vector3.new(0,70,0),'weather',.9)
+    end
    end
   end
+  for _,p in pairs(ctx.players) do
+   local e,hr=self:exposed(p)
+   if e>0 and hr then
+    if not p.wxRockAt then p.wxRockAt=now+self.random:NextNumber(.5,1.5)
+    elseif now>=p.wxRockAt then
+     p.wxRockAt=now+self.random:NextNumber(W.ROCK.EVERY[1],W.ROCK.EVERY[2])*(1.3-.5*e)
+     self:throwRock(p,hr,now)
+    end
+   else
+    p.wxRockAt=nil
+   end
+  end
+  self:stepRocks(now)
  elseif harmful and spec.harm=='strike' then
   for _,p in pairs(ctx.players) do
    local e,hr=self:exposed(p)

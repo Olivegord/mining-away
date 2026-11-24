@@ -68,6 +68,17 @@ local CUES = {
  wx_ion={id='9119462099',region={1,17},volume=.16,attack=.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=1.5,skipMissing=true},
  wx_thunder={ids={'9120018172','9120018216','9120018050'},volume=.32,pitch=.9,attack=.02,cooldown=1.5,naturalTail=true,duration=5,maxVoices=2,skipMissing=true},
  wx_strike={ids={'9116274415','9116277954'},volume=.5,attack=.003,cooldown=.15,range=240,nearDistance=30,naturalTail=true,duration=2.2,maxVoices=3,skipMissing=true},
+ -- Nov 24 (later): scale and danger. Near thunder is "Artillery Distant 2"
+ -- (deep booms); a rock on the shelter dome is "Deep Impacts 7" with an
+ -- electric snap; rocks fly by with "Air Whoosh Heavy Bys" and land with the
+ -- dig's rock impacts.
+ wx_thunder_near={id='9113169432',volume=.62,attack=.01,cooldown=1,naturalTail=true,duration=6.8,maxVoices=2,skipMissing=true},
+ wx_dome_thud={id='9114036511',volume=.6,pitch=.8,attack=.003,cooldown=.08,range=260,nearDistance=40,naturalTail=true,duration=2.2,maxVoices=4,layers={'wx_dome_zap'},skipMissing=true},
+ wx_dome_zap={id='9126066421',volume=.28,pitch=1.1,duration=.5,attack=.003,cooldown=.08,range=200,nearDistance=40,maxVoices=3,skipMissing=true},
+ wx_dome_pass={id='9126066421',volume=.42,pitch=.55,duration=1.2,attack=.02,cooldown=.5,skipMissing=true},
+ wx_rock_fly={id='9113077334',region={.35,1.2},volume=.5,attack=.01,cooldown=.15,range=40,nearDistance=8,maxVoices=3,skipMissing=true,duration=.85},
+ wx_rock_land={ids={'9118634451','9125871199'},region={0,.6},volume=.45,attack=.003,cooldown=.06,range=120,nearDistance=20,maxVoices=4,skipMissing=true,duration=.6},
+ wx_rock_hit={id='9114036511',volume=.75,pitch=1.05,attack=.002,cooldown=.2,naturalTail=true,duration=2.2,maxVoices=2,skipMissing=true},
  wx_arm={id='9126066421',volume=.16,pitch=.5,duration=1.2,attack=.2,cooldown=.2,range=120,maxVoices=3,skipMissing=true},
  vac_off={id='9116984708',region={0,1.8},volume=.42,attack=.01,cooldown=.3,skipMissing=true,duration=1.8}, -- "Motor Wind- Down 7 (SFX)"
  flag_charge={id='9113819190',volume=.35,attack=.01,cooldown=.2,naturalTail=true,duration=.63,skipMissing=true}, -- "Cloth Flap 1 (SFX)"

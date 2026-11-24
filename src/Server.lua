@@ -491,10 +491,14 @@ scene.hazards=ToolRules.Hazards.new({players=profiles,root=characterRoot,home=ho
 -- 20 s build-up and only away from the base. For a test, set the workspace
 -- attribute MA_WeatherForce to dust / ion / ash / rime / clear on the server.
 do
- local strikeEvent=Instance.new('RemoteEvent');strikeEvent.Name='WeatherStrike';strikeEvent.Parent=net
+ local function event(name) local e=Instance.new('RemoteEvent');e.Name=name;e.Parent=net;return e end
+ local strikeEvent,rockEvent,rockEndEvent,hitEvent=event('WeatherStrike'),event('WeatherRock'),event('WeatherRockEnd'),event('WeatherHit')
  scene.weather=ToolRules.Weather.server({players=profiles,root=characterRoot,home=home,hazards=scene.hazards,random=Random.new(),
   publish=function(key,value) workspace:SetAttribute(key,value) end,
   strike=function(position,at) strikeEvent:FireAllClients(position,at) end,
+  rock=function(rock) rockEvent:FireAllClients(rock) end,
+  rockEnd=function(id,position,kind) rockEndEvent:FireAllClients(id,position,kind) end,
+  hit=function(p,impulse) hitEvent:FireClient(p.player,impulse) end,
   force=function()
    local kind=workspace:GetAttribute('MA_WeatherForce')
    if kind~=nil then workspace:SetAttribute('MA_WeatherForce',nil) end
