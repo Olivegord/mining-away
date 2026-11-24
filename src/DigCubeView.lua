@@ -4082,20 +4082,40 @@ function V:dropPull(f: any): (string,CFrame,number)
  return 'drop',f.base,f.pk or f.k
 end
 -- The pull (owner, Nov 24: "no weight, no anticipation, it was just
--- running around"; any successful game's vacuum is the bar). After its
--- rattle (rubbleEager), a piece goes through the beats a Luigi's Mansion or
--- Slime Rancher vacuum gives things:
---  * drag: it scrapes along the ground toward you, rolling over, slow to
---    get going and slower the heavier it is
---  * lift: close in, it is lifted off the ground and up into the mouth,
---    accelerating the last bit
---  * queue: the mouth takes one piece at a time; the next waits pressed
---    against the lip, jiggling
---  * swallow: squeezed into the hole and gone, with the pop (rubbleArrive,
---    vac:gulp). The last piece of a pile jams and strains first.
+-- running around"; then "make pieces shrink a little and spin less ... the
+-- queue idea is great, but executed badly, same with the swallow. it needs
+-- to be much more visually clear"). Modelled on Slime Rancher's vacpack:
+-- the thing being taken is held still, centred in front of the nozzle in a
+-- bright capture ring, and goes in one at a time with a clear pop.
+--  * rattle (rubbleEager): it shakes harder and leans toward you
+--  * drag: it slides along the ground toward you, tipping a little the way
+--    it goes (no rolling), slow to get going and slower the heavier it is,
+--    shrinking a little as it comes
+--  * line: within reach it floats up into a neat line straight out in front
+--    of the nozzle, one slot per piece (Vac.LINE), and steps forward a slot
+--    each time the piece ahead goes in
+--  * swallow: the piece at the front sits in the capture ring (DigVacuum
+--    draws it), then is drawn straight into the hole, shrinking to nothing,
+--    with the pop (rubbleArrive, vac:gulp). The last piece of a pile jams
+--    in the ring and strains first. Nothing goes in before the server has
+--    credited its pile.
 local DRAG_ACCEL=55 -- studs/s^2 for a mass-1 piece
-local DRAG_TOP=34 -- studs/s top speed for a mass-1 piece
-local LIFT_AT=4.5 -- studs (flat) from the mouth where it leaves the ground
+local DRAG_TOP=30 -- studs/s top speed for a mass-1 piece
+local JOIN_AT=5 -- studs (flat) from the mouth where a piece joins the line
+local LINE_SCALE=.62 -- size in the line, against its size on the ground
+-- This piece's place in the vacuum's line (1 = at the front), dropping any
+-- piece that has left it.
+function V:linePlace(vac: any,f: any): number?
+ local line=vac.line
+ if not line then return nil end
+ local place
+ for i=#line,1,-1 do
+  local g=line[i]
+  if g.dead or not g.pull or g.pphase~='line' then table.remove(line,i) end
+ end
+ for i,g in ipairs(line) do if g==f then place=i;break end end
+ return place
+end
 function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local vac=self.ctx.field and self.ctx.field.vac
  local first=f.pullStep==nil
@@ -4103,7 +4123,9 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local entry=f.dust
  local credited=entry~=nil and (entry.units<entry.initial or (entry.part:GetAttribute('CollectedAt') or 0)>0)
  local mouth=vac and vac.on and vac.mouth
- if not mouth then
+ local aim=vac and vac.aim
+ if not mouth or not aim then
+  if vac then vac.line={} end
   if credited then
    -- Already paid for: it finishes the trip into the backpack instead.
    f.pull=nil;f.base=CFrame.new(f.ppos)*f.prot
@@ -4112,6 +4134,7 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
   end
   return self:dropPull(f)
  end
+ vac.line=vac.line or {}
  local mass=self:pullMass(f)
  local k=f.pk or f.k
  if first then
@@ -4126,65 +4149,81 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local to=mouth-f.ppos
  local flat=Vector3.new(to.X,0,to.Z)
  local fdist=flat.Magnitude
- if not credited and to.Magnitude>DigVacuum.RANGE+5 then return self:dropPull(f) end
  if f.pphase=='drag' then
-  -- Scraping along the ground, rolling over.
+  if not credited and to.Magnitude>DigVacuum.RANGE+5 then return self:dropPull(f) end
+  -- Sliding along the ground, tipped a little the way it goes.
   f.pspeed=math.min(DRAG_TOP/math.sqrt(mass),f.pspeed+DRAG_ACCEL/mass*dt)
-  local step=math.min(fdist,f.pspeed*dt)
+  local full=#vac.line>=DigVacuum.LINE
+  local stop=full and JOIN_AT or 0
+  local step=math.clamp(fdist-stop,0,f.pspeed*dt)
   local dir=fdist>1e-3 and flat/fdist or Vector3.zero
   f.ppos+=dir*step
-  local roll=dir:Cross(Vector3.yAxis)
-  if roll.Magnitude>1e-3 then f.prot=CFrame.fromAxisAngle(roll.Unit,-step/(.35*mass+.2))*f.prot end
-  -- (a small hop now and then as it catches on the rock)
-  local hop=math.abs(math.sin(now*(9/mass)+(f.seed or 0)))*.12*math.min(1,f.pspeed/8)
-  if fdist-step<=LIFT_AT then f.pphase='lift';f.liftFrom=f.ppos;f.liftAt=now;f.liftT=.16+.07*mass end
-  return 'pull',CFrame.new(f.ppos+Vector3.yAxis*hop)*f.prot,k
- end
- if f.pphase=='lift' then
-  -- Lifted up into the mouth, faster and faster.
-  local u=math.clamp((now-f.liftAt)/f.liftT,0,1)
-  local e=u*u
-  local mid=f.liftFrom:Lerp(mouth,.5)+Vector3.yAxis*.8
-  local a,b=f.liftFrom:Lerp(mid,e),mid:Lerp(mouth,e)
-  f.ppos=a:Lerp(b,e)
-  f.prot=f.prot*CFrame.fromAxisAngle(Vector3.xAxis,dt*(4+10*u))
-  if u>=1 then f.pphase='wait' end
-  return 'pull',CFrame.new(f.ppos)*f.prot,k*(1-.15*e)
- end
- local dir=(to.Magnitude>1e-3) and to.Unit or Vector3.yAxis
- if f.pphase=='wait' then
-  -- At the lip: one piece goes in at a time (and none before the server has
-  -- credited its pile). Waiting pieces jiggle pressed against the lip.
-  local lip=mouth-dir*(.6+.25*mass)
-  f.ppos=f.ppos:Lerp(lip,math.min(1,dt*25))
-  if credited and now>=(vac.swallowAt or 0) then
-   local last=entry~=nil and #entry.frags>=3
-   if last then for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end end
-   local T=last and .24 or (.05+.03*mass)
-   vac.swallowAt=now+T+(last and .08 or .015)
-   f.pphase='swallow';f.swallowAt=now;f.swallowT=T;f.strained=last;f.swallowFrom=f.ppos
-   if last then vac:strain() end
-  else
-   local j=self.random:NextUnitVector()*.07
-   return 'pull',CFrame.new(f.ppos+j)*f.prot,k*.85
+  f.pdragged=(f.pdragged or 0)+step
+  local tip=dir:Cross(Vector3.yAxis)
+  local lean=math.min(.22,f.pspeed*.012)
+  local tilt=tip.Magnitude>1e-3 and CFrame.fromAxisAngle(tip.Unit,-lean) or CFrame.identity
+  local shrink=1-(1-LINE_SCALE)*.5*math.clamp(f.pdragged/10,0,1)
+  f.pk2=k*shrink
+  if fdist-step<=JOIN_AT and not full then
+   table.insert(vac.line,f)
+   f.pphase='line';f.pvel=Vector3.zero
   end
+  return 'pull',CFrame.new(f.ppos)*tilt*f.prot,f.pk2
  end
- -- Swallow: squeezed into the hole. A strained piece shakes in the lip first.
- local u=math.clamp((now-f.swallowAt)/f.swallowT,0,1)
- if f.strained and u<.75 then
+ local place=self:linePlace(vac,f)
+ if f.pphase=='line' and place then
+  -- Floats to its slot in the line and holds there, steady.
+  local slot=DigVacuum.slot(mouth,aim,place)
+  local d=slot-f.ppos
+  local w=place==1 and 20 or 14
+  f.pvel=f.pvel+(d*w*w-f.pvel*2*w)*dt
+  f.ppos+=f.pvel*dt
+  f.prot=f.prot*CFrame.fromAxisAngle(Vector3.yAxis,dt*.6)
+  local size=k*LINE_SCALE
+  f.pk2=(f.pk2 or size)+(size-(f.pk2 or size))*math.min(1,dt*10)
+  if place==1 then
+   vac:hold(f.ppos,f.pk2*(f.parts[1] and f.parts[1].size.Magnitude or 1),now)
+   if credited and d.Magnitude<.35 and now>=(vac.swallowAt or 0) then
+    local last=entry~=nil and #entry.frags>=3
+    if last then for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end end
+    local T=.1+.03*mass
+    f.strained=last
+    vac.swallowAt=now+T+(last and .3 or 0)+.06
+    table.remove(vac.line,1)
+    f.pphase='swallow';f.swallowAt=now;f.swallowT=T;f.swallowFrom=f.ppos;f.swallowK=f.pk2
+    if last then f.swallowAt=now+.3;vac:strain() end
+   end
+  end
+  local bob=Vector3.yAxis*math.sin(now*5+(f.seed or 0)+place)*.05
+  return 'pull',CFrame.new(f.ppos+bob)*f.prot,f.pk2
+ end
+ if f.pphase~='swallow' then
+  -- (lost its place: back to sliding in)
+  f.pphase='drag';f.pspeed=0
+  return 'pull',CFrame.new(f.ppos)*f.prot,f.pk2 or k
+ end
+ -- Swallow. A strained piece shakes in the ring first; then it is drawn
+ -- straight into the hole, shrinking to nothing.
+ local into=mouth-aim*.25
+ if now<f.swallowAt then
   vac:strain()
-  local shake=self.random:NextUnitVector()*.12*(1-u)
-  return 'pull',CFrame.new(f.swallowFrom+shake)*f.prot,k*(.85+.06*math.sin(now*70))
+  vac:hold(f.swallowFrom,f.swallowK*(f.parts[1] and f.parts[1].size.Magnitude or 1),now)
+  local u=1-(f.swallowAt-now)/.3
+  local shake=self.random:NextUnitVector()*.06*(.5+u)
+  local pos=f.swallowFrom:Lerp(into,.15*u)
+  return 'pull',CFrame.new(pos+shake)*f.prot,f.swallowK*(1+.06*math.sin(now*60))
  end
+ local u=math.clamp((now-f.swallowAt)/f.swallowT,0,1)
+ local e=u*u
+ f.ppos=f.swallowFrom:Lerp(into,e)
+ vac:hold(f.ppos,f.swallowK*(1-e)*(f.parts[1] and f.parts[1].size.Magnitude or 1),now)
  if u>=1 then
   self:rubbleArrive(f,mouth,now)
   local part=f.parts[1] and f.parts[1].part
   vac:gulp(part and part.Color,f.strained or mass>1.8)
   return 'gone',nil,nil
  end
- local s2=f.strained and (u-.75)/.25 or u
- f.ppos=f.swallowFrom:Lerp(mouth+dir*.3,s2*s2)
- return 'pull',CFrame.new(f.ppos)*f.prot,k*.85*(1-.85*s2)
+ return 'pull',CFrame.new(f.ppos)*f.prot,f.swallowK*(1-.9*e)
 end
 
 -- The resting-piece count (self.resting); thins the oldest piles past

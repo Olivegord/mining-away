@@ -36,6 +36,15 @@ local Vac={}
 Vac.__index=Vac
 Vac.RANGE=16
 Vac.ANGLE=math.rad(30)
+Vac.LINE=6 -- pieces that can wait in line in front of the nozzle
+-- Slot `place` of the line: straight out along the aim from the mouth, the
+-- front one held a little way out in the capture bubble.
+-- (Kept nearly level, so a long line does not dip into the ground.)
+function Vac.slot(mouth: Vector3,aim: Vector3,place: number): Vector3
+ local flat=Vector3.new(aim.X,0,aim.Z)
+ local dir=flat.Magnitude>1e-3 and (flat.Unit*.985-Vector3.yAxis*.17) or aim
+ return mouth+dir*(1.5+(place-1)*1.05)
+end
 local COS=math.cos(Vac.ANGLE)
 local MOUTH=Color3.fromRGB(120,226,214)
 local BODY=Color3.fromRGB(58,66,92)
@@ -106,9 +115,11 @@ function Vac:rig(player: Player): any
  -- The hole in the mouth, and a rim light that flares with each gulp.
  local hole=part(model,'Hole',Color3.fromRGB(14,16,24),true);hole.Material=Enum.Material.SmoothPlastic
  local flare=part(model,'Flare',AIR,true);flare.Material=Enum.Material.Neon;flare.Transparency=1
+ -- The capture bubble round the piece at the front of the line.
+ local bubble=part(model,'Capture',AIR);bubble.Shape=Enum.PartType.Ball;bubble.Material=Enum.Material.ForceField;bubble.Transparency=1
  -- A glowing band on the canister: the color of what went in last.
  local glow=part(model,'Glow',MOUTH,true);glow.Material=Enum.Material.Neon;glow.Size=Vector3.new(.5,.84,.84)
- r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,glowColor=MOUTH,weight=0,shown=false}
+ r={model=model,parts=parts,hole=hole,flare=flare,bubble=bubble,glow=glow,glowColor=MOUTH,weight=0,shown=false}
  if player==Players.LocalPlayer then
   -- The run counter over the tool.
   local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(120,46)
@@ -156,6 +167,11 @@ function Vac:near(position: Vector3): number
  return math.clamp((cos-edge)/(1-edge),0,1)*(1-d/reach)^.5
 end
 
+-- The piece at the front of the line this frame (DigCubeView): drawn in the
+-- capture bubble.
+function Vac:hold(position: Vector3,size: number,now: number)
+ self.head={pos=position,size=size,at=now}
+end
 -- A big piece jammed in the mouth: the tool strains and shakes (and the
 -- hum dips) until it goes in.
 function Vac:strain()
@@ -342,6 +358,14 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  r.flare.Size=Vector3.new(.05,lip*(1.02+.25*flash),lip*(1.02+.25*flash))
  r.flare.CFrame=axis*CFrame.new((MOUTH_X+.02)*pop,wobble,0)
  r.flare.Transparency=(w>.02 and flash>.02) and 1-.8*flash or 1
+ -- The capture bubble: round the piece being taken, shrinking in with it.
+ local head=mine and self.head
+ if head and now-head.at<.1 and w>.5 and head.size>.05 then
+  local d=math.max(.5,head.size*1.15)*(1+.05*math.sin(now*14))
+  r.bubble.Size=Vector3.one*d
+  r.bubble.CFrame=CFrame.new(head.pos)
+  r.bubble.Transparency=reduced and 1 or .1
+ else r.bubble.Transparency=1 end
  -- The hum: spins up, and lifts while pieces go in.
  if self.ctx.audio and w>.5 then
   local key=mine and self or r
