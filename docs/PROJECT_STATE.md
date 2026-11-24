@@ -1,3 +1,41 @@
+## November 24 (later) — layered swirling vacuum cone, gems only by vacuum, a real javelin wind-up (`dc3f491`, `57e8923`, `0e19bfc`)
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), last Team Create save for `0e19bfc`; canonical file refreshed. **Not published.**
+
+- **Vacuum cone (`DigVacuum`):**
+  - The cone is now round and in three layers (`SHELLS`): nested shells, each a ring of flat ribbons twisted between rim and mouth. Each layer turns at its own speed, one of them the other way. The outer two carry a cloud texture flowing in to the mouth, faster with power.
+  - Ribbons that go into the ground fade out.
+  - The ribbons are non-camera-facing beams. A test in Edit showed such a beam spans its direction and its attachments' Y axis, and that its texture scrolls from Attachment0 to Attachment1 (so the rim is on Attachment0).
+  - 40 specks and 9 cloud puffs move by forces: pulled to the mouth (harder closer in), swirled round the axis (faster near the mouth), with drag. The specks are drawn stretched along their speed.
+  - It points 10° down, and the catch is 30° either side.
+  - The first install drew the shells at about 5% opacity; `57e8923` made them clearly visible.
+- **Gems only by vacuum:**
+  - Server: a dig gem (`DigGem` attribute) is never collected by walking or by the pickup prompt (`playerCanPickOre`). A new `VacuumGem {id}` request credits a dig gem within 34 studs while you are on the field; its receipt is quiet. The credit code is now `scene.creditOreDrop`.
+  - Client (`DigVacuum.stepGems`, with `PickupView` handing the gem's drawing over and back), one gem at a time:
+    - it flies to the mouth and jams on the lip for 1.5 s
+    - while jammed, the hum goes up 45% with a waver, the whine layer joins, the tool shakes and sparkles leak
+    - then it pops in: a burst in its colour, a 3.2° FOV pop, "Suction Pop" (ProSoundEffects) and the gulp
+    - the server is asked at the pop; if it refuses, the gem is drawn on the ground again
+- **Javelin (`CrewView`):**
+  - A whole-body wind-up (hips, knees, a crouch on the root, waist, both arms):
+    - the carry
+    - a load (dip and turn)
+    - a side-on lunge leaning back, with the other arm pointing
+    - a held breath at full draw
+    - the release unwinds onto the front leg
+  - The draw now zooms the FOV in 12°.
+  - The pose is written to each joint's `Transform` every physics step, on top of the playing animation. These characters use AnimationConstraint joints; moving their Attachment0 turned the waist and legs in Play but not the shoulders (`0e19bfc` fixed this).
+  - After the plot is stamped and the flag shakes out, the javelin sinks and fades.
+- **Seen in muted agent-started Play** (each stopped; Studio in Edit):
+  - **Javelin:** the right hand rose from −0.81 to +1.58 studs (carry) and went 2.1 studs back (draw) while the left hand pointed forward. FOV 70 → 58 → 70, and both hands returned exactly to rest.
+  - **Gem:** one dug gem was taken about 1.5 s after it entered the fan, and the server credited it (quiet receipt, streak 1).
+  - **Cone:** the layered cone is visible.
+  - **Studio closed the place:** during one run the Mac went to sleep, and Studio stopped Play and closed the place (Studio log, 22:23). It was reopened in Edit with every Source matching, and later runs used `caffeinate`.
+- **Tests:**
+  - Pass: `test_crew_loop.py` (the javelin now fades) and `test_dig_flow.py` (gems: walking no longer collects them; `vacuumGem` too far refuses, near collects, quiet receipt).
+  - Fail exactly as on the previous commit: `test_field_pickup_flow.py`, `test_workshop.py` and `test_audio.py`.
+- **Not verified:** the gem jam and pop and the shells close up (the default camera is high), the sound mix, and whether it is fun.
+
 ## November 24 — vacuum and javelin reworked for fun and impact (`62122d2`)
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 574; canonical `build/DRONE_GAME.rbxl` refreshed (`0d645ca`). **Not published.**
