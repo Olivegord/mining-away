@@ -31,20 +31,20 @@ local function ns(...) local t={} for i,v in ipairs({...}) do t[i]=NumberSequenc
 V.LOOKS={
  -- A rust wall of grit right up to the camera: the base is a shape, the
  -- far side of the dig is gone, everything goes copper.
- dust={air=rgb(186,120,70),decay=rgb(70,40,24),density=.98,offset=.92,haze=6,glare=0,sun=.5,fill=.86,tint=rgb(255,196,140),bottom=rgb(90,40,10),
-  exposure=.02,saturation=-.3,contrast=.14,sunTint=rgb(255,180,120),grade=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
-  cloud={cover=1,density=1,color=rgb(96,62,40)}},
+ dust={air=rgb(186,120,70),decay=rgb(70,40,24),density=.96,offset=.86,haze=6,glare=0,sun=.74,fill=.92,tint=rgb(255,196,140),bottom=rgb(90,40,10),
+  exposure=.1,saturation=-.3,contrast=.14,sunTint=rgb(255,180,120),grade=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
+  cloud={cover=.8,density=.7,color=rgb(110,74,50)}},
  -- A charged violet murk, lightning walking the horizon: cold, drained,
  -- the ground washed steel-blue.
- ion={air=rgb(96,96,150),decay=rgb(26,24,60),density=.86,offset=.7,haze=4,glare=0,sun=.55,fill=.82,tint=rgb(196,200,255),bottom=rgb(20,16,70),
-  exposure=-.02,saturation=-.5,contrast=.16,sunTint=rgb(176,186,255),grade=rgb(196,204,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
-  cloud={cover=1,density=.95,color=rgb(44,42,76)}},
+ ion={air=rgb(96,96,150),decay=rgb(26,24,60),density=.84,offset=.66,haze=4,glare=0,sun=.74,fill=.9,tint=rgb(196,200,255),bottom=rgb(20,16,70),
+  exposure=.06,saturation=-.5,contrast=.16,sunTint=rgb(176,186,255),grade=rgb(196,204,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
+  cloud={cover=.84,density=.72,color=rgb(54,52,88)}},
  -- Warm grey fallout drifting down, the world gone to monochrome.
- ash={air=rgb(150,140,132),decay=rgb(60,54,50),density=.8,offset=.6,haze=3.6,glare=0,sun=.62,fill=.9,tint=rgb(240,232,226),bottom=rgb(50,46,44),
+ ash={air=rgb(150,140,132),decay=rgb(60,54,50),density=.78,offset=.55,haze=3.6,glare=0,sun=.74,fill=.92,tint=rgb(240,232,226),bottom=rgb(50,46,44),
   exposure=-.04,saturation=-.6,contrast=.06,sunTint=rgb(240,214,190),grade=rgb(236,226,216),hud=rgb(216,206,198),dome=rgb(236,222,210),
-  cloud={cover=.98,density=.9,color=rgb(84,78,74)}},
+  cloud={cover=.82,density=.7,color=rgb(92,86,82)}},
  -- A cold white-out with ice glinting in it and mist on the ground.
- rime={air=rgb(214,228,244),decay=rgb(130,160,200),density=.9,offset=.75,haze=4.5,glare=.1,sun=.9,fill=1,tint=rgb(220,232,255),bottom=rgb(60,90,130),
+ rime={air=rgb(214,228,244),decay=rgb(130,160,200),density=.74,offset=.5,haze=4.5,glare=.1,sun=.9,fill=1,tint=rgb(220,232,255),bottom=rgb(60,90,130),
   exposure=.06,saturation=-.4,contrast=.02,sunTint=rgb(214,230,255),grade=rgb(214,232,255),hud=rgb(204,228,255),dome=rgb(200,232,255),
   cloud={cover=.85,density=.7,color=rgb(214,224,238)}},
 }
