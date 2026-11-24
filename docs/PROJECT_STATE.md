@@ -1,3 +1,31 @@
+## November 24 — weather fronts and a day-night cycle (`74e20c9`, `744ad19`, `33b49ea`)
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create saves 579–581; canonical `build/DRONE_GAME.rbxl` refreshed. **Not published.**
+
+- **Files:** `src/Weather.lua` (rules and the server scheduler, bundled as `ToolRules.Weather`), `src/WeatherView.lua` (client, bundled as `Presentation.Weather`), lighting refactor in `src/FunFX.lua`, cues in `src/Soundscape.lua`, pit shade routed through FunFX in `src/DigCubeView.lua`. Neither bundle gained a top-level local.
+- **Day-night cycle:** 16 minutes, server clock (`workspace` attributes `MA_DayStart`, `MA_DayLength`), a new server starts mid-morning. It blends the presets in order: Dawn (new) → Pastel day → Shadow day → Sunset (held no later than the owner's 17.6) → Night (new, moonlit blue, lifted exposure) → Dawn.
+  - The lamp by the dig field now starts on "Day cycle · <preset>"; pressing it holds Pastel day, Sunset, Shadow day, Night, Dawn in turn, then returns to the cycle. Weather still shows over a held preset.
+  - `FunFX.applyLight` still holds a preset (old callers keep working). The pit's darkening is now applied on top of the live light instead of restoring a stale snapshot.
+- **Fronts** (one at a time for everyone, `MA_Weather` JSON): 60–140 s of clear sky between them. Each builds over 20 s, holds, then clears over 14 s. Rock storm and Ion front can hurt, and only after the 20 s build-up. Shelter is 210 studs (flat) from the base, which covers Plot 1; exposure rises to full at 560.
+  - **Rock storm** (75–115 s): a rust-ochre wall of air (Atmosphere density .54, haze 2.6), the sun dimmed, thin grit streaks and dust veils along a random wind. Exposed players take 2–10 HP/s by distance, about once a second; a roof overhead blocks it (hit from 70 studs above).
+  - **Ion front** (65–100 s): a steel-violet overcast, rising ionised specks and sheet lightning with distant thunder. Each exposed player draws a strike every 9 s at the edge of shelter, every 4.5 s far out. It is aimed where they are heading, a little off. A pale ring and column mark it 1.7 s before it lands (radius 7, up to 34 damage, knockback), leaving a glassy scorch. Keep moving and it misses.
+  - **Ashfall** and **Rime haze**: weather only. Ashfall brings warm grey air, falling flakes and a few embers. Rime haze brings cold white air, ice glints and ground mist.
+  - At night the fronts' air darkens with the sky, and the storm grit darkens with the light.
+  - During a harmful front the base sends up a faint pale column, so home can be found with the horizon gone.
+  - **HUD:** one quiet line at the top center: the front's name, then "Head back to base · 14s" during the build-up (or "Building" when sheltered), "Exposed · head back to base" (pulsing salmon) or "Sheltered by the base".
+  - **Sounds** (ProSoundEffects, all load in this experience): the storm bed "Plasma Trails Constant Airy Whooshing Windy 2", the ion bed "Spiraling Wind Data Tunnel Travelling 1", thunder "Thunder Distant Boom Thud Rapid Hits 20/21/15", a strike "Lightning Flashes Quick Electrical Bursts 36/32". Not listened to (Play was muted).
+- **To test a front:** in a Play server, `workspace:SetAttribute('MA_WeatherForce','dust')` (or `ion`, `ash`, `rime`, `clear`).
+- **Seen in three muted agent-started Plays** (each stopped; Studio back in Edit), screenshots reviewed:
+  - every front by day, and rime and rock storm at night
+  - all five presets through the cycle
+  - an ion strike (marked, landed, scorched)
+  - At 420 studs out, a rock storm took 17 HP in the first ~2–3 s after the build-up; back at the base in the same storm, health regenerated from 80 to 85.
+  - The first Night was near black and was brightened.
+  - The particles first followed the high play camera and were never seen; they now sit around the player.
+  - No script errors. The log has only the old, unrelated sound-permission failures.
+- **Tests:** `tools/test_weather.py` (8 checks: day order, build-up, shelter, damage by distance, telegraphed strikes, forced fronts) passes. `test_fun_fx`, `test_dig_field_client`, `test_crew_loop`, `test_dig_field`, `test_dig_flow` and `test_field_tools` pass. `test_core_loop` fails in `test_workshop`'s type check exactly as on the base commit.
+- **Not verified:** whether it is fun or the damage is fair (the owner's call), the sound mix, phone and gamepad, and two players. Drones are not affected by weather.
+
 ## November 24 (later) — layered swirling vacuum cone, gems only by vacuum, a real javelin wind-up (`dc3f491`, `57e8923`, `0e19bfc`)
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), last Team Create save for `0e19bfc`; canonical file refreshed. **Not published.**

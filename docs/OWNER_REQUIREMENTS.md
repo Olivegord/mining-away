@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 24 — weather and a day-night cycle
+
+"add a weather system to the game, with a litle bit of sci fi extreme conditions that are cool and understated and not cartoony. use the current lighting presets as part of a new day night cycle too, with weather that works on both. some weither like rock storm reduces visibility and does damage, punishing you for going too far from the base. of course there is like 20 seconds where the effects start up until when you actually start taking damage. add a few ones". What was built is in PROJECT_STATE (Nov 24, weather and day-night cycle). Not yet judged by the owner in Play.
+
 ## November 24 — a layered swirling cone; gems only by vacuum, with a jam and a pop; a real javelin wind-up that fades
 
 "very nice! but make sure the cone of the vacuum is a cone, and has layers too it! physics based particles, a swirl, clouds coming in! also, no more picking up gems by walking through them, when a gem gets sucked up it hits the front of the vacuum making it more high pitched for a few seconds -- teh vacuum also starts shaking a bit -- and then it gets sucked up with some particles, a slight fov pop, and a delicious pop noise. also make sure the javelin actually has an animation for winding up, and make it fade after it landss". This supersedes the earlier "no visible wind ... whirlwind" and "no spiralling" vacuum notes: the swirl is now asked for. What was built is in PROJECT_STATE.
