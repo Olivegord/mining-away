@@ -243,25 +243,20 @@ local function dropStake(s)
  for _,e in ipairs(s.parts) do e.part:Destroy() end
 end
 -- The R15 joints the throw poses (nil on R6: the javelin still flies, held
--- where the hand would be). A joint is a Motor6D (posed through its C0) or,
--- with Roblox's avatar joint upgrade, an AnimationConstraint (posed through
--- its Attachment0, the same frame in the parent part). Each keeps where it
--- started, and is put back exactly.
+-- where the hand would be): a Motor6D or, with Roblox's avatar joint
+-- upgrade, an AnimationConstraint. The pose is written to each joint's
+-- Transform every physics step (applyTransforms, on PreSimulation, after the
+-- Animator), on top of whatever animation is playing, the way animations
+-- pose a rig. (Moving an AnimationConstraint's Attachment0 instead turned
+-- the waist and legs in Play but not the shoulders.) What the Animator left
+-- there is put back when the pose ends.
 local function joint(character,partName,jointName)
  local p=character:FindFirstChild(partName)
  local m=p and p:FindFirstChild(jointName)
- if m and m:IsA('Motor6D') then return {motor=m,base=m.C0} end
- if m and m:IsA('AnimationConstraint') then
-  local a=m.Attachment0
-  if a then return {attachment=a,base=a.CFrame} end
- end
+ if m and (m:IsA('Motor6D') or m:IsA('AnimationConstraint')) then return {inst=m} end
  return nil
 end
-local function poseJoint(j,cf)
- if not j then return end
- if j.motor and j.motor.Parent then j.motor.C0=j.base*cf
- elseif j.attachment and j.attachment.Parent then j.attachment.CFrame=j.base*cf end
-end
+local JOINTS={'rs','re','ls','waist','rh','rk','lh','lk','root'}
 local function throwJoints(character)
  if not character then return nil end
  local rs,waist=joint(character,'RightUpperArm','RightShoulder'),joint(character,'UpperTorso','Waist')
@@ -280,21 +275,40 @@ function View:applyPose(pose,w)
   if not j then return end
   self.joints=j
  end
- poseJoint(j.rs,CFrame.Angles(pose.rx*w,0,pose.rz*w))
- poseJoint(j.re,CFrame.Angles(pose.ex*w,0,0))
- poseJoint(j.ls,CFrame.Angles(pose.lx*w,0,pose.lz*w))
- poseJoint(j.waist,CFrame.Angles(pose.wx*w,pose.wy*w,0))
- poseJoint(j.rh,CFrame.Angles(pose.rh*w,0,0))
- poseJoint(j.rk,CFrame.Angles(pose.rk*w,0,0))
- poseJoint(j.lh,CFrame.Angles(pose.lh*w,0,0))
- poseJoint(j.lk,CFrame.Angles(pose.lk*w,0,0))
- poseJoint(j.root,CFrame.new(0,pose.dy*w,0))
+ local function set(k,cf) if j[k] then j[k].want=cf end end
+ set('rs',CFrame.Angles(pose.rx*w,0,pose.rz*w))
+ set('re',CFrame.Angles(pose.ex*w,0,0))
+ set('ls',CFrame.Angles(pose.lx*w,0,pose.lz*w))
+ set('waist',CFrame.Angles(pose.wx*w,pose.wy*w,0))
+ set('rh',CFrame.Angles(pose.rh*w,0,0))
+ set('rk',CFrame.Angles(pose.rk*w,0,0))
+ set('lh',CFrame.Angles(pose.lh*w,0,0))
+ set('lk',CFrame.Angles(pose.lk*w,0,0))
+ set('root',CFrame.new(0,pose.dy*w,0))
+end
+-- Every physics step: the pose on top of the Animator's Transform. (If the
+-- Animator did not write a joint since last step, its last value is reused,
+-- so the pose never stacks on itself.)
+function View:applyTransforms()
+ local j=self.joints
+ if not j then return end
+ for _,k in ipairs(JOINTS) do
+  local e=j[k]
+  if e and e.want and e.inst.Parent then
+   local cur=e.inst.Transform
+   local anim=(e.wrote and cur==e.wrote) and e.anim or cur
+   e.anim=anim
+   local new=e.want*anim
+   e.inst.Transform=new;e.wrote=new
+  end
+ end
 end
 function View:restorePose()
  local j=self.joints
  if not j then return end
- for _,k in ipairs({'rs','re','ls','waist','rh','rk','lh','lk','root'}) do
-  if j[k] then poseJoint(j[k],CFrame.identity) end
+ for _,k in ipairs(JOINTS) do
+  local e=j[k]
+  if e and e.wrote and e.inst.Parent and e.inst.Transform==e.wrote then e.inst.Transform=e.anim end
  end
  self.joints=nil
 end
@@ -955,6 +969,8 @@ function View.new(refs)
  row.Padding=UDim.new(0,12);row.SortOrder=Enum.SortOrder.LayoutOrder;row.Parent=dock
  self.dock=dock
  self:buildTools()
+ local run=game:GetService('RunService')
+ if run.PreSimulation then self.poseStep=run.PreSimulation:Connect(function() self:applyTransforms() end) end
  self.input=UIS.InputBegan:Connect(function(input,processed)
   if processed then return end
   for i,keys in ipairs(KEYS) do
@@ -1220,6 +1236,7 @@ function View:destroy()
  self:restorePose();self:restoreCamera()
  if self.turned and self.turned.Parent then self.turned.AutoRotate=true end
  if self.inputUp then self.inputUp:Disconnect() end
+ if self.poseStep then self.poseStep:Disconnect() end
  if self.bar then self.bar:Destroy() end
  if self.plot then self.plot.folder:Destroy() end
  self.dock:Destroy()
