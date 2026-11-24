@@ -47,10 +47,10 @@ W.DAY={
  {at=.36,light=1,clock=12.9},
  {at=.44,light=3,clock=14.5},
  {at=.56,light=3,clock=16.1},
- {at=.63,light=2,clock=17.45},
- {at=.69,light=2,clock=17.95},
- {at=.77,light=4,clock=20.8},
- {at=.93,light=4,clock=28.7},
+ {at=.63,light=2,clock=17.2},
+ {at=.69,light=2,clock=17.6}, -- never later than the owner's Sunset (17.6)
+ {at=.77,light=4,clock=21},
+ {at=.93,light=4,clock=27.5},
  {at=1,light=5,clock=30.2},
 }
 -- Where a new server starts the day: mid morning.

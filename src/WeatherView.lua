@@ -172,14 +172,14 @@ function V:buildParticles()
  local CIRCLE='rbxasset://textures/ui/VR/circleWhite.png'
  local SMOKE='rbxasset://textures/particles/smoke_main.dds'
  local SPARK='rbxasset://textures/particles/sparkles_main.dds'
- self.wind=holder('WeatherWind',f);self.wind.Size=Vector3.new(110,34,40)
+ self.wind=holder('WeatherWind',f);self.wind.Size=Vector3.new(130,24,50)
  self.above=holder('WeatherAbove',f);self.above.Size=Vector3.new(120,2,120)
  self.around=holder('WeatherAround',f);self.around.Size=Vector3.new(90,36,90)
  self.ground=holder('WeatherGround',f);self.ground.Size=Vector3.new(100,2,100)
  self.layers={
   -- Rock storm: thin grit streaks along the wind, slow veils of dust.
   grit=emitter(self.wind,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(70,96),Lifetime=NumberRange.new(1.2,1.9),
-   Size=ns({0,.07},{1,.05}),Squash=ns({0,2.6},{1,2.6}),Orientation=Enum.ParticleOrientation.VelocityParallel,
+   Size=ns({0,.09},{1,.07}),Squash=ns({0,2.6},{1,2.6}),Orientation=Enum.ParticleOrientation.VelocityParallel,
    Transparency=ns({0,1},{.12,.35},{.8,.5},{1,1}),Color=ColorSequence.new(rgb(206,170,134),rgb(150,112,82)),SpreadAngle=Vector2.new(4,7),
    Acceleration=Vector3.new(0,-6,0)}),
   veil=emitter(self.wind,{Texture=SMOKE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(38,52),Lifetime=NumberRange.new(2.6,3.6),
@@ -194,7 +194,7 @@ function V:buildParticles()
    Color=ColorSequence.new(rgb(196,214,255),rgb(168,150,255)),LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(25,25)}),
   -- Ashfall: flakes drifting down, a few embers.
   ash=emitter(self.above,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(2.5,4.5),Lifetime=NumberRange.new(8,11),
-   Size=ns({0,.16},{1,.12}),Transparency=ns({0,1},{.1,.25},{.85,.35},{1,1}),Color=ColorSequence.new(rgb(196,190,184),rgb(120,114,110)),
+   Size=ns({0,.22},{1,.16}),Transparency=ns({0,1},{.1,.15},{.85,.25},{1,1}),Color=ColorSequence.new(rgb(206,200,194),rgb(120,114,110)),
    Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-60,60),SpreadAngle=Vector2.new(20,20)}),
   ember=emitter(self.above,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(2,3.5),Lifetime=NumberRange.new(7,10),
    Size=ns({0,.09},{1,.03}),Transparency=ns({0,1},{.1,.2},{.6,.4},{1,1}),Color=ColorSequence.new(rgb(255,150,84),rgb(255,96,60)),
@@ -207,21 +207,24 @@ function V:buildParticles()
    Size=ns({0,12},{1,22}),Transparency=ns({0,1},{.3,.86},{.7,.88},{1,1}),Color=ColorSequence.new(rgb(226,236,248)),
    Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-6,6),SpreadAngle=Vector2.new(30,5)}),
  }
- self.RATES={dust={grit=340,veil=9,pebble=14},ion={ions=60},ash={ash=90,ember=6},rime={glint=55,mist=5}}
+ self.RATES={dust={grit=420,veil=10,pebble=18},ion={ions=70},ash={ash=140,ember=8},rime={glint=70,mist=6}}
 end
 
 function V:stepParticles(now,kind,L,look)
  local camera=workspace.CurrentCamera
  if not camera then return end
- local at=camera.CFrame.Position
+ -- Everything is placed around the player, not the camera: the play camera
+ -- sits high overhead, and weather up there is never seen (Play, Nov 24).
+ local root=self:root()
+ local at=root and root.Position or camera.Focus.Position
  local wind=self.state and self.state.wind or 0
  local dir=Vector3.new(math.cos(wind),0,math.sin(wind))
- -- The wind layer sits upwind and blows across the view.
- self.wind.CFrame=CFrame.lookAt(at-dir*40,at-dir*40+dir)
- self.above.CFrame=CFrame.new(at+Vector3.new(0,26,0))
- self.around.CFrame=CFrame.new(at)
- local root=self:root()
- local foot=root and root.Position.Y-2.5 or at.Y-6
+ -- The wind layer sits upwind and blows across the player.
+ local up=at+Vector3.new(0,8,0)-dir*48
+ self.wind.CFrame=CFrame.lookAt(up,up+dir)
+ self.above.CFrame=CFrame.new(at+Vector3.new(0,30,0))
+ self.around.CFrame=CFrame.new(at+Vector3.new(0,10,0))
+ local foot=at.Y-2.5
  self.ground.CFrame=CFrame.lookAt(Vector3.new(at.X,foot,at.Z)-dir*20,Vector3.new(at.X,foot,at.Z)-dir*20+dir)
  -- Ash and glints drift with the wind; the night tints the dust darker.
  self.layers.ash.Acceleration=dir*1.2;self.layers.glint.Acceleration=dir*.4
