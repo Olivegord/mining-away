@@ -1132,7 +1132,7 @@ end
 -- stays as a small pebble until the rock is collected (then flies to its
 -- owner) or the dust expires.
 function V:claim(entry: any,f: any)
- f.dust=entry;table.insert(entry.frags,f)
+ f.dust=entry;f.claimedEver=true;table.insert(entry.frags,f)
  if not entry.keeper then entry.keeper=f;f.keeper=true end
 end
 -- A resting piece drops when the rock under it is dug away (checked every
@@ -1169,7 +1169,20 @@ function V:dustPebble(entry: any,now: number)
   pos=pos,clear=0,axis=Vector3.xAxis,turn=0,from=pos,land=pos,hop=0,out=Vector3.xAxis,floor=y}
  self:claim(entry,f);table.insert(self.frags,f)
 end
-function V:dropShard(f: any)
+-- Studio-only tally of how pieces end (shared.DigDebug), for checking in a
+-- recorded Play that collectible rubble is not fading away.
+local STUDIO=(function() local ok,yes=pcall(function() return game:GetService('RunService'):IsStudio() end);return ok and yes==true end)()
+local function tally(why: string,f: any)
+ if not STUDIO then return end
+ local t=shared.DigDebug
+ if not t then t={};shared.DigDebug=t end
+ local key=why..(f.claimedEver and ':claimed' or ':loose')
+ t[key]=(t[key] or 0)+1
+ local me=Players.LocalPlayer
+ if me then pcall(function() me:SetAttribute('DigDebug',game:GetService('HttpService'):JSONEncode(t)) end) end
+end
+function V:dropShard(f: any,why: string?)
+ if why then tally(why,f) end
  f.dead=true
  for _,q in ipairs(f.parts) do q.part:Destroy() end
 end
@@ -1383,7 +1396,7 @@ function V:stepShards(now: number)
     f.fresh=nil
     for _,q in ipairs(f.parts) do q.part.CollisionGroup='DigRubble' end
    end
-   if primary.Position.Y<f.floor-8 or not primary.Parent then self:dropShard(f);table.remove(self.frags,i);continue end
+   if primary.Position.Y<f.floor-8 or not primary.Parent then self:dropShard(f,'fell');table.remove(self.frags,i);continue end
    if t>=f.life or (f.flyAt and now>=f.flyAt) then self:settle(f)
    else
     -- Owner, Nov 23: "a mix between the two rock debris systems, the timed
@@ -1404,7 +1417,7 @@ function V:stepShards(now: number)
      end
      if f.shrinkAt then
       local u=math.clamp((now-f.shrinkAt)/RUBBLE_SHRINK,0,1)
-      if u>=1 then self:dropShard(f);table.remove(self.frags,i);continue end
+      if u>=1 then self:dropShard(f,'shrunk');table.remove(self.frags,i);continue end
       local e=u*u*(3-2*u)
       local s=1-.9*e
       for n,q in ipairs(f.parts) do
@@ -1422,7 +1435,7 @@ function V:stepShards(now: number)
   end
   if f.pull and now>=f.pull then
    local state,pframe,pk=self:stepPull(f,now)
-   if state=='gone' then self:dropShard(f);table.remove(self.frags,i);continue end
+   if state=='gone' then self:dropShard(f,'vacuumed');table.remove(self.frags,i);continue end
    frame=pframe;k=pk
   elseif f.flyAt and now>=f.flyAt then
    local target=self:rubbleTarget(f.dust and f.dust.owner)
@@ -1438,7 +1451,7 @@ function V:stepShards(now: number)
    local u=math.clamp((now-f.flyAt)/f.flyDur,0,1)
    if not target or u>=1 then
     if target then self:rubbleArrive(f,target,now) end
-    self:dropShard(f);table.remove(self.frags,i);continue
+    self:dropShard(f,'bagged');table.remove(self.frags,i);continue
    end
    local POP=.28
    local pos
@@ -1485,7 +1498,7 @@ function V:stepShards(now: number)
    elseif age>0 then
     local fade=math.clamp(age/(f.fadeT or SHARD_FADE),0,1)
     k=f.k*(1-.75*fade);clear=fade*fade
-    if fade>=1 then self:dropShard(f);table.remove(self.frags,i);continue end
+    if fade>=1 then self:dropShard(f,f.dust and 'faded-in-pile' or 'faded');table.remove(self.frags,i);continue end
    end
   end
   f.pos=frame.Position
