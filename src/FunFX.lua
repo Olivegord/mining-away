@@ -535,7 +535,7 @@ end
 -- also be the old darker sunset lighting, and a more realistic shadow based
 -- darker day one". Client-local presets, each relative to the authored
 -- Lighting (snapshotted once). 1 is the current first-pastel look above,
--- unchanged. 2 is the sunset (default since Nov 23, brightened from
+-- unchanged, and the default again (Nov 23 night). 2 is the sunset (default on Nov 23, brightened from
 -- ff69838's clock 17.7, sun x.78 over ambient x.36). 3 is a darker realistic
 -- day: a mid-afternoon sun at full strength over low fill light, crisp
 -- shadows, less haze, a near-neutral grade.
@@ -545,7 +545,7 @@ Fun.LIGHTS={
  -- keep it dim and moody with emphasis on lights, but not that dark".
  -- Brighter than ff69838 (sun x.78 -> x.92, ambient x.36 -> x.52, a
  -- slightly higher sun) but the fill stays well under the pastel day, so
- -- beams, gems and lamps still carry the scene. Now the default.
+ -- beams, gems and lamps still carry the scene. (Default until Nov 23 night.)
  -- Owner, Nov 23 (night): "make the world overall a little darker, sunset
  -- skybox". A little darker (sun x.92 -> x.8, ambient x.52 -> x.44,
  -- outdoor x.5 -> x.42, diffuse x.68 -> x.6). The sunset sky is made with
@@ -558,7 +558,12 @@ Fun.LIGHTS={
   airColor=rgb(255,168,112),airDecay=rgb(112,74,140),glare=.45,minHaze=1.9,sunTint=rgb(255,196,150)},
  {name='Shadow day',lamp=rgb(255,240,200),sun=1.1,ambient=.42,outdoor=.4,haze=.35,density=.75,diffuse=.5,specular=1.6,clock=15.3,shadow=.06,exposure=-.1,saturation=-.05,contrast=.1},
 }
-local lightState={index=2}
+-- Owner, Nov 23 (night): "keep the current lighting as a preset, but bring
+-- back the pastel lighting for the default". Players start on Pastel day
+-- (1); the lamp near spawn still cycles to Sunset (the Nov 23 night look,
+-- unchanged) and Shadow day.
+Fun.DEFAULT_LIGHT=1
+local lightState={index=Fun.DEFAULT_LIGHT}
 function Fun.applyLight(index)
  local lighting=game:GetService('Lighting')
  local s=lightState

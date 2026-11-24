@@ -106,7 +106,7 @@ end)
 return {frozen=frozen,freeze=freezeGame}
 end)()
 local presentation=Presentation.new({parent=localFX,audio=soundscape})
-Presentation.Fun.colorPop();Presentation.Fun.applyLight(2);Presentation.Fun.particles() -- start on Sunset (owner's favorite)
+Presentation.Fun.colorPop();Presentation.Fun.applyLight(Presentation.Fun.DEFAULT_LIGHT);Presentation.Fun.particles() -- start on Pastel day (owner, Nov 23 night); the lamp switches
 -- Dig role colors and kernels (shared DigCube styles, via the DigCubeView statics).
 -- Kept on Presentation.Fun so drone closures never capture another top-level
 -- local: the bundle is at Luau's 200-register limit for captured locals.

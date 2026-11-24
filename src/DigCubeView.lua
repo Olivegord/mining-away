@@ -1418,6 +1418,10 @@ end
 -- Shorter (owner, Nov 22: the pause was too long): about 5-8 frames is a
 -- medium hit; past ~20 reads as a bug.
 local HOLD_PIECE,HOLD_SPLIT,HOLD_HEAVY,HOLD_GEM=1/60,2/60,3/60,6/60
+-- Owner, Nov 23 (night): "remove screen freeze for breaking normal rocks".
+-- false: a plain rock break (no gem) neither pauses nor freezes the screen;
+-- gems, ore veins and sealed gems keep their hold. true brings it back.
+V.NORMAL_ROCK_FREEZE=false
 local HOLD_GEODE_FRAMES=4 -- the full-game freeze after you land on a sealed gem (the first of a combo)
 -- How hard a gem opening hits, by its place in a midair combo: the first is
 -- toned down (owner, Nov 22), each next one more.
@@ -2324,8 +2328,8 @@ function V:split(op: any,now: number)
    local next=os.clock()-(self.comboAt or -10)>DigCube.STREAK_WINDOW and 1 or (self.combo or 0)+1
    hold=math.min(14,HOLD_GEODE_FRAMES+2*(next-1))/60
   elseif op.tier>0 then hold=HOLD_GEM
+  elseif not V.NORMAL_ROCK_FREEZE or link then hold=0
   elseif op.partial then hold=HOLD_PIECE
-  elseif link then hold=0
   elseif class=='piece' then hold=HOLD_PIECE
   elseif class=='split' then hold=HOLD_SPLIT
   elseif class=='heavy' then hold=HOLD_HEAVY
@@ -2334,7 +2338,7 @@ function V:split(op: any,now: number)
   -- A big rock formation breaking stops the whole game for a moment (the
   -- client hit-stop, light: a few frames, a small camera punch), like the
   -- field rocks' pause but only where the rock is big enough to earn it.
-  if self.ctx.freeze and not op.geode and not op.partial and not link and op.tier<=0
+  if V.NORMAL_ROCK_FREEZE and self.ctx.freeze and not op.geode and not op.partial and not link and op.tier<=0
    and (bulk>=PAUSE_BULK or BIG_ATTACK[style.code] and bulk>=PAUSE_BULK-1.5) and os.clock()-(self.pausedAt or -10)>=.5 then
    local frames=math.clamp(math.floor(2+(bulk-PAUSE_BULK)*1.2+.5),2,5)+(BIG_ATTACK[style.code] and 1 or 0)
    local pause=frames/60

@@ -1341,7 +1341,15 @@ function P:prismPressure(from,to,at,duration)
   self.prismShake={at=at,duration=duration,weight=weight}
  end
 end
+-- Owner, Nov 23 (night): "reduce screenshake". Every camera shake (rock
+-- breaks, beats, prism and Nomad kicks) goes through cameraOffset; it is
+-- scaled here as a whole. 1 restores the earlier strength.
+P.SHAKE_SCALE=.5
 function P:cameraOffset(now)
+ local offset=self:rawCameraOffset(now)
+ return CFrame.new(offset.Position*P.SHAKE_SCALE)
+end
+function P:rawCameraOffset(now)
  local age=now-(self.shakeAt or -100);local envelope=math.max(0,1-age/.4)^2
  local strength=(self.shakeStrength or 0)*envelope
  local ordinary=CFrame.new(math.sin(now*67)*strength,math.sin(now*83+.7)*strength*.65,0)
