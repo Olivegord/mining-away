@@ -103,11 +103,11 @@ function View:buildPlot()
  local icon=Instance.new('Frame');icon.Name='Square';icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.36)
  icon.Size=UDim2.fromOffset(26,26);icon.BackgroundTransparency=1;icon.Parent=ring
  local edge=Instance.new('UIStroke');edge.Thickness=3;edge.Color=PLOT_COLOR;edge.Parent=icon
- local name=label(ring,'MARK PLOT',15);name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.74);name.Size=UDim2.fromScale(.86,.3)
+ local name=label(ring,'MARK PLOT',15);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.74);name.Size=UDim2.fromScale(.86,.3)
  local key=label(holder,PLOT_KEYS[3],15,Color3.fromRGB(230,232,255));key.Size=UDim2.new(1,0,0,20);key.Position=UDim2.new(0,0,1,-20)
  ring.Activated:Connect(function() self:markPlot() end)
  local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
- self.plot={holder=holder,ring=ring,scale=scale,key=key,folder=folder,ghost=plotStrips(folder,'PlotGhost'),mark=plotStrips(folder,'PlotEdge')}
+ self.plot={holder=holder,ring=ring,scale=scale,key=key,name=name,folder=folder,ghost=plotStrips(folder,'PlotGhost'),mark=plotStrips(folder,'PlotEdge')}
 end
 function View:markPlot()
  local plot=self.plot
@@ -138,6 +138,13 @@ function View:stepPlot(now,root)
   plot.holder.Position=touch and UDim2.new(1,-150,1,-18-lift) or UDim2.new(1,-20,1,-20-lift)
   plot.key.Visible=not touch
   plot.scale.Scale=1+.14*pulse(os.clock()-(plot.firedAt or -10),.3)
+  -- While a plot is dug the button shows how far along it is and what the
+  -- haul is worth so far (paid once, when the plot is finished).
+  local progress=tonumber(player:GetAttribute('MA_DigPlotProgress'))
+  local haul=tonumber(player:GetAttribute('MA_DigHaul'))
+  if x0 and progress then
+   plot.name.Text=string.format('%d%%%s',progress,(haul and haul>0) and string.format('\n$%d',haul) or '')
+  else plot.name.Text='MARK PLOT' end
  end
  local y=(ground or (root and root.Position.Y-3) or 0)+.14
  -- The marked plot: a solid edge, brighter for a moment when it is stamped.
@@ -328,8 +335,8 @@ function View:update(now)
   self.list=ok and type(decoded)=='table' and decoded or {}
  end
  local root=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
- -- Also in the dig field (the server's MA_Digging): the crew strikes work there now.
- self.visible=#self.list>0 and root~=nil and (View.inField(self.refs.world,root.Position) or player:GetAttribute('MA_Digging')==true) and not self.refs.hidden()
+ -- Not in the dig field (owner, Nov 23: "FAR too cluttered"): one button there, MARK PLOT.
+ self.visible=#self.list>0 and root~=nil and View.inField(self.refs.world,root.Position) and not self.refs.hidden()
  self.dock.Visible=self.visible
  -- Leave room for the touch jump button on phones.
  local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled

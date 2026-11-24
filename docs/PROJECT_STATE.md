@@ -1,3 +1,16 @@
+## November 23 — 4 layers, rarer gems, one haul and one payout per plot, less on screen
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **Not seen in Play.**
+
+- **4 layers** (`DigCube.LAYERS=4`, about 19.6 studs deep; 9 restores the full dig).
+- **Gems about six times rarer**: ore veins are 5% of cells (2% at the surface; `ORE_NOISE` .81, `ORE_NOISE_DEPTH` .02; were 17%), one gem a vein (two in a big cell; `GEM_P_ORE` .2, `GEM_MAX_PER_CELL` 2), a lucky gem in plain rock about 1 cell in 120 (`GEM_P_STONE` .002), 3 treasure pockets a chunk (were 6). About 6 gems in a 40-stud plot (was about 30); .21 per 1000 cubic studs (was .95). A gem is worth about 3x (`GEM_VALUE_K` 4, was 1.4). Old values are in the comment.
+- **A plot is dug out completely at depth**: plot cells are the ones centred in the square (`DigCube.plotCells`); rock outside that rests on them no longer holds the cut up (`DigCube.diggable` `allow`) and falls in if left unsupported, so the rim caves a little. Test: 76 of 76 cells, 6 rim cells fell in. (With centre-only rules more than half the deep cells were never reachable.)
+- **One haul, one payout**: while a plot is dug its rock goes straight into the bag (no `DigDust` piles, no "+N cargo" text), the bag has no limit (`scene.bagCapacity`), and nothing auto-sells; the plot pays out once when it ends or is replaced (`digPlotPay`, the existing cash-out). Before, a 10-unit bag sold every few seconds with a big "+$" card, coins, a sound and a camera bump. `MA_DigPlotProgress` (0-100) and `MA_DigHaul` (value so far) are on the player; the MARK PLOT button shows them while a plot is dug.
+- **Less on screen**: an idle ore vein is only its crystals (no halo, motes or glints until a drone cuts it); the crew ability buttons are hidden in the dig again (their server support stays), so the dig has one button.
+- **Built and removed in the same pass (never installed)**: Bee Swarm-style crew tokens (Power, Haste, Blast with stacking buffs). The owner does not want a Bee Swarm copy or anything to run to.
+- Gems still fly out and wait 150 s for the player to walk to them (rare now). Whether they should go to the haul too is open.
+- Tests: `test_dig_flow.py` (rock into the bag with no piles, no sale during the plot, one sale at the end equal to the haul shown; the whole plot dug at 4 layers), bands updated in `test_dig_cube.py` for rarer gems. All 32 suites pass/fail as before.
+
 ## November 23 — plots: one button marks a square, the crew digs it out; tiered drone power (test)
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **Not seen in Play.**

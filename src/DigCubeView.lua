@@ -2925,7 +2925,8 @@ function V:stepGeodes(now: number)
   if g.vein then near=near and cut end
   if near~=g.near then
    g.near=near
-   if g.motes then g.motes.Rate=near and 24 or 4 end
+   -- (An idle vein has no motes at all: owner, Nov 23, "FAR too cluttered".)
+   if g.motes then g.motes.Rate=near and 24 or (g.vein and 0 or 4) end
    if g.glints then g.glints.Rate=near and 10 or 0 end
   end
   local age=now-g.born
@@ -2974,8 +2975,10 @@ function V:stepGeodes(now: number)
    for _,q in ipairs(piece.parts) do q.part.CFrame=frame*q.rel end
   end
   local glow=.3-.15*math.sin(now*3.1)
+  -- An idle vein is just its crystals in the rock: a faint root, no halo.
+  if g.vein and not near then glow=.72 end
   for _,part in ipairs(g.core) do part.Transparency=glow end
-  if g.halo then g.halo.ImageTransparency=(near and .6 or g.vein and .86 or .78)-.15*math.sin(now*3.1)*(g.vein and not near and .4 or 1) end
+  if g.halo then g.halo.ImageTransparency=(g.vein and not near) and 1 or (near and .6 or .78)-.15*math.sin(now*3.1) end
   for _,ray in ipairs(g.rays or {}) do
    if not near then ray.beam.Enabled=false;ray.born=-10;ray.life=1;continue end
    local u=(now-ray.born)/ray.life
@@ -3060,7 +3063,7 @@ function V:stepVeins(now: number)
     if g and not fresh then
      -- Already bare when you got here: standing in the rock, no emergence.
      g.born=now-60;g.shown=true
-     if g.motes then g.motes.Enabled=true;g.motes.Rate=4 end
+     if g.motes then g.motes.Enabled=true;g.motes.Rate=0 end
      if g.glints then g.glints.Enabled=true;g.glints.Rate=0 end
     end
    elseif g and g.vein and away>VEIN_FAR then self:dropGeode(id) end

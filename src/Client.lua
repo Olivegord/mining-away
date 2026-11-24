@@ -2358,7 +2358,8 @@ connect(RunService.Heartbeat,function(dt)
  saveLabel.TextColor3=status:find('preview') and Color3.fromRGB(255,211,96) or palette.muted
  if profile and profile.run then
   local amount=cargoUnits(profile);local capacity=profile.capacity or 10
-  cargoText.Text=string.format('%s/%s',comma(amount),comma(capacity))
+  -- While a plot is dug the bag has no limit (one payout when it is done): show the haul alone.
+  cargoText.Text=capacity>=1e8 and comma(amount) or string.format('%s/%s',comma(amount),comma(capacity))
   cargoFill.Size=UDim2.fromScale(math.clamp(amount/math.max(1,capacity),0,1),1)
   cargoFill.BackgroundColor3=amount>=capacity and palette.accent or palette.mineral
 

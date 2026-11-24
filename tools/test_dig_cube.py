@@ -108,7 +108,8 @@ for _,cell in ipairs(cube.cells) do
   if cell.layer<=math.max(1,math.floor(D.LAYERS/3)) then shallow+=cell.ore;sc+=1 elseif cell.layer>=D.LAYERS-math.floor(D.LAYERS/9) then deep+=cell.ore;dc+=1 end
  end
 end
-check(ores>0.05*#cube.cells and ores<0.45*#cube.cells,'ore share '..ores..'/'..#cube.cells)
+-- (Nov 23: gems rarer; veins are about 5% of cells, 2% at the surface.)
+check(ores>0.015*#cube.cells and ores<0.2*#cube.cells,'ore share '..ores..'/'..#cube.cells)
 check(sc>0 and dc>0 and deep/dc>shallow/sc+1,'deeper ore is richer')
 -- Wedges and panels.
 local wedgeCount=0
@@ -484,13 +485,14 @@ do
  gemCount=gems
  gemDensity=gems/vol*1000
  gemRatio=(lowG/lowV)/(highG/highV)
- check(gemDensity>=.8 and gemDensity<=1.1,'gems per 1000 cubic studs: '..gemDensity)
+ -- (Nov 23, later: gems rarer, about .2 per 1000 cubic studs; was .95.)
+ check(gemDensity>=.12 and gemDensity<=.3,'gems per 1000 cubic studs: '..gemDensity)
  -- (3-layer test field: a third of the cells sit in the top layer, where
  -- ore veins are rarer, and its small edge cells skew the quarters: .65 there.)
  check(gemRatio>=(D.LAYERS<9 and .65 or .75) and gemRatio<=1.33,'gems per volume, smallest quarter of cells vs largest: '..gemRatio)
 end
 -- 7.1.6 Gem size bounds.
-check(math.abs(D.gemSize(0)-.75*1.4)<1e-9 and math.abs(D.gemSize(1e6)-1.35*1.4)<1e-9,'gem size bounds')
+check(math.abs(D.gemSize(0)-.75*D.GEM_VALUE_K)<1e-9 and math.abs(D.gemSize(1e6)-1.35*D.GEM_VALUE_K)<1e-9,'gem size bounds')
 check(math.abs(D.gemSize(D.GEM_VOL)-D.GEM_VALUE_K)<1e-9 and D.gemSize(60)<D.gemSize(90),'gem size grows with the cell')
 check(math.abs(D.chunkHp(cube,{1,2},1,function() return .6 end)-.6*D.chunkHp(cube,{1,2},1))<1e-9,'chunk HP multiplier (brittle)')
 -- 7.1.7 Clusters (and claimed cells counted as gone across two concurrent jobs).

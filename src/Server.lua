@@ -94,7 +94,7 @@ local function publish(p)
  if not p.player.Parent then return end
  local copy={}
  for key,value in pairs(data(p)) do if key~='seed' and key~='receipts' then copy[key]=Pro.clone(value) end end
- copy.capacity=Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
+ copy.capacity=p.digPlot and 1e9 or Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
  copy.workshop=Ca.workshopRows(copy)
  local magnetBonus=Ca.magnetBonus(copy)*Workshop.ORE_REACH_SCALE
  p.magnetRange=OreDrops.MAGNET_RANGE+magnetBonus;p.cargoReach=OreDrops.CARGO_REACH+magnetBonus
@@ -1498,7 +1498,7 @@ function scene.requestOrePickup(p,id)
  local drop=pickups[id]
  local hr=characterRoot(p)
  if not drop or not hr
-  or Pro.cargoUnits(data(p))>=Ca.capacity(data(p),previewPerks(p)) then return end
+  or Pro.cargoUnits(data(p))>=scene.bagCapacity(p) then return end
  local from=Vector3.new(drop.x,drop.y,drop.z)
  local reach=(p.cargoReach or OreDrops.CARGO_REACH)+(drop.reachBonus or 0)*Workshop.ORE_REACH_SCALE
  drop.queryAt=0
@@ -1576,7 +1576,7 @@ local function pickupStep(dt)
     local hr=characterRoot(p)
     local from=Vector3.new(drop.x,drop.y,drop.z)
     local reach=(p.cargoReach or OreDrops.CARGO_REACH)+(drop.reachBonus or 0)*Workshop.ORE_REACH_SCALE
-    if hr and Pro.cargoUnits(data(p))<Ca.capacity(data(p),previewPerks(p))
+    if hr and Pro.cargoUnits(data(p))<scene.bagCapacity(p)
      and scene.playerCanPickOre(p,drop,id,hr,from,reach) then
      scene.offerOrePickup(p,id,(hr.Position-from).Magnitude)
     end
@@ -1597,7 +1597,7 @@ local function pickupStep(dt)
    local from=Vector3.new(drop.x,drop.y,drop.z)
    local hr=characterRoot(p);local target=hr and hr.Position or from
    local naturalReach=(drop.raw and (p.cargoReach or OreDrops.CARGO_REACH) or p.magnetRange)+(drop.reachBonus or 0)*Workshop.ORE_REACH_SCALE
-   local hasSpace=hr~=nil and Pro.cargoUnits(data(p))<Ca.capacity(data(p),previewPerks(p))
+   local hasSpace=hr~=nil and Pro.cargoUnits(data(p))<scene.bagCapacity(p)
    -- Protect an earned drop during a real depot visit, including buying a
    -- pack with a partially full bag. The same 180-second cap still applies.
    local depotVisit=false
@@ -1696,9 +1696,10 @@ local function pickupStep(dt)
      streak=scene.digStreakNext(p);mult=Config.DigCube.streakMult(streak)
      if mult>1 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult) or material end
     end
-    local accepted=Pro.addCargo(data(p),material,drop.units,Ca.capacity(data(p),previewPerks(p)))
+    local accepted=Pro.addCargo(data(p),material,drop.units,scene.bagCapacity(p))
     if accepted>0 then
      if streak then scene.digStreakSet(p,streak) end
+     if drop.digTier and p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(material).cash*accepted end
      drop.units-=accepted;p.dirty=true;p.publishDirty=true
      p.collectSerial=(p.collectSerial or 0)+1
      p.collectTotal=(p.collectTotal or 0)+accepted
@@ -2478,7 +2479,7 @@ function scene.publishSquareStatus(p)
  if p.player:GetAttribute('MA_SelectorPreviousCleared')~=previousCleared then p.player:SetAttribute('MA_SelectorPreviousCleared',previousCleared) end
  if p.player:GetAttribute('MA_SelectorTransition')~=transition then p.player:SetAttribute('MA_SelectorTransition',transition) end
  local status=if not healthy(p) or not characterRoot(p) then 'Paused'
-  elseif Pro.cargoUnits(data(p))>=Ca.capacity(data(p),previewPerks(p)) and Workshop.starLevel(data(p),'autosell')==0 then 'BagFull'
+  elseif Pro.cargoUnits(data(p))>=scene.bagCapacity(p) and Workshop.starLevel(data(p),'autosell')==0 then 'BagFull'
   elseif working and p.shiftSquare==square and now<(p.shiftUntil or 0) then 'Surge'
   elseif scene.shiftReady(p) then 'SurgeReady'
   elseif p.compactor and p.compactor.pressJob and p.compactor.pressJob.startedAt then 'Pressing'
@@ -4562,7 +4563,7 @@ function scene.digPick(d,p)
   opts.focusX=point.X-dig.origin.X;opts.focusZ=point.Z-dig.origin.Z
   if plot then
    opts.anchorX=nil;opts.anchorZ=nil
-   opts.rect={plot.x0-dig.origin.X,plot.z0-dig.origin.Z,plot.x1-dig.origin.X,plot.z1-dig.origin.Z}
+   opts.allow=scene.digPlotCells(plot,dig)
   end
   local hints=dig.hints[d.owner]
   local dx,dz=d.pos.X-dig.origin.X,d.pos.Z-dig.origin.Z
@@ -4632,11 +4633,8 @@ function scene.digPick(d,p)
  end
  -- A plot's edge is the edge: a bigger cut keeps only the cells centred in it.
  if plot then
-  local function inside(id)
-   local c=cube.cells[id]
-   local x,z=c.cx+dig.origin.X,c.cz+dig.origin.Z
-   return id==seed or (x>=plot.x0 and x<=plot.x1 and z>=plot.z0 and z<=plot.z1)
-  end
+  local allow=scene.digPlotCells(plot,dig)
+  local function inside(id) return id==seed or allow[id]==true end
   local kept={}
   for _,id in ipairs(ids) do if inside(id) then table.insert(kept,id) end end
   ids=kept
@@ -5497,6 +5495,9 @@ end
 -- Plots (DigCube.PLOT). The player's button stamps a square around them;
 -- digPick keeps the crew inside it; it ends when nothing in it can be cut
 -- any more and no drone is still working (or building chunks).
+-- While a plot is being dug everything goes into one haul, paid out when
+-- the plot is finished (no bag limit, no small sales on the way).
+function scene.bagCapacity(p) return p.digPlot and 1e9 or Ca.capacity(data(p),previewPerks(p)) end
 function scene.digMarkPlot(p)
  local hr=characterRoot(p)
  if not hr or not healthy(p) or p.busy or now<(p.digPlotAt or 0) then return end
@@ -5505,15 +5506,28 @@ function scene.digMarkPlot(p)
  local cx,cz=math.floor(hr.Position.X/2+.5)*2,math.floor(hr.Position.Z/2+.5)*2
  p.digPlotAt=now+DigCube.PLOT.cooldown
  p.digPlotSerial=(p.digPlotSerial or 0)+1
- p.digPlot={x0=cx-half,z0=cz-half,x1=cx+half,z1=cz+half,cx=cx,cz=cz,at=now,busyAt=now}
+ -- Marking again ends the plot before it: its haul is paid out first.
+ if p.digPlot then p.digPlotPay=true else p.digHaul=0 end
+ p.digPlot={x0=cx-half,z0=cz-half,x1=cx+half,z1=cz+half,cx=cx,cz=cz,at=now,busyAt=now,cells={}}
+ p.publishDirty=true
+ p.player:SetAttribute('MA_DigPlotProgress',0);p.player:SetAttribute('MA_DigHaul',math.floor(p.digHaul or 0))
  p.player:SetAttribute('MA_DigPlot',string.format('%d,%d,%d,%d,%d',cx-half,cz-half,cx+half,cz+half,p.digPlotSerial))
  -- The crew lets go of what it was cutting and comes to the plot (a
  -- committed shot still lands: scene.digDrop finishes it).
  for _,d in ipairs(p.drones) do scene.digDrop(d);d.digPickAt=0 end
 end
+-- The plot's cells in one chunk (DigCube.plotCells), kept until the chunk starts over.
+function scene.digPlotCells(plot,dig)
+ local entry=plot.cells[dig.key]
+ if entry and entry.generation==dig.generation then return entry.set end
+ local set=DigCube.plotCells(dig.cube,{plot.x0-dig.origin.X,plot.z0-dig.origin.Z,plot.x1-dig.origin.X,plot.z1-dig.origin.Z})
+ plot.cells[dig.key]={generation=dig.generation,set=set}
+ return set
+end
 function scene.digPlotClear(p,done)
  if not p.digPlot then return end
  p.digPlot=nil;p.player:SetAttribute('MA_DigPlot',nil)
+ p.digPlotPay=true;p.publishDirty=true
  if done then
   p.player:SetAttribute('MA_DigPlotDone',now)
   notice(p,'Plot dug out. Mark the next one.')
@@ -5525,6 +5539,22 @@ function scene.digPlotIdle(p,plot,building)
  for _,o in ipairs(p.drones) do if o.digJob then busy=true;break end end
  if busy then plot.busyAt=now
  elseif now-plot.busyAt>1.5 then scene.digPlotClear(p,true) end
+end
+-- How much of the plot is dug and what its haul is worth so far (the one
+-- pinned line on screen), twice a second.
+function scene.digPlotProgress(p)
+ local plot=p.digPlot
+ if not plot or now<(plot.progressAt or 0) then return end
+ plot.progressAt=now+.5
+ local total,gone=0,0
+ for key,entry in pairs(plot.cells) do
+  local ch=scene.digField.chunks[key]
+  if ch and ch.cube and ch.generation==entry.generation then
+   for id in pairs(entry.set) do total+=1;if ch.cube.removed[id] then gone+=1 end end
+  end
+ end
+ if total>0 then p.player:SetAttribute('MA_DigPlotProgress',math.floor(gone/total*100+.5)) end
+ p.player:SetAttribute('MA_DigHaul',math.floor(p.digHaul or 0))
 end
 -- The catch streak (DigCube.STREAK_*), counted here on the server: the
 -- count the next gem caught now would be, and the commit once it is in the
@@ -5661,6 +5691,17 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  local c=DigCube.layerColor(cube,layer,position.X-dig.origin.X,position.Z-dig.origin.Z)
  local value=math.max(1,math.floor(tier.value*.5+.5))
  local cargo=Workshop.saleCargo(ore.material,value,true,Workshop.PITY_PERCENT,150,0,'Original')
+ -- A plot's rock is the drones' haul: straight into the bag, no pile to
+ -- walk to and no pickup text (owner, Nov 23: picking up rocks is lame;
+ -- far too cluttered). It is paid out when the plot is finished.
+ if p.digPlot then
+  local accepted=Pro.addCargo(data(p),cargo,count,scene.bagCapacity(p))
+  if accepted>0 then
+   p.digHaul=(p.digHaul or 0)+Workshop.saleItem(cargo).cash*accepted
+   p.dirty=true;p.publishDirty=true
+  end
+  return
+ end
  local part=Instance.new('Part');part.Name='DigDust'
  part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.Transparency=1
  part.Size=Vector3.new(.2,.2,.2);part.Position=position
@@ -5687,7 +5728,7 @@ function scene.digDustStep()
     local mult=scene.digStreakMult(p)
     local cargo=dust.cargo
     if mult>1 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,0,'Original') end
-    local accepted=Pro.addCargo(data(p),cargo,dust.units,Ca.capacity(data(p),previewPerks(p)))
+    local accepted=Pro.addCargo(data(p),cargo,dust.units,scene.bagCapacity(p))
     if accepted>0 then
      dust.units-=accepted;p.dirty=true;p.publishDirty=true
      p.collectSerial=(p.collectSerial or 0)+1
@@ -5778,6 +5819,7 @@ function scene.digStep()
  scene.digFieldStep()
  scene.digDustStep()
  scene.digCarveReport()
+ for _,p in pairs(profiles) do scene.digPlotProgress(p) end
  for _,dig in pairs(F.chunks) do
   if dig.ready then
    scene.digGeodeStep(dig)
@@ -7803,7 +7845,12 @@ RunService.Heartbeat:Connect(function(dt: number)
    scene.publishSquareStatus(p)
    if not p.busy then settleRuntime(p) end
    local profile=data(p)
-   if healthy(p) and characterRoot(p) and scene.autoSellReady(p,profile,Pro.cargoUnits(profile)) then sellBackpack(p,true) end
+   -- A plot pays out once, when it ends (digPlotPay); nothing sells on the way.
+   if p.digPlotPay and healthy(p) and characterRoot(p) and not p.busy and not activeAssault(p) then
+    p.digPlotPay=nil
+    if Pro.cargoUnits(profile)>0 then sellBackpack(p,true) end
+    if not p.digPlot then p.digHaul=0 end
+   elseif not p.digPlot and healthy(p) and characterRoot(p) and scene.autoSellReady(p,profile,Pro.cargoUnits(profile)) then sellBackpack(p,true) end
    if p.publishDirty then p.publishDirty=false;publish(p) end
   end
  end

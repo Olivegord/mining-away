@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 23 — 4 layers, rarer gems, far less clutter; a chill game, not a Bee Swarm copy
+
+"ok make it 4 layers. teh issue is the game is FAR too cluttered rn. first of all make gems rarer, then figure out how to make the game fun. research the gameloops of similar games like beeswarm sim". While that was being built: "yeah i dont want to copy beeswarm", then "help me brainstorm other ideas. this is a more chill game,. so it should not be running to collect tokesn".
+
+So: the dig is 4 layers; gems are rarer; clutter is the main complaint. The game is chill: nothing the player must run to before it disappears, and no Bee Swarm mechanics (ability tokens, stacking buffs). The loop itself is still open and being brainstormed with the owner; do not build a new core mechanic without their pick.
+
 ## November 23 — mark a rectangle plot, the crew digs it all out; better drones hit much harder (test)
 
 "hmmm. also mining gameplay is not satisfying in the grand scheme of things. try the player chooses a rectnagle plot and the drones just dig the whole thing out. to test this make different drones do MUCH more damage. better drones should not just be cosmetic". Then: "and by choose a rectnagle plot i still mean in the open world, and you press a button to mark the surrounding area with a rectnagle".

@@ -72,7 +72,8 @@ assert(#dig.blocks==64,'solid rock columns: '..#dig.blocks)
 for _,b in ipairs(dig.blocks) do assert(b.column and b.hi.Y-b.lo.Y==dig.cube.height,'every untouched tile is one full-height column') end
 local gemTotal=0;for _ in pairs(dig.gems) do gemTotal+=1 end
 -- Nov 23 cells hold about 3x the rock, so about 3x the share of cells hold a gem (same per volume).
-assert(gemTotal>#dig.cube.cells*.1 and gemTotal<#dig.cube.cells*.35,'secret gems placed per cell: '..gemTotal)
+-- (Nov 23, later: gems about six times rarer.)
+assert(gemTotal>#dig.cube.cells*.02 and gemTotal<#dig.cube.cells*.12,'secret gems placed per cell: '..gemTotal..'/'..#dig.cube.cells)
 local pl=player(4813)
 players.PlayerAdded:Fire(pl)
 local p=profiles[pl.UserId]
@@ -329,7 +330,13 @@ do
  -- 22, since Nov 23 cells are wider: a centre can sit further out.)
  local near,counted=0,0
  for id in pairs(dig.cube.removed) do
-  if not dig.cube.treasure[id] then
+  -- (Nor the rock that fell in over an opened treasure: deeper with 4 layers.)
+  local over=false
+  for tid in pairs(dig.cube.treasure) do
+   local t,c=dig.cube.cells[tid],dig.cube.cells[id]
+   if dig.cube.removed[tid] and (c.cx-t.cx)^2+(c.cz-t.cz)^2<16*16 then over=true end
+  end
+  if not dig.cube.treasure[id] and not over then
    counted+=1
    local c=dig.cube.cells[id]
    if (c.cx-W*.3)^2+(c.cz-W*.3)^2<28*28 then near+=1 end
@@ -1042,6 +1049,7 @@ do
  -- Mark one around the player.
  pl.Character:PivotTo(CFrame.new(spot));tick(3)
  p.digPlotAt=0
+ data(p).run.cargo={} -- (what earlier sections left in the bag)
  scene.digMarkPlot(p)
  local plot=p.digPlot
  assert(plot and plot.x1-plot.x0==DigCube.PLOT.size and plot.z1-plot.z0==DigCube.PLOT.size,'the button stamps a square of PLOT.size')
@@ -1056,6 +1064,12 @@ do
  local total=0
  for id in ipairs(cube.cells) do if inPlot(id) and not (cube.fixed and cube.fixed[id]) then total+=1 end end
  assert(total>=6,'the plot covers several cells: '..total)
+ -- One haul, one payout: rock goes straight into the bag (no piles, no
+ -- bag limit), nothing sells on the way, and the plot pays out when it ends.
+ local sales={}
+ local realReceipt=scene.sendSaleReceipt
+ scene.sendSaleReceipt=function(pp,id,result,...) if pp==p then table.insert(sales,result) end;return realReceipt(pp,id,result,...) end
+ local dust=root.DigField:FindFirstChild('DigDust',true)
  -- The crew goes to work in it; then the player walks far off and leaves the field.
  for _=1,math.ceil(8/C.Tick) do tick(1);if next(cube.removed) then break end end
  assert(next(cube.removed),'the crew digs the plot')
@@ -1070,13 +1084,31 @@ do
  local after=0;for _ in pairs(cube.removed) do after+=1 end
  assert(after>before,'the crew keeps digging the plot while its player is away: '..before..' -> '..after)
  assert(cleared,'the plot ends once it is dug out')
+ assert(#sales<=1,'nothing sells while the plot is dug: '..#sales)
+ assert(root.DigField:FindFirstChild('DigDust',true)==dust,'no rock piles from a plot')
+ assert(pl:GetAttribute('MA_DigPlotProgress')>=90,'the plot bar reached the end: '..tostring(pl:GetAttribute('MA_DigPlotProgress')))
+ local haul=pl:GetAttribute('MA_DigHaul')
+ assert(haul and haul>0,'the haul was counted up for the player to see')
+ tick(5)
+ assert(#sales==1 and Pro.cargoUnits(data(p))==0,'the plot pays out once, when it ends: '..#sales..' sales, '..Pro.cargoUnits(data(p))..' units left')
+ assert(sales[1].units>Ca.BASE_CAPACITY,'the haul was far more than one bag: '..tostring(sales[1].units))
+ assert(math.abs(sales[1].quartz-haul)<=math.max(2,haul*.02),'the payout is the haul shown: '..tostring(sales[1].quartz)..' vs '..haul)
+ scene.sendSaleReceipt=realReceipt
  assert(pl:GetAttribute('MA_DigPlot')==nil and pl:GetAttribute('MA_DigPlotDone')~=nil,'the outline goes and the player is told')
- local stray,left,inside=0,0,0
- for id in pairs(cube.removed) do if inPlot(id) then inside+=1 else stray+=1 end end
+ local stray,left,inside,far=0,0,0,0
+ for id in pairs(cube.removed) do
+  if inPlot(id) then inside+=1 else
+   stray+=1
+   local c=cube.cells[id]
+   local x,z=c.cx+dig.origin.X,c.cz+dig.origin.Z
+   if x<plot.x0-12 or x>plot.x1+12 or z<plot.z0-12 or z>plot.z1+12 then far+=1 end
+  end
+ end
  for id in ipairs(cube.cells) do if inPlot(id) and not cube.removed[id] and not (cube.fixed and cube.fixed[id]) then left+=1 end end
- -- (A cell outside may fall when what held it up is dug: DigCube.collapse.)
- assert(stray<=math.max(2,inside*.2),'the crew keeps to the plot: '..stray..' cells outside, '..inside..' inside')
- assert(left<=total*.35,'the whole plot is dug out, bar cells still held under rock outside it: '..left..'/'..total)
+ -- Rock outside that rested on a plot cell may fall in (DigCube.collapse):
+ -- the rim caves a little, but nothing far from the square is cut.
+ assert(far==0 and stray<=inside*.35,'the crew keeps to the plot and its rim: '..stray..' cells outside ('..far..' far), '..inside..' inside')
+ assert(left<=math.max(2,total*.08),'the whole plot is dug out: '..left..' of '..total..' cells left')
  for _,d in ipairs(p.drones) do assert(d.digJob==nil,'the crew is released when the plot is done') end
  pl.Character:PivotTo(CFrame.new(spot));tick(3)
  print(string.format('PASS plots: no plot no digging, the button stamps a %d-stud square around the player, the crew digs it out (%d of %d cells, %d outside) while the player is away, then it ends (API doubles; button, outline and feel NOT verified)',DigCube.PLOT.size,inside,total,stray))

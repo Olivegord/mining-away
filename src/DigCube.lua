@@ -36,7 +36,8 @@ D.WIDTH=88
 -- Owner, Nov 23 (test): "add just 3 layers of rock for testing purposes":
 -- 3 layers of the same thickness (about 4.9 studs), so the field is about
 -- 14.7 studs deep (HEIGHT scales with LAYERS). Set back to 9 for the full dig.
-D.LAYERS=2
+-- Owner, Nov 23 (latest): "ok make it 4 layers" (about 19.6 studs deep).
+D.LAYERS=4
 -- Owner, Nov 23 (later): "make every single voronoi cell break bigger in
 -- width so its easier to navigate": CELL_SCALE 1.4 -> 2.0 (each cell about
 -- 2x the area; layers keep their depth). HP_SCALE .23 -> .16 so a cell is
@@ -97,7 +98,7 @@ D.GEM_CHANCE_ORE=.5 -- per hidden ore cell in a chunk
 D.GEM_CHANCE_STONE=.05 -- per plain cell: a lucky find anywhere
 D.ROCK_PER_UNIT=150 -- cubic studs of rock per rock drop (bigger chunks drop more)
 D.MAX_ROCK_DROPS=4
-D.TREASURES=6 -- hidden jackpot cells per cube
+D.TREASURES=3 -- hidden jackpot cells per cube (6 before Nov 23: gems rarer)
 D.TREASURE_GEMS=3
 -- Ore tiers follow the existing crystal tiers (Workshop.CRYSTAL_TIERS).
 D.ORES={
@@ -263,7 +264,18 @@ function D.style(roleOrCode: string?): any
 end
 D.BRITTLE_BIAS=3;D.DEPTH_BITE=.35;D.SEAL_PER_BREAK=3;D.SEAL_LIVE=4
 -- A little rarer (owner, Nov 22): x.75, about 0.95 per 1000 cubic studs.
-D.GEM_P_ORE=.30;D.GEM_P_STONE=.026;D.GEM_VOL=77;D.GEM_VALUE_K=1.4;D.GEM_MAX_PER_CELL=3
+-- Owner, Nov 23 (latest): "the game is FAR too cluttered rn. first of all
+-- make gems rarer". About six times rarer: ore veins are 5% of cells (were
+-- 17%) and hold one gem (two in a big cell; were up to three), a lucky gem
+-- in plain rock is about 1 cell in 120 (was 1 in 9), three treasure
+-- pockets a chunk (were six). About 6 gems in a 40-stud plot of 4 layers
+-- (was about 30). A gem is worth about three times as much (GEM_VALUE_K 4,
+-- was 1.4), so it is an event, not confetti. Before: .30/.026/3, noise
+-- .75-.12t, 6 treasures.
+D.GEM_P_ORE=.2;D.GEM_P_STONE=.002;D.GEM_VOL=77;D.GEM_VALUE_K=4;D.GEM_MAX_PER_CELL=2
+-- Ore veins: a cell is ore where the vein noise passes ORE_NOISE (less by
+-- ORE_NOISE_DEPTH at the bottom layer).
+D.ORE_NOISE=.81;D.ORE_NOISE_DEPTH=.02
 -- Owner, Nov 23: jumping on ore to open it "is sort of anithetical to the
 -- whole drone automation idea". Drones break ore open themselves: a gem
 -- cell bursts when its rock breaks and the gems fly out for you to catch.
@@ -545,7 +557,7 @@ function D.build(seed: number,opts: any?)
    local t=(L-1)/math.max(1,D.LAYERS-1)
    local mid=(y0+y1)*.5
    local n=D.noise3(cell.cx/13,mid/7,cell.cz/13,oreNoiseSeed)
-   if n>.75-.12*t then
+   if n>D.ORE_NOISE-D.ORE_NOISE_DEPTH*t then
     cell.ore=math.clamp(math.floor(1+t*4.2+R(-.7,.7)),1,#D.ORES)
    end
    local hardness=1+D.HARDNESS_PER_LAYER*(L-1)
@@ -747,14 +759,31 @@ end
 -- cell would be left floating with nothing under its middle (owner, Nov 22:
 -- regular cells never float). Sealed gem cells (`cube.sealed`, set by the
 -- server) may float: they neither block the cells under them nor need them.
-function D.diggable(cube: any,id: number,gone: {[number]:any}?): boolean
+-- allow (a plot's cells): only rock in the set can hold the cut up.
+function D.diggable(cube: any,id: number,gone: {[number]:any}?,allow: {[number]:boolean}?): boolean
  if cube.removed[id] or (cube.fixed and cube.fixed[id]) then return false end
  local sealed=cube.sealed
- for _,other in ipairs(D.shoulders(cube,id)) do if not cube.removed[other] and not (sealed and sealed[other]) then return false end end
+ for _,other in ipairs(D.shoulders(cube,id)) do
+  if not cube.removed[other] and not (sealed and sealed[other]) and (not allow or allow[other]) then return false end
+ end
  for _,upper in ipairs(D.above(cube,id)) do
-  if not cube.removed[upper] and not (sealed and sealed[upper]) and not supported(cube,upper,id,gone) then return false end
+  if not cube.removed[upper] and not (sealed and sealed[upper]) and (not allow or allow[upper]) and not supported(cube,upper,id,gone) then return false end
  end
  return true
+end
+-- A plot's cells in this cube: every cell centred in the cube-local rect
+-- {x0,z0,x1,z1} (never a fixed one). D.pick digs them with `allow` set:
+-- rock outside the plot that rests on a plot cell does not hold the cut up
+-- (D.diggable's allow), and falls in if the cut leaves it unsupported
+-- (D.collapse), so the square is dug out to its floor with near-upright
+-- walls and a rim that caves in a little.
+function D.plotCells(cube: any,rect: {number}): {[number]:boolean}
+ local set: {[number]:boolean}={}
+ local fixed=cube.fixed
+ for id,c in ipairs(cube.cells) do
+  if c.cx>=rect[1] and c.cx<=rect[3] and c.cz>=rect[2] and c.cz<=rect[4] and not (fixed and fixed[id]) then set[id]=true end
+ end
+ return set
 end
 -- A cell needs rendering when air touches it: top layer, or a cut cell beside, above or below it.
 function D.visible(cube: any,id: number): boolean
@@ -828,10 +857,9 @@ function D.pick(cube: any,opts: any): (number?,number)
  for id in pairs(cube.frontier) do
   local cell=cube.cells[id]
   local near=not opts.anchorX or math.sqrt((cell.cx-opts.anchorX)^2+(cell.cz-opts.anchorZ)^2)-cell.radius<=(opts.radius or D.MINE_RADIUS)
-  -- A plot (opts.rect={x0,z0,x1,z1}, cube-local): only cells centred in it.
-  local rect=opts.rect
-  if rect then near=cell.cx>=rect[1] and cell.cx<=rect[3] and cell.cz>=rect[2] and cell.cz<=rect[4] end
-  if near and not (opts.taken and opts.taken[id]) and not (opts.gone and opts.gone[id]) and D.diggable(cube,id,gone) then
+  -- A plot (opts.allow, a set of cell ids): only its cells.
+  if opts.allow then near=opts.allow[id]==true end
+  if near and not (opts.taken and opts.taken[id]) and not (opts.gone and opts.gone[id]) and D.diggable(cube,id,gone,opts.allow) then
    local w=D.DEPTH_PULL^((cell.layer-1)*depthPow)
    if opts.focusX then
     local d=math.sqrt((cell.cx-opts.focusX)^2+(cell.cz-opts.focusZ)^2)

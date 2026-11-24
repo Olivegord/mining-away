@@ -1,5 +1,23 @@
 # Mining satisfaction
 
+## November 23 — research: how comparable loops are built; what the owner ruled out
+
+The owner asked for research into loops like Bee Swarm Simulator, then ruled out copying it ("i dont want to copy beeswarm") and said the game is chill ("it should not be running to collect tokesn"). The findings are kept as structure to learn from, not mechanics to lift. Sources: the Bee Swarm Simulator wiki (bee-swarm-simulator.fandom.com: Tools, Scooper, Basic_Bee, Ability_Tokens, Bags, Honey, Instant_Converter, Black_Bear, Mobs, Sprout, Field_Boost), the Pet Simulator, Mining Simulator, Vampire Survivors, Dome Keeper (plus gamedeveloper.com "How Dome Keeper focuses on systems that feed into one another"), Deep Rock Galactic: Survivor and Idle Miner Tycoon wikis. No developer commentary on Bee Swarm was found; "why it works" below is inference.
+
+What those loops have that this one lacked, as mechanisms:
+
+1. Automation produces things only the player can turn into more (Bee Swarm tokens last about 4 s, buffs 15-20 s stacking to 10; Vampire Survivors gems). **Ruled out here in that form: nothing to run to.**
+2. The player has a production verb of their own that beats one unit early (a starter tool is about 5 pollen/s against a bee's 2.5). **Ruled out earlier: the player does not do the drones' work.**
+3. Yield depends on where you are (flower size x1-5, colour match, depletion). Here: where you stake the plot.
+4. A capacity limit with a deliberate cash-in (bags 200 to 1,000,000; standing on the hive pad). Here now: the plot is the unit, one payout when it is done.
+5. A pinned, concrete next goal with a named reward ("100 Sunflower pollen for 200 honey", up to an egg at quest 6). Missing here.
+6. Count gates that open places with different rules (5/10/15/25/30/35 bees). Missing here.
+7. Something that prices idle time (mob respawns, 15-minute boosts, Dome Keeper's 72 s). Chill rules most of this out.
+8. Units with distinct behaviours the player composes. Partly here (drone types).
+9. Shared goals and hiding other players' effects. Missing here.
+
+For a chill game the usable ones are 3, 4, 5, 6 and 8, plus what chill games add that these do not: visible completion, discovery, and a place that becomes yours. The brainstorm with the owner is open; nothing in this section is decided.
+
 ## November 23 — why the dig was not a game, and the foreman loop
 
 **What the code showed.** In the dig the player had three things to do and none of them was a decision. (1) Rock came to the bag by itself within 14 studs of anywhere the crew digs. (2) About a third of all cells hid a gem, and every one sealed and waited for a jump: a chore the drones could obviously have done. (3) The jump streak needed two sealed gems within one hop, which almost never happens, and changed only the player's own bounce and speed; the server never saw it. Meanwhile the one command the player owns, the crew buttons, charged from dig breaks but could not be fired in the dig. The crew digs wherever the player stands and all rock was the same, so there was no reason to stand anywhere in particular: the player waited in the middle of the effects.
