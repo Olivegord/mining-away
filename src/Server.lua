@@ -7445,6 +7445,11 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.digMarkPlot(p)
  elseif action=='CollectRubble' then
   scene.digCollectRubble(p,payload)
+ elseif action=='Vacuum' then
+  -- The rock vacuum (DigVacuum) is drawn for everyone while it runs. What it
+  -- picks up still goes through CollectRubble.
+  local on=type(payload)=='table' and payload.on==true and p.digging==true
+  p.player:SetAttribute('Vacuuming',on or nil)
  elseif action=='DigFocus' then
   local point=type(payload)=='table' and payload.point
   if typeof(point)=='Vector3' and scene.digInside(point,2) then

@@ -28,6 +28,7 @@ local DigCube=require('./DigCube')
 -- The painted attacks live in RoleEffectView (bundled before this view).
 local StrikeArt=RoleEffectView and RoleEffectView.StrikeArt or nil
 local RockChunks=require('./RockChunks')
+local DigVacuum=require('./DigVacuum')
 RockChunks.wedges=DigCube.polyWedges
 local ROCK,ROCK_VARIANT=DigCube.rockLook()
 RockChunks.material=ROCK;RockChunks.variant=ROCK_VARIANT
@@ -1421,7 +1422,11 @@ function V:stepShards(now: number)
     continue
    end
   end
-  if f.flyAt and now>=f.flyAt then
+  if f.pull and now>=f.pull then
+   local state,pframe,pk=self:stepPull(f,now)
+   if state=='gone' then self:dropShard(f);table.remove(self.frags,i);continue end
+   frame=pframe;k=pk
+  elseif f.flyAt and now>=f.flyAt then
    local target=self:rubbleTarget(f.dust and f.dust.owner)
    if not f.flyDur then
     -- Owner, Nov 23: "WAY more satisfying". A pop up and out, a beat at the
@@ -4006,7 +4011,8 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  if entry then
   entry.arrived=(entry.arrived or 0)+1
   big=(entry.flyTotal or 0)>=5
-  last=entry.arrived>=(entry.flyTotal or 0) and (entry.part:GetAttribute('CollectedAt') or 0)>0
+  last=(entry.part:GetAttribute('CollectedAt') or 0)>0
+  for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end
  end
  self:rubbleSpark(target,color,last and (big and 14 or 6) or 2)
  if not mine or not self.ctx.audio then return end
@@ -4016,6 +4022,82 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  local climb=math.min(chain.n,25)
  self.ctx.audio:play('rubble_gulp',target,{pitch=1+.03*climb})
  if last then self.ctx.audio:play('rubble_pile',target,{pitch=.95+.02*climb,level=big and 1.2 or .8}) end
+end
+
+-- The rock vacuum (DigVacuum): your own pieces in its cone are lifted and
+-- sucked toward the mouth, and their piles are asked for (CollectRubble).
+function V:vacuumDust(vac: any,now: number)
+ local ask={}
+ local send=now>=(self.touchAt or 0)
+ for part,entry in pairs(self.dust) do
+  if entry.owner==self.meId and part.Parent and not entry.goneAt then
+   local grabbed=false
+   for _,f in ipairs(entry.frags) do
+    if not f.dead and not f.flyAt and not f.pull and stays(f) and f.pos and vac:inCone(f.pos) then
+     if not f.settled and f.loose and f.released then self:settle(f) end
+     if f.settled and f.base then self:startPull(f,now);grabbed=true end
+    end
+   end
+   if grabbed then entry.pulling=true end
+   if send and entry.pulling and entry.units>0 and now>=(entry.askAt or 0) and #ask<12 then
+    entry.askAt=now+TOUCH_RETRY;table.insert(ask,part)
+   end
+  end
+ end
+ if #ask>0 and self.ctx.command then
+  self.touchAt=now+.2
+  pcall(function() self.ctx.command:FireServer('CollectRubble',ask) end)
+ end
+end
+function V:startPull(f: any,at: number)
+ f.pull=at;f.pullStep=nil
+ f.ppos=f.base.Position;f.prot=f.base.Rotation
+ f.pvel=Vector3.yAxis*self.random:NextNumber(5,9)
+ f.pspin=self.random:NextUnitVector();f.pk=f.scale or f.k
+end
+-- Let go (vacuum off, or aimed away before the pile was credited): it drops
+-- back onto the rock where it is.
+function V:dropPull(f: any): (string,CFrame,number)
+ f.pull=nil
+ f.base=CFrame.new(f.ppos)*f.prot
+ f.restTo=nil;f.restSeen=nil;f.restCheck=0;f.restOff=.4;f.fallV=0;f.settled=true
+ return 'drop',f.base,f.pk or f.k
+end
+function V:stepPull(f: any,now: number): (string,CFrame?,number?)
+ local vac=self.ctx.field and self.ctx.field.vac
+ local dt=math.clamp(now-(f.pullStep or now),0,.05);f.pullStep=now
+ local entry=f.dust
+ local credited=entry~=nil and (entry.units<entry.initial or (entry.part:GetAttribute('CollectedAt') or 0)>0)
+ local mouth=vac and vac.on and vac.mouth
+ if not mouth then
+  if credited then
+   -- Already paid for: it finishes the trip into the backpack instead.
+   f.pull=nil;f.base=CFrame.new(f.ppos)*f.prot
+   f.flyAt=now;f.flyFrom=f.ppos;f.flyK=f.pk;f.flyDur=nil
+   return 'fly',f.base,f.pk
+  end
+  return self:dropPull(f)
+ end
+ local to=mouth-f.ppos
+ local dist=to.Magnitude
+ if credited and dist<1.3 then
+  self:rubbleArrive(f,mouth,now);vac:gulp()
+  return 'gone',nil,nil
+ end
+ if not credited and dist>DigVacuum.RANGE+4 then return self:dropPull(f) end
+ local dir=dist>1e-3 and to/dist or Vector3.zero
+ local v=f.pvel*math.exp(-2.5*dt)+dir*(60+700/(dist+1.5))*dt
+ if not credited and dist<2.4 then
+  -- No credit yet (or a full backpack): it rattles at the mouth.
+  v=Vector3.zero
+  f.ppos=mouth-dir*2.3+self.random:NextUnitVector()*.12
+ else
+  if v.Magnitude>70 then v=v.Unit*70 end
+  f.ppos+=v*dt
+ end
+ f.pvel=v
+ f.prot=f.prot*CFrame.fromAxisAngle(f.pspin,dt*(4+40/(dist+1)))
+ return 'pull',CFrame.new(f.ppos)*f.prot,(f.pk or f.k)*math.clamp(.35+dist/4,.35,1)
 end
 
 -- Your own rubble: touching any piece of a pile asks the server for it
@@ -4028,7 +4110,7 @@ function V:touchDust(now: number)
   local count,piles=0,{}
   for _,entry in pairs(self.dust) do
    local n=0
-   for _,f in ipairs(entry.frags) do if not f.dead and not f.flyAt and stays(f) then n+=1 end end
+   for _,f in ipairs(entry.frags) do if not f.dead and not f.flyAt and not f.pull and stays(f) then n+=1 end end
    count+=n
    if n>1 then table.insert(piles,entry) end
   end
@@ -4038,7 +4120,7 @@ function V:touchDust(now: number)
     if count<=RESTING_MAX then break end
     local kept=false
     for _,f in ipairs(entry.frags) do
-     if not f.dead and not f.flyAt and stays(f) and (f.settled or not f.loose) then
+     if not f.dead and not f.flyAt and not f.pull and stays(f) and (f.settled or not f.loose) then
       if not kept then kept=true
       else
        -- Leaves the pile and fades like ordinary rubble.
@@ -4084,7 +4166,12 @@ function V:stepDust(now: number)
  local root=me and me.Character and me.Character:FindFirstChild('HumanoidRootPart')
  self.meId=me and me.UserId
  self.mePos=root and root:IsA('BasePart') and root.Position or nil
- if V.TOUCH_RUBBLE then self:touchDust(now) end
+ local vac=self.ctx.field and self.ctx.field.vac
+ local vacOn=vac~=nil and vac.on==true and vac.mouth~=nil
+ if V.TOUCH_RUBBLE then
+  if vacOn then self:vacuumDust(vac,now) end
+  self:touchDust(now)
+ end
  for part,entry in pairs(self.dust) do
   local keeper=entry.keeper
   local collected=entry.units<entry.initial or (part:GetAttribute('CollectedAt') or 0)>0
@@ -4097,7 +4184,7 @@ function V:stepDust(now: number)
     local gone=0
     local wait={}
     for _,f in ipairs(entry.frags) do
-     if f.dead or f.flyAt then gone+=1 else table.insert(wait,f) end
+     if f.dead or f.flyAt or f.pull then gone+=1 else table.insert(wait,f) end
     end
     if gone<want and #wait>0 then
      -- Nearest piece first, so the pile is pulled up toward you in a wave.
@@ -4107,7 +4194,9 @@ function V:stepDust(now: number)
      local n=0
      for _,f in ipairs(wait) do
       if gone>=want then break end
-      f.flyAt=now+step*n;f.flyFrom=f.pos or f.from;f.flyK=f.scale
+      -- With the vacuum running the rest of the pile is sucked in too.
+      if vacOn and f.settled and f.base then self:startPull(f,now+step*n)
+      else f.flyAt=now+step*n;f.flyFrom=f.pos or f.from;f.flyK=f.scale end
       n+=1;gone+=1
      end
      entry.flyTotal=(entry.flyTotal or 0)+n
@@ -4582,6 +4671,7 @@ Field.__index=Field
 V.Field=Field
 function V.newField(ctx: any)
  local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil},Field)
+ self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced})
  table.insert(self.connections,UIS.InputBegan:Connect(function(input,processed) V.inputBegan(self :: any,input,processed) end))
  table.insert(self.connections,UIS.InputEnded:Connect(function(input,processed) self:inputEnded(input,processed) end))
  return self
@@ -4628,6 +4718,7 @@ end
 function Field:update()
  local now=os.clock()
  if now>=self.scanAt then self.scanAt=now+.5;self:scan() end
+ self.vac:step(now)
  for _,view in pairs(self.views) do if view.cube then view:update() end end
  self:stepLamp(now)
 end
@@ -4699,6 +4790,7 @@ function Field:inputEnded(input: InputObject,processed: boolean)
 end
 function Field:destroy()
  for _,c in ipairs(self.connections) do c:Disconnect() end
+ self.vac:destroy()
  for key,view in pairs(self.views) do view:destroy();self.views[key]=nil end
 end
 

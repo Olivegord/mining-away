@@ -12,6 +12,7 @@ local INK=Color3.fromRGB(16,18,32)
 local WHITE=Color3.new(1,1,1)
 local SIZE=84
 local PLOT_KEYS={Enum.KeyCode.E,Enum.KeyCode.DPadDown,'E'}
+local VACUUM_KEYS={Enum.KeyCode.V,Enum.KeyCode.ButtonL2,'Hold V'}
 
 local function corner(parent,radius)
  local c=Instance.new('UICorner');c.CornerRadius=radius or UDim.new(1,0);c.Parent=parent;return c
@@ -53,12 +54,19 @@ function View.new(refs)
  row.Padding=UDim.new(0,12);row.SortOrder=Enum.SortOrder.LayoutOrder;row.Parent=dock
  self.dock=dock
  self:buildPlot()
+ self:buildVacuum()
+ if UIS.InputEnded then
+  self.inputUp=UIS.InputEnded:Connect(function(input)
+   if input.KeyCode==VACUUM_KEYS[1] or input.KeyCode==VACUUM_KEYS[2] then self.vacuumKey=false end
+  end)
+ end
  self.input=UIS.InputBegan:Connect(function(input,processed)
   if processed then return end
   for i,keys in ipairs(KEYS) do
    if input.KeyCode==keys[1] or input.KeyCode==keys[2] then self:fire(i) end
   end
   if input.KeyCode==PLOT_KEYS[1] or input.KeyCode==PLOT_KEYS[2] then self:markPlot() end
+  if input.KeyCode==VACUUM_KEYS[1] or input.KeyCode==VACUUM_KEYS[2] then self.vacuumKey=true end
  end)
  local net=game:GetService('ReplicatedStorage'):WaitForChild('MiningAway')
  local event=net:WaitForChild('CrewFX',10)
@@ -108,6 +116,58 @@ function View:buildPlot()
  ring.Activated:Connect(function() self:markPlot() end)
  local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
  self.plot={holder=holder,ring=ring,scale=scale,key=key,name=name,folder=folder,ghost=plotStrips(folder,'PlotGhost'),mark=plotStrips(folder,'PlotEdge')}
+end
+-- The rock vacuum button (owner, Nov 23: "lets try the vacuum. make it a cone
+-- shaped tool"): beside the plot button while you are on the dig field. Hold
+-- it (or V, gamepad L2) to run the vacuum; DigVacuum does the rest.
+local VACUUM_COLOR=Color3.fromRGB(120,226,214)
+function View:buildVacuum()
+ local refs=self.refs
+ local holder=Instance.new('Frame');holder.Name='VacuumButton';holder.BackgroundTransparency=1;holder.Visible=false
+ holder.AnchorPoint=Vector2.new(1,1);holder.Size=UDim2.fromOffset(SIZE,SIZE+26);holder.Parent=refs.gui
+ local ring=Instance.new('TextButton');ring.Name='Button';ring.Text='';ring.AutoButtonColor=false
+ ring.Size=UDim2.fromOffset(SIZE,SIZE);ring.BackgroundColor3=INK;ring.BackgroundTransparency=.15;ring.Parent=holder;corner(ring)
+ local scale=Instance.new('UIScale');scale.Parent=ring
+ local stroke=Instance.new('UIStroke');stroke.Thickness=3;stroke.Color=VACUUM_COLOR;stroke.Transparency=.1;stroke.Parent=ring
+ -- A little funnel: a wide mouth over a narrow neck.
+ local mouth=Instance.new('Frame');mouth.AnchorPoint=Vector2.new(.5,.5);mouth.Position=UDim2.fromScale(.5,.28)
+ mouth.Size=UDim2.fromOffset(30,6);mouth.BackgroundColor3=VACUUM_COLOR;mouth.BorderSizePixel=0;mouth.Parent=ring;corner(mouth,UDim.new(0,3))
+ local neck=Instance.new('Frame');neck.AnchorPoint=Vector2.new(.5,.5);neck.Position=UDim2.fromScale(.5,.42)
+ neck.Size=UDim2.fromOffset(12,12);neck.BackgroundColor3=VACUUM_COLOR;neck.BorderSizePixel=0;neck.Rotation=45;neck.Parent=ring
+ local name=label(ring,'VACUUM',15);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.74);name.Size=UDim2.fromScale(.86,.3)
+ local key=label(holder,VACUUM_KEYS[3],15,Color3.fromRGB(230,232,255));key.Size=UDim2.new(1,0,0,20);key.Position=UDim2.new(0,0,1,-20)
+ local function press(input)
+  local t=input.UserInputType
+  return t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch
+ end
+ -- (Signals the test doubles lack are skipped.)
+ local function hook(signal,fn) return signal and signal:Connect(fn) or nil end
+ hook(ring.InputBegan,function(input) if press(input) then self.vacuumPress=input end end)
+ hook(ring.InputEnded,function(input) if press(input) then self.vacuumPress=nil end end)
+ -- A finger that slides off the button keeps the vacuum running until lifted.
+ self.vacuumUp=hook(UIS.InputEnded,function(input)
+  if self.vacuumPress and (input==self.vacuumPress or (input.UserInputType==Enum.UserInputType.MouseButton1 and self.vacuumPress.UserInputType==Enum.UserInputType.MouseButton1)) then self.vacuumPress=nil end
+ end)
+ self.vacuum={holder=holder,ring=ring,scale=scale,stroke=stroke,key=key}
+end
+-- True while the vacuum is held and the button is showing.
+function View:vacuumHeld(): boolean
+ local v=self.vacuum
+ return v~=nil and v.holder.Visible and (self.vacuumKey==true or self.vacuumPress~=nil)
+end
+function View:stepVacuum(now)
+ local v=self.vacuum;local plot=self.plot
+ if not v or not plot then return end
+ v.holder.Visible=plot.holder.Visible
+ if not v.holder.Visible then self.vacuumPress=nil;return end
+ local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
+ -- Just left of the plot button (stepPlot places that one the same way).
+ local lift=(self.dock.Visible and SIZE+44 or 0)
+ v.holder.Position=touch and UDim2.new(1,-150-SIZE-14,1,-18-lift) or UDim2.new(1,-20-SIZE-14,1,-20-lift)
+ v.key.Visible=not touch
+ local held=self:vacuumHeld()
+ v.scale.Scale=held and .92+.03*math.sin(now*40) or 1
+ v.ring.BackgroundColor3=held and VACUUM_COLOR:Lerp(INK,.55) or INK
 end
 function View:markPlot()
  local plot=self.plot
@@ -387,9 +447,15 @@ function View:update(now)
  self:stepShocks(now)
  self:stepBeams(serverNow)
  self:stepPlot(now,root)
+ self:stepVacuum(now)
 end
 
 function View:blocks(point)
+ local vac=self.vacuum
+ if vac and vac.holder.Visible then
+  local p,s=vac.holder.AbsolutePosition,vac.holder.AbsoluteSize
+  if point.X>=p.X and point.X<=p.X+s.X and point.Y>=p.Y and point.Y<=p.Y+s.Y then return true end
+ end
  local plot=self.plot
  if plot and plot.holder.Visible then
   local p,s=plot.holder.AbsolutePosition,plot.holder.AbsoluteSize
@@ -402,6 +468,9 @@ end
 
 function View:destroy()
  if self.input then self.input:Disconnect() end
+ if self.inputUp then self.inputUp:Disconnect() end
+ if self.vacuumUp then self.vacuumUp:Disconnect() end
+ if self.vacuum then self.vacuum.holder:Destroy() end
  if self.fxConnection then self.fxConnection:Disconnect() end
  if self.plot then self.plot.holder:Destroy();self.plot.folder:Destroy() end
  self.dock:Destroy()
