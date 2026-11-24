@@ -243,6 +243,21 @@ function View:throwPlot(ray)
  self.tool=nil
  self.refs.audio:play('tool_windup',from,{level=.5,pitch=1.5})
 end
+-- Owner, Nov 24: "make it slow the movement speed when holding items". A
+-- tool in hand takes TOOL_SLOW studs/s off your walk speed while it is out
+-- (added on top of whatever else changes the speed, and given back exactly).
+local TOOL_SLOW={vacuum=5,plot=3}
+function View:stepToolSlow()
+ local character=self.refs.player.Character
+ local humanoid=character and character:FindFirstChildOfClass('Humanoid')
+ if self.slowHumanoid and self.slowHumanoid~=humanoid then self.slow=nil;self.slowHumanoid=nil end
+ local want=self.tool and TOOL_SLOW[self.tool] or 0
+ local have=self.slow or 0
+ if humanoid and want~=have then
+  humanoid.WalkSpeed=math.max(0,humanoid.WalkSpeed-want+have)
+  self.slow=want>0 and want or nil;self.slowHumanoid=want>0 and humanoid or nil
+ end
+end
 function View:stepPlot(now,root)
  local plot=self.plot
  if not plot then return end
@@ -260,6 +275,7 @@ function View:stepPlot(now,root)
  self.root=root;self.ground=ground
  self.bar.Visible=show
  if not show then self.tool=nil end
+ self:stepToolSlow()
  local clock=os.clock()
  if show then
   local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
@@ -658,6 +674,7 @@ function View:destroy()
  if self.input then self.input:Disconnect() end
 
  if self.fxConnection then self.fxConnection:Disconnect() end
+ self.tool=nil;self:stepToolSlow()
  if self.bar then self.bar:Destroy() end
  if self.plot then self.plot.folder:Destroy() end
  self.dock:Destroy()

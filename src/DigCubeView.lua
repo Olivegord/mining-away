@@ -4076,6 +4076,25 @@ function V:pullMass(f: any): number
  return f.pmass
 end
 function V:pullRattle(f: any): number return .08+.05*self:pullMass(f) end
+-- A short streak of light behind a piece in flight (so it reads from the
+-- third-person camera); removed when it lands or is let go.
+function V:pullTrail(f: any,on: boolean)
+ if not on then
+  if f.ptrail then for _,x in ipairs(f.ptrail) do x:Destroy() end;f.ptrail=nil end
+  return
+ end
+ if f.ptrail or self:reduced() then return end
+ local part=f.parts[1] and f.parts[1].part
+ if not part then return end
+ local a0=Instance.new('Attachment');a0.Position=Vector3.new(0,.12,0);a0.Parent=part
+ local a1=Instance.new('Attachment');a1.Position=Vector3.new(0,-.12,0);a1.Parent=part
+ local trail=Instance.new('Trail');trail.Attachment0=a0;trail.Attachment1=a1;trail.Lifetime=.14;trail.LightEmission=.6;trail.FaceCamera=true
+ trail.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(120,226,214))
+ trail.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.25),NumberSequenceKeypoint.new(1,1)})
+ trail.WidthScale=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,.2)})
+ trail.Parent=part
+ f.ptrail={trail,a0,a1}
+end
 function V:startPull(f: any,at: number)
  f.pull=at;f.pullStep=nil;f.pullFrom=at-self:pullRattle(f)
  f.ppos=f.base.Position;f.prot=f.base.Rotation
@@ -4086,6 +4105,7 @@ end
 -- Let go (vacuum off, or aimed away before the pile was credited): it drops
 -- back onto the rock where it is.
 function V:dropPull(f: any): (string,CFrame,number)
+ self:pullTrail(f,false)
  f.pull=nil
  f.base=CFrame.new(f.ppos)*f.prot
  f.restTo=nil;f.restSeen=nil;f.restCheck=0;f.restOff=.4;f.fallV=0;f.settled=true
@@ -4113,6 +4133,7 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  if not mouth or not aim then
   if credited then
    -- Already paid for: it finishes the trip into the backpack instead.
+   self:pullTrail(f,false)
    f.pull=nil;f.base=CFrame.new(f.ppos)*f.prot
    f.flyAt=now;f.flyFrom=f.ppos;f.flyK=f.pk;f.flyDur=nil
    return 'fly',f.base,f.pk
@@ -4123,6 +4144,7 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local k=f.pk or f.k
  if first then
   f.pstart=now;f.pfrom=f.ppos
+  self:pullTrail(f,true)
   f.pdur=math.clamp(.2+(f.ppos-mouth).Magnitude*.016,.2,.5)+.05*mass
   -- Breaks loose: a puff of grit and a click.
   local part=f.parts[1] and f.parts[1].part
@@ -4156,6 +4178,7 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  end
  local last=entry~=nil and #entry.frags>=3
  if last then for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end end
+ self:pullTrail(f,false)
  self:rubbleArrive(f,mouth,now)
  local part=f.parts[1] and f.parts[1].part
  vac:gulp(part and part.Color,last or mass>1.8)

@@ -54,6 +54,12 @@ local FUNNEL={
  {x=.86,len=.12,d=2.1,c=TRIM,name='Lip'},
 }
 local MOUTH_X=.92
+-- Owner, Nov 24 (seen in a recorded Play): from the usual camera behind the
+-- player the tool was a small blob on the hip and everything it took went
+-- in hidden behind the body. It is half as big again and held out to the
+-- right and forward, so the mouth and what goes into it are in view.
+local TOOL=1.5
+local GRIP=Vector3.new(1.55,-.35,-1.5)
 
 function Vac.new(ctx: any)
  return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10},Vac)
@@ -90,6 +96,24 @@ local function part(parent: Instance,name: string,color: Color3,cylinder: boolea
  return p
 end
 
+-- A flat triangle a, b, c from two wedges (the usual two-wedge triangle).
+local function triangle(w1: BasePart,w2: BasePart,a: Vector3,b: Vector3,c: Vector3)
+ local ab,ac,bc=b-a,c-a,c-b
+ local abd,acd,bcd=ab:Dot(ab),ac:Dot(ac),bc:Dot(bc)
+ if abd>acd and abd>bcd then c,a=a,c elseif acd>bcd and acd>abd then a,b=b,a end
+ ab,ac,bc=b-a,c-a,c-b
+ local right=ac:Cross(ab)
+ if right.Magnitude<1e-4 then return end
+ right=right.Unit
+ local up=bc:Cross(right).Unit
+ local back=bc.Unit
+ local height=math.abs(ab:Dot(up))
+ w1.Size=Vector3.new(.05,height,math.abs(ab:Dot(back)))
+ w1.CFrame=CFrame.fromMatrix((a+b)/2,right,up,back)
+ w2.Size=Vector3.new(.05,height,math.abs(ac:Dot(back)))
+ w2.CFrame=CFrame.fromMatrix((a+c)/2,-right,up,-back)
+end
+
 function Vac:rig(player: Player): any
  local r=self.rigs[player]
  if r then return r end
@@ -108,7 +132,17 @@ function Vac:rig(player: Player): any
  local flare=part(model,'Flare',AIR,true);flare.Material=Enum.Material.Neon;flare.Transparency=1
  -- A glowing band on the canister: the color of what went in last.
  local glow=part(model,'Glow',MOUTH,true);glow.Material=Enum.Material.Neon;glow.Size=Vector3.new(.5,.84,.84)
- r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,glowColor=MOUTH,weight=0,shown=false}
+ -- The reach: a faint fan on the ground over what the cone can take
+ -- (static, no moving wind: the owner turned the air rings down).
+ local fan={}
+ if player==Players.LocalPlayer then
+  for n=1,2 do
+   local wedge=Instance.new('WedgePart');wedge.Name='Reach';wedge.Anchored=true;wedge.CanCollide=false;wedge.CanQuery=false;wedge.CanTouch=false
+   wedge.CastShadow=false;wedge.Material=Enum.Material.Neon;wedge.Color=MOUTH;wedge.Transparency=1;wedge.Parent=model
+   fan[n]=wedge
+  end
+ end
+ r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,fan=fan,glowColor=MOUTH,weight=0,shown=false}
  if player==Players.LocalPlayer then
   -- The run counter over the tool.
   local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(120,46)
@@ -280,14 +314,14 @@ end
 function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,reduced: boolean,mine: boolean)
  -- Held at the right hip, pointing along the aim; pops to size as it comes
  -- out. Each gulp recoils it back and twists it; a jammed piece shakes it.
- local grip=root.CFrame:PointToWorldSpace(Vector3.new(.75,-.15,-1.2))
+ local grip=root.CFrame:PointToWorldSpace(GRIP)
  local kick=(r.kick or 0);r.kick=math.max(0,kick-.14)
  local twist=(r.twist or 0);r.twist=twist*.82
  local strain=mine and self.strainV or 0
  local shake=strain>0 and Vector3.new(0,math.sin(now*90)*.06,math.cos(now*77)*.06)*strain or Vector3.zero
  local axis=CFrame.lookAt(grip,grip+aim)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
  local w=r.weight
- local pop=w<1 and (1-(1-w)^3)*(1+.15*math.sin(w*math.pi)) or 1
+ local pop=(w<1 and (1-(1-w)^3)*(1+.15*math.sin(w*math.pi)) or 1)*TOOL
  local wobble=math.sin(now*55)*.025*w
  for _,q in ipairs(r.parts) do
   q.part.CFrame=axis*CFrame.new(q.x*pop,wobble,0)*CFrame.Angles(now*(q.part.Name=='Canister' and 0 or 6),0,0)
@@ -305,14 +339,14 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
    -- The canister squashes short and fat as a piece lands in it.
    local long,fat=1,1
    if q.part.Name=='Canister' then long,fat=1-.22*squash,1+.2*squash end
-   q.part.Size=Vector3.new(s.len*long,s.d*pop*b*fat,s.d*pop*b*fat)
+   q.part.Size=Vector3.new(s.len*long*TOOL,s.d*pop*b*fat,s.d*pop*b*fat)
   end
  end
  -- The canister band glows in the color of the last rock in, then cools.
  local age=os.clock()-(r.glowAt or -10)
  local heat=math.clamp(1-age/1.2,0,1)
  r.glow.CFrame=axis*CFrame.new(-1.15*pop,wobble,0)
- r.glow.Size=Vector3.new(.5,(.84+.08*heat)*pop,(.84+.08*heat)*pop)
+ r.glow.Size=Vector3.new(.5*TOOL,(.84+.08*heat)*pop,(.84+.08*heat)*pop)
  r.glow.Color=MOUTH:Lerp(r.glowColor or MOUTH,.35+.65*heat)
  r.glow.Transparency=w>.02 and .55-.5*heat or 1
  if r.count then
@@ -342,6 +376,22 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  r.flare.Size=Vector3.new(.05,lip*(1.02+.25*flash),lip*(1.02+.25*flash))
  r.flare.CFrame=axis*CFrame.new((MOUTH_X+.02)*pop,wobble,0)
  r.flare.Transparency=(w>.02 and flash>.02) and 1-.8*flash or 1
+ -- The reach fan, flat on the ground in front, a touch brighter on a gulp.
+ if r.fan[1] then
+  local flat=Vector3.new(aim.X,0,aim.Z)
+  if reduced or w<.3 or flat.Magnitude<1e-3 then
+   for _,f in ipairs(r.fan) do f.Transparency=1 end
+  else
+   flat=flat.Unit
+   local side=flat:Cross(Vector3.yAxis).Unit
+   local y=root.Position.Y-2.85
+   local apex=Vector3.new(mouth.X,y,mouth.Z)-flat*.6
+   local reach=Vac.RANGE*.92
+   local half=reach*math.tan(Vac.ANGLE)
+   triangle(r.fan[1],r.fan[2],apex,apex+flat*reach+side*half,apex+flat*reach-side*half)
+   for _,f in ipairs(r.fan) do f.Transparency=.9-.08*flash-.04*(w-.3) end
+  end
+ end
  -- The hum: spins up, and lifts while pieces go in.
  if self.ctx.audio and w>.5 then
   local key=mine and self or r

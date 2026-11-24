@@ -110,12 +110,18 @@ do
  assert(crew.bar.Visible,'the toolbar shows on the dig field')
  for _,strip in ipairs(plot.ghost) do assert(strip.Transparency==1,'no preview square until the marker is out') end
  -- The vacuum: one press and it runs; press again and it stops.
+ pl.Character:FindFirstChildOfClass('Humanoid').WalkSpeed=16
  uis.InputBegan:Fire({KeyCode=Enum.KeyCode.V},false)
  assert(crew.tool=='vacuum' and crew:vacuumHeld(),'V takes the vacuum out and it runs')
+ local hum=pl.Character:FindFirstChildOfClass('Humanoid')
+ local walk=hum and hum.WalkSpeed
  realTime+=.5;crew:update(realTime)
+ if hum then assert(hum.WalkSpeed==walk-5,'holding the vacuum slows you: '..tostring(hum.WalkSpeed)) end
  assert(crew:vacuumHeld(),'it keeps running with nothing held down')
  crew.slots.vacuum.ring.Activated:Fire()
  assert(crew.tool==nil and not crew:vacuumHeld(),'pressing the slot again puts it away')
+ crew:update(realTime)
+ if hum then assert(hum.WalkSpeed==walk,'putting it away gives the speed back exactly') end
  realTime+=.5
  uis.InputBegan:Fire({KeyCode=Enum.KeyCode.One},false)
  assert(crew.tool=='vacuum','1 is the vacuum slot')
