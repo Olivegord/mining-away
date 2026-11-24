@@ -485,8 +485,8 @@ do
  gemCount=gems
  gemDensity=gems/vol*1000
  gemRatio=(lowG/lowV)/(highG/highV)
- -- (Nov 23, later: gems rarer, about .2 per 1000 cubic studs; was .95.)
- check(gemDensity>=.12 and gemDensity<=.3,'gems per 1000 cubic studs: '..gemDensity)
+ -- (Nov 23, later: gems rarer, about .1 per 1000 cubic studs; was .95, then .2.)
+ check(gemDensity>=.06 and gemDensity<=.16,'gems per 1000 cubic studs: '..gemDensity)
  -- (3-layer test field: a third of the cells sit in the top layer, where
  -- ore veins are rarer, and its small edge cells skew the quarters: .65 there.)
  check(gemRatio>=(D.LAYERS<9 and .65 or .75) and gemRatio<=1.33,'gems per volume, smallest quarter of cells vs largest: '..gemRatio)

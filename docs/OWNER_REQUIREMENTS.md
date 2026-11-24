@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 23 — visibility: every hole a pit, the Nov 22 debris back, depth you can see
+
+"hmm. the main issue is its just too hard ot see what is happening, and ores dotn feel rare. figure out visibility. its just hard to see that you are mining. one idea is to make sure every hole is a hole, so the top layer is the wides, and the bottom is the least wide so there are no outcrops and it looks like a pit. other than that, you have ot figure out how to tune rock bits and highlights so it is clear what the heck is happening when drones mines". Then, on a frame of `docs/review/media/dig-nested-stages-gems.mp4` (the Nov 22 12:45 build, `578ded8`): "whoa. that old picture you pulled up had much better debris. get that debrris treatment vibe back. where the rocks did not go flying, they were the same color, etc. the main issue i found is depth. it is REALLY hard to see depth".
+
+This supersedes the Nov 22-23 debris direction (thrown further, aimed throws, hinged halves and chain hops, dark scorched rubble, high-flying chips): rubble does not fly and keeps the rock's colour. Earlier the same evening, on the loop itself: "nah still no. these are really not adressign teh issue of what th eplayer is looking for. ores? rock? jumping on ores, auto ores. trying to automate. what what what". That question is still open; "ore is the part for your next drone" was proposed and not answered.
+
 ## November 23 — 4 layers, rarer gems, far less clutter; a chill game, not a Bee Swarm copy
 
 "ok make it 4 layers. teh issue is the game is FAR too cluttered rn. first of all make gems rarer, then figure out how to make the game fun. research the gameloops of similar games like beeswarm sim". While that was being built: "yeah i dont want to copy beeswarm", then "help me brainstorm other ideas. this is a more chill game,. so it should not be running to collect tokesn".

@@ -477,6 +477,14 @@ local function runRole(role,slot)
  local d=p.drones[1]
  assert(#p.drones==1 and d.role==role,'a crew of one '..role)
  local stats={role=role,shapes={},breakers={},dive=false,brittle=false,hints=nil,digMining=false,badKey=nil,pulse0=d.minePulseSerial}
+ -- (Gems are rare now: give the Needler some nearby to hint at.)
+ if role=='Needler' then
+  local planted=0
+  for _,id in ipairs(dig.cube.layers[1].cells) do
+   local c=dig.cube.cells[id]
+   if planted<8 and not dig.gems[id] and (c.cx-W*.3)^2+(c.cz-W*.3)^2<20*20 then dig.gems[id]={tier=1,count=1,treasure=false};planted+=1 end
+  end
+ end
  local gems0=gemCount();rocks=0
  for _=1,RUN do
   tick(1)
@@ -1066,6 +1074,7 @@ do
  assert(total>=6,'the plot covers several cells: '..total)
  -- One haul, one payout: rock goes straight into the bag (no piles, no
  -- bag limit), nothing sells on the way, and the plot pays out when it ends.
+ local pitShape='?'
  local sales={}
  local realReceipt=scene.sendSaleReceipt
  scene.sendSaleReceipt=function(pp,id,result,...) if pp==p then table.insert(sales,result) end;return realReceipt(pp,id,result,...) end
@@ -1095,23 +1104,29 @@ do
  assert(math.abs(sales[1].quartz-haul)<=math.max(2,haul*.02),'the payout is the haul shown: '..tostring(sales[1].quartz)..' vs '..haul)
  scene.sendSaleReceipt=realReceipt
  assert(pl:GetAttribute('MA_DigPlot')==nil and pl:GetAttribute('MA_DigPlotDone')~=nil,'the outline goes and the player is told')
- local stray,left,inside,far=0,0,0,0
+ -- A pit (owner, Nov 23): the top layer is the widest and each layer below
+ -- narrower; nothing was cut from under rock and nothing outside the square.
+ local pit=DigCube.plotCells(cube,{plot.x0-dig.origin.X,plot.z0-dig.origin.Z,plot.x1-dig.origin.X,plot.z1-dig.origin.Z})
+ local stray,left,inside=0,0,0
+ local perLayer={}
  for id in pairs(cube.removed) do
-  if inPlot(id) then inside+=1 else
-   stray+=1
-   local c=cube.cells[id]
-   local x,z=c.cx+dig.origin.X,c.cz+dig.origin.Z
-   if x<plot.x0-12 or x>plot.x1+12 or z<plot.z0-12 or z>plot.z1+12 then far+=1 end
-  end
+  if pit[id] then inside+=1;local L=cube.cells[id].layer;perLayer[L]=(perLayer[L] or 0)+1 else stray+=1 end
+  assert(DigCube.open(cube,id),'no rock is left over a dug cell (no outcrop): '..id)
  end
- for id in ipairs(cube.cells) do if inPlot(id) and not cube.removed[id] and not (cube.fixed and cube.fixed[id]) then left+=1 end end
- -- Rock outside that rested on a plot cell may fall in (DigCube.collapse):
- -- the rim caves a little, but nothing far from the square is cut.
- assert(far==0 and stray<=inside*.35,'the crew keeps to the plot and its rim: '..stray..' cells outside ('..far..' far), '..inside..' inside')
- assert(left<=math.max(2,total*.08),'the whole plot is dug out: '..left..' of '..total..' cells left')
+ total=0
+ for id in pairs(pit) do total+=1;if not cube.removed[id] then left+=1 end end
+ assert(stray==0,'only the pit is dug: '..stray..' cells outside it')
+ assert(left==0,'the whole pit is dug out: '..left..' of '..total..' cells left')
+ local shape={}
+ for L=1,DigCube.LAYERS do
+  shape[L]=perLayer[L] or 0
+  if L>1 then assert(shape[L]<shape[L-1] or shape[L]==0,'each layer is narrower than the one above: '..table.concat(shape,' > ')) end
+ end
+ assert(shape[1]>=20 and shape[2]>=8,'a real pit, two layers and more: '..table.concat(shape,' > '))
+ pitShape=table.concat(shape,' > ')
  for _,d in ipairs(p.drones) do assert(d.digJob==nil,'the crew is released when the plot is done') end
  pl.Character:PivotTo(CFrame.new(spot));tick(3)
- print(string.format('PASS plots: no plot no digging, the button stamps a %d-stud square around the player, the crew digs it out (%d of %d cells, %d outside) while the player is away, then it ends (API doubles; button, outline and feel NOT verified)',DigCube.PLOT.size,inside,total,stray))
+ print(string.format('PASS plots: no plot no digging, the button stamps a %d-stud square around the player, the crew digs it out as a pit (%d cells, per layer %s, none outside, nothing cut from under rock) while the player is away, then it ends (API doubles; button, outline and feel NOT verified)',DigCube.PLOT.size,inside,pitShape))
 end
 -- ===== Better drones dig much harder (owner, Nov 23: a test) =====
 do

@@ -1,3 +1,16 @@
+## November 23 — visibility: plots dig as stepped pits, the Nov 22 debris, a steep depth ramp, ore rarer again
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **Not seen in Play**; the debris was matched to the code of `578ded8` and one frame of its recording, not to a new recording.
+
+- **Every plot is a pit** (`DigCube.plotCells`, `DigCube.open`): the top layer is every cell centred in the square; below, a cell is in the pit only if every cell over any part of it is too, and it is cut only once all the rock over it is gone. Nothing is cut from under rock, so no outcrops and no cave-ins; each layer is a narrower terrace. Test pit at 48 studs: 35 > 27 > 22 > 13 cells per layer, none outside. This replaces the rule from earlier today that cut plot cells under outside rock (`diggable`'s `allow` is gone). Plot size 40 -> 48, since a pit narrows with depth.
+- **Debris** (`V.CLASSIC_RUBBLE=true`, `CLASSIC_FX`, every drone type): Voronoi pieces in the rock's own colour, darkened 6-30% at random and never scorched; a small pop (2-6 studs/s out, 5-11 up, a random tumble; friction .8); they rest in the hole and after 1.15 s the lowest shrinks away, then the next. Off in this mode: aimed throws and the 1.6x/1.2x throw, hinged halves and chain hops, high chips, smoke trails, the shrink-as-soon-as-slow rule. `V.CLASSIC_RUBBLE=false` restores the per-type throws; their tests run in that mode.
+- **Depth** (`DigCube.LAYER_HUES`): same lilac-to-slate family, but a steep even ramp; under the ground-coloured top layer the layers are about 122 / 95 / 70 of 255 in brightness at 4 layers (were 121 / 110 / 61: layers 2 and 3 were nearly the same). The alternate-layer band is off below 7 layers. With terraces, each floor is one step darker than the wall above it.
+- **Target**: the piece being cut has a stronger outline and fill (own outline transparency .2, was .45; fill .84, was .9; others' outline .65, was .8).
+- **Ore rarer again**: veins 2.7% of cells (1% at the surface; `ORE_NOISE` .84), lucky gems 1 cell in 250, 2 treasure pockets a chunk; about .1 gems per 1000 cubic studs (was .2 this afternoon, .95 this morning): 2 or 3 in a 48-stud pit. Gem value unchanged.
+- **Cube shape no longer depends on ore settings**: the ore tier roll is drawn for every cell, so changing how common ore is does not reshuffle a seed's cells (it did, which is also why one cube test flipped). This changes every seed's cells once, now.
+- Tests: `test_dig_flow.py` (pit shape, nothing outside, nothing cut under rock, whole pit dug), `test_rock_chunks.py` (classic debris: speeds, colour, rests then sinks, no halves/chips/aim), bands in `test_dig_cube.py`. All 32 suites pass/fail as before.
+- Not done: nothing here addresses lighting or shadows (rock still casts no shadow, by an earlier choice); the top layer's walls are still the ground's colour; no new recording exists to compare the debris against.
+
 ## November 23 — 4 layers, rarer gems, one haul and one payout per plot, less on screen
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **Not seen in Play.**

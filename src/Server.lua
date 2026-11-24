@@ -4634,7 +4634,7 @@ function scene.digPick(d,p)
  -- A plot's edge is the edge: a bigger cut keeps only the cells centred in it.
  if plot then
   local allow=scene.digPlotCells(plot,dig)
-  local function inside(id) return id==seed or allow[id]==true end
+  local function inside(id) return id==seed or (allow[id]==true and DigCube.open(cube,id)) end
   local kept={}
   for _,id in ipairs(ids) do if inside(id) then table.insert(kept,id) end end
   ids=kept

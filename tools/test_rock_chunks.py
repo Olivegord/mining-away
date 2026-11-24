@@ -344,6 +344,11 @@ print('PASS RockChunks: animated wedge-part chunks (no EditableMesh); 8 fps stop
 
 -- ===== DigCubeView pieces =====
 local V=DigCubeView
+-- The sections below cover the per-type throws of Nov 22-23, kept behind
+-- V.CLASSIC_RUBBLE. The default (the Nov 22 12:45 debris, owner Nov 23
+-- evening) has its own section at the end.
+assert(V.CLASSIC_RUBBLE==true,'classic debris by default')
+V.CLASSIC_RUBBLE=false
 local function view()
  local self=setmetatable({ctx={},beams={},splits={},frags={},banners={},dust={},puffs=0,mine={},cellColor={},cellCode={},cellAccent={},cutStage={},flashes={},pending={},floors={},cracks={},crackCells={},sinks={},
   generation=1,applied=0,random=Random.new(11),connections={},tapAt=0,geodes={},geodeOwner={},localOpened={},sealedIds={},chains={},frost={},hints={},shots={}},V)
@@ -839,6 +844,50 @@ do -- every role comes apart its own way
 end
 assert(RockChunks.live==live0,'every piece removed its chunks: '..RockChunks.live)
 print('PASS DigCubeView pieces: chunks per piece, held until its op, crack pops all through the work, slam/pulse/dart/charge pops, Singularity squeeze, Frostbite ice, chunks removed (doubles; looks NOT verified)')
+do -- classic debris (owner, Nov 23 evening): the Nov 22 12:45 treatment for every type
+ V.CLASSIC_RUBBLE=true
+ local function run(code)
+  local self=view();self.physics=true;self.physicsCheckAt=1e9
+  local ids=chunkFor(self,1.6)
+  local op={cells=ids,tier=0,flag='',code=code}
+  local cx,cz=DigCube.chunkCenter(self.cube,ids)
+  local c0=self.cube.cells[ids[1]]
+  local center=self.origin+v3(cx,c0.y1,cz)
+  fakeClock=12000
+  self:shards(op,fakeClock,center,V.ROLE_FX[code].rubble)
+  local rock=self:colorAt(c0.y1-.01,c0.cx,c0.cz)
+  local out={}
+  for _,f in ipairs(self.frags) do
+   assert(not f.pebble,'no high-flying chips')
+   assert(not f.char,'no hinged halves')
+   assert(f.fx and f.fx.classic and f.pattern==nil,'every type uses the same calm break')
+   self:releaseShard(f)
+   assert(not f.fresh,'no aimed throw')
+   local v=f.parts[1].part.AssemblyLinearVelocity or v3(0,0,0)
+   local c=f.parts[1].part.Color
+   table.insert(out,{up=v.Y,flat=v3(v.X,0,v.Z).Magnitude,shade=math.max(c.R,c.G,c.B)/math.max(rock.R,rock.G,rock.B,1e-6)})
+  end
+  return out,self
+ end
+ for _,code in ipairs({'L','C','P','N'}) do
+  local pieces,self=run(code)
+  assert(#pieces>=2 and #pieces<=18,code..' breaks into a handful of pieces: '..#pieces)
+  for _,q in ipairs(pieces) do
+   assert(q.up>=5-1e-6 and q.up<=11+1e-6,string.format('%s: a small pop up, not a throw: %.1f',code,q.up))
+   assert(q.flat<=6+1e-6,string.format('%s: it does not go flying: %.1f studs/s sideways',code,q.flat))
+   assert(q.shade>=.55,string.format('%s: the rock\'s own colour, only a little darker: %.2f',code,q.shade))
+  end
+  -- It rests in the hole: slow pieces are not shrunk away early.
+  for f=1,30 do fakeClock+=1/60;self:stepShards(fakeClock) end
+  local resting=0
+  for _,f in ipairs(self.frags) do if not f.shrinkAt and not f.dead then resting+=1 end end
+  assert(resting>=math.max(1,#pieces-1),code..': the pile rests before it sinks: '..resting..' of '..#pieces)
+  -- Then the pile clears, lowest first.
+  for f=1,60*6 do fakeClock+=1/60;self:stepShards(fakeClock) end
+  assert(#self.frags==0,code..': the pile sinks away: '..#self.frags..' left')
+ end
+ print('PASS classic debris: every type breaks into a few pieces in the rock\'s own colour that pop a little (5-11 up, at most 6 sideways), rest in the hole and sink away; no aimed throws, halves or chips (doubles; looks NOT verified)')
+end
 '''
 
 view = module_bundle(('DigCubeView',)).replace('--!strict\n', '')

@@ -98,7 +98,7 @@ D.GEM_CHANCE_ORE=.5 -- per hidden ore cell in a chunk
 D.GEM_CHANCE_STONE=.05 -- per plain cell: a lucky find anywhere
 D.ROCK_PER_UNIT=150 -- cubic studs of rock per rock drop (bigger chunks drop more)
 D.MAX_ROCK_DROPS=4
-D.TREASURES=3 -- hidden jackpot cells per cube (6 before Nov 23: gems rarer)
+D.TREASURES=2 -- hidden jackpot cells per cube (6, then 3, before Nov 23: gems rarer)
 D.TREASURE_GEMS=3
 -- Ore tiers follow the existing crystal tiers (Workshop.CRYSTAL_TIERS).
 D.ORES={
@@ -125,9 +125,17 @@ local ALPHA='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 -- lilac at the top deepening through periwinkle and powder blue to slate
 -- violet at the bottom: depth reads at a glance, the palette stays calm
 -- (not candyland), and the warm beams and ores pop against it.
+-- Owner, Nov 23: "the main issue i found is depth. it is REALLY hard to see
+-- depth". The same lilac-to-slate family, but a steep, even ramp: every
+-- layer is clearly darker than the one above (about 30% a step at 4
+-- layers: ground, then 140 / 95 / 58 of 255), so a terrace's floor always
+-- stands out from the wall above it. Before: {176,174,206} {160,166,210}
+-- {148,168,210} {136,170,204} {126,164,194} {116,148,190} {108,128,184}
+-- {100,108,170} {92,92,152} {80,76,130} with every other layer banded 14%
+-- darker, which left layers 2 and 3 of 4 nearly the same brightness.
 D.LAYER_HUES={
- {176,174,206},{160,166,210},{148,168,210},{136,170,204},{126,164,194},
- {116,148,190},{108,128,184},{100,108,170},{92,92,152},{80,76,130},
+ {190,196,222},{176,188,218},{164,180,212},{150,170,206},{134,150,194},
+ {118,130,182},{104,112,170},{90,96,152},{76,78,132},{62,62,112},
 }
 D.LAYER_SHIFT=.5 -- how far a layer's second tone leans toward the next hue
 D.LAYER_MUTE=.14 -- share of neutral stone mixed into every hue (the rock stays below the beams and gems)
@@ -136,7 +144,7 @@ D.LAYER_VALUE=.86 -- overall brightness of the rock
 -- color differences between layers!" The depth ramp alone changes too little
 -- from one thin layer to the next, so every other layer is a band a step
 -- darker and a touch warmer: neighbors read apart at a glance.
-D.LAYER_BAND=.14
+D.LAYER_BAND=D.LAYERS>=7 and .14 or 0 -- (only a deep dig needs the banding: its steps are small)
 local STONE_TONE={150,150,166}
 local function mix(a: {number},b: {number},t: number): {number}
  return {a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t}
@@ -272,10 +280,13 @@ D.BRITTLE_BIAS=3;D.DEPTH_BITE=.35;D.SEAL_PER_BREAK=3;D.SEAL_LIVE=4
 -- (was about 30). A gem is worth about three times as much (GEM_VALUE_K 4,
 -- was 1.4), so it is an event, not confetti. Before: .30/.026/3, noise
 -- .75-.12t, 6 treasures.
-D.GEM_P_ORE=.2;D.GEM_P_STONE=.002;D.GEM_VOL=77;D.GEM_VALUE_K=4;D.GEM_MAX_PER_CELL=2
+-- Later the same day ("ores dotn feel rare"): halved again. Veins under 3%
+-- of cells (1% at the surface), a lucky gem about 1 cell in 250, two
+-- treasure pockets a chunk: 2 or 3 gems in a 48-stud pit.
+D.GEM_P_ORE=.2;D.GEM_P_STONE=.001;D.GEM_VOL=77;D.GEM_VALUE_K=4;D.GEM_MAX_PER_CELL=2
 -- Ore veins: a cell is ore where the vein noise passes ORE_NOISE (less by
 -- ORE_NOISE_DEPTH at the bottom layer).
-D.ORE_NOISE=.81;D.ORE_NOISE_DEPTH=.02
+D.ORE_NOISE=.84;D.ORE_NOISE_DEPTH=0
 -- Owner, Nov 23: jumping on ore to open it "is sort of anithetical to the
 -- whole drone automation idea". Drones break ore open themselves: a gem
 -- cell bursts when its rock breaks and the gems fly out for you to catch.
@@ -302,10 +313,11 @@ D.STRIKE={bite=.6,reach=10,radius=20,maxCells=7,seconds=16}
 -- button to mark the surrounding area with a rectnagle"). One button stamps
 -- a size x size square around the player; the crew digs every cell whose
 -- centre is inside it, top to bottom, from the middle outward, wherever the
--- player goes meanwhile. only=true: with no plot marked the crew does not
+-- player goes meanwhile (size 48 since the pit rule: a pit narrows by about
+-- a cell a layer, so a wider square is what reaches deep). only=true: with no plot marked the crew does not
 -- dig (false restores digging around the player). gemWait: seconds a gem
 -- from a plot waits on the ground (you may be away while it is dug).
-D.PLOT={only=true,size=40,gemWait=150,cooldown=.6}
+D.PLOT={only=true,size=48,gemWait=150,cooldown=.6}
 -- A test (same request): "make different drones do MUCH more damage. better
 -- drones should not just be cosmetic". Dig power per type, on top of each
 -- style's own power; the starter Striker is 1. TIER_POWER=false puts every
@@ -557,8 +569,11 @@ function D.build(seed: number,opts: any?)
    local t=(L-1)/math.max(1,D.LAYERS-1)
    local mid=(y0+y1)*.5
    local n=D.noise3(cell.cx/13,mid/7,cell.cz/13,oreNoiseSeed)
+   -- (The tier roll is drawn for every cell, so how common ore is never
+   -- changes the cube's shape for a seed.)
+   local tierRoll=R(-.7,.7)
    if n>D.ORE_NOISE-D.ORE_NOISE_DEPTH*t then
-    cell.ore=math.clamp(math.floor(1+t*4.2+R(-.7,.7)),1,#D.ORES)
+    cell.ore=math.clamp(math.floor(1+t*4.2+tierRoll),1,#D.ORES)
    end
    local hardness=1+D.HARDNESS_PER_LAYER*(L-1)
    cell.hp=math.max(2,cell.area*(y1-y0)*D.HP_SCALE*hardness)
@@ -759,31 +774,43 @@ end
 -- cell would be left floating with nothing under its middle (owner, Nov 22:
 -- regular cells never float). Sealed gem cells (`cube.sealed`, set by the
 -- server) may float: they neither block the cells under them nor need them.
--- allow (a plot's cells): only rock in the set can hold the cut up.
-function D.diggable(cube: any,id: number,gone: {[number]:any}?,allow: {[number]:boolean}?): boolean
+function D.diggable(cube: any,id: number,gone: {[number]:any}?): boolean
  if cube.removed[id] or (cube.fixed and cube.fixed[id]) then return false end
  local sealed=cube.sealed
- for _,other in ipairs(D.shoulders(cube,id)) do
-  if not cube.removed[other] and not (sealed and sealed[other]) and (not allow or allow[other]) then return false end
- end
+ for _,other in ipairs(D.shoulders(cube,id)) do if not cube.removed[other] and not (sealed and sealed[other]) then return false end end
  for _,upper in ipairs(D.above(cube,id)) do
-  if not cube.removed[upper] and not (sealed and sealed[upper]) and (not allow or allow[upper]) and not supported(cube,upper,id,gone) then return false end
+  if not cube.removed[upper] and not (sealed and sealed[upper]) and not supported(cube,upper,id,gone) then return false end
  end
  return true
 end
--- A plot's cells in this cube: every cell centred in the cube-local rect
--- {x0,z0,x1,z1} (never a fixed one). D.pick digs them with `allow` set:
--- rock outside the plot that rests on a plot cell does not hold the cut up
--- (D.diggable's allow), and falls in if the cut leaves it unsupported
--- (D.collapse), so the square is dug out to its floor with near-upright
--- walls and a rim that caves in a little.
+-- A plot is a pit (owner, Nov 23: "make sure every hole is a hole, so the
+-- top layer is the wides, and the bottom is the least wide so there are no
+-- outcrops and it looks like a pit"). Its cells in this cube: in the top
+-- layer every cell centred in the cube-local rect {x0,z0,x1,z1}; below,
+-- a cell centred in the rect only if every cell over any part of it is in
+-- the pit too. So nothing is ever cut from under rock: each layer is a
+-- terrace narrower than the one above. Fixed cells never. D.pick digs the
+-- set with `allow`, and a cell only once all the rock over it is gone
+-- (D.open).
 function D.plotCells(cube: any,rect: {number}): {[number]:boolean}
  local set: {[number]:boolean}={}
  local fixed=cube.fixed
- for id,c in ipairs(cube.cells) do
-  if c.cx>=rect[1] and c.cx<=rect[3] and c.cz>=rect[2] and c.cz<=rect[4] and not (fixed and fixed[id]) then set[id]=true end
+ for L=1,#cube.layers do
+  for _,id in ipairs(cube.layers[L].cells) do
+   local c=cube.cells[id]
+   if c.cx>=rect[1] and c.cx<=rect[3] and c.cz>=rect[2] and c.cz<=rect[4] and not (fixed and fixed[id]) then
+    local open=true
+    if L>1 then for _,upper in ipairs(D.above(cube,id)) do if not set[upper] then open=false;break end end end
+    if open then set[id]=true end
+   end
+  end
  end
  return set
+end
+-- Nothing is left over any part of the cell (its whole top is open air).
+function D.open(cube: any,id: number): boolean
+ for _,upper in ipairs(D.above(cube,id)) do if not cube.removed[upper] then return false end end
+ return true
 end
 -- A cell needs rendering when air touches it: top layer, or a cut cell beside, above or below it.
 function D.visible(cube: any,id: number): boolean
@@ -857,9 +884,10 @@ function D.pick(cube: any,opts: any): (number?,number)
  for id in pairs(cube.frontier) do
   local cell=cube.cells[id]
   local near=not opts.anchorX or math.sqrt((cell.cx-opts.anchorX)^2+(cell.cz-opts.anchorZ)^2)-cell.radius<=(opts.radius or D.MINE_RADIUS)
-  -- A plot (opts.allow, a set of cell ids): only its cells.
-  if opts.allow then near=opts.allow[id]==true end
-  if near and not (opts.taken and opts.taken[id]) and not (opts.gone and opts.gone[id]) and D.diggable(cube,id,gone,opts.allow) then
+  -- A plot (opts.allow, its pit cells): only those, and only once all the
+  -- rock over a cell is gone, so the hole is always a pit.
+  if opts.allow then near=opts.allow[id]==true and D.open(cube,id) end
+  if near and not (opts.taken and opts.taken[id]) and not (opts.gone and opts.gone[id]) and D.diggable(cube,id,gone) then
    local w=D.DEPTH_PULL^((cell.layer-1)*depthPow)
    if opts.focusX then
     local d=math.sqrt((cell.cx-opts.focusX)^2+(cell.cz-opts.focusZ)^2)

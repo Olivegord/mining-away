@@ -594,6 +594,19 @@ end
 -- and tip by hand. One pebble per rock drop stays to collect and flies to
 -- its owner when the server credits it.
 local SHARD_CUT,SHARD_MAX=60,110 -- live pieces: cells stop being cut up, then stop making rubble
+-- Owner, Nov 23, on a frame of the Nov 22 12:45 build (578ded8): "that old
+-- picture ... had much better debris. get that debrris treatment vibe back.
+-- where the rocks did not go flying, they were the same color". That
+-- treatment, for every drone type: a broken cell comes apart into Voronoi
+-- pieces in the rock's own colour (darkened 6-30% at random so the pieces
+-- read apart, never scorched), each pops a little (2-6 studs/s out, 5-11
+-- up, a random tumble), lands in the hole and rests there; after
+-- RUBBLE_REST the lowest piece shrinks away, then the next, so the pile
+-- sinks into the hole. No aimed throws, no hinged halves or chain hops, no
+-- high-flying chips, no smoke trails. V.CLASSIC_RUBBLE=false restores the
+-- per-type throws of Nov 22-23.
+V.CLASSIC_RUBBLE=true
+local CLASSIC_FX={classic=true,per=11,min=1,max=6,up={5,11},out={2,6},spin={4,7},dark={.06,.3},near=0,dcap=.3,friction=.8}
 local SHARD_DARK=Color3.fromRGB(46,38,36)
 local SHARD_GAP=.9 -- pieces start slightly apart, so the cracks between them show
 local SHARD_FADE=.45
@@ -793,6 +806,7 @@ end
 function V:shards(op: any,now: number,center: Vector3,rf: any?)
  local o=self.origin;local cube=self.cube
  local fx=rf or ROLE_FX.L.rubble
+ if V.CLASSIC_RUBBLE then fx=CLASSIC_FX end
  local loose=self:physicsReady()
  local made={}
  local pebbles={}
@@ -817,7 +831,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
   end end
  end
  -- Split every cell (SPLIT_*), in hops out from the beam's cell (CHAIN_STEP).
- local splitAll=not plane and not fx.grid and not fx.implode and not fx.glass
+ local splitAll=not plane and not fx.grid and not fx.implode and not fx.glass and not fx.classic
  local hops: {[number]:number}={}
  if splitAll then
   local inOp,seedId,best={},nil,math.huge
@@ -1013,7 +1027,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
      end
     end
     table.insert(self.frags,f);table.insert(made,f)
-    if #pebbles<PEBBLE_MAX and #self.frags<SHARD_MAX and not self:reduced() and self.random:NextNumber()<PEBBLE_CHANCE then
+    if not fx.classic and #pebbles<PEBBLE_MAX and #self.frags<SHARD_MAX and not self:reduced() and self.random:NextNumber()<PEBBLE_CHANCE then
      local p=self:pebble(poly,c,mx,mz,color,f,fx,loose)
      if p then table.insert(self.frags,p);table.insert(pebbles,p) end
     end
@@ -1154,6 +1168,12 @@ function V:releaseShard(f: any)
   primary.AssemblyLinearVelocity=side*r:NextNumber(3,7)+Vector3.yAxis*lift
   local spin=Vector3.new(r:NextNumber(-1,1),r:NextNumber(-1,1),r:NextNumber(-1,1))
   primary.AssemblyAngularVelocity=(spin.Magnitude>.05 and spin.Unit or Vector3.xAxis)*r:NextNumber(12,22)
+  return
+ end
+ if fx.classic then
+  -- Cracks free: a small pop up and out, a random tumble, then gravity.
+  primary.AssemblyLinearVelocity=f.out*r:NextNumber(fx.out[1],fx.out[2])+Vector3.yAxis*r:NextNumber(fx.up[1],fx.up[2])
+  primary.AssemblyAngularVelocity=Vector3.new(r:NextNumber(-7,7),r:NextNumber(-4,4),r:NextNumber(-7,7))
   return
  end
  -- Further, by real velocity (DEBRIS_*): stronger by the beam.
@@ -1315,7 +1335,9 @@ function V:stepShards(now: number)
     if f.released and not (f.keeper and f.dust and not f.dust.goneAt) then
      if not f.shrinkAt then
       local speed=primary.AssemblyLinearVelocity.Magnitude
-      if (t>RUBBLE_SETTLE and speed<RUBBLE_SLOW and not f.fresh) or t>2.8 then f.shrinkAt=now;f.vanishing=true end
+      -- (Classic rubble rests in the hole until its turn in the pile clear.)
+      local classic=f.fx and f.fx.classic
+      if (not classic and t>RUBBLE_SETTLE and speed<RUBBLE_SLOW and not f.fresh) or t>(classic and 6 or 2.8) then f.shrinkAt=now;f.vanishing=true end
      end
      if f.shrinkAt then
       local u=math.clamp((now-f.shrinkAt)/RUBBLE_SHRINK,0,1)
@@ -1515,8 +1537,8 @@ local FRANTIC_POW=1.7 -- how late it builds (higher: more of it at the end)
 -- no highlight; both ease in and out over TARGET_RISE.
 local TARGET_RAISE=0 -- studs the target stands proud while mined (owner, Nov 23: "remove the visual cell raise"; was .55)
 local TARGET_RISE=.18 -- seconds to rise or settle
-local TARGET_FILL={own=.9,other=1} -- highlight fill transparency while mined
-local TARGET_LINE={own=.45,other=.8} -- outline transparency while mined (pulses brighter)
+local TARGET_FILL={own=.84,other=1} -- highlight fill transparency while mined (own .9 before Nov 23 evening: hard to see what is mined)
+local TARGET_LINE={own=.2,other=.65} -- outline transparency while mined (pulses brighter; .45/.8 before)
 local TARGET_HIGHLIGHTS=24 -- Roblox draws at most 31 Highlights; leave room
 local BLACK=Color3.new(0,0,0)
 function V:crackIndex(job: any,progress: number): (number,number)
