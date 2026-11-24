@@ -209,10 +209,12 @@ function W.rockThrow(random: any,wind: number,target: Vector3,groundY: number,ho
  local side=Vector3.new(-dir.Z,0,dir.X)
  local from=random:NextNumber(R.FROM[1],R.FROM[2])
  local o=target-dir*from+side*random:NextNumber(-30,30)+Vector3.new(0,random:NextNumber(R.HEIGHT[1],R.HEIGHT[2]),0)
- -- Never from inside the shelter: push the origin out along the wind.
- for _=1,8 do
-  if not W.inDome(o,home) then break end
-  o=o-dir*40
+ -- Never from inside the shelter: an origin that lands in it is moved out
+ -- radially, so the rock leaves from just outside the shell.
+ if W.inDome(o,home) then
+  local out=Vector3.new(o.X-home.X,0,o.Z-home.Z)
+  local u=out.Magnitude>1 and out.Unit or -dir
+  o=Vector3.new(home.X+u.X*(W.SAFE+18),o.Y,home.Z+u.Z*(W.SAFE+18))
  end
  local angle=random:NextNumber(0,math.pi*2)
  local miss=random:NextNumber(0,scatter)

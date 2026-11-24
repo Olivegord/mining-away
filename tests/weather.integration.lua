@@ -134,6 +134,12 @@ check('rocks: thrown from upwind, planned to the ground or the dome',function()
   domed+=1
  end
  assert(domed==20)
+ -- Wind blowing out of the base: the origin would be inside; it is moved out.
+ for _=1,20 do
+  local rock=W.rockThrow(r,0,Vector3.new(232,4,12),4,home,100,2)
+  assert(not W.inDome(rock.o,home),'origin inside the shelter')
+  assert(rock.endKind~='dome' or (rock.endPos-home).Magnitude>W.SAFE-2)
+ end
  -- A rock that starts in the dome flies out without a dome end.
  local inside=W.rockPlan({o=Vector3.new(0,20,0),v=Vector3.new(90,10,0),t0=0,r=2},home,4)
  assert(inside.endKind~='dome')

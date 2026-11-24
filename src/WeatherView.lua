@@ -229,7 +229,7 @@ function V:step(dt)
    self.fun.updateSwitches(label,color)
   end
  end
- self:stepParticles(now,kind,L*(1-.85*m),look)
+ self:stepParticles(now,kind,L,look,m)
  self:stepSound(kind,L,m)
  self:stepDome(now,kind,L,look,home)
  self:stepRocks(now,kind,L,home)
@@ -332,7 +332,7 @@ function V:windDir()
  local wind=self.state and self.state.wind or 0
  return Vector3.new(math.cos(wind),0,math.sin(wind))
 end
-function V:stepParticles(now,kind,L,look)
+function V:stepParticles(now,kind,L,look,m)
  local camera=workspace.CurrentCamera
  if not camera then return end
  -- Everything is placed around the player, not the camera: the play camera
@@ -348,8 +348,9 @@ function V:stepParticles(now,kind,L,look)
  self.ground.CFrame=CFrame.lookAt(Vector3.new(at.X,foot,at.Z)-dir*20,Vector3.new(at.X,foot,at.Z)-dir*20+dir)
  self.layers.ash.Acceleration=dir*1.2;self.layers.glint.Acceleration=dir*.4
  local rates=kind and self.RATES[kind] or {}
+ local WIND={grit=true,veil=true,pebble=true}
  for name,e in pairs(self.layers) do
-  local target=(rates[name] or 0)*L
+  local target=(rates[name] or 0)*L*(WIND[name] and (1-m) or (1-.85*m))
   if math.abs(e.Rate-target)>.5 or (target==0 and e.Rate~=0) then e.Rate=target end
  end
  if kind=='dust' and look then
@@ -388,17 +389,32 @@ function V:stepDome(now,kind,L,look,home)
  local want=(kind and L) or 0
  if want<=0 then
   if self.dome then self.dome:Destroy();self.dome=nil end
+  if self.ring then self.ring:Destroy();self.ring=nil end
   return
  end
  if not self.dome then
   local dome=Instance.new('Part');dome.Name='ShelterDome';dome.Shape=Enum.PartType.Ball;dome.Material=Enum.Material.ForceField
   dome.Anchored=true;dome.CanCollide=false;dome.CanTouch=false;dome.CanQuery=false;dome.CastShadow=false
   dome.Size=Vector3.one*(Weather.SAFE*2);dome.Position=home;dome.Transparency=1;dome.Parent=self.folder
-  self.dome=dome
+  -- Where the shell meets the ground: a thin lit ring, so the line you
+  -- cross is plain from any angle.
+  local ring=Instance.new('Model');ring.Name='ShelterRing';ring.Parent=self.folder
+  local n=72
+  local groundY=self:groundY(home)
+  for i=1,n do
+   local a=(i-.5)/n*math.pi*2
+   local seg=Instance.new('Part');seg.Name='Ring';seg.Material=Enum.Material.Neon;seg.Anchored=true;seg.CanCollide=false;seg.CanTouch=false;seg.CanQuery=false;seg.CastShadow=false
+   seg.Size=Vector3.new(2*math.pi*Weather.SAFE/n+.6,.5,.7);seg.Transparency=1
+   seg.CFrame=CFrame.new(home.X+math.cos(a)*Weather.SAFE,groundY+.3,home.Z+math.sin(a)*Weather.SAFE)*CFrame.Angles(0,-a,0)
+   seg.Parent=ring
+  end
+  self.dome=dome;self.ring=ring
  end
  local color=look and look.dome or rgb(200,220,255)
  self.dome.Color=self.dome.Color:Lerp(color,.1)
- self.dome.Transparency=1-want*.55
+ self.dome.Transparency=1-want*.75
+ local pulse=.72+.1*math.sin(now*2.2)
+ for _,seg in ipairs(self.ring:GetChildren()) do seg.Color=self.dome.Color;seg.Transparency=1-want*pulse*.6 end
 end
 -- Crossing the shell: a ripple where you pass, a low pulse, a tint beat.
 function V:crossDome(inside,position,look)
@@ -440,8 +456,8 @@ function V:addRock(rock,fromServer)
  part.Size=Vector3.new(r*2*self.random:NextNumber(.75,1.2),r*2*self.random:NextNumber(.6,1),r*2*self.random:NextNumber(.75,1.2))
  part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.CastShadow=true
  part.CFrame=CFrame.new(rock.o);part.Parent=self.folder
- local dust=emitter(part,{Texture='rbxasset://textures/particles/smoke_main.dds',Shape=Enum.ParticleEmitterShape.Sphere,Rate=16,Speed=NumberRange.new(.5,2),
-  Lifetime=NumberRange.new(.5,.9),Size=ns({0,r*.8},{1,r*2.2}),Transparency=ns({0,.7},{1,1}),Color=ColorSequence.new(rgb(170,136,104)),SpreadAngle=Vector2.new(180,180)})
+ local dust=emitter(part,{Texture='rbxasset://textures/particles/smoke_main.dds',Shape=Enum.ParticleEmitterShape.Sphere,Rate=14,Speed=NumberRange.new(.5,2),
+  Lifetime=NumberRange.new(.4,.8),Size=ns({0,r*.35},{1,r*1}),Transparency=ns({0,.82},{1,1}),Color=ColorSequence.new(rgb(96,74,56)),SpreadAngle=Vector2.new(180,180)})
  local axis=Vector3.new(self.random:NextNumber(-1,1),self.random:NextNumber(-1,1),self.random:NextNumber(-1,1))
  if axis.Magnitude<.1 then axis=Vector3.new(1,0,0) end
  local entry={rock=rock,part=part,dust=dust,axis=axis.Unit,rate=self.random:NextNumber(3,9),id=rock.id,server=fromServer}
