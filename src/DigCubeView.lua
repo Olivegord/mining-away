@@ -4155,7 +4155,7 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local first=f.pstart==nil
  local entry=f.dust
  local credited=entry~=nil and (entry.units<entry.initial or (entry.part:GetAttribute('CollectedAt') or 0)>0)
- local mouth=vac and vac.on and vac.mouth
+ local mouth=vac and vac:live(now) and vac.mouth
  local aim=vac and vac.aim
  if not mouth or not aim then
   if credited then

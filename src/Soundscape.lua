@@ -37,6 +37,21 @@ local CUES = {
  stone_land={id='9125869495',volume=.36,duration=.29,pitch=.71,cooldown=.06,range=62,maxVoices=3},
  rubble_gulp={id='9125869138',volume=.15,duration=.2,pitch=1.25,attack=.003,cooldown=.028,range=40,maxVoices=5},
  rubble_pile={id='9126066421',volume=.2,duration=.24,pitch=1.35,attack=.003,cooldown=.08,range=40,maxVoices=3},
+ -- The vacuum and the plot flag (owner, Nov 24: "get sounds online ... all
+ -- of these events should use subtle round and textured sounds (no 8 bit
+ -- dings or zaps or sharp claps)"). Creator Store sounds, mostly Roblox's
+ -- licensed ProSoundEffects library; long recordings play a slice (region).
+ vac_on={id='3620188097',volume=.5,duration=1,attack=.01,cooldown=.3,naturalTail=true,skipMissing=true}, -- "Vacuum_Start"
+ vac_loop={id='9120361181',region={12,22},volume=.32,duration=10,attack=.08,cooldown=.1,range=60,priority=3,skipMissing=true}, -- "Vacuum Cleaner 2 (SFX)", a steady middle stretch
+ vac_off={id='9116984708',region={0,1.8},volume=.42,attack=.01,cooldown=.3,skipMissing=true,duration=1.8}, -- "Motor Wind- Down 7 (SFX)"
+ flag_charge={id='9113819190',volume=.35,attack=.01,cooldown=.2,naturalTail=true,duration=.63,skipMissing=true}, -- "Cloth Flap 1 (SFX)"
+ flag_throw={id='9114461101',region={0,.9},volume=.45,attack=.005,cooldown=.2,range=60,layers={'flag_swish'},skipMissing=true,duration=0.9}, -- "Flag Flap 1 (SFX)"
+ flag_swish={id='12222200',volume=.3,pitch=.8,attack=.005,cooldown=.2,naturalTail=true,duration=.2,range=60,skipMissing=true}, -- "swoosh.wav" (Roblox), pitched down
+ flag_land={ids={'9118598279','9118598469'},volume=.55,attack=.003,cooldown=.15,range=70,naturalTail=true,duration=.43,layers={'flag_dirt'},skipMissing=true}, -- "Rock Hit Dirt Impact 14/15 (SFX)"
+ flag_dirt={id='9114109952',volume=.35,attack=.005,cooldown=.15,range=70,naturalTail=true,duration=1.26,skipMissing=true}, -- "Dirt Impacts 2 (SFX)"
+ flag_settle={id='9119120449',region={0,1.1},volume=.22,attack=.02,cooldown=.3,range=60,skipMissing=true,duration=1.1}, -- "Shovel Dirt 1 (SFX)"
+ plot_reveal={id='9125879362',volume=.45,pitch=.85,attack=.01,cooldown=.3,range=90,naturalTail=true,duration=1.07,layers={'plot_reveal_dirt'},skipMissing=true}, -- "Rock Scrape Deep Clunky Slides Rumbling Thun (SFX)", lowered
+ plot_reveal_dirt={id='9114083394',region={0,1.3},volume=.2,attack=.03,cooldown=.3,range=90,skipMissing=true,duration=1.3}, -- "Dirt Dig Dirt Throws From Shovel 2 (SFX)"
  -- Wading through rubble (owner, Nov 24: "make wading through the gravel
  -- chunks have a gravel sound you find"): free Creator Store gravel steps
  -- ("gravel_walk1-4"), one picked at random per step.
@@ -366,6 +381,15 @@ function Soundscape:_voice(name,position,looped,options)
   sound.PlaybackRegionsEnabled=true
   sound.PlaybackRegion=NumberRange.new(cut.start,cut.start+cut.duration)
   sound.TimePosition=cut.start;clipDuration=cut.duration
+ end
+ -- A slice of a longer recording: region={start,stop} seconds (loops
+ -- stay inside it too).
+ if cue.region and ready then
+  sound.PlaybackRegionsEnabled=true
+  sound.PlaybackRegion=NumberRange.new(cue.region[1],cue.region[2])
+  if looped then sound.LoopRegion=NumberRange.new(cue.region[1],cue.region[2]) end
+  sound.TimePosition=cue.region[1]
+  if not looped then clipDuration=cue.region[2]-cue.region[1] end
  end
  sound.Looped=looped;sound.PlayOnRemove=false
  local anchor

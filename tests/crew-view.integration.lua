@@ -19,6 +19,9 @@ Instance.new=function(class)
  return i
 end
 Color3.fromRGB=Color3.fromRGB or function(r,g,b) return Color3.new(r/255,g/255,b/255) end
+-- (CFrame pieces the flag's landing uses that the doubles lack.)
+CFrame.fromAxisAngle=CFrame.fromAxisAngle or function() return CFrame.new(0,0,0) end
+do local mt=getmetatable(CFrame.new(0,0,0));mt.__add=mt.__add or function(c,v) local n=CFrame.new(c.Position+v);n.yaw=c.yaw;return n end end
 -- @module
 local net=Instance.new('Folder');net.Name='MiningAway';net.Parent=game:GetService('ReplicatedStorage')
 local fx=Instance.new('RemoteEvent');fx.Name='CrewFX';fx.Parent=net
@@ -128,29 +131,44 @@ do
  realTime+=.5
  uis.InputBegan:Fire({KeyCode=Enum.KeyCode.Two},false)
  assert(crew.tool=='plot' and not crew:vacuumHeld(),'2 swaps to the plot marker')
- -- Throw: a click lands where the aim meets the ground, inside the range.
- local ray={Origin=Vector3.new(161,23.8,3),Direction=Vector3.new(1,-1,0)}
- local target=crew:plotTarget(ray,pl.Character.HumanoidRootPart,3.8)
- assert(math.abs(target.X-181)<1e-3 and math.abs(target.Y-3.8)<1e-3 and math.abs(target.Z-3)<1e-3,'aim meets the ground 20 studs out')
- local far=crew:plotTarget({Origin=Vector3.new(161,23.8,3),Direction=Vector3.new(10,-.2,0)},pl.Character.HumanoidRootPart,3.8)
- assert(math.abs(far.X-207)<1e-3 and math.abs(far.Y-3.8)<1e-3,'a long aim is pulled in to the throw range')
- assert(crew:click(ray),'a click with the marker out is a throw')
- assert(crew.tool==nil and #plot.throws==1 and #sent==before,'the marker leaves your hand; nothing is asked yet')
- assert(not crew:click(ray),'with nothing in hand a click is not taken')
+ -- Throw like a javelin (owner, Nov 24): hold to draw back (the arc
+ -- lengthens), let go to throw along the camera's heading.
+ local hr=pl.Character.HumanoidRootPart
+ local short=crew:throwTarget(hr,0,3.8)
+ local long=crew:throwTarget(hr,1,3.8)
+ local flatD=function(v) return Vector3.new(v.X-hr.Position.X,0,v.Z-hr.Position.Z).Magnitude end
+ assert(math.abs(flatD(short)-8)<1e-3 and math.abs(flatD(long)-46)<1e-3,'no charge throws 8 studs, a full charge 46: '..flatD(short)..' '..flatD(long))
+ assert(crew:press(),'pressing with the flag out starts the draw-back')
+ assert(#plot.throws==0 and #sent==before,'nothing thrown while held')
+ realTime+=.55
+ local half=crew:power()
+ assert(half and half>.4 and half<.6,'the charge fills over about a second: '..tostring(half))
+ assert(crew:release(),'letting go throws')
+ assert(crew.tool==nil and #plot.throws==1 and #sent==before,'the flag leaves your hand; nothing is asked yet')
+ local target=plot.throws[1].to
+ assert(flatD(target)>8 and flatD(target)<46,'a half charge lands between the ends')
+ assert(not crew:release(),'a second release does nothing')
+ assert(crew:click(),'a tap right after the throw is still the throw\'s')
+ local flight=plot.throws[1].T
  realTime+=.1;crew:update(realTime)
  assert(#sent==before,'still flying')
- realTime+=1;crew:update(realTime)
+ realTime+=flight;crew:update(realTime)
+ assert(plot.throws[1].landed and #sent==before,'landed, settling: the plot is not asked for yet')
+ realTime+=.5;crew:update(realTime)
  local last=sent[#sent]
- assert(#sent==before+1 and last.action=='DigPlot' and (last.payload.point-target).Magnitude<1e-3,'on landing the plot is asked for where it landed')
+ assert(#sent==before+1 and last.action=='DigPlot' and (last.payload.point-target).Magnitude<1e-3,'after the settle beat the plot is asked for where it landed')
  -- The server's plot: a solid edge.
  pl:SetAttribute('MA_DigPlot','162,-17,202,23,1')
- realTime+=1;crew:update(realTime)
+ realTime+=.05;crew:update(realTime)
+ assert(plot.reveal and #plot.reveal.walls==4,'the square appears with walls of light on its edges')
+ realTime+=1.4;crew:update(realTime)
  for _,strip in ipairs(plot.mark) do assert(strip.Transparency<.5,'the marked plot has a solid edge') end
- realTime+=3;crew:update(realTime)
+ assert(plot.reveal==nil,'the walls fade and clean up')
+ realTime+=6;crew:update(realTime)
  assert(#plot.throws==0,'the stake sinks away and cleans up')
  pl:SetAttribute('MA_DigPlot',nil);pl:SetAttribute('MA_Digging',false)
  realTime+=1;crew:update(realTime)
  assert(not crew.bar.Visible and crew.tool==nil,'leaving the dig hides the toolbar and empties your hand')
  for _,strip in ipairs(plot.mark) do assert(strip.Transparency==1,'a finished plot loses its edge') end
 end
-print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam, Shockwave cleanup, and the dig toolbar (press-to-equip vacuum, thrown plot marker, marked edge) (API doubles; not engine QA)')
+print('PASS CrewView buttons, charge, tap/key firing, Barrage charge/beam, Shockwave cleanup, and the dig toolbar (press-to-equip vacuum, javelin flag: charge, throw, settle, reveal) (API doubles; not engine QA)')

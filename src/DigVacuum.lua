@@ -59,10 +59,15 @@ local MOUTH_X=.92
 -- in hidden behind the body. It is half as big again and held out to the
 -- right and forward, so the mouth and what goes into it are in view.
 local TOOL=1.5
+local TAIL=.55 -- seconds the vacuum spins down after it is put away
 local CONE_BEAMS=9
 local CONE_MOTES=18
 local GRIP=Vector3.new(1.6,0,-1.3)
 
+-- Still taking in what is already on its way (on, or spinning down).
+function Vac:live(now: number): boolean
+ return self.on or now<(self.tail or 0)
+end
 function Vac.new(ctx: any)
  return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10},Vac)
 end
@@ -245,16 +250,16 @@ function Vac:step(now: number)
  if held and not self.on then
   self.on=true;self.spin=0;self.startAt=os.clock()
   if self.ctx.audio then
-   self.ctx.audio:play('ignite',nil,{level=.55,pitch=1.35})
-   self.ctx.audio:play('flight',nil,{level=.45,pitch=1.4})
+   self.ctx.audio:play('vac_on',nil,{level=1})
   end
   self:rumble(.35)
  elseif not held and self.on then
-  self.on=false;self.strainV=0
-  if self.ctx.audio then
-   self.ctx.audio:stopLoop(self)
-   self.ctx.audio:play('laser_stop',nil,{level=.45,pitch=.75})
-  end
+  -- Owner, Nov 24: "make the vacuum sound fade out when you switch tools
+  -- (and ... those particles suddenly drop)". It spins down over TAIL: the
+  -- hum fades and drops in pitch with the tool, the specks still in the cone
+  -- finish their way in, and pieces already flying in still go in.
+  self.on=false;self.strainV=0;self.tail=os.clock()+TAIL
+  if self.ctx.audio then self.ctx.audio:play('vac_off',nil,{level=.9}) end
  end
  -- Face the cone's way while it runs (and give turning back when it stops).
  if self.on and root then
@@ -288,10 +293,10 @@ function Vac:step(now: number)
   local r=self.rigs[player]
   if (active and near) or r then
    r=r or self:rig(player)
-   if active and near then r.weight=math.min(1,r.weight+dt/.1) else r.weight=math.max(0,r.weight-dt/.12) end
+   if active and near then r.weight=math.min(1,r.weight+dt/.1) else r.weight=math.max(0,r.weight-dt/(local_ and TAIL or .2)) end
    if r.weight<=0 and not active then
     r.model:Destroy();self.rigs[player]=nil
-    if not local_ and self.ctx.audio then self.ctx.audio:stopLoop(r) end
+    if self.ctx.audio then self.ctx.audio:stopLoop(local_ and self or r) end
     continue
    end
    local aim=local_ and self.aim or nil
@@ -385,7 +390,7 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
  -- The cone: slowly twisting ribbons and specks pulled in to the mouth.
  local cone=r.cone
  if cone then
-  local show=not reduced and w>.3
+  local show=not reduced and w>.02
   for _,beam in ipairs(cone.beams) do beam.Enabled=show end
   if not show then
    for _,m in ipairs(cone.motes) do m.part.Transparency=1 end
@@ -395,7 +400,7 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
    local upv=side:Cross(aim).Unit
    local len=Vac.RANGE*.85
    local radius=len*math.tan(Vac.ANGLE)
-   local fade=math.min(1,(w-.3)/.7)
+   local fade=w
    local spin=now*.7
    cone.inner.WorldCFrame=CFrame.lookAt(mouth+aim*.3,mouth+aim)
    for n,rim in ipairs(cone.rims) do
@@ -424,9 +429,10 @@ function Vac:draw(r: any,player: Player,root: BasePart,aim: Vector3,now: number,
   end
  end
  -- The hum: spins up, and lifts while pieces go in.
- if self.ctx.audio and w>.5 then
+ -- (Fades with the tool, and drops in pitch as it spins down.)
+ if self.ctx.audio and w>.02 then
   local key=mine and self or r
-  self.ctx.audio:setLoop(key,'cutting_hum',mouth,(mine and .9+.3*run or .5)*w,.85+.3*(mine and self.spin or 1)+.25*(mine and self.boost or 0)+.2*run-.25*strain)
+  self.ctx.audio:setLoop(key,'vac_loop',mouth,(mine and .9+.3*run or .5)*w,(.85+.15*(mine and self.spin or 1)+.12*(mine and self.boost or 0)+.1*run-.12*strain)*(.7+.3*w))
  elseif self.ctx.audio then self.ctx.audio:stopLoop(mine and self or r) end
 end
 
