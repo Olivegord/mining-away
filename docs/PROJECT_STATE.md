@@ -1,3 +1,21 @@
+## November 24 — dig toolbar, thrown plot marker, vacuum reworked from recorded Play
+
+- **Toolbar (`CrewView`):** two slots on the dig field, VACUUM (1 / V / D-pad left) and PLOT (2 / E / D-pad down). A press takes the tool out and the same press puts it away; one tool at a time. A tool in hand slows walking (vacuum −5, plot −3 studs/s, given back exactly).
+- **Plot marker:** thrown along a dotted arc (mouse, or camera on gamepad/touch; click / R2 / tap), with a wind-up, a trail, a stick-in thud and dirt burst. The server stamps the plot where it lands (`DigPlot {point}`, within `DigCube.PLOT.throw`=48 studs and over the field).
+- **Rubble:** only the vacuum collects it now. Walking into it no longer does (client touch removed), and neither does standing on a pile (server `digDustStep` no longer credits touch rubble).
+- **Vacuum (`DigVacuum`, `DigCubeView` pull):** the owner rejected the air-ring "whirlwind", the spiralling and an in-world queue. Four agent-started Play recordings (each stopped; Studio back in Edit) were reviewed frame by frame:
+  - In the first, the world-space queue never swallowed while walking: the backpack stalled, and waiting pieces made a grey blob around the player.
+  - In the next two, the tool was a small blob on the hip, then an end-on disc, and the intake was hidden behind the player's body.
+  - Now:
+    - one piece is taken every 0.07 s, nearest first;
+    - each rattles, hops and arcs into the live nozzle, accelerating, keeping its orientation and shrinking to about half;
+    - pieces in flight are lit pale with a streak;
+    - the tool is 1.5x, held out right and pointed down so its length shows;
+    - a faint static fan on the ground shows the reach.
+  - Kept: strain on a pile's last piece, the x-run counter, layered sounds and rumble.
+- **Revisions:** `9a2fc59`, `418b2d2`, `27d556a`, `7d8309d`, `cfb2b16`, `dd642de`, `7aeafcc`, `dc9f86e`, all installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335). Last Team Create save is for `dc9f86e`. Not published.
+- **Not verified:** whether it now feels satisfying (owner's call), phone and gamepad, two players, sound mix.
+
 ## November 23 — rock shadows, a darker sunset, no outline or wash on mined rock (test)
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). **Not seen in Play.**
