@@ -333,6 +333,62 @@ function Soundscape:toggleEffects()
  end
  return not self.effectsMuted
 end
+-- Mute everything (owner, Nov 24: "add a button to mute all sounds in
+-- gameplay ... so sounds dont start going in the bg"). The soundscape's own
+-- group goes to zero, and every other Sound on this client (other systems'
+-- one-shots, scenery) is held at volume 0 while muted, including ones made
+-- later; unmuting gives each its volume back. Also flags MA_AllMuted on the
+-- local player, so a test harness can check it.
+function Soundscape:setAllMuted(on)
+ on=on==true
+ if on==(self.allMuted==true) then return on end
+ self.allMuted=on
+ self.folder.Volume=on and 0 or 1
+ local player=Players.LocalPlayer
+ if player then pcall(function() player:SetAttribute('MA_AllMuted',on or nil) end) end
+ for _,c in ipairs(self.muteConnections or {}) do c:Disconnect() end
+ self.muteConnections={}
+ if on then
+  self.mutedSounds=setmetatable({},{__mode='k'})
+  local function ours(x)
+   local g=x.SoundGroup
+   return x:IsDescendantOf(self.folder) or (g~=nil and (g==self.folder or g:IsDescendantOf(self.folder)))
+  end
+  local function mute(x)
+   if not x:IsA('Sound') or ours(x) then return end
+   if self.mutedSounds[x]==nil then self.mutedSounds[x]=x.Volume end
+   x.Volume=0
+   table.insert(self.muteConnections,x:GetPropertyChangedSignal('Volume'):Connect(function()
+    if self.allMuted and x.Volume~=0 then self.mutedSounds[x]=x.Volume;x.Volume=0 end
+   end))
+  end
+  local roots={workspace,SoundService,game:GetService('ReplicatedStorage')}
+  if player then table.insert(roots,player) end
+  for _,root in ipairs(roots) do
+   for _,d in ipairs(root:GetDescendants()) do pcall(mute,d) end
+   table.insert(self.muteConnections,root.DescendantAdded:Connect(function(d) pcall(mute,d) end))
+  end
+ else
+  for x,volume in pairs(self.mutedSounds or {}) do pcall(function() x.Volume=volume end) end
+  self.mutedSounds=nil
+ end
+ if self.muteButton then self.muteButton.Text=on and '🔇' or '🔊' end
+ return on
+end
+-- The mute button: a small round button at the top right (or M).
+function Soundscape:attachMuteButton(gui)
+ local b=Instance.new('TextButton');b.Name='MuteAllSounds';b.AnchorPoint=Vector2.new(1,0)
+ b.Position=UDim2.new(1,-80,0,19);b.Size=UDim2.fromOffset(44,44);b.BackgroundColor3=Color3.fromRGB(16,18,32);b.BackgroundTransparency=.2
+ b.Text=self.allMuted and '🔇' or '🔊';b.TextScaled=true;b.Font=Enum.Font.GothamBold;b.TextColor3=Color3.new(1,1,1);b.AutoButtonColor=true;b.Parent=gui
+ local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(1,0);corner.Parent=b
+ local pad=Instance.new('UIPadding');pad.PaddingTop=UDim.new(0,8);pad.PaddingBottom=UDim.new(0,8);pad.PaddingLeft=UDim.new(0,8);pad.PaddingRight=UDim.new(0,8);pad.Parent=b
+ self.muteButton=b
+ b.Activated:Connect(function() self:setAllMuted(not self.allMuted) end)
+ game:GetService('UserInputService').InputBegan:Connect(function(input,processed)
+  if not processed and input.KeyCode==Enum.KeyCode.M then self:setAllMuted(not self.allMuted) end
+ end)
+ return b
+end
 function Soundscape:_distance(position)
  local player=Players.LocalPlayer
  local root=player and player.Character and player.Character:FindFirstChild('HumanoidRootPart')

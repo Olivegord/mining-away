@@ -667,6 +667,7 @@ openOffer=function()
  end
  updateOfferControls()
 end
+soundscape:attachMuteButton(safeRoot)
 local fleetButton=button(safeRoot,UDim2.new(1,-72,0,12),UDim2.fromOffset(58,58),'',function()
  if not profile or menusVisible() then return end
  if fleetView:open(profile) then syncModalTouch();refreshFleetInspection() end
