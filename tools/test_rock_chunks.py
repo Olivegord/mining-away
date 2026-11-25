@@ -1087,6 +1087,18 @@ do -- live rubble (owner, Nov 24: "keep things simple, physical, and tactile")
   fakeClock+=1/60
   assert(view2:stepPull(moving,fakeClock)=='drop' and not moving.pull and moving.wakeV~=nil,'the mouth blocks: it drops, keeping its speed')
  end
+ -- Rubble crumbles as it lands (a test): the same pieces, at 60% of full size.
+ do
+  local v1=pile()
+  for _,x in ipairs(v1.frags) do
+   assert(near(x.k,x.kFrom*.6,1e-3),'crumbled to 60% by the time it rests: '..x.k)
+   assert(near(x.parts[1].part.Size.X,x.parts[1].size.X*x.k,1e-6),'its parts with it')
+  end
+  V.RUBBLE_REST_SCALE=1
+  local v2=pile()
+  for _,x in ipairs(v2.frags) do assert(near(x.k,x.kFrom),'RUBBLE_REST_SCALE=1: full size') end
+  V.RUBBLE_REST_SCALE=.6
+ end
  print('PASS live rubble: resting pieces wake to physics and rest again; the pile slumps toward a vacuumed piece; walking shoulders one aside per step, a landing scatters them; dug-out rock drops them for real; capped, and off with LIVE_RUBBLE=false; wading never stalls you; rubble that hides you goes see-through; a jammed gem blocks the vacuum (doubles; looks NOT verified)')
 end
 '''

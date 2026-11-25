@@ -674,6 +674,17 @@ V.CLASSIC_RUBBLE=true
 -- (was 2-6 and 5-11), about a stud or two up and two to four along, away
 -- from the hit; friction .6 (was .8) so a piece slides a little.
 local CLASSIC_FX={classic=true,per=11,min=1,max=6,up={14,24},out={6,12},spin={4,7},dark={.06,.3},near=0,dcap=.3,friction=.6}
+-- TEST (owner, Nov 23: "the game is FAR too cluttered", "it is REALLY hard
+-- to see depth"; Nov 24: "simple, physical, and tactile"). A cell's pieces
+-- are the whole cell: about 3.5 studs across and a full layer tall, bigger
+-- than you, and they lie until vacuumed, so a dug pit was buried in slabs to
+-- its rim (recorded Play, Nov 24: no terrace or layer colour to be seen, and
+-- boulders going into a hand vacuum). Each piece now crumbles as it tumbles:
+-- it leaves the rock full size and is down to RUBBLE_REST_SCALE of that by
+-- the time it lands (CRUMBLE seconds after it cracks free). The same number
+-- of pieces, worth the same. 1 keeps them full size.
+V.RUBBLE_REST_SCALE=.6
+local CRUMBLE={.12,.6}
 local SHARD_DARK=Color3.fromRGB(46,38,36)
 local SHARD_GAP=.9 -- pieces start slightly apart, so the cracks between them show
 local SHARD_FADE=.45
@@ -1286,6 +1297,7 @@ function V:wake(f: any,now: number,velocity: Vector3?,spin: Vector3?,why: string
  primary.AssemblyLinearVelocity=velocity or Vector3.zero
  primary.AssemblyAngularVelocity=spin or Vector3.zero
  f.settled=false;f.loose=true;f.released=true;f.fresh=nil;f.aimed=nil;f.floatUntil=nil;f.scale=k
+ f.kFrom=nil
  f.at=now;f.life=8;f.woke=now;f.wokeEver=true;f.wakeAt=now+WAKE_AGAIN;f.vacAfter=now+WAKE_HOLD;f.hitV=nil
  -- (Only out under the whole dig counts as lost: it may roll into a deeper hole.)
  f.floor=math.min(f.floor or math.huge,self.origin.Y)
@@ -1362,7 +1374,7 @@ end
 -- about the axis across that direction, plus a little tumble. An upward pop
 -- first, so it reads as knocked loose (owner, Nov 22). The role's ranges.
 function V:releaseShard(f: any)
- f.released=true
+ f.released=true;f.kFrom=f.k
  local fx=f.fx or ROLE_FX.L.rubble
  local parts=f.parts
  local primary=parts[1].part
@@ -1548,6 +1560,19 @@ function V:stepShards(now: number)
     primary.AssemblyLinearVelocity=Vector3.new(v.X*.4,-48,v.Z*.4)
    end
    f.pos=primary.Position
+   if f.kFrom and V.RUBBLE_REST_SCALE<1 and f.fx and f.fx.classic and not f.pebble and not f.shrinkAt and t>=0 then
+    -- It crumbles as it tumbles (RUBBLE_REST_SCALE), welds and all.
+    local u=math.clamp((t-CRUMBLE[1])/(CRUMBLE[2]-CRUMBLE[1]),0,1)
+    local want=f.kFrom*(1-(1-V.RUBBLE_REST_SCALE)*u*u*(3-2*u))
+    if math.abs(want-f.k)>1e-4 then
+     local ratio=want/f.kFrom
+     for n,q in ipairs(f.parts) do
+      q.part.Size=q.size*want
+      if n>1 and q.weld and q.c0 then q.weld.C0=q.c0.Rotation+q.c0.Position*ratio end
+     end
+     f.k=want;f.scale=want
+    end
+   end
    if f.fresh and primary.Parent and primary.AssemblyLinearVelocity.Y<0 then
     -- Falling now: it collides again and lands on the rock.
     f.fresh=nil
@@ -1590,9 +1615,10 @@ function V:stepShards(now: number)
       if u>=1 then self:dropShard(f,'shrunk');table.remove(self.frags,i);continue end
       local e=u*u*(3-2*u)
       local s=1-.9*e
+      local crumbled=f.kFrom and f.k/f.kFrom or 1
       for n,q in ipairs(f.parts) do
        q.part.Size=q.size*f.k*s
-       if n>1 and q.weld and q.c0 then q.weld.C0=q.c0.Rotation+q.c0.Position*s end
+       if n>1 and q.weld and q.c0 then q.weld.C0=q.c0.Rotation+q.c0.Position*(s*crumbled) end
       end
       if u>.75 then
        local clear=(u-.75)/.25
