@@ -7902,6 +7902,18 @@ addPlayer=function(pl)
  local p={player=pl,session=session,drones={},tokens=7,bucketAt=now,busy=false,dirty=false,leaving=false,publishDirty=true,crew=CrewAbilities.new()}
  profiles[pl.UserId]=p
  pl:SetAttribute('MA_TestingEnabled',preview);pl:SetAttribute('MA_DevToolsEnabled',RunService:IsStudio());pl:SetAttribute('MA_NoRestock',false)
+ -- Studio only (a throwaway preview save): setting MA_DevGrantCash on the
+ -- player from a server command adds that much money, to test the Gear Shop.
+ if inStudio then
+  pl:GetAttributeChangedSignal('MA_DevGrantCash'):Connect(function()
+   local n=pl:GetAttribute('MA_DevGrantCash');if n==nil then return end
+   pl:SetAttribute('MA_DevGrantCash',nil)
+   if type(n)~='number' or n<=0 or n>1e6 or n%1~=0 then return end
+   transact(p,'devcash:'..Http:GenerateGUID(false),function(copy)
+    copy.run.wallet.Quartz+=n;copy.run.credits=copy.run.wallet.Quartz;return {n=n}
+   end,function() notice(p,'Studio test cash +'..n);p.publishDirty=true end)
+  end)
+ end
  pl:SetAttribute('MA_TestLoadoutLabel','Use RANDOM LOADOUT for 2–5 random drones')
  local spawnAt=(scene.spawnPosition or home)+Vector3.new(0,4,0)
  local function character(ch)

@@ -131,7 +131,7 @@ local RS=game:GetService('RunService')
 local GS=game:GetService('GuiService')
 local P={shell=Color3.fromRGB(30,16,82),frame=Color3.fromRGB(118,86,255),deep=Color3.fromRGB(78,46,212),rim=Color3.fromRGB(176,156,255),
  row=Color3.fromRGB(248,246,255),edge=Color3.fromRGB(40,24,104),ink=Color3.fromRGB(38,26,88),muted=Color3.fromRGB(124,114,168),
- buy=Color3.fromRGB(92,236,104),buyLip=Color3.fromRGB(30,132,58),poor=Color3.fromRGB(214,211,232),poorLip=Color3.fromRGB(146,140,178),
+ buy=Color3.fromRGB(92,236,104),buyLip=Color3.fromRGB(30,132,58),poor=Color3.fromRGB(150,138,206),poorLip=Color3.fromRGB(94,80,150),
  max=Color3.fromRGB(255,212,72),maxLip=Color3.fromRGB(190,128,20),red=Color3.fromRGB(255,86,108),redLip=Color3.fromRGB(150,26,54),
  white=Color3.new(1,1,1),up=Color3.fromRGB(46,186,82),tab={Vacuum=Color3.fromRGB(64,200,236),Crew=Color3.fromRGB(255,146,72)}}
 local TITLE,BODY=Enum.Font.LuckiestGuy,Enum.Font.FredokaOne
@@ -158,6 +158,7 @@ local function money(n)
  local r=(tostring(n):reverse():gsub('(%d%d%d)','%1,'):reverse():gsub('^,',''));return '$'..r
 end
 V.money=money
+local function coins(n) return (money(n):sub(2)) end
 -- Diagonal candy stripes: a CanvasGroup clips the rotated bands to the rounded face.
 local function stripes(parent,radius,z)
  local g=new('CanvasGroup',parent,{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=z,GroupTransparency=0});round(g,radius)
@@ -176,7 +177,11 @@ local function glyph(tile,kind,z)
  if kind=='reach' then
   s(.12,.42,.5,.17,.5);s(.58,.3,.16,.4,.25);s(.78,.33,.1,.06,.5);s(.8,.47,.12,.06,.5);s(.78,.61,.1,.06,.5)
  elseif kind=='mouth' then
-  s(.18,.44,.6,.12,.5,-28);s(.18,.44,.66,.12,.5,0);s(.18,.44,.6,.12,.5,28);s(.12,.38,.24,.24,1)
+  for _,a in ipairs({-34,0,34}) do
+   local r=math.rad(a);local f=s(.0,.0,.42,.11,.5,a)
+   f.AnchorPoint=Vector2.new(.5,.5);f.Position=UDim2.fromScale(.3+math.cos(r)*.32,.5+math.sin(r)*.32)
+  end
+  s(.1,.36,.28,.28,.3)
  elseif kind=='rope' then
   s(.14,.16,.48,.48,1,nil,nil,true);s(.56,.54,.26,.26,.15,45,Color3.fromRGB(255,120,170));s(.36,.6,.26,.08,.5,40)
  elseif kind=='drill' then
@@ -264,7 +269,7 @@ function V.gear(o)
  local coin=new('Frame',pill,{Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(32,32),BackgroundColor3=P.max,ZIndex=9});round(coin,1);rim(coin,P.maxLip,2.5)
  local coinMark=words(coin,'$',22,P.white,TITLE,10,P.maxLip,2);coinMark.TextXAlignment=Enum.TextXAlignment.Center;coinMark.Position=UDim2.fromOffset(0,1)
  local wallet=new('TextLabel',pill,{BackgroundTransparency=1,Position=UDim2.fromOffset(42,0),Size=UDim2.new(1,-52,1,0),Text='$0',TextSize=24,Font=TITLE,TextColor3=P.max,
-  TextXAlignment=Enum.TextXAlignment.Right,ZIndex=9});new('UIStroke',wallet,{Color=P.shell,Thickness=2,ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual})
+  TextXAlignment=Enum.TextXAlignment.Left,ZIndex=9});new('UIStroke',wallet,{Color=P.shell,Thickness=2,ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual})
  local list=new('ScrollingFrame',face,{Position=UDim2.fromOffset(14,94),Size=UDim2.new(1,-28,1,-128),BackgroundTransparency=1,ScrollBarThickness=6,
   ScrollBarImageColor3=P.rim,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y,ZIndex=8,Selectable=false})
  new('UIListLayout',list,{Padding=UDim.new(0,12),SortOrder=Enum.SortOrder.LayoutOrder})
@@ -322,7 +327,7 @@ function V.gear(o)
   local pips={}
   local pw=compact and 14 or 18
   for i=1,entry.max do
-   local pip=new('Frame',pipRow,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset((i-1)*(pw+5)+pw/2,11),Size=UDim2.fromOffset(pw,compact and 12 or 14),BackgroundColor3=P.poor,ZIndex=12})
+   local pip=new('Frame',pipRow,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset((i-1)*(pw+5)+pw/2,11),Size=UDim2.fromOffset(pw,compact and 12 or 14),BackgroundColor3=Color3.fromRGB(226,222,244),ZIndex=12})
    round(pip,6);rim(pip,P.edge,2);pips[i]=pip
   end
   local statX=entry.max*(pw+5)+8
@@ -351,7 +356,7 @@ function V.gear(o)
  end
  function self:paintRow(row,p,celebrate)
   local e=row.entry;local level=Shops.gearLevel(p,e.id);local color=Color3.fromRGB(table.unpack(e.color))
-  for i,pip in ipairs(row.pips) do pip.BackgroundColor3=i<=level and color or P.poor end
+  for i,pip in ipairs(row.pips) do pip.BackgroundColor3=i<=level and color or Color3.fromRGB(226,222,244) end
   local now=e.value(level)
   if level>=e.max then
    row.stat.Text=string.format('%s <b>%g%s</b>  <font color="#C08A10">MAX</font>',e.stat,now,e.unit)
@@ -364,7 +369,6 @@ function V.gear(o)
    if not self.pending[e.id] then
     row.button.paint(afford and P.buy or P.poor,afford and P.buyLip or P.poorLip,money(price))
    end
-   row.button.label.TextColor3=afford and P.white or Color3.fromRGB(250,244,255)
    row.button.shine.Enabled=afford;row.button.face.Active=true
   end
   if celebrate and row.level>=0 and level>row.level then self:celebrate(row,level) end
@@ -436,9 +440,9 @@ function V.gear(o)
    if gui.Enabled then
     pillScale.Scale=1.12;tween(pillScale,.3,{Scale=1},Enum.EasingStyle.Back)
     local value=Instance.new('NumberValue');value.Value=from
-    value.Changed:Connect(function(v) wallet.Text=money(v) end)
-    tween(value,.45,{Value=target}).Completed:Connect(function() wallet.Text=money(target);value:Destroy() end)
-   else wallet.Text=money(target) end
+    value.Changed:Connect(function(v) wallet.Text=coins(v) end)
+    tween(value,.45,{Value=target}).Completed:Connect(function() wallet.Text=coins(target);value:Destroy() end)
+   else wallet.Text=coins(target) end
   end
  end
  function self:isOpen() return gui.Enabled end
@@ -446,7 +450,7 @@ function V.gear(o)
   local p=o.profile();if not p then return end
   layout()
   local was=gui.Enabled
-  gui.Enabled=true;shownMoney=Shops.balance(p,'Quartz');wallet.Text=money(shownMoney)
+  gui.Enabled=true;shownMoney=Shops.balance(p,'Quartz');wallet.Text=coins(shownMoney)
   self:setTab(tab or self.tab,not was)
   if not was then
    dim.BackgroundTransparency=1;tween(dim,.2,{BackgroundTransparency=.5})
@@ -467,7 +471,12 @@ function V.gear(o)
    if o.onVisibility then o.onVisibility() end
   end)
  end
- dim.Activated:Connect(function() self:close() end)
+ dim.Activated:Connect(function()
+  local m=UIS:GetMouseLocation()-GS:GetGuiInset()
+  local a,z=holder.AbsolutePosition,holder.AbsoluteSize
+  if m.X>=a.X-8 and m.X<=a.X+z.X+8 and m.Y>=a.Y-36 and m.Y<=a.Y+z.Y+12 then return end
+  self:close()
+ end)
  UIS.InputBegan:Connect(function(input,processed)
   if not gui.Enabled then return end
   if input.KeyCode==Enum.KeyCode.Escape or input.KeyCode==Enum.KeyCode.ButtonB then self:close() end
