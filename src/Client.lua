@@ -186,7 +186,10 @@ rockDamage.feedback=CrystalImpactView.new(localFX,soundscape,rockDamage.splitBea
 end)
 end
 local previousShake=CFrame.new();local shakeCamera=nil
-local celestialRain=RunService:IsStudio() and CelestialRainPreview.new(world,localFX,player)
+-- Dev showcases (the effects preview grid, Celestial Rain) are off in the hub; set the
+-- MiningAway attribute HubShowcases=true in Edit to bring them back for effect work.
+local hubShowcases=world:GetAttribute('HubShowcases')==true
+local celestialRain=hubShowcases and RunService:IsStudio() and CelestialRainPreview.new(world,localFX,player)
 local orbitalBurns={};local roleAudio={};local impactCues=setmetatable({},{__mode='k'})
 RunService:BindToRenderStep('MiningAwayCameraRestore',Enum.RenderPriority.Camera.Value-1,function()
  if shakeCamera and workspace.CurrentCamera==shakeCamera then shakeCamera.CFrame=shakeCamera.CFrame*previousShake:Inverse() end
@@ -1911,7 +1914,7 @@ local specialMiningFX=DroneFX.new(world,{resolve=function(source) local record=r
   end
  end,
  focus=function() local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart');return hr and hr.Position end})
-local laserShowcase=LaserShowcase.new(world,localFX,DroneConfig)
+local laserShowcase=hubShowcases and LaserShowcase.new(world,localFX,DroneConfig)
 local chargerView=ChargerView.new(world,localFX,CrystalImpactView.reducedMotion)
 RunService:BindToRenderStep('MiningAwayWorldPresentation',Enum.RenderPriority.Camera.Value+1,function(dt)
  if hitStop.frozen() then return end
@@ -2039,7 +2042,7 @@ RunService:BindToRenderStep('MiningAwayWorldPresentation',Enum.RenderPriority.Ca
    click or draft,click and flash or strength,not click and width or nil,(player:GetAttribute('MA_SelectorFocus') or ''):match('^[^:]+:(.+)$'),selectorView.hoverId)
  end
  presentation:update(dt,now)
- laserShowcase:step(now,dt)
+ if laserShowcase then laserShowcase:step(now,dt) end
  if logisticsView then logisticsView:step(now,dt) end
  if toolView then toolView:step(dt,now) end
 end)
@@ -2445,7 +2448,7 @@ connect(workspace:GetPropertyChangedSignal('CurrentCamera'),refreshModal)
 connect(gui.Destroying,function()
  local controls=player.PlayerGui:FindFirstChild('TouchGui');if controls and previousTouchEnabled~=nil then controls.Enabled=previousTouchEnabled end
  fleetView:destroy();packView:destroy();commandView:destroy();selectorView:destroy();pickupView:destroy();rockDamage:destroy();roleEffectView:destroy();impactConnection:Disconnect()
- specialMiningFX:destroy();laserShowcase:destroy();logisticsView:destroy();chargerView:destroy()
+ specialMiningFX:destroy();if laserShowcase then laserShowcase:destroy() end;logisticsView:destroy();chargerView:destroy()
  RunService:UnbindFromRenderStep('MiningAwayWorldPresentation')
  RunService:UnbindFromRenderStep('MiningAwaySelling')
  if celestialRain then celestialRain:destroy() end

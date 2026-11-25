@@ -8,6 +8,28 @@ local Debris=game:GetService('Debris')
 local RoleConfig: any,RoleEffects: any,DiscoveryService: any=DroneConfig,DroneRoleEffects,MiningDiscoveries
 local C: any,R: any=Config,Rules
 local Pro: any,Ca: any=Profile,Cards
+-- Effect packs and showroom pieces stay in Workspace so they can be browsed in Edit, but
+-- none of them belong in a game (owner, Nov 25: "hiding all the effect packs in workspace
+-- as soon as you start"). Before anyone joins, every top-level Workspace child that is not
+-- part of the game moves to ServerStorage.EditShowroom, its scripts disabled first, so it is
+-- never replicated, drawn or run. Give a new top-level item the attribute KeepInPlay=true to
+-- keep it in the world.
+do
+ local KEEP={MiningAway=true,Terrain=true,Camera=true,SpawnLocation=true,Converter=true,Crystal=true,
+  Drone=true,construct=true,Baseplate=true,PlayerDrones=true,Patches=true,DroneRoleClientEffects=true,DroneRoleState=true}
+ local shelf=Instance.new('Folder');shelf.Name='EditShowroom'
+ local moved={}
+ for _,child in ipairs(workspace:GetChildren()) do
+  if not KEEP[child.Name] and child:GetAttribute('KeepInPlay')~=true and not Players:GetPlayerFromCharacter(child)
+   and (child:IsA('Model') or child:IsA('Folder') or child:IsA('BasePart') or child:IsA('BaseScript')) then
+   for _,d in ipairs(child:GetDescendants()) do if d:IsA('BaseScript') then d.Enabled=false end end
+   if child:IsA('BaseScript') then child.Enabled=false end
+   child.Parent=shelf;table.insert(moved,child.Name)
+  end
+ end
+ shelf:SetAttribute('Moved',table.concat(moved,', '))
+ shelf.Parent=game:GetService('ServerStorage')
+end
 -- An opt-in showroom cast. Nearby players share one clock and a single visual pass.
 game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, player)
  if prompt.Name ~= "CastWindV1" then return end

@@ -62,7 +62,9 @@ function Stands.mount(map,home,template)
  if packBillboard then packBillboard:Destroy() end
  if map.Parent and map.Parent:GetAttribute('DronerevolutionMapVersion') then
   for _,key in ipairs(Shops.ORDER) do
-   local station=assert(map:FindFirstChild(key..'Shop'),'Authored map is missing shop '..key)
+   -- Only the Quartz Workshop and the Star Shop are live; the 'later' stands may be archived.
+   local station=map:FindFirstChild(key..'Shop')
+   if not station then assert(key~='Quartz' and key~='Ruby','Authored map is missing shop '..key);continue end
    station:SetAttribute('Interaction','Shop');station:SetAttribute('ShopKey',key)
    local prompt=station:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
    prompt.ActionText='View upgrades';prompt.ObjectText=key..' shop'

@@ -708,7 +708,17 @@ function W.initialize(): any
     if i==1 and (whole or not runStart) then runStart=part.Position end
    end
   end
-  if run then
+  -- Owner, Nov 25: the old field goes; the hub and the dig field are the game. With the
+  -- beds archived (no CrystalRun.Quartz), or the folder attribute FieldsRetired, the empty
+  -- CrystalRun only keeps the whole-field mode on:
+  -- no beds, no rocks, no no-dig rectangles, and no charging station (dig drones never
+  -- drain a battery). The start direction faces north across the hub plaza.
+  local retired=run and (run:GetAttribute('FieldsRetired')==true or not run:FindFirstChild('Quartz'))
+  if run and retired then
+   runStart=home+Vector3.new(0,0,-70)
+   local station=run:FindFirstChild('ChargingStation')
+   chargingStation=station and station:IsA('BasePart') and station or nil
+  elseif run then
    local classic=flat and fields:FindFirstChild('CrystalRun')
    if classic then addCrystalRun(classic,false,#Config.Fields) end
    local offset=flat and #Config.Fields+(classic and #Workshop.CRYSTAL_TIERS or 0) or #fieldMetadata
