@@ -15,7 +15,7 @@ local REDUCED_END=2.4
 local function label(parent,contents,size,color,font)
  local text=Instance.new('TextLabel')
  text.BackgroundTransparency=1;text.Text=contents;text.TextScaled=true;text.RichText=true
- text.TextColor3=color;text.Font=font or Enum.Font.GothamBold;text.TextWrapped=true
+ text.TextColor3=color;text.Font=font or Enum.Font.BuilderSansBold;text.TextWrapped=true
  text.TextStrokeColor3=INK;text.TextStrokeTransparency=.3
  text.Parent=parent
  local limits=Instance.new('UITextSizeConstraint');limits.MinTextSize=10;limits.MaxTextSize=size;limits.Parent=text
@@ -33,6 +33,34 @@ local function settle(t)
  t=math.clamp(t,0,1)
  local c=1.6;return 1+(c+1)*(t-1)^3+c*(t-1)^2
 end
+
+-- What each payout modifier added across a sale, in the order the server
+-- applies them: {name,amount,color}. An item with two marks splits its bonus
+-- by their rates.
+local function bonusLines(read)
+ local styles={}
+ for _,style in ipairs(RockModifierView.STYLES) do styles[style.name]=style.color end
+ local totals,order={},{}
+ for _,item in ipairs(read.items) do
+  if item.cashBonus>0 then
+   local mods,rate={},0
+   for _,mod in ipairs(Workshop.PAYOUT_MODS) do
+    if mod.cash and bit32.btest(item.bonusMask,mod.bit) then table.insert(mods,mod);rate+=mod.cash end
+   end
+   for _,mod in ipairs(mods) do
+    if not totals[mod.name] then totals[mod.name]=0;table.insert(order,mod) end
+    totals[mod.name]+=item.cashBonus*item.count*mod.cash/math.max(rate,1e-6)
+   end
+  end
+ end
+ local lines={}
+ for _,mod in ipairs(order) do
+  local amount=math.floor(totals[mod.name]+.5)
+  if amount>0 then table.insert(lines,{name=mod.name,amount=amount,color=styles[mod.name] or BONUS}) end
+ end
+ return lines
+end
+Sale.bonusLines=bonusLines
 
 -- Payout modifiers on this stack, in the order the server applies them.
 local function chips(item)
@@ -100,7 +128,7 @@ function Sale:show(batch)
  local limit=Instance.new('UISizeConstraint');limit.MaxSize=Vector2.new(620,150);limit.Parent=card
  local totalBox=Instance.new('Frame');totalBox.BackgroundTransparency=1;totalBox.Size=UDim2.new(1,0,0,78);totalBox.Parent=card
  local scale=Instance.new('UIScale');scale.Parent=totalBox
- local total=label(totalBox,'+$0',78,CASH,Enum.Font.GothamBlack);total.Size=UDim2.fromScale(1,1)
+ local total=label(totalBox,'+$0',78,CASH,Enum.Font.BuilderSansExtraBold);total.Size=UDim2.fromScale(1,1)
  total.TextStrokeTransparency=.12
  local summary=label(card,'',24,PAPER);summary.Position=UDim2.fromOffset(0,80);summary.Size=UDim2.new(1,0,0,28)
  local materials=label(card,'',18,PAPER);materials.Position=UDim2.fromOffset(0,110);materials.Size=UDim2.new(1,0,0,22)
@@ -128,7 +156,7 @@ local function rockLabel(ore,group,width)
  local root=Instance.new('Frame');root.BackgroundTransparency=1;root.Size=UDim2.fromScale(1,1);root.Parent=gui
  local scale=Instance.new('UIScale');scale.Parent=root
  local value=Instance.new('TextLabel');value.Name='Value';value.BackgroundTransparency=1
- value.Size=UDim2.fromScale(1,.58);value.TextScaled=true;value.RichText=true;value.Font=Enum.Font.GothamBlack
+ value.Size=UDim2.fromScale(1,.58);value.TextScaled=true;value.RichText=true;value.Font=Enum.Font.BuilderSansExtraBold
  value.TextColor3=CASH;value.TextStrokeColor3=INK;value.TextStrokeTransparency=.15;value.Text='';value.Parent=root
  local row=Instance.new('Frame');row.Name='Modifiers';row.BackgroundTransparency=1
  row.Position=UDim2.fromScale(0,.63);row.Size=UDim2.fromScale(1,.33);row.Visible=false;row.Parent=root
@@ -137,7 +165,7 @@ local function rockLabel(ore,group,width)
  local list=chips(group.item)
  for i,chip in ipairs(list) do
   local text=Instance.new('TextLabel');text.LayoutOrder=i;text.Text=chip.text
-  text.Size=UDim2.fromScale(math.min(.62,.96/#list-.03),1);text.TextScaled=true;text.Font=Enum.Font.GothamBold
+  text.Size=UDim2.fromScale(math.min(.62,.96/#list-.03),1);text.TextScaled=true;text.Font=Enum.Font.BuilderSansBold
   text.TextColor3=chip.color;text.BackgroundColor3=chip.color:Lerp(INK,.82);text.BackgroundTransparency=.08
   text.BorderSizePixel=0;text.Parent=row
   local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(.06,0);pad.PaddingRight=UDim.new(.06,0)
@@ -391,14 +419,24 @@ function Sale:cashOut(receipt)
   self.refs.audio:play('sale_finish',root.Position,{level=.9})
   if self.refs.presentation and not reduced then self.refs.presentation:cameraBeat('Sale',root.Position,os.clock(),.8) end
  end
- local card=label(gui,'+'..Ledger.money(amounts.Money),54,CASH,Enum.Font.GothamBlack)
+ local card=label(gui,'+'..Ledger.money(amounts.Money),54,CASH,Enum.Font.BuilderSansExtraBold)
  local size=gui.AbsoluteSize
  local at=origin-gui.AbsolutePosition-Vector2.new(0,64)
- at=Vector2.new(math.clamp(at.X,130,math.max(130,size.X-130)),math.clamp(at.Y,90,math.max(90,size.Y-60)))
+ at=Vector2.new(math.clamp(at.X,170,math.max(170,size.X-170)),math.clamp(at.Y,90,math.max(90,size.Y-90)))
  card.AnchorPoint=Vector2.new(.5,.5);card.Position=UDim2.fromOffset(at.X,at.Y);card.Size=UDim2.fromOffset(260,60)
  card.TextStrokeTransparency=.05
  local scale=Instance.new('UIScale');scale.Parent=card
- cash.card=card;cash.scale=scale;cash.at=at
+ -- Under the total: how many rocks, and what each weather mark or modifier
+ -- added (owner, Nov 25: "better selling, modifiers from weather").
+ local read=Ledger.read(receipt)
+ local parts={string.format('%d %s',read.units,read.units==1 and 'rock' or 'rocks')}
+ for _,line in ipairs(bonusLines(read)) do
+  table.insert(parts,string.format('<font color="%s">%s +%s</font>',hex(line.color),line.name,Ledger.money(line.amount)))
+ end
+ local detail=label(card,table.concat(parts,'   '),19,PAPER,Enum.Font.BuilderSansBold)
+ detail.AnchorPoint=Vector2.new(.5,0);detail.Position=UDim2.new(.5,0,1,2);detail.Size=UDim2.fromOffset(340,22)
+ detail.TextStrokeTransparency=.35
+ cash.card=card;cash.scale=scale;cash.at=at;cash.detail=detail
  if reduced then
   for key,amount in pairs(amounts) do if amount>0 then hud:currencyHit(receipt.id,key,amount,true,true) end end
   cash.paid=COINS
@@ -463,6 +501,8 @@ function Sale:stepCash(now)
   cash.scale.Scale=pop
   local fade=math.clamp((age-1.05)/.35,0,1)
   cash.card.TextTransparency=fade;cash.card.TextStrokeTransparency=.05+.95*fade
+  local detailIn=math.clamp((age-.12)/.2,0,1)
+  cash.detail.TextTransparency=1-detailIn*(1-fade);cash.detail.TextStrokeTransparency=1-(1-.35)*detailIn*(1-fade)
   if not cash.reduced then cash.card.Position=UDim2.fromOffset(cash.at.X,cash.at.Y-34*ease(age/1.4)) end
   cash.card.Visible=not self.refs.hidden()
   if age>2.4 then

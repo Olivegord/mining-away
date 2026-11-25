@@ -146,6 +146,14 @@ function W.level(state: any,now: number): number
  return 1-smooth((now-state.ending)/W.FADE)
 end
 
+-- The front whose mark ore takes now (Workshop.WEATHER_MODS): from halfway
+-- through its build-up until it has half cleared. nil under a clear sky.
+W.MARK_LEVEL=.5
+function W.mark(state: any,now: number): string?
+ if type(state)~='table' or not state.kind or not W.KINDS[state.kind] then return nil end
+ return W.level(state,now)>=W.MARK_LEVEL and state.kind or nil
+end
+
 -- True once the build-up is over and until the front ends.
 function W.harmful(state: any,now: number): boolean
  if type(state)~='table' or not state.kind then return false end

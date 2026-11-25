@@ -907,27 +907,113 @@ function V:ragdoll(impulse)
  end)
 end
 
--- One quiet line at the top: what front it is, and while it can hurt you,
--- how long until it does or that you are exposed.
+-- One quiet chip at the top: what front it is, the mark it puts on ore
+-- (Workshop.WEATHER_MODS, owner Nov 25: "modifiers from weather") and,
+-- while it can hurt you, how long until it does or that you are exposed.
+-- A new front is announced once in the middle of the screen: its name, what
+-- its ore is worth and, for the dangerous ones, the warning.
+local HUD_DARK=rgb(12,14,22)
+local function hudText(parent,name,font,size,color)
+ local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.Font=font;t.TextSize=size
+ t.TextColor3=color or rgb(236,236,240);t.Text='';t.RichText=true;t.AutomaticSize=Enum.AutomaticSize.X
+ t.Size=UDim2.fromOffset(0,size+4);t.Parent=parent
+ return t
+end
+local function hudList(parent,horizontal,padding)
+ local l=Instance.new('UIListLayout');l.SortOrder=Enum.SortOrder.LayoutOrder;l.Padding=UDim.new(0,padding)
+ l.FillDirection=horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical
+ l.HorizontalAlignment=Enum.HorizontalAlignment.Center;l.VerticalAlignment=Enum.VerticalAlignment.Center;l.Parent=parent
+ return l
+end
+local function hex(c) return string.format('#%02X%02X%02X',math.floor(c.R*255+.5),math.floor(c.G*255+.5),math.floor(c.B*255+.5)) end
+-- The payout mark of a front, if the economy is in this bundle.
+local function frontMark(kind)
+ local shop=Workshop
+ local mod=kind and shop and shop.WEATHER_MODS and shop.WEATHER_MODS[kind]
+ if not mod then return nil end
+ return mod,Color3.fromRGB(table.unpack(mod.color)),math.floor(mod.cash*100+.5)
+end
+V.frontMark=frontMark
 function V:buildHud()
  local gui=Instance.new('ScreenGui');gui.Name='WeatherHUD';gui.ResetOnSpawn=false;gui.DisplayOrder=4
  local frame=Instance.new('Frame');frame.Name='Front';frame.AnchorPoint=Vector2.new(.5,0);frame.Position=UDim2.new(.5,0,0,10)
- frame.Size=UDim2.fromOffset(240,40);frame.BackgroundColor3=rgb(14,16,24);frame.BackgroundTransparency=1;frame.Parent=gui
- local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(0,8);corner.Parent=frame
- local stroke=Instance.new('UIStroke');stroke.Thickness=1;stroke.Transparency=1;stroke.Color=rgb(255,255,255);stroke.Parent=frame
- local function text(name,y,size,font)
-  local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.Size=UDim2.new(1,-16,0,size+4);t.Position=UDim2.fromOffset(8,y)
-  t.Font=font;t.TextSize=size;t.TextColor3=rgb(236,236,240);t.TextTransparency=1;t.Text='';t.Parent=frame
-  return t
- end
- self.hud={gui=gui,frame=frame,stroke=stroke,title=text('Title',4,14,Enum.Font.GothamMedium),note=text('Note',21,12,Enum.Font.Gotham)}
+ frame.AutomaticSize=Enum.AutomaticSize.XY;frame.Size=UDim2.fromOffset(0,0);frame.BackgroundColor3=HUD_DARK;frame.BackgroundTransparency=1;frame.Parent=gui
+ local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(0,10);corner.Parent=frame
+ local stroke=Instance.new('UIStroke');stroke.Thickness=1;stroke.Transparency=1;stroke.Color=rgb(255,255,255);stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.Parent=frame
+ local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(0,12);pad.PaddingRight=UDim.new(0,12);pad.PaddingTop=UDim.new(0,5);pad.PaddingBottom=UDim.new(0,6);pad.Parent=frame
+ hudList(frame,false,1)
+ local row=Instance.new('Frame');row.Name='Row';row.BackgroundTransparency=1;row.AutomaticSize=Enum.AutomaticSize.XY;row.Size=UDim2.fromOffset(0,0);row.LayoutOrder=1;row.Parent=frame
+ hudList(row,true,8)
+ local glyph=Instance.new('Frame');glyph.Name='Glyph';glyph.Size=UDim2.fromOffset(7,7);glyph.Rotation=45;glyph.BorderSizePixel=0;glyph.BackgroundColor3=rgb(236,236,240);glyph.LayoutOrder=1;glyph.Parent=row
+ local title=hudText(row,'Title',Enum.Font.BuilderSansExtraBold,15);title.LayoutOrder=2
+ local mark=hudText(row,'Mark',Enum.Font.BuilderSansBold,13);mark.LayoutOrder=3;mark.BackgroundTransparency=1;mark.Visible=false
+ local markPad=Instance.new('UIPadding');markPad.PaddingLeft=UDim.new(0,7);markPad.PaddingRight=UDim.new(0,7);markPad.Parent=mark
+ local markCorner=Instance.new('UICorner');markCorner.CornerRadius=UDim.new(0,6);markCorner.Parent=mark
+ local note=hudText(frame,'Note',Enum.Font.BuilderSansMedium,13);note.LayoutOrder=2
+ -- The announcement.
+ local banner=Instance.new('Frame');banner.Name='FrontBanner';banner.AnchorPoint=Vector2.new(.5,0);banner.Position=UDim2.new(.5,0,.15,0)
+ banner.Size=UDim2.fromOffset(560,130);banner.BackgroundTransparency=1;banner.Visible=false;banner.Parent=gui
+ hudList(banner,false,4)
+ local kicker=hudText(banner,'Kicker',Enum.Font.BuilderSansBold,13,rgb(220,224,232));kicker.LayoutOrder=1
+ local name=hudText(banner,'FrontName',Enum.Font.Michroma,34);name.LayoutOrder=2;name.TextStrokeColor3=HUD_DARK;name.TextStrokeTransparency=.55
+ local rule=Instance.new('Frame');rule.Name='Rule';rule.BorderSizePixel=0;rule.Size=UDim2.fromOffset(0,2);rule.LayoutOrder=3;rule.Parent=banner
+ local offer=hudText(banner,'Offer',Enum.Font.BuilderSansBold,18);offer.LayoutOrder=4;offer.TextStrokeColor3=HUD_DARK;offer.TextStrokeTransparency=.6
+ local danger=hudText(banner,'Danger',Enum.Font.BuilderSansMedium,15,rgb(255,176,150));danger.LayoutOrder=5;danger.TextStrokeColor3=HUD_DARK;danger.TextStrokeTransparency=.6
+ local scale=Instance.new('UIScale');scale.Parent=banner
+ self.hud={gui=gui,frame=frame,stroke=stroke,glyph=glyph,title=title,mark=mark,note=note,
+  banner={frame=banner,kicker=kicker,name=name,rule=rule,offer=offer,danger=danger,scale=scale}}
  local pg=self.player:FindFirstChildOfClass('PlayerGui') or self.player:WaitForChild('PlayerGui',10)
  if pg then gui.Parent=pg end
+end
+-- Show the announcement for front `s` (once per front).
+function V:announce(s)
+ local h=self.hud;local b=h and h.banner
+ local spec=s and Weather.KINDS[s.kind]
+ if not b or not spec then return end
+ local look=V.LOOKS[s.kind]
+ local color=look and look.hud or rgb(236,236,240)
+ local mod,modColor,percent=frontMark(s.kind)
+ b.kicker.Text=spec.when=='night' and 'TONIGHT' or 'WEATHER FRONT'
+ b.name.Text=string.upper(spec.name);b.name.TextColor3=color;b.rule.BackgroundColor3=color
+ b.offer.Text=mod and string.format('Ore gathered in it sells for <font color="%s">+%d%% · %s</font>',hex(modColor),percent,mod.name) or ''
+ b.offer.Visible=mod~=nil
+ b.danger.Text=spec.harm=='storm' and 'Rocks fly outside the shelter. Stay close to base if you are hurt.'
+  or spec.harm=='strike' and 'Lightning hunts anyone outside the shelter. Keep moving.' or ''
+ b.danger.Visible=spec.harm~=nil
+ self.banner={at=os.clock(),reduced=self.player:GetAttribute('ReducedMotion')==true}
+ if self.audio then
+  self.audio:play('upgrade',nil,{level=.9})
+  if spec.harm then self.audio:play('wx_arm',nil,{level=.8}) end
+ end
+end
+function V:stepBanner()
+ local h=self.hud;local b=h and h.banner;local banner=self.banner
+ if not b then return end
+ local age=banner and os.clock()-banner.at or math.huge
+ local life=5.4
+ b.frame.Visible=age<life
+ if age>=life then return end
+ local inA=math.clamp(age/.4,0,1);inA=1-(1-inA)^3
+ local out=math.clamp((age-(life-.7))/.7,0,1)
+ local alpha=inA*(1-out)
+ b.scale.Scale=banner.reduced and 1 or .94+.06*inA
+ b.frame.Position=UDim2.new(.5,0,.15,banner.reduced and 0 or math.floor(-14*(1-inA)+.5))
+ for _,t in ipairs({b.kicker,b.name,b.offer,b.danger}) do t.TextTransparency=1-alpha end
+ b.kicker.TextTransparency=1-alpha*.75
+ b.name.TextStrokeTransparency=1-alpha*.45;b.offer.TextStrokeTransparency=1-alpha*.4;b.danger.TextStrokeTransparency=1-alpha*.4
+ local grow=math.clamp((age-.15)/.55,0,1);grow=1-(1-grow)^3
+ b.rule.Size=UDim2.fromOffset(math.floor(150*grow+.5),2);b.rule.BackgroundTransparency=1-alpha
 end
 function V:stepHud(now,kind,L,look,inside)
  local h=self.hud
  if not h or not h.gui.Parent then return end
  local s=self.state
+ -- Announce a front once it starts, after the title screen is gone.
+ if s and s.start~=self.announced and now<s.ending and self.player:GetAttribute('MA_TitleUp')~=true then
+  self.announced=s.start
+  if now-s.start<Weather.RAMP+60 then self:announce(s) end
+ end
+ self:stepBanner()
  local alpha=math.clamp(L*1.6,0,1)
  local spec=kind and Weather.KINDS[kind]
  local note=''
@@ -946,13 +1032,24 @@ function V:stepHud(now,kind,L,look,inside)
  if flash and os.clock()-flash.at<2.2 then note=flash.text;warn=false;safe=flash.text:sub(1,6)=='INSIDE' end
  local title=spec and string.upper(spec.name) or ''
  if h.title.Text~=title and title~='' then h.title.Text=title end
- h.note.Text=note
  local color=look and look.hud or rgb(236,236,240)
- h.title.TextColor3=color
+ h.title.TextColor3=color;h.glyph.BackgroundColor3=color
+ -- The mark: shown while ore takes it (Weather.mark).
+ local marking=s and Weather.mark(s,now)
+ local mod,modColor,percent=frontMark(marking)
+ h.mark.Visible=mod~=nil
+ if mod then
+  local text=string.format('+%d%% %s ore',percent,mod.name)
+  if h.mark.Text~=text then h.mark.Text=text end
+  h.mark.TextColor3=modColor;h.mark.BackgroundColor3=modColor:Lerp(HUD_DARK,.78)
+  h.mark.BackgroundTransparency=1-alpha*.9
+ end
+ h.note.Text=note;h.note.Visible=note~=''
  h.note.TextColor3=warn and rgb(255,150,128):Lerp(rgb(255,206,190),.5+.5*math.sin(now*5)) or safe and rgb(170,236,200) or rgb(214,216,224)
- h.frame.Size=UDim2.fromOffset(240,note~='' and 40 or 24)
- h.title.TextTransparency=1-alpha;h.note.TextTransparency=1-alpha
- h.frame.BackgroundTransparency=1-alpha*.55;h.stroke.Transparency=1-alpha*.12
+ h.title.TextTransparency=1-alpha;h.note.TextTransparency=1-alpha;h.mark.TextTransparency=1-alpha
+ h.glyph.BackgroundTransparency=1-alpha
+ h.frame.Visible=alpha>.01
+ h.frame.BackgroundTransparency=1-alpha*.62;h.stroke.Transparency=1-alpha*.1
 end
 
 -- Lightning. bolt() draws a broken line from `top` to `base` with neon

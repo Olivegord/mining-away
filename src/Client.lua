@@ -7,10 +7,14 @@ local Http=game:GetService('HttpService')
 local TweenService=game:GetService('TweenService')
 WindVortexV1.mount(script)
 local player=Players.LocalPlayer
+-- The loading and title screen goes up before anything waits (BootScreen).
+Interface.Boot.begin()
 local world=workspace:WaitForChild('MiningAway')
+Interface.Boot.mark('world')
 local command=RS:WaitForChild('MiningAway'):WaitForChild('Command')
 local localFX=Instance.new('Folder');localFX.Name='MiningAwayPresentation';localFX.Parent=workspace
 local soundscape=Soundscape.new(localFX)
+Interface.Boot.attachAudio(soundscape)
 -- Full-game hit-stop (owner, Nov 22: opening a sealed gem must use a client
 -- side full game pause, not only a held rock). For a few frames everything
 -- this client draws stops: the world presentation (drones, beams, rocks,
@@ -523,7 +527,7 @@ local function menu(mode,title,subtitle,icon)
  if modalEmblem then modalEmblem:Destroy() end
  modalEmblem=U.icon(sheet,icon,UDim2.fromOffset(18,l.short and 10 or 18),UDim2.fromOffset(l.short and 38 or l.panelWidth<400 and 42 or 54,l.short and 38 or l.panelWidth<400 and 42 or 54),colorful and Color3.fromRGB(255,210,85) or palette.mineral)
  local titles={shop='QUARTZ WORKSHOP',offer='PICK A CARD',fleet='YOUR FLEET',run='RUN UPGRADES',prestige='GROW YOUR FLEET'};modalTitle.Text=titles[mode] or title
- if colorful then modalTitle.Font=Enum.Font.Arcade;modalTitle.TextColor3=palette.white;modalTitle.TextStrokeTransparency=.45;modalSubtitle.TextColor3=Color3.fromRGB(202,209,231) else modalTitle.Font=Enum.Font.SourceSansBold end
+ if colorful then modalTitle.Font=Enum.Font.BuilderSansExtraBold;modalTitle.TextColor3=palette.white;modalTitle.TextStrokeTransparency=.45;modalSubtitle.TextColor3=Color3.fromRGB(202,209,231) else modalTitle.Font=Enum.Font.BuilderSansExtraBold end
  modalEmblem.Visible=not inOffer
  if inOffer then
   modalSubtitle.Position=UDim2.fromOffset(46,1)
@@ -541,12 +545,12 @@ local function menu(mode,title,subtitle,icon)
   end
   corner(sheet,9);corner(close,5);U.stroke(sheet,palette.line,2)
   modalEmblem.Visible=false
-  modalTitle.Text='Prestige';modalTitle.Font=Enum.Font.SourceSansBold;modalTitle.TextSize=l.short and 25 or 30
+  modalTitle.Text='Prestige';modalTitle.Font=Enum.Font.BuilderSansExtraBold;modalTitle.TextSize=l.short and 25 or 30
   modalTitle.Position=UDim2.fromOffset(l.panelPadding,10);modalTitle.Size=UDim2.new(1,-90,0,36)
   modalTitle.TextStrokeTransparency=1
  elseif mode=='reward' then
   modalEmblem.Visible=false
-  modalTitle.Font=Enum.Font.SourceSansBold;modalTitle.TextSize=25
+  modalTitle.Font=Enum.Font.BuilderSansExtraBold;modalTitle.TextSize=25
   modalTitle.Position=UDim2.fromOffset(l.panelPadding,9);modalTitle.Size=UDim2.new(1,-l.panelPadding-56,0,31)
   modalSubtitle.TextSize=16
   modalSubtitle.Position=UDim2.fromOffset(l.panelPadding,42);modalSubtitle.Size=UDim2.new(1,-2*l.panelPadding,0,24)
@@ -2063,6 +2067,8 @@ enemyTitle.ZIndex=enemyFill.ZIndex+2
 local tacticalHUD=TacticalHUD.new({interface=U,root=safeRoot,gui=gui,modal=modal,recall=recall,unload=unload,test=testLoadout,evade=evade,resources=hud,context=context,enemy=enemyHUD,toast=toast,
  resourceOrder=Workshop.RESOURCE_ORDER,resourceNames=Workshop.RESOURCE_NAMES,resourceColors=Workshop.RESOURCE_COLORS,
  cargoText=cargoText,cargoTrack=cargoTrack,profile=function() return profile end,hidden=menusVisible,
+ -- The bag's sale value and its units grouped by weather mark (plain first).
+ bagLoad=Workshop.bagLoad,
  packReadyToOpen=function() return packView.openReady end,
  starterReachable=function() return selectorView:canReachStarterPlot() end,
  depotApproach=function(pin)

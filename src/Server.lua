@@ -535,6 +535,18 @@ do
    return hit and hit.Position or position-Vector3.new(0,3,0)
   end},workspace:GetServerTimeNow())
 end
+-- The weather mark ore takes right now (Workshop.WEATHER_MODS bit, 0 under a
+-- clear sky). Owner, Nov 25: "modifiers from weather".
+function scene.weatherMark()
+ local kind=ToolRules.Weather.mark(scene.weather and scene.weather.state,now)
+ return Workshop.weatherBit(kind)
+end
+-- The marks ore that already carries `marks` has once gathered now: each
+-- front it was broken in or gathered in (two fronts stack, like any pair of
+-- modifiers). Only weather bits; size and field modifiers stay as they were.
+function scene.weatherMarks(marks)
+ return bit32.bor(bit32.band(marks or 0,Workshop.WEATHER_BITS),scene.weatherMark())
+end
 scene.classicCrystal=game:GetService('ServerStorage'):FindFirstChild('MiningAwayCrystal')
 RoleConfig.prepareRamielHull(RS)
 if scene.runStart and scene.classicCrystal then
@@ -1582,7 +1594,8 @@ function scene.creditOreDrop(p,drop,id,target,quiet,roomy)
  local material,streak,mult=drop.material,nil,1
  if drop.digTier then
   streak=scene.digStreakNext(p);mult=Config.DigCube.streakMult(streak)
-  if mult>1 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult) or material end
+  local marks=scene.weatherMarks(drop.modifiers)
+  if mult>1 or marks>0 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult,marks) or material end
  end
  local accepted=Pro.addCargo(data(p),material,drop.units,roomy and 1e9 or scene.bagCapacity(p))
  if accepted>0 then
@@ -1594,6 +1607,7 @@ function scene.creditOreDrop(p,drop,id,target,quiet,roomy)
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
   local color=drop.part.Color
   p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=id,exhausted=drop.units==0,quiet=quiet or drop.quiet,physical=drop.raw==true,mult=mult,streak=streak,streakFor=streak and Config.DigCube.STREAK_WINDOW or nil,x=drop.x,y=drop.y,z=drop.z,
+   wx=drop.digTier and scene.weatherMarks(drop.modifiers) or nil,
    r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
   if drop.units==0 then
    if quiet then drop.part:SetAttribute('VacuumCollected',true) end
@@ -5774,7 +5788,7 @@ function scene.digLaunch(p,owner,cargo,material,stone,rareGem,position,color,nod
  end
  scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId=nodeId,
   material=cargo,tierMaterial=material,value=Workshop.saleItem(cargo).cash,
-  stone=stone,rareGem=rareGem,units=1,raw=true,oreArc=true,floor=(floor or guess)+.22,reachBonus=0,modifiers=0,geode=high==true,
+  stone=stone,rareGem=rareGem,units=1,raw=true,oreArc=true,floor=(floor or guess)+.22,reachBonus=0,modifiers=gem and scene.weatherMark() or 0,geode=high==true,
   digTier=gem and gem.tier or nil,digVolume=gem and gem.volume or nil,returnUntil=(gem and p.digPlot) and now+DigCube.PLOT.gemWait or nil},
   position,Vector3.new(vx,vy,vz),color)
 end
@@ -5823,7 +5837,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  part:SetAttribute('Color',Color3.fromRGB(c[1],c[2],c[3]));part:SetAttribute('Born',now)
  part.Parent=dig.dustFolder
  table.insert(scene.digField.dust,{ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
-  cargo=cargo,material=ore.material,value=value,units=count,readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil})
+  cargo=cargo,material=ore.material,value=value,units=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil})
 end
 -- Rock dust flies into its owner's bag when they come within range.
 function scene.digDustStep()
@@ -5851,7 +5865,8 @@ function scene.digDustCredit(p,dust)
  -- Rock collected while the gem streak is alive is worth its multiple.
  local mult=scene.digStreakMult(p)
  local cargo=dust.cargo
- if mult>1 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,0,'Original') end
+ local marks=scene.weatherMarks(dust.wx)
+ if mult>1 or marks>0 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,marks,'Original') end
  local accepted=Pro.addCargo(data(p),cargo,dust.units,scene.bagCapacity(p))
  if accepted>0 then
   dust.units-=accepted;p.dirty=true;p.publishDirty=true
@@ -5859,7 +5874,7 @@ function scene.digDustCredit(p,dust)
   p.collectTotal=(p.collectTotal or 0)+accepted
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
   local color=dust.part:GetAttribute('Color') or Color3.new(1,1,1)
-  p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=0,exhausted=dust.units==0,physical=true,mult=mult,
+  p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=0,exhausted=dust.units==0,physical=true,mult=mult,wx=marks>0 and marks or nil,
    x=dust.position.X,y=dust.position.Y,z=dust.position.Z,r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
   dust.part:SetAttribute('Count',dust.units)
   -- A plot's rock counts toward the plot's haul, as when it went straight in.
@@ -5897,12 +5912,12 @@ function scene.digCollectRubble(p,payload)
  end
 end
 -- A gem's cargo: its value from the volume of the cell that held it.
-function scene.digGemCargo(tier,volume,mult)
+function scene.digGemCargo(tier,volume,mult,marks)
  local ore=DigCube.ORES[tier]
  local material=ore and Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not material then return nil,nil end
  local value=math.clamp(math.floor(8*material.value*DigCube.gemSize(volume or DigCube.GEM_VOL)*(mult or 1)+.5),1,1000000)
- return Workshop.saleCargo(ore.material,value,false,100,0,0,'Original'),ore
+ return Workshop.saleCargo(ore.material,value,false,100,0,marks or 0,'Original'),ore
 end
 function scene.digGem(p,owner,tier,volume,position,high)
  if not healthy(p) then return end
@@ -6675,6 +6690,9 @@ function scene.towGems(p,payload)
    local held=drop.towedBy==p and now-(drop.towedAt or 0)<6
    if held or (hr.Position-Vector3.new(drop.x,drop.y,drop.z)).Magnitude<=VACUUM_GEM_REACH then
     drop.towedBy=p;drop.towedAt=now
+    -- Towed through a front, the gem takes its mark (and shows it).
+    local marks=bit32.bor(drop.modifiers or 0,scene.weatherMark())
+    if marks~=(drop.modifiers or 0) then drop.modifiers=marks;drop.part:SetAttribute('RockModifiers',marks) end
     table.insert(towed,{drop=drop,id=id})
    end
   end

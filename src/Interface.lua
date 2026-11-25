@@ -59,7 +59,7 @@ end
 function U.text(parent,pos,size,text,sizePx,color,bold)
  local t=Instance.new('TextLabel');t.Position=pos;t.Size=size;t.BackgroundTransparency=1;t.BorderSizePixel=0
  t.Text=text or '';t.TextColor3=color or C.text;t.TextSize=sizePx or 16;t.TextXAlignment=Enum.TextXAlignment.Left
- t.TextYAlignment=Enum.TextYAlignment.Center;t.Font=bold and Enum.Font.SourceSansBold or Enum.Font.SourceSans
+ t.TextYAlignment=Enum.TextYAlignment.Center;t.Font=bold and Enum.Font.BuilderSansBold or Enum.Font.BuilderSans
  t.TextWrapped=true;t.ZIndex=layer(parent)+1;t.Parent=parent;return t
 end
 function U.badge(parent,pos,size,text,color)
@@ -80,7 +80,7 @@ local function paint(button,color,scale)
 end
 function U.button(parent,pos,size,text,callback,color)
  local b=Instance.new('TextButton');b.Position=pos;b.Size=size;b.BackgroundColor3=color or C.mineral;b.BorderSizePixel=0
- b.Text=text;b.TextColor3=buttonText(b.BackgroundColor3);b.TextSize=16;b.Font=Enum.Font.SourceSansBold;b.TextWrapped=true;b.AutoButtonColor=false
+ b.Text=text;b.TextColor3=buttonText(b.BackgroundColor3);b.TextSize=16;b.Font=Enum.Font.BuilderSansBold;b.TextWrapped=true;b.AutoButtonColor=false
  b.TextStrokeColor3=C.ink;b.TextStrokeTransparency=.65;b.ZIndex=layer(parent);b.Parent=parent;U.skin(b,b.BackgroundColor3,11,.92)
  local scale=Instance.new('UIScale');scale.Name='ButtonScale';scale.Parent=b
  local function base() return b:GetAttribute('EnabledColor') or bases[b] or C.mineral end

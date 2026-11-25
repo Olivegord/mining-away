@@ -15,6 +15,10 @@ started), starts Play, waits for the character, presses M (the in-game mute
 button's key) and checks the LocalPlayer attribute MA_AllMuted before handing
 over, and always stops Play and confirms Edit afterwards.
 
+The game opens on a loading and title screen (src/BootScreen.lua). Unless
+muted_play(title=True) is asked for, it is skipped (LocalPlayer attribute
+MA_SkipTitle) and the hand-over waits until it has gone (MA_TitleUp false).
+
     python3 tools/studio_play.py   # start muted, report, stop (a smoke check)
 """
 import contextlib
@@ -39,7 +43,7 @@ def _connect(tries=20):
 
 
 @contextlib.contextmanager
-def muted_play():
+def muted_play(title=False):
     studio, mode = _connect()
     if mode != 'Edit':
         studio.close()
@@ -69,6 +73,10 @@ def muted_play():
                 break
         if not muted:
             raise sa.Stop('Could not mute the game (MA_AllMuted never set); stopping Play.')
+        if not title:
+            lua('Client', "local p=game.Players.LocalPlayer;p:SetAttribute('MA_SkipTitle',true);"
+                          "local t=os.clock();while p:GetAttribute('MA_TitleUp')==true and os.clock()-t<25 do task.wait(.2) end;"
+                          "return tostring(p:GetAttribute('MA_TitleUp'))")
         yield studio, lua
     finally:
         if started:
