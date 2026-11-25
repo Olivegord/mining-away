@@ -18,6 +18,17 @@ Owner: "get mostly big rubble pieces back. i liked how they looked. also, you ca
 - **Seen in one muted Play** (stopped; Studio in Edit): 45 s of digging and a walk into the pit, one screenshot: big slabs again with a few smaller pieces; no script errors.
 - **Not verified:** the headless tests were not run. The Luau binary they use lived in `/private/tmp/mining-away-luau` and is gone (the temp folder was cleared). `test_rock_chunks.py` has new checks for both settings that have never been executed.
 
+## November 25 (evening) — tether on E, small chip, rope from the backpack and elastic; gem centre glow off; rubble stays solid
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 618; canonical refreshed. **Not published.**
+
+- **E tethers** (gamepad D-pad up). While the prompt shows, the tether sets the LocalPlayer attribute `MA_TetherReady`; CrewView's toolbar (PLOT is also E) and Client's E field actions stand aside while it is set.
+- **Prompt:** the ProximityPrompt is `Custom` style; its look is a small 74x20 chip ("E  Tether", the key shows the D-pad arrow on a gamepad, no key on touch) over the gem, clickable and tappable. It shows only for a gem within 16 studs (`T.PROMPT`; was 40).
+- **Rope:** runs from the back of your torso (the backpack), not your hand. Tow length 10 studs (+2.5 per later gem; was 5 and 1.6). Elastic: past its length it pulls back 55 studs/s² per stud stretched, outward speed eased off, never past 1.6x its length; it thins and pales as it stretches.
+- **Gem glow:** a dig gem's halo billboard (the big glow in the middle) is off. Its twinkles, motes and comet are 1.4x bigger and its ground display 1.3x. The earlier halo shrink and glint dimming are reverted.
+- **Rubble see-through off** (`V.SEE_RUBBLE=false`). Left alone: the server's Invisicam while digging (owner, Nov 22, rock never blocks the camera).
+- **Seen in muted agent-started Play** (stopped; Studio in Edit) with a test gem: chip shown, `MA_TetherReady` set, halo off; walking away, the rope stretched from 10 to about 14.5 studs, then sprang back and the gem settled about 3 studs behind. No script errors. All bundles parsed in Studio.
+
 ## November 25 (later) — towed gems, delivered at a sell station; vacuum particles cut
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 617; canonical refreshed. **Not published.**

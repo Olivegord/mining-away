@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 (evening) — tether on E, small close prompt, no see-through rubble; rope from the backpack, longer and stretchy; no big glow in the gem
+
+"make tether e, and the prompt much smaller and only when you get closer, also remove the visibility thing where rocks become see through". Then: "the tether should be the backpack [not] the hand, it should also be longer and more stretchy, and remove the GIANT particles in the middle of the gems, or at least make them smaller", corrected while it was being built: "no i like those effects. i just mean the GIANT particle glow in the middle", "if anything, those effects should be bigger". Built in PROJECT_STATE.
+
 ## November 25 (later) — no big vacuum particles; tow gems to a sell station
 
 "the large particles from the vacuum are very distracting. also, the tether should just have them be dragged behind you and then you have to drop them off at a sell station". And: "i like the aniamtion for the tether quite a bit though" (keep the shot, bite and reel). Supersedes the gem popping into your hand. Built in PROJECT_STATE.
