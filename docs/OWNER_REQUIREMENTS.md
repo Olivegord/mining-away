@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 (late, second pass) — not ready yet; keep iterating; the ores system
+
+"do another pass. this is not quite ready at all. keep iterating until this game is great, not good. a lot of this is in teh ores system. so work on that". Built in PROJECT_STATE.
+
 ## November 25 (late) — polish everything; a real-game feel; then showcase VFX
 
 "polish teh game and ui. really polish everything. make it all barebones to start, but get this feelign like a real game, such as loading screen etc, better selling, modifiers from weather. really just research and make this all amazing". "Barebones to start" was read as: the first screen shows only what a new player needs (cash and the backpack) and the rest appears once it means something. Then, mid-task: "use caffeinate for this too. also when done, just look at examples of tuff roblox vfx on youtube (that has lots of comments to signfiy it is good) and use the assets in this game to make a few. use these with drones in the drone effect showcase area (one more thing is that the current laser drones use a different effect than the showcase laser drones, so add the current laser drones there)". Built in PROJECT_STATE.
