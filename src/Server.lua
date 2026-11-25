@@ -118,6 +118,10 @@ local function publish(p)
  for key,value in pairs(data(p)) do if key~='seed' and key~='receipts' then copy[key]=Pro.clone(value) end end
  copy.capacity=p.digPlot and 1e9 or Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
  copy.workshop=Ca.workshopRows(copy)
+ -- Gear the client draws with (the vacuum cone and the gem rope reach).
+ p.player:SetAttribute('MA_VacReach',Shops.gearValue(copy,'reach'))
+ p.player:SetAttribute('MA_VacCone',Shops.gearValue(copy,'mouth'))
+ p.player:SetAttribute('MA_RopeReach',Shops.gearValue(copy,'rope'))
  local magnetBonus=Ca.magnetBonus(copy)*Workshop.ORE_REACH_SCALE
  p.magnetRange=OreDrops.MAGNET_RANGE+magnetBonus;p.cargoReach=OreDrops.CARGO_REACH+magnetBonus
  p.fieldCharge=Workshop.effect(copy,'fieldCharge')
@@ -5605,7 +5609,7 @@ function scene.digMarkPlot(p,payload)
   if flat~=flat or flat>(DigCube.PLOT.throw or 48)+8 or not scene.digInside(point,4) then notice(p,'Throw the marker onto the dig field.');return end
   at=point
  end
- local half=DigCube.PLOT.size*.5
+ local half=Shops.gearValue(data(p),'plot')*.5
  local cx,cz=math.floor(at.X/2+.5)*2,math.floor(at.Z/2+.5)*2
  p.digPlotAt=now+DigCube.PLOT.cooldown
  p.digPlotSerial=(p.digPlotSerial or 0)+1
@@ -5790,7 +5794,7 @@ local DUST_RANGE=14
 -- behaviour (a plot's rock straight into the bag; dust collected within
 -- DUST_RANGE).
 scene.DIG_TOUCH_RUBBLE=true
-local DUST_TOUCH_CHECK=30 -- studs: how far a reported touch may be from the pile's middle (the vacuum reaches 18 flat and 14 down)
+local DUST_TOUCH_CHECK=45 -- studs (Long Nozzle gear reaches up to 33): how far a reported touch may be from the pile's middle (the vacuum reaches 18 flat and 14 down)
 local DUST_STAND=3 -- studs: standing right on the pile's middle collects it too (no client report needed)
 local DUST_KEEP=900 -- seconds touch rubble waits before it crumbles
 function scene.digRock(p,owner,ids,count,position,collect,dig)
@@ -6063,7 +6067,7 @@ local function droneStep(d: any,dt: number)
   -- Owner, Nov 22: rocks never block the camera while digging; they turn
   -- see-through (Invisicam; only the server can set it). Restored on leaving.
   if not p.digging then p.digging=true;p.player:SetAttribute('MA_Digging',true);leaveField(p)
-   p.player:SetAttribute('MA_DigPlotSize',Config.DigCube.PLOT.only and Config.DigCube.PLOT.size or nil);p.player:SetAttribute('MA_DigGround',Config.DigCube.GROUND)
+   p.player:SetAttribute('MA_DigPlotSize',Config.DigCube.PLOT.only and Shops.gearValue(data(p),'plot') or nil);p.player:SetAttribute('MA_DigGround',Config.DigCube.GROUND)
    pcall(function() p.cameraMode=p.cameraMode or p.player.DevCameraOcclusionMode;p.player.DevCameraOcclusionMode=Enum.DevCameraOcclusionMode.Invisicam end)
   end
   scene.digDrone(d,p,dt);return
@@ -7070,6 +7074,20 @@ local function buyShopUpgrade(p,pl,payload)
   if ok then return result end;return nil,result
  end,function(result) refreshStats(p);notice(p,result.title..' · '..result.level..'×');p.publishDirty=true end)
 end
+-- Gear (Shops.GEAR): permanent, bought with money at either hub shop stand.
+function scene.buyGear(p,payload)
+ if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
+ if not atStation(p,shopStations.Quartz,20) and not atStation(p,shopStations.Ruby,20) then notice(p,'Visit a shop stand.');return end
+ transact(p,'gear:'..payload.txId,function(copy)
+  local ok,result=Shops.buyGear(copy,payload.upgradeId,payload.level,payload.txId,payload.runId)
+  if ok then return result end;return nil,result
+ end,function(result)
+  refreshStats(p)
+  if p.digging then p.player:SetAttribute('MA_DigPlotSize',Shops.gearValue(data(p),'plot')) end
+  p.player:SetAttribute('MA_GearBought',result.id..':'..result.level)
+  p.publishDirty=true
+ end)
+end
 function scene.buyStarUpgrade(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
  if not atStation(p,shopStations.Ruby,12) then notice(p,'Visit the Star Shop.');return end
@@ -7573,6 +7591,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   buyShopUpgrade(p,pl,payload)
  elseif action=='BuyStarUpgrade' then
   scene.buyStarUpgrade(p,payload)
+ elseif action=='BuyGear' then
+  scene.buyGear(p,payload)
  elseif action=='PlaceSelector' then
   scene.placeSquare(p,payload)
  elseif action=='FocusResource' then

@@ -69,6 +69,17 @@ Vac.RISE=10 -- studs above your feet (a whole step up; was 5, which missed the r
 Vac.TILT=math.rad(-10) -- the tool and cone point this much down, always
 local CONE_ANGLE=math.rad(24) -- the drawn cone's half-angle
 local COS=math.cos(Vac.ANGLE)
+local NEAR_COS=math.cos(math.min(math.pi*.45,Vac.ANGLE*1.5))
+-- Gear (Shops.GEAR): Long Nozzle and Wide Mouth. The server publishes the
+-- reach (studs) and the whole cone (degrees) on the player.
+local function tune(me: Player?)
+ local reach=me and me:GetAttribute('MA_VacReach');local cone=me and me:GetAttribute('MA_VacCone')
+ reach=type(reach)=='number' and math.clamp(reach,10,40) or 18
+ local half=math.rad(math.clamp(type(cone)=='number' and cone or 60,30,120)*.5)
+ if reach==Vac.RANGE and half==Vac.ANGLE then return end
+ Vac.RANGE=reach;Vac.ANGLE=half;COS=math.cos(half)
+ NEAR_COS=math.cos(math.min(math.pi*.45,half*1.5));CONE_ANGLE=half*.8
+end
 local MOUTH=Color3.fromRGB(120,226,214)
 local BODY=Color3.fromRGB(58,66,92)
 local TRIM=Color3.fromRGB(255,214,120)
@@ -261,7 +272,6 @@ function Vac:inCone(position: Vector3): boolean
 end
 -- How close a position is to being caught (0 to 1): inside a wider, longer
 -- fan around the real one. Pieces there quiver toward the mouth.
-local NEAR_COS=math.cos(math.min(math.pi*.45,Vac.ANGLE*1.5))
 function Vac:near(position: Vector3): number
  if not self.on or self.full then return 0 end
  local m=self:fan(position,Vac.RANGE+6,NEAR_COS)
@@ -352,6 +362,7 @@ end
 function Vac:step(now: number)
  local dt=math.clamp(now-(self.stepAt or now),0,.1);self.stepAt=now
  local me=Players.LocalPlayer
+ tune(me)
  local root=me and torsoRoot(me)
  local held=self.ctx.vacuum~=nil and self.ctx.vacuum()==true and root~=nil
  local humanoid=root and root.Parent and root.Parent:FindFirstChildOfClass('Humanoid')

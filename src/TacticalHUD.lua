@@ -8,8 +8,8 @@ HUD.__index = HUD
 local C = {
  panel=Color3.fromRGB(24,29,49), line=Color3.fromRGB(10,15,31),
  text=Color3.fromRGB(245,245,241), muted=Color3.fromRGB(192,197,199),
- blue=Color3.fromRGB(28,132,216), green=Color3.fromRGB(30,153,95),
- red=Color3.fromRGB(218,56,79), track=Color3.fromRGB(16,21,38),
+ blue=Color3.fromRGB(64,200,236), green=Color3.fromRGB(30,153,95),
+ red=Color3.fromRGB(218,56,79), track=Color3.fromRGB(46,30,110),
  money=Color3.fromRGB(113,246,146), gold=Color3.fromRGB(255,219,102), violet=Color3.fromRGB(135,58,211),
 }
 local function frame(parent: Instance, name: string, color: Color3): Frame
@@ -21,7 +21,7 @@ local function frame(parent: Instance, name: string, color: Color3): Frame
 end
 local function text(parent: Instance, name: string, x: number, y: number, w: number, h: number, size: number, color: Color3): TextLabel
  local t=Instance.new('TextLabel'); t.Name=name; t.Position=UDim2.fromOffset(x,y); t.Size=UDim2.fromOffset(w,h)
- t.BackgroundTransparency=1; t.TextColor3=color; t.TextSize=size; t.Font=Enum.Font.SourceSansBold
+ t.BackgroundTransparency=1; t.TextColor3=color; t.TextSize=size; t.Font=Enum.Font.FredokaOne
  t.TextXAlignment=Enum.TextXAlignment.Left; t.TextTruncate=Enum.TextTruncate.AtEnd; t.Text=''
  t.ZIndex=parent:IsA('GuiObject') and parent.ZIndex+1 or 2; t.Parent=parent
  return t
@@ -111,8 +111,21 @@ function HUD.new(refs: any)
   local color=key=='Money' and C.money or Color3.fromRGB(table.unpack(refs.resourceColors[key]))
   local name=text(row,'MineralName',0,0,116,24,17,color);name.Text=key=='Money' and '$ Money' or refs.resourceNames[key]
   local value=text(row,'Balance',116,0,64,24,20,C.text);value.TextXAlignment=Enum.TextXAlignment.Right
+  if key=='Money' then
+   value.Font=Enum.Font.LuckiestGuy;value.Size=UDim2.fromOffset(84,24);value.Position=UDim2.fromOffset(96,0)
+   local st=Instance.new('UIStroke');st.Color=Color3.fromRGB(30,16,82);st.Thickness=2;st.Parent=value
+   name.TextColor3=C.gold
+  end
   self.wallets[i]={key=key,tile=row,name=name,value=value,color=color,untilAt=0,last=0}
  end
+ -- The pinned next goal (the cheapest gear upgrade not yet maxed) and how
+ -- close the wallet is to it.
+ self.goal=frame(refs.resources,'NextGoal',C.panel);plain(self.goal);self.goal.Visible=false
+ self.goalName=text(self.goal,'Goal',0,0,120,22,15,C.muted)
+ self.goalPrice=text(self.goal,'Price',100,0,80,22,15,C.text);self.goalPrice.TextXAlignment=Enum.TextXAlignment.Right
+ self.goalTrack=frame(self.goal,'Track',Color3.fromRGB(46,30,110));self.goalTrack.Position=UDim2.fromOffset(0,23);self.goalTrack.Size=UDim2.fromOffset(180,7)
+ self.goalFill=frame(self.goalTrack,'Fill',C.gold);self.goalFill.Size=UDim2.fromScale(0,1)
+ for _,f in ipairs({self.goalTrack,self.goalFill}) do local c=f:FindFirstChildOfClass('UICorner');if c then c.CornerRadius=UDim.new(1,0) end end
  self.cargo=frame(refs.resources,'CargoCounter',C.panel);plain(self.cargo)
  local name=text(self.cargo,'Caption',0,0,78,24,18,C.muted);name.Text='Backpack'
  refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.Font=Enum.Font.SourceSansBold
@@ -417,7 +430,22 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local growth=p and p.prestigePreview
  local growthVisible=growth~=nil and type(growth.saleRequired)=='number'
  local cargoHeight=self:updateBackpack(p,Players.LocalPlayer,world,now,width,fighting)
- local afterCargo=shown*rowHeight+cargoHeight
+ local goal=r.nextGoal and r.nextGoal() or nil
+ local goalHeight=goal and 36 or 0
+ self.goal.Visible=goal~=nil
+ if goal then
+  local have=wallet.Quartz or 0
+  self.goal.Position=UDim2.fromOffset(0,shown*rowHeight+3);self.goal.Size=UDim2.fromOffset(width,32)
+  local ready=have>=goal.price
+  self.goalName.Text=(ready and 'Buy: ' or 'Next: ')..goal.title
+  self.goalName.TextColor3=ready and C.gold or C.muted
+  self.goalPrice.Text='$'..compact(goal.price)
+  self.goalTrack.Size=UDim2.fromOffset(width,7)
+  local fraction=math.clamp(have/math.max(1,goal.price),0,1)
+  self.goalFill.Size=UDim2.fromScale(fraction,1)
+  self.goalFill.BackgroundColor3=ready and C.gold or goal.color
+ end
+ local afterCargo=shown*rowHeight+goalHeight+cargoHeight
  local depthLayer=digging and Players.LocalPlayer:GetAttribute('MA_DigLayer') or nil
  local depthVisible=type(depthLayer)=='number'
  local fixed=afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0))*rowHeight
@@ -430,15 +458,17 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.cardStyled=true
   r.resources.BackgroundColor3=Color3.fromRGB(16,20,28);r.resources.BackgroundTransparency=.3;r.resources.BorderSizePixel=0
   local corner=r.resources:FindFirstChildOfClass('UICorner') or Instance.new('UICorner');corner.CornerRadius=UDim.new(0,10);corner.Parent=r.resources
+  if r.skin then r.skin(r.resources,16,.12) end
   local padding=Instance.new('UIPadding');padding.PaddingLeft=UDim.new(0,pad);padding.PaddingRight=UDim.new(0,pad)
   padding.PaddingTop=UDim.new(0,pad*.5);padding.PaddingBottom=UDim.new(0,pad*.5);padding.Parent=r.resources
-  local stroke=r.resources:FindFirstChildOfClass('UIStroke');if stroke then stroke.Enabled=false end
+  local stroke=r.resources:FindFirstChildOfClass('UIStroke');if stroke and not r.skin then stroke.Enabled=false end
   self.selectorStatus.BackgroundColor3=Color3.fromRGB(16,20,28);self.selectorStatus.BackgroundTransparency=.3
+  if r.skin then r.skin(self.selectorStatus,12,.12);self.selectorStatus.Font=Enum.Font.FredokaOne end
   local statusCorner=Instance.new('UICorner');statusCorner.CornerRadius=UDim.new(0,8);statusCorner.Parent=self.selectorStatus
   local statusPad=Instance.new('UIPadding');statusPad.PaddingLeft=UDim.new(0,8);statusPad.Parent=self.selectorStatus
  end
  r.resources.Position=UDim2.fromOffset(12,sideY);r.resources.Size=UDim2.fromOffset(width+pad*2,height+pad);r.resources.Visible=not hidden
- self.cargo.Position=UDim2.fromOffset(0,shown*rowHeight);self.cargo.Size=UDim2.fromOffset(width,cargoHeight)
+ self.cargo.Position=UDim2.fromOffset(0,shown*rowHeight+goalHeight);self.cargo.Size=UDim2.fromOffset(width,cargoHeight)
  self.battery.Visible=batteryVisible
  self.battery.Position=UDim2.fromOffset(0,afterCargo);self.battery.Size=UDim2.fromOffset(width,rowHeight)
  self.growth.Visible=growthVisible

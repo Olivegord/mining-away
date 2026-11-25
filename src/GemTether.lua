@@ -183,6 +183,11 @@ function T:stepPrompt(now: number)
   return
  end
  self.scanAt=now+.1
+ -- Long Rope gear (Shops.GEAR): the server publishes the lasso distance.
+ local lasso=me:GetAttribute('MA_RopeReach')
+ if type(lasso)=='number' and lasso~=T.PROMPT then
+  T.PROMPT=math.clamp(lasso,8,40);T.REACH=math.max(40,T.PROMPT*2.2);self.prompt.MaxActivationDistance=T.PROMPT+6
+ end
  local best,bestScore
  for _,c in ipairs(pickups:digGems(me.UserId)) do
   local at=c.r.drawPosition or c.r.pos

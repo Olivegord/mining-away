@@ -141,11 +141,12 @@ function P.new(uid,seed,roleConfig,flatFields)
     base=clone(stats.base),flightHeight=stats.height}
   end
  end
- return {schemaVersion=P.SCHEMA,contentVersion=P.CONTENT,userId=uid,revision=0,prestiges=0,purchasedDrones=0,starterDrones=#fleet,nextDroneSerial=#fleet+1,seed=seed,fleet=fleet,run=run(uid,1),receipts={},settings={},clearedFields={},logistics=logisticsOwnership(),consumables=Consumables.fresh()}
+ return {schemaVersion=P.SCHEMA,contentVersion=P.CONTENT,userId=uid,revision=0,prestiges=0,purchasedDrones=0,starterDrones=#fleet,nextDroneSerial=#fleet+1,seed=seed,fleet=fleet,run=run(uid,1),receipts={},settings={},clearedFields={},logistics=logisticsOwnership(),consumables=Consumables.fresh(),gear={}}
 end
 function P.validate(p,uid)
  if type(p)~='table' or p.schemaVersion~=P.SCHEMA or p.userId~=uid then return false,'Unsupported profile schema or owner' end
  local toolsOK,toolsError=Consumables.validate(p.consumables);if not toolsOK then return false,toolsError end
+ local gearOK,gearError=Shops.validateGear(p.gear);if not gearOK then return false,gearError end
  if not integer(p.prestiges) or not integer(p.purchasedDrones) or not integer(p.revision) or not integer(p.seed) or not integer(p.nextDroneSerial) then return false,'Invalid permanent counters' end
  if not denseArray(p.fleet) or not supportedStarterCounts[p.starterDrones] or #p.fleet~=p.prestiges+p.starterDrones+p.purchasedDrones or #p.fleet<1 then return false,'Permanent fleet invariant violated' end
  local ids={}
@@ -630,8 +631,11 @@ function P.sell(p,prices,tx,expectedRun)
  amount=math.floor(amount)
  if not integer(amount) or p.run.credits+amount>=1e14 or p.run.saleEarnings+amount>=1e14 then return false,'Sale limit exceeded' end
  local deposited,quartz,resources=Shops.deposit(p.run,p.run.cargo);if not deposited then return false,quartz end
+ -- Appraiser gear: a share of what was credited, on top.
+ local bonus=math.floor(quartz*Shops.gearValue(p,'appraise')/100)
+ if bonus>0 and integer(p.run.wallet.Quartz+bonus) then p.run.wallet.Quartz+=bonus;amount+=bonus;quartz+=bonus else bonus=0 end
  p.run.cargo={};p.run.credits=p.run.wallet.Quartz;p.run.saleEarnings=p.run.saleEarnings+amount;p.run.quartzEarnings+=quartz
- local result={credits=amount,earnings=amount,units=units,cargo=manifest,quartz=quartz,resources=resources,runId=p.run.id};P.record(p,'Sell',tx,result);return true,result
+ local result={credits=amount,earnings=amount,units=units,cargo=manifest,quartz=quartz,resources=resources,runId=p.run.id,appraised=bonus};P.record(p,'Sell',tx,result);return true,result
 end
 function P.milestone(p)
  return {earnings=Workshop.prestigeGoal(p.prestiges),field='Quartz',wins=0}

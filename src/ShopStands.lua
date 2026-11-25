@@ -23,10 +23,11 @@ end
 local function quartzWorkshop(stations)
  for key,station in pairs(stations) do
   local stars=key=='Ruby'
-  local title=stars and 'Star Shop' or key=='Quartz' and 'Quartz Workshop' or 'Future field'
+  -- Cards are tabled (owner, Nov 25): both hub stands open the Gear Shop, each on its own tab.
+  local title=stars and 'Crew Gear' or key=='Quartz' and 'Vacuum Gear' or 'Future field'
   if stars then station:SetAttribute('Interaction','Stars') end
   local prompt=station:FindFirstChildOfClass('ProximityPrompt')
-  if prompt then prompt.Enabled=key=='Quartz' or stars;prompt.ActionText='Open';prompt.ObjectText=title end
+  if prompt then prompt.Enabled=key=='Quartz' or stars;prompt.ActionText='Shop';prompt.ObjectText=title end
   local sign=station:FindFirstChild('ShopSign')
   if sign then for _,node in ipairs(sign:GetDescendants()) do if node:IsA('TextLabel') then node.Text=title=='Future field' and key:upper()..' · LATER' or title:upper() end end end
  end

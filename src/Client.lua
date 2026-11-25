@@ -370,11 +370,12 @@ local cargoTrack=frame(hud,UDim2.fromOffset(50,53),UDim2.new(1,-164,0,4),palette
 local cargoFill=frame(cargoTrack,UDim2.fromScale(0,0),UDim2.fromScale(0,1),palette.mineral);corner(cargoFill,3)
 local toast=U.panel(safeRoot,UDim2.fromOffset(0,170),UDim2.fromOffset(420,50),palette.panel,12);toast.Name='Feedback';toast.ZIndex=80;toast.Visible=false
 local notice=label(toast,UDim2.fromOffset(14,6),UDim2.new(1,-28,1,-12),'',13,palette.text,true);notice.TextXAlignment=Enum.TextXAlignment.Center
+ShopView.skin(toast,14);notice.Font=ShopView.BODY;notice.TextSize=16
 local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),palette.panel,14);context.Name='ContextAction';context.Active=true;context.Visible=false
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
 local function inspectingFleet() return fleetView and fleetView:isOpen() end
-local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) end
+local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) end
 local selectorView=SelectorView.new({world=world,player=player,parent=localFX,command=command,profile=function() return profile end,
  reducedMotion=CrystalImpactView.reducedMotion,
  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2 end,
@@ -676,7 +677,7 @@ openOffer=function()
  end
  updateOfferControls()
 end
-soundscape:attachMuteButton(safeRoot)
+soundscape:attachMuteButton(safeRoot);ShopView.skin(soundscape.muteButton,1)
 local fleetButton=button(safeRoot,UDim2.new(1,-72,0,12),UDim2.fromOffset(58,58),'',function()
  if not profile or menusVisible() then return end
  if fleetView:open(profile) then syncModalTouch();refreshFleetInspection() end
@@ -684,12 +685,14 @@ end,palette.paper)
 fleetButton.Name='InspectCrew'
 fleetButton.Visible=false
 corner(fleetButton,8)
+ShopView.skin(fleetButton,16)
 local fleetIcon=Instance.new('ImageLabel')
 fleetIcon.Name='CrewIcon';fleetIcon.BackgroundTransparency=1;fleetIcon.Image=CardView.scopeIcon({scope='Individual'})
 fleetIcon.Size=UDim2.fromOffset(28,28);fleetIcon.Position=UDim2.new(.5,-14,0,3);fleetIcon.ZIndex=fleetButton.ZIndex+3
 fleetIcon.Parent=fleetButton
 local fleetLabel=label(fleetButton,UDim2.fromOffset(0,30),UDim2.new(1,0,0,23),'Crew',15,palette.white,true)
 fleetLabel.TextXAlignment=Enum.TextXAlignment.Center
+fleetLabel.Font=ShopView.TITLE;fleetLabel.TextSize=16
 openShop=function()
  if not profile or not profile.run.wallet then return end
  local allowed,reason=availability('BuyUpgrade')
@@ -698,6 +701,18 @@ openShop=function()
   if canAct('BuyUpgrade') and send('BuyUpgrade',{upgradeId=c.cardId,level=level}) then openShop() end
  end})
 end
+-- The Gear Shop (ShopView.gear) is its own screen above the HUD; kept on
+-- ShopView so it costs no new local (the client bundle is at Luau's limit).
+ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
+ profile=function() return profile end,
+ root=function() return player.Character and player.Character:FindFirstChild('HumanoidRootPart') end,
+ stations=function() return {world.Map:FindFirstChild('QuartzShop',true),world.Map:FindFirstChild('RubyShop',true)} end,
+ notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
+ onVisibility=function() syncModalTouch() end,
+ send=function(id,level)
+  if not profile or not profile.run or profile.pendingTransaction then return false end
+  command:FireServer('BuyGear',{txId=tx(),runId=profile.run.id,upgradeId=id,level=level});return true
+ end})
 openStars=function()
  if not profile then return end
  local allowed,reason=availability('BuyStarUpgrade')
@@ -967,6 +982,7 @@ do
   local changedRun=profile and profile.run.id~=p.run.id
   soundscape:observeProfile(oldProfile,p)
   profile=p
+  if ShopView.shop then ShopView.shop:update(p) end
   if pickupView.sales then pickupView.sales:receiveProfile(p) end
   if changedRun then closeFleetInspection(false) end
   local access={p.run.id}
@@ -2062,7 +2078,17 @@ local enemyFill=frame(enemyHealth,UDim2.fromScale(0,0),UDim2.fromScale(1,1),pale
 enemyTitle.ZIndex=enemyFill.ZIndex+2
 local tacticalHUD=TacticalHUD.new({interface=U,root=safeRoot,gui=gui,modal=modal,recall=recall,unload=unload,test=testLoadout,evade=evade,resources=hud,context=context,enemy=enemyHUD,toast=toast,
  resourceOrder=Workshop.RESOURCE_ORDER,resourceNames=Workshop.RESOURCE_NAMES,resourceColors=Workshop.RESOURCE_COLORS,
- cargoText=cargoText,cargoTrack=cargoTrack,profile=function() return profile end,hidden=menusVisible,
+ cargoText=cargoText,cargoTrack=cargoTrack,profile=function() return profile end,hidden=menusVisible,skin=ShopView.skin,kit=ShopView,
+ -- The pinned next goal: the cheapest gear you do not have maxed.
+ nextGoal=function()
+  if not profile then return nil end
+  local best,bestPrice
+  for _,e in ipairs(Shops.GEAR) do
+   local level=Shops.gearLevel(profile,e.id)
+   if level<e.max then local price=Shops.gearPrice(e,level);if not bestPrice or price<bestPrice then best,bestPrice=e,price end end
+  end
+  return best and {title=best.title,price=bestPrice,color=Color3.fromRGB(table.unpack(best.color))} or nil
+ end,
  packReadyToOpen=function() return packView.openReady end,
  starterReachable=function() return selectorView:canReachStarterPlot() end,
  depotApproach=function(pin)
@@ -2108,10 +2134,10 @@ local function stationAction(station)
  local kind=station:GetAttribute('Interaction')
  if kind=='Shop' then
   local key=station:GetAttribute('ShopKey')
-  if key=='Quartz' and profile then return openShop end
+  if key=='Quartz' and profile then return function() ShopView.shop:open('Vacuum') end end
   return nil
  elseif kind=='Stars' then
-  return openStars
+  return function() ShopView.shop:open('Crew') end
  elseif kind=='Printer' then return function() logisticsView:toggle() end,'Drone yard','Manage your permanent fleet and transport','Browse'
  elseif kind=='Prestige' then return openPrestige,'Prestige','Keep your drones · gain permanent mining power','Review'
  elseif kind=='Sell' then

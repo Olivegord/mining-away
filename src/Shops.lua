@@ -197,4 +197,53 @@ function S.buy(p,id,level,tx,expectedRun,context)
  while #p.receipts>64 do table.remove(p.receipts,1) end
  return true,result
 end
+-- Gear: permanent upgrades bought with money (owner, Nov 25: "table the cards
+-- for now and get an amazing shop ui going"). Levels live on the profile
+-- (p.gear) and survive prestige. Each level costs more; each one is felt in
+-- the dig loop: the vacuum, the gem rope, the crew's drills, plot size and
+-- what a sale pays. value(level) is the stat at that level.
+S.GEAR_TABS={'Vacuum','Crew'}
+S.GEAR={
+ {id='reach',tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
+ {id='mouth',tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
+ {id='rope',tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
+ {id='drill',tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=6,cost=90,growth=2.05,value=function(l) return 100+20*l end},
+ {id='plot',tab='Crew',title='Big Plots',blurb='Mark bigger plots, bigger hauls',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=4,cost=220,growth=2.5,value=function(l) return 48+8*l end},
+ {id='appraise',tab='Crew',title='Appraiser',blurb='Every sale pays more',stat='Sale bonus',unit='%',icon='coin',color={255,196,64},max=5,cost=150,growth=2.3,value=function(l) return 10*l end},
+}
+S.GEAR_BY_ID={};for _,entry in ipairs(S.GEAR) do S.GEAR_BY_ID[entry.id]=entry end
+function S.gearLevel(p,id) local g=p and p.gear;local n=type(g)=='table' and g[id];return type(n)=='number' and n or 0 end
+function S.gearPrice(entry,level) return math.floor(entry.cost*entry.growth^(level or 0)/5+.5)*5 end
+function S.gearValue(p,id) local e=S.GEAR_BY_ID[id];return e.value(math.min(e.max,S.gearLevel(p,id))) end
+function S.validateGear(g)
+ if g==nil then return true end
+ if type(g)~='table' then return false,'Invalid gear' end
+ for id,n in pairs(g) do local e=S.GEAR_BY_ID[id]
+  if not e or type(n)~='number' or n%1~=0 or n<0 or n>e.max then return false,'Invalid gear level' end
+ end
+ return true
+end
+function S.buyGear(p,id,level,tx,expectedRun)
+ if type(tx)~='string' or #tx<1 or #tx>128 then return false,'Invalid transaction ID' end
+ if expectedRun~=p.run.id then return false,'Stale run' end
+ for i=#p.receipts,1,-1 do local receipt=p.receipts[i]
+  if receipt.operation=='Gear' and receipt.id==tx then
+   if receipt.result.id~=id then return false,'Transaction ID already used' end
+   return true,receipt.result
+  end
+ end
+ local entry=type(id)=='string' and S.GEAR_BY_ID[id]
+ if not entry then return false,'Unknown upgrade' end
+ p.gear=type(p.gear)=='table' and p.gear or {}
+ local owned=S.gearLevel(p,id)
+ if not integer(level) or level~=owned then return false,'Price changed; refresh the shop' end
+ if owned>=entry.max then return false,'Already maxed' end
+ local cost=S.gearPrice(entry,owned)
+ if S.balance(p,'Quartz')<cost then return false,'Need $'..cost end
+ p.run.wallet.Quartz-=cost;p.run.credits=p.run.wallet.Quartz;p.gear[id]=owned+1
+ local result={id=id,level=owned+1,cost=cost,title=entry.title,runId=p.run.id}
+ table.insert(p.receipts,{operation='Gear',id=tx,runId=p.run.id,result=result})
+ while #p.receipts>64 do table.remove(p.receipts,1) end
+ return true,result
+end
 return S
