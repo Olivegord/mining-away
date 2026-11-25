@@ -38,7 +38,7 @@ T.REACH=40 -- studs a rope may stretch before it is lost (with the margin in ste
 -- Client's other E actions stand aside while the LocalPlayer attribute
 -- MA_TetherReady is set.
 T.PROMPT=16 -- studs from you a gem shows the prompt
-T.MAX=5 -- gems on ropes at once
+T.MAX=8 -- gems on ropes at once (the server's TOW_MAX; a deposit's haul in one trip)
 T.KEY=Enum.KeyCode.E
 T.PAD=Enum.KeyCode.DPadUp
 local NODES=10 -- points along a rope
@@ -72,20 +72,20 @@ function T.new(ctx: any)
  -- Its look (the prompt's own is hidden): a small key chip and a word just
  -- over the gem; a click or a tap on it fires too.
  local me=Players.LocalPlayer
- local gui=Instance.new('BillboardGui');gui.Name='TetherChip';gui.Size=UDim2.fromOffset(74,20);gui.StudsOffsetWorldSpace=Vector3.new(0,1.3,0)
+ local gui=Instance.new('BillboardGui');gui.Name='TetherChip';gui.Size=UDim2.fromOffset(74,20);gui.StudsOffsetWorldSpace=Vector3.new(0,1.6,0)
  gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.Active=true;gui.ResetOnSpawn=false;gui.Enabled=false;gui.Adornee=anchor
  local button=Instance.new('TextButton');button.BackgroundColor3=Color3.fromRGB(16,18,30);button.BackgroundTransparency=.35
  button.Size=UDim2.fromScale(1,1);button.AutoButtonColor=false;button.Text='';button.Parent=gui
  local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(0,6);corner.Parent=button
  local key=Instance.new('TextLabel');key.BackgroundColor3=Color3.new(1,1,1);key.Size=UDim2.fromOffset(16,16);key.Position=UDim2.fromOffset(2,2)
- key.Font=Enum.Font.GothamBold;key.TextSize=11;key.TextColor3=Color3.fromRGB(16,18,30);key.Text='E';key.Parent=button
+ key.Font=Enum.Font.BuilderSansExtraBold;key.TextSize=12;key.TextColor3=Color3.fromRGB(16,18,30);key.Text='E';key.Parent=button
  local keyCorner=Instance.new('UICorner');keyCorner.CornerRadius=UDim.new(0,4);keyCorner.Parent=key
  local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-22,1,0);word.Position=UDim2.fromOffset(21,0)
- word.Font=Enum.Font.GothamMedium;word.TextSize=12;word.TextColor3=Color3.new(1,1,1);word.TextXAlignment=Enum.TextXAlignment.Left
- word.Text='Tether';word.Parent=button
+ word.Font=Enum.Font.BuilderSansBold;word.TextSize=13;word.TextColor3=Color3.new(1,1,1);word.TextXAlignment=Enum.TextXAlignment.Left
+ word.RichText=true;word.Text='Tether';word.Parent=button
  local holder=me and me:FindFirstChildOfClass('PlayerGui')
  gui.Parent=holder or folder
- self.chip=gui;self.chipKey=key
+ self.chip=gui;self.chipKey=key;self.chipWord=word
  self.clicked=button.Activated:Connect(function() self:fire(os.clock()) end)
  -- Sparkles for the hook's bite and the catch.
  local burst=Instance.new('Part');burst.Name='TetherBurst';burst.Anchored=true;burst.CanCollide=false;burst.CanQuery=false
@@ -202,6 +202,18 @@ function T:stepPrompt(now: number)
  self.target=best
  if best then
   self.anchor.CFrame=CFrame.new(best.r.drawPosition or best.r.pos)
+  -- Say what it is and what it pays (its cargo key holds the price, weather marks included).
+  local key=best.source:GetAttribute('Mineral')
+  if key~=self.chipFor then
+   self.chipFor=key
+   local ok,item=pcall(function() return Workshop.saleItem(key) end)
+   if ok and item then
+    local c=item.color or {255,255,255}
+    local tint=string.format('#%02X%02X%02X',math.min(255,c[1]+40),math.min(255,c[2]+40),math.min(255,c[3]+40))
+    self.chipWord.Text=string.format('Tether  <font color="%s">%s</font>  <font color="#8CF5A8">$%d</font>',tint,item.name,item.cash)
+    self.chip.Size=UDim2.fromOffset(math.max(74,52+#item.name*7+#tostring(item.cash)*7+14),20)
+   else self.chipWord.Text='Tether';self.chip.Size=UDim2.fromOffset(74,20) end
+  end
  end
  self:show(best~=nil)
 end
@@ -322,6 +334,8 @@ end
 function T:step(now: number)
  local dt=math.clamp(now-(self.stepAt or now),0,1/20);self.stepAt=now
  self:stepPrompt(now)
+ -- (Loot pillars are off: owner, Nov 25, "you cant see the rocks anymore
+ -- because all the effects". T:stepPillars stays for a later look.)
  local me=Players.LocalPlayer
  local pickups=self.ctx.pickups
  local hand=me and handOf(me)
@@ -457,6 +471,98 @@ function T:step(now: number)
   end
   if #ids>0 and self.ctx.command then pcall(function() self.ctx.command:FireServer('TowGems',{ids=ids}) end) end
  end
+ self:stepWaypoint(now)
+end
+-- Loot pillars (Nov 25 ore pass): a soft beam of light in the ore's colour
+-- stands over each of your gems waiting in the rock, so a gem is never lost
+-- in the rubble. It thins out as you come close (you can see it then) and
+-- goes when the gem is on a rope or gone.
+local PILLAR_HEIGHT=9
+local PILLAR_NEAR,PILLAR_FAR=7,140
+function T:stepPillars(now: number)
+ local me=Players.LocalPlayer
+ local pickups=self.ctx.pickups
+ local root=rootOf(me)
+ self.pillars=self.pillars or {}
+ local seen={}
+ if pickups and pickups.digGems and me and root and not self:reduced() then
+  for _,c in ipairs(pickups:digGems(me.UserId)) do
+   local at=c.r.drawPosition or c.r.pos
+   if at and not self:tethered(c.r) then
+    seen[c.source]=true
+    local pillar=self.pillars[c.source]
+    if not pillar then
+     local color=c.r.color or Color3.new(1,1,1)
+     local part=Instance.new('Part');part.Name='GemPillar';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
+     part.Transparency=1;part.Size=Vector3.one*.1;part.CastShadow=false;part.Parent=self.folder
+     local a0=Instance.new('Attachment');a0.Parent=part
+     local a1=Instance.new('Attachment');a1.Position=Vector3.yAxis*PILLAR_HEIGHT;a1.Parent=part
+     local beam=Instance.new('Beam');beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=1
+     beam.Width0=.7;beam.Width1=.25;beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=1.6
+     beam.Color=ColorSequence.new(color:Lerp(Color3.new(1,1,1),.35),color);beam.Parent=part
+     local core=beam:Clone();core.Width0=.18;core.Width1=.06;core.Color=ColorSequence.new(Color3.new(1,1,1));core.Parent=part
+     pillar={part=part,beam=beam,core=core,born=now}
+     self.pillars[c.source]=pillar
+    end
+    pillar.part.CFrame=CFrame.new(at+Vector3.yAxis*.4)
+    local d=(at-root.Position).Magnitude
+    local fade=math.clamp((d-PILLAR_NEAR)/6,0,1)*math.clamp((PILLAR_FAR-d)/30,0,1)*math.clamp((now-pillar.born)/.5,0,1)
+    local k=1-fade
+    pillar.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.25+.75*k),NumberSequenceKeypoint.new(.55,.62+.38*k),NumberSequenceKeypoint.new(1,1)})
+    pillar.core.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.35+.65*k),NumberSequenceKeypoint.new(.7,.8+.2*k),NumberSequenceKeypoint.new(1,1)})
+   end
+  end
+ end
+ for source,pillar in pairs(self.pillars) do
+  if not seen[source] then pillar.part:Destroy();self.pillars[source]=nil end
+ end
+end
+-- While gems are in tow, a waypoint stands over the sell counter with what
+-- they will fetch (their cargo keys hold the price, weather marks included),
+-- and the HUD's hint line says the same (LocalPlayer MA_TowValue).
+function T:stepWaypoint(now: number)
+ local value,count=0,0
+ for _,rope in ipairs(self.ropes) do
+  if rope.phase=='reel' or rope.phase=='tow' then
+   count+=1
+   local key=rope.c.source:GetAttribute('Mineral')
+   local ok,item=pcall(function() return Workshop.saleItem(key) end)
+   if ok and item then value+=item.cash end
+  end
+ end
+ local me=Players.LocalPlayer
+ local want=count>0 and value or nil
+ if me and me:GetAttribute('MA_TowValue')~=want then me:SetAttribute('MA_TowValue',want) end
+ -- The bag nearly full shows the way too (owner, Nov 25: "you should get
+ -- full of rock and have to sell").
+ local units=me and me:GetAttribute('BackpackUnits') or 0
+ local capacity=me and me:GetAttribute('BackpackCapacity') or 0
+ local bagRatio=(type(units)=='number' and type(capacity)=='number' and capacity>0 and capacity<1e8) and units/capacity or 0
+ local worth=me and me:GetAttribute('MA_BagWorth') or 0
+ local needed=count>0 or bagRatio>=.8
+ local counter=workspace:FindFirstChild('Converter')
+ if not self.waypoint then
+  if not needed or not counter or not counter:IsA('BasePart') then return end
+  local gui=Instance.new('BillboardGui');gui.Name='SellWaypoint';gui.Size=UDim2.fromOffset(150,56);gui.AlwaysOnTop=true;gui.LightInfluence=0
+  gui.MaxDistance=1200;gui.StudsOffsetWorldSpace=Vector3.new(0,counter.Size.Y*.5+6,0);gui.Adornee=counter;gui.ResetOnSpawn=false
+  local title=Instance.new('TextLabel');title.BackgroundTransparency=1;title.Size=UDim2.new(1,0,0,26);title.Font=Enum.Font.BuilderSansExtraBold
+  title.TextSize=22;title.TextColor3=Color3.new(1,1,1);title.Text='SELL';title.TextStrokeTransparency=.4;title.Parent=gui
+  local sub=Instance.new('TextLabel');sub.BackgroundTransparency=1;sub.Position=UDim2.fromOffset(0,24);sub.Size=UDim2.new(1,0,0,18)
+  sub.Font=Enum.Font.BuilderSansBold;sub.TextSize=15;sub.TextColor3=Color3.fromRGB(140,245,168);sub.TextStrokeTransparency=.4;sub.Parent=gui
+  local arrow=Instance.new('TextLabel');arrow.BackgroundTransparency=1;arrow.Position=UDim2.fromOffset(0,40);arrow.Size=UDim2.new(1,0,0,16)
+  arrow.Font=Enum.Font.BuilderSansExtraBold;arrow.TextSize=14;arrow.TextColor3=Color3.new(1,1,1);arrow.Text='▼';arrow.TextStrokeTransparency=.5;arrow.Parent=gui
+  gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
+  self.waypoint={gui=gui,title=title,sub=sub,arrow=arrow,shown=0}
+ end
+ local w=self.waypoint
+ local target=needed and 1 or 0
+ w.shown+=(target-w.shown)*math.min(1,(now-(w.at or now))*6);w.at=now
+ if w.shown<.01 and not needed then w.gui:Destroy();self.waypoint=nil;return end
+ if count>0 then w.sub.Text=string.format('$%d  ·  %d %s',value+(type(worth)=='number' and worth or 0),count,count==1 and 'gem' or 'gems')
+ elseif needed then w.sub.Text=string.format('Backpack %s  ·  $%d',bagRatio>=1 and 'full' or 'almost full',type(worth)=='number' and worth or 0) end
+ local bob=math.sin(now*3)*3
+ w.arrow.Position=UDim2.fromOffset(0,40+bob)
+ for _,t in ipairs({w.title,w.sub,w.arrow}) do t.TextTransparency=1-w.shown;t.TextStrokeTransparency=1-w.shown*.6 end
 end
 
 -- The server took a towed gem at a sell station: the rope lets go of it and
@@ -499,6 +605,7 @@ function T:destroy()
  if self.triggered then self.triggered:Disconnect() end
  if self.clicked then self.clicked:Disconnect() end
  if self.chip then self.chip:Destroy() end
+ if self.waypoint then self.waypoint.gui:Destroy();self.waypoint=nil end
  self:show(false)
  self.folder:Destroy()
 end

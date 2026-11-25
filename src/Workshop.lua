@@ -224,8 +224,46 @@ function W.resourceKey(material) return material:gsub('^Run','') end
 local payoutMods={
  {bit=2,name='Charged',cash=.15}, {bit=4,name='Frosted',dust=.30},
  {bit=8,name='Big',cash=.10}, {bit=1,name='Massive',cash=.20}, {bit=16,name='Titan',cash=.35},
+ -- Weather marks, one per front (Weather.KINDS). The fronts that can hurt
+ -- you out of the shelter pay the most; the calm ones a little.
+ {bit=32,name='Windswept',cash=.60,weather='dust',color={238,168,104}},
+ {bit=64,name='Ionized',cash=.40,weather='ion',color={176,164,255}},
+ {bit=128,name='Ashen',cash=.25,weather='ash',color={214,196,182}},
+ {bit=256,name='Rimed',cash=.25,weather='rime',color={160,222,255}},
+ {bit=512,name='Aurora',cash=.35,weather='aurora',color={118,248,196}},
 }
 W.PAYOUT_MODS=payoutMods
+-- Every modifier bit together (masks and bonus masks are checked against it).
+W.MASK_MAX=1023
+-- Front id (Weather.KINDS key) -> its payout modifier.
+W.WEATHER_MODS={}
+W.WEATHER_BITS=0
+for _,mod in ipairs(payoutMods) do if mod.weather then W.WEATHER_MODS[mod.weather]=mod;W.WEATHER_BITS=bit32.bor(W.WEATHER_BITS,mod.bit) end end
+function W.weatherBit(kind) local mod=kind and W.WEATHER_MODS[kind];return mod and mod.bit or 0 end
+-- What a profile's bag would sell for now, and its units grouped by the
+-- weather mark they carry (plain first, then marks by bit) for the HUD.
+function W.bagLoad(profile)
+ local worth,plain,marked=0,0,{}
+ local cargo=profile and profile.run and profile.run.cargo or {}
+ for key,count in pairs(cargo) do
+  local item=type(count)=='number' and W.saleItem(key)
+  if item then
+   worth+=item.cash*count
+   local mark=nil
+   for _,mod in ipairs(payoutMods) do
+    if mod.weather and bit32.btest(item.bonusMask or 0,mod.bit) then mark=mod;break end
+   end
+   if mark then
+    marked[mark.name]=marked[mark.name] or {units=0,color=Color3.fromRGB(table.unpack(mark.color)),order=mark.bit}
+    marked[mark.name].units+=count
+   else plain+=count end
+  end
+ end
+ local groups={{units=plain,order=0}}
+ for _,group in pairs(marked) do table.insert(groups,group) end
+ table.sort(groups,function(a,b) return a.order<b.order end)
+ return worth,groups
+end
 local function payoutBonus(base,dust,mask)
  local moneyRate,dustRate=0,0
  for _,mod in ipairs(payoutMods) do
@@ -241,13 +279,13 @@ function W.saleCargo(material,value,stone,resource,stoneUnits,mask,cut,cashBonus
  local key=(stone and 'Stone:' or 'Gem:')..material..':'..value..':'..resource..':'..stoneUnits
  if not mask and not cut then return key end
  mask=mask or 0;cut=cut or 'Original'
- assert(mask>=0 and mask<=31 and mask%1==0 and #cut<=8 and cut:match('^%a+$'))
+ assert(mask>=0 and mask<=W.MASK_MAX and mask%1==0 and #cut<=8 and cut:match('^%a+$'))
  if cashBonus==nil then cashBonus,dustBonus=payoutBonus(value,resource,mask) end
  assert(cashBonus>=0 and cashBonus%1==0 and value+cashBonus<=1000000)
  assert(dustBonus>=0 and dustBonus%1==0 and resource+dustBonus<=1000000)
  local cargo=key..':'..mask..':'..cut..':'..cashBonus..':'..dustBonus
  if bonusMask then
-  assert(bonusMask>=0 and bonusMask<=31 and bonusMask%1==0)
+  assert(bonusMask>=0 and bonusMask<=W.MASK_MAX and bonusMask%1==0)
   cargo..=':M'..bonusMask
  end
  return cargo
@@ -262,7 +300,7 @@ function W.crystalCargo(key)
   mask,cashBonus,dustBonus=tonumber(mask) or 0,tonumber(cashBonus) or 0,tonumber(dustBonus) or 0
   bonusMask=tonumber(bonusMask) or mask
   if W.CRYSTAL_BY_MATERIAL[material] and cash and cash>=1 and cash+cashBonus<=1000000 and dust>=1 and dust+dustBonus<=1000000
-   and stone<=1000000 and mask<=31 and bonusMask<=31 and (not cut or #cut<=8) then
+   and stone<=1000000 and mask<=W.MASK_MAX and bonusMask<=W.MASK_MAX and (not cut or #cut<=8) then
    return material,cash+cashBonus,false,form=='Stone',dust+dustBonus,stone,mask,cut,cashBonus,dustBonus,bonusMask
   end
   return nil
@@ -385,7 +423,7 @@ W.STAR_CATALOG={
  {id='selector',title='Wider Selector',description='+4 studs to the square width',cost=2,max=3},
  {id='walk',title='Walking Speed',description='+2 studs per second on foot',cost=2,max=3},
  {id='charge',title='Quick Charge',description='+30% charge & depot flight',cost=3,max=3},
- {id='backpack',title='Backpack Lining',description='+2 cargo slots',cost=3,max=3},
+ {id='backpack',title='Backpack Lining',description='+10 cargo slots',cost=3,max=3},
 }
 W.STAR_BY_ID={};for _,entry in ipairs(W.STAR_CATALOG) do W.STAR_BY_ID[entry.id]=entry end
 W.BATTERY=100

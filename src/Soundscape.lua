@@ -415,9 +415,11 @@ end
 -- The mute button: a small round button at the top right (or M).
 function Soundscape:attachMuteButton(gui)
  local b=Instance.new('TextButton');b.Name='MuteAllSounds';b.AnchorPoint=Vector2.new(1,0)
- b.Position=UDim2.new(1,-80,0,19);b.Size=UDim2.fromOffset(44,44);b.BackgroundColor3=Color3.fromRGB(16,18,32);b.BackgroundTransparency=.2
- b.Text=self.allMuted and '🔇' or '🔊';b.TextScaled=true;b.Font=Enum.Font.GothamBold;b.TextColor3=Color3.new(1,1,1);b.AutoButtonColor=true;b.Parent=gui
- local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(1,0);corner.Parent=b
+ b.Position=UDim2.new(1,-80,0,19);b.Size=UDim2.fromOffset(44,44);b.BackgroundColor3=Color3.fromRGB(12,15,24);b.BackgroundTransparency=.24
+ b.Text=self.allMuted and '🔇' or '🔊';b.TextScaled=true;b.Font=Enum.Font.BuilderSansBold;b.TextColor3=Color3.new(1,1,1);b.AutoButtonColor=true;b.Parent=gui
+ -- The same card as the HUD's (rounded, a faint edge).
+ local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(0,12);corner.Parent=b
+ local edge=Instance.new('UIStroke');edge.Color=Color3.new(1,1,1);edge.Transparency=.9;edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;edge.Parent=b
  local pad=Instance.new('UIPadding');pad.PaddingTop=UDim.new(0,8);pad.PaddingBottom=UDim.new(0,8);pad.PaddingLeft=UDim.new(0,8);pad.PaddingRight=UDim.new(0,8);pad.Parent=b
  self.muteButton=b
  b.Activated:Connect(function() self:setAllMuted(not self.allMuted) end)

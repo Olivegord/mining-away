@@ -4,6 +4,18 @@
 
 # Owner requirements
 
+## November 25 (late, third pass) — a backpack you fill and sell; no ore above ground; far rarer gems; fewer effects
+
+"also work on the backpack. you should get full of rock and have to sell. also you cant see the rocks anymore becasuse all the effects. i dont liek the vien idea or frankly seeing any rocks above ground, as they shoudl be a lot more rare". This supersedes the visible deposits (outcrops, glints, labels, veins) and the loot pillars of the second pass. Built in PROJECT_STATE.
+
+## November 25 (late, second pass) — not ready yet; keep iterating; the ores system
+
+"do another pass. this is not quite ready at all. keep iterating until this game is great, not good. a lot of this is in teh ores system. so work on that". Built in PROJECT_STATE.
+
+## November 25 (late) — polish everything; a real-game feel; then showcase VFX
+
+"polish teh game and ui. really polish everything. make it all barebones to start, but get this feelign like a real game, such as loading screen etc, better selling, modifiers from weather. really just research and make this all amazing". "Barebones to start" was read as: the first screen shows only what a new player needs (cash and the backpack) and the rest appears once it means something. Then, mid-task: "use caffeinate for this too. also when done, just look at examples of tuff roblox vfx on youtube (that has lots of comments to signfiy it is good) and use the assets in this game to make a few. use these with drones in the drone effect showcase area (one more thing is that the current laser drones use a different effect than the showcase laser drones, so add the current laser drones there)". Built in PROJECT_STATE.
+
 ## November 25 (night) — clean up and polish the main area; hide the effect packs on start; old field mostly removed
 
 "lets start polishing this game up. currently the main area is really bad. work on cleaning it up, and hiding all the effect packs in workspace as soon as you start. the middle should definetely be better. also the old field thing can be removed for the most part. really start making this look more polished. this could take a while". Effect packs stay in Workspace for Edit but leave the world when a game starts. The loop is converging on vacuum rock, fill the backpack, sell for cash. Built in PROJECT_STATE.

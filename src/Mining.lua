@@ -3,7 +3,10 @@
 local M={PULSE_INTERVAL=.8,RESONANCE_RANGE=10,HEALTH_MULTIPLIER=1,BOULDER_CHANCE=.2,BOULDER_WORK=3,BOULDER_SIZE=2.6,EXTRACTION_SHARE=.5}
 M.SELECTOR_RANGE=44
 M.SELECTOR_LEASH=100
-M.ROCK_MODIFIERS={Massive=1,Charged=2,Frosted=4,Big=8,Titan=16}
+M.ROCK_MODIFIERS={Massive=1,Charged=2,Frosted=4,Big=8,Titan=16,
+ -- Weather marks (owner, Nov 25: "modifiers from weather"): ore broken or
+ -- gathered while a front blows carries its mark to the counter.
+ Windswept=32,Ionized=64,Ashen=128,Rimed=256,Aurora=512}
 M.SIZE_BITS={0,M.ROCK_MODIFIERS.Big,M.ROCK_MODIFIERS.Massive,M.ROCK_MODIFIERS.Titan}
 M.ORE_SIZE_SCALE={1,1.32,1.72,2.18}
 function M.sizeTier(mask)

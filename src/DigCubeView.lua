@@ -3207,8 +3207,12 @@ function V:buildGeode(id: number,tier: number,vein: boolean?)
  end
  -- The crystals: one upright in the middle, the rest leaning out around it.
  local gems=self.ctx.gems
- local n=math.clamp(ORE_CRYSTALS[1]+math.floor((tier-1)*.6),ORE_CRYSTALS[1],ORE_CRYSTALS[2]-1)
- local tall=math.clamp(c.radius*.62,ORE_HEIGHT[1],ORE_HEIGHT[2])
+ -- A deposit's crystals grow with its size (DigCube.DEPOSIT): a seam, a
+ -- vein, a motherlode you can spot across the field.
+ local dep=c.deposit and self.cube.deposits and self.cube.deposits[c.deposit]
+ local depSize=dep and DigCube.DEPOSIT.sizes[dep.size]
+ local n=math.clamp(ORE_CRYSTALS[1]+math.floor((tier-1)*.6),ORE_CRYSTALS[1],ORE_CRYSTALS[2]-1)+(dep and dep.size-1 or 0)
+ local tall=math.clamp(c.radius*.62,ORE_HEIGHT[1],ORE_HEIGHT[2])*(depSize and depSize.scale or 1)
  local pieces={}
  local spin=random:NextNumber(0,math.pi*2)
  for k=1,n do
@@ -3407,7 +3411,7 @@ end
 -- cuts the cell like any other; the cluster shakes while it is cut and
 -- bursts with the break (split: op.rich). The server never lists veins: a
 -- cell's ore comes from the seed, the same on every client.
-local VEIN_NEAR,VEIN_FAR,VEIN_MAX=48,62,18
+local VEIN_NEAR,VEIN_FAR,VEIN_MAX=70,86,24
 function V:stepVeins(now: number)
  if DigCube.SEAL_GEMS or not self.cube or now<(self.veinAt or 0) then return end
  self.veinAt=now+.35
@@ -4788,7 +4792,7 @@ function V:stepLamp(dt: number)
    -- (owner, Nov 22: the loop was not fun; going deeper is where the
    -- money is, so say how deep you are and what is down there).
    local L=DigCube.layerAt(self.cube,math.clamp(l.Y-3.2,0,self.cube.height-.01))
-   local ore=DigCube.ORES[math.clamp(1+math.floor((L-1)/2.2),1,#DigCube.ORES)]
+   local ore=DigCube.ORES[DigCube.layerTier(L)]
    local player=Players.LocalPlayer
    if player:GetAttribute('MA_DigLayer')~=L then
     player:SetAttribute('MA_DigLayer',L);player:SetAttribute('MA_DigLayers',#self.cube.layers)
@@ -4893,7 +4897,9 @@ function V:stepSparkles(now: number)
  local rock=self.holder and self.holder:FindFirstChild('Rock')
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include
  params.FilterDescendantsInstances=rock and {rock} or {}
- for id in pairs(self.cube.treasure) do
+ -- (Treasure sparkles over the surface are off: owner, Nov 25, gems hidden
+ -- and "a lot more rare". V.TREASURE_SPARKLES brings them back.)
+ for id in pairs(V.TREASURE_SPARKLES and self.cube.treasure or {}) do
   local sp=self.sparkles[id]
   if self.cube.removed[id] then
    if sp then sp.part:Destroy();self.sparkles[id]=nil end
@@ -5243,6 +5249,214 @@ function Field:update()
  self.tether:step(now)
  for _,view in pairs(self.views) do if view.cube then view:update() end end
  self:stepLamp(now)
+ self:stepDeposits(now)
+ self:stepPacks(now)
+end
+V.TREASURE_SPARKLES=false
+-- The backpack on every player's back fills with rock as their bag fills
+-- (owner, Nov 25: "you should get full of rock and have to sell"). Client's
+-- renderBackpacks draws the pack ('Backpack_<UserId>' in the presentation
+-- folder); here rock heaps out of its open top in the colour of what you
+-- last picked up, a padded panel behind it swells with the load, and the
+-- whole lot jolts as each load goes in. Sold, it empties.
+local PACK_ROCKS=10
+local function packSlots(random: Random): {any}
+ local slots={}
+ for k=1,PACK_ROCKS do
+  local row=math.floor((k-1)/4)
+  local col=(k-1)%4
+  local s=random:NextNumber(.36,.58)*(row==2 and .85 or 1)
+  table.insert(slots,{x=(col-1.5)*.32+random:NextNumber(-.06,.06),z=random:NextNumber(-.14,.14),y=.05+row*.22+s*.3,size=s,
+   rot=CFrame.Angles(random:NextNumber(0,6.28),random:NextNumber(0,6.28),random:NextNumber(0,6.28)),tone=random:NextNumber(-.08,.08)})
+ end
+ return slots
+end
+function Field:stepPacks(now: number)
+ local folder=workspace:FindFirstChild('MiningAwayPresentation')
+ self.packs=self.packs or {}
+ local dt=math.clamp(now-(self.packAt or now),0,.1);self.packAt=now
+ local present={}
+ for _,player in ipairs(Players:GetPlayers()) do
+  present[player]=true
+  local model=folder and folder:FindFirstChild('Backpack_'..player.UserId)
+  local pack=model and model:FindFirstChild('Pack')
+  local rec=self.packs[player]
+  if rec and (not pack or rec.model~=model) then
+   for _,r in ipairs(rec.rocks) do r:Destroy() end
+   rec.bulge:Destroy();self.packs[player]=nil;rec=nil
+  end
+  if pack and pack:IsA('BasePart') then
+   if not rec then
+    local random=Random.new(player.UserId%100000+7)
+    rec={model=model,rocks={},slots=packSlots(random),fill=0,units=0,jolt=-10,color=Color3.fromRGB(150,132,112)}
+    local bulge=Instance.new('Part');bulge.Name='PackBulge';bulge.Material=Enum.Material.Fabric;bulge.Color=pack.Color:Lerp(Color3.new(0,0,0),.08)
+    bulge.Anchored=true;bulge.CanCollide=false;bulge.CanQuery=false;bulge.CanTouch=false;bulge.CastShadow=true;bulge.Size=Vector3.new(1.2,1.3,.05)
+    bulge.Parent=model;rec.bulge=bulge
+    for k,slot in ipairs(rec.slots) do
+     local r=Instance.new('Part');r.Name='PackRock';r.Material=Enum.Material.Slate;r.Size=Vector3.one*slot.size
+     r.Anchored=true;r.CanCollide=false;r.CanQuery=false;r.CanTouch=false;r.CastShadow=false;r.Transparency=1;r.Parent=model
+     rec.rocks[k]=r
+    end
+    self.packs[player]=rec
+   end
+   local units=player:GetAttribute('BackpackUnits')
+   local cap=player:GetAttribute('BackpackCapacity')
+   units=type(units)=='number' and units or 0;cap=type(cap)=='number' and cap or 10
+   local ratio=cap>=1e8 and 0 or math.clamp(units/math.max(1,cap),0,1)
+   if units>rec.units then
+    rec.jolt=now
+    -- The colour of what just went in (MA_Collect carries it).
+    local raw=player:GetAttribute('MA_Collect')
+    if type(raw)=='string' and raw~=rec.collectRaw then
+     rec.collectRaw=raw
+     local ok,c=pcall(function() return game:GetService('HttpService'):JSONDecode(raw) end)
+     if ok and type(c)=='table' and c.r and c.g and c.b then rec.color=Color3.fromRGB(c.r,c.g,c.b) end
+    end
+   end
+   rec.units=units
+   rec.fill+=(ratio-rec.fill)*math.min(1,dt*(ratio<rec.fill and 14 or 6))
+   local k=1-math.clamp((now-rec.jolt)/.24,0,1)
+   local frame=pack.CFrame*CFrame.new(0,-.06*k,0)
+   local top=pack.Size.Y*.5
+   for i,r in ipairs(rec.rocks) do
+    local shown=rec.fill*PACK_ROCKS>=i-.6
+    if shown and r.Transparency>=1 then r.Color=rec.color:Lerp(Color3.new(0,0,0),.12+rec.slots[i].tone) end
+    r.Transparency=shown and 0 or 1
+    if shown then
+     local slot=rec.slots[i]
+     r.CFrame=frame*CFrame.new(slot.x,top+slot.y+.1*k,slot.z-.05)*slot.rot
+    end
+   end
+   local depth=.05+.5*rec.fill
+   rec.bulge.Size=Vector3.new(1.2+.15*rec.fill,1.3+.1*rec.fill,depth)
+   rec.bulge.CFrame=frame*CFrame.new(0,-.05,pack.Size.Z*.5+depth*.5-.02)
+  end
+ end
+ for player,rec in pairs(self.packs) do
+  if not present[player] then for _,r in ipairs(rec.rocks) do r:Destroy() end;rec.bulge:Destroy();self.packs[player]=nil end
+ end
+end
+-- Deposits seen from afar (DigCube.DEPOSIT, owner Nov 25: the ores system).
+-- The rock only builds near you, so past the outcrop's own crystals each
+-- deposit shows as a slow glint in its ore's colour (the game's own lens
+-- glint), sized by how rich it is. It is gone once its surface is dug.
+-- Deposits come from the world seed and the chunk's generation (1 for a
+-- chunk nobody has loaded), the same numbers the server builds from.
+local DEPOSIT_GLINT='rbxassetid://77624818077620'
+local DEPOSIT_SEE=170 -- studs: farthest glint
+local DEPOSIT_HANDOFF={52,70} -- studs: the glint fades out as the crystals come in
+local DEPOSIT_GLINT_SIZE={3,4.2,6}
+function Field:depositsOf(seed: number,i: number,j: number,generation: number): {any}
+ self.depositCache=self.depositCache or {}
+ local key=i..'_'..j..'_'..generation
+ local list=self.depositCache[key]
+ if not list then list=DigCube.chunkDeposits(seed,i,j,generation);self.depositCache[key]=list end
+ return list
+end
+function Field:depositMarker(dep: any): any
+ local ore=DigCube.ORES[dep.tier]
+ local color=Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3])
+ local part=Instance.new('Part');part.Name='DepositGlint';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
+ part.Transparency=1;part.Size=Vector3.one*.2;part.CastShadow=false
+ part.Position=Vector3.new(dep.x,DigCube.GROUND+1.6+dep.size*.5,dep.z)
+ local size=DEPOSIT_GLINT_SIZE[dep.size] or 3
+ -- Studs up close, never smaller than a few pixels far off (a glint, not a speck).
+ local gui=Instance.new('BillboardGui');gui.Size=UDim2.new(size*.75,10,size*.75,10);gui.LightInfluence=0;gui.AlwaysOnTop=false
+ gui.MaxDistance=DEPOSIT_SEE+20;gui.Parent=part
+ local glow=Instance.new('ImageLabel');glow.BackgroundTransparency=1;glow.Image='rbxasset://textures/ui/AvatarExperience/glowLight.png'
+ glow.ImageColor3=color;glow.Size=UDim2.fromScale(1.4,1.4);glow.Position=UDim2.fromScale(-.2,-.2);glow.ImageTransparency=.6;glow.Parent=gui
+ local star=Instance.new('ImageLabel');star.BackgroundTransparency=1;star.Image=DEPOSIT_GLINT;star.ImageColor3=color:Lerp(Color3.new(1,1,1),.35)
+ star.Size=UDim2.fromScale(1,1);star.Parent=gui
+ local core=Instance.new('ImageLabel');core.BackgroundTransparency=1;core.Image=DEPOSIT_GLINT;core.ImageColor3=Color3.new(1,1,1)
+ core.AnchorPoint=Vector2.new(.5,.5);core.Position=UDim2.fromScale(.5,.5);core.Size=UDim2.fromScale(.45,.45);core.Parent=gui
+ -- Up close (before you commit a plot): what it is and about what it pays.
+ local size=DigCube.DEPOSIT.sizes[dep.size]
+ local typical=({3,6,11})[dep.size] or 3
+ local worth=typical*DigCube.gemPrice(dep.tier)+(size.heart and size.heart*DigCube.gemPrice(math.min(#DigCube.ORES,dep.tier+1)) or 0)
+ local label=Instance.new('BillboardGui');label.Name='DepositLabel';label.Size=UDim2.fromOffset(170,40);label.LightInfluence=0
+ label.AlwaysOnTop=false;label.MaxDistance=80;label.StudsOffsetWorldSpace=Vector3.new(0,3.4+dep.size,0);label.Parent=part
+ local name=Instance.new('TextLabel');name.BackgroundTransparency=1;name.Size=UDim2.new(1,0,0,22);name.Font=Enum.Font.BuilderSansExtraBold
+ name.TextSize=19;name.TextColor3=color:Lerp(Color3.new(1,1,1),.25);name.TextStrokeTransparency=.35;name.TextStrokeColor3=Color3.fromRGB(14,14,22)
+ name.Text=string.upper(ore.name..' '..size.name);name.Parent=label
+ local value=Instance.new('TextLabel');value.BackgroundTransparency=1;value.Position=UDim2.fromOffset(0,21);value.Size=UDim2.new(1,0,0,17)
+ value.Font=Enum.Font.BuilderSansBold;value.TextSize=14;value.TextColor3=Color3.fromRGB(140,245,168);value.TextStrokeTransparency=.4
+ value.TextStrokeColor3=Color3.fromRGB(14,14,22);value.Text=string.format('about %d gems  ·  ~$%d',typical+(size.heart or 0),worth);value.Parent=label
+ part.Parent=workspace.CurrentCamera or workspace
+ return {part=part,gui=gui,star=star,core=core,glow=glow,dep=dep,phase=(dep.x*.37+dep.z*.11)%6.28,label=label,name=name,value=value}
+end
+function Field:stepDeposits(now: number)
+ self.markers=self.markers or {}
+ local root=self:root()
+ if now>=(self.depositAt or 0) then
+  self.depositAt=now+.6
+  local folder=self.ctx.world:FindFirstChild('DigField')
+  local seed=folder and folder:GetAttribute('WorldSeed')
+  local want={}
+  if type(seed)=='number' and root then
+   local at=(root :: any).Position
+   for _,c in ipairs(DigCube.chunksNear(at.X,at.Z,DEPOSIT_SEE)) do
+    local i,j=c[1],c[2]
+    local key=DigCube.chunkKey(i,j)
+    local holder=folder:FindFirstChild('C'..key)
+    local generation=holder and holder:GetAttribute('Generation') or 1
+    local view=self.views[key]
+    local cube=view and view.cube and view.generation==generation and view.cube or nil
+    for k,dep in ipairs(self:depositsOf(seed,i,j,generation)) do
+     local dug=false
+     if cube and cube.depositTop and cube.depositTop[k] then
+      dug=true
+      for _,id in ipairs(cube.depositTop[k]) do
+       if not cube.removed[id] and not (cube.fixed and cube.fixed[id]) then dug=false;break end
+      end
+     end
+     if not dug and Vector3.new(dep.x-at.X,0,dep.z-at.Z).Magnitude<=DEPOSIT_SEE then want[key..':'..generation..':'..k]=dep end
+    end
+   end
+  end
+  for id,m in pairs(self.markers) do if not want[id] then m.part:Destroy();self.markers[id]=nil end end
+  for id,dep in pairs(want) do if not self.markers[id] then self.markers[id]=self:depositMarker(dep) end end
+  -- Your plot over a deposit: the HUD says what is down there (MA_PlotDeposit).
+  local me=Players.LocalPlayer
+  local plot=me and me:GetAttribute('MA_DigPlot')
+  local found=nil
+  if type(plot)=='string' then
+   local x0,z0,x1,z1=string.match(plot,'^([%-%d%.]+),([%-%d%.]+),([%-%d%.]+),([%-%d%.]+)')
+   x0,z0,x1,z1=tonumber(x0),tonumber(z0),tonumber(x1),tonumber(z1)
+   if x0 and z0 and x1 and z1 then
+    for _,dep in pairs(want) do
+     if dep.x>=x0 and dep.x<=x1 and dep.z>=z0 and dep.z<=z1 and (not found or dep.size>found.size or (dep.size==found.size and dep.tier>found.tier)) then found=dep end
+    end
+   end
+  end
+  local text=found and (DigCube.ORES[found.tier].name..' '..string.lower(DigCube.DEPOSIT.sizes[found.size].name)) or nil
+  -- The outcrop is dug first, so what was under the plot when it was thrown
+  -- holds for the plot's life.
+  if type(plot)~='string' then self.plotSeen=nil
+  elseif self.plotSeen and self.plotSeen.plot==plot then text=self.plotSeen.text or text
+  else
+   self.plotSeen={plot=plot,text=text}
+   -- A plot that lands on a deposit chimes (you found something).
+   if text and self.ctx.audio then pcall(function() self.ctx.audio:play('gem_reveal',nil,{level=.55,pitch=1.15}) end) end
+  end
+  if me and me:GetAttribute('MA_PlotDeposit')~=text then me:SetAttribute('MA_PlotDeposit',text) end
+ end
+ -- A slow turn and a breath; it gives way to the crystals up close.
+ local at=root and (root :: any).Position
+ local calm=self.ctx.reduced and self.ctx.reduced()
+ for _,m in pairs(self.markers) do
+  local d=at and Vector3.new(m.dep.x-at.X,0,m.dep.z-at.Z).Magnitude or DEPOSIT_SEE
+  local show=math.clamp((d-DEPOSIT_HANDOFF[1])/(DEPOSIT_HANDOFF[2]-DEPOSIT_HANDOFF[1]),0,1)
+  local breath=calm and .5 or .5+.5*math.sin(now*1.7+m.phase)
+  m.gui.Enabled=show>.01
+  m.star.ImageTransparency=1-show*(.55+.4*breath);m.core.ImageTransparency=1-show*(.5+.45*breath)
+  m.glow.ImageTransparency=1-show*.35
+  -- The label comes in as you walk up (and goes once you are on top of it).
+  local near=math.clamp((80-d)/18,0,1)*math.clamp((d-6)/8,0,1)
+  m.label.Enabled=near>.01
+  m.name.TextTransparency=1-near;m.value.TextTransparency=1-near
+  m.name.TextStrokeTransparency=1-near*.65;m.value.TextStrokeTransparency=1-near*.6
+  if not calm then m.star.Rotation=(now*9+m.phase*20)%360;m.core.Rotation=-(now*14)%360 end
+ end
 end
 -- The top of the dig rock under a point, in whichever chunk it is (nil off
 -- the built chunks). Falling gems (PickupView) and the tether's rope and gem
@@ -5320,6 +5534,7 @@ function Field:inputEnded(input: InputObject,processed: boolean)
  if view and view.cube then view:puff(hit.Position+hit.Normal*.2,Color3.fromRGB(255,226,160),.6,5) end
 end
 function Field:destroy()
+ for _,m in pairs(self.markers or {}) do m.part:Destroy() end;self.markers={}
  for _,c in ipairs(self.connections) do c:Disconnect() end
  self.vac:destroy()
  self.tether:destroy()

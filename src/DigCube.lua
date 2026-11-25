@@ -99,7 +99,7 @@ D.GEM_CHANCE_ORE=.5 -- per hidden ore cell in a chunk
 D.GEM_CHANCE_STONE=.05 -- per plain cell: a lucky find anywhere
 D.ROCK_PER_UNIT=150 -- cubic studs of rock per rock drop (bigger chunks drop more)
 D.MAX_ROCK_DROPS=4
-D.TREASURES=2 -- hidden jackpot cells per cube (6, then 3, before Nov 23: gems rarer)
+D.TREASURES=1 -- hidden jackpot cells per cube (6, then 3, then 2; Nov 25: "a lot more rare")
 D.TREASURE_GEMS=3
 -- Ore tiers follow the existing crystal tiers (Workshop.CRYSTAL_TIERS).
 D.ORES={
@@ -290,9 +290,54 @@ D.BRITTLE_BIAS=3;D.DEPTH_BITE=.35;D.SEAL_PER_BREAK=3;D.SEAL_LIVE=4
 -- of cells (1% at the surface), a lucky gem about 1 cell in 250, two
 -- treasure pockets a chunk: 2 or 3 gems in a 48-stud pit.
 D.GEM_P_ORE=.2;D.GEM_P_STONE=.001;D.GEM_VOL=77;D.GEM_VALUE_K=4;D.GEM_MAX_PER_CELL=2
+-- Dig prices (Nov 25 ore pass). The dig used the old field's crystal values
+-- (x4 per tier, 1/4/16/64/256), which made a Diamond gem about $11,000 and a
+-- unit of bottom-layer rock $128 against $20 packs and a first drone at 160
+-- sold. Gems by ore (x the cell-size factor, gemSize/GEM_VALUE_K, .75-1.35)
+-- and rock by layer now sit on the shop's scale: a seam is a pack, a vein a
+-- few, a motherlode a drone.
+-- Owner, Nov 25 (later): gems "should be a lot more rare" and hidden; rock in
+-- the backpack is the living, a gem is a find worth a trip.
+D.GEM_PRICE={30,50,80,130,200} -- Amber, Ruby, Quartz, Violet, Diamond
+-- The first break into each new layer paid a guaranteed gem (Nov 22). Off:
+-- gems only where the seed hid them (treasure pockets, the odd lucky cell).
+D.LAYER_GEM=false
+D.ROCK_PRICE={1,2,3,5} -- per unit of rock, layer 1..4
 -- Ore veins: a cell is ore where the vein noise passes ORE_NOISE (less by
--- ORE_NOISE_DEPTH at the bottom layer).
-D.ORE_NOISE=.84;D.ORE_NOISE_DEPTH=0
+-- ORE_NOISE_DEPTH at the bottom layer). Off since the deposits (2 never
+-- passes): scattered single veins were too rare to see and too many to read.
+D.ORE_NOISE=2;D.ORE_NOISE_DEPTH=0
+-- Deposits (owner, Nov 25: "a lot of this is in the ores system"). Ore comes
+-- in a few deposits per chunk instead of scattered veins: each is a column
+-- of ore cells under an outcrop of its crystals on the surface, so you can
+-- see it from across the field, choose it, and throw your plot on it. The
+-- kind (which ore) and the size (how deep and how many gems) are drawn from
+-- the world seed, so every client draws the same ones before the chunk is
+-- even built. A plot thrown at random still finds rock and the odd lucky
+-- gem; a plot on a deposit pays.
+-- count: chances of 1, 2 or 3 deposits in an 88-stud chunk. kinds: ore tier
+-- and weight. sizes: radius at the top (studs; narrows with depth), layers
+-- it reaches down, gems per ore cell, and whether it ends in a heart (one
+-- cell of rich gems, one tier up, at its bottom).
+-- Owner, Nov 25 (later): "i dont liek the vien idea or frankly seeing any
+-- rocks above ground, as they shoudl be a lot more rare". Deposits are off
+-- (DEPOSITS=false: no ore columns, no outcrops, no glints); the code stays.
+D.DEPOSITS=false
+D.DEPOSIT={
+ count={.6,.33,.07},margin=13,hubClear=74,spread=34,
+ kinds={{tier=1,w=40},{tier=2,w=27},{tier=3,w=18},{tier=4,w=10},{tier=5,w=5}},
+ sizes={
+  {name='Seam',r=8,layers=2,gems=1,w=52,scale=1},
+  {name='Vein',r=10.5,layers=3,gems=1,w=36,scale=1.3},
+  {name='Motherlode',r=12,layers=4,gems=1,w=12,scale=1.7,heart=3},
+ },
+ narrow=.16, -- the radius loses this share per layer down
+ lean=.3, -- per layer, how far the column drifts sideways (share of its radius)
+ -- Richer ore lies farther out (past the weather shelter's 210 studs, where
+ -- storms hurt): from `near` to `far` studs from the hub the rarer kinds and
+ -- the motherlode grow by up to `rich` times their weight.
+ distance={near=120,far=520,rich={0,.6,2,4.5,7},motherlode=1.5},
+}
 -- Owner, Nov 23: jumping on ore to open it "is sort of anithetical to the
 -- whole drone automation idea". Drones break ore open themselves: a gem
 -- cell bursts when its rock breaks and the gems fly out for you to catch.
@@ -586,6 +631,9 @@ function D.build(seed: number,opts: any?)
   end
   if yield then yield() end
  end
+ -- Deposits (D.DEPOSIT): ore under its outcrop. Draws nothing from R, so a
+ -- seed's shape never changes with them.
+ D.markDeposits(cube,bo.deposits)
  -- Treasure pockets: a few cells deep in the rock pay a jackpot. Their
  -- sparkles on the surface above give players something to hunt for.
  cube.treasure={} :: {[number]:boolean}
@@ -1336,6 +1384,14 @@ function D.hasTreasure(cube: any,ids: {number}): boolean
  return false
 end
 -- Gem tier for a layer (deeper layers hold richer ore).
+-- Price of a gem of ore `tier` from a cell of `volume`, times `mult`.
+function D.gemPrice(tier: number,volume: number?,mult: number?): number
+ local base=D.GEM_PRICE[math.clamp(tier,1,#D.GEM_PRICE)]
+ return math.clamp(math.floor(base*D.gemSize(volume or D.GEM_VOL)/D.GEM_VALUE_K*(mult or 1)+.5),1,1000000)
+end
+function D.rockPrice(layer: number): number
+ return D.ROCK_PRICE[math.clamp(layer,1,#D.ROCK_PRICE)]
+end
 function D.layerTier(layer: number): number
  local t=(layer-1)/math.max(1,D.LAYERS-1)
  return math.clamp(math.floor(1+t*4.2),1,#D.ORES)
@@ -1362,7 +1418,15 @@ function D.placeGems(cube: any,random: () -> number): {[number]:any}
  local gems={}
  local ores=#D.ORES
  for id,c in ipairs(cube.cells) do
-  if cube.treasure and cube.treasure[id] then
+  local heart=cube.hearts and cube.hearts[id]
+  if heart then
+   local dep=cube.deposits[heart]
+   gems[id]={tier=math.min(ores,c.ore+1),count=D.DEPOSIT.sizes[dep.size].heart,treasure=true}
+  elseif c.deposit then
+   -- A deposit cell always pays its size's gems (a promise you could see).
+   local dep=cube.deposits[c.deposit]
+   gems[id]={tier=c.ore,count=D.DEPOSIT.sizes[dep.size].gems,treasure=false}
+  elseif cube.treasure and cube.treasure[id] then
    gems[id]={tier=math.max(3,math.min(ores,D.layerTier(c.layer)+1)),count=D.TREASURE_GEMS,treasure=true}
   else
    local v=c.area*(c.y1-c.y0)
@@ -1785,9 +1849,85 @@ function D.fieldThickness(worldSeed: number): {number}
  for L=1,D.LAYERS do t[L]=R(3.6,5.2) end
  return t
 end
-function D.chunkOptions(worldSeed: number,i: number,j: number,yield: (() -> ())?): any
+function D.chunkOptions(worldSeed: number,i: number,j: number,yield: (() -> ())?,generation: number?): any
  local x0,z0=D.chunkCorner(i,j)
- return {thick=D.fieldThickness(worldSeed),colorSeed=math.floor(math.abs(worldSeed))%100000+1,offsetX=x0,offsetZ=z0,yield=yield}
+ return {thick=D.fieldThickness(worldSeed),colorSeed=math.floor(math.abs(worldSeed))%100000+1,offsetX=x0,offsetZ=z0,yield=yield,
+  deposits=D.chunkDeposits(worldSeed,i,j,generation)}
+end
+-- The deposits of chunk (i,j): a pure function of the world seed, the chunk
+-- and its generation (a regrown chunk gets new ones), cheap enough to run
+-- for chunks nobody has built. Each: {x,z (world), lx,lz (cube-local),
+-- tier, size (index into DEPOSIT.sizes), r, layers, dx,dz (lean per layer)}.
+function D.chunkDeposits(worldSeed: number,i: number,j: number,generation: number?): {any}
+ if not D.DEPOSITS then return {} end
+ local cfg=D.DEPOSIT
+ local R=D.rng((D.chunkSeed(worldSeed,i,j,generation or 1)*7+1013)%2147483646+1)
+ local x0,z0=D.chunkCorner(i,j)
+ local W=D.WIDTH
+ local function pick(list,boost)
+  local total=0;for k,e in ipairs(list) do total+=e.w*(1+(boost and boost[k] or 0)) end
+  local roll=R(0,total)
+  for k,e in ipairs(list) do roll-=e.w*(1+(boost and boost[k] or 0));if roll<=0 then return k end end
+  return #list
+ end
+ local dist=cfg.distance
+ local roll=R(0,1);local n=1
+ if roll>cfg.count[1] then n=roll>cfg.count[1]+cfg.count[2] and 3 or 2 end
+ local out={}
+ for _=1,n*6 do
+  if #out>=n then break end
+  local lx,lz=R(cfg.margin,W-cfg.margin),R(cfg.margin,W-cfg.margin)
+  local out01=math.clamp((math.sqrt((x0+lx)^2+(z0+lz)^2)-dist.near)/(dist.far-dist.near),0,1)
+  local kindBoost,sizeBoost={},{0,0,dist.motherlode*out01}
+  for k,b in ipairs(dist.rich) do kindBoost[k]=b*out01 end
+  local kind=cfg.kinds[pick(cfg.kinds,kindBoost)]
+  local sizeIndex=pick(cfg.sizes,sizeBoost)
+  local size=cfg.sizes[sizeIndex]
+  local a=R(0,math.pi*2)
+  local wx,wz=x0+lx,z0+lz
+  local ok=wx*wx+wz*wz>cfg.hubClear*cfg.hubClear
+  for _,o in ipairs(out) do
+   if (o.lx-lx)^2+(o.lz-lz)^2<cfg.spread*cfg.spread then ok=false;break end
+  end
+  if ok then
+   table.insert(out,{x=wx,z=wz,lx=lx,lz=lz,tier=kind.tier,size=sizeIndex,r=size.r,layers=math.min(size.layers,D.LAYERS),
+    dx=math.cos(a)*size.r*cfg.lean,dz=math.sin(a)*size.r*cfg.lean})
+  end
+ end
+ return out
+end
+-- Mark the ore cells of `deposits` in a built cube: every cell of the
+-- top `layers` whose middle lies inside the deposit's (narrowing, leaning)
+-- column, and always the cell of each layer straight under its axis, so a
+-- deposit is never hollow and its outcrop always shows. cell.deposit is the
+-- deposit's index; the deepest cell on the axis of a deposit with a heart
+-- is its heart (cube.hearts).
+function D.markDeposits(cube: any,deposits: {any}?)
+ cube.deposits=deposits or {}
+ cube.hearts={}
+ cube.depositTop={} -- [k] = its top-layer cells (the outcrop)
+ for k,dep in ipairs(cube.deposits) do
+  cube.depositTop[k]={}
+  for L=1,dep.layers do
+   local layer=cube.layers[L]
+   if not layer then break end
+   local ax,az=dep.lx+dep.dx*(L-1),dep.lz+dep.dz*(L-1)
+   local r=dep.r*(1-D.DEPOSIT.narrow*(L-1))
+   local axis,best=nil,math.huge
+   for _,id in ipairs(layer.cells) do
+    local c=cube.cells[id]
+    local d=math.sqrt((c.cx-ax)^2+(c.cz-az)^2)
+    if d<best then best=d;axis=id end
+    if d<=r then c.ore=dep.tier;c.deposit=k;if L==1 then table.insert(cube.depositTop[k],id) end end
+   end
+   if axis then
+    local c=cube.cells[axis]
+    if L==1 and c.deposit~=k then table.insert(cube.depositTop[k],axis) end
+    c.ore=dep.tier;c.deposit=k
+    if L==dep.layers and D.DEPOSIT.sizes[dep.size].heart then cube.hearts[axis]=k end
+   end
+  end
+ end
 end
 -- Cells under what must never be dug (the hub, old field beds): every cell
 -- whose footprint reaches one of the cube-local rects {x0,z0,x1,z1} is
@@ -1808,7 +1948,7 @@ function D.markFixed(cube: any,rects: {{number}}): number
  return n
 end
 function D.buildChunk(worldSeed: number,i: number,j: number,generation: number?,yield: (() -> ())?): any
- local cube: any=D.build(D.chunkSeed(worldSeed,i,j,generation),D.chunkOptions(worldSeed,i,j,yield))
+ local cube: any=D.build(D.chunkSeed(worldSeed,i,j,generation),D.chunkOptions(worldSeed,i,j,yield,generation))
  cube.chunkI=i;cube.chunkJ=j
  return cube
 end

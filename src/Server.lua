@@ -116,7 +116,7 @@ local function publish(p)
  if not p.player.Parent then return end
  local copy={}
  for key,value in pairs(data(p)) do if key~='seed' and key~='receipts' then copy[key]=Pro.clone(value) end end
- copy.capacity=p.digPlot and 1e9 or Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
+ copy.capacity=Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
  copy.workshop=Ca.workshopRows(copy)
  -- Gear the client draws with (the vacuum cone and the gem rope reach).
  p.player:SetAttribute('MA_VacReach',Shops.gearValue(copy,'reach'))
@@ -538,6 +538,18 @@ do
    local hit=workspace:Raycast(position+Vector3.new(0,40,0),Vector3.new(0,-120,0),params)
    return hit and hit.Position or position-Vector3.new(0,3,0)
   end},workspace:GetServerTimeNow())
+end
+-- The weather mark ore takes right now (Workshop.WEATHER_MODS bit, 0 under a
+-- clear sky). Owner, Nov 25: "modifiers from weather".
+function scene.weatherMark()
+ local kind=ToolRules.Weather.mark(scene.weather and scene.weather.state,now)
+ return Workshop.weatherBit(kind)
+end
+-- The marks ore that already carries `marks` has once gathered now: each
+-- front it was broken in or gathered in (two fronts stack, like any pair of
+-- modifiers). Only weather bits; size and field modifiers stay as they were.
+function scene.weatherMarks(marks)
+ return bit32.bor(bit32.band(marks or 0,Workshop.WEATHER_BITS),scene.weatherMark())
 end
 scene.classicCrystal=game:GetService('ServerStorage'):FindFirstChild('MiningAwayCrystal')
 RoleConfig.prepareRamielHull(RS)
@@ -1586,7 +1598,8 @@ function scene.creditOreDrop(p,drop,id,target,quiet,roomy)
  local material,streak,mult=drop.material,nil,1
  if drop.digTier then
   streak=scene.digStreakNext(p);mult=Config.DigCube.streakMult(streak)
-  if mult>1 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult) or material end
+  local marks=scene.weatherMarks(drop.modifiers)
+  if mult>1 or marks>0 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult,marks) or material end
  end
  local accepted=Pro.addCargo(data(p),material,drop.units,roomy and 1e9 or scene.bagCapacity(p))
  if accepted>0 then
@@ -1598,6 +1611,7 @@ function scene.creditOreDrop(p,drop,id,target,quiet,roomy)
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
   local color=drop.part.Color
   p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=id,exhausted=drop.units==0,quiet=quiet or drop.quiet,physical=drop.raw==true,mult=mult,streak=streak,streakFor=streak and Config.DigCube.STREAK_WINDOW or nil,x=drop.x,y=drop.y,z=drop.z,
+   wx=drop.digTier and scene.weatherMarks(drop.modifiers) or nil,
    r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
   if drop.units==0 then
    if quiet then drop.part:SetAttribute('VacuumCollected',true) end
@@ -3419,10 +3433,19 @@ local function breakerDrone(d,p,hr,field,dt)
  elseif event=='missed' or event=='canceled' then release(d) end
 end
 function scene.autoSellReady(p,profile,units)
- -- Square fields cash a full bag out where the player stands: no sell trip.
- -- The real bag size (not the Studio test perk) sets the rhythm.
- if scene.flatFields then return units>0 and units>=Ca.capacity(profile) and not activeAssault(p) end
+ -- A full bag is sold by walking it to the counter (owner, Nov 25); only
+ -- the Star Shop's Auto-sell upgrade cashes it out where you stand.
  return Workshop.starLevel(profile,'autosell')>0 and units>=Ca.capacity(profile,previewPerks(p)) and not activeAssault(p)
+end
+-- The sell stations and how close counts (the same as sellBackpack and towGems).
+function scene.sellStationNear(p)
+ local hr=characterRoot(p)
+ if not hr then return nil end
+ for _,entry in ipairs({{scene.converter or scene.packStation,14},{scene.packStation,16},{shopStations.Quartz,16}}) do
+  local station,radius=entry[1],entry[2]
+  if station and (station.Position-hr.Position).Magnitude<radius then return station end
+ end
+ return nil
 end
 function scene.emptierOffset(rank)
  return Vector3.new(rank%2==0 and 2.2 or -2.2,2.4,1)
@@ -4951,10 +4974,10 @@ function scene.digCarveAhead(job)
  local dig=job.ch or scene.dig;local cube=dig.cube
  -- The first break into a new layer always pays a gem (digBreak). Choose
  -- that cell now, the farthest from the middle, so it is never carved
- -- ahead and can still seal.
+ -- ahead and can still seal. (Off with DigCube.LAYER_GEM: gems are rare.)
  local layer=cube.cells[job.ids[1]] and cube.cells[job.ids[1]].layer or 1
  -- (Shots and volleys always carved theirs; that gem bursts out, as before.)
- if not (job.style and job.style.carveAhead) and layer>(dig.deepest or 1) and layer>(dig.promised or 1) then
+ if DigCube.LAYER_GEM and not (job.style and job.style.carveAhead) and layer>(dig.deepest or 1) and layer>(dig.promised or 1) then
   local any=false
   for _,id in ipairs(job.ids) do if dig.gems[id] then any=true;break end end
   if not any then
@@ -5280,7 +5303,8 @@ function scene.digBreak(job,d,p)
  -- Only a cell that is still whole: every gem seals for its owner to jump
  -- on (owner, Nov 22). If all were carved ahead, the next break in the
  -- layer gets it.
- if layer>(dig.deepest or 1) then
+ if layer>(dig.deepest or 1) and not DigCube.LAYER_GEM then dig.deepest=layer
+ elseif layer>(dig.deepest or 1) then
   if #found==0 then
    local best,score=nil,-math.huge
    for _,id in ipairs(cells) do
@@ -5594,7 +5618,10 @@ end
 -- any more and no drone is still working (or building chunks).
 -- While a plot is being dug everything goes into one haul, paid out when
 -- the plot is finished (no bag limit, no small sales on the way).
-function scene.bagCapacity(p) return p.digPlot and 1e9 or Ca.capacity(data(p),previewPerks(p)) end
+-- Owner, Nov 25: "you should get full of rock and have to sell". The bag
+-- has its size in a plot too (it was limitless there, paid when the plot
+-- ended): fill it, walk to the counter, sell, come back.
+function scene.bagCapacity(p) return Ca.capacity(data(p),previewPerks(p)) end
 -- The plot marker is thrown (owner, Nov 24: "a sort of object you throw
 -- with an arc, and then it places the plot"): payload.point is where it
 -- landed, within PLOT.throw studs of you and over the dig field.
@@ -5778,7 +5805,7 @@ function scene.digLaunch(p,owner,cargo,material,stone,rareGem,position,color,nod
  end
  scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId=nodeId,
   material=cargo,tierMaterial=material,value=Workshop.saleItem(cargo).cash,
-  stone=stone,rareGem=rareGem,units=1,raw=true,oreArc=true,floor=(floor or guess)+.22,reachBonus=0,modifiers=0,geode=high==true,
+  stone=stone,rareGem=rareGem,units=1,raw=true,oreArc=true,floor=(floor or guess)+.22,reachBonus=0,modifiers=gem and scene.weatherMark() or 0,geode=high==true,
   digTier=gem and gem.tier or nil,digVolume=gem and gem.volume or nil,returnUntil=(gem and p.digPlot) and now+DigCube.PLOT.gemWait or nil},
   position,Vector3.new(vx,vy,vz),color)
 end
@@ -5807,7 +5834,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  local tier=Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not tier then return end
  local c=DigCube.layerColor(cube,layer,position.X-dig.origin.X,position.Z-dig.origin.Z)
- local value=math.max(1,math.floor(tier.value*.5+.5))
+ local value=DigCube.rockPrice(layer)
  local cargo=Workshop.saleCargo(ore.material,value,true,Workshop.PITY_PERCENT,150,0,'Original')
  -- A plot's rock is the drones' haul: straight into the bag, no pile to
  -- walk to and no pickup text (owner, Nov 23: picking up rocks is lame;
@@ -5827,7 +5854,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  part:SetAttribute('Color',Color3.fromRGB(c[1],c[2],c[3]));part:SetAttribute('Born',now)
  part.Parent=dig.dustFolder
  table.insert(scene.digField.dust,{ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
-  cargo=cargo,material=ore.material,value=value,units=count,readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil})
+  cargo=cargo,material=ore.material,value=value,units=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil})
 end
 -- Rock dust flies into its owner's bag when they come within range.
 function scene.digDustStep()
@@ -5855,7 +5882,8 @@ function scene.digDustCredit(p,dust)
  -- Rock collected while the gem streak is alive is worth its multiple.
  local mult=scene.digStreakMult(p)
  local cargo=dust.cargo
- if mult>1 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,0,'Original') end
+ local marks=scene.weatherMarks(dust.wx)
+ if mult>1 or marks>0 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,marks,'Original') end
  local accepted=Pro.addCargo(data(p),cargo,dust.units,scene.bagCapacity(p))
  if accepted>0 then
   dust.units-=accepted;p.dirty=true;p.publishDirty=true
@@ -5863,7 +5891,7 @@ function scene.digDustCredit(p,dust)
   p.collectTotal=(p.collectTotal or 0)+accepted
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
   local color=dust.part:GetAttribute('Color') or Color3.new(1,1,1)
-  p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=0,exhausted=dust.units==0,physical=true,mult=mult,
+  p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=0,exhausted=dust.units==0,physical=true,mult=mult,wx=marks>0 and marks or nil,
    x=dust.position.X,y=dust.position.Y,z=dust.position.Z,r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
   dust.part:SetAttribute('Count',dust.units)
   -- A plot's rock counts toward the plot's haul, as when it went straight in.
@@ -5901,12 +5929,12 @@ function scene.digCollectRubble(p,payload)
  end
 end
 -- A gem's cargo: its value from the volume of the cell that held it.
-function scene.digGemCargo(tier,volume,mult)
+function scene.digGemCargo(tier,volume,mult,marks)
  local ore=DigCube.ORES[tier]
  local material=ore and Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not material then return nil,nil end
- local value=math.clamp(math.floor(8*material.value*DigCube.gemSize(volume or DigCube.GEM_VOL)*(mult or 1)+.5),1,1000000)
- return Workshop.saleCargo(ore.material,value,false,100,0,0,'Original'),ore
+ local value=DigCube.gemPrice(tier,volume,mult)
+ return Workshop.saleCargo(ore.material,value,false,100,0,marks or 0,'Original'),ore
 end
 function scene.digGem(p,owner,tier,volume,position,high)
  if not healthy(p) then return end
@@ -6523,9 +6551,9 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  local goal=Pro.milestone(profile).earnings
  local earnsPrestige=run.quartzEarnings>=goal and run.quartzEarnings-saleQuartz<goal
  if earnsPrestige and (run.packIndex>0 or not fundsPack) then
-  return '+'..saleQuartz..' Quartz · Prestige ready'
+  return 'Prestige ready'
  elseif fundsPack then
-  return '+'..saleQuartz..' Quartz · Pack Counter ready'
+  return 'Pack Counter ready'
  end
 end
 function scene.sendSaleReceipt(p,id,result,full,target,auto)
@@ -6679,6 +6707,9 @@ function scene.towGems(p,payload)
    local held=drop.towedBy==p and now-(drop.towedAt or 0)<6
    if held or (hr.Position-Vector3.new(drop.x,drop.y,drop.z)).Magnitude<=VACUUM_GEM_REACH then
     drop.towedBy=p;drop.towedAt=now
+    -- Towed through a front, the gem takes its mark (and shows it).
+    local marks=bit32.bor(drop.modifiers or 0,scene.weatherMark())
+    if marks~=(drop.modifiers or 0) then drop.modifiers=marks;drop.part:SetAttribute('RockModifiers',marks) end
     table.insert(towed,{drop=drop,id=id})
    end
   end
@@ -8066,12 +8097,15 @@ RunService.Heartbeat:Connect(function(dt: number)
    scene.publishSquareStatus(p)
    if not p.busy then settleRuntime(p) end
    local profile=data(p)
-   -- A plot pays out once, when it ends (digPlotPay); nothing sells on the way.
-   if p.digPlotPay and healthy(p) and characterRoot(p) and not p.busy and not activeAssault(p) then
-    p.digPlotPay=nil
-    if Pro.cargoUnits(profile)>0 then sellBackpack(p,true) end
-    if not p.digPlot then p.digHaul=0 end
-   elseif not p.digPlot and healthy(p) and characterRoot(p) and scene.autoSellReady(p,profile,Pro.cargoUnits(profile)) then sellBackpack(p,true) end
+   -- A plot ends without a payout now: its rock is in your bag, sold at the
+   -- counter. Walking onto a sell station with anything in the bag sells it
+   -- (a sell pad), once every few seconds.
+   if p.digPlotPay then p.digPlotPay=nil;if not p.digPlot then p.digHaul=0 end end
+   local units=Pro.cargoUnits(profile)
+   if units>0 and healthy(p) and not p.busy and now>=(p.padSellAt or 0) and scene.sellStationNear(p) and not activeAssault(p) then
+    p.padSellAt=now+3
+    sellBackpack(p,false)
+   elseif healthy(p) and characterRoot(p) and scene.autoSellReady(p,profile,units) then sellBackpack(p,true) end
    if p.publishDirty then p.publishDirty=false;publish(p) end
   end
  end

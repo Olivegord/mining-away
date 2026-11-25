@@ -16,7 +16,7 @@ local function corner(parent,radius)
  local c=Instance.new('UICorner');c.CornerRadius=radius or UDim.new(1,0);c.Parent=parent;return c
 end
 local function label(parent,text,size,color)
- local l=Instance.new('TextLabel');l.BackgroundTransparency=1;l.Text=text;l.Font=Enum.Font.GothamBlack
+ local l=Instance.new('TextLabel');l.BackgroundTransparency=1;l.Text=text;l.Font=Enum.Font.BuilderSansExtraBold
  l.TextColor3=color or WHITE;l.TextScaled=true;l.TextStrokeColor3=INK;l.TextStrokeTransparency=.35;l.Parent=parent
  local limit=Instance.new('UITextSizeConstraint');limit.MaxTextSize=size;limit.MinTextSize=8;limit.Parent=l
  return l

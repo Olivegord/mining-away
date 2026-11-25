@@ -12,6 +12,25 @@ local icons={
  {bit=bits.Massive,name='Massive',color=dust},
  {bit=bits.Titan,name='Titan',color=Color3.fromRGB(255,151,104)},
 }
+-- Weather marks (Workshop.PAYOUT_MODS with a front): the ion front's and the
+-- rime's borrow the Charged arcs and the Frosted flurry; the others have
+-- their own pair of emitters (a near one and a haze).
+local weatherFx={Windswept={'grit','powder'},Ionized='Charged',Ashen={'ember','ash'},Rimed='Frosted',Aurora={'aurora','auroraHaze'}}
+for _,mod in ipairs(Workshop.PAYOUT_MODS) do
+ local fx=mod.weather and weatherFx[mod.name]
+ if fx then
+  table.insert(icons,{bit=mod.bit,name=mod.name,color=Color3.fromRGB(table.unpack(mod.color)),weather=mod.weather,
+   alias=type(fx)=='string' and fx or nil,fx=type(fx)=='table' and fx or nil})
+ end
+end
+-- A mask with each borrowed look switched on under the name it borrows.
+local function effective(mask)
+ local m=mask
+ for _,entry in ipairs(icons) do
+  if entry.alias and bit32.btest(mask,entry.bit) then m=bit32.bor(m,bits[entry.alias]) end
+ end
+ return m
+end
 local square='rbxasset://textures/particles/SquareParticle.png'
 local smoke='rbxasset://textures/particles/smoke_main.dds'
 local star='rbxassetid://77624818077620'
@@ -135,6 +154,12 @@ local styles={
   color=Color3.fromRGB(206,243,255),endColor=Color3.fromRGB(106,166,211),spread=77,gravity=.40,drag=2.25,cloud=true,alpha=.63},
  powder={name='StoneDust',texture=smoke,light=0,size=4.1,life={.86,2.20},speed={2.3,7.3},
   color=Color3.fromRGB(191,152,120),endColor=Color3.fromRGB(124,95,87),spread=96,gravity=.25,drag=2.85,cloud=true,alpha=.66},
+ ash={name='AshDrift',texture=smoke,light=0,size=3.4,life={1.1,2.6},speed={.8,3.4},
+  color=Color3.fromRGB(150,142,136),endColor=Color3.fromRGB(92,88,86),spread=70,gravity=-.6,drag=1.6,cloud=true,alpha=.7},
+ aurora={name='AuroraMotes',texture=star,light=.9,size=.36,life={.9,1.9},speed={1.2,3.6},
+  color=Color3.fromRGB(150,255,214),endColor=Color3.fromRGB(176,138,255),spread=80,gravity=1.4,drag=1.2},
+ auroraHaze={name='AuroraHaze',texture=smoke,light=.5,size=3.2,life={1.2,2.4},speed={.6,2.2},
+  color=Color3.fromRGB(110,236,190),endColor=Color3.fromRGB(120,90,210),spread=60,gravity=.5,drag=2,cloud=true,alpha=.78},
 }
 
 local function emitter(parent,key,scale)
@@ -176,11 +201,15 @@ local function prepare(view,state,mask,scale)
   state.air=Instance.new('Attachment');state.air.Name='ModifierParticles';state.air.Parent=view
   state.haze=Instance.new('Attachment');state.haze.Name='ModifierHaze';state.haze.Parent=view
  end
+ mask=effective(mask)
  for _,entry in ipairs(icons) do
+  if entry.alias then continue end
   local enabled=bit32.btest(mask,entry.bit)
   local group=state[entry.name]
   if enabled and not group then
-   if entry.bit==bits.Charged then
+   if entry.fx then
+    group={near=emitter(state.air,entry.fx[1],scale),far=emitter(state.haze,entry.fx[2],scale)}
+   elseif entry.bit==bits.Charged then
     group={spark=emitter(state.air,'spark',scale),fragments=emitter(state.air,'ember',scale),smoke=emitter(state.haze,'ionSmoke',scale)}
    elseif entry.bit==bits.Frosted then
     group={flakes=emitter(state.air,'frost',scale),sleet=emitter(state.air,'sleet',scale),mist=emitter(state.haze,'mist',scale)}
@@ -304,6 +333,13 @@ end
 local function ambient(view,state,now,lowFlash,drop)
  local random=state.random
  if state.Charged and now>=(state.nextArcAt or 0) then arc(view,state,now,lowFlash,drop,false) end
+ for _,entry in ipairs(icons) do
+  local group=entry.fx and state[entry.name]
+  if group and now>=(group.at or 0) then
+   group.at=now+random:NextNumber(.7,1.3)
+   group.near:Emit(drop and 2 or 3);group.far:Emit(1)
+  end
+ end
  if now<(state.nextAt or 0) then return end
  state.nextAt=now+random:NextNumber(.55,.86)
  behind(view,state,-.29)
@@ -334,6 +370,10 @@ local function burst(view,state,lowFlash,kind)
   state.Frosted.sleet:Emit(final and 23 or ground and 10 or 8)
   state.Frosted.flakes:Emit(final and 16 or 6)
   state.Frosted.mist:Emit(final and 12 or ground and 4 or 3)
+ end
+ for _,entry in ipairs(icons) do
+  local group=entry.fx and state[entry.name]
+  if group then group.near:Emit(final and 18 or ground and 8 or 6);group.far:Emit(final and 8 or 3) end
  end
  local sizeFx=state.Titan or state.Massive or state.Big
  if sizeFx then
