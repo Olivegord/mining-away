@@ -18,6 +18,16 @@ Owner: "get mostly big rubble pieces back. i liked how they looked. also, you ca
 - **Seen in one muted Play** (stopped; Studio in Edit): 45 s of digging and a walk into the pit, one screenshot: big slabs again with a few smaller pieces; no script errors.
 - **Not verified:** the headless tests were not run. The Luau binary they use lived in `/private/tmp/mining-away-luau` and is gone (the temp folder was cleared). `test_rock_chunks.py` has new checks for both settings that have never been executed.
 
+## November 25 (later) — towed gems, delivered at a sell station; vacuum particles cut
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 617; canonical refreshed. **Not published.**
+
+- **Tow (`GemTether`):** the shot, bite and reel are unchanged. The reel now stops at a tow length (5 studs, +1.6 for each later gem; up to 5 gems) and the gem is dragged behind you on the rope wherever you go, bouncing and tumbling, with more ground friction than in the reel. The ground off the dig rock is a raycast under the gem (the hub and the way to the counter). The prompt no longer checks the backpack.
+- **Delivery (server `scene.towGems`, action `TowGems`):** every 0.8 s the client names the gems it tows (the command bucket is about 3 a second, shared with the vacuum). The server takes a gem the first time within 60 studs, then holds it while the pings come (`scene.oreExpired` never expires it). Standing at a sell station (the same stations and radii as `sellBackpack`: converter or pack counter 18, pack counter 20, Quartz stand 20), every towed gem is credited with no bag-room limit (`creditOreDrop` `roomy`) onto the counter and the backpack is sold. On the client each gem lets go of its rope and arcs into the counter (`CollectedPosition`) in 0.45 s, staggered down the train, then pops with a climbing ding. A lost rope (death, more than 65 studs) puts the gem back where it was found.
+- **Vacuum particles:** the cloud puffs (1–3 stud smoke particles) are gone (`CLOUDS=0`); 12 specks (was 16), at most 0.7 studs long (was 1.6). Rubble sparkles are half size and only at the end of a pile (3–5), no longer at every piece's pop or arrival.
+- **HUD:** "VACUUM the rock. Tether gems (H), tow them to SELL."
+- **Seen in muted agent-started Play** (stopped; Studio in Edit) with a test gem: reeled in to tow length, then trailed 3–6 studs behind the hand while the character walked 25 studs; marked collected at the pack counter from the Server side, it left the rope and arced about 30 studs into the counter in 0.4 s and hid. No script errors. Not run in Play: the server's own station check and sale (the test gem has no server record); all bundles parsed in Studio.
+
 ## November 25 — gems on a tether; vacuum reaches a step, decluttered; gems fall
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Branch `codex/tether-vacuum`, merged to `main`. **Not published.**

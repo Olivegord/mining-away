@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 (later) — no big vacuum particles; tow gems to a sell station
+
+"the large particles from the vacuum are very distracting. also, the tether should just have them be dragged behind you and then you have to drop them off at a sell station". And: "i like the aniamtion for the tether quite a bit though" (keep the shot, bite and reel). Supersedes the gem popping into your hand. Built in PROJECT_STATE.
+
 ## November 25 — vacuum: more fun, reach a step up or down, less clutter; gems on a tether, a smaller glow, gems fall
 
 "rework the vacuum. make it way more fun. also make sure it can reach rocks that are a step above or below you. visually, the vacuum is cluttered, and picking up gems is not satisfying. there has to be a better way. perhaps when you see a gem, there is a prompt to tether too it, which attatches a rope to the gem. also tone down the giant particle in the middle of the gem, and make sure gems call fall". This supersedes the Nov 24 gem pull through the vacuum (hold aim, jiggle, fly, jam, pop) and the three-layer cone. Built in PROJECT_STATE.
