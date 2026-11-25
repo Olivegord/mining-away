@@ -1064,6 +1064,8 @@ local pickupFolder=folder(root,'OrePickups')
 local pickups={}
 local pickupSerial=0
 function scene.oreExpired(drop,at)
+ -- (A gem on someone's tether rope never expires while they tow it.)
+ if drop.towedBy and at-(drop.towedAt or 0)<6 then return false end
  return (drop.modifiers or 0)==0 and OreDrops.expired(drop.refreshedAt or drop.spawnAt,at,drop.returnUntil)
 end
 function scene.outsidePickupBed(field,position)
@@ -1551,14 +1553,16 @@ function scene.offerOrePickup(p,id,distance)
 end
 -- Credits a loose ore drop to its owner's bag (walked up, or vacuumed).
 -- quiet: the client plays its own arrival (the vacuum's gem pop).
-function scene.creditOreDrop(p,drop,id,target,quiet)
+-- roomy: it goes straight over a sell counter (a towed gem), so it needs no
+-- room in the bag.
+function scene.creditOreDrop(p,drop,id,target,quiet,roomy)
  -- A dig gem caught inside the streak window is worth its multiple.
  local material,streak,mult=drop.material,nil,1
  if drop.digTier then
   streak=scene.digStreakNext(p);mult=Config.DigCube.streakMult(streak)
   if mult>1 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult) or material end
  end
- local accepted=Pro.addCargo(data(p),material,drop.units,scene.bagCapacity(p))
+ local accepted=Pro.addCargo(data(p),material,drop.units,roomy and 1e9 or scene.bagCapacity(p))
  if accepted>0 then
   if streak then scene.digStreakSet(p,streak) end
   if drop.digTier and p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(material).cash*accepted end
@@ -6629,6 +6633,45 @@ local function sellBackpack(p: any,automatic: boolean?)
   p.publishDirty=true
  end)
 end
+-- Gems on the tether rope (client GemTether; owner, Nov 25: "the tether
+-- should just have them be dragged behind you and then you have to drop
+-- them off at a sell station"). Every TOW_PING the client names the gems it
+-- tows. A gem is yours to tow once it is in your run, still there, and the
+-- first time within VACUUM_GEM_REACH of you; after that it goes wherever you
+-- go while the pings keep coming (scene.oreExpired holds it). Standing at a
+-- sell station (the stations and radii sellBackpack uses), every towed gem
+-- is credited onto the counter and the backpack is sold with it.
+local TOW_MAX=8
+function scene.towGems(p,payload)
+ local hr=characterRoot(p)
+ if not hr or not healthy(p) or type(payload)~='table' or type(payload.ids)~='table' then return end
+ local towed={}
+ for n=1,math.min(#payload.ids,TOW_MAX) do
+  local id=payload.ids[n]
+  local drop=R.finite(id) and id%1==0 and pickups[id]
+  if drop and drop.digTier and drop.raw and drop.owner==p.player.UserId and drop.runId==data(p).run.id and drop.part.Parent and drop.units>0 then
+   local held=drop.towedBy==p and now-(drop.towedAt or 0)<6
+   if held or (hr.Position-Vector3.new(drop.x,drop.y,drop.z)).Magnitude<=VACUUM_GEM_REACH then
+    drop.towedBy=p;drop.towedAt=now
+    table.insert(towed,{drop=drop,id=id})
+   end
+  end
+ end
+ if #towed==0 or activeAssault(p) then return end
+ local target,nearest
+ for _,entry in ipairs({{scene.converter or scene.packStation,18},{scene.packStation,20},{shopStations.Quartz,20}}) do
+  local station,radius=entry[1],entry[2]
+  if station then
+   local distance=(station.Position-hr.Position).Magnitude
+   if distance<radius and (not nearest or distance<nearest) then
+    nearest=distance;target=station.Position+Vector3.yAxis*(station.Size.Y*.5+.3)
+   end
+  end
+ end
+ if not target then return end
+ for _,t in ipairs(towed) do scene.creditOreDrop(p,t.drop,t.id,target,true,true) end
+ sellBackpack(p,false)
+end
 local function validPayload(payload)
  return type(payload)=='table' and type(payload.txId)=='string' and #payload.txId>=1 and #payload.txId<=100 and type(payload.runId)=='string' and #payload.runId<=100
 end
@@ -7522,6 +7565,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.digCollectRubble(p,payload)
  elseif action=='VacuumGem' then
   scene.vacuumGem(p,payload)
+ elseif action=='TowGems' then
+  scene.towGems(p,payload)
  elseif action=='Vacuum' then
   -- The rock vacuum (DigVacuum) is drawn for everyone while it runs. What it
   -- picks up still goes through CollectRubble.

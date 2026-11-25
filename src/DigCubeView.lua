@@ -4261,8 +4261,10 @@ function V:rubbleSpark(at: Vector3,color: Color3,count: number)
   emitter.Texture='rbxasset://textures/particles/sparkles_main.dds'
   emitter.Rate=0;emitter.Lifetime=NumberRange.new(.22,.42);emitter.Speed=NumberRange.new(5,10)
   emitter.SpreadAngle=Vector2.new(180,180);emitter.Drag=7;emitter.LightEmission=.5
-  emitter.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.45),NumberSequenceKeypoint.new(1,0)})
-  emitter.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.1),NumberSequenceKeypoint.new(1,.8)})
+  -- (Owner, Nov 25: "the large particles from the vacuum are very
+  -- distracting": half the size, and far fewer, below.)
+  emitter.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.22),NumberSequenceKeypoint.new(1,0)})
+  emitter.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.3),NumberSequenceKeypoint.new(1,.9)})
   emitter.Parent=part
   spark={part=part,emitter=emitter};self.rubbleSparks=spark
  end
@@ -4282,7 +4284,7 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
   last=(entry.part:GetAttribute('CollectedAt') or 0)>0
   for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end
  end
- self:rubbleSpark(target,color,last and (big and 14 or 6) or 2)
+ if last then self:rubbleSpark(target,color,big and 5 or 3) end
  if not mine or not self.ctx.audio then return end
  local chain=self.gulp
  if not chain or now-chain.at>.8 then chain={n=0,at=now};self.gulp=chain end
@@ -4452,8 +4454,6 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
   f.pfloor=f.ppos.Y;f.pt0=now;f.proll=CFrame.identity
   self:slump(f,now)
   self:pullTrail(f,true)
-  local part=f.parts[1] and f.parts[1].part
-  self:rubbleSpark(f.ppos,part and part.Color or SHARD_DARK,2)
   if self.ctx.audio and now>=(self.ripAt or 0) then
    self.ripAt=now+.06
    self.ctx.audio:play('gravel_clink',f.ppos,{level=.5+.15*mass,pitch=(1.15-.1*mass)*self.random:NextNumber(.95,1.05)})

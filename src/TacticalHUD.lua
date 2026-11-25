@@ -470,7 +470,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    or HUD.nextStationHint(p,pinned,pinned and r.depotApproach(pin))
   if not guidance and HUD.needsFirstCutHint(p,pinned) then
    -- (Short enough for the row: the old line was cut off after "dig and".)
-   guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and (Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil and 'VACUUM the rock. Tether gems (H).' or 'Throw PLOT to start a dig.')
+   guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and (Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil and 'VACUUM the rock. Tether gems (H), tow them to SELL.' or 'Throw PLOT to start a dig.')
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
  end

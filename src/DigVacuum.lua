@@ -105,8 +105,8 @@ local SHELLS={
  {r=1,n=10,twist=.8,spin=.6,alpha=.82,cloud=true,len=9,speed=1.2},
 }
 local CLOUD_TEX='rbxasset://textures/particles/smoke_main.dds'
-local MOTES=16
-local CLOUDS=3
+local MOTES=12
+local CLOUDS=0 -- (owner, Nov 25: "the large particles from the vacuum are very distracting": the 1-3 stud cloud puffs are gone)
 local FOV_PULL=2.5 -- degrees the camera eases in at full power
 local GRIP=Vector3.new(1.35,-.15,-1.5)
 
@@ -641,7 +641,7 @@ function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: numb
   local age=math.clamp((now-(m.born or now))/.25,0,1)
   if speed<.05 or (choke and math.sin(now*12+m.s*90)<0) then m.part.Transparency=1
   else
-   local l=math.clamp(speed*.045,.15,1.6)
+   local l=math.clamp(speed*.03,.12,.7)
    m.part.Size=Vector3.new(m.s,m.s,l)
    m.part.CFrame=CFrame.lookAt(m.pos,m.pos+v)
    m.part.Color=color

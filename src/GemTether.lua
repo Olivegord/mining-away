@@ -14,16 +14,26 @@
 --  * then it reels in, faster and faster. The gem is dragged by the rope:
 --    it falls, bounces and skids on the rock, swings when it hangs below a
 --    ledge and scrapes up over a step, spinning as it goes.
---  * at your hand it pops in (a burst of its colour, a ding that climbs with
---    a run of catches, a small field of view kick) and the server is asked
---    for it (VacuumGem). If it refuses, the gem lies back where it was.
+--  * (owner, Nov 25, later: "the tether should just have them be dragged
+--    behind you and then you have to drop them off at a sell station"; "i
+--    like the animation for the tether quite a bit though") the reel stops
+--    a short rope from your hand (TOW, a little longer for each gem) and the
+--    gem is towed: it drags, bounces and tumbles behind you wherever you go.
+--  * walk up to a sell station (the server's own stations and radii: the
+--    Workshop counter, SELL ORE) and the server takes the towed gems and
+--    sells them with your backpack (TowGems). Each lets go of its rope and
+--    flies into the counter with a pop, a ding that climbs through the run
+--    and a small field of view kick.
+--  * the ropes tell the server every TOW_PING seconds which gems you are
+--    towing, so they never expire on the way. Lose the rope (die, wander
+--    off the map) and the gem lies back where it was found.
 --  * up to MAX ropes at once: tether one, then the next.
 -- Client-only drawing; the server decides what is collected.
 local Players=game:GetService('Players')
 local T={}
 T.__index=T
 T.REACH=40 -- studs from you a gem can be tethered
-T.MAX=3 -- ropes out at once
+T.MAX=5 -- gems on ropes at once
 T.KEY=Enum.KeyCode.H
 T.PAD=Enum.KeyCode.DPadUp
 local NODES=10 -- points along a rope
@@ -31,7 +41,9 @@ local ROPE=Color3.fromRGB(214,190,140)
 local ROPE_TAUT=Color3.fromRGB(255,236,190)
 local GRAVITY=-80 -- studs/s^2 on the gem and the rope
 local REEL_START,REEL_ACCEL,REEL_MAX=7,70,52 -- studs/s, studs/s^2, studs/s
-local CATCH=2.4 -- studs from your hand where it pops in
+local TOW,TOW_STEP=5,1.6 -- studs of rope a towed gem trails on (each later gem a little further back)
+local TOW_PING=.8 -- seconds between telling the server what you tow (the server allows about 3 commands a second, shared with the vacuum)
+local DELIVER=.45 -- seconds a delivered gem takes to fly into the counter
 local SPARK_TEX='rbxasset://textures/particles/sparkles_main.dds'
 
 function T.new(ctx: any)
@@ -75,9 +87,22 @@ end
 function T:reduced(): boolean
  return self.ctx.reduced~=nil and self.ctx.reduced()==true
 end
+-- The ground under a point: the dig rock where it is drawn, else whatever
+-- is under it (the hub, the paths to the counter).
 function T:floorAt(at: Vector3): number?
  local f=self.ctx.surfaceY
- return f and f(at) or nil
+ local y=f and f(at)
+ if y then return y end
+ local params=self.floorParams
+ if not params then params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;self.floorParams=params end
+ local me=Players.LocalPlayer
+ local skip={self.folder}
+ if me and me.Character then table.insert(skip,me.Character) end
+ local view=self.ctx.pickups and self.ctx.pickups.parent
+ if view then table.insert(skip,view) end
+ params.FilterDescendantsInstances=skip
+ local hit=workspace:Raycast(at+Vector3.yAxis*8,Vector3.yAxis*-80,params)
+ return hit and hit.Position.Y or nil
 end
 function T:puff(at: Vector3,color: Color3,count: number)
  if self:reduced() then return end
@@ -143,8 +168,6 @@ function T:stepPrompt(now: number)
  self.target=best
  if best then
   self.anchor.CFrame=CFrame.new(best.r.drawPosition or best.r.pos)
-  local full=self.ctx.bagFull~=nil and self.ctx.bagFull()==true
-  self.prompt.ActionText=full and 'Backpack full' or 'Tether'
  end
  self.prompt.Enabled=best~=nil
 end
@@ -157,17 +180,21 @@ function T:fire(now: number)
  if not c or not me or not pickups or #self.ropes>=T.MAX or self:tethered(c.r) then return end
  local hand=handOf(me)
  if not hand or not c.r.view.Parent then return end
- if self.ctx.bagFull and self.ctx.bagFull() then
-  self:play('geode_reject',hand,{level=.35,pitch=1.4})
-  return
- end
  local at=c.r.drawPosition or c.r.pos
  pickups:vacuumTake(c.r)
  local dist=(at-hand).Magnitude
  -- (Where no dig rock is drawn under it, the gem's own landing floor.)
  local landed=c.source:GetAttribute('FloorY')
  local base=type(landed)=='number' and landed-.22-(c.r.sink or 0) or at.Y-.5
- local rope={base=base,c=c,r=c.r,phase='shoot',at=now,from=hand,gem=at,rot=c.r.view.CFrame.Rotation,vel=Vector3.zero,
+ -- Its place in the train: the first free slot.
+ local slot=1
+ while true do
+  local used=false
+  for _,o in ipairs(self.ropes) do if o.slot==slot then used=true;break end end
+  if not used then break end
+  slot+=1
+ end
+ local rope={base=base,slot=slot,tow=TOW+TOW_STEP*(slot-1),c=c,r=c.r,phase='shoot',at=now,from=hand,gem=at,rot=c.r.view.CFrame.Rotation,vel=Vector3.zero,
   spin=Vector3.zero,color=c.r.color or Color3.new(1,1,1),flight=.1+dist/110,length=dist*1.05,nodes={},prev={},floors={}}
  -- The rope: NODES points, all at your hand to start.
  local holder=Instance.new('Part');holder.Name='Rope';holder.Anchored=true;holder.CanCollide=false;holder.CanQuery=false
@@ -239,7 +266,7 @@ end
 
 function T:dropRope(rope: any,keepGem: boolean?)
  if rope.holder then rope.holder:Destroy();rope.holder=nil end
- if not keepGem and rope.phase~='caught' and self.ctx.pickups then self.ctx.pickups:vacuumRelease(rope.r) end
+ if not keepGem and rope.phase~='deliver' and self.ctx.pickups then self.ctx.pickups:vacuumRelease(rope.r) end
 end
 
 function T:step(now: number)
@@ -254,9 +281,16 @@ function T:step(now: number)
  for i=#self.ropes,1,-1 do
   local rope=self.ropes[i]
   local r=rope.r
-  local gone=not r.view.Parent or not hand or not root or not pickups
-  if not gone and rope.phase~='caught' and (rope.gem-root.Position).Magnitude>T.REACH+25 then gone=true end
+  local source=rope.c.source
+  local collected=(source:GetAttribute('CollectedAt') or 0)>0
+  local gone=not r.view.Parent or not pickups
+  if rope.phase~='deliver' then
+   -- (Taken elsewhere without a delivery, expired, or the rope is lost.)
+   if not source.Parent and not collected then gone=true end
+   if not hand or not root or (rope.gem-root.Position).Magnitude>T.REACH+25 then gone=true end
+  end
   if gone then self:dropRope(rope);table.remove(self.ropes,i);continue end
+  if collected and rope.phase~='deliver' then self:deliver(rope,now) end
   if rope.phase=='shoot' then
    -- The hook flies out on a little arc, paying the rope out behind it.
    local u=math.clamp((now-rope.at)/rope.flight,0,1)
@@ -277,15 +311,24 @@ function T:step(now: number)
     self:play('jav_stick',rope.gem,{level=.5,pitch=1.7})
     self:play('gem_land',rope.gem,{level=.9,pitch=1.25})
     self:rumble(.4)
+    self.pingAt=0
    end
-  elseif rope.phase=='reel' then
-   -- Reels in, faster and faster; the rope drags the gem.
-   rope.speed=math.min(REEL_MAX,rope.speed+REEL_ACCEL*dt)
-   rope.length=math.max(CATCH*.5,rope.length-rope.speed*dt)
+  elseif rope.phase=='reel' or rope.phase=='tow' then
+   if rope.phase=='reel' then
+    -- Reels in, faster and faster, down to its towing length.
+    rope.speed=math.min(REEL_MAX,rope.speed+REEL_ACCEL*dt)
+    rope.length=math.max(rope.tow,rope.length-rope.speed*dt)
+    if rope.length<=rope.tow then
+     -- Reeled in: a tug, and it is in tow.
+     rope.phase='tow';rope.speed=0
+     self:play('jav_stick',hand,{level=.35,pitch=1.2})
+     self:rumble(.35)
+    end
+   end
    local v=rope.vel+Vector3.yAxis*GRAVITY*dt
    local p=rope.gem+v*dt
    -- The rope only pulls (never pushes): past its length the gem is held
-   -- to it and its outward speed is taken off, plus a tug.
+   -- to it and its outward speed is taken off, plus a tug while reeling.
    local d=p-hand
    local m=d.Magnitude
    local taut=false
@@ -297,7 +340,7 @@ function T:step(now: number)
     v-=out*rope.speed*.35
     taut=true
    end
-   -- The rock: it bounces and skids; against a step it scrapes up over the lip.
+   -- The ground: it bounces and skids; against a step it scrapes up over the lip.
    local floor=self:floorAt(p) or rope.base
    if floor then
     local bottom=floor+.35
@@ -312,7 +355,9 @@ function T:step(now: number)
        self:play('crystal_fall_tink',p,{level=math.clamp(-v.Y/30,.3,1),pitch=1.2+math.random()*.2})
       end
       p=Vector3.new(p.X,bottom,p.Z)
-      v=Vector3.new(v.X*.92,v.Y<0 and -v.Y*.35 or v.Y,v.Z*.92)
+      -- (towed, it scrapes along with more friction than when flung)
+      local grip=rope.phase=='tow' and .85 or .92
+      v=Vector3.new(v.X*grip,v.Y<0 and -v.Y*.35 or v.Y,v.Z*grip)
      end
     end
    end
@@ -321,41 +366,53 @@ function T:step(now: number)
    local flatV=Vector3.new(v.X,0,v.Z)
    if flatV.Magnitude>.2 then
     rope.spin=rope.spin:Lerp(Vector3.yAxis:Cross(flatV.Unit)*flatV.Magnitude*.6,math.min(1,dt*6))
-   end
+   else rope.spin*=math.exp(-dt*4) end
    if rope.spin.Magnitude>1e-3 then rope.rot=CFrame.fromAxisAngle(rope.spin.Unit,rope.spin.Magnitude*dt)*rope.rot end
    pickups:vacuumPose(r,CFrame.new(p)*rope.rot,1)
    self:stepRope(rope,hand,p,dt,taut)
-   if (p-hand).Magnitude<=CATCH then self:catch(rope,hand,now) end
   else
-   -- Caught: the rope snaps back into your hand and goes; then it waits on
-   -- the server's credit (PickupView lets the gem go then).
-   local u=math.clamp((now-rope.caughtAt)/.12,0,1)
-   if rope.holder then
-    rope.length=math.max(.05,rope.length*(1-u))
-    self:stepRope(rope,hand,hand:Lerp(rope.gem,1-u),dt,false)
-    if u>=1 then rope.holder:Destroy();rope.holder=nil end
+   -- Delivered: off the rope and into the counter on an arc, then a pop.
+   local u=math.clamp((now-rope.deliverAt)/DELIVER,0,1)
+   local pos=rope.from:Lerp(rope.to,u)+Vector3.yAxis*math.sin(u*math.pi)*3
+   rope.rot=CFrame.fromAxisAngle(Vector3.new(1,.4,.2).Unit,dt*14)*rope.rot
+   pickups:vacuumPose(r,CFrame.new(pos)*rope.rot,1)
+   if u>=1 then
+    pickups:vacuumPopped(r)
+    self.run=now-self.runAt<3 and math.min(8,self.run+1) or 0;self.runAt=now
+    self:puff(rope.to,rope.color,18)
+    self:play('gem_pop',rope.to,{level=1})
+    self:play('sale_gem',rope.to,{level=.9,pitch=1.25+self.run*.08})
+    self.fovKick+=1.6
+    self:rumble(.6)
+    table.remove(self.ropes,i)
    end
-   local source=rope.c.source
-   if (source:GetAttribute('CollectedAt') or 0)>0 or not source.Parent then table.remove(self.ropes,i)
-   elseif now-rope.caughtAt>2.5 then pickups:vacuumRelease(r);self:dropRope(rope,true);table.remove(self.ropes,i) end
   end
+ end
+ -- Tell the server what you tow (it keeps them, and takes them at a
+ -- station).
+ if now>=(self.pingAt or 0) then
+  self.pingAt=now+TOW_PING
+  local ids={}
+  for _,rope in ipairs(self.ropes) do
+   if (rope.phase=='reel' or rope.phase=='tow') and type(rope.c.id)=='number' then table.insert(ids,rope.c.id) end
+  end
+  if #ids>0 and self.ctx.command then pcall(function() self.ctx.command:FireServer('TowGems',{ids=ids}) end) end
  end
 end
 
--- At your hand: it pops in. A run of catches rings higher.
-function T:catch(rope: any,hand: Vector3,now: number)
- rope.phase='caught';rope.caughtAt=now
- self.ctx.pickups:vacuumPopped(rope.r)
- self.run=now-self.runAt<4 and math.min(8,self.run+1) or 0;self.runAt=now
- self:puff(hand,rope.color,18)
- self:play('gem_pop',hand,{level=1})
- self:play('sale_gem',hand,{level=.9,pitch=1.25+self.run*.08})
- self.fovKick+=2.2
- self:rumble(.7)
- if self.ctx.command then pcall(function() self.ctx.command:FireServer('VacuumGem',{id=rope.c.id}) end) end
+-- The server took a towed gem at a sell station: the rope lets go of it and
+-- it flies to the counter (CollectedPosition), staggered down the train.
+function T:deliver(rope: any,now: number)
+ rope.phase='deliver'
+ rope.deliverAt=now+.08*(rope.slot-1)
+ rope.from=rope.gem
+ local to=rope.c.source:GetAttribute('CollectedPosition')
+ rope.to=typeof(to)=='Vector3' and to or rope.gem+Vector3.yAxis*2
+ if rope.holder then rope.holder:Destroy();rope.holder=nil end
+ self:play('flag_swish',rope.gem,{level=.8,pitch=1.7})
 end
 
--- A small field of view kick on the catch; added on top of whatever else
+-- A small field of view kick on a delivery; added on top of whatever else
 -- sets it and given back exactly.
 function T:stepFov(want: number)
  local camera=workspace.CurrentCamera
