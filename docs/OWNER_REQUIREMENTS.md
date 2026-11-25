@@ -6,7 +6,7 @@
 
 ## November 24 (night) — keep improving; simple, physical, tactile
 
-"find osmething amazing to improve and keep improving until there is no more usage", then, while the first thing was being chosen: "and remember to keep things simple, physical, and tactile". An open brief, with that steer for every choice. First pick: the rubble pile, the thing the player touches, was a ghost. Built in PROJECT_STATE (Nov 24 night, live rubble). Not yet judged by the owner in Play.
+"find osmething amazing to improve and keep improving until there is no more usage", then, while the first thing was being chosen: "and remember to keep things simple, physical, and tactile". An open brief, with that steer for every choice. First pick: the rubble pile, the thing the player touches, was a ghost. Built in PROJECT_STATE (Nov 24 night, live rubble). Not yet judged by the owner in Play. One part is a test the owner did not ask for by name: rubble pieces crumble to 60% of full size as they land (`V.RUBBLE_REST_SCALE`), for the standing "FAR too cluttered" and "REALLY hard to see depth" notes.
 
 ## November 24 (later) — constant sun and moon, ringed-planet moon, bloom and DoF
 
