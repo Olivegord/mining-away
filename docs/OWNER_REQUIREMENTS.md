@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 (late, third pass) — a backpack you fill and sell; no ore above ground; far rarer gems; fewer effects
+
+"also work on the backpack. you should get full of rock and have to sell. also you cant see the rocks anymore becasuse all the effects. i dont liek the vien idea or frankly seeing any rocks above ground, as they shoudl be a lot more rare". This supersedes the visible deposits (outcrops, glints, labels, veins) and the loot pillars of the second pass. Built in PROJECT_STATE.
+
 ## November 25 (late, second pass) — not ready yet; keep iterating; the ores system
 
 "do another pass. this is not quite ready at all. keep iterating until this game is great, not good. a lot of this is in teh ores system. so work on that". Built in PROJECT_STATE.
