@@ -1022,6 +1022,20 @@ do -- live rubble (owner, Nov 24: "keep things simple, physical, and tactile")
  f.restOff=.5
  for _=1,30 do fakeClock+=1/60;self:stepShards(fakeClock) end
  assert(not f.woke and f.settled and near(f.base.Position.Y,y0-.3,.03),'a small step: lowered, not thrown')
+ -- Wading slows you, but two chunk views' slows never stack to a standstill,
+ -- and everything taken is given back.
+ do
+  local humanoid={WalkSpeed=8,Parent=true}
+  local character={FindFirstChildOfClass=function() return humanoid end}
+  local a,b=pile(),pile()
+  local function over(view) return {Position=view.frags[1].base.Position+v3(0,3,0),AssemblyLinearVelocity=v3(0,0,0),Parent=character} end
+  local ra,rb=over(a),over(b)
+  local t=fakeClock
+  for _=1,180 do t+=1/60;a:stepWade(ra,t);b:stepWade(rb,t) end
+  assert(humanoid.WalkSpeed>=6-1e-6 and humanoid.WalkSpeed<8,'slowed by the pile, never under 6 studs/s: '..humanoid.WalkSpeed)
+  a:endWade();b:endWade()
+  assert(near(humanoid.WalkSpeed,8),'and given back exactly: '..humanoid.WalkSpeed)
+ end
  print('PASS live rubble: resting pieces wake to physics and rest again; the pile slumps toward a vacuumed piece; walking shoulders one aside per step, a landing scatters them; dug-out rock drops them for real; capped, and off with LIVE_RUBBLE=false (doubles; looks NOT verified)')
 end
 '''

@@ -4418,6 +4418,11 @@ end
 -- off on top of anything else and given back exactly).
 local WADE_REACH=2.8 -- studs (flat) from your feet that count as wading
 local WADE_SLOW=4
+-- Each chunk of the field has its own view and each slows you for its own
+-- pieces, so where chunks meet the slows stacked (with the vacuum's own, to
+-- a standstill, and past zero the give-back was no longer exact). Wading
+-- never takes you under WADE_FLOOR studs/s, and gives back what it took.
+local WADE_FLOOR=6
 function V:stepWade(root: BasePart?,now: number)
  local dt=math.clamp(now-(self.wadeStep or now),0,.1);self.wadeStep=now
  local n=0
@@ -4492,8 +4497,9 @@ function V:stepWade(root: BasePart?,now: number)
  if self.wadeHumanoid and self.wadeHumanoid~=humanoid then self.wadeSlow=nil;self.wadeHumanoid=nil end
  local have=self.wadeSlow or 0
  local next_=math.floor(self.wadeWant*10+.5)/10
+ if humanoid then next_=math.max(0,math.min(next_,humanoid.WalkSpeed+have-WADE_FLOOR)) end
  if humanoid and next_~=have then
-  humanoid.WalkSpeed=math.max(0,humanoid.WalkSpeed-next_+have)
+  humanoid.WalkSpeed=humanoid.WalkSpeed-next_+have
   self.wadeSlow=next_>0 and next_ or nil;self.wadeHumanoid=next_>0 and humanoid or nil
  end
  -- Crunch: one gravel step per stride while you move through it.
@@ -4509,7 +4515,7 @@ function V:stepWade(root: BasePart?,now: number)
 end
 function V:endWade()
  local humanoid=self.wadeHumanoid
- if humanoid and self.wadeSlow and humanoid.Parent then humanoid.WalkSpeed=math.max(0,humanoid.WalkSpeed+self.wadeSlow) end
+ if humanoid and self.wadeSlow and humanoid.Parent then humanoid.WalkSpeed=humanoid.WalkSpeed+self.wadeSlow end
  self.wadeSlow=nil;self.wadeHumanoid=nil;self.wadeWant=0
 end
 function V:stepDust(now: number)
