@@ -5346,7 +5346,11 @@ function Field:stepDeposits(now: number)
   -- holds for the plot's life.
   if type(plot)~='string' then self.plotSeen=nil
   elseif self.plotSeen and self.plotSeen.plot==plot then text=self.plotSeen.text or text
-  else self.plotSeen={plot=plot,text=text} end
+  else
+   self.plotSeen={plot=plot,text=text}
+   -- A plot that lands on a deposit chimes (you found something).
+   if text and self.ctx.audio then pcall(function() self.ctx.audio:play('gem_reveal',nil,{level=.55,pitch=1.15}) end) end
+  end
   if me and me:GetAttribute('MA_PlotDeposit')~=text then me:SetAttribute('MA_PlotDeposit',text) end
  end
  -- A slow turn and a breath; it gives way to the crystals up close.

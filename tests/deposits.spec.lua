@@ -56,6 +56,19 @@ for i=1,3 do
 end
 assert(built>=2)
 
+-- Richer ore lies farther out.
+local nearSum,nearN,farSum,farN=0,0,0,0
+for _,s in ipairs({seed,77,9001,424242,31337,2024}) do
+ for i=-11,10 do for j=-11,10 do
+  for _,dep in ipairs(D.chunkDeposits(s,i,j,1)) do
+   local d=math.sqrt(dep.x*dep.x+dep.z*dep.z)
+   if d<220 then nearSum+=dep.tier;nearN+=1 elseif d>560 then farSum+=dep.tier;farN+=1 end
+  end
+ end end
+end
+assert(nearN>60 and farN>60)
+assert(farSum/farN>nearSum/nearN+.3,'far deposits are not richer: '..(farSum/farN)..' vs '..(nearSum/nearN))
+
 -- Prices: gems by ore on the shop's scale, rock by layer.
 eq(D.gemPrice(1,D.GEM_VOL),12);eq(D.gemPrice(5,D.GEM_VOL),80)
 assert(D.gemPrice(3,1000)>D.gemPrice(3,10))

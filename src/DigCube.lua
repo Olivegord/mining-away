@@ -324,6 +324,10 @@ D.DEPOSIT={
  },
  narrow=.16, -- the radius loses this share per layer down
  lean=.3, -- per layer, how far the column drifts sideways (share of its radius)
+ -- Richer ore lies farther out (past the weather shelter's 210 studs, where
+ -- storms hurt): from `near` to `far` studs from the hub the rarer kinds and
+ -- the motherlode grow by up to `rich` times their weight.
+ distance={near=120,far=520,rich={0,.6,2,4.5,7},motherlode=1.5},
 }
 -- Owner, Nov 23: jumping on ore to open it "is sort of anithetical to the
 -- whole drone automation idea". Drones break ore open themselves: a gem
@@ -1850,20 +1854,24 @@ function D.chunkDeposits(worldSeed: number,i: number,j: number,generation: numbe
  local R=D.rng((D.chunkSeed(worldSeed,i,j,generation or 1)*7+1013)%2147483646+1)
  local x0,z0=D.chunkCorner(i,j)
  local W=D.WIDTH
- local function pick(list)
-  local total=0;for _,e in ipairs(list) do total+=e.w end
+ local function pick(list,boost)
+  local total=0;for k,e in ipairs(list) do total+=e.w*(1+(boost and boost[k] or 0)) end
   local roll=R(0,total)
-  for k,e in ipairs(list) do roll-=e.w;if roll<=0 then return k end end
+  for k,e in ipairs(list) do roll-=e.w*(1+(boost and boost[k] or 0));if roll<=0 then return k end end
   return #list
  end
+ local dist=cfg.distance
  local roll=R(0,1);local n=1
  if roll>cfg.count[1] then n=roll>cfg.count[1]+cfg.count[2] and 3 or 2 end
  local out={}
  for _=1,n*6 do
   if #out>=n then break end
   local lx,lz=R(cfg.margin,W-cfg.margin),R(cfg.margin,W-cfg.margin)
-  local kind=cfg.kinds[pick(cfg.kinds)]
-  local sizeIndex=pick(cfg.sizes)
+  local out01=math.clamp((math.sqrt((x0+lx)^2+(z0+lz)^2)-dist.near)/(dist.far-dist.near),0,1)
+  local kindBoost,sizeBoost={},{0,0,dist.motherlode*out01}
+  for k,b in ipairs(dist.rich) do kindBoost[k]=b*out01 end
+  local kind=cfg.kinds[pick(cfg.kinds,kindBoost)]
+  local sizeIndex=pick(cfg.sizes,sizeBoost)
   local size=cfg.sizes[sizeIndex]
   local a=R(0,math.pi*2)
   local wx,wz=x0+lx,z0+lz
