@@ -177,6 +177,10 @@ function Random.new(seed)
  local r={s=seed or 1}
  function r:NextNumber(a,b) self.s=(self.s*16807)%2147483647;local x=self.s/2147483647;if a==nil then return x end;return a+x*(b-a) end
  function r:NextInteger(a,b) return math.floor(self:NextNumber(a,b+1)) end
+ function r:NextUnitVector()
+  local a=self:NextNumber(0,math.pi*2);local z=self:NextNumber(-1,1);local w=math.sqrt(1-z*z)
+  return Vector3.new(w*math.cos(a),z,w*math.sin(a))
+ end
  return r
 end
 local RaycastParams={new=function() return {} end}
@@ -887,6 +891,138 @@ do -- classic debris (owner, Nov 23 evening): the Nov 22 12:45 treatment for eve
   assert(#self.frags==0,code..': the pile sinks away: '..#self.frags..' left')
  end
  print('PASS classic debris: every type breaks into a few pieces in the rock\'s own colour that are pushed a little (14-24 up, 6-12 sideways), rest in the hole and sink away; no aimed throws, halves or chips (doubles; looks NOT verified)')
+end
+do -- live rubble (owner, Nov 24: "keep things simple, physical, and tactile")
+ assert(V.LIVE_RUBBLE==true,'live rubble by default')
+ -- A resting pile of collectible rubble: one break, claimed by its rock dust.
+ local function pile()
+  local self=view();self.physics=true;self.physicsCheckAt=1e9
+  local ids=chunkFor(self,1.6)
+  local cx,cz=DigCube.chunkCenter(self.cube,ids)
+  local c0=self.cube.cells[ids[1]]
+  local center=self.origin+v3(cx,c0.y1,cz)
+  fakeClock+=100
+  self:shards({cells=ids,tier=0,flag='',code='L'},fakeClock,center,V.ROLE_FX.L.rubble)
+  local entry={part={Parent=workspace,GetAttribute=function() return nil end},owner=7,units=3,initial=3,frags={},born=fakeClock,flown=0,at=center}
+  self.dust[entry.part]=entry;self.meId=7
+  for _,f in ipairs(self.frags) do self:claim(entry,f) end
+  for _=1,60*5 do fakeClock+=1/60;self:stepShards(fakeClock) end
+  for _,f in ipairs(self.frags) do
+   assert(f.settled and f.base,'the pile comes to rest')
+   for _,q in ipairs(f.parts) do assert(q.part.Anchored and not q.part.CanCollide,'resting pieces are anchored ghosts') end
+  end
+  assert(#self.frags>=2,'a pile of pieces: '..#self.frags)
+  return self,entry
+ end
+ local function loose(f)
+  for _,q in ipairs(f.parts) do if q.part.Anchored or not q.part.CanCollide or q.part.CollisionGroup~='DigRubble' then return false end end
+  return not f.settled
+ end
+ -- Wake: back to physics with a push, then at rest again where it stops.
+ local self=pile()
+ local f=self.frags[1]
+ local size0=f.parts[1].part.Size
+ assert(self:wake(f,fakeClock,v3(3,2,0),v3(0,0,1)),'a resting piece wakes')
+ assert(loose(f) and f.woke,'awake: unanchored, solid, in the rubble group')
+ assert(near(f.parts[1].part.AssemblyLinearVelocity.X,3) and near(f.parts[1].part.AssemblyAngularVelocity.Z,1),'with the push and the turn it was given')
+ assert(near(f.parts[1].part.Size.X,size0.X) and near(f.parts[1].part.Size.Y,size0.Y),'the same size')
+ if #f.parts>1 then assert(f.parts[2].weld and f.parts[2].weld.Part0==f.parts[1].part,'welded into one piece again') end
+ assert(not self:wake(f,fakeClock),'not woken twice')
+ assert(f.vacAfter>fakeClock,'the vacuum leaves it to fall for a moment')
+ f.parts[1].part.AssemblyLinearVelocity=v3(0,0,0);f.parts[1].part.AssemblyAngularVelocity=v3(0,0,0)
+ for _=1,40 do fakeClock+=1/60;self:stepShards(fakeClock) end
+ assert(f.settled and not f.woke and f.wokeEver,'slow again: it rests')
+ for _,q in ipairs(f.parts) do assert(q.part.Anchored and not q.part.CanCollide,'and is a resting piece again') end
+ assert(self.awake==0,'nothing left awake')
+ assert(not self:wake(f,fakeClock),'not disturbed again at once')
+ fakeClock+=2
+ assert(self:wake(f,fakeClock),'but later it can be')
+ -- A piece that keeps rolling is laid to rest anyway.
+ f.parts[1].part.AssemblyLinearVelocity=v3(9,0,0)
+ for _=1,60*3 do fakeClock+=1/60;self:stepShards(fakeClock) end
+ assert(f.settled,'rests by the time limit')
+ -- Busy pieces and other rubble are left alone.
+ fakeClock+=2
+ f.pull=fakeClock+1;assert(not self:wake(f,fakeClock),'one being vacuumed is not woken');f.pull=nil
+ local was=f.dust;f.dust=nil;assert(not self:wake(f,fakeClock),'only collectible rubble wakes');f.dust=was
+ V.LIVE_RUBBLE=false;assert(not self:wake(f,fakeClock),'LIVE_RUBBLE=false: the ghost pile');V.LIVE_RUBBLE=true
+ -- The cap: no more than 30 awake at once.
+ self.awake=30;assert(not self:wake(f,fakeClock),'capped');self.awake=0
+ -- Slump: the vacuum pulls one out and its neighbours lose their footing.
+ self=pile()
+ local taken=self.frags[1]
+ local far=self.frags[#self.frags]
+ far.base=far.base+v3(40,0,0)
+ self:slump(taken,fakeClock)
+ local woken=0
+ for _,g in ipairs(self.frags) do
+  if g.woke then
+   woken+=1
+   local d=taken.base.Position-g.base.Position
+   local v=g.parts[1].part.AssemblyLinearVelocity
+   if v3(d.X,0,d.Z).Magnitude>.05 then assert(v3(v.X,0,v.Z):Dot(v3(d.X,0,d.Z))>0,'it tips toward the gap') end
+  end
+ end
+ assert(woken>=1 and woken<=5,'the nearest few slump: '..woken)
+ assert(not taken.woke and not far.woke,'not the piece taken, nor one far away')
+ -- Walking through the pile shoulders one piece aside per step, the way you go.
+ self=pile()
+ local first=self.frags[1]
+ local feet=first.base.Position
+ local root={Position=feet+v3(0,3,0),AssemblyLinearVelocity=v3(12,0,0)}
+ self:stepWade(root,fakeClock)
+ woken=0
+ for _,g in ipairs(self.frags) do
+  if g.woke then
+   woken+=1
+   local v=g.parts[1].part.AssemblyLinearVelocity
+   assert(v.X>0 and v.Y>0,'pushed the way you walk, and up a little')
+   assert(v.Magnitude<=12*.8/.6+7/.6+1e-6,'never faster than a light piece can be thrown')
+  end
+ end
+ assert(woken==1,'one piece a step: '..woken)
+ self:stepWade(root,fakeClock+.01)
+ woken=0;for _,g in ipairs(self.frags) do if g.woke then woken+=1 end end
+ assert(woken==1,'not another until the next step')
+ -- Standing still moves nothing.
+ self=pile()
+ root={Position=self.frags[1].base.Position+v3(0,3,0),AssemblyLinearVelocity=v3(0,0,0)}
+ self:stepWade(root,fakeClock)
+ for _,g in ipairs(self.frags) do assert(not g.woke,'standing in the pile disturbs nothing') end
+ -- Landing in it from a jump throws the pieces round your feet out and up.
+ root.AssemblyLinearVelocity=v3(0,-40,0);self:stepWade(root,fakeClock+.02)
+ for _,g in ipairs(self.frags) do assert(not g.woke,'still falling') end
+ root.AssemblyLinearVelocity=v3(0,0,0);self:stepWade(root,fakeClock+.04)
+ woken=0
+ for _,g in ipairs(self.frags) do
+  if g.woke then
+   woken+=1
+   local d=g.base.Position-(root.Position-v3(0,3,0))
+   local v=g.parts[1].part.AssemblyLinearVelocity
+   assert(v.Y>0,'thrown up')
+   if v3(d.X,0,d.Z).Magnitude>.05 then assert(v3(v.X,0,v.Z):Dot(v3(d.X,0,d.Z))>0,'and out from where you landed') end
+  end
+ end
+ assert(woken>=2,'a landing scatters several: '..woken)
+ -- The rock under a resting piece is dug away: it falls for real.
+ self=pile()
+ f=self.frags[1]
+ self.brokeAt=fakeClock+5
+ self.surfaceY=function(_,at) return at.Y-6 end
+ f.restOff=.5
+ fakeClock+=1/60;self:stepShards(fakeClock)
+ assert(f.woke and loose(f),'the rock under it has gone: it falls into the hole')
+ assert(f.parts[1].part.AssemblyLinearVelocity.Y<0,'downward')
+ -- A small step is eased down as before.
+ self=pile()
+ f=self.frags[1]
+ self.brokeAt=fakeClock+5
+ local y0=f.base.Position.Y
+ self.surfaceY=function(_,at) return y0-.8 end
+ f.restOff=.5
+ for _=1,30 do fakeClock+=1/60;self:stepShards(fakeClock) end
+ assert(not f.woke and f.settled and near(f.base.Position.Y,y0-.3,.03),'a small step: lowered, not thrown')
+ print('PASS live rubble: resting pieces wake to physics and rest again; the pile slumps toward a vacuumed piece; walking shoulders one aside per step, a landing scatters them; dug-out rock drops them for real; capped, and off with LIVE_RUBBLE=false (doubles; looks NOT verified)')
 end
 '''
 

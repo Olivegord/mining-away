@@ -611,6 +611,36 @@ local THIN_NEAR=45 -- studs: piles this close to you are never thinned (owner, N
 local REST_SPEED=1.2 -- studs/s: a loose piece this slow comes to rest
 local REST_BY=3.5 -- seconds after release a loose piece rests at the latest
 local REST_CHECK=1 -- seconds between checks that the rock under a resting piece is still there
+-- Live rubble (owner, Nov 24: "keep things simple, physical, and tactile").
+-- A resting piece is anchored and passes through everything, so the pile was
+-- a ghost: you walked through boulders, a piece whose neighbours had been
+-- vacuumed away stayed leaning on nothing, and one whose rock was dug out
+-- slid straight down without turning. Now a resting piece can WAKE: it goes
+-- back to real physics for a moment (on the rock, against the other moving
+-- pieces), then rests again where it ends up. Three things wake it:
+--  * the pile slumps: the vacuum pops a piece loose and the pieces round and
+--    over it lose their footing, tip toward the gap and tumble (V:slump)
+--  * the rock under it is dug away: it falls into the hole and rolls,
+--    instead of being lowered (V:restOnRock)
+--  * you: walking through the pile shoulders pieces aside, light ones
+--    skitter and heavy ones only rock; landing in it from a jump throws
+--    them out round your feet (V:stepWade)
+-- Client-only and yours alone, as all rubble drawing is; what is collected
+-- is still the server's pile. V.LIVE_RUBBLE=false puts the ghost pile back.
+V.LIVE_RUBBLE=true
+local WAKE_MAX=30 -- pieces awake at once (a break's own pieces are not counted)
+local WAKE_AGAIN=.9 -- seconds before the same piece can be disturbed again
+local WAKE_REST={.3,2.4} -- a woken piece rests once slow after the first, by the second at the latest
+local WAKE_SPIN=3 -- rad/s: and once it has nearly stopped turning
+local WAKE_HOLD=.4 -- seconds the vacuum leaves a slumping piece to fall before it takes it
+local SLUMP_REACH=3.6 -- studs (flat) round a taken piece that feel it go
+local SLUMP_MOST=5 -- pieces one taken piece can disturb
+local FALL_STEP=.7 -- studs the rock under a piece must drop for it to fall (less: it is eased down)
+local KICK_REACH=2.4 -- studs (flat) from your feet a piece is shouldered aside
+local KICK_SPEED=5 -- studs/s you must be moving
+local KICK_GAP=.07 -- seconds between pieces you knock
+local STOMP_SPEED=22 -- studs/s you must be falling to land with a thump
+local STOMP_REACH=5 -- studs (flat) the landing throws pieces out
 -- A piece that stays until it is collected (or its dust crumbles).
 local function stays(f: any): boolean
  return f.dust~=nil and not f.dust.goneAt and (V.TOUCH_RUBBLE or f.keeper==true)
@@ -1145,11 +1175,22 @@ function V:restOnRock(f: any,now: number)
   f.restCheck=now+REST_CHECK+self.random:NextNumber(0,.3);f.restSeen=now
   local y=self:surfaceY(f.base.Position)
   if y then
-   if not f.restOff then f.restOff=math.clamp(f.base.Position.Y-y,.1,3) end
+   -- (A piece physics has already laid to rest once more stays where it
+   -- lies, however high: on a ledge with its middle over the hole, say.)
+   if not f.restOff then f.restOff=math.clamp(f.base.Position.Y-y,.1,f.wokeEver and 40 or 3) end
    f.restTo=y+f.restOff
   end
  end
  if f.restTo and f.restTo<f.base.Position.Y-.02 then
+  -- Live rubble: the rock under it has gone, so it falls into the hole and
+  -- rolls (with whatever speed the vacuum let go of it at). A small step,
+  -- or no room left to simulate it, and it is eased down as before.
+  if f.base.Position.Y-f.restTo>=FALL_STEP then
+   local r=self.random
+   local v=f.wakeV or Vector3.new(r:NextNumber(-1.2,1.2),-1.5,r:NextNumber(-1.2,1.2))
+   f.wakeV=nil
+   if self:wake(f,now,v,r:NextUnitVector()*r:NextNumber(.6,2.2)) then return end
+  end
   f.fallV=(f.fallV or 0)+GRAVITY*dt
   local down=math.min(f.fallV*dt,f.base.Position.Y-f.restTo)
   f.base-=Vector3.yAxis*down
@@ -1201,6 +1242,83 @@ function V:settle(f: any)
   q.part.Anchored=true;q.part.CanCollide=false
  end
  f.settledAt=os.clock()
+ if f.woke then
+  -- Woken rubble rests where physics left it; the rock under it is looked
+  -- at afresh from here.
+  f.woke=nil;f.hitV=nil;f.restTo=nil;f.restOff=nil;f.restSeen=nil;f.restCheck=0;f.fallV=0
+ end
+end
+-- Live rubble: a resting piece goes back to real physics (V.LIVE_RUBBLE),
+-- with a push and a turn, until it is slow again (stepShards). Refused when
+-- it is busy (being vacuumed, flying to a backpack, fading), was disturbed
+-- a moment ago, or WAKE_MAX pieces are already awake.
+function V:wake(f: any,now: number,velocity: Vector3?,spin: Vector3?): boolean
+ if not V.LIVE_RUBBLE or f.dead or f.pull or f.flyAt or f.vanishing or not f.settled or not f.base or not stays(f) then return false end
+ if now<(f.wakeAt or 0) or (self.awake or 0)>=WAKE_MAX or self:reduced() or not self:physicsReady() then return false end
+ local parts=f.parts
+ local primary=parts[1] and parts[1].part
+ if not primary or not primary.Parent then return false end
+ local k=f.k
+ local physical=(f.fx and f.fx.friction) and PhysicalProperties.new(2.6,f.fx.friction,.12,1,1) or RUBBLE
+ for _,q in ipairs(parts) do
+  q.part.Size=q.size*k;q.part.CFrame=f.base*(q.rel.Rotation+q.rel.Position*k)
+ end
+ for n=2,#parts do
+  local weld=Instance.new('Weld');weld.Part0=primary;weld.Part1=parts[n].part
+  weld.C0=primary.CFrame:ToObjectSpace(parts[n].part.CFrame);weld.Parent=primary
+  parts[n].weld=weld;parts[n].c0=weld.C0
+ end
+ for _,q in ipairs(parts) do
+  q.part.CollisionGroup='DigRubble';q.part.CustomPhysicalProperties=physical;q.part.CanCollide=true;q.part.Anchored=false
+ end
+ primary.AssemblyLinearVelocity=velocity or Vector3.zero
+ primary.AssemblyAngularVelocity=spin or Vector3.zero
+ f.settled=false;f.loose=true;f.released=true;f.fresh=nil;f.aimed=nil;f.floatUntil=nil;f.scale=k
+ f.at=now;f.life=8;f.woke=now;f.wokeEver=true;f.wakeAt=now+WAKE_AGAIN;f.vacAfter=now+WAKE_HOLD;f.hitV=nil
+ -- (Only out under the whole dig counts as lost: it may roll into a deeper hole.)
+ f.floor=math.min(f.floor or math.huge,self.origin.Y)
+ f.restTo=nil;f.restOff=nil;f.restSeen=nil;f.restCheck=0;f.fallV=0
+ self.awake=(self.awake or 0)+1
+ return true
+end
+-- A woken piece hits something (it lost most of its speed in one step): a
+-- stone knock, lower and fuller the heavier it is.
+function V:clack(f: any,now: number,hit: number)
+ if not self.ctx.audio or now<(self.clackAt or 0) then return end
+ self.clackAt=now+.07
+ local mass=self:pullMass(f)
+ local level=math.clamp(hit/22,.2,1)
+ if mass>1.6 then self.ctx.audio:play('stone_land',f.pos,{level=.45+.5*level,pitch=self.random:NextNumber(.85,1)})
+ else self.ctx.audio:play('gravel_clink',f.pos,{level=.3+.5*level,pitch=(1.2-.15*mass)*self.random:NextNumber(.92,1.08)}) end
+end
+-- The pile slumps: the vacuum has pulled `f` out of it, and the nearest
+-- pieces resting round and over it lose their footing. Each tips toward
+-- the gap and tumbles; the heavier, the less.
+function V:slump(f: any,now: number)
+ if not V.LIVE_RUBBLE or not f.base or (self.awake or 0)>=WAKE_MAX then return end
+ local at=f.base.Position
+ local near={}
+ for _,g in ipairs(self.frags) do
+  if g~=f and g.settled and g.base and not g.pull and not g.dead and not g.flyAt and now>=(g.wakeAt or 0) then
+   local d=g.base.Position-at
+   local flat=math.sqrt(d.X*d.X+d.Z*d.Z)
+   if flat<SLUMP_REACH and d.Y>-1.2 and d.Y<7 then table.insert(near,{g=g,d=d,flat=flat}) end
+  end
+ end
+ if #near==0 then return end
+ table.sort(near,function(a,b) return a.flat<b.flat end)
+ local r=self.random
+ local woken=0
+ for _,e in ipairs(near) do
+  local toward=e.flat>.05 and Vector3.new(-e.d.X,0,-e.d.Z)/e.flat or Vector3.zero
+  local ease=1/math.sqrt(self:pullMass(e.g))
+  local v=toward*r:NextNumber(1.5,4)*ease+Vector3.yAxis*r:NextNumber(.5,2.5)
+  local spin=Vector3.yAxis:Cross(toward)*r:NextNumber(1.5,4)*ease+r:NextUnitVector()*.8
+  if self:wake(e.g,now,v,spin) then
+   woken+=1
+   if woken>=SLUMP_MOST then break end
+  end
+ end
 end
 
 -- Cracks free: welded into one piece, a small pop up and out, a spin, then
@@ -1355,6 +1473,7 @@ function V:stepSinks(now: number)
 end
 function V:stepShards(now: number)
  self:stepSinks(now)
+ local awake=0
  for i=#self.floors,1,-1 do
   local floor=self.floors[i]
   if now>=floor.untilAt then floor.part:Destroy();table.remove(self.floors,i) end
@@ -1409,7 +1528,15 @@ function V:stepShards(now: number)
     -- 2.8 s at the latest.
     if f.released and stays(f) and V.TOUCH_RUBBLE and not f.shrinkAt then
      -- Touch rubble comes to rest once it has landed (or by REST_BY).
-     if (t>RUBBLE_SETTLE+.4 and primary.AssemblyLinearVelocity.Magnitude<REST_SPEED) or t>REST_BY then self:settle(f) end
+     local speed=primary.AssemblyLinearVelocity.Magnitude
+     if f.woke then
+      -- Woken rubble: a knock when it lands, and it rests as soon as it is
+      -- slow and has stopped turning (WAKE_REST).
+      awake+=1
+      if f.hitV and f.hitV-speed>5 and t>.06 then self:clack(f,now,f.hitV-speed) end
+      f.hitV=speed
+      if (t>WAKE_REST[1] and speed<REST_SPEED and primary.AssemblyAngularVelocity.Magnitude<WAKE_SPIN) or t>WAKE_REST[2] then self:settle(f) end
+     elseif (t>RUBBLE_SETTLE+.4 and speed<REST_SPEED) or t>REST_BY then self:settle(f) end
     elseif f.released and not stays(f) then
      if not f.shrinkAt then
       local speed=primary.AssemblyLinearVelocity.Magnitude
@@ -1513,6 +1640,7 @@ function V:stepShards(now: number)
   end
   f.clear=clear
  end
+ self.awake=awake
 end
 
 -- A break plays one beat, the breaking role's (ROLE_FX):
@@ -4077,7 +4205,7 @@ function V:vacuumDust(vac: any,now: number)
   if entry.owner==self.meId and (part.Parent or entry.paid) and not entry.goneAt then
    for _,f in ipairs(entry.frags) do
     if f.pull and not f.dead then flying+=1
-    elseif not f.dead and not f.flyAt and stays(f) and f.pos and vac:inCone(f.pos) then
+    elseif not f.dead and not f.flyAt and stays(f) and f.pos and now>=(f.vacAfter or 0) and vac:inCone(f.pos) then
      if not f.settled and f.loose and f.released then self:settle(f) end
      if f.settled and f.base then
       entry.pulling=true
@@ -4158,6 +4286,8 @@ end
 -- back onto the rock where it is.
 function V:dropPull(f: any): (string,CFrame,number)
  self:pullTrail(f,false)
+ -- (Live rubble: it falls from here with the speed it had: restOnRock.)
+ f.wakeV=f.pvel;f.wakeAt=nil
  f.pull=nil;f.pvel=nil
  f.base=CFrame.new(f.ppos)*(f.proll or CFrame.identity)*f.prot
  f.restTo=nil;f.restSeen=nil;f.restCheck=0;f.restOff=.4;f.fallV=0;f.settled=true
@@ -4196,6 +4326,7 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
   flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zero
   f.pvel=flat*(3+4*power)+Vector3.yAxis*(4+3*power-1.2*mass+self.random:NextNumber(0,2))
   f.pfloor=f.ppos.Y;f.pt0=now;f.proll=CFrame.identity
+  self:slump(f,now)
   self:pullTrail(f,true)
   local part=f.parts[1] and f.parts[1].part
   self:rubbleSpark(f.ppos,part and part.Color or SHARD_DARK,2)
@@ -4291,10 +4422,64 @@ function V:stepWade(root: BasePart?,now: number)
  local n=0
  if root then
   local feet=root.Position-Vector3.yAxis*3
+  local v=root.AssemblyLinearVelocity
+  local flatV=Vector3.new(v.X,0,v.Z)
+  local speed=flatV.Magnitude
+  -- Live rubble: you shoulder pieces aside as you walk (KICK_*), and
+  -- landing in the pile from a jump throws them out (STOMP_*).
+  local landed=V.LIVE_RUBBLE and (self.wadeVy or 0)< -STOMP_SPEED and v.Y> -3
+  local fell=landed and -(self.wadeVy or 0) or 0
+  self.wadeVy=v.Y
+  local kicking=V.LIVE_RUBBLE and (landed or (speed>=KICK_SPEED and now>=(self.kickAt or 0)))
+  local reach=landed and STOMP_REACH or KICK_REACH
+  local hit={}
   for _,f in ipairs(self.frags) do
    if f.settled and f.base and not f.dead and not f.pull and not f.flyAt and stays(f) then
     local d=f.base.Position-feet
-    if math.abs(d.Y)<2.5 and d.X*d.X+d.Z*d.Z<WADE_REACH*WADE_REACH then n+=1;if n>=6 then break end end
+    local flat2=d.X*d.X+d.Z*d.Z
+    if math.abs(d.Y)<2.5 and flat2<WADE_REACH*WADE_REACH then n=math.min(6,n+1) end
+    if kicking and math.abs(d.Y)<3.2 and flat2<reach*reach and now>=(f.wakeAt or 0) then table.insert(hit,{f=f,d=d,flat=math.sqrt(flat2)}) end
+   end
+  end
+  if #hit>0 then
+   table.sort(hit,function(a,b) return a.flat<b.flat end)
+   local r=self.random
+   local heading=speed>.1 and flatV/speed or Vector3.zero
+   local thrown=0
+   for _,e in ipairs(hit) do
+    local f=e.f
+    local away=e.flat>.05 and Vector3.new(e.d.X,0,e.d.Z)/e.flat or heading
+    local mass=self:pullMass(f)
+    local vel,spin
+    if landed then
+     -- Out from where you came down, harder the nearer and the further you fell.
+     local force=math.clamp(fell/40,.5,1.4)*(1-.6*e.flat/STOMP_REACH)
+     vel=(away*r:NextNumber(7,12)+Vector3.yAxis*r:NextNumber(10,16))*force/mass^.7
+     spin=Vector3.yAxis:Cross(away)*r:NextNumber(3,7)/mass+r:NextUnitVector()*1.5
+    else
+     -- Mostly the way you are going, a little aside; a boulder only rocks.
+     local push=heading*.8+away*.55
+     push=push.Magnitude>.05 and push.Unit or away
+     vel=push*speed*r:NextNumber(.45,.8)/mass+Vector3.yAxis*r:NextNumber(3,6.5)/mass
+     spin=Vector3.yAxis:Cross(push)*r:NextNumber(2,6)/mass+r:NextUnitVector()*1.2
+    end
+    if self:wake(f,now,vel,spin) then
+     thrown+=1
+     if not landed then
+      self.kickAt=now+KICK_GAP
+      if self.ctx.audio then self.ctx.audio:play('gravel_clink',f.base.Position,{level=.45+.2*mass,pitch=(1.2-.15*mass)*r:NextNumber(.92,1.08)}) end
+      break
+     end
+     if thrown>=12 then break end
+    end
+   end
+   if landed and thrown>0 then
+    local first=hit[1].f.parts[1]
+    self:puff(feet+Vector3.yAxis*.4,first and first.part.Color or SHARD_DARK,1.1,0)
+    if self.ctx.audio then
+     self.ctx.audio:play('stone_land',feet,{level=math.clamp(.6+fell/60,.6,1.3),pitch=r:NextNumber(.8,.95)})
+     self.ctx.audio:play('gravel_step',feet,{level=1,pitch=r:NextNumber(.8,.95)})
+    end
    end
   end
  end
