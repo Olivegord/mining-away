@@ -687,7 +687,17 @@ local CLASSIC_FX={classic=true,per=11,min=1,max=6,up={14,24},out={6,12},spin={4,
 -- it leaves the rock full size and is down to RUBBLE_REST_SCALE of that by
 -- the time it lands (CRUMBLE seconds after it cracks free). The same number
 -- of pieces, worth the same. 1 keeps them full size.
-V.RUBBLE_REST_SCALE=.6
+-- Owner, Nov 24 (night): "make the rubble have a range where it could be 60
+-- or could be full": each piece picks its own size in this range.
+V.RUBBLE_REST_SCALE={.6,1}
+-- Owner, Nov 24 (night): "make sure it cant float". A resting piece is held
+-- up only by rock (resting pieces pass through each other), so one that came
+-- to rest on other rubble, or was stopped in the air, hung there. When a
+-- piece rests its lowest point is measured against the rock under it; more
+-- than FLOAT_GAP above it and it falls again (FLOAT_TRIES times at most: a
+-- piece balanced on a ledge with its middle over the hole is then let be).
+local FLOAT_GAP=.6
+local FLOAT_TRIES=3
 local CRUMBLE={.12,.6}
 local SHARD_DARK=Color3.fromRGB(46,38,36)
 local SHARD_GAP=.9 -- pieces start slightly apart, so the cracks between them show
@@ -1202,9 +1212,14 @@ function V:restOnRock(f: any,now: number)
   f.restCheck=now+REST_CHECK+self.random:NextNumber(0,.3);f.restSeen=now
   local y=self:surfaceY(f.base.Position)
   if y then
-   -- (A piece physics has already laid to rest once more stays where it
-   -- lies, however high: on a ledge with its middle over the hole, say.)
-   if not f.restOff then f.restOff=math.clamp(f.base.Position.Y-y,.1,f.wokeEver and 40 or 3) end
+   if not f.restOff then
+    -- It may not float (FLOAT_*): its lowest point belongs on the rock.
+    local bottom=self:pieceBottom(f)
+    if bottom-y>FLOAT_GAP and (f.floatTries or 0)<FLOAT_TRIES then
+     f.floatTries=(f.floatTries or 0)+1
+     f.restOff=math.max(.1,f.base.Position.Y-bottom)
+    else f.restOff=math.max(.1,f.base.Position.Y-y) end
+   end
    f.restTo=y+f.restOff
   end
  end
@@ -1213,6 +1228,8 @@ function V:restOnRock(f: any,now: number)
   -- rolls (with whatever speed the vacuum let go of it at). A small step,
   -- or no room left to simulate it, and it is eased down as before.
   if f.base.Position.Y-f.restTo>=FALL_STEP then
+   -- (Just disturbed: it waits its moment and then falls for real.)
+   if V.LIVE_RUBBLE and f.wokeEver and now<(f.wakeAt or 0) and (self.awake or 0)<WAKE_MAX then return end
    local r=self.random
    local v=f.wakeV or Vector3.new(r:NextNumber(-1.2,1.2),-1.5,r:NextNumber(-1.2,1.2))
    f.wakeV=nil
@@ -1269,11 +1286,19 @@ function V:settle(f: any)
   q.part.Anchored=true;q.part.CanCollide=false
  end
  f.settledAt=os.clock()
- if f.woke then
-  -- Woken rubble rests where physics left it; the rock under it is looked
-  -- at afresh from here.
-  f.woke=nil;f.hitV=nil;f.restTo=nil;f.restOff=nil;f.restSeen=nil;f.restCheck=0;f.fallV=0
+ -- The rock under it is looked at afresh from here (it may not float).
+ f.woke=nil;f.hitV=nil;f.restTo=nil;f.restOff=nil;f.restSeen=nil;f.restCheck=0;f.fallV=0
+end
+-- The lowest point of a resting piece (each part's box, as it lies).
+function V:pieceBottom(f: any): number
+ local low=math.huge
+ for _,q in ipairs(f.parts) do
+  local frame=f.base*(q.rel.Rotation+q.rel.Position*f.k)
+  local size=q.size*f.k
+  local half=(math.abs(frame.RightVector.Y)*size.X+math.abs(frame.UpVector.Y)*size.Y+math.abs(frame.LookVector.Y)*size.Z)*.5
+  low=math.min(low,frame.Position.Y-half)
  end
+ return low
 end
 -- Live rubble: a resting piece goes back to real physics (V.LIVE_RUBBLE),
 -- with a push and a turn, until it is slow again (stepShards). Refused when
@@ -1379,6 +1404,8 @@ end
 -- first, so it reads as knocked loose (owner, Nov 22). The role's ranges.
 function V:releaseShard(f: any)
  f.released=true;f.kFrom=f.k
+ local range=V.RUBBLE_REST_SCALE
+ f.restScale=type(range)=='table' and self.random:NextNumber(range[1],range[2]) or range
  local fx=f.fx or ROLE_FX.L.rubble
  local parts=f.parts
  local primary=parts[1].part
@@ -1564,10 +1591,10 @@ function V:stepShards(now: number)
     primary.AssemblyLinearVelocity=Vector3.new(v.X*.4,-48,v.Z*.4)
    end
    f.pos=primary.Position
-   if f.kFrom and V.RUBBLE_REST_SCALE<1 and f.fx and f.fx.classic and not f.pebble and not f.shrinkAt and t>=0 then
+   if f.kFrom and (f.restScale or 1)<1 and f.fx and f.fx.classic and not f.pebble and not f.shrinkAt and t>=0 then
     -- It crumbles as it tumbles (RUBBLE_REST_SCALE), welds and all.
     local u=math.clamp((t-CRUMBLE[1])/(CRUMBLE[2]-CRUMBLE[1]),0,1)
-    local want=f.kFrom*(1-(1-V.RUBBLE_REST_SCALE)*u*u*(3-2*u))
+    local want=f.kFrom*(1-(1-f.restScale)*u*u*(3-2*u))
     if math.abs(want-f.k)>1e-4 then
      local ratio=want/f.kFrom
      for n,q in ipairs(f.parts) do

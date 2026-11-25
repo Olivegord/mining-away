@@ -104,6 +104,7 @@ local CLOUDS=9
 -- clearly stuck to the front of the vacuum before being pulled in".
 local HOLD=2.6 -- seconds of steady aim while the gem is drawn to the mouth
 local AIM_COS=math.cos(math.rad(16)) -- how straight at it you must aim
+local GEM_FLY=.16 -- seconds its sudden flight to the mouth takes
 local JAM=1.1 -- seconds it sits stuck on the lip, full size, before it pops in
 local FOV_PULL=2.5 -- degrees the camera eases in at full power
 local GRIP=Vector3.new(1.35,-.15,-1.5)
@@ -747,19 +748,34 @@ function Vac:stepGems(now: number,dt: number)
  if g.phase~='popped' and (not self.on or not mouth or not aim) then letGo();return end
  local rig=self.rigs[me]
  if g.phase=='pull' then
-  -- Held in the beam: it must stay in your aim the whole time. It creeps
-  -- toward the mouth, shaking more as it comes, the hum rising with it.
-  if not self:aimedAt(g.pos) then letGo();return end
+  -- Owner, Nov 24 (night): "gems dont move, they just jiggle, then suddenly
+  -- fly and get stuck in the vacuum, then the pause and the pop". Held in
+  -- your aim for HOLD it stays where it lies and only jiggles, harder and
+  -- harder, the hum rising; look away and it starts over.
+  if not self:aimedAt(g.from) then letGo();return end
   local u=math.clamp((now-g.at)/HOLD,0,1)
-  local e=u*u*(3-2*u)
-  local lip=mouth+aim*.8
-  local j=.02+.1*e
-  local shake=Vector3.new(math.random()-.5,math.random()-.5,math.random()-.5)*j*2
-  g.pos=g.from:Lerp(lip,e*.92)
-  g.rot=CFrame.fromAxisAngle(g.axis,dt*(1.5+6*e))*g.rot
-  pickups:vacuumPose(r,CFrame.new(g.pos+shake)*g.rot,1)
+  local e=u*u
+  local j=.03+.16*e
+  local shake=Vector3.new(math.random()-.5,(math.random()-.5)*.6,math.random()-.5)*j*2
+  local tilt=CFrame.Angles((math.random()-.5)*.5*e,(math.random()-.5)*.5*e,(math.random()-.5)*.5*e)
+  g.pos=g.from
+  pickups:vacuumPose(r,CFrame.new(g.from+shake)*tilt*g.fromRot,1)
   self.gemHeat=math.max(self.gemHeat,.25+.75*e)
-  if e>.3 and now>=(g.leakAt or 0) then g.leakAt=now+.12-.08*e;self:gemBurst(g.pos,g.color,false) end
+  if e>.3 and now>=(g.leakAt or 0) then g.leakAt=now+.12-.08*e;self:gemBurst(g.from,g.color,false) end
+  if u>=1 then
+   -- It lets go all at once.
+   g.phase='fly';g.flyAt=now;g.rot=g.fromRot
+   self:gemBurst(g.from,g.color,false)
+   if self.ctx.audio then self.ctx.audio:play('crystal_release_tink',g.from,{level=.9,pitch=1.2}) end
+  end
+ elseif g.phase=='fly' then
+  -- Straight into the mouth, faster and faster (GEM_FLY seconds), spinning.
+  local lip=mouth+aim*.8
+  local u=math.clamp((now-g.flyAt)/GEM_FLY,0,1)
+  g.pos=g.from:Lerp(lip,u*u)
+  g.rot=CFrame.fromAxisAngle(g.axis,dt*30)*g.rot
+  pickups:vacuumPose(r,CFrame.new(g.pos)*g.rot,1)
+  self.gemHeat=1
   if u>=1 then
    -- It hits the front of the vacuum and sticks there, full size.
    g.phase='jam';g.jamAt=now;g.pos=lip

@@ -65,6 +65,7 @@ CM.__index=function(c,k)
  elseif k=='Rotation' then return cf(Vector3.zero,c.m)
  elseif k=='LookVector' then return v3(-c.m[3],-c.m[6],-c.m[9])
  elseif k=='UpVector' then return v3(c.m[2],c.m[5],c.m[8])
+ elseif k=='RightVector' then return v3(c.m[1],c.m[4],c.m[7])
  elseif k=='X' then return c.p.X elseif k=='Y' then return c.p.Y elseif k=='Z' then return c.p.Z end
  return CM[k]
 end
@@ -1091,13 +1092,30 @@ do -- live rubble (owner, Nov 24: "keep things simple, physical, and tactile")
  do
   local v1=pile()
   for _,x in ipairs(v1.frags) do
-   assert(near(x.k,x.kFrom*.6,1e-3),'crumbled to 60% by the time it rests: '..x.k)
+   assert(x.k>=x.kFrom*.6-1e-3 and x.k<=x.kFrom+1e-6 and near(x.k,x.kFrom*x.restScale,1e-3),'each piece its own size from 60% to full: '..x.k)
    assert(near(x.parts[1].part.Size.X,x.parts[1].size.X*x.k,1e-6),'its parts with it')
   end
   V.RUBBLE_REST_SCALE=1
   local v2=pile()
   for _,x in ipairs(v2.frags) do assert(near(x.k,x.kFrom),'RUBBLE_REST_SCALE=1: full size') end
-  V.RUBBLE_REST_SCALE=.6
+  V.RUBBLE_REST_SCALE={.6,1}
+  -- It cannot float: resting with its lowest point well over the rock, it falls again.
+  local v3_=pile()
+  local fl=v3_.frags[1]
+  v3_.brokeAt=fakeClock+5
+  local low=v3_:pieceBottom(fl)
+  v3_.surfaceY=function() return low-2.5 end
+  fakeClock+=1/60;v3_:stepShards(fakeClock)
+  assert(fl.woke,'a piece resting 2.5 studs over the rock falls')
+  local v4_=pile()
+  local ok=v4_.frags[1]
+  v4_.brokeAt=fakeClock+5
+  v4_.surfaceY=function(self_,at) return at.Y-200 end
+  local low2=v4_:pieceBottom(ok)
+  local real=v4_.surfaceY
+  v4_.surfaceY=function(self_,at) if (at-ok.base.Position).Magnitude<1e-6 then return low2-.2 end;return nil end
+  fakeClock+=1/60;v4_:stepShards(fakeClock)
+  assert(not ok.woke and ok.settled,'one lying on the rock stays')
  end
  print('PASS live rubble: resting pieces wake to physics and rest again; the pile slumps toward a vacuumed piece; walking shoulders one aside per step, a landing scatters them; dug-out rock drops them for real; capped, and off with LIVE_RUBBLE=false; wading never stalls you; rubble that hides you goes see-through; a jammed gem blocks the vacuum (doubles; looks NOT verified)')
 end
