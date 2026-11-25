@@ -1,3 +1,13 @@
+## November 24 (later) — the shelter's own air, an aurora front, less haze (`949418a` … `cf0a56a`)
+
+Owner requests in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335); canonical refreshed. **Not published.**
+
+- **Inside the shelter** (`WeatherView:shelter`): the front's fog is held off at the shell (its overlay drops to 30%), the Atmosphere pulls back to density ≤.42 / offset .08 / haze 1.2 in cool clean air, exposure +.12, saturation up, a pale cast from the dome's colour on the grade and the ambient, and a faint ground mist. Seen in Play: bright and clean inside the ring while the copper wall stands outside.
+- **Aurora** (new front, weather only, third in the minute order): no haze at all, the day's air thinned by 40%, cold clean light, a clear sky, and nine tall curtains over the base: vertical Beams 320–600 studs up, 220–520 wide, one soft glow texture (`glowLight.png`) stretched over each (a plain beam is a hard slab and a wrapped smoke texture a row of blobs, tried in Edit), each a four-stop gradient up its height (green, teal, violet, rose), bright at the foot and fading up, curved, leaning, breathing, drifting at a third of the first speed (owner: "more gradient and move slower"). Stronger the darker the sky; by day a pale wash. Their colour also washes the ground slowly. Brightness 4, LightEmission 1.
+- **Less haze:** ashfall density .78→.5 (offset .3), rime .74→.58 (offset .34), so only the rock storm and the ion front are thick.
+- The dark wedge shapes seen around the player inside the shelter from overhead are the player's own drones under storm light, not an effect.
+- **Tests:** `test_weather.py` (11, the minute order now checks `W.ORDER`) passes. Seen in muted Plays: the shelter interior, the aurora at night from four low camera headings, ash and rime from overhead, no script errors.
+
 ## November 24 (later) — weather every minute; the vacuum's gem pull (`85f067d`)
 
 Owner requests in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335); canonical refreshed. **Not published.**

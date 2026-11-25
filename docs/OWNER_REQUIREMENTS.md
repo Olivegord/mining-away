@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 24 (later) — the shelter's own air; an aurora front; less haze elsewhere
+
+"insdie teh shelter it should look different atmospherically, so theres a visual change". Then: "a few more things, most weather is now just always hazy. like one can be aurora borealis and stuff with really no haze and just nice auroras". On the first auroras: "nice. auroras should have more gradient and move slower though". Built in PROJECT_STATE (Nov 24 later, shelter air and aurora).
+
 ## November 24 (later) — weather every minute; gems: hold your aim, the gem creeps in and sticks
 
 "make the weather also change every minute". And: "for sucking up gems, i have a change. so make it so that you have to aim your thing at the gem for a whle (no looking away then back) and during that time it gets slowly pulled closer and shakes a bit. this is essentially a trick to clear the view of all other debris in that time. visually, the rock should also be full size and clearly stuck to the front of the vacuum before being pulled in". This supersedes the gem flying straight to the lip. Built in PROJECT_STATE (Nov 24 later, weather every minute and the gem pull). Not yet judged by the owner in Play.
