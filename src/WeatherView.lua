@@ -192,7 +192,7 @@ function V:overlay(v,look,L)
  v.contrast+=look.contrast*L
  v.sunTint=v.sunTint:Lerp(look.sunTint,L)
  if look.clear then
-  local t=os.clock()*.25
+  local t=os.clock()*.09
   local wash=V.AURORA_COLORS[1]:Lerp(V.AURORA_COLORS[3],.5+.5*math.sin(t))
   local w=L*.22
   v.ambient=v.ambient:Lerp(mul(v.ambient,Color3.new(1,1,1):Lerp(wash,.6)),w)
@@ -287,7 +287,14 @@ end
 -- hard slab and a wrapped smoke texture a row of blobs), bright at the foot
 -- and fading up, curved, drifting and breathing. Their colour also washes
 -- the ground (ambient and the grade) in slow waves.
-V.AURORA_COLORS={rgb(110,255,170),rgb(90,225,255),rgb(170,120,255),rgb(120,255,210)}
+V.AURORA_COLORS={rgb(110,255,170),rgb(90,225,255),rgb(170,120,255),rgb(120,255,210),rgb(255,150,210)}
+-- Each curtain runs a gradient up its height (owner: "more gradient"): green
+-- at the foot, teal, violet, a pale rose at the top.
+V.AURORA_RAMPS={
+ {rgb(120,255,170),rgb(90,230,230),rgb(150,130,255),rgb(255,160,220)},
+ {rgb(90,235,200),rgb(110,200,255),rgb(190,120,255),rgb(255,190,230)},
+ {rgb(140,255,150),rgb(80,220,240),rgb(120,140,255),rgb(230,150,255)},
+}
 function V:buildAurora()
  local home=self:home()
  local group=Instance.new('Folder');group.Name='Aurora';group.Parent=self.folder
@@ -300,8 +307,8 @@ function V:buildAurora()
   local width=220+(i*97)%300
   beam.Width0=width*1.4;beam.Width1=width;beam.Segments=20;beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=4
   beam.Texture='rbxasset://textures/ui/AvatarExperience/glowLight.png';beam.TextureMode=Enum.TextureMode.Stretch
-  local c1,c2=V.AURORA_COLORS[(i-1)%#V.AURORA_COLORS+1],V.AURORA_COLORS[(i+1)%#V.AURORA_COLORS+1]
-  beam.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,c1),ColorSequenceKeypoint.new(1,c2)})
+  local ramp=V.AURORA_RAMPS[(i-1)%#V.AURORA_RAMPS+1]
+  beam.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,ramp[1]),ColorSequenceKeypoint.new(.3,ramp[2]),ColorSequenceKeypoint.new(.62,ramp[3]),ColorSequenceKeypoint.new(1,ramp[4])})
   beam.Transparency=NumberSequence.new(1)
   beam.Parent=a
   table.insert(curtains,{a=a,b=b,beam=beam,angle=i*.7+.3,radius=320+(i*131)%380,foot=300+(i*53)%80,height=260+(i*71)%160,
@@ -321,15 +328,15 @@ function V:stepAurora(now,kind,L)
  local dark=1-math.clamp(lum(Lighting.OutdoorAmbient)/.6,0,1)
  local alpha=want*(.45+.5*dark)
  for _,c in ipairs(A.curtains) do
-  local t=now*.06+c.phase
+  local t=now*.02+c.phase
   local ang=c.angle+math.sin(t*.5)*.2
   local foot=A.home+Vector3.new(math.cos(ang)*c.radius,c.foot+math.sin(t)*12,math.sin(ang)*c.radius)
   local lean=Vector3.new(math.cos(ang+1.57),0,math.sin(ang+1.57))*(40*math.sin(t*.8+c.phase))
   c.a.Position=foot;c.b.Position=foot+Vector3.new(0,c.height,0)+lean
   c.beam.CurveSize0=c.curve*(1+.3*math.sin(t*1.1));c.beam.CurveSize1=-c.curve*(1+.3*math.cos(t*.9))
-  local breathe=.7+.3*math.sin(t*1.7+c.phase)
+  local breathe=.7+.3*math.sin(t*1.3+c.phase)
   local a=1-alpha*breathe
-  c.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.9),NumberSequenceKeypoint.new(.12,a),NumberSequenceKeypoint.new(.5,a),NumberSequenceKeypoint.new(.85,a+.5*(1-a)),NumberSequenceKeypoint.new(1,1)})
+  c.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.92),NumberSequenceKeypoint.new(.1,a),NumberSequenceKeypoint.new(.35,a+.1*(1-a)),NumberSequenceKeypoint.new(.6,a+.3*(1-a)),NumberSequenceKeypoint.new(.85,a+.65*(1-a)),NumberSequenceKeypoint.new(1,1)})
  end
 end
 -- The sky: the authored day sky, or one of V.SKIES, plus clouds and rays.
