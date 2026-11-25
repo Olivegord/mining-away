@@ -1045,16 +1045,16 @@ do -- live rubble (owner, Nov 24: "keep things simple, physical, and tactile")
   local at=g.base.Position
   view1.seeMe=at+v3(0,-2,-8);view1.seeEye=at+v3(0,2,8)
   for _=1,20 do fakeClock+=1/60;view1:stepShards(fakeClock) end
-  assert(near(g.see,.86) and near(g.parts[1].part.Transparency,.86),'a piece on the line from the camera to you is see-through: '..tostring(g.parts[1].part.Transparency))
+  assert(near(g.see,.9) and near(g.parts[1].part.Transparency,.9),'a piece on the line from the camera to you is see-through: '..tostring(g.parts[1].part.Transparency))
   view1.seeMe=at+v3(60,0,0);view1.seeEye=at+v3(60,20,20)
   fakeClock+=1/60;view1:stepShards(fakeClock)
-  assert(g.see<.86 and g.see>0,'it fades, it does not snap')
+  assert(g.see<.9 and g.see>0,'it fades, it does not snap')
   for _=1,20 do fakeClock+=1/60;view1:stepShards(fakeClock) end
   assert(g.see==0 and g.parts[1].part.Transparency==0,'and is solid again once it is out of the way')
   -- Standing over you counts too, wherever the camera is.
   view1.seeMe=at+v3(1,-1,1);view1.seeEye=at+v3(1,60,1)
   for _=1,20 do fakeClock+=1/60;view1:stepShards(fakeClock) end
-  assert(near(g.see,.86),'a piece standing over you is see-through')
+  assert(near(g.see,.9),'a piece standing over you is see-through')
   V.SEE_RUBBLE=false
   for _=1,20 do fakeClock+=1/60;view1:stepShards(fakeClock) end
   assert(g.parts[1].part.Transparency==0,'SEE_RUBBLE=false: always solid')

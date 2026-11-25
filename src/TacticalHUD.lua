@@ -319,7 +319,10 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
  local glow=not lowFlash and math.clamp(1-(now-(self.bagPickupAt or -10))/.65,0,1) or 0
  local color=full and C.gold or ratio>=.8 and Color3.fromRGB(245,180,90) or C.blue
  -- Ten bounded segments remain legible even after large capacity upgrades.
+ -- (While a plot is dug the bag has no limit: no bar, only the count.)
+ local limitless=capacity>=1e8
  for i,slot in ipairs(self.cargoSlots) do
+  slot.track.Visible=not limitless
   local segmentWidth=(width-3*9)/10
   slot.track.Position=UDim2.fromOffset((i-1)*(segmentWidth+3),25)
   slot.track.Size=UDim2.fromOffset(segmentWidth,7)
@@ -348,7 +351,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
    self.sellGuide.TextColor3=C.gold
    self.sellGuide.Position=UDim2.fromOffset(0,34);self.sellGuide.Size=UDim2.fromOffset(width,22)
   end
-  return soon and 58 or 36
+  return soon and 58 or limitless and 26 or 36
  end
  local guide=ratio>=.8 and not fighting and root~=nil and typeof(target)=='Vector3'
  self.sellGuide.Visible=guide;self.sellArrow.Visible=false
@@ -466,7 +469,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   guidance=r.packReadyToOpen and r.packReadyToOpen() and HUD.packHoldHint(self.input)
    or HUD.nextStationHint(p,pinned,pinned and r.depotApproach(pin))
   if not guidance and HUD.needsFirstCutHint(p,pinned) then
-   guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and 'Stand where you want to dig and mark a plot. Catch the gems!'
+   -- (Short enough for the row: the old line was cut off after "dig and".)
+   guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and (Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil and 'VACUUM the rock. Aim at gems.' or 'Throw PLOT to start a dig.')
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
  end

@@ -646,13 +646,12 @@ local STOMP_REACH=5 -- studs (flat) the landing throws pieces out
 -- transparent"). The rock got that from Invisicam, but rubble is drawn here
 -- and Invisicam does not see it: walking into a pit full of it, you and the
 -- whole view vanished under the slabs (seen in recorded Play, Nov 24). A
--- collectible piece between the camera and you, or standing over you, goes
--- see-through and comes back when it no longer hides you. V.SEE_RUBBLE=false
--- turns it off.
+-- collectible piece between the camera and you (or over you) goes
+-- see-through and comes back when it no longer hides you; the pieces past
+-- you, where the vacuum points, stay solid. V.SEE_RUBBLE=false turns it off.
 V.SEE_RUBBLE=true
-local SEE_CLEAR=.86 -- how see-through such a piece is
-local SEE_LINE=3.6 -- studs from the line from the camera to you
-local SEE_NEAR=4.2 -- studs (flat) round you: a piece standing over you
+local SEE_CLEAR=.9 -- how see-through such a piece is (several overlap)
+local SEE_LINE=4 -- studs from the line from the camera to you
 local SEE_EASE=.14 -- seconds to fade out or back
 -- A piece that stays until it is collected (or its dust crumbles).
 local function stays(f: any): boolean
@@ -1317,10 +1316,6 @@ function V:seeThrough(f: any,dt: number): number
   if len2>1 then
    local t=(p-eye):Dot(seg)/len2
    if t>.04 and t<1.02 and (eye+seg*math.min(t,1)-p).Magnitude<SEE_LINE then target=SEE_CLEAR end
-  end
-  if target==0 then
-   local dx,dz=p.X-me.X,p.Z-me.Z
-   if dx*dx+dz*dz<SEE_NEAR*SEE_NEAR and p.Y>me.Y-4.5 and p.Y<me.Y+6 then target=SEE_CLEAR end
   end
  end
  local have=f.see or 0
