@@ -184,6 +184,24 @@ function V:overlay(v,look,L)
  v.sunTint=v.sunTint:Lerp(look.sunTint,L)
 end
 
+function V:shelter(v,look,k)
+ if k<=0 then return end
+ local cast=look.dome:Lerp(rgb(200,224,255),.5)
+ v.density+=(math.min(v.density,.42)-v.density)*k
+ v.offset+=(.08-v.offset)*k
+ v.haze+=(1.2-v.haze)*k
+ v.airColor=v.airColor:Lerp(rgb(196,214,236),k)
+ v.airDecay=v.airDecay:Lerp(rgb(120,150,190),k)
+ v.glare+=(.25-v.glare)*k
+ v.exposure+=.12*k
+ v.saturation+=.12*k
+ v.contrast+=.04*k
+ v.tint=v.tint:Lerp(Color3.new(1,1,1):Lerp(cast,.45),k)
+ v.bottomTint=v.bottomTint:Lerp(rgb(30,50,90),k)
+ v.ambient=v.ambient:Lerp(scale(mul(v.ambient,cast),1.18),k)
+ v.outdoor=v.outdoor:Lerp(scale(mul(v.outdoor,cast),1.18),k)
+ v.sunTint=v.sunTint:Lerp(rgb(214,230,255),k)
+end
 function V:step(dt)
  local now=self:now()
  local s=self.state
@@ -221,8 +239,11 @@ function V:step(dt)
  if os.clock()>=self.writeAt or self.flash>.02 then
   self.writeAt=os.clock()+1/20
   local v,name,current=self:dayValues(now)
-  local Leff=L*(1-.2*m)
-  if look then self:overlay(v,look,Leff) end
+  -- Inside the shelter (owner, Nov 24: "it should look different
+  -- atmospherically"): the storm's fog is held off at the shell, the air
+  -- is cool and clean with the shield's pale cast, a touch brighter.
+  local Leff=L*(1-.7*m)
+  if look then self:overlay(v,look,Leff);self:shelter(v,look,L*m) end
   if self.flash>.01 then
    local f=self.flash*L
    v.exposure+=.45*f;v.glare+=f;v.outdoor=v.outdoor:Lerp(rgb(200,206,255),.35*f)
@@ -356,8 +377,10 @@ function V:stepParticles(now,kind,L,look,m)
  self.layers.ash.Acceleration=dir*1.2;self.layers.glint.Acceleration=dir*.4
  local rates=kind and self.RATES[kind] or {}
  local WIND={grit=true,veil=true,pebble=true}
+ local shelterMist=(self.state and m>0) and 2.5*m or 0
  for name,e in pairs(self.layers) do
   local target=(rates[name] or 0)*L*(WIND[name] and (1-m) or (1-.85*m))
+  if name=='mist' then target=math.max(target,shelterMist) end
   if math.abs(e.Rate-target)>.5 or (target==0 and e.Rate~=0) then e.Rate=target end
  end
  if kind=='dust' and look then
