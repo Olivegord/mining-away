@@ -1,3 +1,13 @@
+## November 24 (night) — rubble 60% to full, never floating; gems jiggle in place, then fly (`53ffe54`)
+
+Owner: "make the rubble have a range where it could be 60 or could be full. also make sure it cant float. also make sure that gems dont move, they just jiggle, then suddenly fly and get stuck in the vacuum, then the pause and the pop". Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335); canonical refreshed. **Not published.**
+
+- **Size range** (`V.RUBBLE_REST_SCALE={.6,1}`): each piece picks its own rest size between 60% and full as it cracks free.
+- **No floating** (`FLOAT_GAP` .6, `V:pieceBottom`): whenever a piece comes to rest, its lowest point is measured against the rock under its middle. More than 0.6 studs above it and it falls again with real physics (three tries at most, so a piece balanced on a ledge with its middle over the hole is let be). Resting pieces are held up only by rock, so one that stopped on other rubble no longer hangs. In a 60 s Play the fall tally went from about 500 to 964.
+- **Gems** (`DigVacuum:stepGems`): held in your aim for 2.6 s the gem stays where it lies and only jiggles, harder and harder; then it flies to the lip in 0.16 s (`GEM_FLY`), sticks for 1.1 s with the mouth blocked, and pops. Looking away during the jiggle starts it over. This supersedes the slow creep toward the mouth.
+- **Tests:** `test_rock_chunks.py` (size within the range per piece, a floating piece falls, one lying on the rock stays), `test_dig_field_client`, `test_crew_loop`, `test_dig_flow` pass.
+- **Seen in one muted recorded Play** (stopped; Studio in Edit): mixed piece sizes; a gem on the lip and its credit about 4 s after the vacuum came on; no script errors. The jiggle in place was hidden behind rubble in that recording, and no frame was checked for a floating piece: both are for the owner's eye.
+
 ## November 24 (night) — live rubble: the pile slumps, falls and is shouldered aside; rubble never hides you (`9a9cd62` … `678a3d8`)
 
 Owner: "find something amazing to improve and keep improving", then "keep things simple, physical, and tactile". Chosen from recorded muted Plays of the dig loop (javelin, 40 s of digging, wading, vacuuming). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create saves 600–613; canonical `build/DRONE_GAME.rbxl` refreshed. **Not published.**

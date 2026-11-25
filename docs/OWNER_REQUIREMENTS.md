@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 24 (night) — rubble size range, no floating rubble, gems jiggle then fly
+
+"ok make the rubble have a range where it could be 60 or could be full. also make sure it cant float. also make sure that gems dont move, they just jiggl,e then suddenly fly and get stuck in the vacuum, then the pause and the pop". The gem note supersedes "it gets slowly pulled closer" (Nov 24 later). Built in PROJECT_STATE.
+
 ## November 24 (night) — keep improving; simple, physical, tactile
 
 "find osmething amazing to improve and keep improving until there is no more usage", then, while the first thing was being chosen: "and remember to keep things simple, physical, and tactile". An open brief, with that steer for every choice. First pick: the rubble pile, the thing the player touches, was a ghost. Built in PROJECT_STATE (Nov 24 night, live rubble). Not yet judged by the owner in Play. One part is a test the owner did not ask for by name: rubble pieces crumble to 60% of full size as they land (`V.RUBBLE_REST_SCALE`), for the standing "FAR too cluttered" and "REALLY hard to see depth" notes.
