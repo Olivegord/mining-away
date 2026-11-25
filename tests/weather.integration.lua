@@ -19,10 +19,16 @@ check('the day runs dawn, pastel, shadow, sunset, night and back',function()
  end
  local order=table.concat(seen,',')
  assert(order=='5,1,3,2,4,5' or order=='5,1,3,2,4','unexpected day order '..order)
- near(select(4,W.dayAt(.5)),15.7,.5)
- near(W.DAY_LENGTH,W.HOLD*5)
+ near(select(4,W.dayAt(.5)),17,1e-6)
+ -- One constant clock: the same step everywhere, no jumps.
+ local prev=select(4,W.dayAt(0))
+ for i=1,400 do
+  local c=select(4,W.dayAt(i/400))
+  local step=(c-prev)%24
+  near(step,24/400,1e-6)
+  prev=c
+ end
  assert(W.isNight(.85) and not W.isNight(.3),'night window')
- -- The clock keeps moving forward through midnight.
  local _,_,_,c1=W.dayAt(.85);local _,_,_,c2=W.dayAt(.9)
  assert(c1>20 or c1<6,'night clock '..c1);assert(c2<6 and c2>0,'past midnight '..c2)
 end)

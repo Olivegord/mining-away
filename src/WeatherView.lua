@@ -36,25 +36,25 @@ V.LOOKS={
  -- far side of the dig is gone, everything goes copper.
  dust={air=rgb(214,140,84),decay=rgb(110,62,34),density=.92,offset=.22,haze=6,glare=0,sun=.74,fill=.92,tint=rgb(255,196,140),bottom=rgb(90,40,10),
   exposure=.1,saturation=-.3,contrast=.14,sunTint=rgb(255,180,120),grade=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
-  cloud={cover=.8,density=.7,color=rgb(110,74,50)}},
+  cloud={cover=.8,density=.7,color=rgb(110,74,50)},bloom=.55,dof=.45},
  -- A charged violet murk, lightning walking the horizon: cold, drained,
  -- the ground washed steel-blue.
  ion={air=rgb(150,140,210),decay=rgb(60,50,110),density=.84,offset=.36,haze=4,glare=0,sun=.74,fill=.9,tint=rgb(196,200,255),bottom=rgb(20,16,70),
   exposure=.06,saturation=-.5,contrast=.16,sunTint=rgb(176,186,255),grade=rgb(196,204,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
-  cloud={cover=.84,density=.72,color=rgb(54,52,88)}},
+  cloud={cover=.84,density=.72,color=rgb(54,52,88)},bloom=1.1,dof=.3},
  -- Warm grey fallout drifting down, the world gone to monochrome.
  ash={air=rgb(178,166,156),decay=rgb(90,82,76),density=.5,offset=.3,haze=2.2,glare=0,sun=.74,fill=.92,tint=rgb(240,232,226),bottom=rgb(50,46,44),
   exposure=-.04,saturation=-.6,contrast=.06,sunTint=rgb(240,214,190),grade=rgb(236,226,216),hud=rgb(216,206,198),dome=rgb(236,222,210),
-  cloud={cover=.82,density=.7,color=rgb(92,86,82)}},
+  cloud={cover=.82,density=.7,color=rgb(92,86,82)},bloom=.5,dof=.35},
  -- A cold white-out with ice glinting in it and mist on the ground.
  rime={air=rgb(214,228,244),decay=rgb(130,160,200),density=.58,offset=.34,haze=3,glare=.1,sun=.9,fill=1,tint=rgb(220,232,255),bottom=rgb(60,90,130),
   exposure=.06,saturation=-.4,contrast=.02,sunTint=rgb(214,230,255),grade=rgb(214,232,255),hud=rgb(204,228,255),dome=rgb(200,232,255),
-  cloud={cover=.85,density=.7,color=rgb(214,224,238)}},
+  cloud={cover=.85,density=.7,color=rgb(214,224,238)},bloom=.75,dof=.4},
  -- Aurora: no haze at all; the air clearer than the day's, cold and clean,
  -- curtains in the sky and their colour washing slowly over the ground.
  aurora={air=rgb(190,230,230),decay=rgb(110,160,190),density=0,offset=0,haze=0,glare=0,sun=1,fill=1.05,tint=rgb(232,255,246),bottom=rgb(20,60,70),
   exposure=.04,saturation=.1,contrast=.04,sunTint=rgb(214,255,236),grade=rgb(228,252,244),hud=rgb(170,255,214),dome=rgb(150,255,210),
-  cloud={cover=.08,density=.3,color=rgb(220,240,236)},clear=true},
+  cloud={cover=.08,density=.3,color=rgb(220,240,236)},clear=true,bloom=1.3,dof=.12},
 }
 local NIGHT_AIR=.8 -- the day sky's air brightness; darker skies darken the front
 -- Skyboxes (free Creator Store skies, read in Edit on Nov 24 and deleted
@@ -67,6 +67,11 @@ V.SKIES={
  night={bk='rbxassetid://116758234',dn='rbxassetid://116758314',ft='rbxassetid://116758367',lf='rbxassetid://116758446',rt='rbxassetid://116758478',up='rbxassetid://116758496',stars=3000},
 }
 -- The clear sky's clouds and sun rays by preset (FunFX.LIGHTS index).
+V.MOON='rbxassetid://82346446894327'
+V.MOON_SIZE=28
+-- Bloom and far depth of field by preset (owner: "some dof, bloom in some
+-- situations"): a little glow at dawn and dusk, more at night.
+V.DAY_FX={[1]={bloom=.4,dof=.06},[2]={bloom=.7,dof=.1},[3]={bloom=.35,dof=.06},[4]={bloom=.9,dof=.08},[5]={bloom=.65,dof=.1}}
 V.DAY_CLOUDS={
  [1]={cover=.34,density=.5,color=rgb(255,255,255),rays=.05},
  [2]={cover=.42,density=.55,color=rgb(255,214,180),rays=.16},
@@ -350,16 +355,21 @@ function V:buildSky()
  if not self.daySky then
   local sky=Instance.new('Sky');sky.Name='WeatherDaySky';sky.StarCount=0;sky.Parent=Lighting;self.daySky=sky
  end
+ -- The moon is a dark ringed world, half in shadow (free decal "Ringed
+ -- Ilum", 82346446894327; owner, Nov 24: "a ringed realistic planet ...
+ -- sells the otherworldy feel"), large in the sky. Client-side only.
+ self.daySky.MoonTextureId=V.MOON;self.daySky.MoonAngularSize=V.MOON_SIZE
  self.skies={day=self.daySky}
  for name,spec in pairs(V.SKIES) do
   local sky=Instance.new('Sky');sky.Name='Weather_'..name
   sky.SkyboxBk=spec.bk;sky.SkyboxDn=spec.dn;sky.SkyboxFt=spec.ft;sky.SkyboxLf=spec.lf;sky.SkyboxRt=spec.rt;sky.SkyboxUp=spec.up
-  sky.StarCount=spec.stars;sky.CelestialBodiesShown=true;sky.SunAngularSize=self.daySky.SunAngularSize;sky.MoonAngularSize=11
+  sky.StarCount=spec.stars;sky.CelestialBodiesShown=true;sky.SunAngularSize=self.daySky.SunAngularSize;sky.MoonTextureId=V.MOON;sky.MoonAngularSize=V.MOON_SIZE
   self.skies[name]=sky
  end
  self.skyShelf=Instance.new('Folder');self.skyShelf.Name='WeatherSkies';self.skyShelf.Parent=self.folder
  for name,sky in pairs(self.skies) do if name~='day' then sky.Parent=self.skyShelf end end
  self.currentSky='day'
+ self.bloom=Lighting:FindFirstChildOfClass('BloomEffect')
  self.rays=Lighting:FindFirstChildOfClass('SunRaysEffect')
  self.rayBase=self.rays and self.rays.Intensity or .04
  local clouds=workspace.Terrain:FindFirstChildOfClass('Clouds')
@@ -388,6 +398,12 @@ function V:stepSky(current,kind,L,look,dt)
  local k=math.clamp(dt*1.5,0,1)
  c.Cover+=(cover-c.Cover)*k;c.Density+=(density-c.Density)*k;c.Color=c.Color:Lerp(color,k)
  if self.rays then self.rays.Intensity+=((self.rayBase/.04)*rays-self.rays.Intensity)*k end
+ local fx=V.DAY_FX[current] or V.DAY_FX[1]
+ local bloom,dof=fx.bloom,fx.dof
+ if look then bloom+=((look.bloom or bloom)-bloom)*L;dof+=((look.dof or dof)-dof)*L end
+ if self.bloom then self.bloom.Intensity+=(bloom-self.bloom.Intensity)*k end
+ local focus=Lighting:FindFirstChild('PlayFocus')
+ if focus and focus:IsA('DepthOfFieldEffect') then focus.FarIntensity+=(dof-focus.FarIntensity)*k end
 end
 
 -- Particles ride with the player: one holder per layer.

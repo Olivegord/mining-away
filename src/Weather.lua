@@ -23,8 +23,7 @@ W.RAMP=20 -- seconds a front builds up before it can hurt anyone
 W.FADE=14 -- seconds it takes to clear after it ends
 W.SAFE=210 -- studs from the base: the shelter dome's radius, covers Plot 1
 W.FAR=560 -- studs: fully exposed
-W.HOLD=90 -- seconds each lighting preset is held (owner, Nov 24: "90 seconds for each right now so i can test")
-W.BLEND=14 -- seconds of the hold spent blending into the next preset
+W.BLEND=14 -- seconds a preset spends blending into the next
 W.CLEAR={60,140} -- seconds of open sky between fronts (unused while PERIOD is set)
 W.FIRST={40,80} -- the first front after the server starts (unused while PERIOD is set)
 -- Owner, Nov 24: "make the weather also change every minute". While set, a
@@ -57,23 +56,27 @@ W.ROCK={G=-16,SPEED={58,88},EVERY={1.4,2.6},FROM={95,140},HEIGHT={5,22},SIZE={1.
 -- (sooner the farther out they are).
 W.STRIKE={ARM=1.7,RADIUS=7,DAMAGE=34,INTERVAL={9,4.5},LEAD=1.1,SCATTER=5}
 
--- The day: the lighting presets in order (FunFX.LIGHTS: 1 Pastel day,
--- 2 Sunset, 3 Shadow day, 4 Night, 5 Dawn), each held HOLD seconds, the
--- last BLEND of which blends into the next. A preset's hold runs from its
--- first clock to its second. clock runs on past 24 through the night.
-W.DAY_ORDER={{5,6.3,6.9},{1,8.2,12.9},{3,14.5,16.1},{2,17.2,17.6},{4,21,27.6}}
-W.DAY_LENGTH=W.HOLD*#W.DAY_ORDER
+-- The day: the clock runs at ONE constant rate (owner, Nov 24: "make sure
+-- the day night cycle does not have giant jumps in the sun and moon, but
+-- rather a constant cycling speed"), 24 hours over DAY_LENGTH seconds from
+-- CLOCK0. The lighting presets (FunFX.LIGHTS: 1 Pastel day, 2 Sunset,
+-- 3 Shadow day, 4 Night, 5 Dawn) are windows of that clock, each blending
+-- into the next over the last BLEND seconds of its window.
+W.DAY_LENGTH=450
+W.CLOCK0=5
+W.DAY_ORDER={{5,5,7.5},{1,7.5,13.5},{3,13.5,16.5},{2,16.5,19},{4,19,29}} -- {light, from clock, to clock}
 W.DAY={}
 do
- local n=#W.DAY_ORDER
- local blend=W.BLEND/W.HOLD/n
- for i,entry in ipairs(W.DAY_ORDER) do
-  local at=(i-1)/n
-  table.insert(W.DAY,{at=at,light=entry[1],clock=entry[2]})
-  table.insert(W.DAY,{at=at+1/n-blend,light=entry[1],clock=entry[3]})
+ local blend=W.BLEND/W.DAY_LENGTH
+ for _,entry in ipairs(W.DAY_ORDER) do
+  local at,to=(entry[2]-W.CLOCK0)/24,(entry[3]-W.CLOCK0)/24
+  table.insert(W.DAY,{at=at,light=entry[1]})
+  table.insert(W.DAY,{at=math.max(at,to-blend),light=entry[1]})
  end
- local first=W.DAY_ORDER[1]
- table.insert(W.DAY,{at=1,light=first[1],clock=first[2]+24})
+ table.insert(W.DAY,{at=1,light=W.DAY_ORDER[1][1]})
+end
+function W.clockAt(phase: number): number
+ return (W.CLOCK0+(phase%1)*24)%24
 end
 -- Where a new server starts the day: the pastel morning.
 W.START_PHASE=1/#W.DAY_ORDER
@@ -94,16 +97,16 @@ end
 function W.dayAt(phase: number): (number,number,number,number)
  phase=phase%1
  local days=W.DAY
+ local clock=W.clockAt(phase)
  for i=1,#days-1 do
   local a,b=days[i],days[i+1]
   if phase>=a.at and phase<b.at then
    local u=(phase-a.at)/(b.at-a.at)
-   local clock=(a.clock+(b.clock-a.clock)*u)%24
    return a.light,b.light,(a.light==b.light) and 0 or smooth(u),clock
   end
  end
  local last=days[#days]
- return last.light,last.light,0,last.clock%24
+ return last.light,last.light,0,clock
 end
 
 function W.isNight(phase: number): boolean
