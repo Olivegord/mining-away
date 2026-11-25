@@ -329,6 +329,7 @@ end
 function T:step(now: number)
  local dt=math.clamp(now-(self.stepAt or now),0,1/20);self.stepAt=now
  self:stepPrompt(now)
+ self:stepPillars(now)
  local me=Players.LocalPlayer
  local pickups=self.ctx.pickups
  local hand=me and handOf(me)
@@ -465,6 +466,50 @@ function T:step(now: number)
   if #ids>0 and self.ctx.command then pcall(function() self.ctx.command:FireServer('TowGems',{ids=ids}) end) end
  end
  self:stepWaypoint(now)
+end
+-- Loot pillars (Nov 25 ore pass): a soft beam of light in the ore's colour
+-- stands over each of your gems waiting in the rock, so a gem is never lost
+-- in the rubble. It thins out as you come close (you can see it then) and
+-- goes when the gem is on a rope or gone.
+local PILLAR_HEIGHT=9
+local PILLAR_NEAR,PILLAR_FAR=7,140
+function T:stepPillars(now: number)
+ local me=Players.LocalPlayer
+ local pickups=self.ctx.pickups
+ local root=rootOf(me)
+ self.pillars=self.pillars or {}
+ local seen={}
+ if pickups and pickups.digGems and me and root and not self:reduced() then
+  for _,c in ipairs(pickups:digGems(me.UserId)) do
+   local at=c.r.drawPosition or c.r.pos
+   if at and not self:tethered(c.r) then
+    seen[c.source]=true
+    local pillar=self.pillars[c.source]
+    if not pillar then
+     local color=c.r.color or Color3.new(1,1,1)
+     local part=Instance.new('Part');part.Name='GemPillar';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
+     part.Transparency=1;part.Size=Vector3.one*.1;part.CastShadow=false;part.Parent=self.folder
+     local a0=Instance.new('Attachment');a0.Parent=part
+     local a1=Instance.new('Attachment');a1.Position=Vector3.yAxis*PILLAR_HEIGHT;a1.Parent=part
+     local beam=Instance.new('Beam');beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=1
+     beam.Width0=.7;beam.Width1=.25;beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=1.6
+     beam.Color=ColorSequence.new(color:Lerp(Color3.new(1,1,1),.35),color);beam.Parent=part
+     local core=beam:Clone();core.Width0=.18;core.Width1=.06;core.Color=ColorSequence.new(Color3.new(1,1,1));core.Parent=part
+     pillar={part=part,beam=beam,core=core,born=now}
+     self.pillars[c.source]=pillar
+    end
+    pillar.part.CFrame=CFrame.new(at+Vector3.yAxis*.4)
+    local d=(at-root.Position).Magnitude
+    local fade=math.clamp((d-PILLAR_NEAR)/6,0,1)*math.clamp((PILLAR_FAR-d)/30,0,1)*math.clamp((now-pillar.born)/.5,0,1)
+    local k=1-fade
+    pillar.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.25+.75*k),NumberSequenceKeypoint.new(.55,.62+.38*k),NumberSequenceKeypoint.new(1,1)})
+    pillar.core.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.35+.65*k),NumberSequenceKeypoint.new(.7,.8+.2*k),NumberSequenceKeypoint.new(1,1)})
+   end
+  end
+ end
+ for source,pillar in pairs(self.pillars) do
+  if not seen[source] then pillar.part:Destroy();self.pillars[source]=nil end
+ end
 end
 -- While gems are in tow, a waypoint stands over the sell counter with what
 -- they will fetch (their cargo keys hold the price, weather marks included),
