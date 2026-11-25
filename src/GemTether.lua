@@ -1,0 +1,384 @@
+-- The gem tether (owner, Nov 25: "picking up gems is not satisfying. there
+-- has to be a better way. perhaps when you see a gem, there is a prompt to
+-- tether to it, which attaches a rope to the gem"). It replaces the
+-- vacuum's hold-aim / jiggle / jam / pop for dig gems; the vacuum now takes
+-- rubble only.
+--
+-- Simple, physical, tactile:
+--  * one prompt, on the one gem of yours you are looking at: in reach
+--    (REACH), on screen and not hidden behind rock. H (gamepad D-pad up), a
+--    click or a tap on the prompt fires the rope.
+--  * the hook flies out on a little arc paying the rope out behind it (a
+--    real rope: NODES points under gravity, slack until it is pulled), bites
+--    with a clink and yanks the gem up out of its spot.
+--  * then it reels in, faster and faster. The gem is dragged by the rope:
+--    it falls, bounces and skids on the rock, swings when it hangs below a
+--    ledge and scrapes up over a step, spinning as it goes.
+--  * at your hand it pops in (a burst of its colour, a ding that climbs with
+--    a run of catches, a small field of view kick) and the server is asked
+--    for it (VacuumGem). If it refuses, the gem lies back where it was.
+--  * up to MAX ropes at once: tether one, then the next.
+-- Client-only drawing; the server decides what is collected.
+local Players=game:GetService('Players')
+local T={}
+T.__index=T
+T.REACH=40 -- studs from you a gem can be tethered
+T.MAX=3 -- ropes out at once
+T.KEY=Enum.KeyCode.H
+T.PAD=Enum.KeyCode.DPadUp
+local NODES=10 -- points along a rope
+local ROPE=Color3.fromRGB(214,190,140)
+local ROPE_TAUT=Color3.fromRGB(255,236,190)
+local GRAVITY=-80 -- studs/s^2 on the gem and the rope
+local REEL_START,REEL_ACCEL,REEL_MAX=7,70,52 -- studs/s, studs/s^2, studs/s
+local CATCH=2.4 -- studs from your hand where it pops in
+local SPARK_TEX='rbxasset://textures/particles/sparkles_main.dds'
+
+function T.new(ctx: any)
+ local self=setmetatable({ctx=ctx,ropes={},runAt=-10,run=0,fovApplied=0,fovKick=0},T)
+ local folder=Instance.new('Folder');folder.Name='GemTether';folder.Parent=workspace;self.folder=folder
+ -- The prompt sits on an invisible anchor moved to the chosen gem.
+ local anchor=Instance.new('Part');anchor.Name='TetherPrompt';anchor.Anchored=true;anchor.CanCollide=false
+ anchor.CanQuery=false;anchor.CanTouch=false;anchor.Transparency=1;anchor.Size=Vector3.one*.2;anchor.Parent=folder
+ local prompt=Instance.new('ProximityPrompt');prompt.Name='Tether';prompt.ActionText='Tether';prompt.ObjectText=''
+ prompt.KeyboardKeyCode=T.KEY;prompt.GamepadKeyCode=T.PAD;prompt.HoldDuration=0
+ prompt.MaxActivationDistance=T.REACH+12;prompt.RequiresLineOfSight=false;prompt.ClickablePrompt=true
+ prompt.Exclusivity=Enum.ProximityPromptExclusivity.AlwaysShow;prompt.UIOffset=Vector2.new(0,-28)
+ prompt.Enabled=false;prompt.Parent=anchor
+ self.anchor=anchor;self.prompt=prompt
+ self.triggered=prompt.Triggered:Connect(function() self:fire(os.clock()) end)
+ -- Sparkles for the hook's bite and the catch.
+ local burst=Instance.new('Part');burst.Name='TetherBurst';burst.Anchored=true;burst.CanCollide=false;burst.CanQuery=false
+ burst.CanTouch=false;burst.Transparency=1;burst.Size=Vector3.one*.2;burst.Parent=folder
+ local spark=Instance.new('ParticleEmitter');spark.Texture=SPARK_TEX;spark.Rate=0;spark.LightEmission=.7;spark.LightInfluence=0
+ spark.Lifetime=NumberRange.new(.2,.45);spark.Speed=NumberRange.new(5,12);spark.SpreadAngle=Vector2.new(180,180);spark.Drag=6
+ spark.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.4),NumberSequenceKeypoint.new(1,0)})
+ spark.Parent=burst
+ self.burst=burst;self.spark=spark
+ return self
+end
+
+local function rootOf(player: Player?): BasePart?
+ local character=player and player.Character
+ local root=character and character:FindFirstChild('HumanoidRootPart')
+ return root and root:IsA('BasePart') and root or nil
+end
+-- The rope's near end: your right hand.
+local function handOf(player: Player): Vector3?
+ local character=player.Character
+ if not character then return nil end
+ local hand=character:FindFirstChild('RightHand') or character:FindFirstChild('Right Arm')
+ if hand and hand:IsA('BasePart') then return hand.Position end
+ local root=rootOf(player)
+ return root and root.CFrame:PointToWorldSpace(Vector3.new(1.2,.2,-.6)) or nil
+end
+function T:reduced(): boolean
+ return self.ctx.reduced~=nil and self.ctx.reduced()==true
+end
+function T:floorAt(at: Vector3): number?
+ local f=self.ctx.surfaceY
+ return f and f(at) or nil
+end
+function T:puff(at: Vector3,color: Color3,count: number)
+ if self:reduced() then return end
+ self.burst.CFrame=CFrame.new(at)
+ self.spark.Color=ColorSequence.new(Color3.new(1,1,1),color)
+ self.spark:Emit(count)
+end
+function T:play(name: string,at: Vector3?,opts: any)
+ if self.ctx.audio then self.ctx.audio:play(name,at,opts) end
+end
+
+-- A gem you can see: in front of the camera, on screen, and no dig rock
+-- between it and the camera.
+function T:visible(camera: Camera,at: Vector3): (boolean,number)
+ local point,onScreen=camera:WorldToViewportPoint(at)
+ if not onScreen or point.Z<=0 then return false,math.huge end
+ local size=camera.ViewportSize
+ local off=Vector2.new(point.X/size.X-.5,point.Y/size.Y-.5).Magnitude
+ local rock=self.ctx.rock and self.ctx.rock()
+ if rock then
+  local params=self.params
+  if not params then params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;self.params=params end
+  params.FilterDescendantsInstances={rock}
+  local from=camera.CFrame.Position
+  local to=at-from
+  if to.Magnitude>.5 then
+   local hit=workspace:Raycast(from,to-to.Unit*.6,params)
+   if hit then return false,math.huge end
+  end
+ end
+ return true,off
+end
+function T:tethered(r: any): boolean
+ for _,rope in ipairs(self.ropes) do if rope.r==r then return true end end
+ return false
+end
+-- Picks the gem the prompt goes on: the one nearest the middle of the screen
+-- (and a little, the nearest to you).
+function T:stepPrompt(now: number)
+ local me=Players.LocalPlayer
+ local root=rootOf(me)
+ local camera=workspace.CurrentCamera
+ local pickups=self.ctx.pickups
+ if not root or not camera or not pickups or not pickups.digGems or #self.ropes>=T.MAX then
+  self.target=nil;self.prompt.Enabled=false;return
+ end
+ if now<(self.scanAt or 0) then
+  if self.target and self.target.r.view.Parent then self.anchor.CFrame=CFrame.new(self.target.r.drawPosition or self.target.r.pos) end
+  return
+ end
+ self.scanAt=now+.1
+ local best,bestScore
+ for _,c in ipairs(pickups:digGems(me.UserId)) do
+  local at=c.r.drawPosition or c.r.pos
+  if at and not self:tethered(c.r) and (at-root.Position).Magnitude<=T.REACH then
+   local seen,off=self:visible(camera,at)
+   if seen then
+    local score=off+(at-root.Position).Magnitude/T.REACH*.25
+    if not bestScore or score<bestScore then best,bestScore=c,score end
+   end
+  end
+ end
+ self.target=best
+ if best then
+  self.anchor.CFrame=CFrame.new(best.r.drawPosition or best.r.pos)
+  local full=self.ctx.bagFull~=nil and self.ctx.bagFull()==true
+  self.prompt.ActionText=full and 'Backpack full' or 'Tether'
+ end
+ self.prompt.Enabled=best~=nil
+end
+
+-- Fires a rope at the prompted gem.
+function T:fire(now: number)
+ local c=self.target
+ local me=Players.LocalPlayer
+ local pickups=self.ctx.pickups
+ if not c or not me or not pickups or #self.ropes>=T.MAX or self:tethered(c.r) then return end
+ local hand=handOf(me)
+ if not hand or not c.r.view.Parent then return end
+ if self.ctx.bagFull and self.ctx.bagFull() then
+  self:play('geode_reject',hand,{level=.35,pitch=1.4})
+  return
+ end
+ local at=c.r.drawPosition or c.r.pos
+ pickups:vacuumTake(c.r)
+ local dist=(at-hand).Magnitude
+ local rope={c=c,r=c.r,phase='shoot',at=now,from=hand,gem=at,rot=c.r.view.CFrame.Rotation,vel=Vector3.zero,
+  spin=Vector3.zero,color=c.r.color or Color3.new(1,1,1),flight=.1+dist/110,length=dist*1.05,nodes={},prev={},floors={}}
+ -- The rope: NODES points, all at your hand to start.
+ local holder=Instance.new('Part');holder.Name='Rope';holder.Anchored=true;holder.CanCollide=false;holder.CanQuery=false
+ holder.CanTouch=false;holder.Transparency=1;holder.Size=Vector3.one*.1;holder.CFrame=CFrame.new();holder.Parent=self.folder
+ local atts,beams={},{}
+ for i=1,NODES do
+  rope.nodes[i]=hand;rope.prev[i]=hand
+  local a=Instance.new('Attachment');a.Parent=holder;atts[i]=a
+ end
+ for i=1,NODES-1 do
+  local b=Instance.new('Beam');b.Attachment0=atts[i];b.Attachment1=atts[i+1];b.FaceCamera=true;b.Segments=1
+  b.Width0=.13;b.Width1=.13;b.LightInfluence=.6;b.LightEmission=.15;b.Color=ColorSequence.new(ROPE)
+  b.Transparency=NumberSequence.new(0);b.Parent=holder;beams[i]=b
+ end
+ rope.holder=holder;rope.atts=atts;rope.beams=beams
+ table.insert(self.ropes,rope)
+ self.scanAt=0
+ self:play('flag_swish',hand,{level=1.1,pitch=1.5})
+ self:play('jav_whoosh',hand,{level=.4,pitch=1.6})
+end
+
+-- The rope, by verlet: gravity on the inner points, kept to its length,
+-- both ends pinned, never through the rock.
+function T:stepRope(rope: any,hand: Vector3,tip: Vector3,dt: number,taut: boolean)
+ local n=NODES
+ local nodes,prev=rope.nodes,rope.prev
+ local seg=rope.length/(n-1)
+ local g=Vector3.yAxis*GRAVITY*dt*dt
+ nodes[1]=hand;prev[1]=hand
+ nodes[n]=tip;prev[n]=tip
+ for i=2,n-1 do
+  local p=nodes[i]
+  local v=(p-prev[i])*.96
+  prev[i]=p
+  nodes[i]=p+v+g
+ end
+ for _=1,8 do
+  for i=1,n-1 do
+   local a,b=nodes[i],nodes[i+1]
+   local d=b-a
+   local m=d.Magnitude
+   if m>seg and m>1e-4 then
+    local fix=d*((m-seg)/m)
+    if i==1 then nodes[i+1]=b-fix
+    elseif i+1==n then nodes[i]=a+fix
+    else nodes[i]=a+fix*.5;nodes[i+1]=b-fix*.5 end
+   end
+  end
+ end
+ -- Lies on the rock rather than through it (each point's floor is looked
+ -- up a few times a second).
+ rope.floorAt=rope.floorAt or 0
+ local look=os.clock()>=rope.floorAt
+ if look then rope.floorAt=os.clock()+.08 end
+ for i=2,n-1 do
+  if look then rope.floors[i]=self:floorAt(nodes[i]) end
+  local f=rope.floors[i]
+  if f and nodes[i].Y<f+.08 then
+   local p=nodes[i]
+   nodes[i]=Vector3.new(p.X,f+.08,p.Z)
+   -- (drag along the ground)
+   prev[i]=prev[i]:Lerp(nodes[i],.3)
+  end
+ end
+ for i=1,n do rope.atts[i].Position=nodes[i] end
+ local color=ColorSequence.new(taut and ROPE_TAUT or ROPE)
+ for _,b in ipairs(rope.beams) do b.Color=color end
+end
+
+function T:dropRope(rope: any,keepGem: boolean?)
+ if rope.holder then rope.holder:Destroy();rope.holder=nil end
+ if not keepGem and rope.phase~='caught' and self.ctx.pickups then self.ctx.pickups:vacuumRelease(rope.r) end
+end
+
+function T:step(now: number)
+ local dt=math.clamp(now-(self.stepAt or now),0,1/20);self.stepAt=now
+ self:stepPrompt(now)
+ local me=Players.LocalPlayer
+ local pickups=self.ctx.pickups
+ local hand=me and handOf(me)
+ local root=me and rootOf(me)
+ self.fovKick*=math.exp(-dt*8)
+ self:stepFov(self:reduced() and 0 or self.fovKick)
+ for i=#self.ropes,1,-1 do
+  local rope=self.ropes[i]
+  local r=rope.r
+  local gone=not r.view.Parent or not hand or not root or not pickups
+  if not gone and rope.phase~='caught' and (rope.gem-root.Position).Magnitude>T.REACH+25 then gone=true end
+  if gone then self:dropRope(rope);table.remove(self.ropes,i);continue end
+  if rope.phase=='shoot' then
+   -- The hook flies out on a little arc, paying the rope out behind it.
+   local u=math.clamp((now-rope.at)/rope.flight,0,1)
+   local d=(rope.gem-hand).Magnitude
+   local tip=hand:Lerp(rope.gem,u)+Vector3.yAxis*math.sin(u*math.pi)*math.min(4,d*.12)
+   rope.length=math.max(1,(tip-hand).Magnitude*1.12)
+   self:stepRope(rope,hand,tip,dt,false)
+   if u>=1 then
+    -- Bites: a clink, a spark, and the gem is yanked up out of its spot.
+    rope.phase='reel';rope.reelAt=now;rope.speed=REEL_START
+    rope.length=d*1.02
+    local to=hand-rope.gem
+    local flat=Vector3.new(to.X,0,to.Z)
+    flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zero
+    rope.vel=flat*6+Vector3.yAxis*14
+    rope.spin=Vector3.new(math.random()-.5,math.random()-.5,math.random()-.5)*14
+    self:puff(rope.gem,rope.color,6)
+    self:play('jav_stick',rope.gem,{level=.5,pitch=1.7})
+    self:play('gem_land',rope.gem,{level=.9,pitch=1.25})
+    self:rumble(.4)
+   end
+  elseif rope.phase=='reel' then
+   -- Reels in, faster and faster; the rope drags the gem.
+   rope.speed=math.min(REEL_MAX,rope.speed+REEL_ACCEL*dt)
+   rope.length=math.max(CATCH*.5,rope.length-rope.speed*dt)
+   local v=rope.vel+Vector3.yAxis*GRAVITY*dt
+   local p=rope.gem+v*dt
+   -- The rope only pulls (never pushes): past its length the gem is held
+   -- to it and its outward speed is taken off, plus a tug.
+   local d=p-hand
+   local m=d.Magnitude
+   local taut=false
+   if m>rope.length and m>1e-3 then
+    local out=d/m
+    p=hand+out*rope.length
+    local away=v:Dot(out)
+    if away>0 then v-=out*away end
+    v-=out*rope.speed*.35
+    taut=true
+   end
+   -- The rock: it bounces and skids; against a step it scrapes up over the lip.
+   local floor=self:floorAt(p)
+   if floor then
+    local bottom=floor+.35
+    if p.Y<bottom then
+     local climb=bottom-p.Y
+     if climb>1.2 then
+      p=Vector3.new(p.X,p.Y+math.min(climb,30*dt),p.Z)
+      v=Vector3.new(v.X*.6,math.max(v.Y,10),v.Z*.6)
+     else
+      if v.Y< -6 and now>=(rope.clinkAt or 0) then
+       rope.clinkAt=now+.12
+       self:play('crystal_fall_tink',p,{level=math.clamp(-v.Y/30,.3,1),pitch=1.2+math.random()*.2})
+      end
+      p=Vector3.new(p.X,bottom,p.Z)
+      v=Vector3.new(v.X*.92,v.Y<0 and -v.Y*.35 or v.Y,v.Z*.92)
+     end
+    end
+   end
+   rope.vel=v;rope.gem=p
+   -- It tumbles as it goes (rolling along the way it moves).
+   local flatV=Vector3.new(v.X,0,v.Z)
+   if flatV.Magnitude>.2 then
+    rope.spin=rope.spin:Lerp(Vector3.yAxis:Cross(flatV.Unit)*flatV.Magnitude*.6,math.min(1,dt*6))
+   end
+   if rope.spin.Magnitude>1e-3 then rope.rot=CFrame.fromAxisAngle(rope.spin.Unit,rope.spin.Magnitude*dt)*rope.rot end
+   pickups:vacuumPose(r,CFrame.new(p)*rope.rot,1)
+   self:stepRope(rope,hand,p,dt,taut)
+   if (p-hand).Magnitude<=CATCH then self:catch(rope,hand,now) end
+  else
+   -- Caught: the rope snaps back into your hand and goes; then it waits on
+   -- the server's credit (PickupView lets the gem go then).
+   local u=math.clamp((now-rope.caughtAt)/.12,0,1)
+   if rope.holder then
+    rope.length=math.max(.05,rope.length*(1-u))
+    self:stepRope(rope,hand,hand:Lerp(rope.gem,1-u),dt,false)
+    if u>=1 then rope.holder:Destroy();rope.holder=nil end
+   end
+   local source=rope.c.source
+   if (source:GetAttribute('CollectedAt') or 0)>0 or not source.Parent then table.remove(self.ropes,i)
+   elseif now-rope.caughtAt>2.5 then pickups:vacuumRelease(r);self:dropRope(rope,true);table.remove(self.ropes,i) end
+  end
+ end
+end
+
+-- At your hand: it pops in. A run of catches rings higher.
+function T:catch(rope: any,hand: Vector3,now: number)
+ rope.phase='caught';rope.caughtAt=now
+ self.ctx.pickups:vacuumPopped(rope.r)
+ self.run=now-self.runAt<4 and math.min(8,self.run+1) or 0;self.runAt=now
+ self:puff(hand,rope.color,18)
+ self:play('gem_pop',hand,{level=1})
+ self:play('sale_gem',hand,{level=.9,pitch=1.25+self.run*.08})
+ self.fovKick+=2.2
+ self:rumble(.7)
+ if self.ctx.command then pcall(function() self.ctx.command:FireServer('VacuumGem',{id=rope.c.id}) end) end
+end
+
+-- A small field of view kick on the catch; added on top of whatever else
+-- sets it and given back exactly.
+function T:stepFov(want: number)
+ local camera=workspace.CurrentCamera
+ if not camera or camera.CameraType==Enum.CameraType.Scriptable then return end
+ local d=want-self.fovApplied
+ if math.abs(d)<.01 then return end
+ camera.FieldOfView=math.clamp(camera.FieldOfView+d,20,110)
+ self.fovApplied=want
+end
+function T:rumble(amount: number)
+ local UIS=game:GetService('UserInputService')
+ local last=UIS.GetLastInputType and UIS:GetLastInputType()
+ if not (last and last.Name:match('^Gamepad')) then return end
+ pcall(function()
+  local haptics=game:GetService('HapticService')
+  haptics:SetMotor(Enum.UserInputType.Gamepad1,Enum.VibrationMotor.Small,amount)
+  task.delay(.12,function() pcall(function() haptics:SetMotor(Enum.UserInputType.Gamepad1,Enum.VibrationMotor.Small,0) end) end)
+ end)
+end
+
+function T:destroy()
+ for _,rope in ipairs(self.ropes) do self:dropRope(rope) end
+ self.ropes={}
+ self:stepFov(0)
+ if self.triggered then self.triggered:Disconnect() end
+ self.folder:Destroy()
+end
+
+return T

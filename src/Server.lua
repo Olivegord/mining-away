@@ -1577,9 +1577,12 @@ function scene.creditOreDrop(p,drop,id,target,quiet)
  end
  return accepted
 end
--- The vacuum swallowed a dig gem (client DigVacuum, at the gem's pop): it is
--- credited if it is yours, still there, and near you.
-local VACUUM_GEM_REACH=34
+-- A dig gem reached your hand on the tether (client GemTether, at the catch;
+-- the action keeps its old name, from when the vacuum swallowed gems): it is
+-- credited if it is yours, still there, and near you. (60: the tether's 40
+-- studs, the gem falling into the pit on the client, and walking while it
+-- reels in.)
+local VACUUM_GEM_REACH=60
 function scene.vacuumGem(p,payload)
  local id=type(payload)=='table' and payload.id
  if not R.finite(id) or id%1~=0 then return end

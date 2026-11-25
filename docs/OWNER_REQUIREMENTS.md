@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 — vacuum: more fun, reach a step up or down, less clutter; gems on a tether, a smaller glow, gems fall
+
+"rework the vacuum. make it way more fun. also make sure it can reach rocks that are a step above or below you. visually, the vacuum is cluttered, and picking up gems is not satisfying. there has to be a better way. perhaps when you see a gem, there is a prompt to tether too it, which attatches a rope to the gem. also tone down the giant particle in the middle of the gem, and make sure gems call fall". This supersedes the Nov 24 gem pull through the vacuum (hold aim, jiggle, fly, jam, pop) and the three-layer cone. Built in PROJECT_STATE.
+
 ## November 25 — mostly big rubble back; the biggest pieces split
 
 "hmm. get mostly big rubble peices back. i liked how they looked. also, you cna make it so that the biggest peices split instead". The big pieces are the look to keep; this supersedes the 60% crumble test as the default. Built in PROJECT_STATE.

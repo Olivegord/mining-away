@@ -29,6 +29,7 @@ local DigCube=require('./DigCube')
 local StrikeArt=RoleEffectView and RoleEffectView.StrikeArt or nil
 local RockChunks=require('./RockChunks')
 local DigVacuum=require('./DigVacuum')
+local GemTether=require('./GemTether')
 RockChunks.wedges=DigCube.polyWedges
 local ROCK,ROCK_VARIANT=DigCube.rockLook()
 RockChunks.material=ROCK;RockChunks.variant=ROCK_VARIANT
@@ -4344,8 +4345,6 @@ function V:vacuumDust(vac: any,now: number)
   end
  end
  if #list>0 and vac.full then vac:choke(now);list={} end
- -- A gem stuck on the lip blocks the mouth: nothing new is taken.
- if #list>0 and vac.jammed and vac:jammed() then list={} end
  if #list>0 then
   table.sort(list,function(a,b) return a.d<b.d end)
   if (vac.grabAt or 0)<now-.1 then vac.grabAt=now end
@@ -4465,9 +4464,6 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local d=to.Magnitude
  local flatD=Vector3.new(to.X,0,to.Z).Magnitude
  if flatD>DigVacuum.RANGE+8 then return self:dropPull(f) end
- -- The mouth is blocked by a gem: a piece still on its way drops where it
- -- is (and falls, live rubble); one about to go in still does.
- if flatD>2.5 and vac.jammed and vac:jammed() then return self:dropPull(f) end
  if d<.8 or now-f.pt0>2.5 then
   local last=entry~=nil and #entry.frags>=3
   if last then for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end end
@@ -5193,6 +5189,10 @@ V.Field=Field
 function V.newField(ctx: any)
  local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil},Field)
  self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat,bagFull=ctx.bagFull,pickups=ctx.pickups})
+ -- Dig gems come in on a rope (GemTether), not through the vacuum.
+ self.tether=GemTether.new({command=ctx.command,audio=ctx.audio,reduced=ctx.reduced,bagFull=ctx.bagFull,pickups=ctx.pickups,
+  surfaceY=function(at: Vector3) return self:surfaceY(at) end,
+  rock=function() return ctx.world:FindFirstChild('DigField') end})
  table.insert(self.connections,UIS.InputBegan:Connect(function(input,processed) V.inputBegan(self :: any,input,processed) end))
  table.insert(self.connections,UIS.InputEnded:Connect(function(input,processed) self:inputEnded(input,processed) end))
  return self
@@ -5240,8 +5240,18 @@ function Field:update()
  local now=os.clock()
  if now>=self.scanAt then self.scanAt=now+.5;self:scan() end
  self.vac:step(now)
+ self.tether:step(now)
  for _,view in pairs(self.views) do if view.cube then view:update() end end
  self:stepLamp(now)
+end
+-- The top of the dig rock under a point, in whichever chunk it is (nil off
+-- the built chunks). Falling gems (PickupView) and the tether's rope and gem
+-- rest on it.
+function Field:surfaceY(at: Vector3): number?
+ local i,j=DigCube.chunkAt(at.X,at.Z)
+ local view=self.views[DigCube.chunkKey(i,j)]
+ if view and view.cube then return view:surfaceY(at) end
+ return nil
 end
 -- The pit lamp and shade follow the chunk you stand in; crossing a border
 -- hands them over, so the light does not jump.
@@ -5312,6 +5322,7 @@ end
 function Field:destroy()
  for _,c in ipairs(self.connections) do c:Disconnect() end
  self.vac:destroy()
+ self.tether:destroy()
  for key,view in pairs(self.views) do view:destroy();self.views[key]=nil end
 end
 

@@ -18,6 +18,18 @@ Owner: "get mostly big rubble pieces back. i liked how they looked. also, you ca
 - **Seen in one muted Play** (stopped; Studio in Edit): 45 s of digging and a walk into the pit, one screenshot: big slabs again with a few smaller pieces; no script errors.
 - **Not verified:** the headless tests were not run. The Luau binary they use lived in `/private/tmp/mining-away-luau` and is gone (the temp folder was cleared). `test_rock_chunks.py` has new checks for both settings that have never been executed.
 
+## November 25 — gems on a tether; vacuum reaches a step, decluttered; gems fall
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Branch `codex/tether-vacuum`, merged to `main`. **Not published.**
+
+- **Gem tether (`src/GemTether.lua`, run by the dig field in `DigCubeView`):** one ProximityPrompt, "Tether", sits on the one gem of yours you are looking at: within 40 studs (`REACH`), on screen, no dig rock between it and the camera; the one nearest the middle of the screen wins. H, gamepad D-pad up, a click or a tap fires it. The hook flies out on a small arc paying out a rope (10 verlet points under gravity, lying on the rock), bites with a clink and a spark and yanks the gem up. Then it reels in, accelerating from 7 to 52 studs/s: the gem is dragged by the rope (only pulled, never pushed), falls, bounces and skids on the rock (clinks on hard landings), swings below a ledge and scrapes up over a step, tumbling as it goes. Within 2.4 studs of your right hand it pops in: sparkles in its colour, `gem_pop`, a `sale_gem` ding that climbs through a run of catches (4 s window), a 2.2° FOV kick, and the server ask (`VacuumGem`, name kept). Up to 3 ropes at once. A full backpack shows "Backpack full" and refuses. If the server refuses, the gem lies back where it was after 2.5 s.
+- **Server:** `VACUUM_GEM_REACH` 34 → 60 (tether reach, the client-side fall, walking while it reels).
+- **Vacuum (`DigVacuum`):** gems removed (no hold-aim, jiggle, jam, blocked mouth). Reach above your feet `RISE` 5 → 10 (a whole step), below `DROP` 14 → 16. Cone: one layer of 10 ribbons (was 3 layers, 42), no rim (was 32 beams), 16 specks (was 40), 3 clouds (was 9). The run counter shows only on milestone runs (10/25/50/100). Spin-up .45 → .25 s, base power .55 → .7.
+- **Gem glow (`PickupView`, dig gems only):** the halo billboard is 38% of its size (was 4.4–5.5 studs across) and much fainter; the facet glint is about half as wide and dim.
+- **Gems fall (`PickupView` stepSink, `Field:surfaceY`):** a dig gem's rock is looked at every 0.15 s (raycast on the drawn rock); when it has been dug out the gem drops under gravity to what is left and lands with a clink. Client-side only; the server's position is unchanged, which is why the credit reach grew.
+- **HUD:** the dig hint reads "VACUUM the rock. Tether gems (H)."
+- **Checked:** all seven bundles parsed with `loadstring` in Studio Edit (nothing written). The headless tests were not run (no Luau binary on this Mac).
+
 ## November 24 (night) — rubble 60% to full, never floating; gems jiggle in place, then fly (`53ffe54`)
 
 Owner: "make the rubble have a range where it could be 60 or could be full. also make sure it cant float. also make sure that gems dont move, they just jiggle, then suddenly fly and get stuck in the vacuum, then the pause and the pop". Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335); canonical refreshed. **Not published.**

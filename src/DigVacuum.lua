@@ -46,6 +46,17 @@
 --    jams on the lip for JAM seconds: the hum shrieks up, the tool shakes,
 --    sparkles leak; then it pops in: a burst of its color, a small field of
 --    view pop and a suction pop; the server is asked (VacuumGem) then
+-- Then (owner, Nov 25: "rework the vacuum. make it way more fun. also make
+-- sure it can reach rocks that are a step above or below you. visually, the
+-- vacuum is cluttered, and picking up gems is not satisfying"):
+--  * gems no longer go through the vacuum: they come in on a rope
+--    (GemTether). The hold-aim, jiggle, jam on the lip and pop are gone, and
+--    so is the mouth being blocked by a jammed gem
+--  * it reaches a whole step up (RISE) and further down (DROP)
+--  * the cone is one light layer (was three, 42 ribbons) with no rim, 16
+--    specks (was 40) and 3 clouds (was 9); the run counter only shows on a
+--    milestone run
+--  * it bites at once: quicker spin-up and more power before a run builds
 local MILESTONES={[10]=true,[25]=true,[50]=true,[100]=true}
 -- Client-only drawing; the server decides what is collected.
 local Players=game:GetService('Players')
@@ -53,8 +64,8 @@ local Vac={}
 Vac.__index=Vac
 Vac.RANGE=18 -- studs (flat) the fan reaches from the mouth
 Vac.ANGLE=math.rad(30) -- either side of straight ahead
-Vac.DROP=14 -- studs below your feet it still reaches (down into a pit)
-Vac.RISE=5 -- studs above your feet
+Vac.DROP=16 -- studs below your feet it still reaches (down into a pit, a step or more)
+Vac.RISE=10 -- studs above your feet (a whole step up; was 5, which missed the rubble on it)
 Vac.TILT=math.rad(-10) -- the tool and cone point this much down, always
 local CONE_ANGLE=math.rad(24) -- the drawn cone's half-angle
 local COS=math.cos(Vac.ANGLE)
@@ -82,30 +93,20 @@ local MOUTH_X=.92
 -- in view.
 local TOOL=1.5
 local TAIL=.55 -- seconds the vacuum spins down after it is put away
-local SPIN_UP=.45 -- seconds to working power
+local SPIN_UP=.25 -- seconds to working power
 local DRIVE_RUN=40 -- pieces in a run to full drive
-local RIM=32 -- segments of the rim
+local RIM=0 -- segments of the rim (none: owner, Nov 25, "cluttered")
 -- The cone's layers, outside in: r, its radius (of the full cone); n
 -- ribbons; twist, how far the mouth end turns ahead of the rim end; spin,
 -- radians a second (and which way); alpha, how see-through; cloud, a cloud
 -- texture flowing in, len studs a repeat, speed its flow.
+-- (Owner, Nov 25: "visually, the vacuum is cluttered". One light layer.)
 local SHELLS={
- {r=1,n=18,twist=.6,spin=.45,alpha=.62,cloud=true,len=9,speed=1},
- {r=.62,n=14,twist=-.9,spin=-.85,alpha=.6,cloud=true,len=6,speed=1.6},
- {r=.3,n=10,twist=1.4,spin=1.6,alpha=.82},
+ {r=1,n=10,twist=.8,spin=.6,alpha=.82,cloud=true,len=9,speed=1.2},
 }
 local CLOUD_TEX='rbxasset://textures/particles/smoke_main.dds'
-local SPARK_TEX='rbxasset://textures/particles/sparkles_main.dds'
-local MOTES=40
-local CLOUDS=9
--- Owner, Nov 24 (later): "you have to aim your thing at the gem for a
--- whle (no looking away then back) and during that time it gets slowly
--- pulled closer and shakes a bit ... the rock should also be full size and
--- clearly stuck to the front of the vacuum before being pulled in".
-local HOLD=2.6 -- seconds of steady aim while the gem is drawn to the mouth
-local AIM_COS=math.cos(math.rad(16)) -- how straight at it you must aim
-local GEM_FLY=.16 -- seconds its sudden flight to the mouth takes
-local JAM=1.1 -- seconds it sits stuck on the lip, full size, before it pops in
+local MOTES=16
+local CLOUDS=3
 local FOV_PULL=2.5 -- degrees the camera eases in at full power
 local GRIP=Vector3.new(1.35,-.15,-1.5)
 
@@ -114,7 +115,7 @@ function Vac:live(now: number): boolean
  return self.on or now<(self.tail or 0)
 end
 function Vac.new(ctx: any)
- return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,drive=0,power=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10,full=false,chokeAt=-10,fovApplied=0,fovKick=0,gemHeat=0},Vac)
+ return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,drive=0,power=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10,full=false,chokeAt=-10,fovApplied=0},Vac)
 end
 
 -- Rumble: a gamepad (or a phone that supports it) gets a short buzz on top
@@ -212,18 +213,7 @@ function Vac:rig(player: Player): any
    e.Color=ColorSequence.new(AIR);e.Parent=carrier
    clouds[n]={part=carrier,emitter=e}
   end
-  -- Sparkles: leaking from a jammed gem, and its burst as it pops in.
-  local burst=part(model,'GemBurst',AIR);burst.Transparency=1;burst.Size=Vector3.one*.3
-  local spark=Instance.new('ParticleEmitter');spark.Texture=SPARK_TEX;spark.Rate=0;spark.LightEmission=.8;spark.LightInfluence=0
-  spark.Lifetime=NumberRange.new(.25,.6);spark.Speed=NumberRange.new(6,16);spark.SpreadAngle=Vector2.new(180,180);spark.Drag=5
-  spark.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.55),NumberSequenceKeypoint.new(1,0)})
-  spark.Parent=burst
-  local chunk=Instance.new('ParticleEmitter');chunk.Rate=0;chunk.LightEmission=.5;chunk.LightInfluence=.3
-  chunk.Lifetime=NumberRange.new(.3,.55);chunk.Speed=NumberRange.new(4,10);chunk.SpreadAngle=Vector2.new(70,70);chunk.Drag=3
-  chunk.Acceleration=Vector3.new(0,-30,0);chunk.Rotation=NumberRange.new(0,360);chunk.RotSpeed=NumberRange.new(-300,300)
-  chunk.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.3),NumberSequenceKeypoint.new(1,0)})
-  chunk.Parent=burst
-  cone={anchor=anchor,shells=shells,rimAt=rimAt,rimBeams=rimBeams,motes=motes,clouds=clouds,burst=burst,spark=spark,chunk=chunk}
+  cone={anchor=anchor,shells=shells,rimAt=rimAt,rimBeams=rimBeams,motes=motes,clouds=clouds}
  end
  r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false,hum={},whine={}}
  if player==Players.LocalPlayer then
@@ -400,17 +390,14 @@ function Vac:step(now: number)
  local wantDrive=self.on and not self.full and math.min(1,self.chain/DRIVE_RUN) or 0
  self.drive+=(wantDrive-self.drive)*math.min(1,dt*(wantDrive>self.drive and 3 or 1.2))
  local s=1-(1-self.spin)^2
- self.power=s*(self.full and .3 or .55+.45*self.drive)
+ self.power=s*(self.full and .3 or .7+.3*self.drive)
  self.boost=math.max(0,self.boost-dt*2.2)
  self.bulge=math.max(0,self.bulge-dt*7)
  self.squash=math.max(0,self.squash-dt*6)
  self.strainV=math.max(0,self.strainV-dt*2.5)
  self:stepRumble(dt)
  local reduced=self.ctx.reduced~=nil and self.ctx.reduced()==true
- -- (A gem popping in kicks the view out a touch.)
- self.fovKick*=math.exp(-dt*7)
- if self.gem and self.gem.phase=='jam' then self.gemHeat=1 elseif not (self.gem and self.gem.phase=='pull') then self.gemHeat=math.max(0,self.gemHeat-dt*2) end
- self:stepFov(reduced and 0 or ((self.on and not self.full) and -FOV_PULL*self.power*(.4+.6*self.drive) or 0)+self.fovKick)
+ self:stepFov(reduced and 0 or ((self.on and not self.full) and -FOV_PULL*self.power*(.4+.6*self.drive) or 0))
  local camera=workspace.CurrentCamera
  for _,player in ipairs(Players:GetPlayers()) do
   local proot=torsoRoot(player)
@@ -442,7 +429,6 @@ function Vac:step(now: number)
    if self.ctx.audio then self.ctx.audio:stopLoop(r.hum);self.ctx.audio:stopLoop(r.whine) end
   end
  end
- self:stepGems(now,dt)
 end
 
 function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number,reduced: boolean,mine: boolean)
@@ -459,9 +445,6 @@ function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number
  local shake=Vector3.zero
  if strain>0 then shake=Vector3.new(0,math.sin(now*90)*.06,math.cos(now*77)*.06)*strain end
  if choke then shake+=Vector3.new(0,math.sin(now*23)*.03,0)*(math.sin(now*5)>.3 and 1 or 0) end
- -- A gem jammed on the lip: it shakes.
- local jammed=mine and self.gemHeat or 0
- if jammed>0 then shake+=Vector3.new(math.random()-.5,math.random()-.5,math.random()-.5)*.14*jammed end
  local axis=CFrame.lookAt(grip,grip+aim)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(Vector3.new(-.16*kick,0,0)+shake)*CFrame.Angles(twist*.12*kick,0,.08*kick)
  local w=r.weight
  local pop=(w<1 and (1-(1-w)^3)*(1+.15*math.sin(w*math.pi)) or 1)*TOOL
@@ -496,15 +479,15 @@ function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number
  r.glow.Transparency=w>.02 and .55-.5*math.max(heat,choke and .5 or 0) or 1
  if r.count then
   local run=mine and self.chain or 0
-  local fresh=os.clock()-self.chainAt
   local c=r.count
   c.punch=math.max(0,(c.punch or 0)-.12)
   if choke and w>.5 then
    c.text.Text='FULL';c.text.TextTransparency=0;c.text.TextStrokeTransparency=.2
    c.text.TextColor3=CHOKE;c.scale.Scale=.85+.05*math.sin(now*8)
-  elseif run>=3 and fresh<1.1 and w>.5 then
+  elseif os.clock()-(c.flash or -10)<.9 and w>.5 then
+   -- (Owner, Nov 25: "cluttered". Only a milestone run shows its count.)
    c.text.Text='x'..run
-   c.text.TextTransparency=math.clamp((fresh-.8)/.3,0,1)
+   c.text.TextTransparency=math.clamp((os.clock()-(c.flash or -10)-.6)/.3,0,1)
    c.text.TextStrokeTransparency=.2+.8*c.text.TextTransparency
    local flash=math.clamp(1-(os.clock()-(c.flash or -10))/.5,0,1)
    c.text.TextColor3=Color3.new(1,1,1):Lerp(TRIM,math.min(1,run/30)):Lerp(MOUTH,flash)
@@ -532,11 +515,9 @@ function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number
    local level=w*(mine and 1 or .55)*(.8+.25*self.boost*(mine and 1 or 0))
    local pitch=(.82+.26*power+.05*(mine and self.boost or 0)-.08*strain)*(.7+.3*w)
    if choke then pitch*=.92+.06*math.sin(now*9) end
-   -- A gem on the lip: the hum shrieks up and wavers, the whine with it.
-   pitch*=1+.45*jammed+.04*jammed*math.sin(now*38)
-   audio:setLoop(r.hum,'vac_loop',mouth,level*(1+.25*jammed),pitch)
-   local drive=math.max(mine and self.drive or 0,jammed)
-   if drive>.05 and w>.5 then audio:setLoop(r.whine,'vac_turbo',mouth,w*drive*(1+jammed),.9+.3*drive+.35*jammed) else audio:stopLoop(r.whine) end
+   audio:setLoop(r.hum,'vac_loop',mouth,level,pitch)
+   local drive=mine and self.drive or 0
+   if drive>.05 and w>.5 then audio:setLoop(r.whine,'vac_turbo',mouth,w*drive,.9+.3*drive) else audio:stopLoop(r.whine) end
   else
    audio:stopLoop(r.hum);audio:stopLoop(r.whine)
   end
@@ -683,142 +664,7 @@ function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: numb
  end
 end
 
--- ===== Gems (owner, Nov 24) =====
--- One at a time: the nearest of your dig gems you aim straight at is held
--- and drawn slowly to the mouth over HOLD (look away and it drops back),
--- then sits stuck on the lip, full size (the hum shrieks up, the tool
--- shakes, sparkles leak), and after JAM pops in (a burst, a field of view pop, a suction
--- pop) and the server is asked for it (VacuumGem). Put the vacuum away (or
--- the server refuses) and the gem is let go.
-function Vac:gemBurst(at: Vector3,color: Color3,big: boolean)
- local cone=self.rigs[Players.LocalPlayer] and self.rigs[Players.LocalPlayer].cone
- if not cone or (self.ctx.reduced and self.ctx.reduced()) then return end
- cone.burst.CFrame=CFrame.new(at)
- cone.spark.Color=ColorSequence.new(Color3.new(1,1,1),color)
- cone.chunk.Color=ColorSequence.new(color)
- if big then cone.spark:Emit(30);cone.chunk:Emit(12) else cone.spark:Emit(1) end
-end
--- Aimed straight at it: a much tighter fan than the catch.
--- A gem stuck on the lip blocks the mouth (owner, Nov 24: "the rock should
--- also be full size and clearly stuck to the front of the vacuum before
--- being pulled in"; then "keep things simple, physical, and tactile"). In a
--- recorded Play the rubble kept streaming into the same mouth through the
--- jam and hid the gem. While it is stuck nothing else goes in: no new piece
--- is taken and the ones still on their way drop (DigCubeView: vacuumDust,
--- stepPull); the pop clears the mouth and the stream starts again.
-function Vac:jammed(): boolean
- local g=self.gem
- return g~=nil and g.phase=='jam'
-end
-function Vac:aimedAt(position: Vector3): boolean
- if not self.on then return false end
- return self:fan(position,Vac.RANGE+2,AIM_COS)~=nil
-end
-function Vac:stepGems(now: number,dt: number)
- local pickups=self.ctx.pickups
- local me=Players.LocalPlayer
- if not pickups or not me then return end
- local g=self.gem
- if not g then
-  if not self.on or self.full or not self.mouth or now<(self.gemScanAt or 0) then return end
-  self.gemScanAt=now+.1
-  local best,bestD
-  for _,c in ipairs(pickups:digGems(me.UserId)) do
-   if c.r.pos and self:aimedAt(c.r.pos) then
-    local d=(c.r.pos-self.mouth).Magnitude
-    if not bestD or d<bestD then best,bestD=c,d end
-   end
-  end
-  if not best then return end
-  pickups:vacuumTake(best.r)
-  local from=best.r.pos
-  g={c=best,r=best.r,phase='pull',from=from,fromRot=best.r.view.CFrame.Rotation,pos=from,rot=best.r.view.CFrame.Rotation,
-   axis=Vector3.new(math.random()-.5,1,math.random()-.5).Unit,at=now,color=best.r.color or MOUTH}
-  self.gem=g
-  if self.ctx.audio then self.ctx.audio:play('crystal_release_tink',from,{level=.5}) end
- end
- local r=g.r
- if not r.view.Parent then self.gem=nil;return end
- local mouth,aim=self.mouth,self.aim
- local function letGo()
-  -- Back where it was, as it was: look away and the pull starts over.
-  pickups:vacuumPose(r,CFrame.new(g.from)*g.fromRot,1)
-  pickups:vacuumRelease(r);self.gem=nil
- end
- if g.phase~='popped' and (not self.on or not mouth or not aim) then letGo();return end
- local rig=self.rigs[me]
- if g.phase=='pull' then
-  -- Owner, Nov 24 (night): "gems dont move, they just jiggle, then suddenly
-  -- fly and get stuck in the vacuum, then the pause and the pop". Held in
-  -- your aim for HOLD it stays where it lies and only jiggles, harder and
-  -- harder, the hum rising; look away and it starts over.
-  if not self:aimedAt(g.from) then letGo();return end
-  local u=math.clamp((now-g.at)/HOLD,0,1)
-  local e=u*u
-  local j=.03+.16*e
-  local shake=Vector3.new(math.random()-.5,(math.random()-.5)*.6,math.random()-.5)*j*2
-  local tilt=CFrame.Angles((math.random()-.5)*.5*e,(math.random()-.5)*.5*e,(math.random()-.5)*.5*e)
-  g.pos=g.from
-  pickups:vacuumPose(r,CFrame.new(g.from+shake)*tilt*g.fromRot,1)
-  self.gemHeat=math.max(self.gemHeat,.25+.75*e)
-  if e>.3 and now>=(g.leakAt or 0) then g.leakAt=now+.12-.08*e;self:gemBurst(g.from,g.color,false) end
-  if u>=1 then
-   -- It lets go all at once.
-   g.phase='fly';g.flyAt=now;g.rot=g.fromRot
-   self:gemBurst(g.from,g.color,false)
-   if self.ctx.audio then self.ctx.audio:play('crystal_release_tink',g.from,{level=.9,pitch=1.2}) end
-  end
- elseif g.phase=='fly' then
-  -- Straight into the mouth, faster and faster (GEM_FLY seconds), spinning.
-  local lip=mouth+aim*.8
-  local u=math.clamp((now-g.flyAt)/GEM_FLY,0,1)
-  g.pos=g.from:Lerp(lip,u*u)
-  g.rot=CFrame.fromAxisAngle(g.axis,dt*30)*g.rot
-  pickups:vacuumPose(r,CFrame.new(g.pos)*g.rot,1)
-  self.gemHeat=1
-  if u>=1 then
-   -- It hits the front of the vacuum and sticks there, full size.
-   g.phase='jam';g.jamAt=now;g.pos=lip
-   self.gemHeat=1;self.bulge=math.max(self.bulge,1.3);self:rumble(.6)
-   if rig then rig.kick=2 end
-   if self.ctx.audio then self.ctx.audio:play('gem_land',lip,{level=1.3,pitch=1.3}) end
-  end
- elseif g.phase=='jam' then
-  -- Stuck on the lip, rattling harder, then drawn in.
-  local u=math.clamp((now-g.jamAt)/JAM,0,1)
-  self.gemHeat=1
-  local j=.06+.1*u
-  local pull=u>.7 and ((u-.7)/.3)^2 or 0
-  local pos=mouth+aim*(.8-.6*pull)+Vector3.new(math.random()-.5,math.random()-.5,math.random()-.5)*j*2
-  g.rot=CFrame.fromAxisAngle(aim,dt*(5+25*u))*g.rot
-  pickups:vacuumPose(r,CFrame.new(pos)*g.rot,1)
-  if now>=(g.leakAt or 0) then g.leakAt=now+.05;self:gemBurst(pos,g.color,false) end
-  if u>=1 then
-   -- Pop.
-   g.phase='popped';g.popAt=now
-   pickups:vacuumPopped(r)
-   self:gemBurst(mouth,g.color,true)
-   self.fovKick+=3.2;self.squash=1;self.bulge=1.8
-   if rig then rig.kick=2.4 end
-   self:rumble(.9)
-   if self.ctx.audio then
-    self.ctx.audio:play('gem_pop',mouth,{level=1.2})
-    self.ctx.audio:play('crystal_release_tink',mouth,{level=.6,pitch=1.35})
-   end
-   self:gulp(g.color,true)
-   if self.ctx.command then pcall(function() self.ctx.command:FireServer('VacuumGem',{id=g.c.id}) end) end
-  end
- else
-  -- Waiting on the server's credit (PickupView lets the gem go then).
-  local source=g.c.source
-  if (source:GetAttribute('CollectedAt') or 0)>0 or not source.Parent then self.gem=nil
-  elseif now-g.popAt>2.5 then pickups:vacuumRelease(r);self.gem=nil end
- end
-end
-
 function Vac:destroy()
- if self.gem and self.ctx.pickups and self.gem.phase~='popped' then self.ctx.pickups:vacuumRelease(self.gem.r) end
- self.gem=nil
  if self.turned and self.turned.Parent then self.turned.AutoRotate=true end
  self:stepFov(0)
  pcall(function()

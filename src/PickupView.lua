@@ -83,9 +83,9 @@ local function updateGlint(self,r,age,strength,now)
  local side=r.seed%2==0 and 1 or -1
  local flare=r.view:GetAttribute('GemFlare'..((math.max(0,cycle)%3)+1))
  r.idle.anchor.Position=flare and size*flare or Vector3.new(side*size.X*.27,size.Y*.43,-side*size.Z*.08)
- local width=r.physical and 1.95 or 1.35
+ local width=r.digGem and .9 or r.physical and 1.95 or 1.35
  local emitter=r.idle.emitter
- emitter.Brightness=flare and 3.2 or 2
+ emitter.Brightness=(flare and 3.2 or 2)*(r.digGem and .55 or 1)
  emitter.Size=NumberSequence.new({
   NumberSequenceKeypoint.new(0,width*.24),
   NumberSequenceKeypoint.new(.12,width),
@@ -170,9 +170,44 @@ local function stepAura(r,now,flight,resting,off)
  a.halo.Enabled=true;a.light.Enabled=true
  local breathe=.5+.5*math.sin(now*2.6+r.seed)
  local k=resting and 1 or .6
+ -- A dig gem's halo is a faint glow just round it (owner, Nov 25: "tone
+ -- down the giant particle in the middle of the gem"; it was 4.4-5.5 studs
+ -- across and two-thirds opaque, bigger than the gem).
+ if r.digGem then k*=.38 end
  a.halo.Size=UDim2.fromScale((4.4+1.1*breathe)*k,(4.4+1.1*breathe)*k)
- a.image.ImageTransparency=.38-.15*breathe
+ a.image.ImageTransparency=r.digGem and .8-.08*breathe or .38-.15*breathe
  a.light.Brightness=(.35+.2*breathe)*k
+end
+-- Dig gems fall (owner, Nov 25: "make sure gems can fall"). The server
+-- lands a gem on the rock and never looks again, so once the drones dug the
+-- rock out from under it, it hung in the air. The rock under it is looked at
+-- a few times a second (DigCubeView Field:surfaceY, the rock as drawn here);
+-- when it has gone the gem drops onto what is left under gravity and lands
+-- with a clink. Returns how far it has dropped.
+local SINK_GRAVITY=90
+local function stepSink(self,r,latest,now,dt)
+ local field=self.dig
+ if not field or not field.surfaceY or not latest or not latest.floor then return r.sink or 0 end
+ if now>=(r.sinkLookAt or 0) then
+  r.sinkLookAt=now+.15
+  local top=field:surfaceY(Vector3.new(r.pos.X,latest.floor,r.pos.Z))
+  if top then
+   local want=(latest.floor-.22)-top
+   r.sinkTo=want>.3 and want or 0
+  end
+ end
+ local want=r.sinkTo or 0
+ local cur=r.sink or 0
+ if cur<want then
+  r.sinkV=(r.sinkV or 0)+SINK_GRAVITY*math.min(dt,.1)
+  cur=math.min(want,cur+r.sinkV*math.min(dt,.1))
+  if cur>=want then
+   if r.sinkV>10 and self.audio then self.audio:play('gem_land',r.drawPosition or r.pos,{level=math.clamp(r.sinkV/40,.4,1),pitch=1.3}) end
+   r.sinkV=0
+  end
+ else cur=want;r.sinkV=0 end
+ r.sink=cur
+ return cur
 end
 local function displayOrder(a,b)
  if a.displayDistance==b.displayDistance then return a.seed<b.seed end
@@ -378,7 +413,7 @@ function V.new(root,parent,audio,reducedMotion)
   source.LocalTransparencyModifier=1;view.Transparency=1;if faceted then GemAppearance.update(view,0) end;view.Parent=parent
   local id=source:GetAttribute('PickupId')
   local r={lucky=source:GetAttribute('LuckyMultiplier'),view=view,faceted=faceted,gemOpacity=math.min(1,(view:GetAttribute('GemOpacity') or .76)+(rare and .14 or 0)),pos=position,size=view.Size,color=faceted and GemAppearance.tint(source:GetAttribute('Mineral')) or source.Color,seed=id,physical=source:GetAttribute('PhysicalCargo')==true,
-   stone=source:GetAttribute('StoneCargo')==true,rareGem=source:GetAttribute('RareGemReward')==true,geode=source:GetAttribute('GeodeGem')==true,samples={},owner=source:GetAttribute('Owner'),
+   digGem=source:GetAttribute('DigGem')==true,stone=source:GetAttribute('StoneCargo')==true,rareGem=source:GetAttribute('RareGemReward')==true,geode=source:GetAttribute('GeodeGem')==true,samples={},owner=source:GetAttribute('Owner'),
    born=source:GetAttribute('SpawnAt') or workspace:GetServerTimeNow()}
   local origin=source:GetAttribute('OreLaunchOrigin')
   local velocity=source:GetAttribute('OreLaunchVelocity')
@@ -697,8 +732,10 @@ function V:update(dt,now)
     if not live or seated or r.hoverAlpha<.003 then r.hoverAlpha=nil end
    end
    if not hovering then r.hoverStartedAt=nil end
-   if newPose or hovering or wasHovering or docking or r.dockFrom then
+   local sink=(live and r.digGem and not seated) and stepSink(self,r,latest,now,dt) or 0
+   if newPose or hovering or wasHovering or docking or r.dockFrom or sink>0 then
     local pose=r.motionPose
+    if sink>0 then pose=CFrame.new(0,-sink,0)*pose end
     if r.hoverAlpha and not heldPose then
      local t=r.hoverTime
      local lift=(r.physical and 1.52 or 1.04)+(reducedMotion and 0 or .045*math.sin(t*HOVER_BOB_RATE+r.seed))
@@ -721,7 +758,7 @@ function V:update(dt,now)
    local floor=arcLanded and r.arc.floor or latest.floor
    if live and not seated and not pulling and landingAge and landingAge>=0 and floor and cameraPosition
     and (r.modifiers~=0 or not r.expiresAt or now<r.expiresAt) then
-    local ground=Vector3.new(r.pos.X,floor-.21,r.pos.Z)
+    local ground=Vector3.new(r.pos.X,floor-.21-(r.sink or 0),r.pos.Z)
     local distance=(ground-cameraPosition).Magnitude
     if distance<DISPLAY_RANGE then
      r.displayGround=ground

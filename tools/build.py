@@ -126,6 +126,7 @@ def module_bundle(names):
    code=code.replace("require('./DigCube')",'(function()\n'+(ROOT/'src/DigCube.lua').read_text()+'\nend)()')
    code=code.replace("require('./RockChunks')",'(function()\n'+(ROOT/'src/RockChunks.lua').read_text().replace('--!strict\n','')+'\nend)()')
    code=code.replace("require('./DigVacuum')",'(function()\n'+(ROOT/'src/DigVacuum.lua').read_text()+'\nend)()')
+   code=code.replace("require('./GemTether')",'(function()\n'+(ROOT/'src/GemTether.lua').read_text()+'\nend)()')
   if name in ('StrikeArt','RoleEffectView'):
    # The painted attacks (StrikeArt) live inside RoleEffectView (the client
    # bundle is at Luau's 200-local limit); DigCubeView reaches them through
