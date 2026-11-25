@@ -1,3 +1,11 @@
+## November 24 (later) — weather every minute; the vacuum's gem pull (`85f067d`)
+
+Owner requests in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335); canonical refreshed. **Not published.**
+
+- **Weather every minute:** `Weather.PERIOD=60`. While it is set a new front begins every 60 s in `W.ORDER` (rock storm, ion front, ashfall, rime haze), the first 8 s after the server starts; each builds 20 s, holds 25 s and clears over the last 14 s, with no clear spell. Set `PERIOD=nil` to get the random fronts with 60–140 s of clear sky back. Seen in Play: dust at 2 s, ion at 63 s, ash at 123 s.
+- **Gem pull (`DigVacuum.stepGems`):** a dig gem is taken only when you aim straight at it (within 16°, `AIM_COS`; the catch fan is 30°). It is then held in the beam for `HOLD`=2.6 s while it creeps to the lip (eased, to 92% of the way), shaking more as it comes, the hum rising with it and sparkles leaking from a third of the way. Look away (or put the tool down) and it drops back exactly where it was and the pull starts over. Then it hits the lip and sits stuck there, full size, for `JAM`=1.1 s, rattling and only drawn in over the last 30%, before the pop, the FOV kick and the server ask (`VacuumGem`) as before. Rubble keeps being vacuumed throughout, which is the point: the view clears while you hold.
+- **Tests:** `test_weather.py` (11 checks, with the minute rotation) and `test_dig_field_client.py` pass. The gem pull itself was not watched in Play (it needs a dug gem and a held aim); the code path compiles and the existing vacuum client test passes.
+
 ## November 24 (later) — weather: skies and real fog, 90 s presets, rocks that hit, the shelter dome, giant lightning (`e9eae25` … `7642799`)
 
 Owner requests in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create saves 582–588; canonical `build/DRONE_GAME.rbxl` refreshed. **Not published.** Builds on the morning's weather entry below.
