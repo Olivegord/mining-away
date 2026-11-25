@@ -40,13 +40,18 @@ V.LOOKS={
   exposure=.06,saturation=-.5,contrast=.16,sunTint=rgb(176,186,255),grade=rgb(196,204,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
   cloud={cover=.84,density=.72,color=rgb(54,52,88)}},
  -- Warm grey fallout drifting down, the world gone to monochrome.
- ash={air=rgb(178,166,156),decay=rgb(90,82,76),density=.78,offset=.55,haze=3.6,glare=0,sun=.74,fill=.92,tint=rgb(240,232,226),bottom=rgb(50,46,44),
+ ash={air=rgb(178,166,156),decay=rgb(90,82,76),density=.5,offset=.3,haze=2.2,glare=0,sun=.74,fill=.92,tint=rgb(240,232,226),bottom=rgb(50,46,44),
   exposure=-.04,saturation=-.6,contrast=.06,sunTint=rgb(240,214,190),grade=rgb(236,226,216),hud=rgb(216,206,198),dome=rgb(236,222,210),
   cloud={cover=.82,density=.7,color=rgb(92,86,82)}},
  -- A cold white-out with ice glinting in it and mist on the ground.
- rime={air=rgb(214,228,244),decay=rgb(130,160,200),density=.74,offset=.5,haze=4.5,glare=.1,sun=.9,fill=1,tint=rgb(220,232,255),bottom=rgb(60,90,130),
+ rime={air=rgb(214,228,244),decay=rgb(130,160,200),density=.58,offset=.34,haze=3,glare=.1,sun=.9,fill=1,tint=rgb(220,232,255),bottom=rgb(60,90,130),
   exposure=.06,saturation=-.4,contrast=.02,sunTint=rgb(214,230,255),grade=rgb(214,232,255),hud=rgb(204,228,255),dome=rgb(200,232,255),
   cloud={cover=.85,density=.7,color=rgb(214,224,238)}},
+ -- Aurora: no haze at all; the air clearer than the day's, cold and clean,
+ -- curtains in the sky and their colour washing slowly over the ground.
+ aurora={air=rgb(190,230,230),decay=rgb(110,160,190),density=0,offset=0,haze=0,glare=0,sun=1,fill=1.05,tint=rgb(232,255,246),bottom=rgb(20,60,70),
+  exposure=.04,saturation=.1,contrast=.04,sunTint=rgb(214,255,236),grade=rgb(228,252,244),hud=rgb(170,255,214),dome=rgb(150,255,210),
+  cloud={cover=.08,density=.3,color=rgb(220,240,236)},clear=true},
 }
 local NIGHT_AIR=.8 -- the day sky's air brightness; darker skies darken the front
 -- Skyboxes (free Creator Store skies, read in Edit on Nov 24 and deleted
@@ -169,8 +174,12 @@ function V:overlay(v,look,L)
  v.airColor=v.airColor:Lerp(scale(look.air,k),L)
  v.airDecay=v.airDecay:Lerp(scale(look.decay,k),L)
  -- At night the sky gives the fog no light, so it thins to keep the lamps.
- v.density+=(math.max(v.density,look.density*(.5+.5*k))-v.density)*L
- v.offset+=(math.max(v.offset,look.offset*(.45+.55*k))-v.offset)*L
+ if look.clear then
+  v.density+=(v.density*.6-v.density)*L
+ else
+  v.density+=(math.max(v.density,look.density*(.5+.5*k))-v.density)*L
+  v.offset+=(math.max(v.offset,look.offset*(.45+.55*k))-v.offset)*L
+ end
  v.tint=v.tint:Lerp(look.grade,L)
  v.bottomTint=v.bottomTint:Lerp(look.bottom,L)
  v.haze+=(look.haze-v.haze)*L
@@ -182,6 +191,14 @@ function V:overlay(v,look,L)
  v.saturation+=look.saturation*L
  v.contrast+=look.contrast*L
  v.sunTint=v.sunTint:Lerp(look.sunTint,L)
+ if look.clear then
+  local t=os.clock()*.25
+  local wash=V.AURORA_COLORS[1]:Lerp(V.AURORA_COLORS[3],.5+.5*math.sin(t))
+  local w=L*.22
+  v.ambient=v.ambient:Lerp(mul(v.ambient,Color3.new(1,1,1):Lerp(wash,.6)),w)
+  v.outdoor=v.outdoor:Lerp(mul(v.outdoor,Color3.new(1,1,1):Lerp(wash,.6)),w)
+  v.tint=v.tint:Lerp(Color3.new(1,1,1):Lerp(wash,.3),w)
+ end
 end
 
 function V:shelter(v,look,k)
@@ -257,6 +274,7 @@ function V:step(dt)
    self.fun.updateSwitches(label,color)
   end
  end
+ self:stepAurora(now,kind,L)
  self:stepParticles(now,kind,L,look,m)
  self:stepSound(kind,L,m)
  self:stepDome(now,kind,L,look,home)
@@ -264,6 +282,53 @@ function V:step(dt)
  self:stepHud(now,kind,L,look,inside)
 end
 
+-- Aurora curtains: Beams high over the base, long and tall, facing the
+-- camera, their texture crawling slowly; each drifts and breathes. Their
+-- colour also washes the ground (ambient and the grade) in slow waves.
+V.AURORA_COLORS={rgb(110,255,170),rgb(90,225,255),rgb(170,120,255),rgb(120,255,210)}
+function V:buildAurora()
+ local home=self:home()
+ local group=Instance.new('Folder');group.Name='Aurora';group.Parent=self.folder
+ local curtains={}
+ for i=1,5 do
+  local a=holder('AuroraA',group);local b=holder('AuroraB',group)
+  local at0=Instance.new('Attachment');at0.Parent=a
+  local at1=Instance.new('Attachment');at1.Parent=b
+  local beam=Instance.new('Beam');beam.Attachment0=at0;beam.Attachment1=at1
+  beam.Width0=150+i*18;beam.Width1=130+i*22;beam.Segments=28;beam.LightEmission=1;beam.LightInfluence=0;beam.ZOffset=0
+  beam.Texture='rbxasset://textures/particles/smoke_main.dds';beam.TextureMode=Enum.TextureMode.Wrap;beam.TextureLength=160;beam.TextureSpeed=.03+.01*i
+  beam.CurveSize0=(i%2==0 and 1 or -1)*220;beam.CurveSize1=(i%2==0 and -1 or 1)*180
+  local c1,c2=V.AURORA_COLORS[(i-1)%#V.AURORA_COLORS+1],V.AURORA_COLORS[i%#V.AURORA_COLORS+1]
+  beam.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,c1),ColorSequenceKeypoint.new(.5,c2),ColorSequenceKeypoint.new(1,c1)})
+  beam.Transparency=NumberSequence.new(1)
+  beam.Parent=a
+  local angle=i*1.1+.4;local radius=380+i*90;local height=360+i*45
+  table.insert(curtains,{a=a,b=b,beam=beam,angle=angle,radius=radius,height=height,span=700+i*120,phase=i*1.7})
+ end
+ self.aurora={group=group,curtains=curtains,home=home}
+end
+function V:stepAurora(now,kind,L)
+ local want=kind=='aurora' and L or 0
+ if want<=0 then
+  if self.aurora then self.aurora.group:Destroy();self.aurora=nil end
+  return
+ end
+ if not self.aurora then self:buildAurora() end
+ local A=self.aurora
+ -- Brighter the darker the sky: faint by day, full at night.
+ local dark=1-math.clamp(lum(Lighting.OutdoorAmbient)/.6,0,1)
+ local alpha=want*(.28+.55*dark)
+ for _,c in ipairs(A.curtains) do
+  local t=now*.05+c.phase
+  local ang=c.angle+math.sin(t*.7)*.25
+  local centre=A.home+Vector3.new(math.cos(ang)*c.radius,c.height+math.sin(t)*25,math.sin(ang)*c.radius)
+  local along=Vector3.new(-math.sin(ang),0,math.cos(ang))
+  c.a.Position=centre-along*c.span*.5;c.b.Position=centre+along*c.span*.5
+  local breathe=.75+.25*math.sin(t*1.9+c.phase)
+  local a=1-alpha*breathe
+  c.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.18,a),NumberSequenceKeypoint.new(.5,a-.08),NumberSequenceKeypoint.new(.82,a),NumberSequenceKeypoint.new(1,1)})
+ end
+end
 -- The sky: the authored day sky, or one of V.SKIES, plus clouds and rays.
 function V:buildSky()
  for _,c in ipairs(Lighting:GetChildren()) do
@@ -353,7 +418,7 @@ function V:buildParticles()
    Size=ns({0,12},{1,22}),Transparency=ns({0,1},{.3,.86},{.7,.88},{1,1}),Color=ColorSequence.new(rgb(226,236,248)),
    Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-6,6),SpreadAngle=Vector2.new(30,5)}),
  }
- self.RATES={dust={grit=480,veil=12,pebble=22},ion={ions=70},ash={ash=180,ember=8},rime={glint=70,mist=6}}
+ self.RATES={dust={grit=480,veil=12,pebble=22},ion={ions=70},ash={ash=180,ember=8},rime={glint=70,mist=6},aurora={glint=12}}
 end
 
 function V:windDir()

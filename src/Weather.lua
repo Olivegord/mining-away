@@ -40,8 +40,10 @@ W.KINDS={
  ion={name='Ion front',harm='strike',weight=2,duration={65,100}},
  ash={name='Ashfall',weight=2,duration={90,140}},
  rime={name='Rime haze',weight=2,duration={90,140}},
+ -- Owner, Nov 24: "one can be aurora borealis and stuff with really no haze and just nice auroras".
+ aurora={name='Aurora',weight=2,duration={90,140}},
 }
-W.ORDER={'dust','ion','ash','rime'}
+W.ORDER={'dust','ion','aurora','ash','rime'}
 
 -- Rock storm: damage per second at the edge of shelter and far out.
 W.STORM_DPS={2,8}

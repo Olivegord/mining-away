@@ -81,7 +81,7 @@ check('a front every minute, in order, while PERIOD is set',function()
   last=kind or last
  end
  assert(#seen>=4,'expected four fronts, got '..#seen)
- assert(seen[1].kind=='dust' and seen[2].kind=='ion' and seen[3].kind=='ash' and seen[4].kind=='rime',seen[1].kind..' '..seen[2].kind)
+ for i=1,4 do assert(seen[i].kind==W.ORDER[i],'front '..i..' was '..seen[i].kind) end
  for i=2,4 do near(seen[i].at-seen[i-1].at,W.PERIOD,1) end
 end)
 
