@@ -6552,8 +6552,12 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  local earnsPrestige=run.quartzEarnings>=goal and run.quartzEarnings-saleQuartz<goal
  if earnsPrestige and (run.packIndex>0 or not fundsPack) then
   return 'Prestige ready'
- elseif fundsPack then
-  return 'Pack Counter ready'
+ end
+ -- Cards are tabled (Nov 25): the sale names gear it just made affordable.
+ for _,e in ipairs(Shops.GEAR) do
+  local level=Shops.gearLevel(profile,e.id)
+  local cost=level<e.max and Shops.gearPrice(e,level)
+  if cost and balance>=cost and balance-saleQuartz<cost then return e.title..' ready at the Gear Shop' end
  end
 end
 function scene.sendSaleReceipt(p,id,result,full,target,auto)

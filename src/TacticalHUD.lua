@@ -587,7 +587,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   guidance=plotDeposit..' below! Vacuum rock, tether gems (E).'
  elseif not fighting and status~='Paused' and world:GetAttribute('FieldToolsEnabled')==false then
   guidance=r.packReadyToOpen and r.packReadyToOpen() and HUD.packHoldHint(self.input)
-   or HUD.nextStationHint(p,pinned,pinned and r.depotApproach(pin))
+   or (not r.nextGoal and HUD.nextStationHint(p,pinned,pinned and r.depotApproach(pin)) or nil) -- packs are tabled while the Gear Shop runs
   if not guidance and HUD.needsFirstCutHint(p,pinned) then
    -- (Short enough for the row: the old line was cut off after "dig and".)
    -- A plot on a deposit (DigCubeView sets MA_PlotDeposit): say what is under it.
