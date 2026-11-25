@@ -27,16 +27,19 @@ local function lum(c) return .3*c.R+.59*c.G+.11*c.B end
 local function ns(...) local t={} for i,v in ipairs({...}) do t[i]=NumberSequenceKeypoint.new(v[1],v[2]) end return NumberSequence.new(t) end
 
 -- Each front at full strength, laid over the day's light. air/decay are
--- daylight colors, darkened with the sky at night. Owner: "harder to see".
+-- daylight colors, darkened with the sky at night. Owner: "harder to see",
+-- then "i like the haze, but make sure there is a radius where you can
+-- still see": density stays thick, offset (where the fog starts toward the
+-- camera) is kept down so the ground around you stays clear.
 V.LOOKS={
  -- A rust wall of grit right up to the camera: the base is a shape, the
  -- far side of the dig is gone, everything goes copper.
- dust={air=rgb(214,140,84),decay=rgb(110,62,34),density=.96,offset=.86,haze=6,glare=0,sun=.74,fill=.92,tint=rgb(255,196,140),bottom=rgb(90,40,10),
+ dust={air=rgb(214,140,84),decay=rgb(110,62,34),density=.96,offset=.42,haze=6,glare=0,sun=.74,fill=.92,tint=rgb(255,196,140),bottom=rgb(90,40,10),
   exposure=.1,saturation=-.3,contrast=.14,sunTint=rgb(255,180,120),grade=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
   cloud={cover=.8,density=.7,color=rgb(110,74,50)}},
  -- A charged violet murk, lightning walking the horizon: cold, drained,
  -- the ground washed steel-blue.
- ion={air=rgb(150,140,210),decay=rgb(60,50,110),density=.84,offset=.66,haze=4,glare=0,sun=.74,fill=.9,tint=rgb(196,200,255),bottom=rgb(20,16,70),
+ ion={air=rgb(150,140,210),decay=rgb(60,50,110),density=.84,offset=.36,haze=4,glare=0,sun=.74,fill=.9,tint=rgb(196,200,255),bottom=rgb(20,16,70),
   exposure=.06,saturation=-.5,contrast=.16,sunTint=rgb(176,186,255),grade=rgb(196,204,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
   cloud={cover=.84,density=.72,color=rgb(54,52,88)}},
  -- Warm grey fallout drifting down, the world gone to monochrome.
