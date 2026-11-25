@@ -192,6 +192,7 @@ end
 local previousShake=CFrame.new();local shakeCamera=nil
 -- Dev showcases (the effects preview grid, Celestial Rain) are off in the hub; set the
 -- MiningAway attribute HubShowcases=true in Edit to bring them back for effect work.
+-- The drone effects grid (west of the hub) shows in Studio unless HubShowcases=false.
 local hubShowcases=world:GetAttribute('HubShowcases')==true
 local celestialRain=hubShowcases and RunService:IsStudio() and CelestialRainPreview.new(world,localFX,player)
 local orbitalBurns={};local roleAudio={};local impactCues=setmetatable({},{__mode='k'})
@@ -1918,7 +1919,7 @@ local specialMiningFX=DroneFX.new(world,{resolve=function(source) local record=r
   end
  end,
  focus=function() local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart');return hr and hr.Position end})
-local laserShowcase=hubShowcases and LaserShowcase.new(world,localFX,DroneConfig)
+local laserShowcase=(hubShowcases or (RunService:IsStudio() and world:GetAttribute('HubShowcases')~=false)) and LaserShowcase.new(world,localFX,DroneConfig)
 local chargerView=ChargerView.new(world,localFX,CrystalImpactView.reducedMotion)
 RunService:BindToRenderStep('MiningAwayWorldPresentation',Enum.RenderPriority.Camera.Value+1,function(dt)
  if hitStop.frozen() then return end

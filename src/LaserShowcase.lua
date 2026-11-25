@@ -1,14 +1,38 @@
 -- Stationary local viewmodels, never fleet members or server reward sources.
 -- Reuses the production laser, specialist, particle and hardware renderers.
+-- Owner, Nov 25: the current laser drones (the Dig Cube's orange Striker on
+-- its cube body, drawn by the same dig beam path as the field) stand here
+-- next to the old field laser, plus four new attacks (ShowcaseVFX) made from
+-- the place's own flipbook pack and shockwave meshes.
+local ShowcaseVFX=require('./ShowcaseVFX')
 local Showcase={}
 local definitions={
- {name='REGULAR LASER',role='Striker',color=Color3.fromRGB(114,201,255)},
+ {name='DIG LASER (CURRENT)',role='Striker',dig=true},
+ {name='RAILGUN',fx='Railgun'},
+ {name='TESLA ARC',fx='Tesla'},
+ {name='METEOR',fx='Meteor'},
+ {name='VORTEX DRILL',fx='Vortex'},
+ {name='FIELD LASER (OLD)',role='Striker',color=Color3.fromRGB(114,201,255)},
  {name='BUBBLER',role='Bubbler',color=Color3.fromRGB(105,224,255)},
  {name='SPIRAL',role='Singularity',color=Color3.fromRGB(182,137,255)},
  {name='COMBAT LASER',role='Combat',color=Color3.fromRGB(255,116,99)},
  {name='HALVER',role='Halver',color=Color3.fromRGB(255,179,77)},
  {name='GRIDCUTTER',role='Gridcutter',color=Color3.fromRGB(255,92,109)},
 }
+Showcase.definitions=definitions
+local COLUMNS,SPACE_X,SPACE_Z=4,12,16
+-- The current cube body of a dig drone (World.cubeDrone + FunFX.paintCube).
+local function cubeDrone(parent,at,id,color,role)
+ local model=Instance.new('Model');model.Name='DisplayDrone'
+ local hull=Instance.new('Part');hull.Name='Hull';hull.Size=Vector3.one*3.4;hull.Anchored=true;hull.CanCollide=false;hull.CanTouch=false;hull.CanQuery=false
+ hull.CFrame=CFrame.new(at);hull.Parent=model
+ local nozzle=Instance.new('Part');nozzle.Name='Emmiter';nozzle.Size=Vector3.one*.05;nozzle.Transparency=1;nozzle.Anchored=true;nozzle.CanCollide=false
+ nozzle.CanTouch=false;nozzle.CanQuery=false;nozzle.CFrame=CFrame.new(at-Vector3.yAxis*1.7);nozzle.Parent=model
+ model.PrimaryPart=hull;model.Parent=parent
+ local look=Presentation.Fun.paintCube(model,hull,id,color,role)
+ for _,v in ipairs(model:GetDescendants()) do if v:IsA('BasePart') then v.Anchored=true;v.CanCollide=false;v.CanTouch=false;v.CanQuery=false end end
+ return model,nozzle,look
+end
 local period,charge,attack=7.9,3.2,4.5 -- Longer readable charge, still only 0.2 seconds idle.
 local function clean(model)
  for _,v in ipairs(model:GetDescendants()) do
@@ -33,11 +57,17 @@ function Showcase.new(world,parent,config)
   local drone=rs:FindFirstChild('Drone') or workspace:FindFirstChild('Drone')
   local rock
   for _,v in ipairs(world:GetDescendants()) do if v:IsA('BasePart') and v:GetAttribute('ResourceId') then rock=v;break end end
+  -- The old field is retired (no field rocks): a plain slate block stands in.
+  if not rock then
+   rock=Instance.new('Part');rock.Name='DisplayRock';rock.Material=Enum.Material.Slate;rock.Color=Color3.fromRGB(128,118,138)
+   rock:SetAttribute('ResourceId','showcase')
+  end
   local home=world:GetAttribute('DepotHome')
-  if not drone or not rock or typeof(home)~='Vector3' then return false end
+  if not drone or typeof(home)~='Vector3' then return false end
   local root=Instance.new('Folder');root.Name='HomeEffectsPreview';root.Parent=parent;self.root=root
-  -- The west side of the hub leaves the central walk and ramp approaches clear.
-  self.center=home+Vector3.new(-27,0,-31)
+  -- On the open ground west of the hub plate (the plaza stays clear), a
+  -- four-wide grid; the sign faces the hub.
+  self.center=home+Vector3.new(-84,0,-12)
   local params=RaycastParams.new()
   params.FilterDescendantsInstances={parent}
   params.RespectCanCollide=true
@@ -45,13 +75,14 @@ function Showcase.new(world,parent,config)
    local hit=workspace:Raycast(pos+Vector3.yAxis*8,-Vector3.yAxis*32,params)
    return Vector3.new(pos.X,hit and hit.Position.Y or home.Y,pos.Z)
   end
-  local signPos=grounded(self.center+Vector3.zAxis*18)+Vector3.yAxis*.07
-  local sign=part(root,'PreviewTitle',signPos,Vector3.new(24,.12,3),Color3.fromRGB(24,34,49))
-  label(sign,'EFFECTS PREVIEW  /  INFINITE ROCKS')
+  local rows=math.ceil(#definitions/COLUMNS)
+  local signPos=grounded(self.center+Vector3.new(0,0,(rows-1)*SPACE_Z*.5+10))+Vector3.yAxis*.07
+  local sign=part(root,'PreviewTitle',signPos,Vector3.new(30,.12,3),Color3.fromRGB(24,34,49))
+  label(sign,'DRONE EFFECTS  /  INFINITE ROCKS')
   for i,def in ipairs(definitions) do
-   local column=(i-1)%3
-   local row=math.floor((i-1)/3)
-   local pos=grounded(self.center+Vector3.new((column-1)*13,0,9-row*18))
+   local column=(i-1)%COLUMNS
+   local row=math.floor((i-1)/COLUMNS)
+   local pos=grounded(self.center+Vector3.new((column-(COLUMNS-1)/2)*SPACE_X,0,((rows-1)/2-row)*SPACE_Z))
    local station=Instance.new('Model');station.Name=def.name;station:SetAttribute('EffectsPreview',true);station.Parent=root
    part(station,'DisplayPad',pos+Vector3.yAxis*.06,Vector3.new(9,.12,9),Color3.fromRGB(41,49,58))
    local plaque=part(station,'Nameplate',pos+Vector3.new(0,.15,5.4),Vector3.new(9,.12,1.7),Color3.fromRGB(24,34,49));label(plaque,def.name)
@@ -61,6 +92,24 @@ function Showcase.new(world,parent,config)
    target.Size=Vector3.new(3.4,3.8,3.4);target.CFrame=CFrame.new(pos+Vector3.yAxis*2.02);target.Transparency=0
    target:SetAttribute('ResourceId','preview:'..i);target:SetAttribute('InfiniteHealth',true)
    target:SetAttribute('HP',1e30);target:SetAttribute('MaxHP',1e30);target.Parent=station
+   if def.dig or def.fx then
+    -- The current drones: a painted cube body (FunFX.paintCube).
+    local color=def.fx and ShowcaseVFX.KINDS[def.fx].color or (Presentation.Fun.rolePrimary and Presentation.Fun.rolePrimary(def.role)) or Color3.fromRGB(255,159,24)
+    local model,emitter,look=cubeDrone(station,pos+Vector3.yAxis*12,'preview:'..i,color,def.dig and def.role or nil)
+    local entry={model=model,emitter=emitter,rock=target,def=def,pos=pos,index=i,look=look,color=color}
+    if def.fx then
+     entry.fx=ShowcaseVFX.new(def.fx,{parent=station,top=pos+Vector3.yAxis*(2.02+1.9),pos=pos,rock=target,rockColor=target.Color,
+      muzzle=function() return emitter.Position end})
+    else
+     -- The field's contact sparks (DigCubeView newBeam): where the beam meets the rock.
+     local contact=Instance.new('Attachment');contact.Name='Contact';contact.Position=Vector3.yAxis*(target.Size.Y*.5);contact.Parent=target
+     entry.sparks=ShowcaseVFX.sparks(contact,color,12,.42,.22);entry.sparks.Rate=0;entry.sparks.Enabled=true
+     entry.sparks.EmissionDirection=Enum.NormalId.Top
+     entry.sparks.Speed=NumberRange.new(6,13);entry.sparks.SpreadAngle=Vector2.new(65,65)
+    end
+    self.stations[#self.stations+1]=entry
+    continue
+   end
    local model=drone:Clone();model.Name='DisplayDrone';clean(model)
    model.PrimaryPart=model.PrimaryPart or model:FindFirstChild('Mesh') or model:FindFirstChildWhichIsA('BasePart',true)
    model:ScaleTo(model:GetScale()*config.Swarm.ModelScale)
@@ -78,7 +127,7 @@ function Showcase.new(world,parent,config)
   if not self.presentation then return end
   for _,s in ipairs(self.stations) do
    if s.beam then self.presentation:destroyMiningBeam(s.beam);s.beam=nil end
-   BeamVFX.destroy(s.rig);s.rig=nil;s.cycle=nil
+   if s.rig then BeamVFX.destroy(s.rig);s.rig=nil end;s.cycle=nil
   end
   self.special:destroy();self.special=nil;self.presentation:destroy();self.presentation=nil
   BeamVFX.clearChargeCache()
@@ -94,8 +143,33 @@ function Showcase.new(world,parent,config)
    self.special=DroneFX.new(self.root,{maxDistance=100,reuseGeometry=true})
    self.special.folder.Name='HomePreviewSpecialEffects'
   end
+  self.presentation:beginFrame()
+  local clock=os.clock()
   for _,s in ipairs(self.stations) do
    if not s.emitter then continue end
+   if s.fx then
+    -- A new attack: it runs its own timeline and nudges the drone (recoil, tremble).
+    local offset=ShowcaseVFX.step(s.fx,clock,dt,(s.index-1)*1.3)
+    s.model:PivotTo(CFrame.new(s.pos+Vector3.new(0,12+math.sin(now*1.4+s.index)*.12,0)+offset))
+    Presentation.Fun.stepCube(s.look,0,true,false,now)
+    continue
+   end
+   if s.def.dig then
+    -- The current laser: the field's own dig beam path (Presentation's
+    -- reference laser with the cube colour), charge, cut and finish.
+    local shifted=now+(s.index-1)*1.15;local cycle=math.floor(shifted/period)
+    local t=shifted-cycle*period;local start=now-t
+    local active=t>=charge and t<charge+attack
+    s.model:PivotTo(CFrame.new(s.pos+Vector3.new(0,12+math.sin(now*1.4+s.index)*.12,0)))
+    Presentation.Fun.stepCube(s.look,0,active or t<charge,false,now)
+    if not s.beam then s.beam=self.presentation:createMiningBeam(s.model,s.emitter) end
+    self.presentation:queueMiningBeam(s.beam,{alive=true,active=active,key='preview:dig:'..cycle,life=1,dig=true,contact=active,
+     isMining=true,charging=t<charge,warmupStart=start,warmupDuration=charge,cubeColor=s.color,accentColor=s.look and s.look.accent,
+     cube=true,style='Cutter',droneType='Striker',droneRole='Striker',paused=false,pulseSerial=0,pulseAt=0,since=start+charge,
+     part=s.rock},now)
+    s.sparks.Rate=active and 7 or 0
+    continue
+   end
    local shifted=now+(s.index-1)*1.15;local cycle=math.floor(shifted/period)
    local t=shifted-cycle*period;local start=now-t
    local active=t>=charge and t<charge+attack
@@ -124,6 +198,7 @@ function Showcase.new(world,parent,config)
    self.presentation.work:mining(s.beam,{alive=true,isMining=not special,active=active and not special,charging=t<charge,
     paused=false,warmupStart=start,warmupDuration=charge,key=s.index,life=1,style='Cutter',since=start+charge},tip,Vector3.yAxis,active and not special and 1 or 0,0,now)
   end
+  self.presentation:flushMiningBeams()
   self.special:step(now,dt)
   -- These stations only own mining emitters. The main presentation already
   -- updates orbital attacks; running it here duplicates those world effects.
