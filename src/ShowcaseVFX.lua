@@ -293,9 +293,9 @@ function Meteor.build(st)
  st.trail.Color=ColorSequence.new(Color3.fromRGB(255,240,200),Color3.fromRGB(255,80,40));st.trail.LightEmission=1;st.trail.LightInfluence=0
  st.trail.Transparency=seq({0,0},{1,1});st.trail.WidthScale=seq({0,1},{1,.1});st.trail.FaceCamera=true;st.trail.Enabled=false;st.trail.Parent=st.ball
  st.hitPart=holder(st.fx,'Impact',st.top)
- st.boom=flipbook(st.hitPart,ID.explosion,15,WHITE,.7,true)
+ st.boom=flipbook(st.hitPart,ID.explosion,8.5,WHITE,.6,true)
  st.boom.LightEmission=.6;st.boom.Brightness=2
- st.strike=flipbook(st.hitPart,ID.strike[1],13,c,.45)
+ st.strike=flipbook(st.hitPart,ID.strike[1],12,c,.45)
  st.crown={}
  for i=1,4 do st.crown[i]=mesh(st.fx,'blade',i%2==0 and WHITE or c) end
  st.rings={mesh(st.fx,'brush2',c),mesh(st.fx,'brush',WHITE)}
@@ -433,7 +433,7 @@ function Vortex.step(st,t,dt,now)
   local s2=1.5+11*ease(u);pose(st.blast2,CFrame.new(st.top+Vector3.yAxis*.35)*CFrame.Angles(0,1.2,0),Vector3.new(s2,1-u*.7,s2),.1+.9*easeIn(u))
  else hide(st.blast);hide(st.blast2) end
  local v=b/.45
- if v>=0 and v<1 then local h=ease(math.min(1,v*2.5))*(1-easeIn(v));pose(st.spikes,CFrame.new(st.top+Vector3.yAxis*(1.5*h)),Vector3.new(4+3*v,7*h+.2,4+3*v),.1+.9*easeIn(v)) else hide(st.spikes) end
+ if v>=0 and v<1 then local h=ease(math.min(1,v*2.5))*(1-easeIn(v));pose(st.spikes,CFrame.new(st.top+Vector3.yAxis*(.8*h)),Vector3.new(3+2*v,3.2*h+.2,3+2*v),.3+.7*easeIn(v)) else hide(st.spikes) end
  st.embers.Rate=(b>0 and b<2) and 10*(1-b/2) or 0
  st.kick=st.kickAt and math.max(0,1-(now-st.kickAt)/.35)^2*.4 or 0
 end
