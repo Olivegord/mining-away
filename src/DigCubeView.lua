@@ -1189,7 +1189,7 @@ function V:restOnRock(f: any,now: number)
    local r=self.random
    local v=f.wakeV or Vector3.new(r:NextNumber(-1.2,1.2),-1.5,r:NextNumber(-1.2,1.2))
    f.wakeV=nil
-   if self:wake(f,now,v,r:NextUnitVector()*r:NextNumber(.6,2.2)) then return end
+   if self:wake(f,now,v,r:NextUnitVector()*r:NextNumber(.6,2.2),'woke-fall') then return end
   end
   f.fallV=(f.fallV or 0)+GRAVITY*dt
   local down=math.min(f.fallV*dt,f.base.Position.Y-f.restTo)
@@ -1252,7 +1252,7 @@ end
 -- with a push and a turn, until it is slow again (stepShards). Refused when
 -- it is busy (being vacuumed, flying to a backpack, fading), was disturbed
 -- a moment ago, or WAKE_MAX pieces are already awake.
-function V:wake(f: any,now: number,velocity: Vector3?,spin: Vector3?): boolean
+function V:wake(f: any,now: number,velocity: Vector3?,spin: Vector3?,why: string?): boolean
  if not V.LIVE_RUBBLE or f.dead or f.pull or f.flyAt or f.vanishing or not f.settled or not f.base or not stays(f) then return false end
  if now<(f.wakeAt or 0) or (self.awake or 0)>=WAKE_MAX or self:reduced() or not self:physicsReady() then return false end
  local parts=f.parts
@@ -1279,6 +1279,7 @@ function V:wake(f: any,now: number,velocity: Vector3?,spin: Vector3?): boolean
  f.floor=math.min(f.floor or math.huge,self.origin.Y)
  f.restTo=nil;f.restOff=nil;f.restSeen=nil;f.restCheck=0;f.fallV=0
  self.awake=(self.awake or 0)+1
+ if why then tally(why,f) end
  return true
 end
 -- A woken piece hits something (it lost most of its speed in one step): a
@@ -1314,7 +1315,7 @@ function V:slump(f: any,now: number)
   local ease=1/math.sqrt(self:pullMass(e.g))
   local v=toward*r:NextNumber(1.5,4)*ease+Vector3.yAxis*r:NextNumber(.5,2.5)
   local spin=Vector3.yAxis:Cross(toward)*r:NextNumber(1.5,4)*ease+r:NextUnitVector()*.8
-  if self:wake(e.g,now,v,spin) then
+  if self:wake(e.g,now,v,spin,'woke-slump') then
    woken+=1
    if woken>=SLUMP_MOST then break end
   end
@@ -4463,7 +4464,7 @@ function V:stepWade(root: BasePart?,now: number)
      vel=push*speed*r:NextNumber(.45,.8)/mass+Vector3.yAxis*r:NextNumber(3,6.5)/mass
      spin=Vector3.yAxis:Cross(push)*r:NextNumber(2,6)/mass+r:NextUnitVector()*1.2
     end
-    if self:wake(f,now,vel,spin) then
+    if self:wake(f,now,vel,spin,landed and 'woke-stomp' or 'woke-kick') then
      thrown+=1
      if not landed then
       self.kickAt=now+KICK_GAP
