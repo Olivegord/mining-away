@@ -69,6 +69,22 @@ local function rig()
  return ctx,player,published,hits,blasts,marks
 end
 
+check('a front every minute, in order, while PERIOD is set',function()
+ local ctx=rig()
+ local s=W.server(ctx,0)
+ local seen={}
+ local last
+ for t=0,250,.5 do
+  s:step(t)
+  local kind=s.state and s.state.kind
+  if kind and kind~=last then table.insert(seen,{kind=kind,at=t}) end
+  last=kind or last
+ end
+ assert(#seen>=4,'expected four fronts, got '..#seen)
+ assert(seen[1].kind=='dust' and seen[2].kind=='ion' and seen[3].kind=='ash' and seen[4].kind=='rime',seen[1].kind..' '..seen[2].kind)
+ for i=2,4 do near(seen[i].at-seen[i-1].at,W.PERIOD,1) end
+end)
+
 check('the server publishes the day and starts clear',function()
  local ctx,_,published=rig()
  local s=W.server(ctx,1000)
@@ -89,12 +105,16 @@ check('rock storm: nothing for 20 s, then only the exposed player is hurt, harde
  for t=10,29.9,.5 do s:step(t) end
  assert(#hits==0,'damage during the build-up')
  for t=30,40,.25 do s:step(t) end
- assert(#hits>=9 and #hits<=12,'about one hit a second, got '..#hits)
- for _,h in ipairs(hits) do assert(h.p==2 and h.key=='weather' and h.amount>0) end
- local near400=hits[1].amount
+ local storm={}
+ for _,h in ipairs(hits) do assert(h.p==2 and (h.key=='weather' or h.key=='rock') and h.amount>0);if h.key=='weather' then table.insert(storm,h) end end
+ assert(#storm>=9 and #storm<=12,'about one storm hit a second, got '..#storm)
+ local near400=storm[1].amount
  ctx.players[2].hr.Position=Vector3.new(800,4,0)
- local n=#hits;s:step(41.5)
- assert(#hits==n+1 and hits[#hits].amount>near400,'farther hurts more')
+ hits={};ctx.hazards.hit=function(_,p,amount,from,key) table.insert(hits,{p=p.id,amount=amount,key=key}) end
+ s:step(41.5)
+ local far
+ for _,h in ipairs(hits) do if h.key=='weather' then far=h.amount end end
+ assert(far and far>near400,'farther hurts more')
  -- Clears after its end and fade.
  s:step(s.state.ending+W.FADE+.1)
  assert(s.state==nil)

@@ -25,8 +25,13 @@ W.SAFE=210 -- studs from the base: the shelter dome's radius, covers Plot 1
 W.FAR=560 -- studs: fully exposed
 W.HOLD=90 -- seconds each lighting preset is held (owner, Nov 24: "90 seconds for each right now so i can test")
 W.BLEND=14 -- seconds of the hold spent blending into the next preset
-W.CLEAR={60,140} -- seconds of open sky between fronts
-W.FIRST={40,80} -- the first front after the server starts
+W.CLEAR={60,140} -- seconds of open sky between fronts (unused while PERIOD is set)
+W.FIRST={40,80} -- the first front after the server starts (unused while PERIOD is set)
+-- Owner, Nov 24: "make the weather also change every minute". While set, a
+-- new front begins every PERIOD seconds, in W.ORDER, with no clear spell:
+-- it builds for RAMP, holds, and clears in the last FADE. nil restores the
+-- random fronts with clear sky between them.
+W.PERIOD=60
 
 -- harm: 'storm' hurts every exposed player over time and throws rocks,
 -- 'strike' aims telegraphed discharges at exposed players, nil is weather only.
@@ -239,7 +244,8 @@ W.Server=Server
 function W.server(ctx: any,now: number)
  local self=setmetatable({ctx=ctx,random=ctx.random or Random.new(),state=nil,strikes={},rocks={},rockSerial=0,nextStormAt=0},Server)
  self.dayStart=now-W.START_PHASE*W.DAY_LENGTH
- self.nextAt=now+self.random:NextNumber(W.FIRST[1],W.FIRST[2])
+ self.nextAt=W.PERIOD and now+8 or now+self.random:NextNumber(W.FIRST[1],W.FIRST[2])
+ self.orderIndex=0
  ctx.publish('MA_DayStart',self.dayStart)
  ctx.publish('MA_DayLength',W.DAY_LENGTH)
  self:publish()
@@ -257,17 +263,26 @@ function Server:publish()
 end
 function Server:begin(kind: string,now: number)
  local spec=W.KINDS[kind];if not spec then return end
- local duration=self.random:NextNumber(spec.duration[1],spec.duration[2])
+ local duration=W.PERIOD and (W.PERIOD-W.RAMP-W.FADE-1) or self.random:NextNumber(spec.duration[1],spec.duration[2])
  self.state={kind=kind,start=now,ending=now+W.RAMP+duration,wind=self.random:NextNumber(0,math.pi*2)}
+ self.periodAt=now+(W.PERIOD or 0)
  self.last=kind
  self.strikes={};self.rocks={}
  for _,p in pairs(self.ctx.players) do p.wxStrikeAt=nil;p.wxRockAt=nil end
  self:publish()
 end
+-- In W.ORDER while PERIOD is set (so a test sees each in turn), else random.
+function Server:nextKind(): string
+ if W.PERIOD then
+  self.orderIndex=(self.orderIndex or 0)%#W.ORDER+1
+  return W.ORDER[self.orderIndex]
+ end
+ return W.pick(self.random,self.last)
+end
 function Server:finish(now: number)
  self.state=nil
  self.strikes={};self.rocks={}
- self.nextAt=now+self.random:NextNumber(W.CLEAR[1],W.CLEAR[2])
+ self.nextAt=W.PERIOD and math.max(now,self.periodAt or now) or now+self.random:NextNumber(W.CLEAR[1],W.CLEAR[2])
  self:publish()
 end
 -- How exposed a player is (0 sheltered .. 1), and their root part.
@@ -327,7 +342,7 @@ function Server:step(now: number)
  end
  local s=self.state
  if not s then
-  if now>=self.nextAt then self:begin(W.pick(self.random,self.last),now) end
+  if now>=self.nextAt then self:begin(self:nextKind(),now) end
   return
  end
  if now>=s.ending+W.FADE then self:finish(now);return end
