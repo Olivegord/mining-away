@@ -559,7 +559,15 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local pinned=pin~=nil
  local status=Players.LocalPlayer:GetAttribute('MA_SelectorStatus')
  local guidance
- if not fighting and status~='Paused' and world:GetAttribute('FieldToolsEnabled')==false then
+ -- In the dig, always: gems in tow, or what lies under your plot (GemTether
+ -- sets MA_TowValue, DigCubeView MA_PlotDeposit).
+ local towValue=Players.LocalPlayer:GetAttribute('MA_TowValue')
+ local plotDeposit=Players.LocalPlayer:GetAttribute('MA_PlotDeposit')
+ if not fighting and type(towValue)=='number' then
+  guidance=string.format('Tow your gems to SELL  ·  $%d',towValue)
+ elseif not fighting and type(plotDeposit)=='string' and Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil then
+  guidance=plotDeposit..' below! Vacuum rock, tether gems (E).'
+ elseif not fighting and status~='Paused' and world:GetAttribute('FieldToolsEnabled')==false then
   guidance=r.packReadyToOpen and r.packReadyToOpen() and HUD.packHoldHint(self.input)
    or HUD.nextStationHint(p,pinned,pinned and r.depotApproach(pin))
   if not guidance and HUD.needsFirstCutHint(p,pinned) then
@@ -579,7 +587,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local touch=self.input==Enum.UserInputType.Touch or UIS.TouchEnabled
  local actions=(showStatusRow and 1 or 0)+(fighting and 1 or 0);local buttonHeight=touch and 44 or 24
  local recallWidth=showRecall and (statusText and 84 or width) or 0
- local dockWidth=statusText and math.min(w,232) or width
+ -- Wide enough for the line it carries (deposit and tow lines run long).
+ local dockWidth=statusText and math.min(w-24,math.max(232,#statusText*7.6+24)) or width
  self.dock.Size=UDim2.fromOffset(dockWidth,actions*buttonHeight)
  self.dock.Position=UDim2.fromOffset(12,sideY+height+pad+10)
  r.recall.Visible=showRecall;r.recall.Position=UDim2.fromOffset(0,0);r.recall.Size=UDim2.fromOffset(recallWidth,buttonHeight)

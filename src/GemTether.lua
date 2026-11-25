@@ -38,7 +38,7 @@ T.REACH=40 -- studs a rope may stretch before it is lost (with the margin in ste
 -- Client's other E actions stand aside while the LocalPlayer attribute
 -- MA_TetherReady is set.
 T.PROMPT=16 -- studs from you a gem shows the prompt
-T.MAX=5 -- gems on ropes at once
+T.MAX=8 -- gems on ropes at once (the server's TOW_MAX; a deposit's haul in one trip)
 T.KEY=Enum.KeyCode.E
 T.PAD=Enum.KeyCode.DPadUp
 local NODES=10 -- points along a rope
@@ -464,6 +464,46 @@ function T:step(now: number)
   end
   if #ids>0 and self.ctx.command then pcall(function() self.ctx.command:FireServer('TowGems',{ids=ids}) end) end
  end
+ self:stepWaypoint(now)
+end
+-- While gems are in tow, a waypoint stands over the sell counter with what
+-- they will fetch (their cargo keys hold the price, weather marks included),
+-- and the HUD's hint line says the same (LocalPlayer MA_TowValue).
+function T:stepWaypoint(now: number)
+ local value,count=0,0
+ for _,rope in ipairs(self.ropes) do
+  if rope.phase=='reel' or rope.phase=='tow' then
+   count+=1
+   local key=rope.c.source:GetAttribute('Mineral')
+   local ok,item=pcall(function() return Workshop.saleItem(key) end)
+   if ok and item then value+=item.cash end
+  end
+ end
+ local me=Players.LocalPlayer
+ local want=count>0 and value or nil
+ if me and me:GetAttribute('MA_TowValue')~=want then me:SetAttribute('MA_TowValue',want) end
+ local counter=workspace:FindFirstChild('Converter')
+ if not self.waypoint then
+  if count==0 or not counter or not counter:IsA('BasePart') then return end
+  local gui=Instance.new('BillboardGui');gui.Name='SellWaypoint';gui.Size=UDim2.fromOffset(150,56);gui.AlwaysOnTop=true;gui.LightInfluence=0
+  gui.MaxDistance=1200;gui.StudsOffsetWorldSpace=Vector3.new(0,counter.Size.Y*.5+6,0);gui.Adornee=counter;gui.ResetOnSpawn=false
+  local title=Instance.new('TextLabel');title.BackgroundTransparency=1;title.Size=UDim2.new(1,0,0,26);title.Font=Enum.Font.BuilderSansExtraBold
+  title.TextSize=22;title.TextColor3=Color3.new(1,1,1);title.Text='SELL';title.TextStrokeTransparency=.4;title.Parent=gui
+  local sub=Instance.new('TextLabel');sub.BackgroundTransparency=1;sub.Position=UDim2.fromOffset(0,24);sub.Size=UDim2.new(1,0,0,18)
+  sub.Font=Enum.Font.BuilderSansBold;sub.TextSize=15;sub.TextColor3=Color3.fromRGB(140,245,168);sub.TextStrokeTransparency=.4;sub.Parent=gui
+  local arrow=Instance.new('TextLabel');arrow.BackgroundTransparency=1;arrow.Position=UDim2.fromOffset(0,40);arrow.Size=UDim2.new(1,0,0,16)
+  arrow.Font=Enum.Font.BuilderSansExtraBold;arrow.TextSize=14;arrow.TextColor3=Color3.new(1,1,1);arrow.Text='▼';arrow.TextStrokeTransparency=.5;arrow.Parent=gui
+  gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
+  self.waypoint={gui=gui,title=title,sub=sub,arrow=arrow,shown=0}
+ end
+ local w=self.waypoint
+ local target=count>0 and 1 or 0
+ w.shown+=(target-w.shown)*math.min(1,(now-(w.at or now))*6);w.at=now
+ if w.shown<.01 and count==0 then w.gui:Destroy();self.waypoint=nil;return end
+ if count>0 then w.sub.Text=string.format('$%d  ·  %d %s',value,count,count==1 and 'gem' or 'gems') end
+ local bob=math.sin(now*3)*3
+ w.arrow.Position=UDim2.fromOffset(0,40+bob)
+ for _,t in ipairs({w.title,w.sub,w.arrow}) do t.TextTransparency=1-w.shown;t.TextStrokeTransparency=1-w.shown*.6 end
 end
 
 -- The server took a towed gem at a sell station: the rope lets go of it and
@@ -506,6 +546,7 @@ function T:destroy()
  if self.triggered then self.triggered:Disconnect() end
  if self.clicked then self.clicked:Disconnect() end
  if self.chip then self.chip:Destroy() end
+ if self.waypoint then self.waypoint.gui:Destroy();self.waypoint=nil end
  self:show(false)
  self.folder:Destroy()
 end

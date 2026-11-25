@@ -5273,7 +5273,8 @@ function Field:depositMarker(dep: any): any
  part.Transparency=1;part.Size=Vector3.one*.2;part.CastShadow=false
  part.Position=Vector3.new(dep.x,DigCube.GROUND+1.6+dep.size*.5,dep.z)
  local size=DEPOSIT_GLINT_SIZE[dep.size] or 3
- local gui=Instance.new('BillboardGui');gui.Size=UDim2.fromScale(size,size);gui.LightInfluence=0;gui.AlwaysOnTop=false
+ -- Studs up close, never smaller than a few pixels far off (a glint, not a speck).
+ local gui=Instance.new('BillboardGui');gui.Size=UDim2.new(size*.75,10,size*.75,10);gui.LightInfluence=0;gui.AlwaysOnTop=false
  gui.MaxDistance=DEPOSIT_SEE+20;gui.Parent=part
  local glow=Instance.new('ImageLabel');glow.BackgroundTransparency=1;glow.Image='rbxasset://textures/ui/AvatarExperience/glowLight.png'
  glow.ImageColor3=color;glow.Size=UDim2.fromScale(1.4,1.4);glow.Position=UDim2.fromScale(-.2,-.2);glow.ImageTransparency=.6;glow.Parent=gui
