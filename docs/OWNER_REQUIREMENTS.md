@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 (night) — clean up and polish the main area; hide the effect packs on start; old field mostly removed
+
+"lets start polishing this game up. currently the main area is really bad. work on cleaning it up, and hiding all the effect packs in workspace as soon as you start. the middle should definetely be better. also the old field thing can be removed for the most part. really start making this look more polished. this could take a while". Effect packs stay in Workspace for Edit but leave the world when a game starts. The loop is converging on vacuum rock, fill the backpack, sell for cash. Built in PROJECT_STATE.
+
 ## November 25 (evening) — tether on E, small close prompt, no see-through rubble; rope from the backpack, longer and stretchy; no big glow in the gem
 
 "make tether e, and the prompt much smaller and only when you get closer, also remove the visibility thing where rocks become see through". Then: "the tether should be the backpack [not] the hand, it should also be longer and more stretchy, and remove the GIANT particles in the middle of the gems, or at least make them smaller", corrected while it was being built: "no i like those effects. i just mean the GIANT particle glow in the middle", "if anything, those effects should be bigger". Built in PROJECT_STATE.
