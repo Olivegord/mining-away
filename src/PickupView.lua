@@ -845,7 +845,9 @@ end
 function V:vacuumPopped(r)
  r.vacTake='popped'
  if r.view.Parent then
-  if r.faceted then GemAppearance.update(r.view,0) else r.view.Transparency=1 end
+  -- (The faceted update only fades the inner parts; the shell too.)
+  if r.faceted then GemAppearance.update(r.view,0) end
+  r.view.Transparency=1
  end
 end
 -- Not taken after all (the server refused): drawn on the ground again.
