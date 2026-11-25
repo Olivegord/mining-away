@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 24 (night) — keep improving; simple, physical, tactile
+
+"find osmething amazing to improve and keep improving until there is no more usage", then, while the first thing was being chosen: "and remember to keep things simple, physical, and tactile". An open brief, with that steer for every choice. First pick: the rubble pile, the thing the player touches, was a ghost. Built in PROJECT_STATE (Nov 24 night, live rubble). Not yet judged by the owner in Play.
+
 ## November 24 (later) — constant sun and moon, ringed-planet moon, bloom and DoF
 
 "also just tune the overall lighting more ! maybe some dof, bloom in some situations. make sure the day night cycle does not have giant jumps in the sun and moon, but rather a constant cycling speed. also change the moon texture to a ringed realistic planet (where like half of it is in the dark) so it looks good and sells the otherworldy feel". Built in PROJECT_STATE.

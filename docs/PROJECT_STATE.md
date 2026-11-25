@@ -1,3 +1,28 @@
+## November 24 (night) — live rubble: the pile slumps, falls and is shouldered aside; rubble never hides you (`9a9cd62` … `76c58e6`)
+
+Owner: "find something amazing to improve and keep improving", then "keep things simple, physical, and tactile". Chosen from recorded muted Plays of the dig loop (javelin, 40 s of digging, wading, vacuuming). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create saves 600–604; canonical `build/DRONE_GAME.rbxl` refreshed. **Not published.**
+
+- **What the recordings showed:** a resting rubble piece was an anchored ghost.
+  - You walked through boulders with only a slowdown and a crunch.
+  - A piece whose neighbours had been vacuumed stayed leaning on nothing.
+  - A piece whose rock was dug away slid straight down without turning.
+  - Walking into a pit full of rubble without the vacuum, you and the whole view vanished under the slabs (the game's own camera; Invisicam does not see client-drawn rubble).
+  - With the vacuum out, walk speed could reach 0 in the pile.
+- **Live rubble** (`DigCubeView`, `V.LIVE_RUBBLE=true`; `false` puts the ghost pile back): a resting piece can wake (`V:wake`). It goes back to real physics on the rock for a moment, then rests where it ends up. At most 30 are awake at once (`WAKE_MAX`); a woken piece rests once slow and no longer turning (0.3–2.4 s), and cannot be disturbed again for 0.9 s.
+  - **The pile slumps** (`V:slump`): when the vacuum pops a piece loose, up to 5 pieces within 3.6 studs (round and over it) tip toward the gap and tumble, heavier ones less. The vacuum leaves a slumping piece 0.4 s before taking it.
+  - **Dug-out rock:** a piece whose rock drops 0.7 studs or more falls into the hole and rolls (`V:restOnRock`); smaller steps are eased down as before. A piece the vacuum lets go of falls with the speed it had.
+  - **You:** walking through the pile at 5 studs/s or more shoulders one piece aside every 0.07 s within 2.4 studs of your feet, mostly the way you are going; speed is divided by the piece's weight, so light ones skitter and boulders only rock. Landing in the pile from a fall of 22 studs/s or more throws up to 12 pieces out and up within 5 studs, with a dust puff and a thud.
+  - A woken piece knocks when it hits something (`V:clack`: "stone_land" for heavy pieces, "gravel_clink" for light).
+- **Wading never stalls you:** each chunk view applied its own slow of up to 4, so where chunks meet they stacked with the vacuum's 6 to a standstill, and past zero the give-back was no longer exact. Wading now never takes you under 6 studs/s (`WADE_FLOOR`) and gives back exactly what it took. In Play: 12.3 studs/s wading, 6.6–10 with the vacuum out.
+- **Rubble never hides you** (`V.SEE_RUBBLE=true`, `V:seeThrough`): a collectible piece within 4 studs of the line from the camera to you fades to 90% see-through in 0.14 s and comes back when it is out of the way. This is the owner's Nov 22 rule for the rock ("they just become sorta transparent"). Pieces past you, where the vacuum points, stay solid; a piece being vacuumed is always solid.
+- **HUD:** the first-run dig hint was cut off after "Stand where you want to dig and…" and described the old button. It now reads "Throw PLOT to start a dig." and, once a plot is marked, "VACUUM the rock. Aim at gems." The ten empty backpack pips are hidden while a plot is dug (the bag has no limit then; the count stays).
+- **Tests:** `tools/test_rock_chunks.py` has a new live-rubble section (wake and rest, not twice, the cap, slump toward the gap, one shove a step, standing still moves nothing, a landing scatters, dug-out rock, a small step eased, the wading floor and exact give-back, see-through and back). `test_dig_field_client`, `test_dig_flow`, `test_crew_loop`, `test_field_tools` and `test_fun_fx` pass. `test_core_gameplay` fails at the same assertion as before this work.
+- **Seen in muted agent-started Plays** (each stopped; Studio in Edit), recorded and reviewed as contact sheets:
+  - Studio's tally in one 60 s run: 556 falls, 18 shoves, 31 thrown by landings, 207 slumped while 136 pieces were vacuumed. No script errors.
+  - With the game's camera, walking into the pit: before, the screen was a wall of slabs from 3 s on; now you stay visible down a see-through corridor, with the pit floor showing round you.
+  - With the vacuum, the cleared channel behind you shows the layer colours of the pit.
+- **Not verified:** how it sounds (Play was muted); frame cost (Studio ran at 15 fps in the background in every run, before and after, so nothing can be read from it); phone, gamepad, two players; whether the shove and slump read as weight at the game's high camera, which is the owner's call. The pit is still a dense jumble of large pieces until it is vacuumed: nothing here changes how much rubble there is or how big it is.
+
 ## November 24 (later) — one constant clock, a ringed-planet moon, bloom and depth of field (`804e8e1`, next)
 
 Owner: "tune the overall lighting more ! maybe some dof, bloom in some situations. make sure the day night cycle does not have giant jumps in the sun and moon, but rather a constant cycling speed. also change the moon texture to a ringed realistic planet (where like half of it is in the dark)".
