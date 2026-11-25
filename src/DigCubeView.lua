@@ -5282,8 +5282,20 @@ function Field:depositMarker(dep: any): any
  star.Size=UDim2.fromScale(1,1);star.Parent=gui
  local core=Instance.new('ImageLabel');core.BackgroundTransparency=1;core.Image=DEPOSIT_GLINT;core.ImageColor3=Color3.new(1,1,1)
  core.AnchorPoint=Vector2.new(.5,.5);core.Position=UDim2.fromScale(.5,.5);core.Size=UDim2.fromScale(.45,.45);core.Parent=gui
+ -- Up close (before you commit a plot): what it is and about what it pays.
+ local size=DigCube.DEPOSIT.sizes[dep.size]
+ local typical=({3,6,11})[dep.size] or 3
+ local worth=typical*DigCube.gemPrice(dep.tier)+(size.heart and size.heart*DigCube.gemPrice(math.min(#DigCube.ORES,dep.tier+1)) or 0)
+ local label=Instance.new('BillboardGui');label.Name='DepositLabel';label.Size=UDim2.fromOffset(170,40);label.LightInfluence=0
+ label.AlwaysOnTop=false;label.MaxDistance=80;label.StudsOffsetWorldSpace=Vector3.new(0,3.4+dep.size,0);label.Parent=part
+ local name=Instance.new('TextLabel');name.BackgroundTransparency=1;name.Size=UDim2.new(1,0,0,22);name.Font=Enum.Font.BuilderSansExtraBold
+ name.TextSize=19;name.TextColor3=color:Lerp(Color3.new(1,1,1),.25);name.TextStrokeTransparency=.35;name.TextStrokeColor3=Color3.fromRGB(14,14,22)
+ name.Text=string.upper(ore.name..' '..size.name);name.Parent=label
+ local value=Instance.new('TextLabel');value.BackgroundTransparency=1;value.Position=UDim2.fromOffset(0,21);value.Size=UDim2.new(1,0,0,17)
+ value.Font=Enum.Font.BuilderSansBold;value.TextSize=14;value.TextColor3=Color3.fromRGB(140,245,168);value.TextStrokeTransparency=.4
+ value.TextStrokeColor3=Color3.fromRGB(14,14,22);value.Text=string.format('about %d gems  ·  ~$%d',typical+(size.heart or 0),worth);value.Parent=label
  part.Parent=workspace.CurrentCamera or workspace
- return {part=part,gui=gui,star=star,core=core,glow=glow,dep=dep,phase=(dep.x*.37+dep.z*.11)%6.28}
+ return {part=part,gui=gui,star=star,core=core,glow=glow,dep=dep,phase=(dep.x*.37+dep.z*.11)%6.28,label=label,name=name,value=value}
 end
 function Field:stepDeposits(now: number)
  self.markers=self.markers or {}
@@ -5330,6 +5342,11 @@ function Field:stepDeposits(now: number)
    end
   end
   local text=found and (DigCube.ORES[found.tier].name..' '..string.lower(DigCube.DEPOSIT.sizes[found.size].name)) or nil
+  -- The outcrop is dug first, so what was under the plot when it was thrown
+  -- holds for the plot's life.
+  if type(plot)~='string' then self.plotSeen=nil
+  elseif self.plotSeen and self.plotSeen.plot==plot then text=self.plotSeen.text or text
+  else self.plotSeen={plot=plot,text=text} end
   if me and me:GetAttribute('MA_PlotDeposit')~=text then me:SetAttribute('MA_PlotDeposit',text) end
  end
  -- A slow turn and a breath; it gives way to the crystals up close.
@@ -5342,6 +5359,11 @@ function Field:stepDeposits(now: number)
   m.gui.Enabled=show>.01
   m.star.ImageTransparency=1-show*(.55+.4*breath);m.core.ImageTransparency=1-show*(.5+.45*breath)
   m.glow.ImageTransparency=1-show*.35
+  -- The label comes in as you walk up (and goes once you are on top of it).
+  local near=math.clamp((80-d)/18,0,1)*math.clamp((d-6)/8,0,1)
+  m.label.Enabled=near>.01
+  m.name.TextTransparency=1-near;m.value.TextTransparency=1-near
+  m.name.TextStrokeTransparency=1-near*.65;m.value.TextStrokeTransparency=1-near*.6
   if not calm then m.star.Rotation=(now*9+m.phase*20)%360;m.core.Rotation=-(now*14)%360 end
  end
 end

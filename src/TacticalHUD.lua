@@ -471,7 +471,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   local authoritative=money and (wallet.Quartz or 0) or (resources[entry.key] or 0)
   local balance=math.max(0,authoritative+(saleOffset[entry.key] or 0))
   if balance~=entry.last then entry.last=balance;entry.untilAt=math.max(entry.untilAt,now+4) end
-  local opacity=money and 1 or digging and 0 or saleVisible[entry.key] and 1 or hover and balance>0 and 1 or math.clamp((entry.untilAt-now)/.7,0,1)
+  -- Mineral dust rows are never spent anywhere: only cash shows.
+  local opacity=money and 1 or 0
   entry.tile.Visible=opacity>0
   if opacity>0 then
    local pulse=1-math.clamp((now-(entry.pulseAt or -10))/(entry.pulseDuration or .28),0,1)
