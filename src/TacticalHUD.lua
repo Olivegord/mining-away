@@ -369,26 +369,15 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   and (typeof(target)~='Vector3' or (converter.Position-root.Position).Magnitude<(target-root.Position).Magnitude) then
   target=converter.Position
  end
- -- Square fields cash a full bag out on the spot: no trip, just a cue.
- if world:GetAttribute('WholeFields')==true then
-  -- Taught once: after the first cash-out the cue is only noise.
-  local run=profile and profile.run
-  local taught=run~=nil and ((run.quartzEarnings or 0)>0 or ((run.wallet and run.wallet.Quartz) or 0)>0)
-  local soon=ratio>=.6 and not fighting and not taught
-  self.sellGuide.Visible=soon;self.sellArrow.Visible=false
-  if soon then
-   self.sellGuide.Text=full and 'Cashing out!' or 'Full bag = cash!'
-   self.sellGuide.TextColor3=C.gold
-   self.sellGuide.Position=UDim2.fromOffset(0,34);self.sellGuide.Size=UDim2.fromOffset(width,22)
-  end
-  return soon and 58 or limitless and 26 or 36
- end
+ -- (Square fields used to cash a full bag out on the spot. Owner, Nov 25:
+ -- fill it and walk it to the counter, so the guide shows everywhere.)
+ Players.LocalPlayer:SetAttribute('MA_BagWorth',math.floor(self.bagWorth or 0))
  local guide=ratio>=.8 and not fighting and root~=nil and typeof(target)=='Vector3'
  self.sellGuide.Visible=guide;self.sellArrow.Visible=false
  if guide then
   local delta=target-root.Position
   local distance=math.floor(delta.Magnitude+.5)
-  self.sellGuide.Text=distance<=18 and 'At sell counter' or 'Sell ore · '..distance..' studs'
+  self.sellGuide.Text=distance<=18 and 'At the counter' or (full and 'FULL · sell · ' or 'Sell soon · ')..distance..' studs'
   self.sellGuide.TextColor3=full and C.gold or C.muted
   local camera=workspace.CurrentCamera
   if camera and distance>18 then
@@ -564,7 +553,10 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- sets MA_TowValue, DigCubeView MA_PlotDeposit).
  local towValue=Players.LocalPlayer:GetAttribute('MA_TowValue')
  local plotDeposit=Players.LocalPlayer:GetAttribute('MA_PlotDeposit')
- if not fighting and type(towValue)=='number' then
+ local bagUnits,bagCap=HUD.backpackState(p)
+ if not fighting and p and bagCap<1e8 and bagUnits>=bagCap then
+  guidance='Backpack full! Walk it to SELL.'
+ elseif not fighting and type(towValue)=='number' then
   guidance=string.format('Tow your gems to SELL  ·  $%d',towValue)
  elseif not fighting and type(plotDeposit)=='string' and Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil then
   guidance=plotDeposit..' below! Vacuum rock, tether gems (E).'
@@ -577,7 +569,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    local deposit=Players.LocalPlayer:GetAttribute('MA_PlotDeposit')
    local plotted=Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil
    guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and (plotted and (type(deposit)=='string' and (deposit..' below! Vacuum rock, tether gems (E).')
-    or 'VACUUM the rock. Tether gems (E), tow them to SELL.') or 'Throw PLOT on a glinting deposit.')
+    or 'VACUUM the rock into your backpack, then SELL.') or 'Throw PLOT to start a dig.')
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
  end

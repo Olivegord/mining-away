@@ -3429,10 +3429,19 @@ local function breakerDrone(d,p,hr,field,dt)
  elseif event=='missed' or event=='canceled' then release(d) end
 end
 function scene.autoSellReady(p,profile,units)
- -- Square fields cash a full bag out where the player stands: no sell trip.
- -- The real bag size (not the Studio test perk) sets the rhythm.
- if scene.flatFields then return units>0 and units>=Ca.capacity(profile) and not activeAssault(p) end
+ -- A full bag is sold by walking it to the counter (owner, Nov 25); only
+ -- the Star Shop's Auto-sell upgrade cashes it out where you stand.
  return Workshop.starLevel(profile,'autosell')>0 and units>=Ca.capacity(profile,previewPerks(p)) and not activeAssault(p)
+end
+-- The sell stations and how close counts (the same as sellBackpack and towGems).
+function scene.sellStationNear(p)
+ local hr=characterRoot(p)
+ if not hr then return nil end
+ for _,entry in ipairs({{scene.converter or scene.packStation,14},{scene.packStation,16},{shopStations.Quartz,16}}) do
+  local station,radius=entry[1],entry[2]
+  if station and (station.Position-hr.Position).Magnitude<radius then return station end
+ end
+ return nil
 end
 function scene.emptierOffset(rank)
  return Vector3.new(rank%2==0 and 2.2 or -2.2,2.4,1)
@@ -4961,10 +4970,10 @@ function scene.digCarveAhead(job)
  local dig=job.ch or scene.dig;local cube=dig.cube
  -- The first break into a new layer always pays a gem (digBreak). Choose
  -- that cell now, the farthest from the middle, so it is never carved
- -- ahead and can still seal.
+ -- ahead and can still seal. (Off with DigCube.LAYER_GEM: gems are rare.)
  local layer=cube.cells[job.ids[1]] and cube.cells[job.ids[1]].layer or 1
  -- (Shots and volleys always carved theirs; that gem bursts out, as before.)
- if not (job.style and job.style.carveAhead) and layer>(dig.deepest or 1) and layer>(dig.promised or 1) then
+ if DigCube.LAYER_GEM and not (job.style and job.style.carveAhead) and layer>(dig.deepest or 1) and layer>(dig.promised or 1) then
   local any=false
   for _,id in ipairs(job.ids) do if dig.gems[id] then any=true;break end end
   if not any then
@@ -5290,7 +5299,8 @@ function scene.digBreak(job,d,p)
  -- Only a cell that is still whole: every gem seals for its owner to jump
  -- on (owner, Nov 22). If all were carved ahead, the next break in the
  -- layer gets it.
- if layer>(dig.deepest or 1) then
+ if layer>(dig.deepest or 1) and not DigCube.LAYER_GEM then dig.deepest=layer
+ elseif layer>(dig.deepest or 1) then
   if #found==0 then
    local best,score=nil,-math.huge
    for _,id in ipairs(cells) do
@@ -5604,7 +5614,10 @@ end
 -- any more and no drone is still working (or building chunks).
 -- While a plot is being dug everything goes into one haul, paid out when
 -- the plot is finished (no bag limit, no small sales on the way).
-function scene.bagCapacity(p) return p.digPlot and 1e9 or Ca.capacity(data(p),previewPerks(p)) end
+-- Owner, Nov 25: "you should get full of rock and have to sell". The bag
+-- has its size in a plot too (it was limitless there, paid when the plot
+-- ended): fill it, walk to the counter, sell, come back.
+function scene.bagCapacity(p) return Ca.capacity(data(p),previewPerks(p)) end
 -- The plot marker is thrown (owner, Nov 24: "a sort of object you throw
 -- with an arc, and then it places the plot"): payload.point is where it
 -- landed, within PLOT.throw studs of you and over the dig field.
@@ -8064,12 +8077,15 @@ RunService.Heartbeat:Connect(function(dt: number)
    scene.publishSquareStatus(p)
    if not p.busy then settleRuntime(p) end
    local profile=data(p)
-   -- A plot pays out once, when it ends (digPlotPay); nothing sells on the way.
-   if p.digPlotPay and healthy(p) and characterRoot(p) and not p.busy and not activeAssault(p) then
-    p.digPlotPay=nil
-    if Pro.cargoUnits(profile)>0 then sellBackpack(p,true) end
-    if not p.digPlot then p.digHaul=0 end
-   elseif not p.digPlot and healthy(p) and characterRoot(p) and scene.autoSellReady(p,profile,Pro.cargoUnits(profile)) then sellBackpack(p,true) end
+   -- A plot ends without a payout now: its rock is in your bag, sold at the
+   -- counter. Walking onto a sell station with anything in the bag sells it
+   -- (a sell pad), once every few seconds.
+   if p.digPlotPay then p.digPlotPay=nil;if not p.digPlot then p.digHaul=0 end end
+   local units=Pro.cargoUnits(profile)
+   if units>0 and healthy(p) and not p.busy and now>=(p.padSellAt or 0) and scene.sellStationNear(p) and not activeAssault(p) then
+    p.padSellAt=now+3
+    sellBackpack(p,false)
+   elseif healthy(p) and characterRoot(p) and scene.autoSellReady(p,profile,units) then sellBackpack(p,true) end
    if p.publishDirty then p.publishDirty=false;publish(p) end
   end
  end

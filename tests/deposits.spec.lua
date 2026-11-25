@@ -3,6 +3,10 @@
 -- scale.
 local D=require('../src/DigCube')
 local function eq(a,b) assert(a==b,tostring(a)..' ~= '..tostring(b)) end
+-- Deposits are off in play (owner, Nov 25 later: ore hidden and rare); the
+-- generator is still checked with them switched on here.
+eq(#D.chunkDeposits(1,3,3,1),0)
+local wasOn=D.DEPOSITS;D.DEPOSITS=true
 
 -- Deterministic, 1-3 per chunk, inside the margins, apart, clear of the hub.
 local seed=123456789
@@ -70,8 +74,9 @@ assert(nearN>60 and farN>60)
 assert(farSum/farN>nearSum/nearN+.3,'far deposits are not richer: '..(farSum/farN)..' vs '..(nearSum/nearN))
 
 -- Prices: gems by ore on the shop's scale, rock by layer.
-eq(D.gemPrice(1,D.GEM_VOL),12);eq(D.gemPrice(5,D.GEM_VOL),80)
+eq(D.gemPrice(1,D.GEM_VOL),D.GEM_PRICE[1]);eq(D.gemPrice(5,D.GEM_VOL),D.GEM_PRICE[5])
 assert(D.gemPrice(3,1000)>D.gemPrice(3,10))
-eq(D.gemPrice(2,D.GEM_VOL,2),40)
+eq(D.gemPrice(2,D.GEM_VOL,2),D.GEM_PRICE[2]*2)
 eq(D.rockPrice(1),1);eq(D.rockPrice(4),5);eq(D.rockPrice(9),5)
+D.DEPOSITS=wasOn
 return 'deposits ok: '..total..' deposits in 81 chunks'

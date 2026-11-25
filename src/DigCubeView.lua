@@ -4897,7 +4897,9 @@ function V:stepSparkles(now: number)
  local rock=self.holder and self.holder:FindFirstChild('Rock')
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include
  params.FilterDescendantsInstances=rock and {rock} or {}
- for id in pairs(self.cube.treasure) do
+ -- (Treasure sparkles over the surface are off: owner, Nov 25, gems hidden
+ -- and "a lot more rare". V.TREASURE_SPARKLES brings them back.)
+ for id in pairs(V.TREASURE_SPARKLES and self.cube.treasure or {}) do
   local sp=self.sparkles[id]
   if self.cube.removed[id] then
    if sp then sp.part:Destroy();self.sparkles[id]=nil end
@@ -5248,6 +5250,91 @@ function Field:update()
  for _,view in pairs(self.views) do if view.cube then view:update() end end
  self:stepLamp(now)
  self:stepDeposits(now)
+ self:stepPacks(now)
+end
+V.TREASURE_SPARKLES=false
+-- The backpack on every player's back fills with rock as their bag fills
+-- (owner, Nov 25: "you should get full of rock and have to sell"). Client's
+-- renderBackpacks draws the pack ('Backpack_<UserId>' in the presentation
+-- folder); here rock heaps out of its open top in the colour of what you
+-- last picked up, a padded panel behind it swells with the load, and the
+-- whole lot jolts as each load goes in. Sold, it empties.
+local PACK_ROCKS=10
+local function packSlots(random: Random): {any}
+ local slots={}
+ for k=1,PACK_ROCKS do
+  local row=math.floor((k-1)/4)
+  local col=(k-1)%4
+  local s=random:NextNumber(.36,.58)*(row==2 and .85 or 1)
+  table.insert(slots,{x=(col-1.5)*.32+random:NextNumber(-.06,.06),z=random:NextNumber(-.14,.14),y=.05+row*.22+s*.3,size=s,
+   rot=CFrame.Angles(random:NextNumber(0,6.28),random:NextNumber(0,6.28),random:NextNumber(0,6.28)),tone=random:NextNumber(-.08,.08)})
+ end
+ return slots
+end
+function Field:stepPacks(now: number)
+ local folder=workspace:FindFirstChild('MiningAwayPresentation')
+ self.packs=self.packs or {}
+ local dt=math.clamp(now-(self.packAt or now),0,.1);self.packAt=now
+ local present={}
+ for _,player in ipairs(Players:GetPlayers()) do
+  present[player]=true
+  local model=folder and folder:FindFirstChild('Backpack_'..player.UserId)
+  local pack=model and model:FindFirstChild('Pack')
+  local rec=self.packs[player]
+  if rec and (not pack or rec.model~=model) then
+   for _,r in ipairs(rec.rocks) do r:Destroy() end
+   rec.bulge:Destroy();self.packs[player]=nil;rec=nil
+  end
+  if pack and pack:IsA('BasePart') then
+   if not rec then
+    local random=Random.new(player.UserId%100000+7)
+    rec={model=model,rocks={},slots=packSlots(random),fill=0,units=0,jolt=-10,color=Color3.fromRGB(150,132,112)}
+    local bulge=Instance.new('Part');bulge.Name='PackBulge';bulge.Material=Enum.Material.Fabric;bulge.Color=pack.Color:Lerp(Color3.new(0,0,0),.08)
+    bulge.Anchored=true;bulge.CanCollide=false;bulge.CanQuery=false;bulge.CanTouch=false;bulge.CastShadow=true;bulge.Size=Vector3.new(1.2,1.3,.05)
+    bulge.Parent=model;rec.bulge=bulge
+    for k,slot in ipairs(rec.slots) do
+     local r=Instance.new('Part');r.Name='PackRock';r.Material=Enum.Material.Slate;r.Size=Vector3.one*slot.size
+     r.Anchored=true;r.CanCollide=false;r.CanQuery=false;r.CanTouch=false;r.CastShadow=false;r.Transparency=1;r.Parent=model
+     rec.rocks[k]=r
+    end
+    self.packs[player]=rec
+   end
+   local units=player:GetAttribute('BackpackUnits')
+   local cap=player:GetAttribute('BackpackCapacity')
+   units=type(units)=='number' and units or 0;cap=type(cap)=='number' and cap or 10
+   local ratio=cap>=1e8 and 0 or math.clamp(units/math.max(1,cap),0,1)
+   if units>rec.units then
+    rec.jolt=now
+    -- The colour of what just went in (MA_Collect carries it).
+    local raw=player:GetAttribute('MA_Collect')
+    if type(raw)=='string' and raw~=rec.collectRaw then
+     rec.collectRaw=raw
+     local ok,c=pcall(function() return game:GetService('HttpService'):JSONDecode(raw) end)
+     if ok and type(c)=='table' and c.r and c.g and c.b then rec.color=Color3.fromRGB(c.r,c.g,c.b) end
+    end
+   end
+   rec.units=units
+   rec.fill+=(ratio-rec.fill)*math.min(1,dt*(ratio<rec.fill and 14 or 6))
+   local k=1-math.clamp((now-rec.jolt)/.24,0,1)
+   local frame=pack.CFrame*CFrame.new(0,-.06*k,0)
+   local top=pack.Size.Y*.5
+   for i,r in ipairs(rec.rocks) do
+    local shown=rec.fill*PACK_ROCKS>=i-.6
+    if shown and r.Transparency>=1 then r.Color=rec.color:Lerp(Color3.new(0,0,0),.12+rec.slots[i].tone) end
+    r.Transparency=shown and 0 or 1
+    if shown then
+     local slot=rec.slots[i]
+     r.CFrame=frame*CFrame.new(slot.x,top+slot.y+.1*k,slot.z-.05)*slot.rot
+    end
+   end
+   local depth=.05+.5*rec.fill
+   rec.bulge.Size=Vector3.new(1.2+.15*rec.fill,1.3+.1*rec.fill,depth)
+   rec.bulge.CFrame=frame*CFrame.new(0,-.05,pack.Size.Z*.5+depth*.5-.02)
+  end
+ end
+ for player,rec in pairs(self.packs) do
+  if not present[player] then for _,r in ipairs(rec.rocks) do r:Destroy() end;rec.bulge:Destroy();self.packs[player]=nil end
+ end
 end
 -- Deposits seen from afar (DigCube.DEPOSIT, owner Nov 25: the ores system).
 -- The rock only builds near you, so past the outcrop's own crystals each

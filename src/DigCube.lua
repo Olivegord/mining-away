@@ -99,7 +99,7 @@ D.GEM_CHANCE_ORE=.5 -- per hidden ore cell in a chunk
 D.GEM_CHANCE_STONE=.05 -- per plain cell: a lucky find anywhere
 D.ROCK_PER_UNIT=150 -- cubic studs of rock per rock drop (bigger chunks drop more)
 D.MAX_ROCK_DROPS=4
-D.TREASURES=2 -- hidden jackpot cells per cube (6, then 3, before Nov 23: gems rarer)
+D.TREASURES=1 -- hidden jackpot cells per cube (6, then 3, then 2; Nov 25: "a lot more rare")
 D.TREASURE_GEMS=3
 -- Ore tiers follow the existing crystal tiers (Workshop.CRYSTAL_TIERS).
 D.ORES={
@@ -296,7 +296,12 @@ D.GEM_P_ORE=.2;D.GEM_P_STONE=.001;D.GEM_VOL=77;D.GEM_VALUE_K=4;D.GEM_MAX_PER_CEL
 -- sold. Gems by ore (x the cell-size factor, gemSize/GEM_VALUE_K, .75-1.35)
 -- and rock by layer now sit on the shop's scale: a seam is a pack, a vein a
 -- few, a motherlode a drone.
-D.GEM_PRICE={12,20,32,50,80} -- Amber, Ruby, Quartz, Violet, Diamond
+-- Owner, Nov 25 (later): gems "should be a lot more rare" and hidden; rock in
+-- the backpack is the living, a gem is a find worth a trip.
+D.GEM_PRICE={30,50,80,130,200} -- Amber, Ruby, Quartz, Violet, Diamond
+-- The first break into each new layer paid a guaranteed gem (Nov 22). Off:
+-- gems only where the seed hid them (treasure pockets, the odd lucky cell).
+D.LAYER_GEM=false
 D.ROCK_PRICE={1,2,3,5} -- per unit of rock, layer 1..4
 -- Ore veins: a cell is ore where the vein noise passes ORE_NOISE (less by
 -- ORE_NOISE_DEPTH at the bottom layer). Off since the deposits (2 never
@@ -314,6 +319,10 @@ D.ORE_NOISE=2;D.ORE_NOISE_DEPTH=0
 -- and weight. sizes: radius at the top (studs; narrows with depth), layers
 -- it reaches down, gems per ore cell, and whether it ends in a heart (one
 -- cell of rich gems, one tier up, at its bottom).
+-- Owner, Nov 25 (later): "i dont liek the vien idea or frankly seeing any
+-- rocks above ground, as they shoudl be a lot more rare". Deposits are off
+-- (DEPOSITS=false: no ore columns, no outcrops, no glints); the code stays.
+D.DEPOSITS=false
 D.DEPOSIT={
  count={.6,.33,.07},margin=13,hubClear=74,spread=34,
  kinds={{tier=1,w=40},{tier=2,w=27},{tier=3,w=18},{tier=4,w=10},{tier=5,w=5}},
@@ -1850,6 +1859,7 @@ end
 -- for chunks nobody has built. Each: {x,z (world), lx,lz (cube-local),
 -- tier, size (index into DEPOSIT.sizes), r, layers, dx,dz (lean per layer)}.
 function D.chunkDeposits(worldSeed: number,i: number,j: number,generation: number?): {any}
+ if not D.DEPOSITS then return {} end
  local cfg=D.DEPOSIT
  local R=D.rng((D.chunkSeed(worldSeed,i,j,generation or 1)*7+1013)%2147483646+1)
  local x0,z0=D.chunkCorner(i,j)

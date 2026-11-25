@@ -329,7 +329,8 @@ end
 function T:step(now: number)
  local dt=math.clamp(now-(self.stepAt or now),0,1/20);self.stepAt=now
  self:stepPrompt(now)
- self:stepPillars(now)
+ -- (Loot pillars are off: owner, Nov 25, "you cant see the rocks anymore
+ -- because all the effects". T:stepPillars stays for a later look.)
  local me=Players.LocalPlayer
  local pickups=self.ctx.pickups
  local hand=me and handOf(me)
@@ -527,9 +528,16 @@ function T:stepWaypoint(now: number)
  local me=Players.LocalPlayer
  local want=count>0 and value or nil
  if me and me:GetAttribute('MA_TowValue')~=want then me:SetAttribute('MA_TowValue',want) end
+ -- The bag nearly full shows the way too (owner, Nov 25: "you should get
+ -- full of rock and have to sell").
+ local units=me and me:GetAttribute('BackpackUnits') or 0
+ local capacity=me and me:GetAttribute('BackpackCapacity') or 0
+ local bagRatio=(type(units)=='number' and type(capacity)=='number' and capacity>0 and capacity<1e8) and units/capacity or 0
+ local worth=me and me:GetAttribute('MA_BagWorth') or 0
+ local needed=count>0 or bagRatio>=.8
  local counter=workspace:FindFirstChild('Converter')
  if not self.waypoint then
-  if count==0 or not counter or not counter:IsA('BasePart') then return end
+  if not needed or not counter or not counter:IsA('BasePart') then return end
   local gui=Instance.new('BillboardGui');gui.Name='SellWaypoint';gui.Size=UDim2.fromOffset(150,56);gui.AlwaysOnTop=true;gui.LightInfluence=0
   gui.MaxDistance=1200;gui.StudsOffsetWorldSpace=Vector3.new(0,counter.Size.Y*.5+6,0);gui.Adornee=counter;gui.ResetOnSpawn=false
   local title=Instance.new('TextLabel');title.BackgroundTransparency=1;title.Size=UDim2.new(1,0,0,26);title.Font=Enum.Font.BuilderSansExtraBold
@@ -542,10 +550,11 @@ function T:stepWaypoint(now: number)
   self.waypoint={gui=gui,title=title,sub=sub,arrow=arrow,shown=0}
  end
  local w=self.waypoint
- local target=count>0 and 1 or 0
+ local target=needed and 1 or 0
  w.shown+=(target-w.shown)*math.min(1,(now-(w.at or now))*6);w.at=now
- if w.shown<.01 and count==0 then w.gui:Destroy();self.waypoint=nil;return end
- if count>0 then w.sub.Text=string.format('$%d  ·  %d %s',value,count,count==1 and 'gem' or 'gems') end
+ if w.shown<.01 and not needed then w.gui:Destroy();self.waypoint=nil;return end
+ if count>0 then w.sub.Text=string.format('$%d  ·  %d %s',value+(type(worth)=='number' and worth or 0),count,count==1 and 'gem' or 'gems')
+ elseif needed then w.sub.Text=string.format('Backpack %s  ·  $%d',bagRatio>=1 and 'full' or 'almost full',type(worth)=='number' and worth or 0) end
  local bob=math.sin(now*3)*3
  w.arrow.Position=UDim2.fromOffset(0,40+bob)
  for _,t in ipairs({w.title,w.sub,w.arrow}) do t.TextTransparency=1-w.shown;t.TextStrokeTransparency=1-w.shown*.6 end

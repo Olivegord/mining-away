@@ -423,7 +423,7 @@ W.STAR_CATALOG={
  {id='selector',title='Wider Selector',description='+4 studs to the square width',cost=2,max=3},
  {id='walk',title='Walking Speed',description='+2 studs per second on foot',cost=2,max=3},
  {id='charge',title='Quick Charge',description='+30% charge & depot flight',cost=3,max=3},
- {id='backpack',title='Backpack Lining',description='+2 cargo slots',cost=3,max=3},
+ {id='backpack',title='Backpack Lining',description='+10 cargo slots',cost=3,max=3},
 }
 W.STAR_BY_ID={};for _,entry in ipairs(W.STAR_CATALOG) do W.STAR_BY_ID[entry.id]=entry end
 W.BATTERY=100
