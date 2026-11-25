@@ -1,3 +1,7 @@
+## November 24 (later) — a clear radius inside the haze (`d2a4c82`, next)
+
+Owner: "i like the haze, but make sure there is a radius where you can still see". The fronts keep their density; the Atmosphere `Offset` (where the fog begins toward the camera) comes down: rock storm .86→.22, ion front .66→.36, so the ground around you reads from the overhead camera while the distance stays a wall. Checked in muted Play from overhead and from a low camera. Not published.
+
 ## November 24 (later) — the shelter's own air, an aurora front, less haze (`949418a` … `cf0a56a`)
 
 Owner requests in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335); canonical refreshed. **Not published.**

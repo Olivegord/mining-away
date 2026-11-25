@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 24 (later) — a clear radius in the haze
+
+"i like the haze, but make sure there is a radius where you can still see". Built in PROJECT_STATE.
+
 ## November 24 (later) — the shelter's own air; an aurora front; less haze elsewhere
 
 "insdie teh shelter it should look different atmospherically, so theres a visual change". Then: "a few more things, most weather is now just always hazy. like one can be aurora borealis and stuff with really no haze and just nice auroras". On the first auroras: "nice. auroras should have more gradient and move slower though". Built in PROJECT_STATE (Nov 24 later, shelter air and aurora).

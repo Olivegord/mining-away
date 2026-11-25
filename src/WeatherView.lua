@@ -34,7 +34,7 @@ local function ns(...) local t={} for i,v in ipairs({...}) do t[i]=NumberSequenc
 V.LOOKS={
  -- A rust wall of grit right up to the camera: the base is a shape, the
  -- far side of the dig is gone, everything goes copper.
- dust={air=rgb(214,140,84),decay=rgb(110,62,34),density=.96,offset=.42,haze=6,glare=0,sun=.74,fill=.92,tint=rgb(255,196,140),bottom=rgb(90,40,10),
+ dust={air=rgb(214,140,84),decay=rgb(110,62,34),density=.92,offset=.22,haze=6,glare=0,sun=.74,fill=.92,tint=rgb(255,196,140),bottom=rgb(90,40,10),
   exposure=.1,saturation=-.3,contrast=.14,sunTint=rgb(255,180,120),grade=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
   cloud={cover=.8,density=.7,color=rgb(110,74,50)}},
  -- A charged violet murk, lightning walking the horizon: cold, drained,
