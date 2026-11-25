@@ -32,6 +32,14 @@ Run `python3 tools/studio_apply.py` after committing. It talks to the MCP server
 
 It never publishes. Sources travel through the connector in 60 KB pieces because Studio's assistant refuses localhost HTTP; the reassembled text must match the commit's fingerprint before any script is touched. `docs/studio-installed.json` records the last installed commit, time and hashes. The section below describes the older Script Sync path, kept for reference; it is not the install path while its roots error in Studio.
 
+## Watching a change in Play (agents)
+
+- Start every agent Play with `tools/studio_play.py` `muted_play()` (it mutes, and always stops Play).
+- To review motion, record with the connector's `video_capture` tool (start, act, stop; the stop result names the .mp4) and turn it into contact sheets with `tools/video_sheet.swift` (build it once with `swiftc`; its header has the usage). `screen_capture` takes about half a second a shot, too slow for motion.
+- The connector resets `CameraType` to Custom after each `execute_luau`. For a test camera, leave the type alone and set the camera's CFrame from `RunService:BindToRenderStep` at `Enum.RenderPriority.Camera.Value+1`. Check the result with the game's own camera too: rubble that looked fine from a test camera hid the player from the real one.
+- Studio in the background ran at about 15 fps in every recorded run, so frame cost cannot be read from an agent Play.
+- `tools/studio_apply.py` adds an install commit to `main` each time, so from a worktree run `git merge main` before every apply, not only the first.
+
 ## Native Script Sync
 
 Studio is connected to the three tracked folders under `studio/`: **ServerScriptService**, **Shared** (ReplicatedStorage.Shared), and **StarterPlayerScripts**. Run `python3 tools/script_sync.py` after editing `src/`, or keep `python3 tools/script_sync.py --watch` running. It bundles only the seven managed Sources, refuses unmerged disk/Studio edits, and leaves additional files alone. Merge edits to generated bundles back into `src/` before exporting again. Commit generated Sources with their modular inputs. The ignored `build/script-sync-state.json` records the last exported hashes locally.
