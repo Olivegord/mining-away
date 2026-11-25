@@ -4266,6 +4266,8 @@ function V:vacuumDust(vac: any,now: number)
   end
  end
  if #list>0 and vac.full then vac:choke(now);list={} end
+ -- A gem stuck on the lip blocks the mouth: nothing new is taken.
+ if #list>0 and vac.jammed and vac:jammed() then list={} end
  if #list>0 then
   table.sort(list,function(a,b) return a.d<b.d end)
   if (vac.grabAt or 0)<now-.1 then vac.grabAt=now end
@@ -4385,6 +4387,9 @@ function V:stepPull(f: any,now: number): (string,CFrame?,number?)
  local d=to.Magnitude
  local flatD=Vector3.new(to.X,0,to.Z).Magnitude
  if flatD>DigVacuum.RANGE+8 then return self:dropPull(f) end
+ -- The mouth is blocked by a gem: a piece still on its way drops where it
+ -- is (and falls, live rubble); one about to go in still does.
+ if flatD>2.5 and vac.jammed and vac:jammed() then return self:dropPull(f) end
  if d<.8 or now-f.pt0>2.5 then
   local last=entry~=nil and #entry.frags>=3
   if last then for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end end

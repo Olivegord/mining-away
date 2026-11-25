@@ -698,6 +698,17 @@ function Vac:gemBurst(at: Vector3,color: Color3,big: boolean)
  if big then cone.spark:Emit(30);cone.chunk:Emit(12) else cone.spark:Emit(1) end
 end
 -- Aimed straight at it: a much tighter fan than the catch.
+-- A gem stuck on the lip blocks the mouth (owner, Nov 24: "the rock should
+-- also be full size and clearly stuck to the front of the vacuum before
+-- being pulled in"; then "keep things simple, physical, and tactile"). In a
+-- recorded Play the rubble kept streaming into the same mouth through the
+-- jam and hid the gem. While it is stuck nothing else goes in: no new piece
+-- is taken and the ones still on their way drop (DigCubeView: vacuumDust,
+-- stepPull); the pop clears the mouth and the stream starts again.
+function Vac:jammed(): boolean
+ local g=self.gem
+ return g~=nil and g.phase=='jam'
+end
 function Vac:aimedAt(position: Vector3): boolean
  if not self.on then return false end
  return self:fan(position,Vac.RANGE+2,AIM_COS)~=nil

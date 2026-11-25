@@ -1060,7 +1060,34 @@ do -- live rubble (owner, Nov 24: "keep things simple, physical, and tactile")
   assert(g.parts[1].part.Transparency==0,'SEE_RUBBLE=false: always solid')
   V.SEE_RUBBLE=true
  end
- print('PASS live rubble: resting pieces wake to physics and rest again; the pile slumps toward a vacuumed piece; walking shoulders one aside per step, a landing scatters them; dug-out rock drops them for real; capped, and off with LIVE_RUBBLE=false; wading never stalls you; rubble that hides you goes see-through (doubles; looks NOT verified)')
+ -- A gem stuck on the vacuum's lip blocks the mouth: nothing new is taken,
+ -- and a piece still on its way drops with the speed it had.
+ do
+  local view2=pile()
+  local blocked=true
+  local vac={on=true,full=false,power=1,mouth=view2.frags[1].base.Position+v3(0,2,12),aim=v3(0,0,-1)}
+  function vac:inCone() return true end
+  function vac:flyMax() return 30 end
+  function vac:grabGap() return .02 end
+  function vac:jammed() return blocked end
+  function vac:near() return 0 end
+  function vac:gulp() end
+  function vac:choke() end
+  view2.ctx.field={vac=vac}
+  view2:vacuumDust(vac,fakeClock)
+  for _,x in ipairs(view2.frags) do assert(not x.pull,'a jammed gem: nothing is taken') end
+  blocked=false
+  view2:vacuumDust(vac,fakeClock)
+  local moving
+  for _,x in ipairs(view2.frags) do if x.pull then moving=x;break end end
+  assert(moving,'the mouth is clear: pieces are taken again')
+  fakeClock+=.5
+  assert(view2:stepPull(moving,fakeClock)=='pull','on its way to the mouth')
+  blocked=true
+  fakeClock+=1/60
+  assert(view2:stepPull(moving,fakeClock)=='drop' and not moving.pull and moving.wakeV~=nil,'the mouth blocks: it drops, keeping its speed')
+ end
+ print('PASS live rubble: resting pieces wake to physics and rest again; the pile slumps toward a vacuumed piece; walking shoulders one aside per step, a landing scatters them; dug-out rock drops them for real; capped, and off with LIVE_RUBBLE=false; wading never stalls you; rubble that hides you goes see-through; a jammed gem blocks the vacuum (doubles; looks NOT verified)')
 end
 '''
 
