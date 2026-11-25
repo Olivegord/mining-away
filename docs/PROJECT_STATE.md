@@ -29,6 +29,9 @@ Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md). Branch `codex/teth
 - **Gems fall (`PickupView` stepSink, `Field:surfaceY`):** a dig gem's rock is looked at every 0.15 s (raycast on the drawn rock); when it has been dug out the gem drops under gravity to what is left and lands with a clink. Client-side only; the server's position is unchanged, which is why the credit reach grew.
 - **HUD:** the dig hint reads "VACUUM the rock. Tether gems (H)."
 - **Checked:** all seven bundles parsed with `loadstring` in Studio Edit (nothing written). The headless tests were not run (no Luau binary on this Mac).
+- **Seen in muted agent-started Play** (stopped; Studio back in Edit), with a test dig gem placed 14 studs in front of the character: the Tether prompt appeared on it; firing it, the hook reached it in about 0.2 s, the gem was yanked up about 0.9 studs, dragged in bouncing on the floor and caught at your hand 1.0 s after the press, hidden at the catch. The server refused the test gem (it has no server record) and the gem lay back at its spot 2.5 s later, as designed. Not checked: a real dig gem's credit, falling gems, the rope on steps, the vacuum's reach on a step and the decluttered cone. All of these are for the owner's eye.
+- **Also fixed:** a faceted gem's shell stayed visible at the catch (and at the old vacuum's pop) until the server's credit arrived; `vacuumPopped` now hides it.
+- Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create saves 614–616; canonical `build/DRONE_GAME.rbxl` refreshed. **Not published.**
 
 ## November 24 (night) — rubble 60% to full, never floating; gems jiggle in place, then fly (`53ffe54`)
 
