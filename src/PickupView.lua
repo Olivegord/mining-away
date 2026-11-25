@@ -83,9 +83,9 @@ local function updateGlint(self,r,age,strength,now)
  local side=r.seed%2==0 and 1 or -1
  local flare=r.view:GetAttribute('GemFlare'..((math.max(0,cycle)%3)+1))
  r.idle.anchor.Position=flare and size*flare or Vector3.new(side*size.X*.27,size.Y*.43,-side*size.Z*.08)
- local width=r.digGem and .9 or r.physical and 1.95 or 1.35
+ local width=r.physical and 1.95 or 1.35
  local emitter=r.idle.emitter
- emitter.Brightness=(flare and 3.2 or 2)*(r.digGem and .55 or 1)
+ emitter.Brightness=flare and 3.2 or 2
  emitter.Size=NumberSequence.new({
   NumberSequenceKeypoint.new(0,width*.24),
   NumberSequenceKeypoint.new(.12,width),
@@ -163,11 +163,25 @@ local function stepAura(r,now,flight,resting,off)
   a.comet.Color=seq;a.motes.Color=seq;a.twinkle.Color=seq
  end
  if a.comet.Enabled~=flight then a.comet.Enabled=flight;a.comet.Rate=r.geode and 140 or 70 end
+ -- A dig gem: no glow in the middle (owner, Nov 25: "remove the GIANT
+ -- particles in the middle of the gems", then "no i like those effects. i
+ -- just mean the GIANT particle glow in the middle ... if anything, those
+ -- effects should be bigger"). The halo is off; its twinkles, motes and
+ -- comet are drawn 1.4x bigger.
+ local dig=r.digGem==true
+ if dig and not a.big then
+  a.big=true
+  for _,e in ipairs({a.twinkle,a.motes,a.comet}) do
+   local keys={}
+   for _,k in ipairs(e.Size.Keypoints) do table.insert(keys,NumberSequenceKeypoint.new(k.Time,k.Value*1.4,k.Envelope*1.4)) end
+   e.Size=NumberSequence.new(keys)
+  end
+ end
  if resting and not a.landed then
   a.landed=true;a.twinkle:Emit(12);a.motes:Emit(6)
  end
  if a.motes.Enabled~=resting then a.motes.Enabled=resting;a.twinkle.Enabled=resting end
- a.halo.Enabled=true;a.light.Enabled=true
+ a.halo.Enabled=not dig;a.light.Enabled=true
  local breathe=.5+.5*math.sin(now*2.6+r.seed)
  local k=resting and 1 or .6
  -- A dig gem's halo is a faint glow just round it (owner, Nov 25: "tone
@@ -413,7 +427,7 @@ function V.new(root,parent,audio,reducedMotion)
   source.LocalTransparencyModifier=1;view.Transparency=1;if faceted then GemAppearance.update(view,0) end;view.Parent=parent
   local id=source:GetAttribute('PickupId')
   local r={lucky=source:GetAttribute('LuckyMultiplier'),view=view,faceted=faceted,gemOpacity=math.min(1,(view:GetAttribute('GemOpacity') or .76)+(rare and .14 or 0)),pos=position,size=view.Size,color=faceted and GemAppearance.tint(source:GetAttribute('Mineral')) or source.Color,seed=id,physical=source:GetAttribute('PhysicalCargo')==true,
-   digGem=source:GetAttribute('DigGem')==true,stone=source:GetAttribute('StoneCargo')==true,rareGem=source:GetAttribute('RareGemReward')==true,geode=source:GetAttribute('GeodeGem')==true,samples={},owner=source:GetAttribute('Owner'),
+   digGem=source:GetAttribute('DigGem')==true,displayScale=source:GetAttribute('DigGem')==true and 1.3 or nil,stone=source:GetAttribute('StoneCargo')==true,rareGem=source:GetAttribute('RareGemReward')==true,geode=source:GetAttribute('GeodeGem')==true,samples={},owner=source:GetAttribute('Owner'),
    born=source:GetAttribute('SpawnAt') or workspace:GetServerTimeNow()}
   local origin=source:GetAttribute('OreLaunchOrigin')
   local velocity=source:GetAttribute('OreLaunchVelocity')

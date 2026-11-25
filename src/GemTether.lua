@@ -17,7 +17,7 @@
 --  * (owner, Nov 25, later: "the tether should just have them be dragged
 --    behind you and then you have to drop them off at a sell station"; "i
 --    like the animation for the tether quite a bit though") the reel stops
---    a short rope from your hand (TOW, a little longer for each gem) and the
+--    a rope's length from your backpack (TOW, a little longer for each gem) and the
 --    gem is towed: it drags, bounces and tumbles behind you wherever you go.
 --  * walk up to a sell station (the server's own stations and radii: the
 --    Workshop counter, SELL ORE) and the server takes the towed gems and
@@ -46,7 +46,12 @@ local ROPE=Color3.fromRGB(214,190,140)
 local ROPE_TAUT=Color3.fromRGB(255,236,190)
 local GRAVITY=-80 -- studs/s^2 on the gem and the rope
 local REEL_START,REEL_ACCEL,REEL_MAX=7,70,52 -- studs/s, studs/s^2, studs/s
-local TOW,TOW_STEP=5,1.6 -- studs of rope a towed gem trails on (each later gem a little further back)
+-- (Owner, Nov 25: "the tether should be the backpack not the hand, it
+-- should also be longer and more stretchy".)
+local TOW,TOW_STEP=10,2.5 -- studs of rope a towed gem trails on (each later gem a little further back); was 5, 1.6
+local SPRING=55 -- the rope is elastic: pull back (studs/s^2) per stud it is stretched
+local DAMP=5 -- how fast its outward speed is taken off while stretched
+local STRETCH_MAX=1.6 -- it never stretches past this times its length
 local TOW_PING=.8 -- seconds between telling the server what you tow (the server allows about 3 commands a second, shared with the vacuum)
 local DELIVER=.45 -- seconds a delivered gem takes to fly into the counter
 local SPARK_TEX='rbxasset://textures/particles/sparkles_main.dds'
@@ -98,12 +103,13 @@ local function rootOf(player: Player?): BasePart?
  local root=character and character:FindFirstChild('HumanoidRootPart')
  return root and root:IsA('BasePart') and root or nil
 end
--- The rope's near end: your right hand.
+-- The rope's near end: your backpack (the back of your torso). (The name
+-- handOf is kept from when it was your right hand.)
 local function handOf(player: Player): Vector3?
  local character=player.Character
  if not character then return nil end
- local hand=character:FindFirstChild('RightHand') or character:FindFirstChild('Right Arm')
- if hand and hand:IsA('BasePart') then return hand.Position end
+ local torso=character:FindFirstChild('UpperTorso') or character:FindFirstChild('Torso')
+ if torso and torso:IsA('BasePart') then return torso.CFrame:PointToWorldSpace(Vector3.new(0,.3,.75)) end
  local root=rootOf(player)
  return root and root.CFrame:PointToWorldSpace(Vector3.new(1.2,.2,-.6)) or nil
 end
@@ -255,7 +261,8 @@ end
 
 -- The rope, by verlet: gravity on the inner points, kept to its length,
 -- both ends pinned, never through the rock.
-function T:stepRope(rope: any,hand: Vector3,tip: Vector3,dt: number,taut: boolean)
+-- taut: 0 slack to 1 stretched to the full (the rope thins and pales).
+function T:stepRope(rope: any,hand: Vector3,tip: Vector3,dt: number,taut: number)
  local n=NODES
  local nodes,prev=rope.nodes,rope.prev
  local seg=rope.length/(n-1)
@@ -297,8 +304,9 @@ function T:stepRope(rope: any,hand: Vector3,tip: Vector3,dt: number,taut: boolea
   end
  end
  for i=1,n do rope.atts[i].Position=nodes[i] end
- local color=ColorSequence.new(taut and ROPE_TAUT or ROPE)
- for _,b in ipairs(rope.beams) do b.Color=color end
+ local color=ColorSequence.new(ROPE:Lerp(ROPE_TAUT,taut))
+ local width=.13*(1-.55*taut)
+ for _,b in ipairs(rope.beams) do b.Color=color;b.Width0=width;b.Width1=width end
 end
 
 function T:dropRope(rope: any,keepGem: boolean?)
@@ -334,7 +342,7 @@ function T:step(now: number)
    local d=(rope.gem-hand).Magnitude
    local tip=hand:Lerp(rope.gem,u)+Vector3.yAxis*math.sin(u*math.pi)*math.min(4,d*.12)
    rope.length=math.max(1,(tip-hand).Magnitude*1.12)
-   self:stepRope(rope,hand,tip,dt,false)
+   self:stepRope(rope,hand,tip,dt,0)
    if u>=1 then
     -- Bites: a clink, a spark, and the gem is yanked up out of its spot.
     rope.phase='reel';rope.reelAt=now;rope.speed=REEL_START
@@ -364,18 +372,27 @@ function T:step(now: number)
    end
    local v=rope.vel+Vector3.yAxis*GRAVITY*dt
    local p=rope.gem+v*dt
-   -- The rope only pulls (never pushes): past its length the gem is held
-   -- to it and its outward speed is taken off, plus a tug while reeling.
+   -- The rope only pulls (never pushes), and it is elastic: past its
+   -- length it stretches and pulls back the harder the further it goes
+   -- (SPRING), its outward speed eased off (DAMP), up to STRETCH_MAX; plus
+   -- a tug while reeling.
    local d=p-hand
    local m=d.Magnitude
-   local taut=false
+   local taut=0
    if m>rope.length and m>1e-3 then
     local out=d/m
-    p=hand+out*rope.length
+    local limit=rope.length*STRETCH_MAX
+    if m>limit then
+     p=hand+out*limit;m=limit
+     local away=v:Dot(out)
+     if away>0 then v-=out*away end
+    end
+    local stretch=m-rope.length
+    v-=out*stretch*SPRING*dt
     local away=v:Dot(out)
-    if away>0 then v-=out*away end
-    v-=out*rope.speed*.35
-    taut=true
+    if away>0 then v-=out*away*math.min(1,dt*DAMP) end
+    v-=out*rope.speed*.12
+    taut=math.clamp(stretch/(limit-rope.length),0,1)
    end
    -- The ground: it bounces and skids; against a step it scrapes up over the lip.
    local floor=self:floorAt(p) or rope.base
