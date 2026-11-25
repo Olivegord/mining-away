@@ -88,8 +88,8 @@ local function build(pg)
  local vignette=Instance.new('Frame');vignette.Name='Vignette';vignette.Size=UDim2.fromScale(1,1);vignette.BorderSizePixel=0
  vignette.BackgroundColor3=INK;vignette.BackgroundTransparency=1;vignette.Parent=gui
  local fade=Instance.new('UIGradient');fade.Rotation=90
- fade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.1),NumberSequenceKeypoint.new(.42,.82),
-  NumberSequenceKeypoint.new(.6,.86),NumberSequenceKeypoint.new(1,.2)});fade.Parent=vignette
+ fade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.45,.5),
+  NumberSequenceKeypoint.new(.62,.55),NumberSequenceKeypoint.new(1,.05)});fade.Parent=vignette
  local brand=Instance.new('Frame');brand.Name='Brand';brand.AnchorPoint=Vector2.new(.5,.5);brand.Position=UDim2.fromScale(.5,.42)
  brand.Size=UDim2.fromOffset(600,170);brand.BackgroundTransparency=1;brand.Parent=gui
  local brandScale=Instance.new('UIScale');brandScale.Parent=brand
@@ -99,9 +99,9 @@ local function build(pg)
  ring.Size=UDim2.fromOffset(28,28);ring.Rotation=45;ring.BackgroundTransparency=1;ring.Parent=brand
  local ringEdge=Instance.new('UIStroke');ringEdge.Color=ACCENT;ringEdge.Thickness=1.5;ringEdge.Transparency=.35;ringEdge.Parent=ring
  local drone=text(brand,'Drone',Enum.Font.Michroma,64,PAPER);drone.Position=UDim2.fromOffset(300,78);drone.Text='DRONE'
- drone.TextStrokeColor3=INK;drone.TextStrokeTransparency=.7
+ drone.TextStrokeColor3=INK;drone.TextStrokeTransparency=.35
  local revolution=text(brand,'Revolution',Enum.Font.Michroma,20,ACCENT);revolution.Position=UDim2.fromOffset(300,132);revolution.Text='R E V O L U T I O N'
- revolution.TextStrokeColor3=INK;revolution.TextStrokeTransparency=.75
+ revolution.TextStrokeColor3=INK;revolution.TextStrokeTransparency=.3
  local loader=Instance.new('Frame');loader.Name='Loader';loader.AnchorPoint=Vector2.new(.5,.5);loader.Position=UDim2.fromScale(.5,.64)
  loader.Size=UDim2.fromOffset(280,40);loader.BackgroundTransparency=1;loader.Parent=gui
  local track=Instance.new('Frame');track.Name='Track';track.Size=UDim2.fromOffset(280,3);track.BorderSizePixel=0
@@ -109,9 +109,11 @@ local function build(pg)
  local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromScale(0,1);fill.BorderSizePixel=0;fill.BackgroundColor3=ACCENT;fill.Parent=track;corner(fill,2)
  local status=text(loader,'Status',Enum.Font.BuilderSansMedium,14,MUTED);status.Position=UDim2.fromOffset(140,24)
  local tip=text(gui,'Tip',Enum.Font.BuilderSansMedium,15,MUTED);tip.AnchorPoint=Vector2.new(.5,1);tip.Position=UDim2.new(.5,0,1,-34)
- tip.Size=UDim2.new(1,-48,0,22);tip.TextWrapped=true;tip.RichText=true
+ tip.Size=UDim2.new(1,-48,0,22);tip.TextWrapped=true;tip.RichText=true;tip.TextStrokeColor3=INK;tip.TextStrokeTransparency=.45
+ local lip=Instance.new('Frame');lip.Name='PlayLip';lip.AnchorPoint=Vector2.new(.5,.5);lip.Position=UDim2.new(.5,0,.66,6)
+ lip.Size=UDim2.fromOffset(220,56);lip.BackgroundColor3=Color3.fromRGB(150,34,82);lip.BorderSizePixel=0;lip.Visible=false;lip.Parent=gui;corner(lip,14)
  local button=Instance.new('TextButton');button.Name='Play';button.AnchorPoint=Vector2.new(.5,.5);button.Position=UDim2.fromScale(.5,.66)
- button.Size=UDim2.fromOffset(232,60);button.BackgroundColor3=ACCENT;button.AutoButtonColor=false;button.Text='PLAY'
+ button.Size=UDim2.fromOffset(220,56);button.BackgroundColor3=ACCENT;button.AutoButtonColor=false;button.Text='PLAY'
  button.Font=Enum.Font.BuilderSansExtraBold;button.TextSize=26;button.TextColor3=INK;button.Visible=false;button.Parent=gui;corner(button,14)
  local buttonEdge=Instance.new('UIStroke');buttonEdge.Color=Color3.fromRGB(255,214,228);buttonEdge.Thickness=2;buttonEdge.Transparency=.4
  buttonEdge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;buttonEdge.Parent=button
@@ -119,7 +121,7 @@ local function build(pg)
  local hint=text(gui,'Hint',Enum.Font.BuilderSansMedium,14,PAPER);hint.Position=UDim2.fromScale(.5,.66);hint.Visible=false
  gui.Parent=pg
  return {gui=gui,cover=cover,vignette=vignette,brand=brand,brandScale=brandScale,glyph=glyph,ring=ring,ringEdge=ringEdge,drone=drone,revolution=revolution,
-  loader=loader,fill=fill,track=track,status=status,tip=tip,button=button,buttonEdge=buttonEdge,press=press,hint=hint}
+  loader=loader,fill=fill,track=track,status=status,tip=tip,button=button,buttonEdge=buttonEdge,press=press,hint=hint,lip=lip}
 end
 
 -- Hide (true) or restore (false) the game's own screens while the title is up.
@@ -241,11 +243,14 @@ local function step(dt)
    if player:GetAttribute('MA_SkipTitle')==true then startPlay() end
    local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
    local gamepad=UIS:GetLastInputType().Name:match('^Gamepad')~=nil
-   ui.button.Visible=true;ui.hint.Visible=true
+   ui.button.Visible=true;ui.hint.Visible=true;ui.lip.Visible=true
    local pop=ease((t-.45)/.5)
    ui.button.BackgroundTransparency=1-pop;ui.button.TextTransparency=1-pop;ui.buttonEdge.Transparency=1-pop*.6
-   local hover=s.hover and 1.04 or 1
-   ui.press.Scale=(.9+.1*pop)*hover*(1+.018*math.sin(now*2.4)*pop)
+   ui.lip.BackgroundTransparency=1-pop
+   -- Hover lifts the key off its lip; it settles a little with the music.
+   local lift=s.hover and 3 or 0
+   ui.button.Position=UDim2.new(.5,0,.66,-lift)
+   ui.press.Scale=(.9+.1*pop)*(1+.012*math.sin(now*2.4)*pop)
    ui.hint.Position=UDim2.new(.5,0,.66,48);ui.hint.TextTransparency=1-pop*.65
    ui.hint.Text=touch and 'Tap to play' or gamepad and 'Press A to play' or 'Click or press Enter'
   end
@@ -269,7 +274,8 @@ local function step(dt)
     ui.brand.Position=UDim2.fromScale(.5,.3-.06*out);ui.brandScale.Scale=.82+.1*out
     for _,label in ipairs({ui.drone,ui.revolution}) do label.TextTransparency=out;label.TextStrokeTransparency=1 end
     ui.glyph.BackgroundTransparency=out;ui.ringEdge.Transparency=.35+.65*out
-    ui.button.BackgroundTransparency=out;ui.button.TextTransparency=out;ui.buttonEdge.Transparency=1
+    ui.button.BackgroundTransparency=out;ui.button.TextTransparency=out;ui.buttonEdge.Transparency=1;ui.lip.BackgroundTransparency=1
+    ui.button.Position=UDim2.new(.5,0,.66,5) -- pressed down onto its lip
     ui.hint.TextTransparency=1;ui.tip.TextTransparency=out
     ui.vignette.BackgroundTransparency=1-.62*(1-k)
     if k>=1 then release();return end
@@ -297,6 +303,7 @@ function B.begin()
  controls(false)
  local ui=state.ui
  ui.button.Activated:Connect(startPlay)
+ ui.button.MouseButton1Down:Connect(function() if state then state.hover=false end end)
  ui.button.MouseEnter:Connect(function() if state then state.hover=true end end)
  ui.button.MouseLeave:Connect(function() if state then state.hover=false end end)
  state.input=UIS.InputBegan:Connect(function(input)

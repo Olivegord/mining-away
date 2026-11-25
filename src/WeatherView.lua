@@ -952,7 +952,12 @@ function V:buildHud()
  local note=hudText(frame,'Note',Enum.Font.BuilderSansMedium,13);note.LayoutOrder=2
  -- The announcement.
  local banner=Instance.new('Frame');banner.Name='FrontBanner';banner.AnchorPoint=Vector2.new(.5,0);banner.Position=UDim2.new(.5,0,.15,0)
- banner.Size=UDim2.fromOffset(560,130);banner.BackgroundTransparency=1;banner.Visible=false;banner.Parent=gui
+ banner.Size=UDim2.fromOffset(720,150);banner.BackgroundColor3=HUD_DARK;banner.BackgroundTransparency=1;banner.BorderSizePixel=0;banner.Visible=false;banner.Parent=gui
+ -- A soft dark band behind it (fading out at both ends), so it reads over a
+ -- pale field or a bright sky.
+ local band=Instance.new('UIGradient')
+ band.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.22,.15),NumberSequenceKeypoint.new(.78,.15),NumberSequenceKeypoint.new(1,1)})
+ band.Parent=banner
  hudList(banner,false,4)
  local kicker=hudText(banner,'Kicker',Enum.Font.BuilderSansBold,13,rgb(220,224,232));kicker.LayoutOrder=1
  local name=hudText(banner,'FrontName',Enum.Font.Michroma,34);name.LayoutOrder=2;name.TextStrokeColor3=HUD_DARK;name.TextStrokeTransparency=.55
@@ -998,9 +1003,10 @@ function V:stepBanner()
  local alpha=inA*(1-out)
  b.scale.Scale=banner.reduced and 1 or .94+.06*inA
  b.frame.Position=UDim2.new(.5,0,.15,banner.reduced and 0 or math.floor(-14*(1-inA)+.5))
+ b.frame.BackgroundTransparency=1-alpha*.58
  for _,t in ipairs({b.kicker,b.name,b.offer,b.danger}) do t.TextTransparency=1-alpha end
  b.kicker.TextTransparency=1-alpha*.75
- b.name.TextStrokeTransparency=1-alpha*.45;b.offer.TextStrokeTransparency=1-alpha*.4;b.danger.TextStrokeTransparency=1-alpha*.4
+ b.name.TextStrokeTransparency=1-alpha*.6;b.offer.TextStrokeTransparency=1-alpha*.5;b.danger.TextStrokeTransparency=1-alpha*.5
  local grow=math.clamp((age-.15)/.55,0,1);grow=1-(1-grow)^3
  b.rule.Size=UDim2.fromOffset(math.floor(150*grow+.5),2);b.rule.BackgroundTransparency=1-alpha
 end
