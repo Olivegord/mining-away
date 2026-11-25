@@ -1,3 +1,12 @@
+## November 24 (later) — one constant clock, a ringed-planet moon, bloom and depth of field (`804e8e1`, next)
+
+Owner: "tune the overall lighting more ! maybe some dof, bloom in some situations. make sure the day night cycle does not have giant jumps in the sun and moon, but rather a constant cycling speed. also change the moon texture to a ringed realistic planet (where like half of it is in the dark)".
+
+- **Clock:** `Weather.clockAt` runs 24 hours over `DAY_LENGTH` (450 s) at one rate from 05:00; the presets are clock windows (`W.DAY_ORDER`: Dawn 5–7:30, Pastel 7:30–13:30, Shadow 13:30–16:30, Sunset 16:30–19, Night 19–05), each blending into the next over its last 14 s. The sun and moon never jump (a test walks 400 steps and checks every step is 24/400 h). `W.HOLD` is gone.
+- **Moon:** every sky (the authored day sky too, client-side) shows "Ringed Ilum" (free decal 82346446894327, image 94591734930413), a dark ringed world half in shadow, at 28° (was 11°).
+- **Bloom and DoF:** the authored Bloom's intensity and the play DoF's far blur now follow the preset (`V.DAY_FX`: dawn/sunset .65–.7 bloom, night .9) and the front (`look.bloom/dof`: ion 1.1/.3, aurora 1.3/.12, rock storm .55/.45, ash .5/.35, rime .75/.4). Seen in Play: bloom 1.1 / far DoF .30 in an ion front, .38 / .06 on a clear day.
+- Not published.
+
 ## November 24 (later) — a clear radius inside the haze (`d2a4c82`, next)
 
 Owner: "i like the haze, but make sure there is a radius where you can still see". The fronts keep their density; the Atmosphere `Offset` (where the fog begins toward the camera) comes down: rock storm .86→.22, ion front .66→.36, so the ground around you reads from the overhead camera while the distance stays a wall. Checked in muted Play from overhead and from a low camera. Not published.

@@ -67,7 +67,7 @@ V.SKIES={
  night={bk='rbxassetid://116758234',dn='rbxassetid://116758314',ft='rbxassetid://116758367',lf='rbxassetid://116758446',rt='rbxassetid://116758478',up='rbxassetid://116758496',stars=3000},
 }
 -- The clear sky's clouds and sun rays by preset (FunFX.LIGHTS index).
-V.MOON='rbxassetid://82346446894327'
+V.MOON='rbxassetid://94591734930413' -- the image behind decal 82346446894327 (a Sky needs the image, not the decal)
 V.MOON_SIZE=28
 -- Bloom and far depth of field by preset (owner: "some dof, bloom in some
 -- situations"): a little glow at dawn and dusk, more at night.

@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 24 (later) — constant sun and moon, ringed-planet moon, bloom and DoF
+
+"also just tune the overall lighting more ! maybe some dof, bloom in some situations. make sure the day night cycle does not have giant jumps in the sun and moon, but rather a constant cycling speed. also change the moon texture to a ringed realistic planet (where like half of it is in the dark) so it looks good and sells the otherworldy feel". Built in PROJECT_STATE.
+
 ## November 24 (later) — a clear radius in the haze
 
 "i like the haze, but make sure there is a radius where you can still see". Built in PROJECT_STATE.
