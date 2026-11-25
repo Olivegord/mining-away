@@ -282,28 +282,30 @@ function V:step(dt)
  self:stepHud(now,kind,L,look,inside)
 end
 
--- Aurora curtains: Beams high over the base, long and tall, facing the
--- camera, their texture crawling slowly; each drifts and breathes. Their
--- colour also washes the ground (ambient and the grade) in slow waves.
+-- Aurora curtains: tall vertical Beams high over the base, each one soft
+-- glow texture stretched over it (tried in Edit, Nov 24: a plain beam is a
+-- hard slab and a wrapped smoke texture a row of blobs), bright at the foot
+-- and fading up, curved, drifting and breathing. Their colour also washes
+-- the ground (ambient and the grade) in slow waves.
 V.AURORA_COLORS={rgb(110,255,170),rgb(90,225,255),rgb(170,120,255),rgb(120,255,210)}
 function V:buildAurora()
  local home=self:home()
  local group=Instance.new('Folder');group.Name='Aurora';group.Parent=self.folder
  local curtains={}
- for i=1,5 do
-  local a=holder('AuroraA',group);local b=holder('AuroraB',group)
+ for i=1,9 do
+  local a=holder('AuroraFoot',group);local b=holder('AuroraTop',group)
   local at0=Instance.new('Attachment');at0.Parent=a
   local at1=Instance.new('Attachment');at1.Parent=b
   local beam=Instance.new('Beam');beam.Attachment0=at0;beam.Attachment1=at1
-  beam.Width0=150+i*18;beam.Width1=130+i*22;beam.Segments=28;beam.LightEmission=1;beam.LightInfluence=0;beam.ZOffset=0
-  beam.Texture='rbxasset://textures/particles/smoke_main.dds';beam.TextureMode=Enum.TextureMode.Wrap;beam.TextureLength=160;beam.TextureSpeed=.03+.01*i
-  beam.CurveSize0=(i%2==0 and 1 or -1)*220;beam.CurveSize1=(i%2==0 and -1 or 1)*180
-  local c1,c2=V.AURORA_COLORS[(i-1)%#V.AURORA_COLORS+1],V.AURORA_COLORS[i%#V.AURORA_COLORS+1]
-  beam.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,c1),ColorSequenceKeypoint.new(.5,c2),ColorSequenceKeypoint.new(1,c1)})
+  local width=220+(i*97)%300
+  beam.Width0=width;beam.Width1=width*.7;beam.Segments=20;beam.LightEmission=1;beam.LightInfluence=0
+  beam.Texture='rbxasset://textures/ui/AvatarExperience/glowLight.png';beam.TextureMode=Enum.TextureMode.Stretch
+  local c1,c2=V.AURORA_COLORS[(i-1)%#V.AURORA_COLORS+1],V.AURORA_COLORS[(i+1)%#V.AURORA_COLORS+1]
+  beam.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,c1),ColorSequenceKeypoint.new(1,c2)})
   beam.Transparency=NumberSequence.new(1)
   beam.Parent=a
-  local angle=i*1.1+.4;local radius=380+i*90;local height=360+i*45
-  table.insert(curtains,{a=a,b=b,beam=beam,angle=angle,radius=radius,height=height,span=700+i*120,phase=i*1.7})
+  table.insert(curtains,{a=a,b=b,beam=beam,angle=i*.7+.3,radius=320+(i*131)%380,foot=300+(i*53)%80,height=200+(i*71)%120,
+   curve=((i%2==0) and 1 or -1)*(60+(i*37)%90),phase=i*1.3})
  end
  self.aurora={group=group,curtains=curtains,home=home}
 end
@@ -315,18 +317,19 @@ function V:stepAurora(now,kind,L)
  end
  if not self.aurora then self:buildAurora() end
  local A=self.aurora
- -- Brighter the darker the sky: faint by day, full at night.
+ -- Stronger the darker the sky: a pale wash by day, full curtains at night.
  local dark=1-math.clamp(lum(Lighting.OutdoorAmbient)/.6,0,1)
- local alpha=want*(.28+.55*dark)
+ local alpha=want*(.35+.55*dark)
  for _,c in ipairs(A.curtains) do
-  local t=now*.05+c.phase
-  local ang=c.angle+math.sin(t*.7)*.25
-  local centre=A.home+Vector3.new(math.cos(ang)*c.radius,c.height+math.sin(t)*25,math.sin(ang)*c.radius)
-  local along=Vector3.new(-math.sin(ang),0,math.cos(ang))
-  c.a.Position=centre-along*c.span*.5;c.b.Position=centre+along*c.span*.5
-  local breathe=.75+.25*math.sin(t*1.9+c.phase)
+  local t=now*.06+c.phase
+  local ang=c.angle+math.sin(t*.5)*.2
+  local foot=A.home+Vector3.new(math.cos(ang)*c.radius,c.foot+math.sin(t)*12,math.sin(ang)*c.radius)
+  local lean=Vector3.new(math.cos(ang+1.57),0,math.sin(ang+1.57))*(40*math.sin(t*.8+c.phase))
+  c.a.Position=foot;c.b.Position=foot+Vector3.new(0,c.height,0)+lean
+  c.beam.CurveSize0=c.curve*(1+.3*math.sin(t*1.1));c.beam.CurveSize1=-c.curve*(1+.3*math.cos(t*.9))
+  local breathe=.7+.3*math.sin(t*1.7+c.phase)
   local a=1-alpha*breathe
-  c.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.18,a),NumberSequenceKeypoint.new(.5,a-.08),NumberSequenceKeypoint.new(.82,a),NumberSequenceKeypoint.new(1,1)})
+  c.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.95),NumberSequenceKeypoint.new(.15,a),NumberSequenceKeypoint.new(.55,a+.3*(1-a)),NumberSequenceKeypoint.new(1,1)})
  end
 end
 -- The sky: the authored day sky, or one of V.SKIES, plus clouds and rays.
