@@ -6,8 +6,8 @@
 --
 -- Simple, physical, tactile:
 --  * one prompt, on the one gem of yours you are looking at: in reach
---    (REACH), on screen and not hidden behind rock. H (gamepad D-pad up), a
---    click or a tap on the prompt fires the rope.
+--    (PROMPT), on screen and not hidden behind rock. E (gamepad D-pad up), a
+--    click or a tap on its small chip fires the rope.
 --  * the hook flies out on a little arc paying the rope out behind it (a
 --    real rope: NODES points under gravity, slack until it is pulled), bites
 --    with a clink and yanks the gem up out of its spot.
@@ -32,9 +32,14 @@
 local Players=game:GetService('Players')
 local T={}
 T.__index=T
-T.REACH=40 -- studs from you a gem can be tethered
+T.REACH=40 -- studs a rope may stretch before it is lost (with the margin in step)
+-- (Owner, Nov 25: "make tether e, and the prompt much smaller and only when
+-- you get closer".) E tethers while the prompt shows; CrewView (PLOT) and
+-- Client's other E actions stand aside while the LocalPlayer attribute
+-- MA_TetherReady is set.
+T.PROMPT=16 -- studs from you a gem shows the prompt
 T.MAX=5 -- gems on ropes at once
-T.KEY=Enum.KeyCode.H
+T.KEY=Enum.KeyCode.E
 T.PAD=Enum.KeyCode.DPadUp
 local NODES=10 -- points along a rope
 local ROPE=Color3.fromRGB(214,190,140)
@@ -54,11 +59,29 @@ function T.new(ctx: any)
  anchor.CanQuery=false;anchor.CanTouch=false;anchor.Transparency=1;anchor.Size=Vector3.one*.2;anchor.Parent=folder
  local prompt=Instance.new('ProximityPrompt');prompt.Name='Tether';prompt.ActionText='Tether';prompt.ObjectText=''
  prompt.KeyboardKeyCode=T.KEY;prompt.GamepadKeyCode=T.PAD;prompt.HoldDuration=0
- prompt.MaxActivationDistance=T.REACH+12;prompt.RequiresLineOfSight=false;prompt.ClickablePrompt=true
- prompt.Exclusivity=Enum.ProximityPromptExclusivity.AlwaysShow;prompt.UIOffset=Vector2.new(0,-28)
+ prompt.MaxActivationDistance=T.PROMPT+6;prompt.RequiresLineOfSight=false;prompt.ClickablePrompt=false
+ prompt.Exclusivity=Enum.ProximityPromptExclusivity.AlwaysShow;prompt.Style=Enum.ProximityPromptStyle.Custom
  prompt.Enabled=false;prompt.Parent=anchor
  self.anchor=anchor;self.prompt=prompt
  self.triggered=prompt.Triggered:Connect(function() self:fire(os.clock()) end)
+ -- Its look (the prompt's own is hidden): a small key chip and a word just
+ -- over the gem; a click or a tap on it fires too.
+ local me=Players.LocalPlayer
+ local gui=Instance.new('BillboardGui');gui.Name='TetherChip';gui.Size=UDim2.fromOffset(74,20);gui.StudsOffsetWorldSpace=Vector3.new(0,1.3,0)
+ gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.Active=true;gui.ResetOnSpawn=false;gui.Enabled=false;gui.Adornee=anchor
+ local button=Instance.new('TextButton');button.BackgroundColor3=Color3.fromRGB(16,18,30);button.BackgroundTransparency=.35
+ button.Size=UDim2.fromScale(1,1);button.AutoButtonColor=false;button.Text='';button.Parent=gui
+ local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(0,6);corner.Parent=button
+ local key=Instance.new('TextLabel');key.BackgroundColor3=Color3.new(1,1,1);key.Size=UDim2.fromOffset(16,16);key.Position=UDim2.fromOffset(2,2)
+ key.Font=Enum.Font.GothamBold;key.TextSize=11;key.TextColor3=Color3.fromRGB(16,18,30);key.Text='E';key.Parent=button
+ local keyCorner=Instance.new('UICorner');keyCorner.CornerRadius=UDim.new(0,4);keyCorner.Parent=key
+ local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-22,1,0);word.Position=UDim2.fromOffset(21,0)
+ word.Font=Enum.Font.GothamMedium;word.TextSize=12;word.TextColor3=Color3.new(1,1,1);word.TextXAlignment=Enum.TextXAlignment.Left
+ word.Text='Tether';word.Parent=button
+ local holder=me and me:FindFirstChildOfClass('PlayerGui')
+ gui.Parent=holder or folder
+ self.chip=gui;self.chipKey=key
+ self.clicked=button.Activated:Connect(function() self:fire(os.clock()) end)
  -- Sparkles for the hook's bite and the catch.
  local burst=Instance.new('Part');burst.Name='TetherBurst';burst.Anchored=true;burst.CanCollide=false;burst.CanQuery=false
  burst.CanTouch=false;burst.Transparency=1;burst.Size=Vector3.one*.2;burst.Parent=folder
@@ -147,7 +170,7 @@ function T:stepPrompt(now: number)
  local camera=workspace.CurrentCamera
  local pickups=self.ctx.pickups
  if not root or not camera or not pickups or not pickups.digGems or #self.ropes>=T.MAX then
-  self.target=nil;self.prompt.Enabled=false;return
+  self.target=nil;self:show(false);return
  end
  if now<(self.scanAt or 0) then
   if self.target and self.target.r.view.Parent then self.anchor.CFrame=CFrame.new(self.target.r.drawPosition or self.target.r.pos) end
@@ -157,10 +180,10 @@ function T:stepPrompt(now: number)
  local best,bestScore
  for _,c in ipairs(pickups:digGems(me.UserId)) do
   local at=c.r.drawPosition or c.r.pos
-  if at and not self:tethered(c.r) and (at-root.Position).Magnitude<=T.REACH then
+  if at and not self:tethered(c.r) and (at-root.Position).Magnitude<=T.PROMPT then
    local seen,off=self:visible(camera,at)
    if seen then
-    local score=off+(at-root.Position).Magnitude/T.REACH*.25
+    local score=off+(at-root.Position).Magnitude/T.PROMPT*.25
     if not bestScore or score<bestScore then best,bestScore=c,score end
    end
   end
@@ -169,7 +192,21 @@ function T:stepPrompt(now: number)
  if best then
   self.anchor.CFrame=CFrame.new(best.r.drawPosition or best.r.pos)
  end
- self.prompt.Enabled=best~=nil
+ self:show(best~=nil)
+end
+function T:show(on: boolean)
+ self.prompt.Enabled=on
+ if self.chip then
+  self.chip.Enabled=on
+  if on then
+   local UIS=game:GetService('UserInputService')
+   local last=UIS:GetLastInputType()
+   self.chipKey.Text=last.Name:match('^Gamepad') and '↑' or 'E'
+   self.chipKey.Visible=not (UIS.TouchEnabled and not UIS.KeyboardEnabled)
+  end
+ end
+ local me=Players.LocalPlayer
+ if me and (me:GetAttribute('MA_TetherReady')==true)~=on then me:SetAttribute('MA_TetherReady',on or nil) end
 end
 
 -- Fires a rope at the prompted gem.
@@ -438,6 +475,9 @@ function T:destroy()
  self.ropes={}
  self:stepFov(0)
  if self.triggered then self.triggered:Disconnect() end
+ if self.clicked then self.clicked:Disconnect() end
+ if self.chip then self.chip:Destroy() end
+ self:show(false)
  self.folder:Destroy()
 end
 

@@ -654,7 +654,7 @@ local STOMP_REACH=5 -- studs (flat) the landing throws pieces out
 -- collectible piece between the camera and you (or over you) goes
 -- see-through and comes back when it no longer hides you; the pieces past
 -- you, where the vacuum points, stay solid. V.SEE_RUBBLE=false turns it off.
-V.SEE_RUBBLE=true
+V.SEE_RUBBLE=false -- (owner, Nov 25: "remove the visibility thing where rocks become see through")
 local SEE_CLEAR=.9 -- how see-through such a piece is (several overlap)
 local SEE_LINE=4 -- studs from the line from the camera to you
 local SEE_EASE=.14 -- seconds to fade out or back

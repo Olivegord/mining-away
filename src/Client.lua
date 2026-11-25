@@ -2311,6 +2311,8 @@ connect(UIS.InputBegan,function(input,processed)
  end
  local key=input.KeyCode
  if menusVisible() and not modal.Visible then return end
+ -- (E tethers a gem while its prompt shows: GemTether, MA_TetherReady.)
+ if key==Enum.KeyCode.E and player:GetAttribute('MA_TetherReady')==true then return end
  if (key==Enum.KeyCode.E or key==Enum.KeyCode.ButtonX) and selectorView.performFieldAction() then return end
  if (key==Enum.KeyCode.E or key==Enum.KeyCode.ButtonR1) and selectorView.crackGeode and selectorView.crackGeode() then return end
  if key==Enum.KeyCode.Escape and modal.Visible then modal.Visible=false

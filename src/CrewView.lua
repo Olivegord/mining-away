@@ -976,9 +976,11 @@ function View.new(refs)
   for i,keys in ipairs(KEYS) do
    if input.KeyCode==keys[1] or input.KeyCode==keys[2] then self:fire(i) end
   end
+  -- (E tethers a gem while its prompt shows: GemTether, MA_TetherReady.)
+  local tether=input.KeyCode==Enum.KeyCode.E and Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_TetherReady')==true
   for _,tool in ipairs(TOOLS) do
    for _,key in ipairs(tool.keys) do
-    if input.KeyCode==key then self:equip(tool.id) end
+    if input.KeyCode==key and not tether then self:equip(tool.id) end
    end
   end
   -- Gamepad: hold R2 to draw the flag back, let go to throw.
