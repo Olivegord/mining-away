@@ -24,25 +24,31 @@ W.FADE=14 -- seconds it takes to clear after it ends
 W.SAFE=210 -- studs from the base: the shelter dome's radius, covers Plot 1
 W.FAR=560 -- studs: fully exposed
 W.BLEND=14 -- seconds a preset spends blending into the next
-W.CLEAR={60,140} -- seconds of open sky between fronts (unused while PERIOD is set)
-W.FIRST={40,80} -- the first front after the server starts (unused while PERIOD is set)
+W.CLEAR={40,75} -- seconds of open sky between fronts (unused while PERIOD is set)
+W.FIRST={20,40} -- the first front after the server starts (unused while PERIOD is set)
+W.HOLD=80 -- seconds at full strength a front must have before dusk or dawn to start
+W.NIGHT_CLEAR={15,30} -- a shorter clear spell into the night: the night is short and is the aurora's
 -- Owner, Nov 24: "make the weather also change every minute". While set, a
 -- new front begins every PERIOD seconds, in W.ORDER, with no clear spell:
 -- it builds for RAMP, holds, and clears in the last FADE. nil restores the
--- random fronts with clear sky between them.
-W.PERIOD=60
+-- random fronts with clear sky between them. Owner, Nov 25: "make weather
+-- events last longer, and also have a period of break in between them":
+-- back to fronts of their own length with a clear spell (W.CLEAR) between.
+W.PERIOD=nil
 
 -- harm: 'storm' hurts every exposed player over time and throws rocks,
 -- 'strike' aims telegraphed discharges at exposed players, nil is weather only.
+-- when: 'day' or 'night' (owner, Nov 25: "queue some weather events for
+-- only day and night. for example night should only have aurora for now").
 W.KINDS={
- dust={name='Rock storm',harm='storm',weight=3,duration={75,115}},
- ion={name='Ion front',harm='strike',weight=2,duration={65,100}},
- ash={name='Ashfall',weight=2,duration={90,140}},
- rime={name='Rime haze',weight=2,duration={90,140}},
+ dust={name='Rock storm',harm='storm',weight=3,duration={120,170},when='day'},
+ ion={name='Ion front',harm='strike',weight=2,duration={110,160},when='day'},
+ ash={name='Ashfall',weight=2,duration={140,200},when='day'},
+ rime={name='Rime haze',weight=2,duration={140,200},when='day'},
  -- Owner, Nov 24: "one can be aurora borealis and stuff with really no haze and just nice auroras".
- aurora={name='Aurora',weight=2,duration={90,140}},
+ aurora={name='Aurora',weight=2,duration={120,180},when='night'},
 }
-W.ORDER={'dust','ion','aurora','ash','rime'}
+W.ORDER={'dust','ion','ash','rime','aurora'}
 
 -- Rock storm: damage per second at the edge of shelter and far out.
 W.STORM_DPS={2,8}
@@ -158,19 +164,25 @@ function W.strikeInterval(exposure: number): number
  return a+(b-a)*math.clamp(exposure,0,1)
 end
 
--- A weighted pick that never repeats the previous front.
-function W.pick(random: Random,previous: string?): string
- local total=0
- for _,key in ipairs(W.ORDER) do if key~=previous then total+=W.KINDS[key].weight end end
- local roll=random:NextNumber()*total
+-- A weighted pick among the fronts allowed now (night: true/false; nil
+-- allows all) that never repeats the previous one unless it is the only one.
+function W.pick(random: Random,previous: string?,night: boolean?): string?
+ local keys={}
  for _,key in ipairs(W.ORDER) do
-  if key~=previous then
-   roll-=W.KINDS[key].weight
-   if roll<=0 then return key end
-  end
+  if night==nil or W.allowed(key,night) then table.insert(keys,key) end
  end
- for _,key in ipairs(W.ORDER) do if key~=previous then return key end end
- return W.ORDER[1]
+ if #keys==0 then return nil end
+ if #keys>1 then
+  for i=#keys,1,-1 do if keys[i]==previous then table.remove(keys,i) end end
+ end
+ local total=0
+ for _,key in ipairs(keys) do total+=W.KINDS[key].weight end
+ local roll=random:NextNumber()*total
+ for _,key in ipairs(keys) do
+  roll-=W.KINDS[key].weight
+  if roll<=0 then return key end
+ end
+ return keys[#keys]
 end
 
 -- Rocks: a rock is {o=origin, v=velocity, t0=start, r=radius}; its path is
@@ -269,6 +281,14 @@ end
 function Server:begin(kind: string,now: number)
  local spec=W.KINDS[kind];if not spec then return end
  local duration=W.PERIOD and (W.PERIOD-W.RAMP-W.FADE-1) or self.random:NextNumber(spec.duration[1],spec.duration[2])
+ -- A day front has cleared by nightfall (and the reverse): it is cut short
+ -- where the time of day turns, never under 30 s at full strength.
+ if spec.when then
+  local night=spec.when=='night'
+  for t=now+W.RAMP,now+W.RAMP+duration+W.FADE,2 do
+   if self:nightAt(t)~=night then duration=math.max(30,t-now-W.RAMP-W.FADE);break end
+  end
+ end
  self.state={kind=kind,start=now,ending=now+W.RAMP+duration,wind=self.random:NextNumber(0,math.pi*2)}
  self.periodAt=now+(W.PERIOD or 0)
  self.last=kind
@@ -276,19 +296,47 @@ function Server:begin(kind: string,now: number)
  for _,p in pairs(self.ctx.players) do p.wxStrikeAt=nil;p.wxRockAt=nil end
  self:publish()
 end
--- In W.ORDER while PERIOD is set (so a test sees each in turn), else random.
-function Server:nextKind(): string
+-- In W.ORDER while PERIOD is set (so a test sees each in turn), else random;
+-- either way only the fronts allowed for the time of day once it has built
+-- up. nil: none fits (stays clear).
+function Server:nextKind(now: number): string?
+ local night=self:nightAt(now+W.RAMP)
+ -- Too close to dusk or dawn for a front to build and hold a while (HOLD
+ -- seconds at full strength): the sky stays clear until the turn.
+ if self:nightAt(now+W.RAMP+W.HOLD+W.FADE)~=night then return nil end
  if W.PERIOD then
-  self.orderIndex=(self.orderIndex or 0)%#W.ORDER+1
-  return W.ORDER[self.orderIndex]
+  for _=1,#W.ORDER do
+   self.orderIndex=(self.orderIndex or 0)%#W.ORDER+1
+   local key=W.ORDER[self.orderIndex]
+   if W.allowed(key,night) then return key end
+  end
+  return nil
  end
- return W.pick(self.random,self.last)
+ return W.pick(self.random,self.last,night)
 end
 function Server:finish(now: number)
  self.state=nil
  self.strikes={};self.rocks={}
- self.nextAt=W.PERIOD and math.max(now,self.periodAt or now) or now+self.random:NextNumber(W.CLEAR[1],W.CLEAR[2])
+ if W.PERIOD then
+  self.nextAt=math.max(now,self.periodAt or now)
+ else
+  local wait=self.random:NextNumber(W.CLEAR[1],W.CLEAR[2])
+  if self:nightAt(now+wait) then wait=self.random:NextNumber(W.NIGHT_CLEAR[1],W.NIGHT_CLEAR[2]) end
+  self.nextAt=now+wait
+ end
  self:publish()
+end
+-- Whether a front may start when it is (or is not) night.
+function W.allowed(kind: string,night: boolean): boolean
+ local spec=W.KINDS[kind]
+ if not spec then return false end
+ if spec.when=='night' then return night end
+ if spec.when=='day' then return not night end
+ return true
+end
+-- Night at server time `now` for a day that started at dayStart.
+function Server:nightAt(now: number): boolean
+ return W.isNight(W.phase(now,self.dayStart,W.DAY_LENGTH))
 end
 -- How exposed a player is (0 sheltered .. 1), and their root part.
 function Server:exposed(p: any): (number,any)
@@ -347,8 +395,18 @@ function Server:step(now: number)
  end
  local s=self.state
  if not s then
-  if now>=self.nextAt then self:begin(self:nextKind(),now) end
+  if now>=self.nextAt then
+   local kind=self:nextKind(now)
+   if kind then self:begin(kind,now) else self.nextAt=now+5 end
+  end
   return
+ end
+ -- A night front runs on through the night instead of fading out and
+ -- building again each period (the aurora would blink every minute).
+ if now>=s.ending and now<s.ending+1 and W.KINDS[s.kind].when=='night' and self:nightAt(now+W.RAMP) then
+  s.ending+=(W.PERIOD or 60)
+  self.periodAt=(self.periodAt or now)+(W.PERIOD or 0)
+  self:publish()
  end
  if now>=s.ending+W.FADE then self:finish(now);return end
  local spec=W.KINDS[s.kind]

@@ -27,34 +27,46 @@ local function lum(c) return .3*c.R+.59*c.G+.11*c.B end
 local function ns(...) local t={} for i,v in ipairs({...}) do t[i]=NumberSequenceKeypoint.new(v[1],v[2]) end return NumberSequence.new(t) end
 
 -- Each front at full strength, laid over the day's light. air/decay are
--- daylight colors, darkened with the sky at night. Owner: "harder to see",
--- then "i like the haze, but make sure there is a radius where you can
--- still see": density stays thick, offset (where the fog starts toward the
--- camera) is kept down so the ground around you stays clear.
+-- daylight colors, darkened with the sky at night. Owner, Nov 25: "most of
+-- the weather events are TOO opressive in their atmosphere effects. you
+-- cant see anythign! they should be more of a tint then MEGA atmosohphere
+-- ... keep fog for relevant ones, but make it distant ... use things liek
+-- subtle screenshake, color grading etc ... never unreadible". Density stays
+-- near the day's own (.28 authored), so the field and the base always read;
+-- the fog only gathers far off (the rock storm and rime the most). Each
+-- front is told apart by its grade, its sky, its particles and its motion
+-- (V.MOTION), not by hiding the world.
 V.LOOKS={
- -- A rust wall of grit right up to the camera: the base is a shape, the
- -- far side of the dig is gone, everything goes copper.
- dust={air=rgb(214,140,84),decay=rgb(110,62,34),density=.92,offset=.22,haze=6,glare=0,sun=.74,fill=.92,tint=rgb(255,196,140),bottom=rgb(90,40,10),
-  exposure=.1,saturation=-.3,contrast=.14,sunTint=rgb(255,180,120),grade=rgb(255,206,160),hud=rgb(236,190,146),dome=rgb(255,196,140),
-  cloud={cover=.8,density=.7,color=rgb(110,74,50)},bloom=.55,dof=.45},
- -- A charged violet murk, lightning walking the horizon: cold, drained,
- -- the ground washed steel-blue.
- ion={air=rgb(150,140,210),decay=rgb(60,50,110),density=.84,offset=.36,haze=4,glare=0,sun=.74,fill=.9,tint=rgb(196,200,255),bottom=rgb(20,16,70),
-  exposure=.06,saturation=-.5,contrast=.16,sunTint=rgb(176,186,255),grade=rgb(196,204,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
-  cloud={cover=.84,density=.72,color=rgb(54,52,88)},bloom=1.1,dof=.3},
- -- Warm grey fallout drifting down, the world gone to monochrome.
- ash={air=rgb(178,166,156),decay=rgb(90,82,76),density=.5,offset=.3,haze=2.2,glare=0,sun=.74,fill=.92,tint=rgb(240,232,226),bottom=rgb(50,46,44),
-  exposure=-.04,saturation=-.6,contrast=.06,sunTint=rgb(240,214,190),grade=rgb(236,226,216),hud=rgb(216,206,198),dome=rgb(236,222,210),
-  cloud={cover=.82,density=.7,color=rgb(92,86,82)},bloom=.5,dof=.35},
- -- A cold white-out with ice glinting in it and mist on the ground.
- rime={air=rgb(214,228,244),decay=rgb(130,160,200),density=.58,offset=.34,haze=3,glare=.1,sun=.9,fill=1,tint=rgb(220,232,255),bottom=rgb(60,90,130),
-  exposure=.06,saturation=-.4,contrast=.02,sunTint=rgb(214,230,255),grade=rgb(214,232,255),hud=rgb(204,228,255),dome=rgb(200,232,255),
-  cloud={cover=.85,density=.7,color=rgb(214,224,238)},bloom=.75,dof=.4},
- -- Aurora: no haze at all; the air clearer than the day's, cold and clean,
+ -- Copper grit: a warm rust grade, a dusty horizon, gusts that shove the camera.
+ dust={air=rgb(214,150,96),decay=rgb(130,80,46),density=.4,offset=.3,haze=2.4,glare=0,sun=.9,fill=.98,tint=rgb(255,214,170),bottom=rgb(90,40,10),
+  exposure=.02,saturation=-.12,contrast=.08,sunTint=rgb(255,196,140),grade=rgb(255,226,196),hud=rgb(236,190,146),dome=rgb(255,196,140),
+  cloud={cover=.72,density=.62,color=rgb(140,100,70)},bloom=.5,dof=.12},
+ -- A charged violet cast, lightning walking the horizon, the ground steel-blue.
+ ion={air=rgb(156,148,214),decay=rgb(70,60,120),density=.34,offset=.3,haze=1.6,glare=0,sun=.88,fill=.98,tint=rgb(214,216,255),bottom=rgb(20,16,70),
+  exposure=0,saturation=-.22,contrast=.12,sunTint=rgb(190,198,255),grade=rgb(220,224,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
+  cloud={cover=.8,density=.66,color=rgb(70,68,104)},bloom=.8,dof=.1},
+ -- Warm grey fallout drifting down: a faded, sepia-leaning grade.
+ ash={air=rgb(184,172,160),decay=rgb(100,92,84),density=.32,offset=.28,haze=1.4,glare=0,sun=.9,fill=.98,tint=rgb(246,238,230),bottom=rgb(50,46,44),
+  exposure=0,saturation=-.32,contrast=.02,sunTint=rgb(244,220,196),grade=rgb(246,236,224),hud=rgb(216,206,198),dome=rgb(236,222,210),
+  cloud={cover=.76,density=.62,color=rgb(110,104,100)},bloom=.45,dof=.1},
+ -- Cold and bright: a pale blue grade, ice glinting, mist far off.
+ rime={air=rgb(214,228,244),decay=rgb(140,170,206),density=.36,offset=.3,haze=1.8,glare=.1,sun=.95,fill=1.02,tint=rgb(226,236,255),bottom=rgb(60,90,130),
+  exposure=.06,saturation=-.2,contrast=0,sunTint=rgb(220,234,255),grade=rgb(226,238,255),hud=rgb(204,228,255),dome=rgb(200,232,255),
+  cloud={cover=.8,density=.62,color=rgb(214,224,238)},bloom=.7,dof=.1},
+ -- Aurora (night only): no haze at all, the air clearer than the night's,
  -- curtains in the sky and their colour washing slowly over the ground.
- aurora={air=rgb(190,230,230),decay=rgb(110,160,190),density=0,offset=0,haze=0,glare=0,sun=1,fill=1.05,tint=rgb(232,255,246),bottom=rgb(20,60,70),
-  exposure=.04,saturation=.1,contrast=.04,sunTint=rgb(214,255,236),grade=rgb(228,252,244),hud=rgb(170,255,214),dome=rgb(150,255,210),
-  cloud={cover=.08,density=.3,color=rgb(220,240,236)},clear=true,bloom=1.3,dof=.12},
+ aurora={air=rgb(190,230,230),decay=rgb(110,160,190),density=0,offset=0,haze=0,glare=0,sun=1,fill=1.08,tint=rgb(232,255,246),bottom=rgb(20,60,70),
+  exposure=.06,saturation=.12,contrast=.04,sunTint=rgb(214,255,236),grade=rgb(232,252,246),hud=rgb(170,255,214),dome=rgb(150,255,210),
+  cloud={cover=.08,density=.3,color=rgb(220,240,236)},clear=true,bloom=1.3,dof=.08},
+}
+-- How each front moves the camera and the grade (owner: "subtle
+-- screenshake"). Angles in radians, all tiny. rumble: a constant low
+-- tremble while it is strong. gust: every gustEvery seconds a shove along
+-- the wind that also dips the grade. shiver: a brief quick cold shudder.
+V.MOTION={
+ dust={rumble=.0009,gust=.0055,gustEvery={4,8},gustGrade={exposure=-.05,contrast=.05,saturation=-.05}},
+ ion={rumble=.0004},
+ rime={shiver=.0018,shiverEvery={7,13},shiverGrade={exposure=.05,saturation=-.06}},
 }
 local NIGHT_AIR=.8 -- the day sky's air brightness; darker skies darken the front
 -- Skyboxes (free Creator Store skies, read in Edit on Nov 24 and deleted
@@ -185,8 +197,8 @@ function V:overlay(v,look,L)
  if look.clear then
   v.density+=(v.density*.6-v.density)*L
  else
-  v.density+=(math.max(v.density,look.density*(.5+.5*k))-v.density)*L
-  v.offset+=(math.max(v.offset,look.offset*(.45+.55*k))-v.offset)*L
+  v.density+=(math.max(v.density,look.density*(.6+.4*k))-v.density)*L
+  v.offset+=(look.offset-v.offset)*L
  end
  v.tint=v.tint:Lerp(look.grade,L)
  v.bottomTint=v.bottomTint:Lerp(look.bottom,L)
@@ -273,6 +285,10 @@ function V:step(dt)
    local f=self.flash*L
    v.exposure+=.45*f;v.glare+=f;v.outdoor=v.outdoor:Lerp(rgb(200,206,255),.35*f)
   end
+  local beat=self.gradeBeat
+  if beat and beat.k>.01 then
+   v.exposure+=(beat.exposure or 0)*beat.k;v.contrast+=(beat.contrast or 0)*beat.k;v.saturation+=(beat.saturation or 0)*beat.k
+  end
   self.fun.writeLight(v)
   self:stepSky(current,kind,L,look,dt)
   if os.clock()>=self.labelAt then
@@ -283,11 +299,174 @@ function V:step(dt)
   end
  end
  self:stepAurora(now,kind,L)
+ self:stepMotion(now,dt,kind,L,m)
+ self:stepSearchlights(now)
  self:stepParticles(now,kind,L,look,m)
  self:stepSound(kind,L,m)
  self:stepDome(now,kind,L,look,home)
  self:stepRocks(now,kind,L,home)
  self:stepHud(now,kind,L,look,inside)
+end
+
+-- Camera motion. Presentation.cameraOffset multiplies Fun.weatherShake into
+-- the game's one camera-shake path (so reduced motion and the fleet camera
+-- skip it too). kick(): a short decaying jolt (bolts, strikes).
+function V:kick(amount,duration)
+ self.kicks=self.kicks or {}
+ table.insert(self.kicks,{at=os.clock(),amount=amount,duration=duration})
+end
+function V:stepMotion(now,dt,kind,L,m)
+ local clock=os.clock()
+ local spec=kind and V.MOTION[kind]
+ local strength=L*(1-.75*m)
+ local pitch,yaw,roll=0,0,0
+ if self.motionKind~=kind then self.motionKind=kind;self.gustAt=nil;self.shiverAt=nil end
+ if spec and strength>0 then
+  if spec.rumble then
+   pitch+=math.noise(clock*7,.31)*spec.rumble*strength;yaw+=math.noise(.67,clock*6)*spec.rumble*strength
+  end
+  if spec.gust and L>.6 then
+   self.gustAt=self.gustAt or clock+self.random:NextNumber(1,spec.gustEvery[1])
+   if clock>=self.gustAt then
+    self.gust={at=clock,duration=self.random:NextNumber(1,1.6),amount=spec.gust*self.random:NextNumber(.7,1.15),grade=spec.gustGrade}
+    self.gustAt=clock+self.random:NextNumber(spec.gustEvery[1],spec.gustEvery[2])
+   end
+  end
+  if spec.shiver and L>.6 then
+   self.shiverAt=self.shiverAt or clock+self.random:NextNumber(2,spec.shiverEvery[1])
+   if clock>=self.shiverAt then
+    self.shiver={at=clock,duration=.7,amount=spec.shiver,grade=spec.shiverGrade}
+    self.shiverAt=clock+self.random:NextNumber(spec.shiverEvery[1],spec.shiverEvery[2])
+   end
+  end
+ end
+ local gradeK,grade=0,nil
+ local g=self.gust
+ if g then
+  local t=(clock-g.at)/g.duration
+  if t>=1 or not spec then self.gust=nil
+  else
+   -- A swell and a release, leaning with the wind, a little wobble.
+   local env=math.sin(math.pi*t)^2
+   local a=g.amount*env*strength
+   local camera=workspace.CurrentCamera
+   local side=camera and camera.CFrame.RightVector:Dot(self:windDir()) or 1
+   roll+=a*side*(.8+.2*math.sin(clock*13));yaw+=a*.5*side;pitch+=a*.3*math.sin(clock*9)
+   gradeK=env*strength;grade=g.grade
+  end
+ end
+ local sh=self.shiver
+ if sh then
+  local t=(clock-sh.at)/sh.duration
+  if t>=1 or not spec then self.shiver=nil
+  else
+   local env=(1-t)^2*math.min(1,t*8)
+   local a=sh.amount*env*strength
+   pitch+=math.sin(clock*61)*a;yaw+=math.sin(clock*47+.5)*a
+   if env*strength>gradeK then gradeK=env*strength;grade=sh.grade end
+  end
+ end
+ local kicks=self.kicks or {}
+ for i=#kicks,1,-1 do
+  local k=kicks[i]
+  local t=(clock-k.at)/k.duration
+  if t>=1 then table.remove(kicks,i)
+  else
+   local a=k.amount*(1-t)^2*(1-.5*m)
+   pitch+=math.sin(clock*53)*a;roll+=math.sin(clock*41+.9)*a*.7
+  end
+ end
+ self.gradeBeat=grade and {k=gradeK,exposure=grade.exposure,contrast=grade.contrast,saturation=grade.saturation} or nil
+ if gradeK>.01 then self.writeAt=0 end
+ self.fun.weatherShake=CFrame.Angles(pitch,yaw,roll)
+end
+
+-- Searchlights (owner, Nov 25: "give drones searchlights that turn on in
+-- the night in a mini cascade as it gets dark"). Each drone view (the
+-- client clones named View_<id> beside this folder) gets a cool spot light
+-- angled down and ahead, with a faint cone. They switch on one after
+-- another as the sky darkens (each drone has its own fixed point in the
+-- dusk), flicker as they catch, and go out in the same order at dawn.
+V.SEARCH={color=rgb(222,234,255),brightness=3.2,range=48,angle=40,cone=16,coneWidth=8.5}
+function V:darkness(now)
+ local lock=self.fun.lightState.lock
+ if lock then return lock==4 and 1 or 0 end
+ local start=workspace:GetAttribute('MA_DayStart');local length=workspace:GetAttribute('MA_DayLength')
+ local phase=(type(start)=='number' and type(length)=='number') and Weather.phase(now,start,length) or Weather.START_PHASE
+ local a,b,t=Weather.dayAt(phase)
+ return (a==4 and 1-t or 0)+(b==4 and t or 0)
+end
+local function droneOrder(name)
+ -- A stable place in the cascade per drone, from its id.
+ local h=0
+ for i=1,#name do h=(h*31+string.byte(name,i))%100003 end
+ return (h%997)/997
+end
+function V:attachSearchlight(model)
+ local pivot=model.PrimaryPart
+ if not pivot then return nil end
+ local dir=(model:GetPivot().LookVector*.45-Vector3.yAxis).Unit
+ local from=pivot.Position-Vector3.new(0,pivot.Size.Y*.4,0)
+ local a0=Instance.new('Attachment');a0.Name='SearchlightFrom'
+ a0.CFrame=pivot.CFrame:ToObjectSpace(CFrame.lookAt(from,from+dir));a0.Parent=pivot
+ local a1=Instance.new('Attachment');a1.Name='SearchlightTo'
+ a1.CFrame=a0.CFrame*CFrame.new(0,0,-V.SEARCH.cone);a1.Parent=pivot
+ local light=Instance.new('SpotLight');light.Name='Searchlight';light.Face=Enum.NormalId.Front;light.Angle=V.SEARCH.angle
+ light.Range=V.SEARCH.range;light.Color=V.SEARCH.color;light.Brightness=0;light.Shadows=false;light.Enabled=false;light.Parent=a0
+ local beam=Instance.new('Beam');beam.Name='SearchlightCone';beam.Attachment0=a0;beam.Attachment1=a1
+ beam.Width0=.5;beam.Width1=V.SEARCH.coneWidth;beam.FaceCamera=true;beam.Segments=1;beam.LightEmission=1;beam.LightInfluence=0
+ beam.Color=ColorSequence.new(V.SEARCH.color);beam.Transparency=NumberSequence.new(1);beam.Enabled=false;beam.Parent=a0
+ return {model=model,light=light,beam=beam,order=droneOrder(model.Name),on=false,k=0,drawn=-1}
+end
+function V:switchSearchlight(rec,on)
+ rec.on=on;rec.serial=(rec.serial or 0)+1
+ local serial=rec.serial
+ if on then
+  rec.light.Enabled=true;rec.beam.Enabled=true
+  -- It catches: a blink, a dip, then full.
+  for _,step in ipairs({{0,1},{.06,.15},{.13,.8},{.2,.35},{.32,1}}) do
+   task.delay(step[1],function() if rec.serial==serial then rec.k=step[2] end end)
+  end
+ else
+  rec.k=0
+  task.delay(.05,function() if rec.serial==serial then rec.light.Enabled=false;rec.beam.Enabled=false end end)
+ end
+end
+function V:drawSearchlight(rec)
+ local k=rec.k or 0
+ if rec.drawn==k or not rec.light.Parent then return end
+ rec.drawn=k
+ rec.light.Brightness=V.SEARCH.brightness*k
+ rec.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-.16*k),NumberSequenceKeypoint.new(.6,1-.05*k),NumberSequenceKeypoint.new(1,1)})
+end
+function V:stepSearchlights(now)
+ local lights=self.searchlights
+ if not lights then lights={};self.searchlights=lights end
+ local clock=os.clock()
+ if clock>=(self.searchAt or 0) then
+  -- The scan runs at 5 Hz; the catch is drawn every frame below.
+  self.searchAt=clock+.2
+  local dark=self:darkness(now)
+  local parent=self.folder.Parent
+  local seen={}
+  for _,child in ipairs(parent and parent:GetChildren() or {}) do
+   if child:IsA('Model') and child.Name:sub(1,5)=='View_' then
+    seen[child]=true
+    local rec=lights[child]
+    if not rec and dark>0 then rec=self:attachSearchlight(child);lights[child]=rec end
+    if rec then
+     -- The cascade runs over the middle of the dusk blend.
+     local at=.12+.7*rec.order
+     if not rec.on and dark>=at then self:switchSearchlight(rec,true)
+     elseif rec.on and dark<at-.04 then self:switchSearchlight(rec,false) end
+    end
+   end
+  end
+  for model in pairs(lights) do
+   if not seen[model] or not model.Parent then lights[model]=nil end
+  end
+ end
+ for _,rec in pairs(lights) do self:drawSearchlight(rec) end
 end
 
 -- Aurora curtains: tall vertical Beams high over the base, each one soft
@@ -332,9 +511,9 @@ function V:stepAurora(now,kind,L)
  end
  if not self.aurora then self:buildAurora() end
  local A=self.aurora
- -- Stronger the darker the sky: a pale wash by day, full curtains at night.
- local dark=1-math.clamp(lum(Lighting.OutdoorAmbient)/.6,0,1)
- local alpha=want*(.45+.5*dark)
+ -- Full curtains once night has fallen (from the clock, not the ambient:
+ -- the night is lit up enough to play in since Nov 25).
+ local alpha=want*(.45+.5*self:darkness(now))
  for _,c in ipairs(A.curtains) do
   local t=now*.02+c.phase
   local ang=c.angle+math.sin(t*.5)*.2
@@ -835,6 +1014,7 @@ function V:distantBolt(now,L)
  self.folder:SetAttribute('Bolts',(self.folder:GetAttribute('Bolts') or 0)+1)
  if distance>540 then self:billboardBolt(top,base,.32) else self:bolt(top,base,1.6,11,.36) end
  self.flash=math.max(self.flash,.45+.5*near)
+ self:kick(.0015+.004*near*near,.5)
  local glow=holder('BoltGlow',self.folder);glow.Position=base+Vector3.new(0,6,0)
  local light=Instance.new('PointLight');light.Range=60;light.Brightness=8;light.Color=rgb(200,214,255);light.Shadows=false;light.Parent=glow
  TweenService:Create(light,TweenInfo.new(.4),{Brightness=0}):Play();Debris:AddItem(glow,.45)
@@ -882,6 +1062,9 @@ function V:land(position)
  sparks:Emit(22)
  Debris:AddItem(flash,1.2)
  self.flash=math.max(self.flash,1)
+ local root=self:root()
+ local d=root and (root.Position-position).Magnitude or 999
+ self:kick(.009*math.clamp(1-d/60,0,1)+.002,.45)
  -- A glassy scorch that fades.
  local scorch=holder('StrikeScorch',folder);scorch.Shape=Enum.PartType.Cylinder;scorch.Material=Enum.Material.Glass
  scorch.Color=rgb(42,44,56);scorch.Transparency=.25;scorch.Size=Vector3.new(.05,5.5,5.5)

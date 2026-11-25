@@ -48,11 +48,15 @@ check('a front builds for 20 s before it can hurt, then clears',function()
  assert(not W.harmful({kind='ash',start=0,ending=999},50),'ashfall never hurts')
 end)
 
-check('the pick never repeats the previous front',function()
+check('the pick never repeats the previous front and keeps to the time of day',function()
  local r=Random.new(7)
  for _=1,60 do
   local a=W.pick(r,'dust');assert(a~='dust' and W.KINDS[a])
+  local d=W.pick(r,'ion',false);assert(d~='ion' and W.KINDS[d].when=='day','day pick '..tostring(d))
+  -- Night has only the aurora: it may follow itself.
+  assert(W.pick(r,'aurora',true)=='aurora','night pick')
  end
+ assert(W.allowed('aurora',true) and not W.allowed('aurora',false) and W.allowed('dust',false) and not W.allowed('dust',true))
 end)
 
 -- A small server: two players, one by the base and one far out.
@@ -75,20 +79,34 @@ local function rig()
  return ctx,player,published,hits,blasts,marks
 end
 
-check('a front every minute, in order, while PERIOD is set',function()
+check('long fronts with clear sky between, day fronts by day and the aurora by night',function()
  local ctx=rig()
  local s=W.server(ctx,0)
- local seen={}
- local last
- for t=0,250,.5 do
+ local fronts={}
+ local auroraStarts=0
+ for t=0,W.DAY_LENGTH*2.2,.5 do
+  local before=s.state
   s:step(t)
-  local kind=s.state and s.state.kind
-  if kind and kind~=last then table.insert(seen,{kind=kind,at=t}) end
-  last=kind or last
+  local st=s.state
+  if st and st~=before and st.start==t then
+   table.insert(fronts,st)
+   local night=W.isNight(W.phase(t+W.RAMP,s.dayStart,W.DAY_LENGTH))
+   assert(W.allowed(st.kind,night),st.kind..' started at '..t..(night and ' (night)' or ' (day)'))
+   if st.kind=='aurora' then auroraStarts+=1 end
+  end
+  -- A day front never hurts or shows at full strength at night.
+  if st and W.KINDS[st.kind].when=='day' and W.level(st,t)>=1 then
+   assert(not W.isNight(W.phase(t,s.dayStart,W.DAY_LENGTH)),st.kind..' at full strength at night, '..t)
+  end
  end
- assert(#seen>=4,'expected four fronts, got '..#seen)
- for i=1,4 do assert(seen[i].kind==W.ORDER[i],'front '..i..' was '..seen[i].kind) end
- for i=2,4 do near(seen[i].at-seen[i-1].at,W.PERIOD,1) end
+ assert(#fronts>=4,'expected several fronts, got '..#fronts)
+ for i=2,#fronts do
+  local gap=fronts[i].start-(fronts[i-1].ending+W.FADE)
+  assert(gap>=W.NIGHT_CLEAR[1]-1,'a clear spell between fronts, got '..gap)
+ end
+ for _,f in ipairs(fronts) do assert(f.ending-f.start>=W.RAMP+W.HOLD-2,f.kind..' ran only '..(f.ending-f.start)) end
+ -- One aurora per night: it runs through the night instead of restarting.
+ assert(auroraStarts==2,'aurora starts '..auroraStarts)
 end)
 
 check('the server publishes the day and starts clear',function()

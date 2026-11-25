@@ -563,9 +563,16 @@ Fun.LIGHTS={
 -- moonlit Night (cool, dim fill, the lamps and beams carry it) and a Dawn
 -- (a pale rose low sun). WeatherView blends them through the day.
 -- Night is moonlit, not black (seen in Play: the first try was too dark to
--- read the ground): strong cool fill and a lifted exposure.
-table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.7,ambient=.86,outdoor=.84,haze=.8,density=1,diffuse=.5,clock=.5,shadow=.3,exposure=.32,saturation=-.24,contrast=.1,
- airColor=rgb(74,88,134),airDecay=rgb(30,36,72),glare=0,sunTint=rgb(170,190,255),ambientTint=rgb(190,205,255),outdoorTint=rgb(165,185,255),tint=rgb(182,198,255),bottomTint=rgb(20,30,70),offset=.45})
+-- read the ground): strong cool fill and a lifted exposure. Owner, Nov 25:
+-- "too hard to see default night time ... i want the darkest night to ever
+-- get to be the sunset preset ... turn up the ambient". Compared in Edit
+-- against Sunset with the night skybox: the heavy blue grade tint
+-- (182,198,255) was most of the darkness. The tint is now light, the fill
+-- above the day's and the exposure higher, so the ground reads about as
+-- well as at sunset while the sky, the moon and the cool cast still say
+-- night. The drones' searchlights (WeatherView) carry the rest.
+table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.78,ambient=1.02,outdoor=1.02,haze=.85,density=.9,diffuse=.5,clock=.5,shadow=.3,exposure=.56,saturation=-.16,contrast=.08,
+ airColor=rgb(88,104,152),airDecay=rgb(38,46,88),glare=0,sunTint=rgb(180,198,255),ambientTint=rgb(206,218,255),outdoorTint=rgb(190,206,255),tint=rgb(212,222,255),bottomTint=rgb(20,30,70),offset=.45})
 table.insert(Fun.LIGHTS,{name='Dawn',lamp=rgb(255,186,176),sun=.78,ambient=.56,outdoor=.5,haze=1,density=.95,diffuse=.62,clock=6.4,shadow=.2,saturation=-.12,contrast=.06,
  airColor=rgb(236,172,162),airDecay=rgb(108,104,160),glare=.3,minHaze=1.6,sunTint=rgb(255,204,186),tint=rgb(255,230,226),bottomTint=rgb(80,50,80),offset=.4})
 -- Owner, Nov 23 (night): "keep the current lighting as a preset, but bring

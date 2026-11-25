@@ -1347,7 +1347,8 @@ end
 P.SHAKE_SCALE=.5
 function P:cameraOffset(now)
  local offset=self:rawCameraOffset(now)
- return CFrame.new(offset.Position*P.SHAKE_SCALE)
+ -- The weather's own small sway (WeatherView.stepMotion), unscaled.
+ return CFrame.new(offset.Position*P.SHAKE_SCALE)*(P.Fun.weatherShake or CFrame.identity)
 end
 function P:rawCameraOffset(now)
  local age=now-(self.shakeAt or -100);local envelope=math.max(0,1-age/.4)^2
