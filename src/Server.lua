@@ -6547,9 +6547,9 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  local goal=Pro.milestone(profile).earnings
  local earnsPrestige=run.quartzEarnings>=goal and run.quartzEarnings-saleQuartz<goal
  if earnsPrestige and (run.packIndex>0 or not fundsPack) then
-  return '+'..saleQuartz..' Quartz · Prestige ready'
+  return 'Prestige ready'
  elseif fundsPack then
-  return '+'..saleQuartz..' Quartz · Pack Counter ready'
+  return 'Pack Counter ready'
  end
 end
 function scene.sendSaleReceipt(p,id,result,full,target,auto)

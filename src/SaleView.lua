@@ -384,7 +384,8 @@ function Sale:update(now)
   local clear=math.max(fade,1-batch.reveal)
   text.TextTransparency=clear;text.TextStrokeTransparency=.15+.85*clear
  end
- batch.materials.Text=batch.read.materials
+ -- (The dust tallies are never spent anywhere: the line stays empty.)
+ batch.materials.Text=''
  batch.materials.TextTransparency=1-after*(1-fade)*.85;batch.materials.TextStrokeTransparency=1-after*(1-fade)*.6
  if batch.receipt.milestone then
   batch.milestone.TextTransparency=1-after*(1-fade);batch.milestone.TextStrokeTransparency=1-after*(1-fade)*.6
