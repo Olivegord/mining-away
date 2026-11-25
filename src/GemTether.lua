@@ -72,20 +72,20 @@ function T.new(ctx: any)
  -- Its look (the prompt's own is hidden): a small key chip and a word just
  -- over the gem; a click or a tap on it fires too.
  local me=Players.LocalPlayer
- local gui=Instance.new('BillboardGui');gui.Name='TetherChip';gui.Size=UDim2.fromOffset(74,20);gui.StudsOffsetWorldSpace=Vector3.new(0,1.3,0)
+ local gui=Instance.new('BillboardGui');gui.Name='TetherChip';gui.Size=UDim2.fromOffset(74,20);gui.StudsOffsetWorldSpace=Vector3.new(0,1.6,0)
  gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.Active=true;gui.ResetOnSpawn=false;gui.Enabled=false;gui.Adornee=anchor
  local button=Instance.new('TextButton');button.BackgroundColor3=Color3.fromRGB(16,18,30);button.BackgroundTransparency=.35
  button.Size=UDim2.fromScale(1,1);button.AutoButtonColor=false;button.Text='';button.Parent=gui
  local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(0,6);corner.Parent=button
  local key=Instance.new('TextLabel');key.BackgroundColor3=Color3.new(1,1,1);key.Size=UDim2.fromOffset(16,16);key.Position=UDim2.fromOffset(2,2)
- key.Font=Enum.Font.GothamBold;key.TextSize=11;key.TextColor3=Color3.fromRGB(16,18,30);key.Text='E';key.Parent=button
+ key.Font=Enum.Font.BuilderSansExtraBold;key.TextSize=12;key.TextColor3=Color3.fromRGB(16,18,30);key.Text='E';key.Parent=button
  local keyCorner=Instance.new('UICorner');keyCorner.CornerRadius=UDim.new(0,4);keyCorner.Parent=key
  local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-22,1,0);word.Position=UDim2.fromOffset(21,0)
- word.Font=Enum.Font.GothamMedium;word.TextSize=12;word.TextColor3=Color3.new(1,1,1);word.TextXAlignment=Enum.TextXAlignment.Left
- word.Text='Tether';word.Parent=button
+ word.Font=Enum.Font.BuilderSansBold;word.TextSize=13;word.TextColor3=Color3.new(1,1,1);word.TextXAlignment=Enum.TextXAlignment.Left
+ word.RichText=true;word.Text='Tether';word.Parent=button
  local holder=me and me:FindFirstChildOfClass('PlayerGui')
  gui.Parent=holder or folder
- self.chip=gui;self.chipKey=key
+ self.chip=gui;self.chipKey=key;self.chipWord=word
  self.clicked=button.Activated:Connect(function() self:fire(os.clock()) end)
  -- Sparkles for the hook's bite and the catch.
  local burst=Instance.new('Part');burst.Name='TetherBurst';burst.Anchored=true;burst.CanCollide=false;burst.CanQuery=false
@@ -197,6 +197,18 @@ function T:stepPrompt(now: number)
  self.target=best
  if best then
   self.anchor.CFrame=CFrame.new(best.r.drawPosition or best.r.pos)
+  -- Say what it is and what it pays (its cargo key holds the price, weather marks included).
+  local key=best.source:GetAttribute('Mineral')
+  if key~=self.chipFor then
+   self.chipFor=key
+   local ok,item=pcall(function() return Workshop.saleItem(key) end)
+   if ok and item then
+    local c=item.color or {255,255,255}
+    local tint=string.format('#%02X%02X%02X',math.min(255,c[1]+40),math.min(255,c[2]+40),math.min(255,c[3]+40))
+    self.chipWord.Text=string.format('Tether  <font color="%s">%s</font>  <font color="#8CF5A8">$%d</font>',tint,item.name,item.cash)
+    self.chip.Size=UDim2.fromOffset(math.max(74,52+#item.name*7+#tostring(item.cash)*7+14),20)
+   else self.chipWord.Text='Tether';self.chip.Size=UDim2.fromOffset(74,20) end
+  end
  end
  self:show(best~=nil)
 end

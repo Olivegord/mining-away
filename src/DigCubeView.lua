@@ -3207,8 +3207,12 @@ function V:buildGeode(id: number,tier: number,vein: boolean?)
  end
  -- The crystals: one upright in the middle, the rest leaning out around it.
  local gems=self.ctx.gems
- local n=math.clamp(ORE_CRYSTALS[1]+math.floor((tier-1)*.6),ORE_CRYSTALS[1],ORE_CRYSTALS[2]-1)
- local tall=math.clamp(c.radius*.62,ORE_HEIGHT[1],ORE_HEIGHT[2])
+ -- A deposit's crystals grow with its size (DigCube.DEPOSIT): a seam, a
+ -- vein, a motherlode you can spot across the field.
+ local dep=c.deposit and self.cube.deposits and self.cube.deposits[c.deposit]
+ local depSize=dep and DigCube.DEPOSIT.sizes[dep.size]
+ local n=math.clamp(ORE_CRYSTALS[1]+math.floor((tier-1)*.6),ORE_CRYSTALS[1],ORE_CRYSTALS[2]-1)+(dep and dep.size-1 or 0)
+ local tall=math.clamp(c.radius*.62,ORE_HEIGHT[1],ORE_HEIGHT[2])*(depSize and depSize.scale or 1)
  local pieces={}
  local spin=random:NextNumber(0,math.pi*2)
  for k=1,n do
@@ -3407,7 +3411,7 @@ end
 -- cuts the cell like any other; the cluster shakes while it is cut and
 -- bursts with the break (split: op.rich). The server never lists veins: a
 -- cell's ore comes from the seed, the same on every client.
-local VEIN_NEAR,VEIN_FAR,VEIN_MAX=48,62,18
+local VEIN_NEAR,VEIN_FAR,VEIN_MAX=70,86,24
 function V:stepVeins(now: number)
  if DigCube.SEAL_GEMS or not self.cube or now<(self.veinAt or 0) then return end
  self.veinAt=now+.35
@@ -4788,7 +4792,7 @@ function V:stepLamp(dt: number)
    -- (owner, Nov 22: the loop was not fun; going deeper is where the
    -- money is, so say how deep you are and what is down there).
    local L=DigCube.layerAt(self.cube,math.clamp(l.Y-3.2,0,self.cube.height-.01))
-   local ore=DigCube.ORES[math.clamp(1+math.floor((L-1)/2.2),1,#DigCube.ORES)]
+   local ore=DigCube.ORES[DigCube.layerTier(L)]
    local player=Players.LocalPlayer
    if player:GetAttribute('MA_DigLayer')~=L then
     player:SetAttribute('MA_DigLayer',L);player:SetAttribute('MA_DigLayers',#self.cube.layers)
@@ -5243,6 +5247,102 @@ function Field:update()
  self.tether:step(now)
  for _,view in pairs(self.views) do if view.cube then view:update() end end
  self:stepLamp(now)
+ self:stepDeposits(now)
+end
+-- Deposits seen from afar (DigCube.DEPOSIT, owner Nov 25: the ores system).
+-- The rock only builds near you, so past the outcrop's own crystals each
+-- deposit shows as a slow glint in its ore's colour (the game's own lens
+-- glint), sized by how rich it is. It is gone once its surface is dug.
+-- Deposits come from the world seed and the chunk's generation (1 for a
+-- chunk nobody has loaded), the same numbers the server builds from.
+local DEPOSIT_GLINT='rbxassetid://77624818077620'
+local DEPOSIT_SEE=170 -- studs: farthest glint
+local DEPOSIT_HANDOFF={52,70} -- studs: the glint fades out as the crystals come in
+local DEPOSIT_GLINT_SIZE={3,4.2,6}
+function Field:depositsOf(seed: number,i: number,j: number,generation: number): {any}
+ self.depositCache=self.depositCache or {}
+ local key=i..'_'..j..'_'..generation
+ local list=self.depositCache[key]
+ if not list then list=DigCube.chunkDeposits(seed,i,j,generation);self.depositCache[key]=list end
+ return list
+end
+function Field:depositMarker(dep: any): any
+ local ore=DigCube.ORES[dep.tier]
+ local color=Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3])
+ local part=Instance.new('Part');part.Name='DepositGlint';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
+ part.Transparency=1;part.Size=Vector3.one*.2;part.CastShadow=false
+ part.Position=Vector3.new(dep.x,DigCube.GROUND+1.6+dep.size*.5,dep.z)
+ local size=DEPOSIT_GLINT_SIZE[dep.size] or 3
+ local gui=Instance.new('BillboardGui');gui.Size=UDim2.fromScale(size,size);gui.LightInfluence=0;gui.AlwaysOnTop=false
+ gui.MaxDistance=DEPOSIT_SEE+20;gui.Parent=part
+ local glow=Instance.new('ImageLabel');glow.BackgroundTransparency=1;glow.Image='rbxasset://textures/ui/AvatarExperience/glowLight.png'
+ glow.ImageColor3=color;glow.Size=UDim2.fromScale(1.4,1.4);glow.Position=UDim2.fromScale(-.2,-.2);glow.ImageTransparency=.6;glow.Parent=gui
+ local star=Instance.new('ImageLabel');star.BackgroundTransparency=1;star.Image=DEPOSIT_GLINT;star.ImageColor3=color:Lerp(Color3.new(1,1,1),.35)
+ star.Size=UDim2.fromScale(1,1);star.Parent=gui
+ local core=Instance.new('ImageLabel');core.BackgroundTransparency=1;core.Image=DEPOSIT_GLINT;core.ImageColor3=Color3.new(1,1,1)
+ core.AnchorPoint=Vector2.new(.5,.5);core.Position=UDim2.fromScale(.5,.5);core.Size=UDim2.fromScale(.45,.45);core.Parent=gui
+ part.Parent=workspace.CurrentCamera or workspace
+ return {part=part,gui=gui,star=star,core=core,glow=glow,dep=dep,phase=(dep.x*.37+dep.z*.11)%6.28}
+end
+function Field:stepDeposits(now: number)
+ self.markers=self.markers or {}
+ local root=self:root()
+ if now>=(self.depositAt or 0) then
+  self.depositAt=now+.6
+  local folder=self.ctx.world:FindFirstChild('DigField')
+  local seed=folder and folder:GetAttribute('WorldSeed')
+  local want={}
+  if type(seed)=='number' and root then
+   local at=(root :: any).Position
+   for _,c in ipairs(DigCube.chunksNear(at.X,at.Z,DEPOSIT_SEE)) do
+    local i,j=c[1],c[2]
+    local key=DigCube.chunkKey(i,j)
+    local holder=folder:FindFirstChild('C'..key)
+    local generation=holder and holder:GetAttribute('Generation') or 1
+    local view=self.views[key]
+    local cube=view and view.cube and view.generation==generation and view.cube or nil
+    for k,dep in ipairs(self:depositsOf(seed,i,j,generation)) do
+     local dug=false
+     if cube and cube.depositTop and cube.depositTop[k] then
+      dug=true
+      for _,id in ipairs(cube.depositTop[k]) do
+       if not cube.removed[id] and not (cube.fixed and cube.fixed[id]) then dug=false;break end
+      end
+     end
+     if not dug and Vector3.new(dep.x-at.X,0,dep.z-at.Z).Magnitude<=DEPOSIT_SEE then want[key..':'..generation..':'..k]=dep end
+    end
+   end
+  end
+  for id,m in pairs(self.markers) do if not want[id] then m.part:Destroy();self.markers[id]=nil end end
+  for id,dep in pairs(want) do if not self.markers[id] then self.markers[id]=self:depositMarker(dep) end end
+  -- Your plot over a deposit: the HUD says what is down there (MA_PlotDeposit).
+  local me=Players.LocalPlayer
+  local plot=me and me:GetAttribute('MA_DigPlot')
+  local found=nil
+  if type(plot)=='string' then
+   local x0,z0,x1,z1=string.match(plot,'^([%-%d%.]+),([%-%d%.]+),([%-%d%.]+),([%-%d%.]+)')
+   x0,z0,x1,z1=tonumber(x0),tonumber(z0),tonumber(x1),tonumber(z1)
+   if x0 and z0 and x1 and z1 then
+    for _,dep in pairs(want) do
+     if dep.x>=x0 and dep.x<=x1 and dep.z>=z0 and dep.z<=z1 and (not found or dep.size>found.size or (dep.size==found.size and dep.tier>found.tier)) then found=dep end
+    end
+   end
+  end
+  local text=found and (DigCube.ORES[found.tier].name..' '..string.lower(DigCube.DEPOSIT.sizes[found.size].name)) or nil
+  if me and me:GetAttribute('MA_PlotDeposit')~=text then me:SetAttribute('MA_PlotDeposit',text) end
+ end
+ -- A slow turn and a breath; it gives way to the crystals up close.
+ local at=root and (root :: any).Position
+ local calm=self.ctx.reduced and self.ctx.reduced()
+ for _,m in pairs(self.markers) do
+  local d=at and Vector3.new(m.dep.x-at.X,0,m.dep.z-at.Z).Magnitude or DEPOSIT_SEE
+  local show=math.clamp((d-DEPOSIT_HANDOFF[1])/(DEPOSIT_HANDOFF[2]-DEPOSIT_HANDOFF[1]),0,1)
+  local breath=calm and .5 or .5+.5*math.sin(now*1.7+m.phase)
+  m.gui.Enabled=show>.01
+  m.star.ImageTransparency=1-show*(.55+.4*breath);m.core.ImageTransparency=1-show*(.5+.45*breath)
+  m.glow.ImageTransparency=1-show*.35
+  if not calm then m.star.Rotation=(now*9+m.phase*20)%360;m.core.Rotation=-(now*14)%360 end
+ end
 end
 -- The top of the dig rock under a point, in whichever chunk it is (nil off
 -- the built chunks). Falling gems (PickupView) and the tether's rope and gem
@@ -5320,6 +5420,7 @@ function Field:inputEnded(input: InputObject,processed: boolean)
  if view and view.cube then view:puff(hit.Position+hit.Normal*.2,Color3.fromRGB(255,226,160),.6,5) end
 end
 function Field:destroy()
+ for _,m in pairs(self.markers or {}) do m.part:Destroy() end;self.markers={}
  for _,c in ipairs(self.connections) do c:Disconnect() end
  self.vac:destroy()
  self.tether:destroy()

@@ -5817,7 +5817,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  local tier=Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not tier then return end
  local c=DigCube.layerColor(cube,layer,position.X-dig.origin.X,position.Z-dig.origin.Z)
- local value=math.max(1,math.floor(tier.value*.5+.5))
+ local value=DigCube.rockPrice(layer)
  local cargo=Workshop.saleCargo(ore.material,value,true,Workshop.PITY_PERCENT,150,0,'Original')
  -- A plot's rock is the drones' haul: straight into the bag, no pile to
  -- walk to and no pickup text (owner, Nov 23: picking up rocks is lame;
@@ -5916,7 +5916,7 @@ function scene.digGemCargo(tier,volume,mult,marks)
  local ore=DigCube.ORES[tier]
  local material=ore and Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not material then return nil,nil end
- local value=math.clamp(math.floor(8*material.value*DigCube.gemSize(volume or DigCube.GEM_VOL)*(mult or 1)+.5),1,1000000)
+ local value=DigCube.gemPrice(tier,volume,mult)
  return Workshop.saleCargo(ore.material,value,false,100,0,marks or 0,'Original'),ore
 end
 function scene.digGem(p,owner,tier,volume,position,high)

@@ -564,7 +564,11 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    or HUD.nextStationHint(p,pinned,pinned and r.depotApproach(pin))
   if not guidance and HUD.needsFirstCutHint(p,pinned) then
    -- (Short enough for the row: the old line was cut off after "dig and".)
-   guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and (Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil and 'VACUUM the rock. Tether gems (E), tow them to SELL.' or 'Throw PLOT to start a dig.')
+   -- A plot on a deposit (DigCubeView sets MA_PlotDeposit): say what is under it.
+   local deposit=Players.LocalPlayer:GetAttribute('MA_PlotDeposit')
+   local plotted=Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil
+   guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and (plotted and (type(deposit)=='string' and (deposit..' below! Vacuum rock, tether gems (E).')
+    or 'VACUUM the rock. Tether gems (E), tow them to SELL.') or 'Throw PLOT on a glinting deposit.')
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
  end
