@@ -607,7 +607,11 @@ V.TOUCH_RUBBLE=true
 -- not flown to the backpack when the vacuum is off; they wait for it.
 V.VACUUM_ONLY=true
 local RESTING_MAX=480 -- resting pieces kept per chunk view; past it the oldest piles far from you thin to one piece
-local THIN_NEAR=45 -- studs: piles this close to you are never thinned (owner, Nov 24: "large chunks of gravel randomly disappear")
+-- (72, was 45: a plot is 48 studs across, so from one edge of your own pit
+-- its far side was past 45 and its rubble was thinned while you watched;
+-- Studio's tally counted 31 to 70 collectible pieces fading in a 60 s dig.
+-- 72 covers a whole plot from any of its corners.)
+local THIN_NEAR=72 -- studs: piles this close to you are never thinned (owner, Nov 24: "large chunks of gravel randomly disappear")
 local REST_SPEED=1.2 -- studs/s: a loose piece this slow comes to rest
 local REST_BY=3.5 -- seconds after release a loose piece rests at the latest
 local REST_CHECK=1 -- seconds between checks that the rock under a resting piece is still there
