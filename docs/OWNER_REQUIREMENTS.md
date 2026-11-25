@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 — mostly big rubble back; the biggest pieces split
+
+"hmm. get mostly big rubble peices back. i liked how they looked. also, you cna make it so that the biggest peices split instead". The big pieces are the look to keep; this supersedes the 60% crumble test as the default. Built in PROJECT_STATE.
+
 ## November 24 (night) — rubble size range, no floating rubble, gems jiggle then fly
 
 "ok make the rubble have a range where it could be 60 or could be full. also make sure it cant float. also make sure that gems dont move, they just jiggl,e then suddenly fly and get stuck in the vacuum, then the pause and the pop". The gem note supersedes "it gets slowly pulled closer" (Nov 24 later). Built in PROJECT_STATE.

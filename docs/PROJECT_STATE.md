@@ -1,3 +1,12 @@
+## November 25 — mostly big rubble again; the biggest pieces split (`2f23a32`)
+
+Owner: "get mostly big rubble pieces back. i liked how they looked. also, you can make it so that the biggest pieces split instead". Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335); canonical refreshed. **Not published.**
+
+- **Mostly full size** (`V.RUBBLE_SMALL=.2`): four pieces in five stay full size; one in five picks a size from `RUBBLE_REST_SCALE` (.6 to 1) as before. `RUBBLE_SMALL=0` makes every piece full size.
+- **The biggest split** (`V.RUBBLE_SPLIT=15`): where a cell breaks, a piece over 15 square studs across is cut in two, while the break's piece budget allows. A large number turns it off.
+- **Seen in one muted Play** (stopped; Studio in Edit): 45 s of digging and a walk into the pit, one screenshot: big slabs again with a few smaller pieces; no script errors.
+- **Not verified:** the headless tests were not run. The Luau binary they use lived in `/private/tmp/mining-away-luau` and is gone (the temp folder was cleared). `test_rock_chunks.py` has new checks for both settings that have never been executed.
+
 ## November 24 (night) — rubble 60% to full, never floating; gems jiggle in place, then fly (`53ffe54`)
 
 Owner: "make the rubble have a range where it could be 60 or could be full. also make sure it cant float. also make sure that gems dont move, they just jiggle, then suddenly fly and get stuck in the vacuum, then the pause and the pop". Installed in DRONEREVOLUTION (place 124078027733625, universe 10774898335); canonical refreshed. **Not published.**
