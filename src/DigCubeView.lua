@@ -690,6 +690,13 @@ local CLASSIC_FX={classic=true,per=11,min=1,max=6,up={14,24},out={6,12},spin={4,
 -- Owner, Nov 24 (night): "make the rubble have a range where it could be 60
 -- or could be full": each piece picks its own size in this range.
 V.RUBBLE_REST_SCALE={.6,1}
+-- Owner, Nov 25: "get mostly big rubble pieces back. i liked how they
+-- looked. also, you can make it so that the biggest pieces split instead".
+-- Most pieces now stay full size: only RUBBLE_SMALL of them pick a size from
+-- the range above. And a piece over RUBBLE_SPLIT square studs across is cut
+-- in two where it breaks (while the break's piece budget allows).
+V.RUBBLE_SMALL=.2
+V.RUBBLE_SPLIT=15
 -- Owner, Nov 24 (night): "make sure it cant float". A resting piece is held
 -- up only by rock (resting pieces pass through each other), so one that came
 -- to rest on other rubble, or was stopped in the air, hung there. When a
@@ -1011,6 +1018,19 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
   else
    local n=cut and math.clamp(math.floor(DigCube.polyArea(c.poly)/fx.per+.5),fx.min,fx.max) or 1
    for _,q in ipairs(DigCube.voronoiSplit(c.poly,math.min(n,math.max(budget,fx.min)),random)) do table.insert(pieces,{poly=q}) end
+   -- The biggest pieces split in two (RUBBLE_SPLIT).
+   if fx.classic and cut then
+    local out={}
+    local room=budget-#pieces
+    for _,piece in ipairs(pieces) do
+     local halves=room>0 and DigCube.polyArea(piece.poly)>V.RUBBLE_SPLIT and DigCube.voronoiSplit(piece.poly,2,random) or nil
+     if halves and #halves==2 then
+      room-=1
+      for _,q in ipairs(halves) do table.insert(out,{poly=q}) end
+     else table.insert(out,piece) end
+    end
+    pieces=out
+   end
   end
   for _,piece in ipairs(pieces) do
    if #made>=cap or #self.frags-(self.resting or 0)>=SHARD_MAX then break end
@@ -1406,6 +1426,7 @@ function V:releaseShard(f: any)
  f.released=true;f.kFrom=f.k
  local range=V.RUBBLE_REST_SCALE
  f.restScale=type(range)=='table' and self.random:NextNumber(range[1],range[2]) or range
+ if self.random:NextNumber()>=V.RUBBLE_SMALL then f.restScale=1 end
  local fx=f.fx or ROLE_FX.L.rubble
  local parts=f.parts
  local primary=parts[1].part

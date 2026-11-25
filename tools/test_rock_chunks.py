@@ -1095,6 +1095,20 @@ do -- live rubble (owner, Nov 24: "keep things simple, physical, and tactile")
    assert(x.k>=x.kFrom*.6-1e-3 and x.k<=x.kFrom+1e-6 and near(x.k,x.kFrom*x.restScale,1e-3),'each piece its own size from 60% to full: '..x.k)
    assert(near(x.parts[1].part.Size.X,x.parts[1].size.X*x.k,1e-6),'its parts with it')
   end
+  local full=0
+  for _,x in ipairs(v1.frags) do if x.restScale==1 then full+=1 end end
+  V.RUBBLE_SMALL=1
+  local small=pile()
+  for _,x in ipairs(small.frags) do assert(x.restScale<=1 and x.restScale>=.6,'RUBBLE_SMALL=1: every piece from the range') end
+  V.RUBBLE_SMALL=0
+  local big=pile()
+  for _,x in ipairs(big.frags) do assert(x.restScale==1 and near(x.k,x.kFrom),'RUBBLE_SMALL=0: every piece full size') end
+  V.RUBBLE_SMALL=.2
+  -- The biggest pieces split in two.
+  V.RUBBLE_SPLIT=1e9;local whole=#pile().frags
+  V.RUBBLE_SPLIT=.5;local cut=#pile().frags
+  V.RUBBLE_SPLIT=15
+  assert(cut>whole,'pieces over the limit are cut in two: '..whole..' -> '..cut)
   V.RUBBLE_REST_SCALE=1
   local v2=pile()
   for _,x in ipairs(v2.frags) do assert(near(x.k,x.kFrom),'RUBBLE_REST_SCALE=1: full size') end
