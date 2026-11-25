@@ -1977,6 +1977,22 @@ RunService:BindToRenderStep('MiningAwayWorldPresentation',Enum.RenderPriority.Ca
  if checkVisibility then presentation.visibilityCheckAt=now+1 end
  for _,d in pairs(drones) do
   renderDrone(d,dt,now)
+  -- A drone right at the camera hid the dig (recorded Play, Nov 24: as the
+  -- camera came down into a pit a cube filled a third of the screen; owner,
+  -- Nov 18: "giant white drones"). Within 16 studs of the camera a drone
+  -- goes see-through, the nearer the more (most at 7), and comes back as it
+  -- moves off. Parts already hidden stay hidden.
+  local nearFade=0
+  if cameraPosition then
+   local away=(d.pos-cameraPosition).Magnitude
+   if away<16 then nearFade=math.floor(math.clamp((16-away)/9,0,1)*.85*20+.5)/20 end
+  end
+  if nearFade~=(d.nearFade or 0) then
+   d.nearFade=nearFade
+   for _,item in ipairs(d.view:GetDescendants()) do
+    if (item:IsA('BasePart') or item:IsA('Decal')) and item.LocalTransparencyModifier<1 then item.LocalTransparencyModifier=nearFade end
+   end
+  end
   if checkVisibility and d.cubeLook then
    local body=d.view.PrimaryPart
    local state=d.source:GetAttribute('State') or '?'
@@ -1987,7 +2003,7 @@ RunService:BindToRenderStep('MiningAwayWorldPresentation',Enum.RenderPriority.Ca
    else
     local opacity=(1-body.Transparency)*(1-body.LocalTransparencyModifier)
     local server=d.source:GetAttribute('Position')
-    if opacity<.35 then reason=string.format('hull opacity %.2f (Transparency %.2f, camera fade %.2f)',opacity,body.Transparency,body.LocalTransparencyModifier)
+    if opacity<.35 and (d.nearFade or 0)==0 then reason=string.format('hull opacity %.2f (Transparency %.2f, camera fade %.2f)',opacity,body.Transparency,body.LocalTransparencyModifier)
     elseif body.Size.X<.6 then reason=string.format('hull is only %.2f studs wide',body.Size.X)
     elseif typeof(server)=='Vector3' and (body.Position-server).Magnitude>45 then reason=string.format('drawn %.0f studs from its server position',(body.Position-server).Magnitude)
     elseif body.Position.Y<-50 or body.Position.Magnitude>5000 then reason='drawn far outside the map'
