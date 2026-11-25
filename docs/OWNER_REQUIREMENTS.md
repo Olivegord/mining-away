@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 (night, later) — cards tabled; an amazing, simple shop UI in the Catch a Brainrot spirit, not studs
+
+"ok table the cards for now and get an amazing shop ui going that is simple and minimal, yet also super cool (look up catch a brainrot on roblox and look at their approach to ui [just use a different texture other than stud]) have fun, and make sure all UI is amazing and works". Built in PROJECT_STATE (Gear Shop).
+
 ## November 25 (late, third pass) — a backpack you fill and sell; no ore above ground; far rarer gems; fewer effects
 
 "also work on the backpack. you should get full of rock and have to sell. also you cant see the rocks anymore becasuse all the effects. i dont liek the vien idea or frankly seeing any rocks above ground, as they shoudl be a lot more rare". This supersedes the visible deposits (outcrops, glints, labels, veins) and the loot pillars of the second pass. Built in PROJECT_STATE.
