@@ -641,6 +641,19 @@ local KICK_SPEED=5 -- studs/s you must be moving
 local KICK_GAP=.07 -- seconds between pieces you knock
 local STOMP_SPEED=22 -- studs/s you must be falling to land with a thump
 local STOMP_REACH=5 -- studs (flat) the landing throws pieces out
+-- Rubble never hides you (owner, Nov 22, of the rock: "make sure rocks never
+-- block the camera when you are digging, they just become sorta
+-- transparent"). The rock got that from Invisicam, but rubble is drawn here
+-- and Invisicam does not see it: walking into a pit full of it, you and the
+-- whole view vanished under the slabs (seen in recorded Play, Nov 24). A
+-- collectible piece between the camera and you, or standing over you, goes
+-- see-through and comes back when it no longer hides you. V.SEE_RUBBLE=false
+-- turns it off.
+V.SEE_RUBBLE=true
+local SEE_CLEAR=.86 -- how see-through such a piece is
+local SEE_LINE=3.6 -- studs from the line from the camera to you
+local SEE_NEAR=4.2 -- studs (flat) round you: a piece standing over you
+local SEE_EASE=.14 -- seconds to fade out or back
 -- A piece that stays until it is collected (or its dust crumbles).
 local function stays(f: any): boolean
  return f.dust~=nil and not f.dust.goneAt and (V.TOUCH_RUBBLE or f.keeper==true)
@@ -1292,6 +1305,32 @@ function V:clack(f: any,now: number,hit: number)
  if mass>1.6 then self.ctx.audio:play('stone_land',f.pos,{level=.45+.5*level,pitch=self.random:NextNumber(.85,1)})
  else self.ctx.audio:play('gravel_clink',f.pos,{level=.3+.5*level,pitch=(1.2-.15*mass)*self.random:NextNumber(.92,1.08)}) end
 end
+-- How see-through a collectible piece is this step (SEE_*): eased toward
+-- SEE_CLEAR while it hides you from the camera, and back to solid after.
+function V:seeThrough(f: any,dt: number): number
+ local target=0
+ local eye,me=self.seeEye,self.seeMe
+ local p=f.pos
+ if V.SEE_RUBBLE and eye and me and p and not f.pull then
+  local seg=me-eye
+  local len2=seg:Dot(seg)
+  if len2>1 then
+   local t=(p-eye):Dot(seg)/len2
+   if t>.04 and t<1.02 and (eye+seg*math.min(t,1)-p).Magnitude<SEE_LINE then target=SEE_CLEAR end
+  end
+  if target==0 then
+   local dx,dz=p.X-me.X,p.Z-me.Z
+   if dx*dx+dz*dz<SEE_NEAR*SEE_NEAR and p.Y>me.Y-4.5 and p.Y<me.Y+6 then target=SEE_CLEAR end
+  end
+ end
+ local have=f.see or 0
+ if have~=target then
+  local step=SEE_CLEAR*dt/SEE_EASE
+  have=target>have and math.min(target,have+step) or math.max(target,have-step)
+  f.see=have
+ end
+ return have
+end
 -- The pile slumps: the vacuum has pulled `f` out of it, and the nearest
 -- pieces resting round and over it lose their footing. Each tips toward
 -- the gap and tumbles; the heavier, the less.
@@ -1475,6 +1514,7 @@ end
 function V:stepShards(now: number)
  self:stepSinks(now)
  local awake=0
+ local dt=math.clamp(now-(self.shardStep or now),0,.1);self.shardStep=now
  for i=#self.floors,1,-1 do
   local floor=self.floors[i]
   if now>=floor.untilAt then floor.part:Destroy();table.remove(self.floors,i) end
@@ -1530,6 +1570,11 @@ function V:stepShards(now: number)
     if f.released and stays(f) and V.TOUCH_RUBBLE and not f.shrinkAt then
      -- Touch rubble comes to rest once it has landed (or by REST_BY).
      local speed=primary.AssemblyLinearVelocity.Magnitude
+     local see=self:seeThrough(f,dt)
+     if see~=f.clear then
+      for _,q in ipairs(f.parts) do q.part.Transparency=see end
+      f.clear=see
+     end
      if f.woke then
       -- Woken rubble: a knock when it lands, and it rests as soon as it is
       -- slow and has stopped turning (WAKE_REST).
@@ -1620,10 +1665,14 @@ function V:stepShards(now: number)
     -- with the rock under it).
     if V.TOUCH_RUBBLE then
      if f.settled then
-      self:restOnRock(f,now);frame=f.base
+      self:restOnRock(f,now)
+      -- (Woken by the rock going from under it: physics has it from here.)
+      if not f.settled then continue end
+      frame=f.base
       local nudge=self:rubbleEager(f,now)
       if nudge then frame=frame+nudge end
      end
+     clear=self:seeThrough(f,dt)
     else k=f.k*(1-.55*math.clamp(age/SHARD_FADE,0,1)) end
    elseif age>0 then
     local fade=math.clamp(age/(f.fadeT or SHARD_FADE),0,1)
@@ -4523,6 +4572,9 @@ function V:stepDust(now: number)
  local root=me and me.Character and me.Character:FindFirstChild('HumanoidRootPart')
  self.meId=me and me.UserId
  self.mePos=root and root:IsA('BasePart') and root.Position or nil
+ local camera=workspace.CurrentCamera
+ self.seeMe=self.mePos
+ self.seeEye=self.mePos and camera and camera.CFrame.Position or nil
  self:stepWade(root and root:IsA('BasePart') and root or nil,now)
  local vac=self.ctx.field and self.ctx.field.vac
  local vacOn=vac~=nil and vac.on==true and vac.mouth~=nil

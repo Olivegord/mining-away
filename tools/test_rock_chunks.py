@@ -1036,7 +1036,31 @@ do -- live rubble (owner, Nov 24: "keep things simple, physical, and tactile")
   a:endWade();b:endWade()
   assert(near(humanoid.WalkSpeed,8),'and given back exactly: '..humanoid.WalkSpeed)
  end
- print('PASS live rubble: resting pieces wake to physics and rest again; the pile slumps toward a vacuumed piece; walking shoulders one aside per step, a landing scatters them; dug-out rock drops them for real; capped, and off with LIVE_RUBBLE=false (doubles; looks NOT verified)')
+ -- Rubble never hides you: a piece between the camera and you goes
+ -- see-through, and comes back once it is out of the way.
+ do
+  assert(V.SEE_RUBBLE==true,'see-through rubble by default')
+  local view1=pile()
+  local g=view1.frags[1]
+  local at=g.base.Position
+  view1.seeMe=at+v3(0,-2,-8);view1.seeEye=at+v3(0,2,8)
+  for _=1,20 do fakeClock+=1/60;view1:stepShards(fakeClock) end
+  assert(near(g.see,.86) and near(g.parts[1].part.Transparency,.86),'a piece on the line from the camera to you is see-through: '..tostring(g.parts[1].part.Transparency))
+  view1.seeMe=at+v3(60,0,0);view1.seeEye=at+v3(60,20,20)
+  fakeClock+=1/60;view1:stepShards(fakeClock)
+  assert(g.see<.86 and g.see>0,'it fades, it does not snap')
+  for _=1,20 do fakeClock+=1/60;view1:stepShards(fakeClock) end
+  assert(g.see==0 and g.parts[1].part.Transparency==0,'and is solid again once it is out of the way')
+  -- Standing over you counts too, wherever the camera is.
+  view1.seeMe=at+v3(1,-1,1);view1.seeEye=at+v3(1,60,1)
+  for _=1,20 do fakeClock+=1/60;view1:stepShards(fakeClock) end
+  assert(near(g.see,.86),'a piece standing over you is see-through')
+  V.SEE_RUBBLE=false
+  for _=1,20 do fakeClock+=1/60;view1:stepShards(fakeClock) end
+  assert(g.parts[1].part.Transparency==0,'SEE_RUBBLE=false: always solid')
+  V.SEE_RUBBLE=true
+ end
+ print('PASS live rubble: resting pieces wake to physics and rest again; the pile slumps toward a vacuumed piece; walking shoulders one aside per step, a landing scatters them; dug-out rock drops them for real; capped, and off with LIVE_RUBBLE=false; wading never stalls you; rubble that hides you goes see-through (doubles; looks NOT verified)')
 end
 '''
 
