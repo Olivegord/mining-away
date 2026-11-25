@@ -164,7 +164,10 @@ function T:fire(now: number)
  local at=c.r.drawPosition or c.r.pos
  pickups:vacuumTake(c.r)
  local dist=(at-hand).Magnitude
- local rope={c=c,r=c.r,phase='shoot',at=now,from=hand,gem=at,rot=c.r.view.CFrame.Rotation,vel=Vector3.zero,
+ -- (Where no dig rock is drawn under it, the gem's own landing floor.)
+ local landed=c.source:GetAttribute('FloorY')
+ local base=type(landed)=='number' and landed-.22-(c.r.sink or 0) or at.Y-.5
+ local rope={base=base,c=c,r=c.r,phase='shoot',at=now,from=hand,gem=at,rot=c.r.view.CFrame.Rotation,vel=Vector3.zero,
   spin=Vector3.zero,color=c.r.color or Color3.new(1,1,1),flight=.1+dist/110,length=dist*1.05,nodes={},prev={},floors={}}
  -- The rope: NODES points, all at your hand to start.
  local holder=Instance.new('Part');holder.Name='Rope';holder.Anchored=true;holder.CanCollide=false;holder.CanQuery=false
@@ -295,7 +298,7 @@ function T:step(now: number)
     taut=true
    end
    -- The rock: it bounces and skids; against a step it scrapes up over the lip.
-   local floor=self:floorAt(p)
+   local floor=self:floorAt(p) or rope.base
    if floor then
     local bottom=floor+.35
     if p.Y<bottom then
