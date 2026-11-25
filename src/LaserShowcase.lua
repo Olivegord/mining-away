@@ -95,7 +95,7 @@ function Showcase.new(world,parent,config)
    if def.dig or def.fx then
     -- The current drones: a painted cube body (FunFX.paintCube).
     local color=def.fx and ShowcaseVFX.KINDS[def.fx].color or (Presentation.Fun.rolePrimary and Presentation.Fun.rolePrimary(def.role)) or Color3.fromRGB(255,159,24)
-    local model,emitter,look=cubeDrone(station,pos+Vector3.yAxis*12,'preview:'..i,color,def.dig and def.role or nil)
+    local model,emitter,look=cubeDrone(station,pos+Vector3.yAxis*12,'preview:'..i,color,def.dig and def.role or ShowcaseVFX.KINDS[def.fx].body)
     local entry={model=model,emitter=emitter,rock=target,def=def,pos=pos,index=i,look=look,color=color}
     if def.fx then
      entry.fx=ShowcaseVFX.new(def.fx,{parent=station,top=pos+Vector3.yAxis*(2.02+1.9),pos=pos,rock=target,rockColor=target.Color,

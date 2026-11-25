@@ -111,15 +111,15 @@ local function hide(m) m.part.Transparency=1;m.mesh.Scale=Vector3.zero end
 -- target, not the whole screen; the owner rejected flashbang light).
 local function flashRock(st,strength)
  if not st.rock then return end
- if not st.flash then
+ if not st.rockFlash then
   local h=Instance.new('Highlight');h.Name='ImpactFlash';h.FillColor=WHITE;h.OutlineColor=WHITE
   h.DepthMode=Enum.HighlightDepthMode.Occluded;h.FillTransparency=1;h.OutlineTransparency=1;h.Enabled=false;h.Adornee=st.rock;h.Parent=st.fx
-  st.flash=h
+  st.rockFlash=h
  end
  st.flashAt=os.clock();st.flashStrength=strength or 1
 end
 local function stepFlash(st,now)
- local h=st.flash;if not h then return end
+ local h=st.rockFlash;if not h then return end
  local k=1-math.clamp((now-(st.flashAt or -9))/.12,0,1)
  h.Enabled=k>0;h.FillTransparency=1-.85*k*st.flashStrength;h.OutlineTransparency=1-k*st.flashStrength
 end
@@ -133,7 +133,7 @@ local function fired(st,key,t,at)
 end
 
 -- ===== RAILGUN: rings drawn into the muzzle, a hitscan slug, a ring burst =====
-local Railgun={name='RAILGUN',color=Color3.fromRGB(110,214,255),period=5.6}
+local Railgun={name='RAILGUN',color=Color3.fromRGB(110,214,255),period=5.6,body='Lancer'}
 function Railgun.build(st)
  local c=Railgun.color
  st.muzzlePart=holder(st.fx,'Muzzle');st.hitPart=holder(st.fx,'Impact',st.top)
@@ -153,7 +153,7 @@ function Railgun.build(st)
  st.impact=flipbook(st.hitPart,ID.strike[3],11,c,.5)
  st.spray=sparks(st.hitPart,c,48,.45,.35);st.spray.EmissionDirection=Enum.NormalId.Top
  st.embers=embers(st.hitPart,c);st.smoke=smoke(st.hitPart,Color3.fromRGB(150,170,190),3)
- st.chargeLight=light(st.muzzlePart,c,12);st.hitLight=light(st.hitPart,c,22)
+ st.chargeLight=light(st.muzzlePart,c,10);st.hitLight=light(st.hitPart,c,14)
 end
 function Railgun.step(st,t,dt,now)
  local c=Railgun.color
@@ -181,7 +181,7 @@ function Railgun.step(st,t,dt,now)
  -- Release: the slug is instant and full width, then thins out fast.
  if fired(st,'fire',t,FIRE) then
   st.flash:Emit(1);st.impact:Emit(1);st.spray:Emit(36);st.smoke:Emit(4);flashRock(st,1)
-  st.hitLight.Brightness=9;st.kickAt=now
+  st.hitLight.Brightness=4.5;st.kickAt=now
  end
  local since=t-FIRE
  local slug=since>=0 and since<.42
@@ -207,7 +207,7 @@ function Railgun.step(st,t,dt,now)
 end
 
 -- ===== TESLA: crackling build-up, three living bolts, arcs crawl the rock =====
-local Tesla={name='TESLA ARC',color=Color3.fromRGB(176,128,255),period=5.4}
+local Tesla={name='TESLA ARC',color=Color3.fromRGB(176,128,255),period=5.4,body='Resonator'}
 function Tesla.build(st)
  local c=Tesla.color
  st.droneArc=holder(st.fx,'DroneArcs');st.droneArc.Size=Vector3.new(3,1,3)
@@ -226,7 +226,7 @@ function Tesla.build(st)
  st.spray=sparks(st.hitPart,c,40,.4,.3)
  st.ring=mesh(st.fx,'swirl',c);st.wave=mesh(st.fx,'brush3',WHITE)
  st.embers=embers(st.hitPart,c)
- st.droneLight=light(st.droneArc,c,10);st.hitLight=light(st.hitPart,c,20)
+ st.droneLight=light(st.droneArc,c,9);st.hitLight=light(st.hitPart,c,13)
 end
 function Tesla.step(st,t,dt,now)
  local c=Tesla.color
@@ -247,7 +247,7 @@ function Tesla.step(st,t,dt,now)
  for i,at in ipairs({CHARGE,CHARGE+.32,CHARGE+.62}) do
   if fired(st,'bolt'..i,t,at) then
    st.bolts[i].Size=NumberSequence.new(length*1.15);st.bolts[i]:Emit(1)
-   st.hit:Emit(1);st.spray:Emit(18);st.hitLight.Brightness=7;st.arcUntil=now+.14;st.kickAt=now;flashRock(st,.6)
+   st.hit:Emit(1);st.spray:Emit(18);st.hitLight.Brightness=3.5;st.arcUntil=now+.14;st.kickAt=now;flashRock(st,.6)
    st.ringAt=now
   end
  end
@@ -259,7 +259,7 @@ function Tesla.step(st,t,dt,now)
    arc.Width0=i==1 and .55 or .18;arc.Width1=i==1 and .8 or .25;arc.TextureSpeed=8
   end
  end
- if fired(st,'final',t,CHARGE+.95) then st.final:Emit(1);st.hitLight.Brightness=10;st.waveAt=now;st.embers:Emit(10) end
+ if fired(st,'final',t,CHARGE+.95) then st.final:Emit(1);st.hitLight.Brightness=5;st.waveAt=now;st.embers:Emit(10) end
  st.hitLight.Brightness=math.max(0,st.hitLight.Brightness-dt*20)
  local r=st.ringAt and (now-st.ringAt)/.3 or 2
  if r<1 then local s=1.5+4*ease(r);pose(st.ring,CFrame.new(st.top+Vector3.yAxis*.2)*CFrame.Angles(0,now*9,0),Vector3.new(s,1,s),.1+.9*r) else hide(st.ring) end
@@ -274,7 +274,7 @@ function Tesla.step(st,t,dt,now)
 end
 
 -- ===== METEOR: a flare up, a target that tightens, a fireball, a crater blast =====
-local Meteor={name='METEOR',color=Color3.fromRGB(255,138,58),period=6.2}
+local Meteor={name='METEOR',color=Color3.fromRGB(255,138,58),period=6.2,body='Starforge'}
 function Meteor.build(st)
  local c=Meteor.color
  st.muzzlePart=holder(st.fx,'Muzzle');st.skyPart=holder(st.fx,'Sky')
@@ -301,7 +301,7 @@ function Meteor.build(st)
  st.rings={mesh(st.fx,'brush2',c),mesh(st.fx,'brush',WHITE)}
  st.spray=sparks(st.hitPart,c,60,.6,.45);st.spray.EmissionDirection=Enum.NormalId.Top;st.spray.SpreadAngle=Vector2.new(55,55)
  st.smoke=smoke(st.hitPart,Color3.fromRGB(70,62,58),4.5);st.embers=embers(st.hitPart,c)
- st.hitLight=light(st.hitPart,c,28);st.muzzleLight=light(st.muzzlePart,c,8)
+ st.hitLight=light(st.hitPart,c,18);st.muzzleLight=light(st.muzzlePart,c,8)
  st.chunks={}
 end
 function Meteor.step(st,t,dt,now)
@@ -340,7 +340,7 @@ function Meteor.step(st,t,dt,now)
  -- spray, rubble, a big light; then smoke and embers for seconds.
  if fired(st,'land',t,LAND) then
   st.boom:Emit(1);st.strike:Emit(1);st.spray:Emit(50);st.smoke:Emit(10);st.embers:Emit(18)
-  st.hitLight.Brightness=14;flashRock(st,1)
+  st.hitLight.Brightness=7;flashRock(st,1)
   for i=1,7 do
    local a=i/7*math.pi*2+st.random:NextNumber(-.3,.3)
    local piece=st.chunks[i] or holder(st.fx,'Rubble')
@@ -382,7 +382,7 @@ function Meteor.step(st,t,dt,now)
 end
 
 -- ===== VORTEX: a drill of swirl rings screws down, sprays, then implodes and bursts =====
-local Vortex={name='VORTEX DRILL',color=Color3.fromRGB(80,255,206),period=5.8}
+local Vortex={name='VORTEX DRILL',color=Color3.fromRGB(80,255,206),period=5.8,body='Singularity'}
 function Vortex.build(st)
  local c=Vortex.color
  st.column={}
@@ -393,7 +393,7 @@ function Vortex.build(st)
  st.collapse=mesh(st.fx,'inward',c);st.blast=mesh(st.fx,'brush2',WHITE);st.blast2=mesh(st.fx,'brush',c)
  st.pop=flipbook(st.hitPart,ID.strike[4],12,c,.5);st.pop2=flipbook(st.hitPart,ID.hit[3],7,WHITE,.4)
  st.spikes=mesh(st.fx,'spikes',c)
- st.embers=embers(st.hitPart,c);st.hitLight=light(st.hitPart,c,20)
+ st.embers=embers(st.hitPart,c);st.hitLight=light(st.hitPart,c,14)
 end
 function Vortex.step(st,t,dt,now)
  local c=Vortex.color
@@ -417,14 +417,14 @@ function Vortex.step(st,t,dt,now)
  st.spray.Rate=drilling and 70 or 0
  if drilling then st.spray.Acceleration=Vector3.new(math.cos(now*14)*30,-40,math.sin(now*14)*30) end
  st.dust.Rate=drilling and 6 or 0
- st.hitLight.Brightness=drilling and 2+1.5*math.sin(now*30) or math.max(0,st.hitLight.Brightness-dt*14)
+ st.hitLight.Brightness=drilling and 1.5+1*math.sin(now*30) or math.max(0,st.hitLight.Brightness-dt*14)
  st.shake=drilling and .05 or 0
  -- Collapse into the rock, then the burst.
  local k=(t-DRILL)/(BURST-DRILL)
  if k>=0 and k<1 then local s=4.5*(1-ease(k))+.5;pose(st.collapse,CFrame.new(st.top+Vector3.yAxis*.5)*CFrame.Angles(0,now*20,0),Vector3.one*s,.2) else hide(st.collapse) end
  if fired(st,'burst',t,BURST) then
   st.pop:Emit(1);st.pop2:Emit(1);st.spray:Emit(40);st.embers:Emit(16);st.dust:Emit(6)
-  st.hitLight.Brightness=11;st.burstAt=now;st.kickAt=now;flashRock(st,.9)
+  st.hitLight.Brightness=5.5;st.burstAt=now;st.kickAt=now;flashRock(st,.9)
  end
  local b=st.burstAt and (now-st.burstAt) or 99
  local u=b/.6
@@ -459,8 +459,7 @@ function Fx.step(st,now,dt,offset)
  local cycle=math.floor(shifted/period)
  local t=shifted-cycle*period
  if st.cycle~=cycle then st.cycle=cycle;st.fired={} end
- local ok,err=pcall(st.def.step,st,t,dt,now)
- stepFlash(st,now)
+ local ok,err=pcall(function() st.def.step(st,t,dt,now);stepFlash(st,now) end)
  if not ok and not st.warned then st.warned=true;warn('[ShowcaseVFX] '..tostring(err)) end
  local tremble=(st.shake or 0)>0 and Vector3.new(st.random:NextNumber(-1,1),0,st.random:NextNumber(-1,1))*st.shake or Vector3.zero
  return Vector3.yAxis*(st.kick or 0)+tremble
