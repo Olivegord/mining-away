@@ -298,13 +298,13 @@ function V:buildAurora()
   local at1=Instance.new('Attachment');at1.Parent=b
   local beam=Instance.new('Beam');beam.Attachment0=at0;beam.Attachment1=at1
   local width=220+(i*97)%300
-  beam.Width0=width;beam.Width1=width*.7;beam.Segments=20;beam.LightEmission=1;beam.LightInfluence=0
+  beam.Width0=width*1.4;beam.Width1=width;beam.Segments=20;beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=4
   beam.Texture='rbxasset://textures/ui/AvatarExperience/glowLight.png';beam.TextureMode=Enum.TextureMode.Stretch
   local c1,c2=V.AURORA_COLORS[(i-1)%#V.AURORA_COLORS+1],V.AURORA_COLORS[(i+1)%#V.AURORA_COLORS+1]
   beam.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,c1),ColorSequenceKeypoint.new(1,c2)})
   beam.Transparency=NumberSequence.new(1)
   beam.Parent=a
-  table.insert(curtains,{a=a,b=b,beam=beam,angle=i*.7+.3,radius=320+(i*131)%380,foot=300+(i*53)%80,height=200+(i*71)%120,
+  table.insert(curtains,{a=a,b=b,beam=beam,angle=i*.7+.3,radius=320+(i*131)%380,foot=300+(i*53)%80,height=260+(i*71)%160,
    curve=((i%2==0) and 1 or -1)*(60+(i*37)%90),phase=i*1.3})
  end
  self.aurora={group=group,curtains=curtains,home=home}
@@ -319,7 +319,7 @@ function V:stepAurora(now,kind,L)
  local A=self.aurora
  -- Stronger the darker the sky: a pale wash by day, full curtains at night.
  local dark=1-math.clamp(lum(Lighting.OutdoorAmbient)/.6,0,1)
- local alpha=want*(.35+.55*dark)
+ local alpha=want*(.45+.5*dark)
  for _,c in ipairs(A.curtains) do
   local t=now*.06+c.phase
   local ang=c.angle+math.sin(t*.5)*.2
@@ -329,7 +329,7 @@ function V:stepAurora(now,kind,L)
   c.beam.CurveSize0=c.curve*(1+.3*math.sin(t*1.1));c.beam.CurveSize1=-c.curve*(1+.3*math.cos(t*.9))
   local breathe=.7+.3*math.sin(t*1.7+c.phase)
   local a=1-alpha*breathe
-  c.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.95),NumberSequenceKeypoint.new(.15,a),NumberSequenceKeypoint.new(.55,a+.3*(1-a)),NumberSequenceKeypoint.new(1,1)})
+  c.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.9),NumberSequenceKeypoint.new(.12,a),NumberSequenceKeypoint.new(.5,a),NumberSequenceKeypoint.new(.85,a+.5*(1-a)),NumberSequenceKeypoint.new(1,1)})
  end
 end
 -- The sky: the authored day sky, or one of V.SKIES, plus clouds and rays.
