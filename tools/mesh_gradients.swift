@@ -92,7 +92,7 @@ let UI: [(String, Mesh)] = [
     rgb(255,160,130), rgb(220,96,128), rgb(255,120,104)])),
 ]
 
-// The ground: 7 x 7 colour points over the 2048-stud field (x across, z
+// The ground: 9 x 9 colour points over the 2048-stud field (x across, z
 // down the image). The hub is pale cream; each ring out is a step deeper
 // in colour (tougher ground that pays more), and the hue turns around the
 // hub with a twist: red for Ruby, orange for Amber, blue for Quartz,
@@ -108,22 +108,29 @@ func hsl(_ h: Double, _ s: Double, _ l: Double) -> (Double, Double, Double) {
   return ((r + m) * 255, (g + m) * 255, (b + m) * 255)
 }
 func groundMesh() -> Mesh {
-  let n = 7
+  let n = 9
   var pts: [SIMD2<Float>] = [], cs: [Color] = []
-  let rich: [Double] = [0.08, 0.40, 0.70, 0.94]
+  // (Nov 26, after the first look in Play: with 7 x 7 points the plots by
+  // the hub sat in a blend of the hub's colour and the far hues, which
+  // greys out; 9 x 9 puts a ring of colour 256 studs out, and every ring is
+  // a step richer.)
+  let rich: [Double] = [0.30, 0.66, 0.80, 0.91, 1.0]
   for j in 0..<n {
     for i in 0..<n {
-      pts.append(jitter(i, j, n, n, 0.36, 41))
-      let dx = Double(i - 3), dz = Double(j - 3)
+      pts.append(jitter(i, j, n, n, 0.34, 41))
+      let dx = Double(i - 4), dz = Double(j - 4)
       let ring = Int(max(abs(dx), abs(dz)))
       let k = rich[ring]
       // Hue by the angle around the hub, twisted a little per ring.
-      let hue = atan2(dz, dx) / (2 * .pi) + Double(ring) * 0.075 + 0.02
-      let pale = hsl(hue, 0.62, 0.86), deep = hsl(hue, 0.66, 0.54)
+      let hue = atan2(dz, dx) / (2 * .pi) + Double(ring) * 0.06 + 0.02
+      let pale = hsl(hue, 0.74, 0.80), deep = hsl(hue, 0.68, 0.53)
       var c = (pale.0 + (deep.0 - pale.0) * k, pale.1 + (deep.1 - pale.1) * k, pale.2 + (deep.2 - pale.2) * k)
       // A little warm stone in every colour keeps it ground, not neon.
       c = (c.0 * 0.9 + 214 * 0.1, c.1 * 0.9 + 206 * 0.1, c.2 * 0.9 + 200 * 0.1)
-      if ring == 0 { c = (246, 236, 220) }
+      // The hub (under the pad) is a warm cream: a near-neutral blends into
+      // every hue as a pastel of it (a colour of its own would grey out
+      // toward its opposite).
+      if ring == 0 { c = (246, 236, 222) }
       cs.append(rgb(c.0, c.1, c.2))
     }
   }
