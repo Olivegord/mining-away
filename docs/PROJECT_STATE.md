@@ -1,3 +1,21 @@
+## November 26 (latest, sixth follow-up) — backpack count: per-pile shares the last piece always finishes (`2b84b37`)
+
+Owner: "go in and fix the backpack filing systyem. it is super janky and somtimes the number does not go up!". Supersedes the fourth follow-up's piece-count shares.
+
+What was wrong with `{part,n,of}` shares (found in the code):
+1. **Redrawn piles credited nothing.** A pile's piece count was fixed by the first report and kept on the server (`Took`/`of`). When you walked away and back, a chunk view was rebuilt, or the part streamed in again, the client made a new entry with a new piece count and `initial` read from the already reduced `Count`; its reports were at or below the server's `Took`, so nothing was paid, and 4 s later the bag snapped back **down**.
+2. **Stranded value.** A pile's pieces that sank, crumbled or were never drawn kept their share forever; the last pieces in never finished the pile.
+3. **Fractions carried across piles** (`floor` of one running total), so a pile's pieces often went in with the number standing still, and which piece ticked looked random.
+
+Now:
+- **Client** (`DigCubeView:rubbleArrive`, `Field:stepShares`). Each piece of yours that goes in takes an equal part of what is left of its pile: `to = from + (1 − from) / left`, where `left` counts the pile's live pieces not yet in (this one included), so the last piece left always takes it to 1. A redrawn pile starts from the server's `TookFrac` and its original `Units0`. Whole units per pile, **rounded up** (`V.unitsUpTo`): a pile's first piece in moves the number. Reports `{part,f}` until the pile's `TookFrac` catches up, for up to 20 s (an autosave holds `p.busy` for a few seconds); after 3 s with nothing to send and the server behind, it lines up with the server.
+- **Server** (`scene.digCollectRubble`, `digDustShare`, `rubbleUnitsUpTo`). Pays `ceil(units·f) − ceil(units·old)` per pile, publishes `TookFrac`/`Count` on the pile, finishes it at `f = 1`, and counts every unit taken in `p.rubbleUnits` (fitted or not), published as `MA_RubbleUnits` with `BackpackUnits`. Still refused while a save holds `p.busy` (the saved copy replaces the profile when it lands), out of the 45-stud reach, or for another player's pile. `MA_RubbleShare` is gone.
+- **HUD** (`TacticalHUD:animate`). Bag = `BackpackUnits + MA_RubbleMine − MA_RubbleUnits`, all whole. A drop is held for 1 s unless the bag's own units fell (a sale), so the two attributes replicating a frame apart never reads as the bag going down. Each piece jolts the bag 2%; a unit lights the newest square and jolts it 4.5%.
+- **Installed** in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335) by `tools/studio_apply.py` (`27c3f3e`, Team Create save 687). **Not published.**
+- **Seen in a muted Play** (character on the dig field, shovel held 3 × 6 s to break rock, then the vacuum on the nearest own pile, HUD text read every frame for 14 s): `6/300` → `26/300` one unit at a time, every step up, none down; 114 pieces in; the client's count and the server's ended equal (`MA_RubbleMine` 20 = `MA_RubbleUnits` 20, `BackpackUnits` 26). Part-taken piles kept `TookFrac`/`Units0`. No script errors (only the usual asset-permission lines).
+- **Not verified:** a pile redrawn after walking away and coming back (reasoned from the code), a save landing mid-vacuum, a full bag, sound (muted), two players.
+- `tools/test_dig_flow.py` uses the new payload and checks a quarter report, a repeat, and the finish (not run here: no Luau CLI on this Mac).
+
 ## November 26 (latest, fifth follow-up) — shovel mining reworked for feel
 
 Owner: "make mining with the shovel a LOT better. currently it is a horrible grating experience". Installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335). **Not published.**
