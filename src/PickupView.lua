@@ -177,10 +177,14 @@ local function stepAura(r,now,flight,resting,off)
    e.Size=NumberSequence.new(keys)
   end
  end
+ -- (Owner, Nov 25 later: "remove the giant pulsing particles inside of
+ -- gems": the twinkles are born at the gem's middle and swell to 1.4
+ -- studs; a dig gem has none now. Its motes and comet stay.)
  if resting and not a.landed then
-  a.landed=true;a.twinkle:Emit(12);a.motes:Emit(6)
+  a.landed=true;if not dig then a.twinkle:Emit(12) end;a.motes:Emit(6)
  end
- if a.motes.Enabled~=resting then a.motes.Enabled=resting;a.twinkle.Enabled=resting end
+ if a.motes.Enabled~=resting then a.motes.Enabled=resting end
+ a.twinkle.Enabled=resting and not dig
  a.halo.Enabled=not dig;a.light.Enabled=true
  local breathe=.5+.5*math.sin(now*2.6+r.seed)
  local k=resting and 1 or .6

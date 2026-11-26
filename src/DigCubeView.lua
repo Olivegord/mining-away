@@ -4236,6 +4236,18 @@ function V:addDust(part: Instance,live: boolean)
    end
   end
  end
+ -- Pieces set aside when this chunk's view last went (keepRubble): back
+ -- as they were, the same pile.
+ local field=self.ctx.field
+ local kept=not live and field and field.keep and field.keep[part]
+ if kept then
+  field.keep[part]=nil;entry.born=kept.born
+  for _,f in ipairs(kept.frags) do
+   for _,q in ipairs(f.parts) do q.part.Parent=self.fx end
+   f.dust=nil;f.keeper=nil;f.restSeen=nil;f.restCheck=0;f.restTo=nil;f.restOff=nil;f.restStep=nil
+   self:claim(entry,f);table.insert(self.frags,f)
+  end
+ end
  self.dust[part]=entry
  table.insert(self.connections,part:GetAttributeChangedSignal('Count'):Connect(function()
   entry.units=part:GetAttribute('Count') or 0
@@ -5210,8 +5222,33 @@ function V:stepShowcase(now: number)
   end
  end
 end
+-- (Owner, Nov 25: "debris shrinks into tiny weird piles if you leave and
+-- come back": a chunk view is torn down 88 studs away and its rubble went
+-- with it; the piles came back as a single pebble each.) Before a view goes,
+-- the resting pieces of every pile still on the server are set aside on the
+-- field, whole, keyed by the server's dust part; addDust puts them back when
+-- the view is built again.
+function V:keepRubble()
+ local field=self.ctx.field
+ local keep=field and field.keep
+ if not keep then return end
+ for part,entry in pairs(self.dust) do
+  if part.Parent and not entry.goneAt and (entry.units or 0)>0 then
+   local kept={}
+   for _,f in ipairs(entry.frags) do
+    if not f.dead and not f.flyAt and not f.pull and not f.vanishing and stays(f) then
+     if not f.settled then self:settle(f) end
+     for _,q in ipairs(f.parts) do q.part.Parent=nil end
+     table.insert(kept,f)
+    end
+   end
+   if #kept>0 then keep[part]={frags=kept,born=entry.born} end
+  end
+ end
+end
 function V:destroy()
  self.dead=true
+ if self.keepOnDestroy then pcall(function() self:keepRubble() end) end
  for _,c in ipairs(self.connections) do c:Disconnect() end
   if self.lamp then self.lamp:Destroy() end
  self:restorePitLight()
@@ -5225,7 +5262,7 @@ local Field={}
 Field.__index=Field
 V.Field=Field
 function V.newField(ctx: any)
- local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil},Field)
+ local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil,keep=setmetatable({},{__mode='k'})},Field)
  self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat,bagFull=ctx.bagFull,pickups=ctx.pickups})
  -- Dig gems come in on a rope (GemTether), not through the vacuum.
  self.tether=GemTether.new({command=ctx.command,audio=ctx.audio,reduced=ctx.reduced,bagFull=ctx.bagFull,pickups=ctx.pickups,
@@ -5255,6 +5292,8 @@ function Field:scan()
   end
   if gone then
    if self.lampView==view then self.lampView=nil end
+   -- (Only for distance: a chunk that left the server takes its rubble.)
+   view.keepOnDestroy=view.holder~=nil and view.holder.Parent==folder
    view:destroy();self.views[key]=nil
   end
  end
