@@ -541,7 +541,17 @@ end
 -- shadows, less haze, a near-neutral grade.
 Fun.LIGHTS={
  -- Cozy (Nov 26): the same pastel day, a touch warmer and less drained.
- {name='Pastel day',lamp=rgb(150,205,255),saturation=-.08,contrast=.05,tint=rgb(255,250,242)},
+ -- Owner, Nov 26: "lighting and atmosphere ... rather horrible. find
+ -- references online of beautiful times of day". Each daytime preset is now
+ -- built on the photographer's warm-key / cool-fill split (golden hour,
+ -- blue hour; Ghibli's colour-by-time-of-day): the sun carries the warm
+ -- colour, the sky's fill carries the cool one, so shadows read blue and
+ -- lit faces warm instead of everything one flat grey wash.
+ -- Pastel day: a clear summer late morning. Bright warm-white sun, sky-blue
+ -- shadows a little deeper than the authored wash, pale blue far haze.
+ {name='Pastel day',lamp=rgb(150,205,255),sun=1.02,ambient=.85,outdoor=.9,ambientTint=rgb(214,226,255),outdoorTint=rgb(214,226,255),
+  shadow=.32,sunTint=rgb(255,240,214),saturation=-.02,contrast=.1,tint=rgb(255,251,244),bottomTint=rgb(24,34,52),
+  haze=.9,airColor=rgb(206,228,250),airDecay=rgb(112,164,228)},
  -- Owner, Nov 23: "i like the dark lighting the most, but it is too dark.
  -- keep it dim and moody with emphasis on lights, but not that dark".
  -- Brighter than ff69838 (sun x.78 -> x.92, ambient x.36 -> x.52, a
@@ -555,9 +565,17 @@ Fun.LIGHTS={
  -- from the sun (airDecay), a glare around the low sun, warm sunlight
  -- (sunTint), and a slightly lower sun (17.35 -> 17.6). The other presets
  -- put the authored atmosphere back.
- {name='Sunset',lamp=rgb(255,150,90),sun=.8,ambient=.44,outdoor=.42,haze=.9,density=.95,diffuse=.6,clock=17.6,shadow=.18,saturation=-.1,contrast=.1,
-  airColor=rgb(255,168,112),airDecay=rgb(112,74,140),glare=.45,minHaze=1.9,sunTint=rgb(255,196,150),tint=rgb(255,222,196),bottomTint=rgb(70,30,60),offset=.4},
- {name='Shadow day',lamp=rgb(255,240,200),sun=1.1,ambient=.42,outdoor=.4,haze=.35,density=.75,diffuse=.5,specular=1.6,clock=15.3,shadow=.06,exposure=-.1,saturation=-.05,contrast=.1,tint=rgb(248,250,255)},
+ -- Nov 26 rework: golden hour. A deep amber sun low over a peach horizon,
+ -- lavender fill in the shadows, a magenta bounce under things, and the
+ -- colour up rather than drained (the old -.1 saturation went muddy).
+ {name='Sunset',lamp=rgb(255,150,90),sun=.85,ambient=.5,outdoor=.5,ambientTint=rgb(206,180,236),outdoorTint=rgb(212,178,240),haze=.9,density=.95,diffuse=.6,clock=17.6,shadow=.2,
+  saturation=.08,contrast=.1,airColor=rgb(255,170,124),airDecay=rgb(122,88,168),glare=.6,minHaze=2.1,sunTint=rgb(255,176,112),tint=rgb(255,228,208),bottomTint=rgb(96,40,96),offset=.4},
+ -- Nov 26 rework: warm afternoon. The sun turned amber and lower, long
+ -- crisp shadows filled with clear blue (it was a cold, dim, grey day),
+ -- a honey haze toward the sun and cooler blue away from it.
+ {name='Shadow day',lamp=rgb(255,210,150),sun=1.06,ambient=.62,outdoor=.64,ambientTint=rgb(192,206,255),outdoorTint=rgb(188,206,255),haze=1.2,density=.9,diffuse=.6,specular=1.4,clock=15.9,shadow=.16,
+  exposure=-.03,saturation=.06,contrast=.12,sunTint=rgb(255,216,164),tint=rgb(255,244,228),bottomTint=rgb(30,40,70),
+  airColor=rgb(240,218,192),airDecay=rgb(120,156,214),glare=.3},
 }
 -- Owner, Nov 24: "use the current lighting presets as part of a new day
 -- night cycle". Two presets join the three above so the day can turn: a
@@ -585,8 +603,10 @@ Fun.LIGHTS={
 -- into the day without the old over-exposed haze.
 table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.72,ambient=.62,outdoor=.66,haze=.6,density=.7,diffuse=.45,clock=.5,shadow=.32,exposure=.2,saturation=-.02,contrast=.12,
  airColor=rgb(64,78,124),airDecay=rgb(24,30,64),glare=0,sunTint=rgb(176,194,255),ambientTint=rgb(196,210,255),outdoorTint=rgb(178,198,255),tint=rgb(214,224,255),bottomTint=rgb(18,26,62),offset=.4})
-table.insert(Fun.LIGHTS,{name='Dawn',lamp=rgb(255,186,176),sun=.8,ambient=.62,outdoor=.64,exposure=.14,haze=.9,density=.85,diffuse=.6,clock=6.4,shadow=.2,saturation=-.04,contrast=.08,
- airColor=rgb(232,170,160),airDecay=rgb(104,98,156),glare=.25,minHaze=1.2,sunTint=rgb(255,204,186),tint=rgb(255,234,228),bottomTint=rgb(70,44,74),offset=.4})
+-- Nov 26 rework: pastel dawn. A rose-gold sun in soft morning mist, a
+-- peach horizon fading to lavender, lilac shadows, no over-exposed haze.
+table.insert(Fun.LIGHTS,{name='Dawn',lamp=rgb(255,186,176),sun=.78,ambient=.62,outdoor=.64,ambientTint=rgb(222,204,244),outdoorTint=rgb(216,206,248),exposure=.04,haze=1,density=1.05,diffuse=.6,clock=6.4,shadow=.26,
+ saturation=.03,contrast=.06,airColor=rgb(252,198,184),airDecay=rgb(150,138,204),glare=.35,minHaze=1.6,sunTint=rgb(255,204,184),tint=rgb(255,238,234),bottomTint=rgb(62,46,92),offset=.32})
 -- Owner, Nov 23 (night): "keep the current lighting as a preset, but bring
 -- back the pastel lighting for the default". Pastel day stays the preset a
 -- fresh start shows; since Nov 24 the lamp's first setting is the day

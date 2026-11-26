@@ -87,11 +87,11 @@ V.MOON_SIZE=28
 -- bloom (it lifted the whole screen into a wash).
 V.DAY_FX={[1]={bloom=.35,dof=.06},[2]={bloom=.55,dof=.1},[3]={bloom=.3,dof=.06},[4]={bloom=.42,dof=.08},[5]={bloom=.5,dof=.1}}
 V.DAY_CLOUDS={
- [1]={cover=.34,density=.5,color=rgb(255,255,255),rays=.05},
- [2]={cover=.42,density=.55,color=rgb(255,214,180),rays=.16},
- [3]={cover=.22,density=.45,color=rgb(250,250,255),rays=.07},
+ [1]={cover=.36,density=.5,color=rgb(255,255,255),rays=.05},
+ [2]={cover=.44,density=.55,color=rgb(255,196,170),rays=.18},
+ [3]={cover=.3,density=.48,color=rgb(255,244,226),rays=.09},
  [4]={cover=.26,density=.5,color=rgb(112,122,160),rays=0},
- [5]={cover=.4,density=.55,color=rgb(255,224,214),rays=.13},
+ [5]={cover=.42,density=.55,color=rgb(255,214,214),rays=.14},
 }
 
 local function shield(e)
