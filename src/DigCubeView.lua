@@ -4353,7 +4353,7 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  local color=first and first.Color or SHARD_DARK
  local last,big=false,false
  if entry then
-  entry.arrived=(entry.arrived or 0)+1
+  entry.arrived=(entry.arrived or 0)+1;entry.arriveAt=os.clock()
   big=#entry.frags>=5
   last=(entry.part:GetAttribute('CollectedAt') or 0)>0
   for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end
@@ -5401,9 +5401,40 @@ function Field:update()
  self.tether:step(now)
  for _,view in pairs(self.views) do if view.cube then view:update() end end
  self:stepShovels(now)
+ self:stepBagLead(now)
  self:stepLamp(now)
  self:stepDeposits(now)
  self:stepPacks(now)
+end
+-- The bag fills as the vacuum swallows each piece (owner, Nov 26: "THE UI
+-- THAT THE VACUUM FILLS UP AS IT SUCKS ... STILL DOES NOT RESPOND"). The
+-- server pays a whole pile when its first piece goes in, a moment later; the
+-- other pieces of it then went in with the bag standing still. Here each of
+-- your piles being vacuumed counts its share piece by piece (its units x
+-- pieces in / pieces), less what the server has paid for it so far, and the
+-- sum is the bag's lead (MA_BagLead, units, may be negative: held back until
+-- the pieces catch up). TacticalHUD adds it to the bag it shows. A pile
+-- stops leading 2.5 s after its last piece, or when the vacuum stops, so the
+-- bag always settles on the server's count.
+function Field:stepBagLead(now: number)
+ local me=Players.LocalPlayer
+ if not me then return end
+ local lead=0
+ if self.vac and self.vac.on then
+  for _,view in pairs(self.views) do
+   for _,entry in pairs(view.dust or {}) do
+    if entry.owner==me.UserId and (entry.arrived or 0)>0 and now-(entry.arriveAt or -10)<2.5 then
+     local n=#entry.frags
+     local initial=entry.initial or 0
+     if n>0 and initial>0 then
+      lead+=initial*math.min(1,entry.arrived/n)-(initial-(entry.units or initial))
+     end
+    end
+   end
+  end
+ end
+ lead=math.floor(lead*100+.5)/100
+ if lead~=self.bagLead then self.bagLead=lead;me:SetAttribute('MA_BagLead',lead~=0 and lead or nil) end
 end
 -- Every player's shovel at work (server MA_ShovelDig 'chunk|cell|progress'):
 -- the cell cracks a step with each scoop, in the shovel's own look (ROLE_FX.S),

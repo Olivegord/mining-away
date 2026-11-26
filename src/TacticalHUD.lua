@@ -503,12 +503,32 @@ function HUD:animate(dt)
  end
  local t=self.bagTarget
  if not t then return end
- local shownRatio=self.bagShown or t.ratio
- shownRatio+=(t.ratio-shownRatio)*math.min(1,dt*(t.ratio<shownRatio and 9 or 14))
- if math.abs(t.ratio-shownRatio)<.002 or reduced then shownRatio=t.ratio end
+ -- What the vacuum has swallowed and the server has not paid yet shows at
+ -- once, piece by piece (MA_BagLead, DigCubeView); each piece in lights the
+ -- newest square and jolts the bag.
+ local lead=tonumber(Players.LocalPlayer:GetAttribute('MA_BagLead')) or 0
+ local live=math.clamp(t.amount+lead,0,t.capacity)
+ if self.bagLive and live>self.bagLive+1e-3 then
+  self.bagPickupAt=now;self.bagBefore=self.bagLive;self.bagJolt=now
+ end
+ self.bagLive=live
+ if not t.limitless then
+  local text=string.format('%d/%d',math.floor(live+1e-6),t.capacity)
+  if self.refs.cargoText.Text~=text then self.refs.cargoText.Text=text end
+ end
+ local liveRatio=t.limitless and t.ratio or math.clamp(live/t.capacity,0,1)
+ local shownRatio=self.bagShown or liveRatio
+ shownRatio+=(liveRatio-shownRatio)*math.min(1,dt*(liveRatio<shownRatio and 9 or 18))
+ if math.abs(liveRatio-shownRatio)<.002 or reduced then shownRatio=liveRatio end
+ do
+  local jolt=reduced and 0 or math.clamp(1-(now-(self.bagJolt or -10))/.18,0,1)
+  local scale=self.cargo:FindFirstChild('BagJolt')
+  if not scale then scale=Instance.new('UIScale');scale.Name='BagJolt';scale.Parent=self.cargo end
+  scale.Scale=1+.035*jolt*jolt
+ end
  self.bagShown=shownRatio
  local lowFlash=Players.LocalPlayer:GetAttribute('ReducedFlashing')==true
- local glow=not lowFlash and math.clamp(1-(now-(self.bagPickupAt or -10))/.65,0,1) or 0
+ local glow=not lowFlash and math.clamp(1-(now-(self.bagPickupAt or -10))/.4,0,1) or 0
  local fullPulse=(t.amount>=t.capacity and not lowFlash) and (.5+.5*math.sin(now*6)) or 0
  -- The squares on the grid (two rows), each filling from the bottom like a bin.
  local gap=3
