@@ -3751,7 +3751,7 @@ function V:banner(at: Vector3,text: string,color: Color3,big: number?)
  local gui=Instance.new('BillboardGui');gui.Size=UDim2.fromOffset(200*k,52*k);gui.AlwaysOnTop=true;gui.LightInfluence=0
  gui.MaxDistance=140;gui.Adornee=anchor;gui.Parent=anchor
  local label=Instance.new('TextLabel');label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1)
- label.Font=Enum.Font.FredokaOne;label.TextScaled=true;label.Text=text;label.TextColor3=color
+ label.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold);label.TextScaled=true;label.Text=text;label.TextColor3=color
  label.TextStrokeTransparency=0;label.TextStrokeColor3=Color3.fromRGB(20,16,30);label.Parent=gui
  local scale=Instance.new('UIScale');scale.Scale=.2;scale.Parent=gui
  table.insert(self.banners,{anchor=anchor,label=label,scale=scale,at=os.clock(),from=anchor.Position})
@@ -5048,9 +5048,9 @@ function V:buildShowcase()
   local pivot=at+Vector3.new(0,2.6,0)
   local sign=Instance.new('BillboardGui');sign.Name='GallerySign';sign.Adornee=plinth;sign.Size=UDim2.fromOffset(150,38)
   sign.StudsOffsetWorldSpace=Vector3.new(0,4.6,0);sign.MaxDistance=34;sign.LightInfluence=0;sign.Parent=plinth
-  local title=Instance.new('TextLabel');title.BackgroundTransparency=1;title.Size=UDim2.new(1,0,.58,0);title.Font=Enum.Font.GothamBold
+  local title=Instance.new('TextLabel');title.BackgroundTransparency=1;title.Size=UDim2.new(1,0,.58,0);title.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
   title.TextScaled=true;title.TextColor3=V.primaryColor(def.code):Lerp(Color3.new(1,1,1),.3);title.TextStrokeTransparency=.55;title.Text=def.name;title.Parent=sign
-  local sub=Instance.new('TextLabel');sub.BackgroundTransparency=1;sub.Position=UDim2.fromScale(0,.58);sub.Size=UDim2.new(1,0,.42,0);sub.Font=Enum.Font.GothamMedium
+  local sub=Instance.new('TextLabel');sub.BackgroundTransparency=1;sub.Position=UDim2.fromScale(0,.58);sub.Size=UDim2.new(1,0,.42,0);sub.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Regular)
   sub.TextScaled=true;sub.TextColor3=Color3.fromRGB(240,242,248);sub.TextStrokeTransparency=.6;sub.Text=def.sub;sub.Parent=sign
   local station={def=def,pivot=pivot}
   table.insert(self.showcase.stations,station)
@@ -5375,11 +5375,11 @@ function Field:depositMarker(dep: any): any
  local worth=typical*DigCube.gemPrice(dep.tier)+(size.heart and size.heart*DigCube.gemPrice(math.min(#DigCube.ORES,dep.tier+1)) or 0)
  local label=Instance.new('BillboardGui');label.Name='DepositLabel';label.Size=UDim2.fromOffset(170,40);label.LightInfluence=0
  label.AlwaysOnTop=false;label.MaxDistance=80;label.StudsOffsetWorldSpace=Vector3.new(0,3.4+dep.size,0);label.Parent=part
- local name=Instance.new('TextLabel');name.BackgroundTransparency=1;name.Size=UDim2.new(1,0,0,22);name.Font=Enum.Font.BuilderSansExtraBold
+ local name=Instance.new('TextLabel');name.BackgroundTransparency=1;name.Size=UDim2.new(1,0,0,22);name.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
  name.TextSize=19;name.TextColor3=color:Lerp(Color3.new(1,1,1),.25);name.TextStrokeTransparency=.35;name.TextStrokeColor3=Color3.fromRGB(14,14,22)
  name.Text=string.upper(ore.name..' '..size.name);name.Parent=label
  local value=Instance.new('TextLabel');value.BackgroundTransparency=1;value.Position=UDim2.fromOffset(0,21);value.Size=UDim2.new(1,0,0,17)
- value.Font=Enum.Font.BuilderSansBold;value.TextSize=14;value.TextColor3=Color3.fromRGB(140,245,168);value.TextStrokeTransparency=.4
+ value.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold);value.TextSize=14;value.TextColor3=Color3.fromRGB(140,245,168);value.TextStrokeTransparency=.4
  value.TextStrokeColor3=Color3.fromRGB(14,14,22);value.Text=string.format('about %d gems  ·  ~$%d',typical+(size.heart or 0),worth);value.Parent=label
  part.Parent=workspace.CurrentCamera or workspace
  return {part=part,gui=gui,star=star,core=core,glow=glow,dep=dep,phase=(dep.x*.37+dep.z*.11)%6.28,label=label,name=name,value=value}

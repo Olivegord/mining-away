@@ -20,10 +20,14 @@ local ContentProvider=game:GetService('ContentProvider')
 local StarterGui=game:GetService('StarterGui')
 
 local B={}
-local INK=Color3.fromRGB(8,10,16)
-local PAPER=Color3.fromRGB(240,242,247)
-local MUTED=Color3.fromRGB(150,158,176)
-local ACCENT=Color3.fromRGB(255,98,150) -- the plaza crystal's pink
+-- Flat (owner, Nov 25 UI overhaul, after the reference cube film): warm
+-- taupe under live grain, Builder Mono, square blocks.
+local INK=Color3.fromRGB(46,43,43)
+local PAPER=Color3.fromRGB(246,244,243)
+local MUTED=Color3.fromRGB(232,227,226)
+local ACCENT=Color3.fromRGB(246,244,243)
+local MONO=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Regular)
+local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
 local STEPS={'world','assets','character','profile','ready'}
 local STATUS={world='Finding the hub',assets='Polishing crystals',character='Waking your drones',profile='Reading your save',ready='Charging up'}
 local TIPS={
@@ -43,11 +47,11 @@ local state=nil
 local function ease(t) t=math.clamp(t,0,1);return 1-(1-t)^3 end
 local function easeInOut(t) t=math.clamp(t,0,1);return t<.5 and 4*t*t*t or 1-(-2*t+2)^3/2 end
 local function text(parent,name,font,size,color)
- local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.Font=font;t.TextSize=size
+ local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.FontFace=(font==Enum.Font.Michroma or font==Enum.Font.BuilderSansExtraBold) and MONO_BOLD or MONO;t.TextSize=size
  t.TextColor3=color;t.Text='';t.AnchorPoint=Vector2.new(.5,.5);t.Size=UDim2.fromOffset(600,size+8);t.Parent=parent
  return t
 end
-local function corner(parent,radius) local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,radius);c.Parent=parent;return c end
+local function corner(parent,_radius) local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,0);c.Parent=parent;return c end
 
 -- The first gameplay view for a character at `position` facing `lookAt`:
 -- high and steep, so the hub and the field sit below it. The same frame as
@@ -80,16 +84,14 @@ local function build(pg)
  local gui=Instance.new('ScreenGui');gui.Name='MiningAwayBoot';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false
  gui.DisplayOrder=60;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
  local cover=Instance.new('Frame');cover.Name='Cover';cover.Size=UDim2.fromScale(1,1);cover.BorderSizePixel=0
- cover.BackgroundColor3=Color3.new(1,1,1);cover.Parent=gui
- local shade=Instance.new('UIGradient');shade.Rotation=90
- shade.Color=ColorSequence.new(Color3.fromRGB(22,26,42),Color3.fromRGB(6,7,12));shade.Parent=cover
+ cover.BackgroundColor3=Color3.fromRGB(168,160,159);cover.Parent=gui
+ local flat=Shops and Shops.Flat
+ local grain=flat and select(2,flat.grain(cover,.18)) or nil
  -- Over the live world on the title: dark at the top and bottom edges, clear
  -- in the middle, so the wordmark and PLAY read on any sky.
  local vignette=Instance.new('Frame');vignette.Name='Vignette';vignette.Size=UDim2.fromScale(1,1);vignette.BorderSizePixel=0
  vignette.BackgroundColor3=INK;vignette.BackgroundTransparency=1;vignette.Parent=gui
- local fade=Instance.new('UIGradient');fade.Rotation=90
- fade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.45,.5),
-  NumberSequenceKeypoint.new(.62,.55),NumberSequenceKeypoint.new(1,.05)});fade.Parent=vignette
+
  local brand=Instance.new('Frame');brand.Name='Brand';brand.AnchorPoint=Vector2.new(.5,.5);brand.Position=UDim2.fromScale(.5,.42)
  brand.Size=UDim2.fromOffset(600,170);brand.BackgroundTransparency=1;brand.Parent=gui
  local brandScale=Instance.new('UIScale');brandScale.Parent=brand
@@ -99,28 +101,28 @@ local function build(pg)
  ring.Size=UDim2.fromOffset(28,28);ring.Rotation=45;ring.BackgroundTransparency=1;ring.Parent=brand
  local ringEdge=Instance.new('UIStroke');ringEdge.Color=ACCENT;ringEdge.Thickness=1.5;ringEdge.Transparency=.35;ringEdge.Parent=ring
  local drone=text(brand,'Drone',Enum.Font.Michroma,64,PAPER);drone.Position=UDim2.fromOffset(300,78);drone.Text='DRONE'
- drone.TextStrokeColor3=INK;drone.TextStrokeTransparency=.35
- local revolution=text(brand,'Revolution',Enum.Font.Michroma,20,ACCENT);revolution.Position=UDim2.fromOffset(300,132);revolution.Text='R E V O L U T I O N'
- revolution.TextStrokeColor3=INK;revolution.TextStrokeTransparency=.3
+ drone.TextStrokeTransparency=1
+ local revolution=text(brand,'Revolution',Enum.Font.BuilderSansMedium,16,MUTED);revolution.Position=UDim2.fromOffset(300,128);revolution.Text='R E V O L U T I O N'
+ revolution.TextStrokeTransparency=1
  local loader=Instance.new('Frame');loader.Name='Loader';loader.AnchorPoint=Vector2.new(.5,.5);loader.Position=UDim2.fromScale(.5,.64)
  loader.Size=UDim2.fromOffset(280,40);loader.BackgroundTransparency=1;loader.Parent=gui
- local track=Instance.new('Frame');track.Name='Track';track.Size=UDim2.fromOffset(280,3);track.BorderSizePixel=0
+ local track=Instance.new('Frame');track.Name='Track';track.Size=UDim2.fromOffset(280,4);track.BorderSizePixel=0
  track.BackgroundColor3=PAPER;track.BackgroundTransparency=.86;track.Parent=loader;corner(track,2)
  local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromScale(0,1);fill.BorderSizePixel=0;fill.BackgroundColor3=ACCENT;fill.Parent=track;corner(fill,2)
- local status=text(loader,'Status',Enum.Font.BuilderSansMedium,14,MUTED);status.Position=UDim2.fromOffset(140,24)
- local tip=text(gui,'Tip',Enum.Font.BuilderSansMedium,15,MUTED);tip.AnchorPoint=Vector2.new(.5,1);tip.Position=UDim2.new(.5,0,1,-34)
- tip.Size=UDim2.new(1,-48,0,22);tip.TextWrapped=true;tip.RichText=true;tip.TextStrokeColor3=INK;tip.TextStrokeTransparency=.45
+ local status=text(loader,'Status',Enum.Font.BuilderSansMedium,12,MUTED);status.Position=UDim2.fromOffset(140,24)
+ local tip=text(gui,'Tip',Enum.Font.BuilderSansMedium,13,MUTED);tip.AnchorPoint=Vector2.new(.5,1);tip.Position=UDim2.new(.5,0,1,-34)
+ tip.Size=UDim2.new(1,-48,0,22);tip.TextWrapped=true;tip.RichText=true;tip.TextStrokeTransparency=1
  local lip=Instance.new('Frame');lip.Name='PlayLip';lip.AnchorPoint=Vector2.new(.5,.5);lip.Position=UDim2.new(.5,0,.66,6)
- lip.Size=UDim2.fromOffset(220,56);lip.BackgroundColor3=Color3.fromRGB(150,34,82);lip.BorderSizePixel=0;lip.Visible=false;lip.Parent=gui;corner(lip,14)
+ lip.Size=UDim2.fromOffset(200,48);lip.BackgroundColor3=INK;lip.BorderSizePixel=0;lip.Visible=false;lip.Parent=gui;corner(lip,14)
  local button=Instance.new('TextButton');button.Name='Play';button.AnchorPoint=Vector2.new(.5,.5);button.Position=UDim2.fromScale(.5,.66)
- button.Size=UDim2.fromOffset(220,56);button.BackgroundColor3=ACCENT;button.AutoButtonColor=false;button.Text='PLAY'
- button.Font=Enum.Font.BuilderSansExtraBold;button.TextSize=26;button.TextColor3=INK;button.Visible=false;button.Parent=gui;corner(button,14)
- local buttonEdge=Instance.new('UIStroke');buttonEdge.Color=Color3.fromRGB(255,214,228);buttonEdge.Thickness=2;buttonEdge.Transparency=.4
+ button.Size=UDim2.fromOffset(200,48);button.BackgroundColor3=ACCENT;button.AutoButtonColor=false;button.Text='PLAY'
+ button.FontFace=MONO_BOLD;button.TextSize=18;button.TextColor3=INK;button.Visible=false;button.Parent=gui;corner(button,14)
+ local buttonEdge=Instance.new('UIStroke');buttonEdge.Color=PAPER;buttonEdge.Thickness=0;buttonEdge.Transparency=1
  buttonEdge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;buttonEdge.Parent=button
  local press=Instance.new('UIScale');press.Parent=button
- local hint=text(gui,'Hint',Enum.Font.BuilderSansMedium,14,PAPER);hint.Position=UDim2.fromScale(.5,.66);hint.Visible=false
+ local hint=text(gui,'Hint',Enum.Font.BuilderSansMedium,12,MUTED);hint.Position=UDim2.fromScale(.5,.66);hint.Visible=false
  gui.Parent=pg
- return {gui=gui,cover=cover,vignette=vignette,brand=brand,brandScale=brandScale,glyph=glyph,ring=ring,ringEdge=ringEdge,drone=drone,revolution=revolution,
+ return {gui=gui,cover=cover,grain=grain,vignette=vignette,brand=brand,brandScale=brandScale,glyph=glyph,ring=ring,ringEdge=ringEdge,drone=drone,revolution=revolution,
   loader=loader,fill=fill,track=track,status=status,tip=tip,button=button,buttonEdge=buttonEdge,press=press,hint=hint,lip=lip}
 end
 
@@ -236,7 +238,8 @@ local function step(dt)
   local t=now-(s.titleAt or now)
   local lift=ease(t/.9)
   ui.cover.BackgroundTransparency=lift
-  ui.vignette.BackgroundTransparency=1-lift*.62
+  if ui.grain then ui.grain.ImageTransparency=.82+.18*lift end
+  ui.vignette.BackgroundTransparency=1-lift*.3
   ui.loader.Visible=t<.5;ui.fill.BackgroundTransparency=lift;ui.track.BackgroundTransparency=.86+.14*lift;ui.status.TextTransparency=lift
   ui.brand.Position=UDim2.fromScale(.5,.42-.12*lift);ui.brandScale.Scale=1-.18*lift
   if s.phase=='title' then
@@ -252,7 +255,7 @@ local function step(dt)
    ui.button.Position=UDim2.new(.5,0,.66,-lift)
    ui.press.Scale=(.9+.1*pop)*(1+.012*math.sin(now*2.4)*pop)
    ui.hint.Position=UDim2.new(.5,0,.66,48);ui.hint.TextTransparency=1-pop*.65
-   ui.hint.Text=touch and 'Tap to play' or gamepad and 'Press A to play' or 'Click or press Enter'
+   ui.hint.Text=touch and 'TAP' or gamepad and 'A' or 'ENTER'
   end
   -- The camera circles the hub, slowly, high enough to see the field.
   if camera then
@@ -277,7 +280,7 @@ local function step(dt)
     ui.button.BackgroundTransparency=out;ui.button.TextTransparency=out;ui.buttonEdge.Transparency=1;ui.lip.BackgroundTransparency=1
     ui.button.Position=UDim2.new(.5,0,.66,5) -- pressed down onto its lip
     ui.hint.TextTransparency=1;ui.tip.TextTransparency=out
-    ui.vignette.BackgroundTransparency=1-.62*(1-k)
+    ui.vignette.BackgroundTransparency=1-.3*(1-k)
     if k>=1 then release();return end
    end
   end

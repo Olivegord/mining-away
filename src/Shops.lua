@@ -226,7 +226,9 @@ function S.validateGear(g)
  end
  return true
 end
-function S.buyGear(p,id,level,tx,expectedRun)
+-- count: how many levels to buy in one go (1 for "1x", the max for "MAX");
+-- it stops at the first level the wallet cannot cover, and needs at least one.
+function S.buyGear(p,id,level,tx,expectedRun,count)
  if type(tx)~='string' or #tx<1 or #tx>128 then return false,'Invalid transaction ID' end
  if expectedRun~=p.run.id then return false,'Stale run' end
  for i=#p.receipts,1,-1 do local receipt=p.receipts[i]
@@ -241,10 +243,17 @@ function S.buyGear(p,id,level,tx,expectedRun)
  local owned=S.gearLevel(p,id)
  if not integer(level) or level~=owned then return false,'Price changed; refresh the shop' end
  if owned>=entry.max then return false,'Already maxed' end
- local cost=S.gearPrice(entry,owned)
- if S.balance(p,'Quartz')<cost then return false,'Need $'..cost end
- p.run.wallet.Quartz-=cost;p.run.credits=p.run.wallet.Quartz;p.gear[id]=owned+1
- local result={id=id,level=owned+1,cost=cost,title=entry.title,runId=p.run.id}
+ count=integer(count) and math.clamp(count,1,entry.max) or 1
+ local first=S.gearPrice(entry,owned)
+ if S.balance(p,'Quartz')<first then return false,'Need $'..first end
+ local cost,bought=0,0
+ while bought<count and owned+bought<entry.max do
+  local price=S.gearPrice(entry,owned+bought)
+  if S.balance(p,'Quartz')-cost<price then break end
+  cost+=price;bought+=1
+ end
+ p.run.wallet.Quartz-=cost;p.run.credits=p.run.wallet.Quartz;p.gear[id]=owned+bought
+ local result={id=id,level=owned+bought,levels=bought,cost=cost,title=entry.title,runId=p.run.id}
  table.insert(p.receipts,{operation='Gear',id=tx,runId=p.run.id,result=result})
  while #p.receipts>64 do table.remove(p.receipts,1) end
  return true,result

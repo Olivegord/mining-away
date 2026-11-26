@@ -409,7 +409,7 @@ function Soundscape:setAllMuted(on)
   for x,volume in pairs(self.mutedSounds or {}) do pcall(function() x.Volume=volume end) end
   self.mutedSounds=nil
  end
- if self.muteButton then self.muteButton.Text=on and '🔇' or '🔊' end
+ if self.muteButton and not self.muteButton:GetAttribute('Flat') then self.muteButton.Text=on and '🔇' or '🔊' end
  return on
 end
 -- The mute button: a small round button at the top right (or M).

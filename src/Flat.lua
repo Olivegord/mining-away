@@ -1,0 +1,238 @@
+-- Flat: the game's one UI language (owner, Nov 25: "UI OVERHAUL ... make all
+-- the ui super flat and grid based with barely any text ... based on the
+-- textures and shapes of the video, and make sure the grain texture
+-- constantly refreshes like in the video ... no stupid prompts or icons for
+-- everything"). The reference is a minimalist cube animation
+-- (youtube.com/watch?v=EP0BJYhZMDo): warm greys from near-white to a dark
+-- taupe, flat squares and bars laid on a grid, no outlines, no gradients, no
+-- rounded corners, and some blocks filled with film grain that changes
+-- every frame.
+--
+-- Everything here is square. Sizes snap to an 8 px unit. Text is Builder
+-- Mono, small, and only where a number or one word is needed.
+--
+-- Bundled into the client as Shops.Flat (the client script has no local
+-- register to spare); TacticalHUD receives it through Interface.flat.
+local F={}
+local RunService=game:GetService('RunService')
+F.U=8
+F.C={
+ bone=Color3.fromRGB(246,244,243),
+ paper=Color3.fromRGB(232,227,226),
+ stone=Color3.fromRGB(208,201,200),
+ taupe=Color3.fromRGB(168,160,159),
+ ash=Color3.fromRGB(128,121,119),
+ soot=Color3.fromRGB(78,73,72),
+ coal=Color3.fromRGB(46,43,43),
+ white=Color3.new(1,1,1),
+}
+local C=F.C
+F.MONO=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Regular)
+F.MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+F.SANS=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
+F.SANS_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+
+function F.new(class,parent,props)
+ local o=Instance.new(class)
+ if o:IsA('GuiObject') then o.BorderSizePixel=0 end
+ for k,v in pairs(props or {}) do o[k]=v end
+ o.Parent=parent
+ return o
+end
+local new=F.new
+local function z(parent,k) return (parent and parent:IsA('GuiObject') and parent.ZIndex or 1)+(k or 1) end
+
+-- A flat block: one colour, square, nothing else.
+function F.block(parent,color,props)
+ local f=new('Frame',parent,{BackgroundColor3=color or C.bone,ZIndex=z(parent)})
+ for k,v in pairs(props or {}) do f[k]=v end
+ return f
+end
+-- Mono text. bold for numbers that matter.
+function F.text(parent,text,size,color,props)
+ local t=new('TextLabel',parent,{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),Text=text or '',TextSize=size or 14,
+  FontFace=F.MONO,TextColor3=color or C.soot,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,ZIndex=z(parent)})
+ for k,v in pairs(props or {}) do t[k]=v end
+ return t
+end
+
+------------------------------------------------------------------ grain
+-- One 256 px tile of per-pixel grey noise, painted once into an
+-- EditableImage. Every grain surface is a clipped window onto it that
+-- jumps to a random spot 24 times a second, so the grain never holds still
+-- (the reference's grain is new on every frame). If the image cannot be
+-- made, Roblox's own 32 px noise tile stands in.
+local SIZE=256
+local FALLBACK='rbxasset://textures/noise.dds'
+local source=nil
+local function grainSource()
+ if source~=nil then return source end
+ source=false
+ local ok,img=pcall(function()
+  local image=assert(game:GetService('AssetService'):CreateEditableImage({Size=Vector2.new(SIZE,SIZE)}))
+  local buf=buffer.create(SIZE*SIZE*4)
+  local rng=Random.new(1117)
+  for i=0,SIZE*SIZE-1 do
+   local v=rng:NextInteger(0,255)
+   buffer.writeu32(buf,i*4,v+v*256+v*65536+0xFF000000)
+  end
+  image:WritePixelsBuffer(Vector2.zero,Vector2.new(SIZE,SIZE),buf)
+  return image
+ end)
+ if ok and img then F.grainImage=img;source=Content.fromObject(img) end
+ return source
+end
+local live=setmetatable({},{__mode='k'})
+F.live=live
+-- alpha: how much grain shows (0 none, 1 pure noise). Returns the clip frame
+-- and the noise image (set img.ImageTransparency to fade it).
+function F.grain(parent,alpha,zindex)
+ local zz=zindex or z(parent)
+ local clip=new('Frame',parent,{Name='Grain',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ClipsDescendants=true,ZIndex=zz,Active=false})
+ local img=new('ImageLabel',clip,{Name='Noise',BackgroundTransparency=1,ScaleType=Enum.ScaleType.Tile,ZIndex=zz,Active=false,
+  ImageTransparency=1-(alpha or .2),ResampleMode=Enum.ResamplerMode.Pixelated})
+ local src=grainSource()
+ local tile=src and SIZE or 32
+ if src then img.ImageContent=src else img.Image=FALLBACK end
+ img.TileSize=UDim2.fromOffset(tile,tile);img.Size=UDim2.new(1,tile,1,tile)
+ img:SetAttribute('GrainTile',tile)
+ live[img]=true
+ return clip,img
+end
+-- A solid block filled with grain: the reference's textured bars.
+function F.grainBlock(parent,color,alpha,props)
+ local b=F.block(parent,color or C.taupe,props)
+ F.grain(b,alpha or .45)
+ return b
+end
+local acc=0
+RunService.RenderStepped:Connect(function(dt)
+ acc+=dt
+ if acc<1/24 then return end
+ acc=0
+ for img in pairs(live) do
+  if img.Parent then
+   local tile=img:GetAttribute('GrainTile') or SIZE
+   img.Position=UDim2.fromOffset(-math.random(0,tile-1),-math.random(0,tile-1))
+  end
+ end
+end)
+
+------------------------------------------------------------------ pieces
+-- Strip the old kit's decoration (rounding, outlines, gradients, studs,
+-- rims, gloss) from an existing object.
+function F.flatten(o)
+ for _,c in ipairs(o:GetChildren()) do
+  if c:IsA('UICorner') or c:IsA('UIStroke') or c:IsA('UIGradient') or c.Name=='StudSurface' or c.Name=='KitRim' or c.Name=='KitGloss' then c:Destroy() end
+ end
+ if o:IsA('GuiObject') then o.BorderSizePixel=0 end
+ return o
+end
+-- A flat button. o: {text, size(px), color, textColor, onClick, font}.
+-- Hover lifts a layer of grain over it; press darkens it.
+function F.button(parent,o)
+ o=o or {}
+ local color=o.color or C.soot
+ local b=new('TextButton',parent,{Text='',AutoButtonColor=false,BackgroundColor3=color,Size=o.size or UDim2.fromOffset(64,32),
+  Position=o.pos or UDim2.new(),ZIndex=z(parent),Selectable=true})
+ local label=F.text(b,o.text or '',o.textSize or 14,o.textColor or C.bone,{FontFace=o.font or F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=b.ZIndex+2})
+ local _,noise=F.grain(b,0,b.ZIndex+1)
+ local self={root=b,label=label,noise=noise,color=color,enabled=true}
+ local hovering=false
+ local function paint()
+  b.BackgroundColor3=self.color
+  noise.ImageTransparency=(hovering and self.enabled) and .78 or 1
+ end
+ self.paint=paint
+ b.MouseEnter:Connect(function() hovering=true;paint() end)
+ b.MouseLeave:Connect(function() hovering=false;paint() end)
+ b.SelectionGained:Connect(function() hovering=true;paint() end)
+ b.SelectionLost:Connect(function() hovering=false;paint() end)
+ b.MouseButton1Down:Connect(function() if self.enabled then b.BackgroundColor3=self.color:Lerp(C.coal,.35) end end)
+ b.MouseButton1Up:Connect(paint)
+ b.Activated:Connect(function() paint();if o.onClick then o.onClick(self) end end)
+ function self.set(text,col,textColor,enabled)
+  if text then label.Text=text end
+  if col then self.color=col end
+  if textColor then label.TextColor3=textColor end
+  if enabled~=nil then self.enabled=enabled end
+  paint()
+ end
+ return self
+end
+-- ×: two thin bars crossed, no glyph.
+function F.cross(parent,color,thick)
+ local holder=new('Frame',parent,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.42,.42),ZIndex=z(parent,2)})
+ for _,r in ipairs({45,-45}) do
+  new('Frame',holder,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1.35,0,0,thick or 2),Rotation=r,BackgroundColor3=color or C.bone,ZIndex=holder.ZIndex})
+ end
+ return holder
+end
+-- A row of n squares (levels, slots). Returns the squares.
+function F.squares(parent,n,size,gap,color)
+ local out={}
+ for i=1,n do
+  out[i]=new('Frame',parent,{Position=UDim2.fromOffset((i-1)*(size+gap),0),Size=UDim2.fromOffset(size,size),BackgroundColor3=color or C.stone,ZIndex=z(parent)})
+ end
+ return out
+end
+-- Sound on/off without an icon: three bars that stand when sound is on and
+-- lie flat when it is off.
+function F.soundMark(parent,color)
+ local holder=new('Frame',parent,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(16,14),ZIndex=z(parent,2)})
+ local bars={}
+ for i,h in ipairs({.55,1,.75}) do
+  bars[i]=new('Frame',holder,{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,(i-1)*6,1,0),Size=UDim2.new(0,4,h,0),BackgroundColor3=color or C.soot,ZIndex=holder.ZIndex})
+ end
+ local heights={.55,1,.75}
+ return function(on)
+  for i,b in ipairs(bars) do b.Size=UDim2.new(0,4,on and heights[i] or 0,on and 0 or 2) end
+ end
+end
+-- Roblox's own prompt card (key, action, object name, rounded dark panel)
+-- becomes a key square and one word. Prompts that already draw their own
+-- look (Style Custom: the gem tether, the pack counter) are left alone.
+function F.prompts(player)
+ local PPS=game:GetService('ProximityPromptService')
+ local function adopt(p)
+  if p:IsA('ProximityPrompt') and p.Style==Enum.ProximityPromptStyle.Default then
+   p.Style=Enum.ProximityPromptStyle.Custom;p:SetAttribute('FlatPrompt',true)
+  end
+ end
+ for _,d in ipairs(workspace:GetDescendants()) do adopt(d) end
+ workspace.DescendantAdded:Connect(adopt)
+ local shown={}
+ PPS.PromptShown:Connect(function(p,input)
+  if not p:GetAttribute('FlatPrompt') or shown[p] then return end
+  local anchor=p.Parent
+  if not anchor or not (anchor:IsA('BasePart') or anchor:IsA('Attachment')) then return end
+  local word=string.upper(p.ActionText~='' and p.ActionText or 'USE')
+  local touch=input==Enum.ProximityPromptInputType.Touch
+  local key=input==Enum.ProximityPromptInputType.Gamepad and ((p.GamepadKeyCode.Name:gsub('^Button','')))
+   or (p.KeyboardKeyCode.Name)
+  local w=(touch and 0 or 24)+12+#word*7+8
+  local gui=new('BillboardGui',player:FindFirstChildOfClass('PlayerGui'),{Name='FlatPrompt',Adornee=anchor,AlwaysOnTop=true,LightInfluence=0,
+   Size=UDim2.fromOffset(w,24),StudsOffsetWorldSpace=Vector3.new(0,2.2,0),ResetOnSpawn=false,Active=true,ClipsDescendants=false})
+  local b=new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=C.soot,Text='',AutoButtonColor=false})
+  if not touch then
+   local k=new('Frame',b,{Size=UDim2.fromOffset(24,24),BackgroundColor3=C.bone})
+   F.text(k,key,12,C.soot,{FontFace=F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Center})
+  end
+  F.text(b,word,11,C.bone,{FontFace=F.MONO_BOLD,Position=UDim2.fromOffset(touch and 8 or 32,0),Size=UDim2.new(1,touch and -16 or -40,1,0)})
+  b.Activated:Connect(function() p:InputHoldBegin();task.defer(function() p:InputHoldEnd() end) end)
+  shown[p]=gui
+ end)
+ PPS.PromptHidden:Connect(function(p) local g=shown[p];shown[p]=nil;if g then g:Destroy() end end)
+ PPS.PromptTriggered:Connect(function(p)
+  local g=shown[p];if not g then return end
+  local b=g:FindFirstChildOfClass('TextButton');if b then b.BackgroundColor3=C.coal;task.delay(.12,function() if b.Parent then b.BackgroundColor3=C.soot end end) end
+ end)
+end
+function F.money(n)
+ n=math.floor(tonumber(n) or 0)
+ if n>=1e9 then return (string.format('$%.1fB',n/1e9):gsub('%.0B','B')) end
+ if n>=1e6 then return (string.format('$%.1fM',n/1e6):gsub('%.0M','M')) end
+ if n>=1e5 then return (string.format('$%.0fK',n/1e3)) end
+ local r=(tostring(n):reverse():gsub('(%d%d%d)','%1,'):reverse():gsub('^,',''));return '$'..r
+end
+return F

@@ -493,7 +493,7 @@ function V.dropLabel(view,material,mask)
   local text=Instance.new('TextLabel');text.Name=order==0 and 'Mineral' or title
   text.Text=title;text.TextSize=15;text.LayoutOrder=order;text.Size=UDim2.fromOffset(width,23)
   text.BorderSizePixel=0;text.BackgroundColor3=tint:Lerp(Color3.fromRGB(17,23,31),.80)
-  text.Font=Enum.Font.GothamBold;text.TextColor3=tint;text.Parent=gui
+  text.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold);text.TextColor3=tint;text.Parent=gui
   local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(0,5);corner.Parent=text
  end
  pill(material,0,white,math.max(54,#material*8+12))

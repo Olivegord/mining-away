@@ -321,6 +321,7 @@ local colors={Blue=Color3.fromRGB(99,198,246),Red=Color3.fromRGB(243,117,112),Gr
 for name,definition in pairs(DroneConfig.Types) do colors[name]=definition.Color end
 local gui=Instance.new('ScreenGui');gui.Name='MiningAwayHUD';gui.ResetOnSpawn=false;gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.DisplayOrder=12;gui.Parent=player:WaitForChild('PlayerGui')
 soundscape:bindUI(gui)
+U.flat.prompts(player) -- every default prompt drawn flat: a key square and one word
 local safeRoot=U.frame(gui,UDim2.fromScale(0,0),UDim2.fromScale(1,1));safeRoot.Name='SafeContent';safeRoot.BackgroundTransparency=1
 local historical={ScreenGui=true,IngameGui=true,lowPolyUI=true}
 local function isolate(g) if g:IsA('ScreenGui') and historical[g.Name] then g.Enabled=false end end
@@ -375,7 +376,7 @@ local cargoTrack=frame(hud,UDim2.fromOffset(50,53),UDim2.new(1,-164,0,4),palette
 local cargoFill=frame(cargoTrack,UDim2.fromScale(0,0),UDim2.fromScale(0,1),palette.mineral);corner(cargoFill,3)
 local toast=U.panel(safeRoot,UDim2.fromOffset(0,170),UDim2.fromOffset(420,50),palette.panel,12);toast.Name='Feedback';toast.ZIndex=80;toast.Visible=false
 local notice=label(toast,UDim2.fromOffset(14,6),UDim2.new(1,-28,1,-12),'',13,palette.text,true);notice.TextXAlignment=Enum.TextXAlignment.Center
-ShopView.skin(toast,14);notice.Font=ShopView.BODY;notice.TextSize=16
+ShopView.skin(toast,0,0);notice.FontFace=U.flat.MONO_BOLD;notice.TextSize=13;notice.TextColor3=U.flat.C.bone
 local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),palette.panel,14);context.Name='ContextAction';context.Active=true;context.Visible=false
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
@@ -517,8 +518,8 @@ local function menu(mode,title,subtitle,icon)
  local closeTexture=close:FindFirstChild('StudSurface');if closeTexture then closeTexture.Visible=not prestige end
  local closeEdge=close:FindFirstChildOfClass('UIStroke');if closeEdge then closeEdge.Enabled=not inOffer end
  close.TextStrokeTransparency=inOffer and .4 or 1
- modalTitle.TextColor3=colorful and palette.white or palette.text;modalTitle.TextStrokeColor3=Color3.fromRGB(13,23,48);modalTitle.TextStrokeTransparency=colorful and .4 or 1
- modalSubtitle.TextColor3=inOffer and Color3.fromRGB(215,240,255) or palette.muted
+ modalTitle.TextColor3=palette.text;modalTitle.TextStrokeTransparency=1
+ modalSubtitle.TextColor3=palette.muted
  sheet.BackgroundColor3=palette.panel
  local rounded=sheet:FindFirstChildOfClass('UICorner');if rounded then rounded.CornerRadius=UDim.new(0,inOffer and 28 or 20) end
  local border=sheet:FindFirstChildOfClass('UIStroke');if border then border.Transparency=inOffer and 1 or 0;border.Color=inOffer and Color3.fromRGB(6,8,17) or palette.ink;border.Thickness=inOffer and 5 or 2 end
@@ -527,9 +528,9 @@ local function menu(mode,title,subtitle,icon)
   modalTitle.Text=shortTitles[mode] or title;modalTitle.TextSize=mode=='prestige' and 18 or 20
  end
  if modalEmblem then modalEmblem:Destroy() end
- modalEmblem=U.icon(sheet,icon,UDim2.fromOffset(18,l.short and 10 or 18),UDim2.fromOffset(l.short and 38 or l.panelWidth<400 and 42 or 54,l.short and 38 or l.panelWidth<400 and 42 or 54),colorful and Color3.fromRGB(255,210,85) or palette.mineral)
+ modalEmblem=U.icon(sheet,icon,UDim2.fromOffset(18,l.short and 10 or 18),UDim2.fromOffset(l.short and 38 or l.panelWidth<400 and 42 or 54,l.short and 38 or l.panelWidth<400 and 42 or 54),palette.text)
  local titles={shop='QUARTZ WORKSHOP',offer='PICK A CARD',fleet='YOUR FLEET',run='RUN UPGRADES',prestige='GROW YOUR FLEET'};modalTitle.Text=titles[mode] or title
- if colorful then modalTitle.Font=Enum.Font.BuilderSansExtraBold;modalTitle.TextColor3=palette.white;modalTitle.TextStrokeTransparency=.45;modalSubtitle.TextColor3=Color3.fromRGB(202,209,231) else modalTitle.Font=Enum.Font.BuilderSansExtraBold end
+ modalTitle.FontFace=U.flat.MONO_BOLD;modalTitle.TextColor3=palette.text;modalTitle.TextStrokeTransparency=1;modalSubtitle.TextColor3=palette.muted
  modalEmblem.Visible=not inOffer
  if inOffer then
   modalSubtitle.Position=UDim2.fromOffset(46,1)
@@ -547,12 +548,12 @@ local function menu(mode,title,subtitle,icon)
   end
   corner(sheet,9);corner(close,5);U.stroke(sheet,palette.line,2)
   modalEmblem.Visible=false
-  modalTitle.Text='Prestige';modalTitle.Font=Enum.Font.BuilderSansExtraBold;modalTitle.TextSize=l.short and 25 or 30
+  modalTitle.Text='Prestige';modalTitle.FontFace=U.flat.MONO_BOLD;modalTitle.TextSize=l.short and 25 or 30
   modalTitle.Position=UDim2.fromOffset(l.panelPadding,10);modalTitle.Size=UDim2.new(1,-90,0,36)
   modalTitle.TextStrokeTransparency=1
  elseif mode=='reward' then
   modalEmblem.Visible=false
-  modalTitle.Font=Enum.Font.BuilderSansExtraBold;modalTitle.TextSize=25
+  modalTitle.FontFace=U.flat.MONO_BOLD;modalTitle.TextSize=25
   modalTitle.Position=UDim2.fromOffset(l.panelPadding,9);modalTitle.Size=UDim2.new(1,-l.panelPadding-56,0,31)
   modalSubtitle.TextSize=16
   modalSubtitle.Position=UDim2.fromOffset(l.panelPadding,42);modalSubtitle.Size=UDim2.new(1,-2*l.panelPadding,0,24)
@@ -682,22 +683,23 @@ openOffer=function()
  end
  updateOfferControls()
 end
-soundscape:attachMuteButton(safeRoot);ShopView.skin(soundscape.muteButton,1)
-local fleetButton=button(safeRoot,UDim2.new(1,-72,0,12),UDim2.fromOffset(58,58),'',function()
+soundscape:attachMuteButton(safeRoot);ShopView.skin(soundscape.muteButton,0,0,true)
+do -- Sound on/off as three bars, not an emoji (Flat).
+ local b=soundscape.muteButton;b:SetAttribute('Flat',true);b.Text='';b.AutoButtonColor=false
+ b.Size=UDim2.fromOffset(40,40);b.Position=UDim2.new(1,-84,0,16)
+ local pad=b:FindFirstChildOfClass('UIPadding');if pad then pad:Destroy() end
+ local mark=U.flat.soundMark(b,U.flat.C.soot)
+ mark(not soundscape.allMuted)
+ connect(player:GetAttributeChangedSignal('MA_AllMuted'),function() mark(player:GetAttribute('MA_AllMuted')~=true) end)
+end
+local fleetButton=button(safeRoot,UDim2.new(1,-76,0,16),UDim2.fromOffset(64,40),'CREW',function()
  if not profile or menusVisible() then return end
  if fleetView:open(profile) then syncModalTouch();refreshFleetInspection() end
 end,palette.paper)
 fleetButton.Name='InspectCrew'
 fleetButton.Visible=false
-corner(fleetButton,8)
-ShopView.skin(fleetButton,16)
-local fleetIcon=Instance.new('ImageLabel')
-fleetIcon.Name='CrewIcon';fleetIcon.BackgroundTransparency=1;fleetIcon.Image=CardView.scopeIcon({scope='Individual'})
-fleetIcon.Size=UDim2.fromOffset(28,28);fleetIcon.Position=UDim2.new(.5,-14,0,3);fleetIcon.ZIndex=fleetButton.ZIndex+3
-fleetIcon.Parent=fleetButton
-local fleetLabel=label(fleetButton,UDim2.fromOffset(0,30),UDim2.new(1,0,0,23),'Crew',15,palette.white,true)
-fleetLabel.TextXAlignment=Enum.TextXAlignment.Center
-fleetLabel.Font=ShopView.TITLE;fleetLabel.TextSize=16
+-- A word on a flat block (Flat: no robot icon).
+ShopView.skin(fleetButton,0,0,true);fleetButton.TextSize=13
 openShop=function()
  if not profile or not profile.run.wallet then return end
  local allowed,reason=availability('BuyUpgrade')
@@ -714,9 +716,9 @@ ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=sound
  stations=function() return {world.Map:FindFirstChild('QuartzShop',true),world.Map:FindFirstChild('RubyShop',true)} end,
  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
  onVisibility=function() syncModalTouch() end,
- send=function(id,level)
+ send=function(id,level,count)
   if not profile or not profile.run or profile.pendingTransaction then return false end
-  command:FireServer('BuyGear',{txId=tx(),runId=profile.run.id,upgradeId=id,level=level});return true
+  command:FireServer('BuyGear',{txId=tx(),runId=profile.run.id,upgradeId=id,level=level,count=count or 1});return true
  end})
 openStars=function()
  if not profile then return end
@@ -2384,7 +2386,7 @@ connect(RunService.Heartbeat,function(dt)
  selectorView.hudClock+=dt;if selectorView.hudClock<.2 then return end;selectorView.hudClock=0
  local view=viewport();local l=currentLayout();local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
  fleetButton.Visible=profile~=nil and not menusVisible()
- fleetButton.Position=UDim2.new(1,-74,0,view.X<680 and 84 or 12)
+ fleetButton.Position=UDim2.new(1,-76,0,view.X<680 and 64 or 16)
  if inspectingFleet() and not fleetView.installed then refreshFleetInspection() end
  if packView.counter and profile then
   local offer=pending()

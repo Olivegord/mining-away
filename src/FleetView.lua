@@ -103,13 +103,14 @@ function FleetView.new(options)
  self.title=U.text(header,UDim2.fromOffset(12,0),UDim2.new(1,-24,0,27),'Crew',23,WHITE,true)
  self.description=U.text(header,UDim2.fromOffset(12,26),UDim2.new(1,-24,0,30),'',15,WHITE)
  self.back=options.button(root,UDim2.new(1,-54,0,12),UDim2.fromOffset(44,44),'×',options.onBack,U.palette.paper)
- self.back.Name='CloseFleetInspection';self.back.TextSize=29
- self.prev=options.button(root,UDim2.new(.5,-151,1,-59),UDim2.fromOffset(52,54),'‹',function() self:cycle(-1) end,U.palette.paper)
- self.next=options.button(root,UDim2.new(.5,98,1,-59),UDim2.fromOffset(52,54),'›',function() self:cycle(1) end,U.palette.paper)
- self.prev.Name='PreviousDrone';self.next.Name='NextDrone';self.prev.TextSize=43;self.next.TextSize=43
+ self.back.Name='CloseFleetInspection';self.back.Text=''
+ if U.flat then U.flat.cross(self.back,U.palette.text,2) end
+ self.prev=options.button(root,UDim2.new(.5,-151,1,-59),UDim2.fromOffset(52,54),'<',function() self:cycle(-1) end,U.palette.paper)
+ self.next=options.button(root,UDim2.new(.5,98,1,-59),UDim2.fromOffset(52,54),'>',function() self:cycle(1) end,U.palette.paper)
+ self.prev.Name='PreviousDrone';self.next.Name='NextDrone';self.prev.TextSize=20;self.next.TextSize=20
  self.target=U.text(root,UDim2.new(.5,0,1,-107),UDim2.new(1,-125,0,30),'',19,WHITE,true)
  self.target.AnchorPoint=Vector2.new(.5,0);self.target.TextXAlignment=Enum.TextXAlignment.Center
- self.target.TextStrokeColor3=U.palette.ink;self.target.TextStrokeTransparency=.25;self.target.TextScaled=true
+ self.target.TextStrokeColor3=U.palette.ink;self.target.TextStrokeTransparency=.6;self.target.TextScaled=true
  local targetSize=Instance.new('UITextSizeConstraint');targetSize.MinTextSize=13;targetSize.MaxTextSize=19;targetSize.Parent=self.target
  local stack=Instance.new('ScrollingFrame')
  stack.Name='InstalledCards';stack.AnchorPoint=Vector2.new(1,.5);stack.Position=UDim2.new(1,-12,.49,0)

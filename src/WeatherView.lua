@@ -912,9 +912,14 @@ end
 -- while it can hurt you, how long until it does or that you are exposed.
 -- A new front is announced once in the middle of the screen: its name, what
 -- its ore is worth and, for the dangerous ones, the warning.
-local HUD_DARK=rgb(12,14,22)
+-- Flat (owner, Nov 25: "super flat and grid based with barely any text"):
+-- a square soot chip in Builder Mono; the announcement is one full-width
+-- band with live grain, like the reference's textured bars.
+local HUD_DARK=rgb(78,73,72)
+local MONO=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Regular)
+local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
 local function hudText(parent,name,font,size,color)
- local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.Font=font;t.TextSize=size
+ local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.FontFace=font;t.TextSize=size
  t.TextColor3=color or rgb(236,236,240);t.Text='';t.RichText=true;t.AutomaticSize=Enum.AutomaticSize.X
  t.Size=UDim2.fromOffset(0,size+4);t.Parent=parent
  return t
@@ -938,35 +943,34 @@ function V:buildHud()
  local gui=Instance.new('ScreenGui');gui.Name='WeatherHUD';gui.ResetOnSpawn=false;gui.DisplayOrder=4
  local frame=Instance.new('Frame');frame.Name='Front';frame.AnchorPoint=Vector2.new(.5,0);frame.Position=UDim2.new(.5,0,0,10)
  frame.AutomaticSize=Enum.AutomaticSize.XY;frame.Size=UDim2.fromOffset(0,0);frame.BackgroundColor3=HUD_DARK;frame.BackgroundTransparency=1;frame.Parent=gui
- local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(0,10);corner.Parent=frame
- local stroke=Instance.new('UIStroke');stroke.Thickness=1;stroke.Transparency=1;stroke.Color=rgb(255,255,255);stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.Parent=frame
- local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(0,12);pad.PaddingRight=UDim.new(0,12);pad.PaddingTop=UDim.new(0,5);pad.PaddingBottom=UDim.new(0,6);pad.Parent=frame
+ local stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Color=rgb(255,255,255);stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.Parent=frame
+ local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(0,10);pad.PaddingRight=UDim.new(0,10);pad.PaddingTop=UDim.new(0,6);pad.PaddingBottom=UDim.new(0,6);pad.Parent=frame
  hudList(frame,false,1)
  local row=Instance.new('Frame');row.Name='Row';row.BackgroundTransparency=1;row.AutomaticSize=Enum.AutomaticSize.XY;row.Size=UDim2.fromOffset(0,0);row.LayoutOrder=1;row.Parent=frame
  hudList(row,true,8)
- local glyph=Instance.new('Frame');glyph.Name='Glyph';glyph.Size=UDim2.fromOffset(7,7);glyph.Rotation=45;glyph.BorderSizePixel=0;glyph.BackgroundColor3=rgb(236,236,240);glyph.LayoutOrder=1;glyph.Parent=row
- local title=hudText(row,'Title',Enum.Font.BuilderSansExtraBold,15);title.LayoutOrder=2
- local mark=hudText(row,'Mark',Enum.Font.BuilderSansBold,13);mark.LayoutOrder=3;mark.BackgroundTransparency=1;mark.Visible=false
- local markPad=Instance.new('UIPadding');markPad.PaddingLeft=UDim.new(0,7);markPad.PaddingRight=UDim.new(0,7);markPad.Parent=mark
- local markCorner=Instance.new('UICorner');markCorner.CornerRadius=UDim.new(0,6);markCorner.Parent=mark
- local note=hudText(frame,'Note',Enum.Font.BuilderSansMedium,13);note.LayoutOrder=2
+ local glyph=Instance.new('Frame');glyph.Name='Glyph';glyph.Size=UDim2.fromOffset(8,8);glyph.BorderSizePixel=0;glyph.BackgroundColor3=rgb(236,236,240);glyph.LayoutOrder=1;glyph.Parent=row
+ local title=hudText(row,'Title',MONO_BOLD,13);title.LayoutOrder=2
+ local mark=hudText(row,'Mark',MONO_BOLD,12);mark.LayoutOrder=3;mark.BackgroundTransparency=1;mark.Visible=false
+ local markPad=Instance.new('UIPadding');markPad.PaddingLeft=UDim.new(0,6);markPad.PaddingRight=UDim.new(0,6);markPad.Parent=mark
+ local note=hudText(frame,'Note',MONO,12);note.LayoutOrder=2
  -- The announcement.
  local banner=Instance.new('Frame');banner.Name='FrontBanner';banner.AnchorPoint=Vector2.new(.5,0);banner.Position=UDim2.new(.5,0,.15,0)
- banner.Size=UDim2.fromOffset(720,150);banner.BackgroundColor3=HUD_DARK;banner.BackgroundTransparency=1;banner.BorderSizePixel=0;banner.Visible=false;banner.Parent=gui
- -- A soft dark band behind it (fading out at both ends), so it reads over a
- -- pale field or a bright sky.
- local band=Instance.new('UIGradient')
- band.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.22,.15),NumberSequenceKeypoint.new(.78,.15),NumberSequenceKeypoint.new(1,1)})
- band.Parent=banner
- hudList(banner,false,4)
- local kicker=hudText(banner,'Kicker',Enum.Font.BuilderSansBold,13,rgb(220,224,232));kicker.LayoutOrder=1
- local name=hudText(banner,'FrontName',Enum.Font.Michroma,34);name.LayoutOrder=2;name.TextStrokeColor3=HUD_DARK;name.TextStrokeTransparency=.55
- local rule=Instance.new('Frame');rule.Name='Rule';rule.BorderSizePixel=0;rule.Size=UDim2.fromOffset(0,2);rule.LayoutOrder=3;rule.Parent=banner
- local offer=hudText(banner,'Offer',Enum.Font.BuilderSansBold,18);offer.LayoutOrder=4;offer.TextStrokeColor3=HUD_DARK;offer.TextStrokeTransparency=.6
- local danger=hudText(banner,'Danger',Enum.Font.BuilderSansMedium,15,rgb(255,176,150));danger.LayoutOrder=5;danger.TextStrokeColor3=HUD_DARK;danger.TextStrokeTransparency=.6
+ banner.Size=UDim2.new(1,0,0,128);banner.BackgroundColor3=HUD_DARK;banner.BackgroundTransparency=1;banner.BorderSizePixel=0;banner.Visible=false;banner.Parent=gui
+ -- One flat band across the screen, with live grain (Shops.Flat).
+ local flat=Shops and Shops.Flat
+ local grain=nil
+ if flat then grain=select(2,flat.grain(banner,0)) end
+ local stack=Instance.new('Frame');stack.Name='Stack';stack.BackgroundTransparency=1;stack.Size=UDim2.fromScale(1,1);stack.ZIndex=2;stack.Parent=banner
+ hudList(stack,false,6)
+ local kicker=hudText(stack,'Kicker',MONO,12,rgb(208,201,200));kicker.LayoutOrder=1
+ local name=hudText(stack,'FrontName',MONO_BOLD,30);name.LayoutOrder=2;name.TextStrokeTransparency=1
+ local rule=Instance.new('Frame');rule.Name='Rule';rule.BorderSizePixel=0;rule.Size=UDim2.fromOffset(0,4);rule.LayoutOrder=3;rule.Parent=stack
+ local offer=hudText(stack,'Offer',MONO_BOLD,14);offer.LayoutOrder=4;offer.TextStrokeTransparency=1
+ local danger=hudText(stack,'Danger',MONO,12,rgb(232,227,226));danger.LayoutOrder=5;danger.TextStrokeTransparency=1
+ for _,t in ipairs({kicker,name,offer,danger}) do t.ZIndex=3 end;rule.ZIndex=3
  local scale=Instance.new('UIScale');scale.Parent=banner
  self.hud={gui=gui,frame=frame,stroke=stroke,glyph=glyph,title=title,mark=mark,note=note,
-  banner={frame=banner,kicker=kicker,name=name,rule=rule,offer=offer,danger=danger,scale=scale}}
+  banner={frame=banner,kicker=kicker,name=name,rule=rule,offer=offer,danger=danger,scale=scale,grain=grain}}
  local pg=self.player:FindFirstChildOfClass('PlayerGui') or self.player:WaitForChild('PlayerGui',10)
  if pg then gui.Parent=pg end
 end
@@ -978,12 +982,12 @@ function V:announce(s)
  local look=V.LOOKS[s.kind]
  local color=look and look.hud or rgb(236,236,240)
  local mod,modColor,percent=frontMark(s.kind)
- b.kicker.Text=spec.when=='night' and 'TONIGHT' or 'WEATHER FRONT'
- b.name.Text=string.upper(spec.name);b.name.TextColor3=color;b.rule.BackgroundColor3=color
- b.offer.Text=mod and string.format('Ore gathered in it sells for <font color="%s">+%d%% · %s</font>',hex(modColor),percent,mod.name) or ''
+ b.kicker.Text=spec.when=='night' and 'TONIGHT' or 'FRONT'
+ b.name.Text=string.upper(spec.name);b.name.TextColor3=rgb(246,244,243);b.rule.BackgroundColor3=color
+ b.offer.Text=mod and string.format('ORE <font color="%s">+%d%%</font>',hex(modColor),percent) or ''
  b.offer.Visible=mod~=nil
- b.danger.Text=spec.harm=='storm' and 'Rocks fly outside the shelter. Stay close to base if you are hurt.'
-  or spec.harm=='strike' and 'Lightning hunts anyone outside the shelter. Keep moving.' or ''
+ b.danger.Text=spec.harm=='storm' and 'FLYING ROCKS OUTSIDE THE SHELTER'
+  or spec.harm=='strike' and 'LIGHTNING OUTSIDE THE SHELTER' or ''
  b.danger.Visible=spec.harm~=nil
  self.banner={at=os.clock(),reduced=self.player:GetAttribute('ReducedMotion')==true}
  if self.audio then
@@ -1001,14 +1005,14 @@ function V:stepBanner()
  local inA=math.clamp(age/.4,0,1);inA=1-(1-inA)^3
  local out=math.clamp((age-(life-.7))/.7,0,1)
  local alpha=inA*(1-out)
- b.scale.Scale=banner.reduced and 1 or .94+.06*inA
- b.frame.Position=UDim2.new(.5,0,.15,banner.reduced and 0 or math.floor(-14*(1-inA)+.5))
- b.frame.BackgroundTransparency=1-alpha*.58
+ b.scale.Scale=1
+ b.frame.Position=UDim2.new(.5,0,.15,banner.reduced and 0 or math.floor(-10*(1-inA)+.5))
+ b.frame.BackgroundTransparency=1-alpha*.9
+ if b.grain then b.grain.ImageTransparency=1-alpha*.16 end
  for _,t in ipairs({b.kicker,b.name,b.offer,b.danger}) do t.TextTransparency=1-alpha end
  b.kicker.TextTransparency=1-alpha*.75
- b.name.TextStrokeTransparency=1-alpha*.6;b.offer.TextStrokeTransparency=1-alpha*.5;b.danger.TextStrokeTransparency=1-alpha*.5
  local grow=math.clamp((age-.15)/.55,0,1);grow=1-(1-grow)^3
- b.rule.Size=UDim2.fromOffset(math.floor(150*grow+.5),2);b.rule.BackgroundTransparency=1-alpha
+ b.rule.Size=UDim2.fromOffset(math.floor(96*grow+.5),4);b.rule.BackgroundTransparency=1-alpha
 end
 function V:stepHud(now,kind,L,look,inside)
  local h=self.hud
@@ -1028,10 +1032,10 @@ function V:stepHud(now,kind,L,look,inside)
  if spec and s then
   if spec.harm and now<s.ending then
    local left=math.ceil(s.start+Weather.RAMP-now)
-   if left>0 then note=inside and string.format('Building · %ds',left) or string.format('Head back to base · %ds',left)
-   elseif not inside then note=spec.harm=='strike' and 'Exposed · keep moving or head back' or 'Exposed · head back to base';warn=true
-   else note='Inside the shelter';safe=true end
-  elseif now>=s.ending then note='Clearing'
+   if left>0 then note=inside and string.format('BUILDING %ds',left) or string.format('HEAD BACK %ds',left)
+   elseif not inside then note=spec.harm=='strike' and 'EXPOSED · KEEP MOVING' or 'EXPOSED · HEAD BACK';warn=true
+   else note='SHELTERED';safe=true end
+  elseif now>=s.ending then note='CLEARING'
   end
  end
  local flash=self.hudFlash
@@ -1045,17 +1049,17 @@ function V:stepHud(now,kind,L,look,inside)
  local mod,modColor,percent=frontMark(marking)
  h.mark.Visible=mod~=nil
  if mod then
-  local text=string.format('+%d%% %s ore',percent,mod.name)
+  local text=string.format('ORE +%d%%',percent)
   if h.mark.Text~=text then h.mark.Text=text end
-  h.mark.TextColor3=modColor;h.mark.BackgroundColor3=modColor:Lerp(HUD_DARK,.78)
+  h.mark.TextColor3=modColor:Lerp(rgb(246,244,243),.35);h.mark.BackgroundColor3=rgb(46,43,43)
   h.mark.BackgroundTransparency=1-alpha*.9
  end
  h.note.Text=note;h.note.Visible=note~=''
- h.note.TextColor3=warn and rgb(255,150,128):Lerp(rgb(255,206,190),.5+.5*math.sin(now*5)) or safe and rgb(170,236,200) or rgb(214,216,224)
+ h.note.TextColor3=warn and rgb(255,255,255):Lerp(rgb(208,201,200),.5+.5*math.sin(now*5)) or safe and rgb(246,244,243) or rgb(208,201,200)
  h.title.TextTransparency=1-alpha;h.note.TextTransparency=1-alpha;h.mark.TextTransparency=1-alpha
  h.glyph.BackgroundTransparency=1-alpha
  h.frame.Visible=alpha>.01
- h.frame.BackgroundTransparency=1-alpha*.62;h.stroke.Transparency=1-alpha*.1
+ h.frame.BackgroundTransparency=1-alpha;h.stroke.Transparency=1
 end
 
 -- Lightning. bolt() draws a broken line from `top` to `base` with neon

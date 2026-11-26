@@ -114,7 +114,7 @@ function V:update(dt,now)
    local gui=Instance.new('BillboardGui');gui.Name='FocusedRock'
    gui.AlwaysOnTop=true;gui.MaxDistance=100;gui.Parent=ctx.parent
    local title=Instance.new('TextLabel');title.Name='Mineral';title.Size=UDim2.new(1,0,0,22)
-   title.BackgroundTransparency=1;title.Font=Enum.Font.GothamBold;title.TextSize=13
+   title.BackgroundTransparency=1;title.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold);title.TextSize=13
    title.TextColor3=Color3.new(1,1,1);title.TextStrokeColor3=Color3.fromRGB(20,25,32);title.TextStrokeTransparency=.1;title.Parent=gui
    local status=title:Clone();status.Name='Order';status.TextSize=12
    status.Position=UDim2.fromOffset(0,20);status.Size=UDim2.new(1,0,0,15);status.Parent=gui

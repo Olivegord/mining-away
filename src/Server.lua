@@ -7127,7 +7127,7 @@ function scene.buyGear(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
  if not atStation(p,shopStations.Quartz,20) and not atStation(p,shopStations.Ruby,20) then notice(p,'Visit a shop stand.');return end
  transact(p,'gear:'..payload.txId,function(copy)
-  local ok,result=Shops.buyGear(copy,payload.upgradeId,payload.level,payload.txId,payload.runId)
+  local ok,result=Shops.buyGear(copy,payload.upgradeId,payload.level,payload.txId,payload.runId,payload.count)
   if ok then return result end;return nil,result
  end,function(result)
   refreshStats(p)

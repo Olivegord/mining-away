@@ -8,16 +8,20 @@ local Players=game:GetService('Players')
 local View={};View.__index=View
 View.Abilities=Crew
 local KEYS={{Enum.KeyCode.Q,Enum.KeyCode.ButtonX,'Q'},{Enum.KeyCode.F,Enum.KeyCode.ButtonY,'F'},{Enum.KeyCode.G,Enum.KeyCode.ButtonL1,'G'}}
-local INK=Color3.fromRGB(16,18,32)
+-- Flat UI (owner, Nov 25: "super flat and grid based ... no stupid prompts or
+-- icons for everything"): square soot blocks, Builder Mono, no pictograms.
+local INK=Color3.fromRGB(78,73,72)
+local BONE=Color3.fromRGB(246,244,243)
+local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
 local WHITE=Color3.new(1,1,1)
 local SIZE=84
 
 local function corner(parent,radius)
- local c=Instance.new('UICorner');c.CornerRadius=radius or UDim.new(1,0);c.Parent=parent;return c
+ local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,0);c.Parent=parent;return c
 end
 local function label(parent,text,size,color)
- local l=Instance.new('TextLabel');l.BackgroundTransparency=1;l.Text=text;l.Font=Enum.Font.BuilderSansExtraBold
- l.TextColor3=color or WHITE;l.TextScaled=true;l.TextStrokeColor3=INK;l.TextStrokeTransparency=.35;l.Parent=parent
+ local l=Instance.new('TextLabel');l.BackgroundTransparency=1;l.Text=text;l.FontFace=MONO_BOLD
+ l.TextColor3=color or BONE;l.TextScaled=true;l.TextStrokeColor3=INK;l.TextStrokeTransparency=1;l.Parent=parent
  local limit=Instance.new('UITextSizeConstraint');limit.MaxTextSize=size;limit.MinTextSize=8;limit.Parent=l
  return l
 end
@@ -61,7 +65,7 @@ local TOOLS={
  {id='vacuum',name='VACUUM',color=VACUUM_COLOR,keys={Enum.KeyCode.One,Enum.KeyCode.V,Enum.KeyCode.DPadLeft},hint='1'},
  {id='plot',name='PLOT',color=PLOT_COLOR,keys={Enum.KeyCode.Two,Enum.KeyCode.E,Enum.KeyCode.DPadDown},hint='2'},
 }
-local SLOT=72
+local SLOT=64
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
 local THROW_MIN=8
 local ARC_DOTS=24
@@ -377,32 +381,24 @@ end
 function View:buildTools()
  local refs=self.refs
  local bar=Instance.new('Frame');bar.Name='DigToolbar';bar.BackgroundTransparency=1;bar.Visible=false
- bar.AnchorPoint=Vector2.new(.5,1);bar.Size=UDim2.fromOffset(#TOOLS*(SLOT+10)-10,SLOT+8);bar.Parent=refs.gui
+ bar.AnchorPoint=Vector2.new(.5,1);bar.Size=UDim2.fromOffset(#TOOLS*(SLOT+4)-4,SLOT+8);bar.Parent=refs.gui
  local slots={}
  for i,tool in ipairs(TOOLS) do
   local holder=Instance.new('Frame');holder.Name='Slot_'..tool.id;holder.BackgroundTransparency=1
-  holder.Size=UDim2.fromOffset(SLOT,SLOT);holder.Position=UDim2.fromOffset((i-1)*(SLOT+10),0);holder.Parent=bar
+  holder.Size=UDim2.fromOffset(SLOT,SLOT);holder.Position=UDim2.fromOffset((i-1)*(SLOT+4),0);holder.Parent=bar
   local ring=Instance.new('TextButton');ring.Name='Button';ring.Text='';ring.AutoButtonColor=false
-  ring.Size=UDim2.fromOffset(SLOT,SLOT);ring.BackgroundColor3=INK;ring.BackgroundTransparency=.15;ring.Parent=holder;corner(ring,UDim.new(0,16))
+  ring.Size=UDim2.fromOffset(SLOT,SLOT);ring.BackgroundColor3=INK;ring.BackgroundTransparency=0;ring.BorderSizePixel=0;ring.Parent=holder
   local scale=Instance.new('UIScale');scale.Parent=ring
-  local stroke=Instance.new('UIStroke');stroke.Thickness=2;stroke.Color=tool.color;stroke.Transparency=.35;stroke.Parent=ring
-  if tool.id=='vacuum' then
-   -- A little funnel: a wide mouth over a narrow neck.
-   local mouth=Instance.new('Frame');mouth.AnchorPoint=Vector2.new(.5,.5);mouth.Position=UDim2.fromScale(.5,.26)
-   mouth.Size=UDim2.fromOffset(28,6);mouth.BackgroundColor3=tool.color;mouth.BorderSizePixel=0;mouth.Parent=ring;corner(mouth,UDim.new(0,3))
-   local neck=Instance.new('Frame');neck.AnchorPoint=Vector2.new(.5,.5);neck.Position=UDim2.fromScale(.5,.4)
-   neck.Size=UDim2.fromOffset(11,11);neck.BackgroundColor3=tool.color;neck.BorderSizePixel=0;neck.Rotation=45;neck.Parent=ring
-  else
-   -- A little javelin with a flag, tipped up.
-   local post=Instance.new('Frame');post.AnchorPoint=Vector2.new(.5,.5);post.Position=UDim2.fromScale(.48,.36)
-   post.Size=UDim2.fromOffset(4,34);post.Rotation=35;post.BackgroundColor3=Color3.fromRGB(200,170,140);post.BorderSizePixel=0;post.Parent=ring
-   local flag=Instance.new('Frame');flag.AnchorPoint=Vector2.new(0,.5);flag.Position=UDim2.fromScale(.28,.28)
-   flag.Size=UDim2.fromOffset(13,10);flag.Rotation=35;flag.BackgroundColor3=tool.color;flag.BorderSizePixel=0;flag.Parent=ring
-  end
-  local name=label(ring,tool.name,13);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.76);name.Size=UDim2.fromScale(.9,.3)
-  local key=label(ring,tool.hint,12,Color3.fromRGB(200,205,235));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(6,3);key.Size=UDim2.fromOffset(14,14)
+  local stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Parent=ring
+  -- One word and its key, no pictogram. A tool in hand turns the block
+  -- bone, with a band of live grain along its foot.
+  local name=label(ring,tool.name,12);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.54);name.Size=UDim2.fromScale(.86,.22)
+  local key=label(ring,tool.hint,11,Color3.fromRGB(168,160,159));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(6,5);key.Size=UDim2.fromOffset(12,12)
+  local flat=Shops and Shops.Flat
+  local band=nil
+  if flat then band=flat.grainBlock(ring,Color3.fromRGB(168,160,159),.5,{Name='Band',AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,4),Visible=false}) end
   ring.Activated:Connect(function() self:equip(tool.id) end)
-  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool}
+  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band}
  end
  local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
  local dots={}
@@ -598,12 +594,13 @@ function View:stepPlot(now,root)
   for id,s in pairs(self.slots) do
    local out=self.tool==id
    s.key.Visible=not touch
-   s.ring.BackgroundColor3=out and s.tool.color:Lerp(INK,.45) or INK
-   s.stroke.Thickness=out and 4 or 2;s.stroke.Transparency=out and 0 or .35
+   s.ring.BackgroundColor3=out and BONE or INK
+   s.name.TextColor3=out and INK or BONE
+   if s.band then s.band.Visible=out end
    local pop=pulse(clock-(self.equipAt or -10),.22)
-   s.scale.Scale=(out and 1.08 or 1)+(out and .12*pop or 0)
+   s.scale.Scale=1+(out and .05*pop or 0)
   end
-  if self.tool=='vacuum' then self.slots.vacuum.scale.Scale=1.08+.025*math.sin(now*30) end
+  if self.tool=='vacuum' then self.slots.vacuum.scale.Scale=1+.01*math.sin(now*30) end
   -- While a plot is dug its slot shows how far along it is and what the
   -- haul is worth so far (paid once, when the plot is finished).
   local progress=tonumber(player:GetAttribute('MA_DigPlotProgress'))
@@ -1003,10 +1000,10 @@ function View:button(i)
  local holder=Instance.new('Frame');holder.Name='Ability'..i;holder.BackgroundTransparency=1
  holder.Size=UDim2.fromOffset(SIZE,SIZE+26);holder.LayoutOrder=i;holder.Parent=self.dock
  local ring=Instance.new('TextButton');ring.Name='Button';ring.Text='';ring.AutoButtonColor=false
- ring.Size=UDim2.fromOffset(SIZE,SIZE);ring.BackgroundColor3=INK;ring.BackgroundTransparency=.15
+ ring.Size=UDim2.fromOffset(SIZE,SIZE);ring.BackgroundColor3=INK;ring.BackgroundTransparency=0;ring.BorderSizePixel=0
  ring.ClipsDescendants=false;ring.Parent=holder;corner(ring)
  local scale=Instance.new('UIScale');scale.Parent=ring
- local stroke=Instance.new('UIStroke');stroke.Thickness=3;stroke.Color=WHITE;stroke.Transparency=.4;stroke.Parent=ring
+ local stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Parent=ring
  -- The fill is a full circle; a gradient hides everything above the level,
  -- so it stays round (Roblox does not clip children to rounded corners).
  local fill=Instance.new('Frame');fill.Name='Fill';fill.BorderSizePixel=0;fill.Size=UDim2.fromScale(1,1)
@@ -1196,8 +1193,8 @@ function View:update(now)
     local deny=b.denyAt and -.08*pulse(now-b.denyAt,.25) or 0
     local fired=b.firedAt and .25*pulse(now-b.firedAt,.3) or 0
     b.scale.Scale=1+bounce+deny+fired
-    b.stroke.Color=ready and WHITE or color;b.stroke.Thickness=ready and 4+2*math.sin(now*9) or 3
-    b.stroke.Transparency=ready and 0 or .45
+    b.stroke.Color=BONE;b.stroke.Thickness=ready and 2 or 0
+    b.stroke.Transparency=ready and 0 or 1
     b.ring.BackgroundColor3=INK:Lerp(color,ready and .25 or .05)
     local keys=KEYS[i]
     b.key.Text=touch and '' or (ready and ('Press '..keys[3]) or keys[3])
