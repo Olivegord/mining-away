@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 26 (latest, third follow-up) — the bag must fill as the vacuum sucks
+
+"what NO NO NO. i mean the UI THAT THE VACUUM FILLS UP AS IT SUCKS!!! THAT STILL DOES NOT RESPOND". Read: the HUD bag must visibly fill with every piece the vacuum takes, at once. Built in PROJECT_STATE.
+
 ## November 26 (latest, second follow-up) — vacuum UI; UI at spawn
 
 "VACUUM UI IS STILL BROKEN. MOST UI DOEES NOT ANIMATE IN AT SPAWN". Read: the visible fault in Play was the Vacuum slot's band (a garbled strip of grain under the block); the HUD came up in one frame when the title lifted. Built in PROJECT_STATE.

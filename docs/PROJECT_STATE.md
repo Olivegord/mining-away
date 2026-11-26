@@ -1,3 +1,7 @@
+## November 26 (latest, third follow-up) — the bag fills piece by piece (`53f0d13`)
+
+Owner: the bag "THAT THE VACUUM FILLS UP AS IT SUCKS ... STILL DOES NOT RESPOND". Cause: the HUD bag only moved when the server paid a pile, a moment after its first piece went in, and a pile's 1–4 units are all paid on that first piece, so its other 2–4 pieces went in with the bag standing still. Fix (client only; the server still decides every unit): `DigCubeView Field:stepBagLead` counts, for each of your piles being vacuumed, its units × pieces in ÷ pieces, less what the server has paid for it, and publishes the sum as `MA_BagLead`. `TacticalHUD:animate` shows the bag as the server count plus that lead every frame: the number ticks, the squares fill, the newest square lights and the bag jolts (3.5%) with each piece. A pile stops leading 2.5 s after its last piece or when the vacuum stops, so the bag always settles on the server's count. **Not yet seen in Play** when this entry was written (Studio was in the owner's Play); see the install record.
+
 ## November 26 (latest, second follow-up) — vacuum slot band, HUD entrance at spawn (`16608e3`)
 
 Owner: "VACUUM UI IS STILL BROKEN. MOST UI DOEES NOT ANIMATE IN AT SPAWN". Branch `codex/shovel-rework`, installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335). **Not published.**
