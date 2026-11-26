@@ -170,20 +170,20 @@ local function slab(parent,o)
  local root=new('Frame',parent,{Name=o.name or 'Slab',Position=o.pos or UDim2.new(),AnchorPoint=o.anchor or Vector2.zero,Size=UDim2.fromOffset(w,h+d),BackgroundTransparency=1,ZIndex=z})
  local s={root=root,depth=d,color=o.color}
  if o.shadow~=false then
-  s.shadow=new('Frame',root,{Position=UDim2.fromOffset(0,d+4),Size=UDim2.fromOffset(w,h),BackgroundColor3=P.ink,BackgroundTransparency=.55,ZIndex=z});round(s.shadow,r)
+  s.shadow=new('Frame',root,{Position=UDim2.fromOffset(0,d+5),Size=UDim2.fromOffset(w,h),BackgroundColor3=P.ink,BackgroundTransparency=.78,ZIndex=z});round(s.shadow,r)
  end
  s.side=new('Frame',root,{Position=UDim2.fromOffset(0,d),Size=UDim2.fromOffset(w,h),BackgroundColor3=darker(o.color,.38),ZIndex=z});round(s.side,r)
- outline(s.side,o.outline or P.edge,o.stroke or 3)
+ local edge=o.outline or darker(o.color,.62)
+ outline(s.side,edge,o.stroke or 2.5)
  local class=o.button and 'TextButton' or 'Frame'
  s.face=new(class,root,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(w,h),BackgroundColor3=P.white,ZIndex=z+1})
  if o.button then s.face.Text='';s.face.AutoButtonColor=false;s.face.Selectable=true end
- round(s.face,r);outline(s.face,o.outline or P.edge,o.stroke or 3)
- s.grad=new('UIGradient',s.face,{Rotation=90,Color=ColorSequence.new({ColorSequenceKeypoint.new(0,lighter(o.color,.28)),ColorSequenceKeypoint.new(.5,o.color),ColorSequenceKeypoint.new(1,darker(o.color,.12))})})
- -- Reflective rim: a thin bright stroke just inside the outline.
- s.rim=new('Frame',s.face,{Position=UDim2.fromOffset(3,3),Size=UDim2.new(1,-6,1,-6),BackgroundTransparency=1,ZIndex=z+2})
- round(s.rim,inner(r,3));outline(s.rim,P.white,o.rimThick or 2,o.rimAlpha or .45)
- -- Gloss over the top half.
- if (o.gloss or .5)>0 then
+ round(s.face,r);s.faceStroke=outline(s.face,edge,o.stroke or 2.5)
+ s.grad=new('UIGradient',s.face,{Rotation=90,Color=ColorSequence.new({ColorSequenceKeypoint.new(0,lighter(o.color,.14)),ColorSequenceKeypoint.new(1,darker(o.color,.06))})})
+ -- The light catching the top edge: one thin line inside the outline.
+ s.rim=new('Frame',s.face,{Position=UDim2.new(0,math.max(6,math.min(r,14)),0,3),Size=UDim2.new(1,-2*math.max(6,math.min(r,14)),0,2),BackgroundColor3=P.white,
+  BackgroundTransparency=o.rimAlpha or .45,ZIndex=z+2});round(s.rim,1)
+ if (o.gloss or 0)>0 then
   s.gloss=new('Frame',s.face,{Position=UDim2.fromOffset(5,4),Size=UDim2.new(1,-10,o.gloss or .46,-4),BackgroundColor3=P.white,ZIndex=z+2})
   round(s.gloss,inner(r,4))
   new('UIGradient',s.gloss,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,o.glossAlpha or .55),NumberSequenceKeypoint.new(1,1)})})
@@ -191,7 +191,8 @@ local function slab(parent,o)
  s.content=new('Frame',s.face,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=z+3})
  function s.paint(color)
   s.color=color;s.side.BackgroundColor3=darker(color,.38)
-  s.grad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,lighter(color,.28)),ColorSequenceKeypoint.new(.5,color),ColorSequenceKeypoint.new(1,darker(color,.12))})
+  s.grad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,lighter(color,.14)),ColorSequenceKeypoint.new(1,darker(color,.06))})
+  if not o.outline then local e=darker(color,.62);s.faceStroke.Color=e;s.side:FindFirstChildOfClass('UIStroke').Color=e end
  end
  function s.resize(nw,nh)
   w,h=nw,nh;root.Size=UDim2.fromOffset(w,h+d)
@@ -205,10 +206,10 @@ local function shout(parent,text,size,z,color,align,drop)
  local function one(offset,fill,zz)
   local t=new('TextLabel',holder,{BackgroundTransparency=1,Position=UDim2.fromOffset(0,offset),Size=UDim2.fromScale(1,1),Text=text,TextSize=size,Font=TITLE,
    TextColor3=fill,TextXAlignment=align or Enum.TextXAlignment.Center,ZIndex=zz})
-  new('UIStroke',t,{Color=P.ink,Thickness=math.max(2,size/9),ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual,LineJoinMode=Enum.LineJoinMode.Round})
+  new('UIStroke',t,{Color=P.ink,Thickness=math.max(1.5,size/13),ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual,LineJoinMode=Enum.LineJoinMode.Round})
   return t
  end
- local back=one(drop or math.max(2,math.floor(size/10)),P.ink,z)
+ local back=one(drop or math.max(2,math.floor(size/12)),P.ink,z)
  local front=one(0,color or P.white,z+1)
  local o={holder=holder,front=front,back=back}
  function o.set(t) front.Text=t;back.Text=t end
@@ -321,98 +322,204 @@ function V.gear(o)
   for _,st in ipairs(o.stations()) do if st and (st.Position-root.Position).Magnitude<20 then return true end end
   return false
  end
- -- Built per open/resize, at the right size.
+
+ -- The item models (owner, Nov 25: "these are viewport images; they let the
+ -- models speak, and rely on barely any text"). Built from the game's own
+ -- shapes: the rock vacuum (DigVacuum's funnel), your drone, the crystal.
+ local function piece(model,name,size,cf,color,shape,material)
+  local q=Instance.new('Part');q.Name=name;q.Size=size;q.CFrame=cf;q.Color=color;q.Anchored=true;q.CanCollide=false
+  q.Material=material or Enum.Material.SmoothPlastic;if shape then q.Shape=shape end;q.TopSurface=Enum.SurfaceType.Smooth;q.BottomSurface=Enum.SurfaceType.Smooth
+  q.Parent=model;return q
+ end
+ local CYL=Enum.PartType.Cylinder
+ local VBODY,VTRIM,VMOUTH=Color3.fromRGB(58,66,92),Color3.fromRGB(255,214,120),Color3.fromRGB(120,226,214)
+ local function vacuum(model,stretch,widen)
+  local spec={{-1.15,1,.78,VBODY},{-.5,.3,.46,VTRIM},{-.22,.28,.66,VMOUTH},{.04,.26,.94,VMOUTH},{.28,.24,1.24,VMOUTH},{.5,.22,1.56,VMOUTH},{.7,.18,1.9,VMOUTH},{.86,.12,2.1,VTRIM}}
+  for i,s in ipairs(spec) do
+   local x=s[1]+(i>=3 and stretch or 0);local d=i>=3 and s[3]*(1+widen*(i-2)/6) or s[3]
+   piece(model,'F'..i,Vector3.new(s[2],d,d),CFrame.new(x,0,0)*CFrame.Angles(0,0,0),s[4],CYL,i>=3 and i<8 and Enum.Material.Metal or nil)
+  end
+  if stretch>0 then piece(model,'Hose',Vector3.new(stretch+.3,.4,.4),CFrame.new(-.5+stretch/2+.15,0,0),VTRIM,CYL) end
+  piece(model,'Glow',Vector3.new(.5,.84,.84),CFrame.new(-1.15,0,0),VMOUTH,CYL,Enum.Material.Neon)
+  piece(model,'Handle',Vector3.new(.9,.22,.22),CFrame.new(-1.2,.55,0),VBODY)
+ end
+ local function crystal(model,cf,scale)
+  local src=workspace:FindFirstChild('Crystal');local mesh=src and src:FindFirstChild('Mesh')
+  if mesh and mesh:IsA('BasePart') then
+   local c=mesh:Clone();c.Anchored=true
+   local k=scale/math.max(c.Size.X,c.Size.Y,c.Size.Z)
+   pcall(function() c.Size=c.Size*k end)
+   c.CFrame=cf;c.Color=Color3.fromRGB(232,70,96);c.Parent=model;return c
+  end
+  local c=piece(model,'Gem',Vector3.new(.9,1.6,.9)*scale/1.6,cf*CFrame.Angles(0,math.rad(45),0),Color3.fromRGB(232,70,96),nil,Enum.Material.Glass);return c
+ end
+ local function drone(model)
+  local mine
+  for _,folder in ipairs({workspace:FindFirstChild('MiningAway') and workspace.MiningAway:FindFirstChild('Drones'),workspace:FindFirstChild('Drones')}) do
+   if folder then for _,m in ipairs(folder:GetChildren()) do if m:IsA('Model') and not mine then mine=m end end end
+  end
+  local ok,copy=pcall(function() return mine and mine:Clone() end)
+  if ok and copy then
+   for _,d in ipairs(copy:GetDescendants()) do if d:IsA('BaseScript') or d:IsA('Sound') or d:IsA('ParticleEmitter') or d:IsA('BillboardGui') or d:IsA('Beam') then d:Destroy() end end
+   for _,d in ipairs(copy:GetDescendants()) do if d:IsA('BasePart') then d.Anchored=true end end
+   local cf,size=copy:GetBoundingBox();local k=2.4/math.max(size.X,size.Y,size.Z)
+   pcall(function() copy:ScaleTo(copy:GetScale()*k) end)
+   local c2=copy:GetBoundingBox();copy:PivotTo(copy:GetPivot()+(Vector3.new(0,.55,0)-c2.Position))
+   copy.Parent=model
+  else
+   piece(model,'Hull',Vector3.new(1.8,1.6,1.8),CFrame.new(0,.6,0),Color3.fromRGB(40,120,230))
+   piece(model,'Visor',Vector3.new(1.2,.35,.1),CFrame.new(0,.75,-.92),Color3.fromRGB(20,22,34))
+  end
+  -- A drill bit underneath: stepped cones of metal.
+  for i=1,4 do piece(model,'Bit'..i,Vector3.new(.3,.9-.2*i,.9-.2*i),CFrame.new(0,-.45-.28*i,0)*CFrame.Angles(0,0,math.rad(90)),Color3.fromRGB(200,206,220),CYL,Enum.Material.Metal) end
+ end
+ local MODELS={
+  reach=function(m) vacuum(m,1.2,0) end,
+  mouth=function(m) vacuum(m,0,1.1) end,
+  rope=function(m)
+   crystal(m,CFrame.new(0,0,0),2.2)
+   for i=1,18 do local a=i/18*math.pi*2
+    piece(m,'Rope'..i,Vector3.new(.5,.16,.16),CFrame.new(math.cos(a)*.75,.35,math.sin(a)*.75)*CFrame.Angles(0,-a+math.pi/2,0),Color3.fromRGB(214,190,140),CYL)
+   end
+   for i=1,6 do piece(m,'Tail'..i,Vector3.new(.45,.15,.15),CFrame.new(.75+i*.36,.35+i*.12,0)*CFrame.Angles(0,0,math.rad(18)),Color3.fromRGB(214,190,140),CYL) end
+  end,
+  drill=drone,
+  plot=function(m)
+   local layers={Color3.fromRGB(232,206,150),Color3.fromRGB(196,140,96),Color3.fromRGB(122,104,128)}
+   for i,c in ipairs(layers) do piece(m,'Layer'..i,Vector3.new(2.6,.55,2.6),CFrame.new(0,.6-(i-1)*.58,0),c) end
+   piece(m,'Pit',Vector3.new(1.1,.3,1.1),CFrame.new(-.45,.75,-.45),Color3.fromRGB(150,108,80))
+   piece(m,'Pole',Vector3.new(.1,1.5,.1),CFrame.new(.7,1.6,.7),Color3.fromRGB(240,240,250))
+   piece(m,'Flag',Vector3.new(.06,.5,.7),CFrame.new(.7,2.05,.38),Color3.fromRGB(255,96,120))
+   crystal(m,CFrame.new(-.45,1.15,-.45),.8)
+  end,
+  appraise=function(m)
+   for i=0,4 do piece(m,'Coin'..i,Vector3.new(.22,1.3,1.3),CFrame.new(.55,-.6+i*.24,0)*CFrame.Angles(0,0,math.rad(90))*CFrame.Angles(math.rad(i*7),0,0),Color3.fromRGB(255,200,60),CYL,Enum.Material.Metal) end
+   piece(m,'Coin5',Vector3.new(.22,1.3,1.3),CFrame.new(-.75,-.3,.4)*CFrame.Angles(math.rad(70),0,math.rad(20)),Color3.fromRGB(255,200,60),CYL,Enum.Material.Metal)
+   crystal(m,CFrame.new(-.55,.2,-.2)*CFrame.Angles(0,0,math.rad(-12)),1.9)
+  end,
+ }
+ local function viewport(parent,entry,z)
+  local vf=new('ViewportFrame',parent,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=z,Ambient=Color3.fromRGB(170,170,190),
+   LightColor=Color3.fromRGB(255,250,240),LightDirection=Vector3.new(-.6,-1,-.7)})
+  local world=new('WorldModel',vf)
+  local model=Instance.new('Model');model.Name=entry.id
+  pcall(MODELS[entry.icon] or MODELS.appraise,model)
+  model.Parent=world
+  local cf,size=model:GetBoundingBox()
+  local pivot=new('Part',model,{Name='Pivot',Size=Vector3.one*.1,Transparency=1,Anchored=true,CFrame=CFrame.new(cf.Position)})
+  model.PrimaryPart=pivot
+  local cam=new('Camera',vf,{FieldOfView=30})
+  local dist=math.max(size.X,size.Y,size.Z)*2.05+1
+  cam.CFrame=CFrame.lookAt(cf.Position+Vector3.new(0,dist*.32,dist),cf.Position)
+  vf.CurrentCamera=cam
+  return {frame=vf,model=model,base=model:GetPivot()}
+ end
+ -- Built per open/resize, at the right size (one stage, replaced whole).
  local function build()
-  for _,c in ipairs(holder:GetChildren()) do if not c:IsA('UIScale') then c:Destroy() end end
+  if parts.stage then parts.stage:Destroy() end
   table.clear(self.rows)
+  local stage=new('Frame',holder,{Name='Stage',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2});parts.stage=stage
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  local W=math.floor(math.min(660,v.X-40));local H=math.floor(math.min(560,v.Y-80))
-  local compact=W<540;self.compact=compact
+  local W=math.floor(math.min(780,v.X-40))
+  local compact=W<600;self.compact=compact
+  local pad=compact and 16 or 26;local gap=compact and 12 or 20
+  local header=compact and 58 or 74;local footer=compact and 60 or 74
+  local cw=math.floor((W-pad*2-gap*2)/3)
+  local ch=math.floor(math.min(cw*1.34,v.Y-80-header-footer-pad))
+  local H=header+ch+footer+pad
   holder.Size=UDim2.fromOffset(W,H)
-  -- The tray: a thick violet slab with a deep well inside.
-  local tray=slab(holder,{size=Vector2.new(W,H),color=P.frame,radius=30,depth=10,z=2,gloss=.18,glossAlpha=.7,stroke=4})
-  parts.tray=tray
-  local well=new('Frame',tray.content,{Position=UDim2.fromOffset(12,compact and 70 or 82),Size=UDim2.new(1,-24,1,compact and -84 or -100),BackgroundColor3=P.well,ZIndex=6})
-  round(well,20);outline(well,P.ink,3)
-  new('UIGradient',well,{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(200,200,200),P.white)})
-  pattern(well,20,7)
-  -- Inner shadow along the well's top edge.
-  local lid=new('Frame',well,{Size=UDim2.new(1,0,0,14),BackgroundColor3=P.ink,ZIndex=7});round(lid,20)
-  new('UIGradient',lid,{Rotation=90,Transparency=NumberSequence.new(.45,1)})
-  local list=new('ScrollingFrame',well,{Position=UDim2.fromOffset(0,4),Size=UDim2.new(1,0,1,-8),BackgroundTransparency=1,ScrollBarThickness=6,
-   ScrollBarImageColor3=P.rim,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y,ZIndex=8,Selectable=false})
-  new('UIListLayout',list,{Padding=UDim.new(0,compact and 10 or 14),SortOrder=Enum.SortOrder.LayoutOrder,HorizontalAlignment=Enum.HorizontalAlignment.Center})
-  new('UIPadding',list,{PaddingTop=UDim.new(0,10),PaddingBottom=UDim.new(0,14)})
-  parts.list=list;parts.listWidth=W-24-20
-  -- Title plaque: a gold slab, tilted, over the top-left corner.
-  local pw,ph=compact and 176 or 228,compact and 48 or 58
-  local plaque=slab(holder,{size=Vector2.new(pw,ph),pos=UDim2.fromOffset(-14,compact and -30 or -36),color=P.gold,radius=18,depth=7,z=30,stroke=4})
-  plaque.root.Rotation=-4
-  shout(plaque.content,'GEAR SHOP',compact and 26 or 32,40)
-  parts.plaque=plaque
-  -- Close: a fat red slab over the top-right corner.
-  local cs=compact and 48 or 56
-  local close=pressable(slab(holder,{size=Vector2.new(cs,cs),pos=UDim2.fromOffset(W-cs+14,-22),color=P.red,radius=16,depth=6,z=30,button=true,stroke=4}),function() self:close() end)
-  shout(close.content,'X',compact and 26 or 32,40)
-  -- Tabs.
+  parts.cw,parts.ch,parts.pad,parts.gap,parts.header=cw,ch,pad,gap,header
+  -- The panel: quiet, dark, one light line on top.
+  local panel=slab(stage,{size=Vector2.new(W,H),color=Color3.fromRGB(34,34,52),radius=28,depth=6,z=2,stroke=3,outline=Color3.fromRGB(8,8,16),rimAlpha=.75})
+  parts.panel=panel
+  -- Title: pixel letters, silver, spaced.
+  local titleF=new('Frame',panel.content,{Position=UDim2.fromOffset(pad,0),Size=UDim2.new(1,-pad*2,0,header),BackgroundTransparency=1,ZIndex=10})
+  local title=new('TextLabel',titleF,{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),Text='G E A R   S H O P',Font=Enum.Font.Arcade,TextSize=compact and 26 or 34,
+   TextColor3=P.white,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=11})
+  new('UIGradient',title,{Rotation=90,Color=ColorSequence.new(P.white,Color3.fromRGB(170,176,200))})
+  new('UIStroke',title,{Color=Color3.fromRGB(8,8,16),Thickness=3})
+  parts.plaque={root=titleF}
+  -- Money, top left; close, top right.
+  local mh=compact and 34 or 40
+  local pill=slab(panel.content,{size=Vector2.new(compact and 104 or 132,mh),pos=UDim2.fromOffset(pad,(header-mh)/2),color=Color3.fromRGB(20,20,32),radius=1,depth=3,z=12,stroke=2,outline=Color3.fromRGB(8,8,16),shadow=false,rimAlpha=.85})
+  local coin=slab(pill.content,{size=Vector2.new(mh-10,mh-10),pos=UDim2.fromOffset(5,5),color=P.gold,radius=1,depth=2,z=16,shadow=false,stroke=2})
+  shout(coin.content,'$',compact and 15 or 18,20)
+  local wallet=new('Frame',pill.content,{Position=UDim2.fromOffset(mh,0),Size=UDim2.new(1,-mh-8,1,0),BackgroundTransparency=1,ZIndex=16})
+  parts.wallet=shout(wallet,coins(shownMoney),compact and 18 or 22,18,P.gold,Enum.TextXAlignment.Left)
+  parts.pill=pill
+  local cs=mh
+  local close=pressable(slab(panel.content,{size=Vector2.new(cs,cs),pos=UDim2.new(1,-pad-cs,0,(header-cs)/2),color=Color3.fromRGB(236,64,82),radius=12,depth=4,z=12,button=true}),function() self:close() end)
+  shout(close.content,'X',compact and 18 or 22,20)
+  -- The cards' shelf.
+  local shelf=new('Frame',panel.content,{Position=UDim2.fromOffset(pad,header),Size=UDim2.fromOffset(W-pad*2,ch),BackgroundTransparency=1,ZIndex=8})
+  parts.list=shelf
+  -- Tabs: a dark bar under the cards, the chosen one lit.
   parts.tabs={}
-  local tw,th=compact and 104 or 128,compact and 40 or 46
+  local tw,th=compact and 104 or 128,compact and 36 or 42
+  local bar=new('Frame',panel.content,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-(footer-th-8)/2-2),Size=UDim2.fromOffset(tw*2+16,th+8),BackgroundColor3=Color3.fromRGB(18,18,30),ZIndex=10})
+  round(bar,1);outline(bar,Color3.fromRGB(8,8,16),2)
   for i,name in ipairs(Shops.GEAR_TABS) do
-   local t=pressable(slab(tray.content,{size=Vector2.new(tw,th),pos=UDim2.fromOffset(16+(i-1)*(tw+10),compact and 16 or 22),color=P.tab[name],radius=14,depth=5,z=10,button=true}),
+   local t=pressable(slab(bar,{size=Vector2.new(tw,th-4),pos=UDim2.fromOffset(4+(i-1)*(tw+8),2),color=P.tab[name],radius=1,depth=3,z=12,button=true,shadow=false}),
     function() if self.tab~=name then self:setTab(name,true) end end)
-   t.label=shout(t.content,name:upper(),compact and 18 or 22,14)
+   t.label=shout(t.content,name:upper(),compact and 16 or 19,16)
    parts.tabs[name]=t
   end
-  -- Money pill: a dark slab with a gold coin slab.
-  local mw,mh=compact and 122 or 156,compact and 40 or 46
-  local pill=slab(tray.content,{size=Vector2.new(mw,mh),pos=UDim2.new(1,-mw-16,0,compact and 16 or 22),color=Color3.fromRGB(48,24,122),radius=1,depth=4,z=10,gloss=.4,glossAlpha=.75})
-  local coin=slab(pill.content,{size=Vector2.new(mh-8,mh-8),pos=UDim2.fromOffset(4,4),color=P.gold,radius=1,depth=3,z=14,shadow=false,stroke=2.5})
-  shout(coin.content,'$',compact and 18 or 22,18)
-  local wallet=new('Frame',pill.content,{Position=UDim2.fromOffset(mh+2,0),Size=UDim2.new(1,-mh-10,1,0),BackgroundTransparency=1,ZIndex=14})
-  parts.wallet=shout(wallet,coins(shownMoney),compact and 21 or 26,16,P.gold,Enum.TextXAlignment.Left)
-  parts.pill=pill
-  -- Footer line under the well.
-  if H>380 then
-   local foot=new('TextLabel',tray.content,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-2),Size=UDim2.new(1,-40,0,18),BackgroundTransparency=1,
-    Text='Gear is permanent. It stays through every rebirth.',TextSize=14,Font=BODY,TextColor3=Color3.fromRGB(232,224,255),ZIndex=12})
-   well.Size=UDim2.new(1,-24,1,compact and -92 or -106)
-  end
  end
- -- One row per gear item.
- local function buildRow(entry,order)
-  local compact=self.compact
-  local W=parts.listWidth;local H=compact and 92 or 108
-  local wrap=new('Frame',parts.list,{Size=UDim2.fromOffset(W,H+12),BackgroundTransparency=1,LayoutOrder=order,ZIndex=9})
+ -- One tall card per gear item: the model speaks; little text.
+ local function buildCard(entry,index)
+  local cw,ch,gap=parts.cw,parts.ch,parts.gap
+  local color=Color3.fromRGB(table.unpack(entry.color))
+  local wrap=new('Frame',parts.list,{Position=UDim2.fromOffset((index-1)*(cw+gap),0),Size=UDim2.fromOffset(cw,ch),BackgroundTransparency=1,ZIndex=9})
   local slide=new('Frame',wrap,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=9})
   local sc=new('UIScale',slide)
-  local card=slab(slide,{size=Vector2.new(W,H),color=P.row,radius=20,depth=6,z=10,gloss=.42,glossAlpha=.35,rimAlpha=.2})
-  card.side.BackgroundColor3=P.rowSide
-  local color=Color3.fromRGB(table.unpack(entry.color))
-  local T=compact and 62 or 76
-  local tile=slab(card.content,{size=Vector2.new(T,T),pos=UDim2.fromOffset(12,(H-T)/2-3),color=color,radius=18,depth=5,z=14,shadow=false})
-  local tileScale=new('UIScale',tile.root)
-  glyph(tile.content,entry.icon,20)
-  local bw=compact and 104 or 136;local bh=compact and 46 or 54
-  local x=T+28
-  local nameF=new('Frame',card.content,{Position=UDim2.fromOffset(x,compact and 6 or 8),Size=UDim2.new(1,-x-bw-24,0,compact and 28 or 32),BackgroundTransparency=1,ZIndex=16})
-  shout(nameF,entry.title,compact and 22 or 26,16,P.white,Enum.TextXAlignment.Left)
-  local blurbF=new('Frame',card.content,{Position=UDim2.fromOffset(x,compact and 34 or 42),Size=UDim2.new(1,-x-bw-24,0,20),BackgroundTransparency=1,ZIndex=16})
-  local blurb=body(blurbF,entry.blurb,compact and 14 or 16,P.muted,16);blurb.TextTruncate=Enum.TextTruncate.AtEnd
-  local pipRow=new('Frame',card.content,{Position=UDim2.fromOffset(x,compact and 60 or 70),Size=UDim2.new(1,-x-bw-24,0,22),BackgroundTransparency=1,ZIndex=16})
-  local pips={}
-  local pw=compact and 15 or 19
-  for i=1,entry.max do
-   local pip=new('Frame',pipRow,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset((i-1)*(pw+5)+pw/2,11),Size=UDim2.fromOffset(pw,compact and 13 or 15),BackgroundColor3=Color3.fromRGB(224,220,244),ZIndex=17})
-   round(pip,6);outline(pip,P.edge,2.2)
-   local shine=new('Frame',pip,{Position=UDim2.fromOffset(3,2),Size=UDim2.new(1,-6,.35,0),BackgroundColor3=P.white,BackgroundTransparency=.45,ZIndex=18});round(shine,3)
-   pips[i]=pip
+  local r=22
+  -- Halo bleeding out in the item's colour.
+  for k,spec in ipairs({{14,.86},{6,.7}}) do
+   local h=new('Frame',slide,{Position=UDim2.fromOffset(-spec[1]/2,-spec[1]/2+2),Size=UDim2.new(1,spec[1],1,spec[1]),BackgroundColor3=color,BackgroundTransparency=spec[2],ZIndex=9});round(h,r+spec[1]/2)
   end
-  local statX=entry.max*(pw+5)+8
-  local stat=new('TextLabel',pipRow,{BackgroundTransparency=1,Position=UDim2.fromOffset(statX,0),Size=UDim2.new(1,-statX,1,0),Text='',RichText=true,
-   TextSize=compact and 14 or 17,Font=BODY,TextColor3=P.ink,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=17,TextTruncate=Enum.TextTruncate.AtEnd})
-  local row={entry=entry,root=wrap,slide=slide,scale=sc,card=card,tile=tile,tileScale=tileScale,pips=pips,stat=stat,level=-1}
-  row.button=pressable(slab(card.content,{size=Vector2.new(bw,bh),pos=UDim2.new(1,-bw-14,0,(H-bh)/2-4),color=P.buy,radius=16,depth=6,z=20,button=true}),function(b)
+  local bh=math.floor(math.max(40,ch*.17))
+  local cardH=ch-8
+  local card=new('Frame',slide,{Size=UDim2.fromOffset(cw,cardH),BackgroundColor3=darker(color,.42),ZIndex=10});round(card,r)
+  outline(card,darker(color,.78),3)
+  -- Soft centre light (stacked circles), the glowing rim, a top line.
+  for k,f in ipairs({{1.15,.72},{.85,.6},{.55,.5}}) do
+   local glow=new('Frame',card,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.42),Size=UDim2.fromOffset(cw*f[1],cw*f[1]),BackgroundColor3=lighter(color,.1*k),BackgroundTransparency=f[2],ZIndex=11})
+   round(glow,1)
+  end
+  local rimF=new('Frame',card,{Position=UDim2.fromOffset(3,3),Size=UDim2.new(1,-6,1,-6),BackgroundTransparency=1,ZIndex=12});round(rimF,r-3);outline(rimF,lighter(color,.45),2.5,.15)
+  local line=new('Frame',card,{Position=UDim2.new(0,16,0,6),Size=UDim2.new(1,-32,0,2),BackgroundColor3=P.white,BackgroundTransparency=.4,ZIndex=13});round(line,1)
+  -- Rays turning slowly behind the model (a CanvasGroup clips them).
+  local rays=new('CanvasGroup',card,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,GroupTransparency=.1,ZIndex=12});round(rays,r)
+  local spin=new('Frame',rays,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.42),Size=UDim2.fromOffset(cw*1.6,cw*1.6),BackgroundTransparency=1,ZIndex=12})
+  for i=0,11 do
+   local ray=new('Frame',spin,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(0,cw*.09,1,0),Rotation=i*15,BackgroundColor3=P.white,BackgroundTransparency=.9,ZIndex=12})
+   new('UIGradient',ray,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,0),NumberSequenceKeypoint.new(1,1)})})
+  end
+  -- Sparkles.
+  local sparks={}
+  for i=1,4 do
+   local s=new('Frame',card,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(({.18,.82,.26,.76})[i],({.2,.26,.62,.58})[i]),Size=UDim2.fromOffset(8,8),Rotation=45,BackgroundColor3=P.white,ZIndex=14})
+   round(s,2);sparks[i]=s
+  end
+  -- The model.
+  local vfHolder=new('Frame',card,{Position=UDim2.fromOffset(6,ch*.1),Size=UDim2.new(1,-12,0,ch*.56),BackgroundTransparency=1,ZIndex=15})
+  local vp=viewport(vfHolder,entry,15)
+  -- Name (small, top), level (tiny, top right), stat (under the model).
+  local nameF=new('Frame',card,{Position=UDim2.fromOffset(12,8),Size=UDim2.new(1,-24,0,ch*.1),BackgroundTransparency=1,ZIndex=16})
+  shout(nameF,string.upper(entry.title),math.clamp(math.floor(cw/9),13,19),16,P.white,Enum.TextXAlignment.Center)
+  local pips={}
+  local pipRow=new('Frame',card,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,ch*.66),Size=UDim2.fromOffset(entry.max*16,10),BackgroundTransparency=1,ZIndex=16})
+  for i=1,entry.max do
+   local pip=new('Frame',pipRow,{Position=UDim2.fromOffset((i-1)*16+2,0),Size=UDim2.fromOffset(12,10),BackgroundColor3=Color3.fromRGB(0,0,0),BackgroundTransparency=.55,ZIndex=17})
+   round(pip,4);outline(pip,darker(color,.7),1.5);pips[i]=pip
+  end
+  local statF=new('Frame',card,{Position=UDim2.new(0,8,0,ch*.66+14),Size=UDim2.new(1,-16,0,22),BackgroundTransparency=1,ZIndex=16})
+  local stat=shout(statF,'',math.clamp(math.floor(cw/11),12,17),16,P.white,Enum.TextXAlignment.Center,2)
+  local row={entry=entry,root=wrap,slide=slide,scale=sc,card=card,pips=pips,stat=stat,level=-1,vp=vp,spin=spin,sparks=sparks,color=color}
+  row.tile={root=vfHolder};row.tileScale=new('UIScale',vfHolder)
+  -- Price: a chunky button along the bottom.
+  row.button=pressable(slab(card,{size=Vector2.new(cw-20,bh),pos=UDim2.new(0,10,1,-bh-12),color=P.buy,radius=14,depth=4,z=20,button=true,shadow=false}),function(b)
    local p=o.profile();if not p then return end
    local level=Shops.gearLevel(p,entry.id)
    if level>=entry.max or self.pending[entry.id] then return end
@@ -424,27 +531,29 @@ function V.gear(o)
    end
    if o.send(entry.id,level) then self.pending[entry.id]=os.clock();row.price.set('...') end
   end)
-  row.price=shout(row.button.content,'',compact and 22 or 27,26)
-  -- A shine band that sweeps across affordable buttons.
-  local band=new('Frame',row.button.face,{Position=UDim2.fromScale(-.5,0),Size=UDim2.new(.28,0,1,0),BackgroundColor3=P.white,BackgroundTransparency=.55,ZIndex=24})
+  row.price=shout(row.button.content,'',math.clamp(math.floor(bh*.5),16,26),26)
+  local band=new('Frame',row.button.face,{Position=UDim2.fromScale(-.5,0),Size=UDim2.new(.3,0,1,0),BackgroundColor3=P.white,BackgroundTransparency=.6,ZIndex=24})
   new('UIGradient',band,{Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,.2),NumberSequenceKeypoint.new(1,1)})})
-  row.band=band
-  row.button.face.ClipsDescendants=true
+  row.band=band;row.button.face.ClipsDescendants=true
   return row
  end
  function self:paintRow(row,p,celebrate)
-  local e=row.entry;local level=Shops.gearLevel(p,e.id);local color=Color3.fromRGB(table.unpack(e.color))
-  for i,pip in ipairs(row.pips) do pip.BackgroundColor3=i<=level and color or Color3.fromRGB(224,220,244) end
+  local e=row.entry;local level=Shops.gearLevel(p,e.id)
+  for i,pip in ipairs(row.pips) do
+   local on=i<=level
+   pip.BackgroundColor3=on and lighter(row.color,.35) or Color3.fromRGB(0,0,0);pip.BackgroundTransparency=on and 0 or .55
+  end
   local now=e.value(level)
   if level>=e.max then
-   row.stat.Text=string.format('%s <b>%g%s</b>  <font color="#C08A10"><b>MAX</b></font>',e.stat,now,e.unit)
+   row.stat.set(string.format('%g%s',now,e.unit))
    row.button.paint(P.max);row.price.set('MAX');row.band.Visible=false;row.affordable=false
   else
-   row.stat.Text=string.format('%s %g%s <font color="#25A845"><b>→ %g%s</b></font>',e.stat,now,e.unit,e.value(level+1),e.unit)
+   row.stat.set(string.format('%g → %g%s',now,e.value(level+1),e.unit))
    local price=Shops.gearPrice(e,level)
    local afford=balance()>=price
-   row.button.paint(afford and P.buy or P.poor)
+   row.button.paint(afford and P.buy or Color3.fromRGB(70,70,96))
    if not self.pending[e.id] then row.price.set(money(price)) end
+   row.price.front.TextColor3=afford and P.white or Color3.fromRGB(200,200,220)
    row.band.Visible=afford;row.affordable=afford
   end
   if celebrate and row.level>=0 and level>row.level then self:celebrate(row,level) end
@@ -453,23 +562,23 @@ function V.gear(o)
  function self:celebrate(row,level)
   local pip=row.pips[level]
   if pip then local s=new('UIScale',pip,{Scale=0});tween(s,.35,{Scale=1},Enum.EasingStyle.Back);task.delay(.4,function() s:Destroy() end) end
-  row.tileScale.Scale=1.3;tween(row.tileScale,.45,{Scale=1},Enum.EasingStyle.Back)
-  local flash=new('Frame',row.card.face,{Size=UDim2.fromScale(1,1),BackgroundColor3=P.white,BackgroundTransparency=.05,ZIndex=40});round(flash,20)
+  row.tileScale.Scale=1.35;tween(row.tileScale,.5,{Scale=1},Enum.EasingStyle.Back)
+  row.spinBoost=os.clock()
+  local flash=new('Frame',row.card,{Size=UDim2.fromScale(1,1),BackgroundColor3=P.white,BackgroundTransparency=.1,ZIndex=40});round(flash,22)
   tween(flash,.5,{BackgroundTransparency=1}).Completed:Connect(function() flash:Destroy() end)
-  local color=Color3.fromRGB(table.unpack(row.entry.color))
-  local origin=row.button.root.AbsolutePosition+row.button.root.AbsoluteSize/2-gui.AbsolutePosition
-  for i=1,16 do
-   local bit=new('Frame',gui,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(origin.X,origin.Y),Size=UDim2.fromOffset(12,12),
-    BackgroundColor3=({color,P.gold,P.white,P.buy})[i%4+1],Rotation=math.random(0,90),ZIndex=60});round(bit,3);outline(bit,P.edge,2)
-   local a=math.rad(math.random(195,345));local d=math.random(70,150)
-   tween(bit,.6,{Position=UDim2.fromOffset(origin.X+math.cos(a)*d,origin.Y+math.sin(a)*d),Rotation=bit.Rotation+200,Size=UDim2.fromOffset(4,4)},
+  local origin=row.card.AbsolutePosition+row.card.AbsoluteSize*Vector2.new(.5,.4)-gui.AbsolutePosition
+  for i=1,18 do
+   local bit=new('Frame',gui,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(origin.X,origin.Y),Size=UDim2.fromOffset(10,10),
+    BackgroundColor3=({row.color,P.gold,P.white})[i%3+1],Rotation=45,ZIndex=60});round(bit,2)
+   local a=math.rad(i/18*360);local d=math.random(80,150)
+   tween(bit,.6,{Position=UDim2.fromOffset(origin.X+math.cos(a)*d,origin.Y+math.sin(a)*d),Size=UDim2.fromOffset(3,3),BackgroundTransparency=.3},
     Enum.EasingStyle.Quint).Completed:Connect(function() bit:Destroy() end)
   end
-  local plus=new('Frame',gui,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(origin.X,origin.Y-6),Size=UDim2.fromOffset(200,44),BackgroundTransparency=1,ZIndex=61})
+  local plus=new('Frame',gui,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(origin.X,origin.Y),Size=UDim2.fromOffset(200,44),BackgroundTransparency=1,ZIndex=61})
   local ps=new('UIScale',plus,{Scale=.4})
   shout(plus,'LEVEL '..level..'!',30,62,P.gold)
   tween(ps,.3,{Scale=1},Enum.EasingStyle.Back)
-  tween(plus,.8,{Position=UDim2.fromOffset(origin.X,origin.Y-74)},Enum.EasingStyle.Quint)
+  tween(plus,.8,{Position=UDim2.fromOffset(origin.X,origin.Y-70)},Enum.EasingStyle.Quint)
   task.delay(.55,function() tween(ps,.2,{Scale=0},Enum.EasingStyle.Back,Enum.EasingDirection.In) end)
   task.delay(.85,function() plus:Destroy() end)
   if o.audio then o.audio:play('sale_gem',nil,{level=.6});task.delay(.12,function() o.audio:play('sale_credit',nil,{level=.6}) end) end
@@ -478,9 +587,8 @@ function V.gear(o)
   self.tab=name
   for key,t in pairs(parts.tabs) do
    local on=key==name
-   t.paint(on and P.tab[key] or darker(P.tab[key]:Lerp(P.deep,.5),.1))
-   tween(t.scale,.16,{Scale=on and 1.06 or .94},Enum.EasingStyle.Back)
-   t.label.front.TextColor3=on and P.white or Color3.fromRGB(214,206,250)
+   t.paint(on and P.tab[key] or Color3.fromRGB(44,44,64))
+   t.label.front.TextColor3=on and P.white or Color3.fromRGB(150,150,176)
   end
   for _,row in ipairs(self.rows) do row.root:Destroy() end
   table.clear(self.rows)
@@ -488,19 +596,19 @@ function V.gear(o)
   local i=0
   for _,entry in ipairs(Shops.GEAR) do
    if entry.tab==name then
-    i+=1;local row=buildRow(entry,i);table.insert(self.rows,row)
+    i+=1;local row=buildCard(entry,i);table.insert(self.rows,row)
     if p then self:paintRow(row,p,false) end
     if animate~=false then
-     row.slide.Position=UDim2.fromOffset(70,0);row.scale.Scale=.86
-     task.delay((i-1)*.06,function()
-      if row.slide.Parent then tween(row.slide,.34,{Position=UDim2.fromOffset(0,0)},Enum.EasingStyle.Back);tween(row.scale,.34,{Scale=1},Enum.EasingStyle.Back) end
+     row.slide.Position=UDim2.fromOffset(0,40);row.scale.Scale=.8
+     task.delay((i-1)*.07,function()
+      if row.slide.Parent then tween(row.slide,.36,{Position=UDim2.fromOffset(0,0)},Enum.EasingStyle.Back);tween(row.scale,.36,{Scale=1},Enum.EasingStyle.Back) end
      end)
     end
    end
   end
-  parts.list.CanvasPosition=Vector2.zero
   if o.audio and animate then o.audio:play('click') end
  end
+
  function self:update(p)
   for id,at in pairs(self.pending) do if os.clock()-at>4 then self.pending[id]=nil end end
   if not p or not parts.list then return end
@@ -529,9 +637,8 @@ function V.gear(o)
   parts.wallet.set(coins(shownMoney))
   self:setTab(tab or self.tab,not was)
   if not was then
-   dim.BackgroundTransparency=1;tween(dim,.2,{BackgroundTransparency=.45})
+   dim.BackgroundTransparency=1;tween(dim,.2,{BackgroundTransparency=.4})
    pop.Scale=.5;tween(pop,.36,{Scale=1},Enum.EasingStyle.Back)
-   parts.plaque.root.Rotation=-16;tween(parts.plaque.root,.6,{Rotation=-4},Enum.EasingStyle.Elastic)
    if o.audio then o.audio:play('click') end
    if UIS.GamepadEnabled and self.rows[1] then GS.SelectedObject=self.rows[1].button.face end
   end
@@ -569,7 +676,12 @@ function V.gear(o)
   local sweep=(t*.6)%1.8
   for i,row in ipairs(self.rows) do
    if row.affordable then row.band.Position=UDim2.fromScale(-.5+sweep*1.1,0) end
-   row.tile.root.Rotation=math.sin(t*2+i)*3
+   -- The model turns and bobs; the rays turn; sparkles twinkle.
+   local boost=row.spinBoost and math.max(0,1-(os.clock()-row.spinBoost)/.8) or 0
+   row.turn=(row.turn or i*1.3)+(.012+boost*.25)
+   row.vp.model:PivotTo(row.vp.base*CFrame.new(0,math.sin(t*1.6+i)*.08,0)*CFrame.Angles(0,row.turn,0))
+   row.spin.Rotation=(t*8+i*20)%360
+   for k,sp in ipairs(row.sparks) do local a=(math.sin(t*2.2+k*1.7+i)+1)/2;sp.BackgroundTransparency=1-a*.9;sp.Size=UDim2.fromOffset(4+a*6,4+a*6) end
    if self.pending[row.entry.id] and os.clock()-self.pending[row.entry.id]>4 then self.pending[row.entry.id]=nil;local p=o.profile();if p then self:paintRow(row,p,false) end end
   end
   if not self.closing and not near() then self:close() end
