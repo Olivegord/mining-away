@@ -23,6 +23,10 @@ for _,mod in ipairs(Workshop.PAYOUT_MODS) do
    alias=type(fx)=='string' and fx or nil,fx=type(fx)=='table' and fx or nil})
  end
 end
+-- Gem traits (DigCube.rollGem): their own pair of emitters, listed first so
+-- a trait is the colour a gem glows (V.glow) and the first word on its label.
+table.insert(icons,1,{bit=bits.Prismatic,name='Prismatic',color=Color3.fromRGB(255,170,226),fx={'prism','prismHaze'}})
+table.insert(icons,2,{bit=bits.Flawless,name='Flawless',color=Color3.fromRGB(236,246,255),fx={'glint','glintHaze'}})
 -- A mask with each borrowed look switched on under the name it borrows.
 local function effective(mask)
  local m=mask
@@ -158,6 +162,14 @@ local styles={
   color=Color3.fromRGB(150,142,136),endColor=Color3.fromRGB(92,88,86),spread=70,gravity=-.6,drag=1.6,cloud=true,alpha=.7},
  aurora={name='AuroraMotes',texture=star,light=.9,size=.36,life={.9,1.9},speed={1.2,3.6},
   color=Color3.fromRGB(150,255,214),endColor=Color3.fromRGB(176,138,255),spread=80,gravity=1.4,drag=1.2},
+ glint={name='FlawlessGlint',texture=star,light=1,size=.40,life={.35,.85},speed={.3,1.4},
+  color=white,endColor=Color3.fromRGB(214,236,255),spread=180,gravity=.5,drag=1.5},
+ glintHaze={name='FlawlessHaze',texture=smoke,light=.6,size=2.3,life={1,2},speed={.3,1.2},
+  color=Color3.fromRGB(242,248,255),endColor=Color3.fromRGB(198,218,240),spread=60,gravity=.4,drag=2,cloud=true,alpha=.84},
+ prism={name='PrismMotes',texture=star,light=1,size=.38,life={.8,1.6},speed={1,3},
+  color=Color3.fromRGB(255,140,206),endColor=Color3.fromRGB(118,222,255),spread=120,gravity=1,drag=1.2},
+ prismHaze={name='PrismHaze',texture=smoke,light=.55,size=2.8,life={1.1,2.2},speed={.5,1.8},
+  color=Color3.fromRGB(255,214,140),endColor=Color3.fromRGB(168,140,255),spread=60,gravity=.5,drag=2,cloud=true,alpha=.8},
  auroraHaze={name='AuroraHaze',texture=smoke,light=.5,size=3.2,life={1.2,2.4},speed={.6,2.2},
   color=Color3.fromRGB(110,236,190),endColor=Color3.fromRGB(120,90,210),spread=60,gravity=.5,drag=2,cloud=true,alpha=.78},
 }

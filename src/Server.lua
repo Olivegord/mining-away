@@ -1106,7 +1106,14 @@ local pickupSerial=0
 function scene.oreExpired(drop,at)
  -- (A gem on someone's tether rope never expires while they tow it.)
  if drop.towedBy and at-(drop.towedAt or 0)<6 then return false end
- return (drop.modifiers or 0)==0 and OreDrops.expired(drop.refreshedAt or drop.spawnAt,at,drop.returnUntil)
+ return scene.oreTimedMods(drop)==0 and OreDrops.expired(drop.refreshedAt or drop.spawnAt,at,drop.returnUntil)
+end
+-- The modifiers that keep a drop waiting (a dig gem's own rolled size and
+-- trait do not: it still waits its gemWait like any gem).
+function scene.oreTimedMods(drop)
+ local m=drop.modifiers or 0
+ if drop.digRoll then m=bit32.band(m,bit32.bnot(drop.digRoll.mask)) end
+ return m
 end
 function scene.outsidePickupBed(field,position)
  local point=field.CFrame:PointToObjectSpace(position)
@@ -1145,7 +1152,8 @@ function scene.spawnOrePickup(template,drop,position,velocity,color)
  for key in pairs(chip:GetAttributes()) do chip:SetAttribute(key,nil) end
  chip.Name=drop.raw and (drop.compacted and 'PressedCargo' or 'RawCrystalCargo') or 'OreFragment'
  chip.Size=drop.raw and Vector3.new(table.unpack(drop.compacted and Workshop.BLOCK_SIZE or Workshop.ROCK_SIZE)) or Vector3.new(.97,.73,.88)
- if drop.raw and not drop.compacted then chip.Size*=Mining.ORE_SIZE_SCALE[Mining.sizeTier(drop.modifiers)] end
+ if drop.digRoll then chip.Size*=Config.DigCube.gemScale(drop.digRoll.kg);chip:SetAttribute('GemWeight',drop.digRoll.kg)
+ elseif drop.raw and not drop.compacted then chip.Size*=Mining.ORE_SIZE_SCALE[Mining.sizeTier(drop.modifiers)] end
  chip.Position=position
  chip.Color=color
  chip.Material=drop.compacted and Enum.Material.Metal or Enum.Material.SmoothPlastic
@@ -1162,7 +1170,7 @@ function scene.spawnOrePickup(template,drop,position,velocity,color)
  if drop.modifiers and drop.modifiers~=0 then chip:SetAttribute('RockModifiers',drop.modifiers) end
  -- A dig gem is taken by the vacuum only (DigVacuum; 'VacuumGem').
  if drop.digTier then chip:SetAttribute('DigGem',true) end
- chip:SetAttribute('SpawnAt',launchAt);chip:SetAttribute('ExpiresAt',(drop.modifiers or 0)==0 and OreDrops.deadline(launchAt,drop.returnUntil) or nil);chip:SetAttribute('FloorY',drop.floor);chip:SetAttribute('Homing',false)
+ chip:SetAttribute('SpawnAt',launchAt);chip:SetAttribute('ExpiresAt',scene.oreTimedMods(drop)==0 and OreDrops.deadline(launchAt,drop.returnUntil) or nil);chip:SetAttribute('FloorY',drop.floor);chip:SetAttribute('Homing',false)
  chip:SetAttribute('PickupId',pickupSerial);chip:SetAttribute('Position',position);chip:SetAttribute('Velocity',velocity);chip:SetAttribute('SnapshotAt',launchAt)
  if drop.oreArc then
   chip:SetAttribute('OreLaunchOrigin',position)
@@ -1601,7 +1609,7 @@ function scene.creditOreDrop(p,drop,id,target,quiet,roomy)
  if drop.digTier then
   streak=scene.digStreakNext(p);mult=Config.DigCube.streakMult(streak)
   local marks=scene.weatherMarks(drop.modifiers)
-  if mult>1 or marks>0 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult,marks) or material end
+  if mult>1 or marks>0 then material=scene.digGemCargo(drop.digTier,drop.digVolume,mult,marks,drop.digRoll) or material end
  end
  local accepted=Pro.addCargo(data(p),material,drop.units,roomy and 1e9 or scene.bagCapacity(p))
  if accepted>0 then
@@ -5997,8 +6005,8 @@ function scene.digLaunch(p,owner,cargo,material,stone,rareGem,position,color,nod
  end
  scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId=nodeId,
   material=cargo,tierMaterial=material,value=Workshop.saleItem(cargo).cash,
-  stone=stone,rareGem=rareGem,units=1,raw=true,oreArc=true,floor=(floor or guess)+.22,reachBonus=0,modifiers=gem and scene.weatherMark() or 0,geode=high==true,
-  digTier=gem and gem.tier or nil,digVolume=gem and gem.volume or nil,returnUntil=(gem and p.digPlot) and now+DigCube.PLOT.gemWait or nil},
+  stone=stone,rareGem=rareGem,units=1,raw=true,oreArc=true,floor=(floor or guess)+.22,reachBonus=0,modifiers=gem and bit32.bor(scene.weatherMark(),gem.roll and gem.roll.mask or 0) or 0,geode=high==true,
+  digTier=gem and gem.tier or nil,digVolume=gem and gem.volume or nil,digRoll=gem and gem.roll or nil,returnUntil=(gem and p.digPlot) and now+DigCube.PLOT.gemWait or nil},
   position,Vector3.new(vx,vy,vz),color)
 end
 -- Plain rock from a chunk, in the stone of its depth (deeper rock sells for
@@ -6124,19 +6132,24 @@ function scene.digCollectRubble(p,payload)
   end
  end
 end
--- A gem's cargo: its value from the volume of the cell that held it.
-function scene.digGemCargo(tier,volume,mult,marks)
+-- A gem's cargo. Rolled (`roll`, DigCube.rollGem): its ore's price per kg,
+-- with its size and trait bits; else (a sealed gem paid at a chunk reset)
+-- its value from the volume of the cell that held it.
+function scene.digGemCargo(tier,volume,mult,marks,roll)
  local ore=DigCube.ORES[tier]
  local material=ore and Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not material then return nil,nil end
- local value=DigCube.gemPrice(tier,volume,mult)
- return Workshop.saleCargo(ore.material,value,false,100,0,marks or 0,'Original'),ore
+ local value=roll and DigCube.gemValue(tier,roll.kg,mult) or DigCube.gemPrice(tier,volume,mult)
+ local mask=bit32.bor(marks or 0,roll and roll.mask or 0)
+ return Workshop.saleCargo(ore.material,value,false,100,0,mask,'Original'),ore
 end
+scene.gemRandom=Random.new()
 function scene.digGem(p,owner,tier,volume,position,high)
  if not healthy(p) then return end
- local cargo,ore=scene.digGemCargo(tier,volume)
+ local roll=DigCube.rollGem(tier,function() return scene.gemRandom:NextNumber() end)
+ local cargo,ore=scene.digGemCargo(tier,volume,1,0,roll)
  if not cargo then return end
- scene.digLaunch(p,owner,cargo,ore.material,false,true,position,Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3]),'dig:gem:'..scene.digNextGem(),high,{tier=tier,volume=volume})
+ scene.digLaunch(p,owner,cargo,ore.material,false,true,position,Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3]),'dig:gem:'..scene.digNextGem(),high,{tier=tier,volume=volume,roll=roll})
  p.dirty=true;p.publishDirty=true
 end
 -- Replicate new ops at most thirty times a second, 64 per attribute so only

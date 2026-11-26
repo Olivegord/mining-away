@@ -231,10 +231,13 @@ local payoutMods={
  {bit=128,name='Ashen',cash=.25,weather='ash',color={214,196,182}},
  {bit=256,name='Rimed',cash=.25,weather='rime',color={160,222,255}},
  {bit=512,name='Aurora',cash=.35,weather='aurora',color={118,248,196}},
+ -- Gem traits (DigCube.rollGem): a clear stone and a rainbow one.
+ {bit=1024,name='Flawless',cash=1},
+ {bit=2048,name='Prismatic',cash=2},
 }
 W.PAYOUT_MODS=payoutMods
 -- Every modifier bit together (masks and bonus masks are checked against it).
-W.MASK_MAX=1023
+W.MASK_MAX=4095
 -- Front id (Weather.KINDS key) -> its payout modifier.
 W.WEATHER_MODS={}
 W.WEATHER_BITS=0

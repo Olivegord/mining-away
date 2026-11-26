@@ -210,8 +210,11 @@ function T:stepPrompt(now: number)
    if ok and item then
     local c=item.color or {255,255,255}
     local tint=string.format('#%02X%02X%02X',math.min(255,c[1]+40),math.min(255,c[2]+40),math.min(255,c[3]+40))
-    self.chipWord.Text=string.format('<font color="%s">$%d</font>',tint,item.cash)
-    self.chip.Size=UDim2.fromOffset(42+#tostring(item.cash)*10+14,32)
+    -- A rolled gem says its weight too (Nov 26 gem rolls): "$84 2.4kg".
+    local kg=best.source:GetAttribute('GemWeight')
+    local weight=type(kg)=='number' and string.format('%.1fkg',kg) or ''
+    self.chipWord.Text=string.format('<font color="%s">$%d</font>',tint,item.cash)..(weight~='' and '  <font transparency="0.35">'..weight..'</font>' or '')
+    self.chip.Size=UDim2.fromOffset(42+#tostring(item.cash)*10+14+(weight~='' and #weight*9+8 or 0),32)
    else self.chipWord.Text='Tether';self.chip.Size=UDim2.fromOffset(110,32) end
   end
  end
