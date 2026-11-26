@@ -8009,6 +8009,13 @@ addPlayer=function(pl)
  -- Studio only (a throwaway preview save): setting MA_DevGrantCash on the
  -- player from a server command adds that much money, to test the Gear Shop.
  if inStudio then
+  -- Studio only: setting MA_DevNap on the player from a server command
+  -- empties the crew's batteries, so a nap can be watched without digging.
+  pl:GetAttributeChangedSignal('MA_DevNap'):Connect(function()
+   if pl:GetAttribute('MA_DevNap')==nil then return end
+   pl:SetAttribute('MA_DevNap',nil)
+   for _,d in ipairs(p.drones or {}) do if (d.stats.batteryCapacity or 0)>0 then d.battery=0 end end
+  end)
   pl:GetAttributeChangedSignal('MA_DevGrantCash'):Connect(function()
    local n=pl:GetAttribute('MA_DevGrantCash');if n==nil then return end
    pl:SetAttribute('MA_DevGrantCash',nil)

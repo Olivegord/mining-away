@@ -778,7 +778,7 @@ function V:stepLamps(now)
   if lamp.light then lamp.light.Enabled=on;lamp.light.Brightness=1.15*k end
   local material=on and Enum.Material.Neon or lamp.material
   if lamp.part.Material~=material then lamp.part.Material=material end
-  lamp.part.Color=lamp.color:Lerp(rgb(255,206,150),.75*k)
+  lamp.part.Color=lamp.color:Lerp(rgb(255,176,104),.9*k)
  end
 end
 

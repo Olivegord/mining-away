@@ -8,8 +8,8 @@
 -- stand up; the normal camera comes back.
 local RunService=game:GetService('RunService')
 local B={}
-B.BACK=6.8 -- studs behind the seat
-B.UP=4.6 -- studs above the seat
+B.BACK=5.4 -- studs behind the seat (the lamp posts stay out of the view)
+B.UP=4.4 -- studs above the seat
 B.FOV=58
 B.EASE=1.3 -- seconds to settle into the view
 local BIND='CozyBenchCamera'
