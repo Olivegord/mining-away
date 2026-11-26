@@ -1281,7 +1281,7 @@ function V:announce(s)
  end
  for _,d in ipairs(b.dots) do
   d.frame.BackgroundColor3=(d.row+d.col)%2==0 and color or FLAT.bone
-  d.x=left-58+d.col*11;d.y=top+8+d.row*11
+  d.x=left-112+d.col*11;d.y=top-24+d.row*11
  end
  b.layout=L
  self.banner={at=os.clock(),reduced=self.player:GetAttribute('ReducedMotion')==true}

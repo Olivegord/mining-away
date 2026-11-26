@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 26 (latest, follow-up) — a slow shovel with its own breaks; the backpack not filling; animated UI
+
+"the starter shovel shoudl NOT one shot rocks. itr should be much slower than drones. it should also have unique break effects, dotn just reuse the laser effects. that is sloppy. also the backpack filling up is broken. it just sometimes doesnt fill up". Then, while that was being built: "also while you are at it, the main UI sucks. it should not include depth, or the next upgrade? thats useless. also usign what previous chats found in the ref video, refresh the ui further. it should animate it! not everything should just be giant blocks, especially the weather banner, it should be made up of lots of cool animated shapes. ui should animate in and out with the amazing curves in the video".
+
+Read: the "ref video" is the Flat reference (EP0BJYhZMDo): bars that draw in, squares that turn in from 45 degrees, long exponential ease-outs. Built in PROJECT_STATE.
+
 ## November 26 (latest, gems) — every find rolls
 
 After asking what the top Roblox charts have that this game lacks ("no i mean for gameplay. not just superficial fluff. like figure out the gameplay loops and do much mroe thorough research"), the owner picked gap #1 of the report: "Yes, build #1". Read: each gem differs in weight (its price and its drawn size) and sometimes a trait, shown on the gem itself before it is secured; physical, not a new UI. Built in PROJECT_STATE.
