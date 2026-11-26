@@ -1,6 +1,6 @@
--- Shared native skin for the menus, in the game's one language (Shops.Flat:
--- Roblox, minimal; owner, Nov 25, last: "this is roblox for kids"): warm
--- greys, rounded tiles, no studs, gradients or outlines.
+-- Shared native skin, in the Flat language (Shops.Flat; owner, Nov 25:
+-- "make all the ui super flat and grid based with barely any text"): warm
+-- greys, square tiles, no studs, gradients or outlines.
 local U={}
 local TweenService=game:GetService('TweenService')
 local GuiService=game:GetService('GuiService')
@@ -16,10 +16,9 @@ local function buttonText(color)
  return brightness>.6 and C.ink or C.text
 end
 local function layer(parent) return parent:IsA('GuiObject') and parent.ZIndex+1 or 2 end
--- Rounded (10 px unless a radius is given).
-function U.corner(parent,radius)
- local r=(type(radius)=='number' and radius>0) and math.min(radius,18) or 10
- local c=parent:FindFirstChildOfClass('UICorner') or Instance.new('UICorner');c.CornerRadius=UDim.new(0,r);c.Parent=parent;return c
+-- Square: a corner is kept (code looks for it) but never rounds.
+function U.corner(parent,_radius)
+ local c=parent:FindFirstChildOfClass('UICorner') or Instance.new('UICorner');c.CornerRadius=UDim.new(0,0);c.Parent=parent;return c
 end
 function U.stroke(parent,color,width)
  local s=parent:FindFirstChildOfClass('UIStroke') or Instance.new('UIStroke');s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;s.Color=color or C.line;s.Thickness=math.min(width or 2,2);s.Parent=parent;return s
@@ -52,7 +51,7 @@ end
 function U.text(parent,pos,size,text,sizePx,color,bold)
  local t=Instance.new('TextLabel');t.Position=pos;t.Size=size;t.BackgroundTransparency=1;t.BorderSizePixel=0
  t.Text=text or '';t.TextColor3=color or C.text;t.TextSize=sizePx or 16;t.TextXAlignment=Enum.TextXAlignment.Left
- t.TextYAlignment=Enum.TextYAlignment.Center;t.FontFace=bold and F.HEAVY or F.SANS_BOLD
+ t.TextYAlignment=Enum.TextYAlignment.Center;t.FontFace=bold and F.SANS_BOLD or F.SANS
  t.TextWrapped=true;t.ZIndex=layer(parent)+1;t.Parent=parent;return t
 end
 function U.badge(parent,pos,size,text,color)
@@ -73,7 +72,7 @@ local function paint(button,color,scale)
 end
 function U.button(parent,pos,size,text,callback,color)
  local b=Instance.new('TextButton');b.Position=pos;b.Size=size;b.BackgroundColor3=color or C.mineral;b.BorderSizePixel=0
- b.Text=text;b.TextColor3=buttonText(b.BackgroundColor3);b.TextSize=15;b.FontFace=F.HEAVY;b.TextWrapped=true;b.AutoButtonColor=false
+ b.Text=text;b.TextColor3=buttonText(b.BackgroundColor3);b.TextSize=15;b.FontFace=F.MONO_BOLD;b.TextWrapped=true;b.AutoButtonColor=false
  b.TextStrokeColor3=C.ink;b.TextStrokeTransparency=1;b.ZIndex=layer(parent);b.Parent=parent;U.skin(b,b.BackgroundColor3,0)
  local scale=Instance.new('UIScale');scale.Name='ButtonScale';scale.Parent=b
  local function base() return b:GetAttribute('EnabledColor') or bases[b] or C.mineral end
@@ -98,11 +97,11 @@ function U.setEnabled(b,enabled)
  local s=b:FindFirstChild('ButtonScale');if s then s.Scale=1 end
 end
 -- No pictograms (owner, Nov 25: "no stupid prompts or icons for
--- everything"): an icon slot shows one small rounded square in its tint.
+-- everything"): an icon slot shows one small flat square in its tint.
 function U.icon(parent,kind,pos,size,color)
  local root=U.frame(parent,pos,size,C.white);root.BackgroundTransparency=1;root.Name='Icon_'..tostring(kind)
  local tint=(color or C.mineral):Lerp(F.C.stone,.35)
- local mark=U.frame(root,UDim2.fromScale(.3,.3),UDim2.fromScale(.4,.4),tint);mark.Name='Mark';U.corner(mark,6)
+ local mark=U.frame(root,UDim2.fromScale(.3,.3),UDim2.fromScale(.4,.4),tint);mark.Name='Mark'
  return root
 end
 return U

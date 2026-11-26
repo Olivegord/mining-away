@@ -13,12 +13,8 @@ local STAGE=Vector3.new(0,12000,0)
 local ZOOM_TIME=.72
 local COVER_TIME=.18
 local REVEAL_TIME=.24
--- Roblox, minimal (owner, Nov 25, last: "i do like the grid pattern and
--- the whites"): a warm white stage with a faint grid, a white rounded header.
-local FOG=Color3.fromRGB(208,202,201)
+local FOG=Color3.fromRGB(43,51,80)
 local WHITE=Color3.fromRGB(248,251,255)
-local INK=Color3.fromRGB(46,43,43)
-local MUTED=Color3.fromRGB(128,121,119)
 local CAMERA_BIND='MiningAwayFleetCamera'
 local INPUT_BIND='MiningAwayFleetMovement'
 local function ease(t)
@@ -102,20 +98,19 @@ function FleetView.new(options)
  local tint=U.frame(options.parent,UDim2.fromScale(0,0),UDim2.fromScale(1,1),FOG)
  tint.Name='FleetCameraFade';tint.BackgroundTransparency=1;tint.ZIndex=90;tint.Active=true;tint.Visible=false
  self.root=root;self.tint=tint
- local header=U.frame(root,UDim2.fromOffset(12,12),UDim2.new(1,-72,0,58),Color3.fromRGB(246,244,243))
- header.BackgroundTransparency=0;U.corner(header,14)
- if U.flat and U.flat.shadow then U.flat.shadow(header,4,.84,14) end
- self.title=U.text(header,UDim2.fromOffset(14,2),UDim2.new(1,-28,0,27),'Crew',23,INK,true)
- self.description=U.text(header,UDim2.fromOffset(14,27),UDim2.new(1,-28,0,28),'',15,MUTED)
+ local header=U.frame(root,UDim2.fromOffset(12,12),UDim2.new(1,-72,0,58),U.palette.ink)
+ header.BackgroundTransparency=.21;U.corner(header,8)
+ self.title=U.text(header,UDim2.fromOffset(12,0),UDim2.new(1,-24,0,27),'Crew',23,WHITE,true)
+ self.description=U.text(header,UDim2.fromOffset(12,26),UDim2.new(1,-24,0,30),'',15,WHITE)
  self.back=options.button(root,UDim2.new(1,-54,0,12),UDim2.fromOffset(44,44),'×',options.onBack,U.palette.paper)
  self.back.Name='CloseFleetInspection';self.back.Text=''
  if U.flat then U.flat.cross(self.back,U.palette.text,2) end
  self.prev=options.button(root,UDim2.new(.5,-151,1,-59),UDim2.fromOffset(52,54),'<',function() self:cycle(-1) end,U.palette.paper)
  self.next=options.button(root,UDim2.new(.5,98,1,-59),UDim2.fromOffset(52,54),'>',function() self:cycle(1) end,U.palette.paper)
  self.prev.Name='PreviousDrone';self.next.Name='NextDrone';self.prev.TextSize=20;self.next.TextSize=20
- self.target=U.text(root,UDim2.new(.5,0,1,-107),UDim2.new(1,-125,0,30),'',19,INK,true)
+ self.target=U.text(root,UDim2.new(.5,0,1,-107),UDim2.new(1,-125,0,30),'',19,WHITE,true)
  self.target.AnchorPoint=Vector2.new(.5,0);self.target.TextXAlignment=Enum.TextXAlignment.Center
- self.target.TextStrokeTransparency=1;self.target.TextScaled=true
+ self.target.TextStrokeColor3=U.palette.ink;self.target.TextStrokeTransparency=.6;self.target.TextScaled=true
  local targetSize=Instance.new('UITextSizeConstraint');targetSize.MinTextSize=13;targetSize.MaxTextSize=19;targetSize.Parent=self.target
  local stack=Instance.new('ScrollingFrame')
  stack.Name='InstalledCards';stack.AnchorPoint=Vector2.new(1,.5);stack.Position=UDim2.new(1,-12,.49,0)
@@ -130,7 +125,7 @@ function FleetView.new(options)
   self.options.onInstall(target)
  end,U.palette.mineral)
  self.install.Name='InstallOnTarget';self.install.AnchorPoint=Vector2.new(.5,1)
- self.status=U.text(root,UDim2.new(.5,0,1,-12),UDim2.new(1,-26,0,42),'',16,INK,true)
+ self.status=U.text(root,UDim2.new(.5,0,1,-12),UDim2.new(1,-26,0,42),'',16,WHITE,true)
  self.status.AnchorPoint=Vector2.new(.5,1);self.status.TextXAlignment=Enum.TextXAlignment.Center
  return self
 end
@@ -140,9 +135,9 @@ function FleetView:isOpen() return self.root.Visible end
 function FleetView:buildStage(character,profile)
  local scene=Instance.new('Folder');scene.Name='LocalFleetStage';scene.Parent=self.options.world
  self.scene=scene
- block(scene,'Baseplate',Vector3.new(440,1,440),CFrame.new(STAGE-Vector3.yAxis*.5),Color3.fromRGB(220,214,213),Enum.Material.SmoothPlastic)
+ block(scene,'Baseplate',Vector3.new(440,1,440),CFrame.new(STAGE-Vector3.yAxis*.5),Color3.fromRGB(82,87,113),Enum.Material.SmoothPlastic)
  for i=-12,12 do
-  local line=Color3.fromRGB(198,191,190)
+  local line=Color3.fromRGB(86,93,118)
   block(scene,'Grid',Vector3.new(.07,.01,120),CFrame.new(STAGE+Vector3.new(i*5,0,0)),line,Enum.Material.SmoothPlastic)
   block(scene,'Grid',Vector3.new(120,.01,.07),CFrame.new(STAGE+Vector3.new(0,0,i*5)),line,Enum.Material.SmoothPlastic)
  end
@@ -152,7 +147,7 @@ function FleetView:buildStage(character,profile)
   local lamp=block(scene,'StageLight',Vector3.one,CFrame.new(STAGE+Vector3.new(side*9,8,side*5)),WHITE,Enum.Material.SmoothPlastic)
   lamp.Transparency=1
   local light=Instance.new('PointLight');light.Range=46;light.Brightness=1.9
-  light.Color=Color3.fromRGB(255,248,240);light.Brightness=.9;light.Parent=lamp
+  light.Color=side==1 and Color3.fromRGB(136,203,255) or Color3.fromRGB(216,161,255);light.Parent=lamp
  end
  local focus=Instance.new('DepthOfFieldEffect')
  focus.Name='FleetDepthOfField';focus.InFocusRadius=16;focus.FarIntensity=.76;focus.NearIntensity=.16;focus.Parent=Lighting
@@ -281,7 +276,7 @@ function FleetView:refresh(profile,available,reason,busy,notice)
  local picked=self.targets[self.index]
  local choice=self.choice
  self.title.Text=choice and choice.title or 'Your crew'
- self.title.TextColor3=choice and CardView.rarityColor(choice) or INK
+ self.title.TextColor3=choice and CardView.rarityColor(choice) or WHITE
  self.description.Text=choice and CardView.summary(choice):gsub('\n',' ') or 'Browse your drones and installed upgrades'
  local targetName=picked and (picked.name or picked.role or picked.type)
  if picked and choice and Workshop.isHardware(choice) then

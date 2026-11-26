@@ -2,9 +2,8 @@
 -- game, such as loading screen etc"). Bundled as Interface.Boot (the client
 -- bundle has no room for another top-level local).
 --
--- 1. Loading: a white cover with a faint grid pattern, the wordmark on a
---    white rounded plate, and a pill bar filling as real steps finish
---    (world, assets, character, save, client ready), never a timer.
+-- 1. Loading: a dark card with the wordmark and a bar that follows real
+--    steps (world, assets, character, save, client ready), never a timer.
 -- 2. Title: the card lifts off the live world, the camera slowly circles the
 --    hub, PLAY waits (click, tap, Enter, Space or gamepad A).
 -- 3. Play: the camera flies down behind your character into the normal
@@ -19,30 +18,16 @@ local RunService=game:GetService('RunService')
 local UIS=game:GetService('UserInputService')
 local ContentProvider=game:GetService('ContentProvider')
 local StarterGui=game:GetService('StarterGui')
-local TweenService=game:GetService('TweenService')
 
 local B={}
--- Roblox, minimal (owner, Nov 25, last: "the design language turned into
--- bauhaus?????? no. this is roblox for kids", "i do like the grid pattern
--- and the whites", "roblox and minimal"). The flat pass's colour blocks,
--- red square and colour band are gone: the cover is white with a faint grid
--- pattern, the wordmark sits on a white rounded plate with a soft shadow,
--- the bar is a blue pill that turns green when ready, and PLAY is a big
--- green button pressed down onto its lip. When the cover lifts, only the
--- plate and PLAY stay over the live world.
-local COAL=Color3.fromRGB(46,43,43)
-local SOOT=Color3.fromRGB(78,73,72)
-local ASH=Color3.fromRGB(128,121,119)
-local STONE=Color3.fromRGB(208,201,200)
-local PAPER=Color3.fromRGB(232,227,226)
-local BONE=Color3.fromRGB(246,244,243)
-local WHITE=Color3.new(1,1,1)
-local GREEN=Color3.fromRGB(52,199,89)
-local GREEN_LIP=Color3.fromRGB(40,155,69)
-local BLUE=Color3.fromRGB(41,148,255)
-local INK=COAL
+-- Flat (owner, Nov 25 UI overhaul, after the reference cube film): warm
+-- taupe under live grain, Builder Mono, square blocks.
+local INK=Color3.fromRGB(46,43,43)
+local PAPER=Color3.fromRGB(246,244,243)
+local MUTED=Color3.fromRGB(232,227,226)
+local ACCENT=Color3.fromRGB(246,244,243)
+local MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
 local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
-local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
 local STEPS={'world','assets','character','profile','ready'}
 local STATUS={world='Finding the hub',assets='Polishing crystals',character='Waking your drones',profile='Reading your save',ready='Charging up'}
 local TIPS={
@@ -61,38 +46,12 @@ local state=nil
 
 local function ease(t) t=math.clamp(t,0,1);return 1-(1-t)^3 end
 local function easeInOut(t) t=math.clamp(t,0,1);return t<.5 and 4*t*t*t or 1-(-2*t+2)^3/2 end
-local function block(parent,name,color,props)
- local f=Instance.new('Frame');f.Name=name;f.BackgroundColor3=color;f.BorderSizePixel=0
- for k,v in pairs(props or {}) do f[k]=v end
- f.Parent=parent
- return f
-end
-local function label(parent,name,font,size,color,props)
- local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.FontFace=font;t.TextSize=size
- t.TextColor3=color;t.Text='';t.TextStrokeTransparency=1;t.BorderSizePixel=0
- for k,v in pairs(props or {}) do t[k]=v end
- t.Parent=parent
+local function text(parent,name,font,size,color)
+ local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.FontFace=(font==Enum.Font.Michroma or font==Enum.Font.BuilderSansExtraBold) and MONO_BOLD or MONO;t.TextSize=size
+ t.TextColor3=color;t.Text='';t.AnchorPoint=Vector2.new(.5,.5);t.Size=UDim2.fromOffset(600,size+8);t.Parent=parent
  return t
 end
-local function pad(parent,x)
- local p=Instance.new('UIPadding');p.PaddingLeft=UDim.new(0,x);p.PaddingRight=UDim.new(0,x);p.Parent=parent
-end
--- Everything visible under `root`, with the transparency each started at,
--- so a group can fade out together (fade(parts,0..1)).
-local function collect(root)
- local parts={}
- local function add(o)
-  if o:IsA('ImageLabel') then table.insert(parts,{o,'ImageTransparency',o.ImageTransparency}) end
-  if o:IsA('TextLabel') or o:IsA('TextButton') then table.insert(parts,{o,'TextTransparency',o.TextTransparency}) end
-  if o:IsA('GuiObject') and o.BackgroundTransparency<1 then table.insert(parts,{o,'BackgroundTransparency',o.BackgroundTransparency}) end
- end
- add(root)
- for _,o in ipairs(root:GetDescendants()) do add(o) end
- return parts
-end
-local function fade(parts,out)
- for _,p in ipairs(parts) do p[1][p[2]]=p[3]+(1-p[3])*math.clamp(out,0,1) end
-end
+local function corner(parent,_radius) local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,0);c.Parent=parent;return c end
 
 -- The first gameplay view for a character at `position` facing `lookAt`:
 -- high and steep, so the hub and the field sit below it. Built the way
@@ -122,63 +81,50 @@ local function play(name,level)
  if state and state.audio then pcall(function() state.audio:play(name,nil,{level=level or 1}) end) end
 end
 
-local function round(o,r)
- local c=Instance.new('UICorner');c.CornerRadius=r=='pill' and UDim.new(.5,0) or UDim.new(0,r or 12);c.Parent=o
- return o
-end
 local function build(pg)
- local flat=Shops and Shops.Flat
  local gui=Instance.new('ScreenGui');gui.Name='MiningAwayBoot';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false
  gui.DisplayOrder=60;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
- local cover=block(gui,'Cover',BONE,{Size=UDim2.fromScale(1,1),ZIndex=1})
- local grid=flat and flat.gridPattern and flat.gridPattern(cover,32,PAPER,0,1) or nil
- -- Over the live world on the title: a faint dark veil.
- local vignette=block(gui,'Vignette',INK,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2})
+ local cover=Instance.new('Frame');cover.Name='Cover';cover.Size=UDim2.fromScale(1,1);cover.BorderSizePixel=0
+ cover.BackgroundColor3=Color3.fromRGB(168,160,159);cover.Parent=gui
+ local flat=Shops and Shops.Flat
+ local grain=flat and select(2,flat.grain(cover,.18)) or nil
+ -- Over the live world on the title: dark at the top and bottom edges, clear
+ -- in the middle, so the wordmark and PLAY read on any sky.
+ local vignette=Instance.new('Frame');vignette.Name='Vignette';vignette.Size=UDim2.fromScale(1,1);vignette.BorderSizePixel=0
+ vignette.BackgroundColor3=INK;vignette.BackgroundTransparency=1;vignette.Parent=gui
 
- -- The wordmark on a white rounded plate; the bar and the step under it.
- local brand=block(gui,'Brand',BONE,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.42),
-  Size=UDim2.fromOffset(560,250),ZIndex=5})
+ local brand=Instance.new('Frame');brand.Name='Brand';brand.AnchorPoint=Vector2.new(.5,.5);brand.Position=UDim2.fromScale(.5,.42)
+ brand.Size=UDim2.fromOffset(600,170);brand.BackgroundTransparency=1;brand.Parent=gui
  local brandScale=Instance.new('UIScale');brandScale.Parent=brand
- local shade=round(block(brand,'Shadow',COAL,{Position=UDim2.fromOffset(0,8),Size=UDim2.fromOffset(560,168),BackgroundTransparency=.86,ZIndex=5}),24)
- local plate=round(block(brand,'Plate',WHITE,{Size=UDim2.fromOffset(560,168),ZIndex=6}),24)
- local drone=label(plate,'Drone',HEAVY,92,COAL,{Position=UDim2.fromOffset(0,14),Size=UDim2.new(1,0,0,96),Text='DRONE',
-  TextXAlignment=Enum.TextXAlignment.Center,ZIndex=7})
- local revolution=label(plate,'Revolution',MONO_BOLD,18,ASH,{Position=UDim2.fromOffset(0,112),Size=UDim2.new(1,0,0,24),Text='R E V O L U T I O N',
-  TextXAlignment=Enum.TextXAlignment.Center,ZIndex=7})
- local track=round(block(brand,'Track',STONE,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,198),Size=UDim2.fromOffset(400,14),ZIndex=5}),'pill')
- local fill=round(block(track,'Fill',BLUE,{Size=UDim2.fromScale(0,1),ZIndex=6}),'pill')
- local status=label(brand,'Status',MONO_BOLD,15,ASH,{Position=UDim2.fromOffset(0,220),Size=UDim2.fromOffset(560,22),
-  TextXAlignment=Enum.TextXAlignment.Center,ZIndex=5})
- if flat and flat.pop then flat.pop(plate,.55,.85,.05);flat.pop(shade,.55,.85,.05) end
-
- -- A tip along the bottom: a white pill, a blue Tip tag.
- local tip=round(block(gui,'Tip',WHITE,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-28),Size=UDim2.fromOffset(0,40),
-  AutomaticSize=Enum.AutomaticSize.X,ZIndex=5}),'pill')
- local tipPad=Instance.new('UIPadding');tipPad.PaddingLeft=UDim.new(0,5);tipPad.PaddingRight=UDim.new(0,6);tipPad.Parent=tip
- local row=Instance.new('UIListLayout');row.FillDirection=Enum.FillDirection.Horizontal;row.SortOrder=Enum.SortOrder.LayoutOrder
- row.VerticalAlignment=Enum.VerticalAlignment.Center;row.Parent=tip
- local tipTag=round(label(tip,'Tag',HEAVY,15,WHITE,{BackgroundTransparency=0,BackgroundColor3=BLUE,Size=UDim2.fromOffset(52,30),Text='Tip',LayoutOrder=1,ZIndex=6}),'pill')
- local tipText=label(tip,'Line',MONO_BOLD,16,SOOT,{Size=UDim2.fromOffset(0,40),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=2,ZIndex=6,
-  TextTruncate=Enum.TextTruncate.AtEnd})
- pad(tipText,12)
- local tipLimit=Instance.new('UISizeConstraint');tipLimit.MaxSize=Vector2.new(640,40);tipLimit.Parent=tipText
-
- -- PLAY: a big green button on its darker lip; the key that starts it on a dark pill.
- local lip=round(block(gui,'PlayLip',GREEN_LIP,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.66,6),Size=UDim2.fromOffset(240,64),Visible=false,ZIndex=5}),16)
+ local glyph=Instance.new('Frame');glyph.Name='Crystal';glyph.AnchorPoint=Vector2.new(.5,.5);glyph.Position=UDim2.fromOffset(300,14)
+ glyph.Size=UDim2.fromOffset(16,16);glyph.Rotation=45;glyph.BackgroundColor3=ACCENT;glyph.BorderSizePixel=0;glyph.Parent=brand
+ local ring=Instance.new('Frame');ring.Name='Facet';ring.AnchorPoint=Vector2.new(.5,.5);ring.Position=UDim2.fromOffset(300,14)
+ ring.Size=UDim2.fromOffset(28,28);ring.Rotation=45;ring.BackgroundTransparency=1;ring.Parent=brand
+ local ringEdge=Instance.new('UIStroke');ringEdge.Color=ACCENT;ringEdge.Thickness=1.5;ringEdge.Transparency=.35;ringEdge.Parent=ring
+ local drone=text(brand,'Drone',Enum.Font.Michroma,64,PAPER);drone.Position=UDim2.fromOffset(300,78);drone.Text='DRONE'
+ drone.TextStrokeTransparency=1
+ local revolution=text(brand,'Revolution',Enum.Font.BuilderSansMedium,16,MUTED);revolution.Position=UDim2.fromOffset(300,128);revolution.Text='R E V O L U T I O N'
+ revolution.TextStrokeTransparency=1
+ local loader=Instance.new('Frame');loader.Name='Loader';loader.AnchorPoint=Vector2.new(.5,.5);loader.Position=UDim2.fromScale(.5,.64)
+ loader.Size=UDim2.fromOffset(280,40);loader.BackgroundTransparency=1;loader.Parent=gui
+ local track=Instance.new('Frame');track.Name='Track';track.Size=UDim2.fromOffset(280,4);track.BorderSizePixel=0
+ track.BackgroundColor3=PAPER;track.BackgroundTransparency=.86;track.Parent=loader;corner(track,2)
+ local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromScale(0,1);fill.BorderSizePixel=0;fill.BackgroundColor3=ACCENT;fill.Parent=track;corner(fill,2)
+ local status=text(loader,'Status',Enum.Font.BuilderSansMedium,12,MUTED);status.Position=UDim2.fromOffset(140,24)
+ local tip=text(gui,'Tip',Enum.Font.BuilderSansMedium,13,MUTED);tip.AnchorPoint=Vector2.new(.5,1);tip.Position=UDim2.new(.5,0,1,-34)
+ tip.Size=UDim2.new(1,-48,0,22);tip.TextWrapped=true;tip.RichText=true;tip.TextStrokeTransparency=1
+ local lip=Instance.new('Frame');lip.Name='PlayLip';lip.AnchorPoint=Vector2.new(.5,.5);lip.Position=UDim2.new(.5,0,.66,6)
+ lip.Size=UDim2.fromOffset(200,48);lip.BackgroundColor3=INK;lip.BorderSizePixel=0;lip.Visible=false;lip.Parent=gui;corner(lip,14)
  local button=Instance.new('TextButton');button.Name='Play';button.AnchorPoint=Vector2.new(.5,.5);button.Position=UDim2.fromScale(.5,.66)
- button.Size=UDim2.fromOffset(240,64);button.BackgroundColor3=GREEN;button.BorderSizePixel=0;button.AutoButtonColor=false;button.Text=''
- button.Visible=false;button.ZIndex=6;button.Parent=gui;round(button,16)
- local playText=label(button,'Label',HEAVY,32,WHITE,{Size=UDim2.fromScale(1,1),Text='Play',ZIndex=8})
+ button.Size=UDim2.fromOffset(200,48);button.BackgroundColor3=ACCENT;button.AutoButtonColor=false;button.Text='PLAY'
+ button.FontFace=MONO_BOLD;button.TextSize=18;button.TextColor3=INK;button.Visible=false;button.Parent=gui;corner(button,14)
+ local buttonEdge=Instance.new('UIStroke');buttonEdge.Color=PAPER;buttonEdge.Thickness=0;buttonEdge.Transparency=1
+ buttonEdge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;buttonEdge.Parent=button
  local press=Instance.new('UIScale');press.Parent=button
- local hint=round(label(gui,'Hint',MONO_BOLD,15,WHITE,{BackgroundTransparency=0,BackgroundColor3=COAL,AnchorPoint=Vector2.new(.5,0),
-  Position=UDim2.new(.5,0,.66,48),Size=UDim2.fromOffset(0,28),AutomaticSize=Enum.AutomaticSize.X,Visible=false,ZIndex=5}),'pill')
- pad(hint,12)
+ local hint=text(gui,'Hint',Enum.Font.BuilderSansMedium,12,MUTED);hint.Position=UDim2.fromScale(.5,.66);hint.Visible=false
  gui.Parent=pg
- return {gui=gui,cover=cover,grid=grid,grain=nil,vignette=vignette,splashes={},brand=brand,brandScale=brandScale,
-  plate=plate,shade=shade,drone=drone,revolution=revolution,track=track,fill=fill,status=status,
-  tip=tipText,tipBar=tip,tipLimit=tipLimit,button=button,playText=playText,playGrain=nil,press=press,hint=hint,lip=lip,
-  -- (Collected once the intro motion has settled: see step.)
-  brandParts=nil,tipParts=nil}
+ return {gui=gui,cover=cover,grain=grain,vignette=vignette,brand=brand,brandScale=brandScale,glyph=glyph,ring=ring,ringEdge=ringEdge,drone=drone,revolution=revolution,
+  loader=loader,fill=fill,track=track,status=status,tip=tip,button=button,buttonEdge=buttonEdge,press=press,hint=hint,lip=lip}
 end
 
 -- Hide (true) or restore (false) the game's own screens while the title is up.
@@ -279,18 +225,12 @@ local function step(dt)
  local done,pending=0,nil
  for _,name in ipairs(STEPS) do if s.done[name] then done+=1 elseif not pending then pending=name end end
  local camera=workspace.CurrentCamera
- -- The wordmark is 600 wide: smaller screens scale it down to fit.
- local view=ui.gui.AbsoluteSize
- if view.X<2 and camera then view=camera.ViewportSize end
- local fit=math.clamp(math.min((view.X-32)/600,(view.Y-40)/440),.4,1)
- ui.tipLimit.MaxSize=Vector2.new(math.clamp(view.X-48-view.Y*.32-48,160,640),32)
  if s.phase=='loading' then
   local target=done/#STEPS
   s.shown+=(target-s.shown)*math.min(1,dt*5)+dt*.02
   s.shown=math.min(s.shown,target<1 and target-.01+.06 or 1)
   ui.fill.Size=UDim2.fromScale(math.clamp(s.shown,0,1),1)
   ui.status.Text=pending and STATUS[pending] or 'Ready'
-  ui.brandScale.Scale=fit
   -- Every step done (or 18 s, whatever is still missing) and at least a
   -- beat on screen: lift the card.
   if (done==#STEPS and age>1.1 and s.shown>.97) or age>18 then
@@ -304,30 +244,24 @@ local function step(dt)
   local t=now-(s.titleAt or now)
   local lift=ease(t/.9)
   ui.cover.BackgroundTransparency=lift
-  if ui.grid then
-   if lift>=1 then ui.grid.Visible=false
-   else for _,l in ipairs(ui.grid:GetChildren()) do if l:IsA('Frame') then l.BackgroundTransparency=lift end end end
-  end
+  if ui.grain then ui.grain.ImageTransparency=.82+.18*lift end
   ui.vignette.BackgroundTransparency=1-lift*.3
-  -- Loading is done: the bar fills green, then fades with the cover.
-  ui.fill.Size=UDim2.fromScale(1,1);ui.fill.BackgroundColor3=GREEN;ui.status.TextTransparency=lift
-  ui.track.BackgroundTransparency=lift;ui.fill.BackgroundTransparency=lift
-  ui.brand.Position=UDim2.fromScale(.5,.42-.12*lift);ui.brandScale.Scale=fit*(1-.18*lift)
+  ui.loader.Visible=t<.5;ui.fill.BackgroundTransparency=lift;ui.track.BackgroundTransparency=.86+.14*lift;ui.status.TextTransparency=lift
+  ui.brand.Position=UDim2.fromScale(.5,.42-.12*lift);ui.brandScale.Scale=1-.18*lift
   if s.phase=='title' then
    if player:GetAttribute('MA_SkipTitle')==true then startPlay() end
    local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
    local gamepad=UIS:GetLastInputType().Name:match('^Gamepad')~=nil
    ui.button.Visible=true;ui.hint.Visible=true;ui.lip.Visible=true
    local pop=ease((t-.45)/.5)
-   ui.button.BackgroundTransparency=1-pop;ui.playText.TextTransparency=1-pop
-   if ui.playGrain then ui.playGrain.ImageTransparency=1-.16*pop end
+   ui.button.BackgroundTransparency=1-pop;ui.button.TextTransparency=1-pop;ui.buttonEdge.Transparency=1-pop*.6
    ui.lip.BackgroundTransparency=1-pop
    -- Hover lifts the key off its lip; it settles a little with the music.
-   local raise=s.hover and 3 or 0
-   ui.button.Position=UDim2.new(.5,0,.66,-raise)
+   local lift=s.hover and 3 or 0
+   ui.button.Position=UDim2.new(.5,0,.66,-lift)
    ui.press.Scale=(.9+.1*pop)*(1+.012*math.sin(now*2.4)*pop)
-   ui.hint.Position=UDim2.new(.5,0,.66,48);ui.hint.TextTransparency=1-pop;ui.hint.BackgroundTransparency=1-pop
-   ui.hint.Text=touch and 'Tap' or gamepad and 'A' or 'Enter'
+   ui.hint.Position=UDim2.new(.5,0,.66,48);ui.hint.TextTransparency=1-pop*.65
+   ui.hint.Text=touch and 'TAP' or gamepad and 'A' or 'ENTER'
   end
   -- The camera circles the hub, slowly, high enough to see the field.
   if camera then
@@ -359,13 +293,12 @@ local function step(dt)
      if k>=1 then s.landAt=now;handOff(camera,player,character and character:FindFirstChildOfClass('Humanoid')) end
     end
     local out=ease((now-s.flyAt)/.6)
-    ui.brand.Position=UDim2.fromScale(.5,.3-.06*out);ui.brandScale.Scale=fit*(.82+.1*out)
-    if not ui.brandParts then ui.brandParts=collect(ui.brand);ui.tipParts=collect(ui.tipBar) end
-    fade(ui.brandParts,out);fade(ui.tipParts,out)
-    ui.button.BackgroundTransparency=out;ui.playText.TextTransparency=out;ui.lip.BackgroundTransparency=1
-    if ui.playGrain then ui.playGrain.ImageTransparency=.84+.16*out end
+    ui.brand.Position=UDim2.fromScale(.5,.3-.06*out);ui.brandScale.Scale=.82+.1*out
+    for _,label in ipairs({ui.drone,ui.revolution}) do label.TextTransparency=out;label.TextStrokeTransparency=1 end
+    ui.glyph.BackgroundTransparency=out;ui.ringEdge.Transparency=.35+.65*out
+    ui.button.BackgroundTransparency=out;ui.button.TextTransparency=out;ui.buttonEdge.Transparency=1;ui.lip.BackgroundTransparency=1
     ui.button.Position=UDim2.new(.5,0,.66,5) -- pressed down onto its lip
-    ui.hint.TextTransparency=1;ui.hint.BackgroundTransparency=1
+    ui.hint.TextTransparency=1;ui.tip.TextTransparency=out
     ui.vignette.BackgroundTransparency=1-.3*(1-k)
    end
   end
@@ -373,8 +306,10 @@ local function step(dt)
  -- A new tip every few seconds while it is up.
  if now>=(s.tipAt or 0) then
   s.tipAt=now+5.5;s.tip=(s.tip or math.random(#TIPS))%#TIPS+1
-  ui.tip.Text=TIPS[s.tip]
+  ui.tip.Text='<b>TIP</b>   '..TIPS[s.tip]
  end
+ local glow=.5+.5*math.sin(now*1.7)
+ if s.phase~='flying' then ui.ringEdge.Transparency=.2+.35*glow;ui.ring.Rotation=45+math.sin(now*.6)*6 end
 end
 
 -- Start the boot screen now (before anything else on the client).
