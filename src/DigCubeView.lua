@@ -4401,6 +4401,7 @@ function V:vacuumDust(vac: any,now: number)
  local send=now>=(self.touchAt or 0)
  local list={}
  local flying=0
+ for part,entry in pairs(self.dust) do
   if entry.owner==self.meId and (part.Parent or entry.paid) and not entry.goneAt then
    for _,f in ipairs(entry.frags) do
     if f.pull and not f.dead then flying+=1
