@@ -6,7 +6,7 @@
 
 ## November 25 (night, last) — splashes of pure primary colour on the parts that matter; especially the loading screen
 
-"now that the new ui shop is all grey and drab. add splashes of color. very bright color. like 255 0 0 kind of red and other primary colors. especially in the loading screen. the whole thesis of the enviroment is its pretty bland, but the parts that matter are super cool and colorful". Read: the Flat language stays (warm greys, squares, grain); pure red, yellow and blue go only on what matters (what you can buy, what you own, cash, the next thing to do), never as decoration on everything. Built in PROJECT_STATE.
+"now that the new ui shop is all grey and drab. add splashes of color. very bright color. like 255 0 0 kind of red and other primary colors. especially in the loading screen. the whole thesis of the enviroment is its pretty bland, but the parts that matter are super cool and colorful". Read: the Flat language stays (warm greys, squares, grain); pure red, yellow and blue go only on what matters (what you can buy, what you own, cash, the next thing to do), never as decoration on everything. Then, offered the same for the world's key objects (sell counter, shop stands, drone accents): "Yes, do the world". Built in PROJECT_STATE.
 
 ## November 25 (night, last) — bug list; then "GREAT, not good" UI, grey drones, blocky sell stations
 
