@@ -15,7 +15,7 @@ local COVER_TIME=.18
 local REVEAL_TIME=.24
 -- Roblox, minimal (owner, Nov 25, last: "i do like the grid pattern and
 -- the whites"): a warm white stage with a faint grid, a white rounded header.
-local FOG=Color3.fromRGB(226,221,220)
+local FOG=Color3.fromRGB(208,202,201)
 local WHITE=Color3.fromRGB(248,251,255)
 local INK=Color3.fromRGB(46,43,43)
 local MUTED=Color3.fromRGB(128,121,119)
@@ -140,9 +140,9 @@ function FleetView:isOpen() return self.root.Visible end
 function FleetView:buildStage(character,profile)
  local scene=Instance.new('Folder');scene.Name='LocalFleetStage';scene.Parent=self.options.world
  self.scene=scene
- block(scene,'Baseplate',Vector3.new(440,1,440),CFrame.new(STAGE-Vector3.yAxis*.5),Color3.fromRGB(238,235,234),Enum.Material.SmoothPlastic)
+ block(scene,'Baseplate',Vector3.new(440,1,440),CFrame.new(STAGE-Vector3.yAxis*.5),Color3.fromRGB(220,214,213),Enum.Material.SmoothPlastic)
  for i=-12,12 do
-  local line=Color3.fromRGB(212,206,205)
+  local line=Color3.fromRGB(198,191,190)
   block(scene,'Grid',Vector3.new(.07,.01,120),CFrame.new(STAGE+Vector3.new(i*5,0,0)),line,Enum.Material.SmoothPlastic)
   block(scene,'Grid',Vector3.new(120,.01,.07),CFrame.new(STAGE+Vector3.new(0,0,i*5)),line,Enum.Material.SmoothPlastic)
  end
