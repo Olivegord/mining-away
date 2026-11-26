@@ -1040,6 +1040,15 @@ local FLAT_FALLBACK={'FunCap','TypeOptic'}
 -- accent: the colour for the accent element, or nil to keep the colour it
 -- already has (a cube body's glowing core is its attack colour). A part with
 -- the FlatAccentKeep attribute keeps its own colour either way.
+-- (Owner, Nov 25 later: "very bright color. like 255 0 0 ... the whole
+-- thesis of the enviroment is its pretty bland, but the parts that matter
+-- are super cool and colorful". The drones are grey; their one element is
+-- the type's hue at full saturation and brightness, and it glows.)
+function DroneConfig.vivid(c: Color3): Color3
+ local h,s,_=c:ToHSV()
+ if s<.12 then return c end
+ return Color3.fromHSV(h,1,1)
+end
 function DroneConfig.flatFinish(model: Model,role: string?,accent: Color3?)
  if model:GetAttribute('FlatFinish') then return end
  model:SetAttribute('FlatFinish',true)
@@ -1099,7 +1108,10 @@ function DroneConfig.flatFinish(model: Model,role: string?,accent: Color3?)
  end
  for part in pairs(accented) do
   if not FLAT_LEAVE[part.Name] then
-   if accent and not part:GetAttribute('FlatAccentKeep') then part.Color=accent end
+   if accent and not part:GetAttribute('FlatAccentKeep') then
+    part.Color=DroneConfig.vivid(accent)
+    if not FLAT_KEEP_MATERIAL[part.Material] then part.Material=Enum.Material.Neon;part.Reflectance=0 end
+   end
    part.MaterialVariant=''
   end
  end

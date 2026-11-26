@@ -63,6 +63,9 @@ end
 --    (not while aiming, not on the stamp, not after); the javelin's flag is
 --    the only mark. See "The javelin" below.
 local PLOT_COLOR=Color3.fromRGB(255,226,160)
+-- The flag that marks your plot is pure red (owner, Nov 25 later: "the parts
+-- that matter are super cool and colorful"); the aiming arc stays pale.
+local FLAG_COLOR=Color3.fromRGB(255,0,0)
 local VACUUM_COLOR=Color3.fromRGB(120,226,214)
 local TOOLS={
  {id='vacuum',name='VACUUM',color=VACUUM_COLOR,keys={Enum.KeyCode.One,Enum.KeyCode.V,Enum.KeyCode.DPadLeft},hint='1'},
@@ -184,8 +187,8 @@ local function stake(parent,trail)
  add(stakePart(parent,'Part','MarkerCollar',STEEL,Enum.Material.Metal),Vector3.new(.25,.14,.25)*STAKE,CFrame.new(0,.07*STAKE,0),'fixed')
  s.post=add(stakePart(parent,'Part','MarkerPost',WOOD,Enum.Material.Wood),Vector3.new(.16*STAKE,SHAFT,.16*STAKE),CFrame.new(0,SHAFT/2,0),'post')
  add(stakePart(parent,'Part','MarkerGrip',WRAP,Enum.Material.Fabric),Vector3.new(.2,.5,.2)*STAKE,CFrame.new(0,GRIP_AT,0),'fixed')
- s.flag=add(stakePart(parent,'Part','MarkerFlag',PLOT_COLOR,Enum.Material.Fabric),Vector3.new(.05,.62,.95)*STAKE,CFrame.new(0,SHAFT-.36*STAKE,0),'flag')
- s.tip=add(stakePart(parent,'Part','MarkerTip',PLOT_COLOR,Enum.Material.Neon),Vector3.one*.34*STAKE,CFrame.new(0,SHAFT,0),'fixed')
+ s.flag=add(stakePart(parent,'Part','MarkerFlag',FLAG_COLOR,Enum.Material.Fabric),Vector3.new(.05,.62,.95)*STAKE,CFrame.new(0,SHAFT-.36*STAKE,0),'flag')
+ s.tip=add(stakePart(parent,'Part','MarkerTip',FLAG_COLOR,Enum.Material.Neon),Vector3.one*.34*STAKE,CFrame.new(0,SHAFT,0),'fixed')
  s.tip.Shape=Enum.PartType.Ball
  if trail then
   -- A ribbon of light off the cap in flight.
