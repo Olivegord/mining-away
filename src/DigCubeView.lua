@@ -1276,12 +1276,13 @@ function V:dustPebble(entry: any,now: number)
  local ground=self:surfaceY(entry.at) or entry.part:GetAttribute('FloorY') or entry.at.Y
  local r=self.random
  local o=self.origin or Vector3.zero
- local pieces=math.clamp(math.ceil((entry.units or 1)/2)+1,2,5)
+ -- Big flat slabs like the break's own pieces (wide, not tall).
+ local pieces=math.clamp(math.ceil((entry.units or 1)/2)+1,3,5)
  for k=1,pieces do
-  local spread=k==1 and 0 or 1.9
+  local spread=k==1 and 0 or 2.6
   local cx=entry.at.X+r:NextNumber(-spread,spread)-o.X
   local cz=entry.at.Z+r:NextNumber(-spread,spread)-o.Z
-  local radius=r:NextNumber(.9,1.7)
+  local radius=r:NextNumber(1.5,2.5)
   local sides=r:NextInteger(5,7)
   local poly={}
   for i=1,sides do
@@ -1289,7 +1290,7 @@ function V:dustPebble(entry: any,now: number)
    local d=radius*r:NextNumber(.72,1.12)
    table.insert(poly,{cx+math.cos(a)*d,cz+math.sin(a)*d})
   end
-  local h=r:NextNumber(.9,1.7)
+  local h=r:NextNumber(.7,1.3)
   local y0=ground-o.Y+(k>2 and r:NextNumber(.2,.7) or 0)
   local mid=o+Vector3.new(cx,y0+h*.5,cz)
   local base=CFrame.new(mid)*CFrame.Angles(r:NextNumber(-.22,.22),r:NextNumber(0,math.pi*2),r:NextNumber(-.22,.22))
@@ -5251,7 +5252,8 @@ end
 -- the resting pieces of every pile still on the server are set aside on the
 -- field, whole, keyed by the server's dust part; addDust puts them back when
 -- the view is built again.
--- Studio-only tallies of the rubble keeping (LocalPlayer attributes).
+-- Studio-only tallies of the rubble keeping (LocalPlayer attributes
+-- DbgPilesKept, DbgPiecesBack, DbgFallback ...), for checking it in Play.
 function V.dbg(name,n)
  if not game:GetService('RunService'):IsStudio() then return end
  local me=game:GetService('Players').LocalPlayer
