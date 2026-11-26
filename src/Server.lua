@@ -4847,7 +4847,9 @@ function scene.digWork(d,p,dt)
  -- Owner, Nov 24: "make it so drones dont mine while vacuuming". While its
  -- owner runs the vacuum the crew lets go of its rock (a committed shot
  -- still lands) and follows; it goes back to the plot when it is put away.
- if p.vacuuming and p.digging then
+ local plot=p.digPlot
+ local away=plot and hr and Vector2.new(hr.Position.X-plot.cx,hr.Position.Z-plot.cz).Magnitude>(plot.x1-plot.x0)*.71+24
+ if (p.vacuuming and p.digging) or away then
   scene.digDrop(d);d.state='Follow';d.mining=false;d.digPickAt=0
   if hr then move(d,scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt),dt) end
   return
@@ -5878,13 +5880,13 @@ function scene.digDustStep()
  end
 end
 -- Credits a pile of rock dust to its owner's bag; true once it is empty.
-function scene.digDustCredit(p,dust)
+function scene.digDustCredit(p,dust,limit)
  -- Rock collected while the gem streak is alive is worth its multiple.
  local mult=scene.digStreakMult(p)
  local cargo=dust.cargo
  local marks=scene.weatherMarks(dust.wx)
  if mult>1 or marks>0 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,marks,'Original') end
- local accepted=Pro.addCargo(data(p),cargo,dust.units,scene.bagCapacity(p))
+ local accepted=Pro.addCargo(data(p),cargo,math.min(dust.units,limit or dust.units),scene.bagCapacity(p))
  if accepted>0 then
   dust.units-=accepted;p.dirty=true;p.publishDirty=true
   p.collectSerial=(p.collectSerial or 0)+1
@@ -5919,15 +5921,26 @@ function scene.digCollectRubble(p,payload)
   local part=payload[n]
   if part~=nil then wanted[part]=true end
  end
+ -- Owner, Nov 25: "your vacuum should not instantly fill up". A pile used to
+ -- bank all its units (5-15) the moment the vacuum touched it, so two or
+ -- three piles filled the bag. The vacuum now has a suction rate: units go
+ -- in a few a second, so the bag climbs while you work the rubble.
+ local rate=scene.SUCK_RATE
+ p.suck=math.min(rate*1.5,(p.suck or rate)+math.max(0,now-(p.suckAt or now))*rate);p.suckAt=now
  local list=scene.digField.dust
  for i=#list,1,-1 do
   local dust=list[i]
+  if p.suck<1 then break end
   if wanted[dust.part] and dust.p==p and now>=dust.readyAt and dust.part.Parent
    and (hr.Position-dust.position).Magnitude<=DUST_TOUCH_CHECK then
-   if scene.digDustCredit(p,dust) then table.remove(list,i) end
+   local before=dust.units
+   local done=scene.digDustCredit(p,dust,math.floor(p.suck))
+   p.suck-=before-dust.units
+   if done then table.remove(list,i) end
   end
  end
 end
+scene.SUCK_RATE=3 -- units a second the vacuum banks
 -- A gem's cargo: its value from the volume of the cell that held it.
 function scene.digGemCargo(tier,volume,mult,marks)
  local ore=DigCube.ORES[tier]
@@ -6100,11 +6113,11 @@ local function droneStep(d: any,dt: number)
   end
   scene.digDrone(d,p,dt);return
  elseif p.digging then p.digging=false;p.digLeftAt=now;p.player:SetAttribute('MA_Digging',false)
-  -- A marked plot keeps being dug while its player is away from the field.
-  if not p.digPlot then scene.digRelease(p) end
+  -- Owner, Nov 25: "your drones should stop mining after you leave". The
+  -- crew lets go and follows you; a marked plot waits for you to come back.
+  scene.digRelease(p)
   pcall(function() p.player.DevCameraOcclusionMode=p.cameraMode or Enum.DevCameraOcclusionMode.Zoom;p.cameraMode=nil end)
  end
- if p.digPlot and DroneRoles.isWorker(d.role) then scene.digDrone(d,p,dt);return end
  if scene.chargingStation and not d.carrierId and d.stats.batteryCapacity>0 then
   local committed=scene.committedWork(d)
   if d.chargedPin and (d.chargedPin~=p.miningSquare or committed) then d.chargedPin=nil end
