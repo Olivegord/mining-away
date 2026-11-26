@@ -190,6 +190,7 @@ function V.chunkView(ctx: any)
   generation=-1,applied=0,random=Random.new(),connections={},tapAt=0,geodes={},geodeOwner={},localOpened={},sealedIds={},chains={},frost={},hints={},shots={},slashes={},bolts={}},V)
  local fx=Instance.new('Folder');fx.Name='DigCubeFX';fx.Parent=workspace
  self.fx=fx
+ V.dbg('DbgViewsMade')
  self:watch()
  if not ctx.holder then
   table.insert(self.connections,ctx.world.ChildAdded:Connect(function(child) if child.Name=='DigCube' then self:watch() end end))
@@ -1269,7 +1270,7 @@ end
 -- 1.4-stud block per pile.)
 function V:dustPebble(entry: any,now: number)
  entry.fallback=true
- tally('DbgFallback')
+ V.dbg('DbgFallback')
  local color=entry.part:GetAttribute('Color')
  if typeof(color)~='Color3' then color=SHARD_DARK end
  local ground=self:surfaceY(entry.at) or entry.part:GetAttribute('FloorY') or entry.at.Y
@@ -4240,12 +4241,15 @@ function V:addDust(part: Instance,live: boolean)
  end
  -- Pieces set aside when this chunk's view last went (keepRubble): back
  -- as they were, the same pile.
+ -- (Streamed-in dust parts arrive as new instances through ChildAdded,
+ -- so this is looked up for live parts too, by the pile's own key.)
  local field=self.ctx.field
- local kept=not live and field and field.keep and field.keep[part]
- if not live then tally('DbgDustSeen') end
+ local key=field and field.keep and V.pileKey(part)
+ local kept=key and field.keep[key]
+ V.dbg(live and 'DbgDustLive' or 'DbgDustSeen')
  if kept then
-  tally('DbgPilesBack');tally('DbgPiecesBack',#kept.frags)
-  field.keep[part]=nil;entry.born=kept.born
+  V.dbg('DbgPilesBack');V.dbg('DbgPiecesBack',#kept.frags)
+  field.keep[key]=nil;entry.born=kept.born
   for _,f in ipairs(kept.frags) do
    for _,q in ipairs(f.parts) do q.part.Parent=self.fx end
    f.parked=nil;f.dust=nil;f.keeper=nil;f.restSeen=nil;f.restCheck=0;f.restTo=nil;f.restOff=nil;f.restStep=nil
@@ -4592,7 +4596,7 @@ function V:countResting(now: number)
        -- leave and come back": these pieces used to fade for good.) Set
        -- aside whole while you are away; back when you come near.
        if not f.settled then self:settle(f) end
-       f.parked=true;for _,q in ipairs(f.parts) do q.part.Parent=nil end;count-=1;tally('DbgParked')
+       f.parked=true;for _,q in ipairs(f.parts) do q.part.Parent=nil end;count-=1;V.dbg('DbgParked')
       end
      end
     end
@@ -5248,17 +5252,22 @@ end
 -- field, whole, keyed by the server's dust part; addDust puts them back when
 -- the view is built again.
 -- Studio-only tallies of the rubble keeping (LocalPlayer attributes).
-local function tally(name,n)
+function V.dbg(name,n)
  if not game:GetService('RunService'):IsStudio() then return end
  local me=game:GetService('Players').LocalPlayer
  if me then me:SetAttribute(name,(me:GetAttribute(name) or 0)+(n or 1)) end
 end
-V.tally=tally
+-- A pile's identity that survives streaming (a streamed-out dust part comes
+-- back as a new instance): its owner, birth time and place.
+function V.pileKey(part: Instance): string
+ local at=(part :: any).Position
+ return tostring(part:GetAttribute('Owner'))..'|'..tostring(part:GetAttribute('Born'))..'|'..math.floor(at.X*4+.5)..','..math.floor(at.Z*4+.5)
+end
 function V:keepRubble()
  local field=self.ctx.field
  local keep=field and field.keep
- tally('DbgViewsGone')
- if not keep then tally('DbgNoKeep');return end
+ V.dbg('DbgViewsGone')
+ if not keep then V.dbg('DbgNoKeep');return end
  for part,entry in pairs(self.dust) do
   if part.Parent and not entry.goneAt and (entry.units or 0)>0 then
    local kept={}
@@ -5269,13 +5278,13 @@ function V:keepRubble()
      table.insert(kept,f)
     end
    end
-   if #kept>0 then keep[part]={frags=kept,born=entry.born};tally('DbgPilesKept');tally('DbgPiecesKept',#kept) end
+   if #kept>0 then keep[V.pileKey(part)]={frags=kept,born=entry.born,at=os.clock()};V.dbg('DbgPilesKept');V.dbg('DbgPiecesKept',#kept) end
   end
  end
 end
 function V:destroy()
  self.dead=true
- if self.keepOnDestroy then local ok,err=pcall(function() self:keepRubble() end);if not ok then warn('[DigField] keepRubble: '..tostring(err)) end else tally('DbgNoKeepFlag') end
+ if self.keepOnDestroy then local ok,err=pcall(function() self:keepRubble() end);if not ok then warn('[DigField] keepRubble: '..tostring(err)) end else V.dbg('DbgNoKeepFlag') end
  for _,c in ipairs(self.connections) do c:Disconnect() end
   if self.lamp then self.lamp:Destroy() end
  self:restorePitLight()
@@ -5289,7 +5298,7 @@ local Field={}
 Field.__index=Field
 V.Field=Field
 function V.newField(ctx: any)
- local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil,keep=setmetatable({},{__mode='k'})},Field)
+ local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil,keep={}},Field)
  self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat,bagFull=ctx.bagFull,pickups=ctx.pickups})
  -- Dig gems come in on a rope (GemTether), not through the vacuum.
  self.tether=GemTether.new({command=ctx.command,audio=ctx.audio,reduced=ctx.reduced,bagFull=ctx.bagFull,pickups=ctx.pickups,
@@ -5307,6 +5316,14 @@ end
 -- Chunk views for holders within FIELD.VIEW of the character (or the camera
 -- focus); a view goes once it is FIELD.VIEW+24 away or its holder left.
 function Field:scan()
+ -- Set-aside rubble whose pile never came back (collected or crumbled on
+ -- the server while you were away, 900 s at most) is let go.
+ for key,kept in pairs(self.keep) do
+  if os.clock()-kept.at>900 then
+   for _,f in ipairs(kept.frags) do for _,q in ipairs(f.parts) do q.part:Destroy() end end
+   self.keep[key]=nil
+  end
+ end
  local folder=self.ctx.world:FindFirstChild('DigField')
  local root=self:root()
  local camera=workspace.CurrentCamera
