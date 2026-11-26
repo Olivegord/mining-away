@@ -5925,7 +5925,7 @@ function scene.digCollectRubble(p,payload)
  -- bank all its units (5-15) the moment the vacuum touched it, so two or
  -- three piles filled the bag. The vacuum now has a suction rate: units go
  -- in a few a second, so the bag climbs while you work the rubble.
- local rate=scene.SUCK_RATE
+ local rate=Shops.gearValue(data(p),'suction') -- Turbo Suction gear (3 a second base)
  p.suck=math.min(rate*1.5,(p.suck or rate)+math.max(0,now-(p.suckAt or now))*rate);p.suckAt=now
  local list=scene.digField.dust
  for i=#list,1,-1 do

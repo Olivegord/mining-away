@@ -204,10 +204,13 @@ end
 -- what a sale pays. value(level) is the stat at that level.
 S.GEAR_TABS={'Vacuum','Crew'}
 S.GEAR={
+ {id='suction',tab='Vacuum',title='Turbo Suction',blurb='Rock goes in faster',stat='Suction',unit='/s',icon='suction',color={255,96,132},max=5,cost=60,growth=2.2,value=function(l) return 3+l end},
+ {id='backpack',tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=5,cost=80,growth=2.25,value=function(l) return 30+10*l end},
  {id='reach',tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
  {id='mouth',tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
  {id='rope',tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
  {id='drill',tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=6,cost=90,growth=2.05,value=function(l) return 100+20*l end},
+ {id='rotors',tab='Crew',title='Fast Rotors',blurb='Drones fly faster',stat='Speed',unit='%',icon='rotors',color={90,200,255},max=4,cost=120,growth=2.3,value=function(l) return 100+15*l end},
  {id='plot',tab='Crew',title='Big Plots',blurb='Mark bigger plots, bigger hauls',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=4,cost=220,growth=2.5,value=function(l) return 48+8*l end},
  {id='appraise',tab='Crew',title='Appraiser',blurb='Every sale pays more',stat='Sale bonus',unit='%',icon='coin',color={255,196,64},max=5,cost=150,growth=2.3,value=function(l) return 10*l end},
 }
