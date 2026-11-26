@@ -503,18 +503,33 @@ function HUD:animate(dt)
  end
  local t=self.bagTarget
  if not t then return end
- -- Each piece in lights the newest square and jolts the bag.
+ -- Each piece in jolts the bag a little; a unit in lights the newest square
+ -- and jolts it more.
  -- Client driven (DigCubeView Field:stepShares): the bag's units, plus the
- -- shares of the pieces you have vacuumed, less what the server has paid of
- -- them. Exact, and it only climbs while you vacuum.
+ -- whole units of your piles the vacuum has taken that the server has not
+ -- counted yet (MA_RubbleMine - MA_RubbleUnits, both whole). It only climbs
+ -- while you vacuum and lands exactly on the server's count.
  local me=Players.LocalPlayer
  local units=tonumber(me:GetAttribute('BackpackUnits')) or t.amount
- local server=tonumber(me:GetAttribute('MA_RubbleShare')) or 0
+ local server=tonumber(me:GetAttribute('MA_RubbleUnits')) or 0
  local mine=tonumber(me:GetAttribute('MA_RubbleMine')) or server
- local live=math.clamp(units+math.max(0,mine-math.floor(server+1e-6)),0,t.capacity)
- if self.bagLive and live>self.bagLive+1e-3 then
-  self.bagPickupAt=now;self.bagBefore=self.bagLive;self.bagJolt=now
+ local live=math.clamp(units+math.max(0,mine-server),0,t.capacity)
+ -- The bag's units and the server's rubble count replicate as two
+ -- attributes; held for a moment, a frame between them never reads as the
+ -- bag dropping. A sale (the bag's own units falling) shows at once.
+ if self.bagLive and live<self.bagLive and units>=(self.bagUnits or units) then
+  self.bagDipAt=self.bagDipAt or now
+  if now-self.bagDipAt<1 then live=self.bagLive end
+ else self.bagDipAt=nil end
+ self.bagUnits=units
+ if self.bagLive and live>self.bagLive then
+  self.bagPickupAt=now;self.bagBefore=self.bagLive;self.bagJolt=now;self.bagJoltSize=.045
  end
+ local pieces=tonumber(me:GetAttribute('MA_BagPieces')) or 0
+ if self.bagPieces and pieces>self.bagPieces and self.bagJolt~=now and (now-(self.bagJolt or -10))>.06 then
+  self.bagJolt=now;self.bagJoltSize=.02
+ end
+ self.bagPieces=pieces
  self.bagLive=live
  if not t.limitless then
   local text=string.format('%d/%d',math.floor(live+1e-6),t.capacity)
@@ -528,7 +543,7 @@ function HUD:animate(dt)
   local jolt=reduced and 0 or math.clamp(1-(now-(self.bagJolt or -10))/.18,0,1)
   local scale=self.cargo:FindFirstChild('BagJolt')
   if not scale then scale=Instance.new('UIScale');scale.Name='BagJolt';scale.Parent=self.cargo end
-  scale.Scale=1+.035*jolt*jolt
+  scale.Scale=1+(self.bagJoltSize or .035)*jolt*jolt
  end
  self.bagShown=shownRatio
  local lowFlash=Players.LocalPlayer:GetAttribute('ReducedFlashing')==true

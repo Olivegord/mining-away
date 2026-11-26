@@ -144,7 +144,7 @@ local function publish(p)
  for _,d in ipairs(p.drones) do
   autoMine=autoMine or (DroneRoles.isWorker(d.role) and (d.stats.plotAuto or 0)>0);autoHaul=autoHaul or d.role=='Courier'
  end
- p.player:SetAttribute('MA_RubbleShare',p.rubbleShare or 0);p.player:SetAttribute('BackpackUnits',copy.cargoUnits);p.player:SetAttribute('BackpackCapacity',copy.capacity)
+ p.player:SetAttribute('MA_RubbleUnits',p.rubbleUnits or 0);p.player:SetAttribute('BackpackUnits',copy.cargoUnits);p.player:SetAttribute('BackpackCapacity',copy.capacity)
  p.player:SetAttribute('StorageUnits',Logistics.bagUnits(copy.run.logistics.storage))
  p.player:SetAttribute('StorageCapacity',Logistics.CAPACITY)
  p.player:SetAttribute('LaunchCargoUnits',Logistics.bagUnits(copy.run.logistics.launchCargo))
@@ -6067,7 +6067,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  local part=Instance.new('Part');part.Name='DigDust'
  part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.Transparency=1
  part.Size=Vector3.new(.2,.2,.2);part.Position=position
- part:SetAttribute('Owner',owner);part:SetAttribute('Count',count);part:SetAttribute('FloorY',dig.origin.Y+first.y0)
+ part:SetAttribute('Owner',owner);part:SetAttribute('Count',count);part:SetAttribute('Units0',count);part:SetAttribute('FloorY',dig.origin.Y+first.y0)
  part:SetAttribute('Color',Color3.fromRGB(c[1],c[2],c[3]));part:SetAttribute('Born',now)
  part.Parent=dig.dustFolder
  table.insert(scene.digField.dust,{ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
@@ -6125,58 +6125,57 @@ function scene.digDustCredit(p,dust,limit)
  return false
 end
 -- The vacuum, client driven (owner, Nov 26: "just make it client driven
--- completely, and then give currency based on how much of the active debris
--- is currrently being sucked up ... then just check the TOTAL on the
--- server"). The client reports, per pile of yours, how many of its pieces
--- have gone into the vacuum and how many it has ({part,n,of}); the first
--- report fixes the piece count. Each new piece is worth initial/of units.
--- Shares add up in p.rubbleShare (fractions kept), and the bag gets the
--- whole units as they complete, so the server's total is floor(shares) and
--- can never pass what your own rubble was worth. MA_RubbleShare (published
--- with the bag) lets the client line its bag up exactly.
+-- completely ... then just check the TOTAL on the server"; then "it is super
+-- janky and somtimes the number does not go up!").
+-- The client reports, per pile of yours, the fraction of it that has gone
+-- into the vacuum ({part,f}, 0 < f <= 1, only ever rising). Each piece in
+-- takes an equal part of what is left of its pile, so the last piece left
+-- always finishes it, whatever pieces sank or were redrawn. Whole units
+-- are counted per pile, rounded up (rubbleUnitsUpTo, the same rule as
+-- DigCubeView's), so a pile's first piece in already moves the
+-- bag and a pile never pays more than it held. p.rubbleUnits counts every
+-- unit claimed this way, fitted or not (a full bag loses the rest), and is
+-- published with the bag (MA_RubbleUnits) so the client lines up with it.
+local function rubbleUnitsUpTo(units,frac) return math.ceil(units*frac-1e-6) end
+scene.rubbleUnitsUpTo=rubbleUnitsUpTo
 function scene.digCollectRubble(p,payload)
  if not scene.DIG_TOUCH_RUBBLE or type(payload)~='table' then return end
  local hr=characterRoot(p)
+ -- (Not while a save holds p.busy: the saved copy replaces the profile
+ -- when it lands. The client keeps reporting until the pile's TookFrac
+ -- catches up, so nothing is lost.)
  if not hr or not healthy(p) then return end
  local wanted={}
- for k=1,math.min(#payload,16) do
+ for k=1,math.min(#payload,24) do
   local r=payload[k]
-  if type(r)=='table' and typeof(r.part)=='Instance' and type(r.n)=='number' and type(r.of)=='number'
-   and r.n==r.n and r.of==r.of and r.of>=1 and r.of<=64 and r.n>=1 then
-   wanted[r.part]={n=math.floor(math.min(r.n,r.of)),of=math.floor(r.of)}
+  if type(r)=='table' and typeof(r.part)=='Instance' and type(r.f)=='number' and r.f==r.f and r.f>0 then
+   wanted[r.part]=math.min(1,r.f)
   end
  end
  local list=scene.digField.dust
  for i=#list,1,-1 do
   local dust=list[i]
-  local want=wanted[dust.part]
-  if want and dust.p==p and dust.part.Parent and (hr.Position-dust.position).Magnitude<=DUST_TOUCH_CHECK then
-   if scene.digDustShare(p,dust,want.n,want.of) then table.remove(list,i) end
+  local frac=wanted[dust.part]
+  if frac and dust.p==p and dust.part.Parent and (hr.Position-dust.position).Magnitude<=DUST_TOUCH_CHECK then
+   if scene.digDustShare(p,dust,frac) then table.remove(list,i) end
   end
  end
 end
--- Credit `n` of a pile's `of` pieces (those not yet credited); true once
--- the pile is used up.
-function scene.digDustShare(p,dust,n,of)
- dust.initial=dust.initial or dust.units
- dust.of=dust.of or of
- n=math.min(n,dust.of)
- local took=dust.took or 0
- if n<=took then return false end
- local before=p.rubbleShare or 0
- local after=before+dust.initial*(n-took)/dust.of
- local units=math.floor(after+1e-6)-math.floor(before+1e-6)
- if units>0 then
-  local accepted=scene.digDustAdd(p,dust,units)
-  -- A full bag takes no more: the rest of this rock is lost (the pieces
-  -- are already in the vacuum).
-  if accepted<units then after=math.floor(before+1e-6)+accepted end
- end
- p.rubbleShare=after;p.publishDirty=true
- dust.took=n
- dust.units=math.max(0,dust.initial-math.floor(dust.initial*n/dust.of+1e-6))
- dust.part:SetAttribute('Took',n);dust.part:SetAttribute('Count',dust.units)
- if n>=dust.of then
+-- Take a pile up to `frac` of it; true once it is used up.
+function scene.digDustShare(p,dust,frac)
+ local total=dust.initial or dust.units
+ dust.initial=total
+ local old=dust.frac or 0
+ if frac<=old then return false end
+ local units=rubbleUnitsUpTo(total,frac)-rubbleUnitsUpTo(total,old)
+ dust.frac=frac
+ p.rubbleUnits=(p.rubbleUnits or 0)+units;p.publishDirty=true
+ -- (A full bag takes no more: the rest of this rock is lost, the pieces
+ -- are already in the vacuum.)
+ if units>0 then scene.digDustAdd(p,dust,units) end
+ dust.units=math.max(0,total-rubbleUnitsUpTo(total,frac))
+ dust.part:SetAttribute('TookFrac',frac);dust.part:SetAttribute('Count',dust.units)
+ if frac>=1 then
   dust.units=0;dust.part:SetAttribute('Count',0)
   dust.part:SetAttribute('CollectedAt',now)
   Debris:AddItem(dust.part,2)

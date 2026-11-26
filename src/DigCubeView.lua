@@ -4247,7 +4247,8 @@ function V:addDust(part: Instance,live: boolean)
  if not part:IsA('BasePart') or self.dust[part] then return end
  local count=part:GetAttribute('Count') or 1
  local now=os.clock()
- local entry={part=part,owner=part:GetAttribute('Owner'),units=count,initial=count,frags={},born=live and now or now-10,flown=0,at=part.Position}
+ local entry={part=part,owner=part:GetAttribute('Owner'),units=count,initial=count,frags={},born=live and now or now-10,flown=0,at=part.Position,
+  total=part:GetAttribute('Units0') or count,frac=tonumber(part:GetAttribute('TookFrac')) or 0}
  if live then
   for _,f in ipairs(self.frags) do
    -- (Up to 2 s back: the dust part can arrive well after the break's
@@ -4355,13 +4356,20 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  local last,big=false,false
  if entry then
   entry.arrived=(entry.arrived or 0)+1;entry.arriveAt=os.clock()
-  -- Your piece is in the bag: its share of the pile, now (V.BAG, sent by
-  -- Field:stepShares).
-  if mine then
-   entry.pieces=entry.pieces or math.max(1,#entry.frags)
-   if entry.arrived<=entry.pieces and (entry.initial or 0)>0 then
-    V.BAG.mine+=entry.initial/entry.pieces;V.BAG.changed=true
-    entry.sendUntil=os.clock()+8
+  -- Your piece is in the bag: an equal part of what is left of its pile,
+  -- so the last piece left finishes it (V.BAG, sent by Field:stepShares).
+  if mine and not f.inBag then
+   f.inBag=true
+   local total=entry.total or 0
+   local from=math.max(entry.frac or 0,tonumber(entry.part:GetAttribute('TookFrac')) or 0)
+   if total>0 and from<1 then
+    local left=1
+    for _,g in ipairs(entry.frags) do if g~=f and not g.dead and not g.inBag and not g.vanishing then left+=1 end end
+    local to=left<=1 and 1 or from+(1-from)/left
+    entry.frac=to
+    V.BAG.mine=(V.BAG.mine or 0)+V.unitsUpTo(total,to)-V.unitsUpTo(total,from)
+    V.BAG.pieces+=1;V.BAG.changed=true
+    entry.sendUntil=os.clock()+20
    end
   end
   big=#entry.frags>=5
@@ -5397,34 +5405,36 @@ function Field:update()
  self:stepPacks(now)
 end
 -- The bag, client driven (owner, Nov 26: "THE UI THAT THE VACUUM FILLS UP
--- AS IT SUCKS ... STILL DOES NOT RESPOND", then "just make it client driven
--- completely, and then give currency based on how much of the active debris
--- is currrently being sucked up ... then just check the TOTAL on the
--- server"). V.BAG.mine is the running total of the shares of your pieces
--- that have gone into the vacuum (rubbleArrive); the server keeps the same
--- running total of what it credited (MA_RubbleShare, published with the
--- bag's units). The HUD shows bag units + mine - floor(server total), which
--- only goes up while you vacuum and lands exactly on the server's count.
--- Each pile with pieces in is reported ({part,n,of}) until the server's
--- Took matches, for up to 8 s after its last piece.
-V.BAG={mine=nil,changed=false,sendAt=0,heldAt=nil}
+-- AS IT SUCKS ... STILL DOES NOT RESPOND", "just make it client driven
+-- completely ... then just check the TOTAL on the server", then "it is super
+-- janky and somtimes the number does not go up!").
+-- Each piece of yours that goes in takes an equal part of what is left of
+-- its pile (rubbleArrive), so the last piece left always finishes the pile,
+-- even one redrawn after you walked away or with pieces that sank. Whole
+-- units per pile, rounded up (V.unitsUpTo, the server's rubbleUnitsUpTo):
+-- a pile's first piece in moves the number. V.BAG.mine counts those units;
+-- the server counts the same (MA_RubbleUnits, published with the bag), so
+-- the HUD shows bag units + mine - server and lands exactly on the server.
+-- Each pile ahead of the server is reported ({part,f}) until its TookFrac
+-- catches up (an autosave can hold it a few seconds), for up to 20 s.
+function V.unitsUpTo(units: number,frac: number): number return math.ceil(units*frac-1e-6) end
+V.BAG={mine=nil,changed=false,sendAt=0,heldAt=nil,pieces=0}
 function Field:stepShares(now: number)
  local me=Players.LocalPlayer
  if not me then return end
  local bag=V.BAG
- local server=tonumber(me:GetAttribute('MA_RubbleShare')) or 0
+ local clock=os.clock()
+ local server=tonumber(me:GetAttribute('MA_RubbleUnits')) or 0
  -- Start from the server (a new client, or the server ahead).
- if bag.mine==nil or bag.mine<server-1e-6 then bag.mine=server;bag.changed=true end
+ if bag.mine==nil or bag.mine<server then bag.mine=server;bag.changed=true end
  local send={}
  local waiting=false
  for _,view in pairs(self.views) do
   for part,entry in pairs(view.dust or {}) do
-   if entry.owner==me.UserId and entry.pieces and (entry.arrived or 0)>0 and part.Parent then
-    local n=math.min(entry.arrived,entry.pieces)
-    if (part:GetAttribute('Took') or 0)<n and now<(entry.sendUntil or 0) then
-     waiting=true
-     if #send<16 then table.insert(send,{part=part,n=n,of=entry.pieces}) end
-    end
+   if entry.owner==me.UserId and (entry.frac or 0)>0 and part.Parent
+    and (tonumber(part:GetAttribute('TookFrac')) or 0)<entry.frac and clock<(entry.sendUntil or 0) then
+    waiting=true
+    if #send<24 then table.insert(send,{part=part,f=entry.frac}) end
    end
   end
  end
@@ -5432,15 +5442,16 @@ function Field:stepShares(now: number)
   bag.sendAt=now+.12
   pcall(function() self.ctx.command:FireServer('CollectRubble',send) end)
  end
- -- Nothing left to send and the server still behind for 4 s (refused: out
- -- of reach, a full bag): line up with the server.
- if not waiting and bag.mine>server+1e-6 then
+ -- Nothing left to send and the server still behind for 3 s (refused: out
+ -- of reach, or a pile it already dropped): line up with the server.
+ if not waiting and bag.mine>server then
   bag.heldAt=bag.heldAt or now
-  if now-bag.heldAt>4 then bag.mine=server;bag.changed=true end
+  if now-bag.heldAt>3 then bag.mine=server;bag.changed=true end
  else bag.heldAt=nil end
  if bag.changed then
   bag.changed=false
-  me:SetAttribute('MA_RubbleMine',math.floor(bag.mine*1000+.5)/1000)
+  me:SetAttribute('MA_RubbleMine',bag.mine)
+  me:SetAttribute('MA_BagPieces',bag.pieces)
  end
 end
 -- Every player's shovel at work (server MA_ShovelDig 'chunk|cell|progress'):

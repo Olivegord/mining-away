@@ -127,14 +127,23 @@ do
  local here=pl.Character.HumanoidRootPart.CFrame
  pl.Character:PivotTo(CFrame.new(dig.origin+Vector3.new(W*.3,dig.cube.height+3,W*.3)+Vector3.new(200,0,200)))
  local before=p.collectTotal or 0
- scene.digCollectRubble(p,{mine[1].part})
+ scene.digCollectRubble(p,{{part=mine[1].part,f=1}})
  assert((p.collectTotal or 0)==before,'a touch reported far from the pile collects nothing')
- scene.digCollectRubble(p,{Instance.new('Part')})
+ scene.digCollectRubble(p,{{part=Instance.new('Part'),f=1}})
  assert((p.collectTotal or 0)==before,'a part that is not a pile collects nothing')
  pl.Character:PivotTo(CFrame.new(mine[1].position+Vector3.new(0,3,0)))
  data(p).run.cargo={} -- (room in the bag)
- scene.digCollectRubble(p,{mine[1].part})
- assert((p.collectTotal or 0)>before,'touching a pile puts its rock in the bag')
+ -- The vacuum reports the share of a pile taken ({part,f}); whole units
+ -- per pile, rounded up, so the first piece in already counts.
+ local total=mine[1].units
+ scene.digCollectRubble(p,{{part=mine[1].part,f=.25}})
+ assert((p.collectTotal or 0)-before==math.ceil(total*.25-1e-6),'a quarter of a pile pays its rounded-up units')
+ assert(mine[1].part.Parent and mine[1].part:GetAttribute('TookFrac')==.25,'a part-taken pile stays, its share published')
+ scene.digCollectRubble(p,{{part=mine[1].part,f=.25}})
+ assert((p.collectTotal or 0)-before==math.ceil(total*.25-1e-6),'a repeated report pays nothing more')
+ scene.digCollectRubble(p,{{part=mine[1].part,f=1}})
+ assert((p.collectTotal or 0)-before==total,'the whole pile pays exactly what it held')
+ assert(p.rubbleUnits==total,'the server counts the units it took (MA_RubbleUnits)')
  assert(mine[1].units==0 and mine[1].part:GetAttribute('CollectedAt'),'the touched pile is emptied and marked collected')
  pl.Character:PivotTo(here)
 end
