@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 26 (latest, fourth follow-up) — the vacuum bag, client driven
+
+"still horribly broken. it does not respond well, and sometimes goes down?????? ok dude, just make it client driven completely, and then give currency based on how much of the active debris is currrently being sucked up??? then just check the TOTAL on the server??????". Built in PROJECT_STATE; supersedes the MA_BagLead estimate of the third follow-up.
+
 ## November 26 (latest, third follow-up) — the bag must fill as the vacuum sucks
 
 "what NO NO NO. i mean the UI THAT THE VACUUM FILLS UP AS IT SUCKS!!! THAT STILL DOES NOT RESPOND". Read: the HUD bag must visibly fill with every piece the vacuum takes, at once. Built in PROJECT_STATE.
