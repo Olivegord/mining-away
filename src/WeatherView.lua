@@ -55,9 +55,9 @@ V.LOOKS={
   cloud={cover=.8,density=.62,color=rgb(214,224,238)},bloom=.7,dof=.1},
  -- Aurora (night only): no haze at all, the air clearer than the night's,
  -- curtains in the sky and their colour washing slowly over the ground.
- aurora={air=rgb(190,230,230),decay=rgb(110,160,190),density=0,offset=0,haze=0,glare=0,sun=1,fill=1.08,tint=rgb(232,255,246),bottom=rgb(20,60,70),
-  exposure=.06,saturation=.12,contrast=.04,sunTint=rgb(214,255,236),grade=rgb(232,252,246),hud=rgb(170,255,214),dome=rgb(150,255,210),
-  cloud={cover=.08,density=.3,color=rgb(220,240,236)},clear=true,bloom=1.3,dof=.08},
+ aurora={air=rgb(190,230,230),decay=rgb(110,160,190),density=0,offset=0,haze=0,glare=0,sun=1,fill=1,tint=rgb(232,255,246),bottom=rgb(20,60,70),
+  exposure=0,saturation=.12,contrast=.06,sunTint=rgb(214,255,236),grade=rgb(232,252,246),hud=rgb(170,255,214),dome=rgb(150,255,210),
+  cloud={cover=.08,density=.3,color=rgb(220,240,236)},clear=true,bloom=.6,dof=.08},
 }
 -- How each front moves the camera and the grade (owner: "subtle
 -- screenshake"). Angles in radians, all tiny. rumble: a constant low
@@ -83,7 +83,9 @@ V.MOON='rbxassetid://94591734930413' -- the image behind decal 82346446894327 (a
 V.MOON_SIZE=28
 -- Bloom and far depth of field by preset (owner: "some dof, bloom in some
 -- situations"): a little glow at dawn and dusk, more at night.
-V.DAY_FX={[1]={bloom=.4,dof=.06},[2]={bloom=.7,dof=.1},[3]={bloom=.35,dof=.06},[4]={bloom=.9,dof=.08},[5]={bloom=.65,dof=.1}}
+-- Cozy (Nov 26): softer glow everywhere, and night no longer the brightest
+-- bloom (it lifted the whole screen into a wash).
+V.DAY_FX={[1]={bloom=.35,dof=.06},[2]={bloom=.55,dof=.1},[3]={bloom=.3,dof=.06},[4]={bloom=.42,dof=.08},[5]={bloom=.5,dof=.1}}
 V.DAY_CLOUDS={
  [1]={cover=.34,density=.5,color=rgb(255,255,255),rays=.05},
  [2]={cover=.42,density=.55,color=rgb(255,214,180),rays=.16},
@@ -223,20 +225,23 @@ end
 
 function V:shelter(v,look,k)
  if k<=0 then return end
+ -- The shelter's clean air takes its light from the sky like the fronts do,
+ -- so at night it stays night (Nov 26: no bright wash inside the dome).
+ local day=math.clamp(lum(v.airColor)/NIGHT_AIR,.25,1)
  local cast=look.dome:Lerp(rgb(200,224,255),.5)
  v.density+=(math.min(v.density,.42)-v.density)*k
  v.offset+=(.08-v.offset)*k
- v.haze+=(1.2-v.haze)*k
- v.airColor=v.airColor:Lerp(rgb(196,214,236),k)
- v.airDecay=v.airDecay:Lerp(rgb(120,150,190),k)
- v.glare+=(.25-v.glare)*k
- v.exposure+=.12*k
+ v.haze+=(1.2*day-v.haze)*k
+ v.airColor=v.airColor:Lerp(scale(rgb(196,214,236),day),k)
+ v.airDecay=v.airDecay:Lerp(scale(rgb(120,150,190),day),k)
+ v.glare+=(.25*day-v.glare)*k
+ v.exposure+=.12*day*k
  v.saturation+=.12*k
  v.contrast+=.04*k
  v.tint=v.tint:Lerp(Color3.new(1,1,1):Lerp(cast,.45),k)
  v.bottomTint=v.bottomTint:Lerp(rgb(30,50,90),k)
- v.ambient=v.ambient:Lerp(scale(mul(v.ambient,cast),1.18),k)
- v.outdoor=v.outdoor:Lerp(scale(mul(v.outdoor,cast),1.18),k)
+ v.ambient=v.ambient:Lerp(scale(mul(v.ambient,cast),1+.18*day),k)
+ v.outdoor=v.outdoor:Lerp(scale(mul(v.outdoor,cast),1+.18*day),k)
  v.sunTint=v.sunTint:Lerp(rgb(214,230,255),k)
 end
 function V:step(dt)
@@ -256,7 +261,9 @@ function V:step(dt)
  else
   self.inside=nil
  end
- local wantMuffle=(inside and spec and L>0) and 1 or 0
+ -- Only a front that can knock you over raises the shelter (Nov 26: the
+ -- nightly aurora used to light the dome and its bright air every night).
+ local wantMuffle=(inside and spec and spec.harm and L>0) and 1 or 0
  self.muffle+=(wantMuffle-self.muffle)*math.clamp(dt*3,0,1)
  local m=self.muffle
  -- Sheet lightning inside an ion front: two quick flickers, thunder later.
@@ -303,6 +310,8 @@ function V:step(dt)
  -- (Owner, Nov 26: "drones should just be grey cubes. nothign more or
  -- less": no searchlights on them; stepSearchlights is kept but unused.)
  self:stepParticles(now,kind,L,look,m)
+ self:stepMusic(dt,now,kind,L)
+ self:stepLamps(now)
  self:stepSound(kind,L,m)
  self:stepDome(now,kind,L,look,home)
  self:stepRocks(now,kind,L,home)
@@ -690,7 +699,87 @@ function V:buildParticles()
    Size=ns({0,12},{1,22}),Transparency=ns({0,1},{.3,.86},{.7,.88},{1,1}),Color=ColorSequence.new(rgb(226,236,248)),
    Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-6,6),SpreadAngle=Vector2.new(30,5)}),
  }
+ -- Cozy air (owner, Nov 26): under any sky a few soft motes drift by day
+ -- and fireflies by night. Every layer here moves with the music (stepMusic).
+ self.layers.motes=emitter(self.around,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Top,Speed=NumberRange.new(.2,.8),Lifetime=NumberRange.new(6,9),
+  Size=ns({0,.1},{.5,.16},{1,.08}),Transparency=ns({0,1},{.2,.4},{.8,.45},{1,1}),Color=ColorSequence.new(rgb(255,247,230),rgb(255,236,214)),
+  LightEmission=.35,LightInfluence=.6,SpreadAngle=Vector2.new(180,180),Acceleration=Vector3.new(0,.15,0),Drag=.4})
+ self.layers.fireflies=emitter(self.around,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Top,Speed=NumberRange.new(.3,1.2),Lifetime=NumberRange.new(5,8),
+  Size=ns({0,.12},{.5,.2},{1,.1}),Transparency=ns({0,1},{.15,.15},{.3,.7},{.45,.1},{.65,.6},{.8,.15},{1,1}),
+  Color=ColorSequence.new(rgb(255,232,140),rgb(208,255,150)),LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(180,180),Drag=.6})
  self.RATES={dust={grit=480,veil=12,pebble=22},ion={ions=70},ash={ash=180,ember=8},rime={glint=70,mist=6},aurora={glint=12}}
+ -- Each layer's own look, so the music can swell it and give it back.
+ -- k: how much of the swell a layer takes (the big smoke veils barely).
+ local K={motes=1,fireflies=1,glint=.6,ions=.6,ember=.6,ash=.4,grit=.25,pebble=.25,veil=.15,mist=.15}
+ self.baseLook={}
+ for name,e in pairs(self.layers) do self.baseLook[name]={size=e.Size,light=e.LightEmission,k=K[name] or .3} end
+end
+V.COZY={motes=9,fireflies=7}
+local function scaledSequence(sequence,k)
+ local points={}
+ for i,p in ipairs(sequence.Keypoints) do points[i]=NumberSequenceKeypoint.new(p.Time,p.Value*k,p.Envelope*k) end
+ return NumberSequence.new(points)
+end
+-- Ambient particles that move with the music (owner, Nov 26: "make any
+-- ambient enviroment particles noise responsive to the music"). The
+-- soundscape measures the song (Soundscape:musicLevel): level rides the
+-- loudness, beat jumps on a sharp rise. The cozy motes and fireflies come
+-- out a little thicker in louder passages, and every ambient layer swells
+-- and brightens on the beat, the weather's own layers more gently.
+function V:stepMusic(dt,now,kind,L)
+ local level,beat=0,0
+ if self.audio and self.audio.musicLevel then level,beat=self.audio:musicLevel(dt) end
+ self.musicLevel,self.musicBeat=level,beat
+ local dark=self:darkness(now)
+ local busy=(kind and kind~='aurora') and L or 0 -- a front takes over the air
+ local rates={motes=(1-dark)*V.COZY.motes*(.55+.9*level)*(1-busy),
+  fireflies=dark*V.COZY.fireflies*(.6+.8*level)*(1-.6*busy)}
+ for name,rate in pairs(rates) do
+  local e=self.layers[name]
+  if math.abs(e.Rate-rate)>.3 or (rate==0 and e.Rate~=0) then e.Rate=rate end
+ end
+ if os.clock()<(self.pulseAt or 0) then return end
+ self.pulseAt=os.clock()+1/30
+ local swell=.22*level+.45*beat
+ for name,e in pairs(self.layers) do
+  local base=self.baseLook and self.baseLook[name]
+  if base and e.Rate>0 then
+   local k=1+swell*base.k
+   if math.abs((base.applied or 1)-k)>.01 then
+    base.applied=k
+    e.Size=scaledSequence(base.size,k)
+    e.LightEmission=math.min(1,base.light+.5*beat*base.k)
+   end
+  end
+ end
+end
+-- The base's lamps (Map.CozyBenches, cap attribute CozyLamp) light up warm
+-- as the sky darkens and go out at dawn.
+function V:stepLamps(now)
+ local clock=os.clock()
+ if clock<(self.lampAt or 0) then return end
+ self.lampAt=clock+.25
+ if not self.lamps then
+  local root=workspace:FindFirstChild('MiningAway')
+  local map=root and root:FindFirstChild('Map')
+  local benches=map and map:FindFirstChild('CozyBenches')
+  local lamps={}
+  for _,d in ipairs(benches and benches:GetDescendants() or {}) do
+   if d:IsA('BasePart') and d:GetAttribute('CozyLamp') then
+    table.insert(lamps,{part=d,light=d:FindFirstChildOfClass('PointLight'),color=d.Color,material=d.Material})
+   end
+  end
+  if #lamps==0 then self.lampAt=clock+5;return end
+  self.lamps=lamps
+ end
+ local k=math.clamp((self:darkness(now)-.08)/.45,0,1)
+ for _,lamp in ipairs(self.lamps) do
+  local on=k>0
+  if lamp.light then lamp.light.Enabled=on;lamp.light.Brightness=1.15*k end
+  local material=on and Enum.Material.Neon or lamp.material
+  if lamp.part.Material~=material then lamp.part.Material=material end
+  lamp.part.Color=lamp.color:Lerp(rgb(255,206,150),.75*k)
+ end
 end
 
 function V:windDir()
@@ -716,6 +805,7 @@ function V:stepParticles(now,kind,L,look,m)
  local WIND={grit=true,veil=true,pebble=true}
  local shelterMist=(self.state and m>0) and 2.5*m or 0
  for name,e in pairs(self.layers) do
+  if V.COZY[name] then continue end -- the cozy layers are stepMusic's
   local target=(rates[name] or 0)*L*(WIND[name] and (1-m) or (1-.85*m))
   if name=='mist' then target=math.max(target,shelterMist) end
   if math.abs(e.Rate-target)>.5 or (target==0 and e.Rate~=0) then e.Rate=target end
@@ -753,7 +843,9 @@ end
 -- The shelter dome: a ForceField sphere over the base, seen at a glancing
 -- angle, in the front's color, there whenever a front is on.
 function V:stepDome(now,kind,L,look,home)
- local want=(kind and L) or 0
+ -- Only for fronts that can knock you over (not the nightly aurora).
+ local spec=kind and Weather.KINDS[kind]
+ local want=(spec and spec.harm and L) or 0
  if want<=0 then
   if self.dome then self.dome:Destroy();self.dome=nil end
   if self.ring then self.ring:Destroy();self.ring=nil end

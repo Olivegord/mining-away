@@ -116,6 +116,12 @@ Presentation.Fun.colorPop();Presentation.Fun.applyLight(Presentation.Fun.DEFAULT
 do
  local ok,err=pcall(Presentation.Weather.new,{fun=Presentation.Fun,audio=soundscape,parent=localFX,player=player})
  if not ok then warn('[Weather] '..tostring(err)) end
+ -- Cozy (Nov 26): sitting on a base bench locks the camera forward; a lens
+ -- flare when you look at the sun.
+ ok,err=pcall(Presentation.Bench.new,player)
+ if not ok then warn('[Bench] '..tostring(err)) end
+ ok,err=pcall(Presentation.Flare.new,player)
+ if not ok then warn('[Flare] '..tostring(err)) end
 end
 -- Dig role colors and kernels (shared DigCube styles, via the DigCubeView statics).
 -- Kept on Presentation.Fun so drone closures never capture another top-level

@@ -540,7 +540,8 @@ end
 -- day: a mid-afternoon sun at full strength over low fill light, crisp
 -- shadows, less haze, a near-neutral grade.
 Fun.LIGHTS={
- {name='Pastel day',lamp=rgb(150,205,255),saturation=-.16,contrast=.03,tint=rgb(255,253,248)},
+ -- Cozy (Nov 26): the same pastel day, a touch warmer and less drained.
+ {name='Pastel day',lamp=rgb(150,205,255),saturation=-.08,contrast=.05,tint=rgb(255,250,242)},
  -- Owner, Nov 23: "i like the dark lighting the most, but it is too dark.
  -- keep it dim and moody with emphasis on lights, but not that dark".
  -- Brighter than ff69838 (sun x.78 -> x.92, ambient x.36 -> x.52, a
@@ -575,10 +576,17 @@ Fun.LIGHTS={
 -- bright". Night keeps this fill; the fix is in the timing: Sunset hands
 -- over to Night across the sunset itself (Weather.DAY_ORDER), so the fill
 -- comes up as the sun goes down, and Dawn starts at Night's fill.)
-table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.78,ambient=1.02,outdoor=1.02,haze=.85,density=.9,diffuse=.5,clock=.5,shadow=.3,exposure=.56,saturation=-.16,contrast=.08,
- airColor=rgb(88,104,152),airDecay=rgb(38,46,88),glare=0,sunTint=rgb(180,198,255),ambientTint=rgb(206,218,255),outdoorTint=rgb(190,206,255),tint=rgb(212,222,255),bottomTint=rgb(20,30,70),offset=.45})
-table.insert(Fun.LIGHTS,{name='Dawn',lamp=rgb(255,186,176),sun=.78,ambient=1.02,outdoor=1.02,exposure=.5,haze=1,density=.95,diffuse=.62,clock=6.4,shadow=.2,saturation=-.12,contrast=.06,
- airColor=rgb(236,172,162),airDecay=rgb(108,104,160),glare=.3,minHaze=1.6,sunTint=rgb(255,204,186),tint=rgb(255,230,226),bottomTint=rgb(80,50,80),offset=.4})
+-- Owner, Nov 26 (cozy): "really dial lighting in. no more crazy wash at
+-- night, or any ugly lighting". The washed night was a near-day fill pushed
+-- +0.56 EV with the colour drained: flat blue-grey. Night is now a deep,
+-- readable blue at about the sunset's brightness: two-thirds fill in a cool
+-- tint, a small lift, more contrast and colour, thinner darker air. The
+-- base's lamps (CozyLamp) and the moon carry it. Dawn starts there and warms
+-- into the day without the old over-exposed haze.
+table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.72,ambient=.62,outdoor=.66,haze=.6,density=.7,diffuse=.45,clock=.5,shadow=.32,exposure=.2,saturation=-.02,contrast=.12,
+ airColor=rgb(64,78,124),airDecay=rgb(24,30,64),glare=0,sunTint=rgb(176,194,255),ambientTint=rgb(196,210,255),outdoorTint=rgb(178,198,255),tint=rgb(214,224,255),bottomTint=rgb(18,26,62),offset=.4})
+table.insert(Fun.LIGHTS,{name='Dawn',lamp=rgb(255,186,176),sun=.8,ambient=.62,outdoor=.64,exposure=.14,haze=.9,density=.85,diffuse=.6,clock=6.4,shadow=.2,saturation=-.04,contrast=.08,
+ airColor=rgb(232,170,160),airDecay=rgb(104,98,156),glare=.25,minHaze=1.2,sunTint=rgb(255,204,186),tint=rgb(255,234,228),bottomTint=rgb(70,44,74),offset=.4})
 -- Owner, Nov 23 (night): "keep the current lighting as a preset, but bring
 -- back the pastel lighting for the default". Pastel day stays the preset a
 -- fresh start shows; since Nov 24 the lamp's first setting is the day
