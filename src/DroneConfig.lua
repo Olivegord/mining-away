@@ -1111,6 +1111,10 @@ function DroneConfig.flatFinish(model: Model,role: string?,accent: Color3?)
    if accent and not part:GetAttribute('FlatAccentKeep') then
     part.Color=DroneConfig.vivid(accent)
     if not FLAT_KEEP_MATERIAL[part.Material] then part.Material=Enum.Material.Neon;part.Reflectance=0 end
+   elseif not part:GetAttribute('FlatAccentKeep') then
+    -- A cube body's core keeps its attack hue, at full strength (its beams
+    -- are drawn from the look's own colours and do not change).
+    part.Color=DroneConfig.vivid(part.Color)
    end
    part.MaterialVariant=''
   end
