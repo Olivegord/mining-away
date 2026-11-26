@@ -8302,7 +8302,7 @@ addPlayer=function(pl)
    local n=pl:GetAttribute('MA_DevFill');if n==nil then return end
    pl:SetAttribute('MA_DevFill',nil)
    if type(n)~='number' or n<1 or n>1000 then return end
-   local ore=DigCube.ORES[1]
+   local ore=Config.DigCube.ORES[1]
    Pro.addCargo(data(p),Workshop.saleCargo(ore.material,2,true,Workshop.PITY_PERCENT,150,0,'Original'),math.floor(n),scene.bagCapacity(p))
    p.dirty=true;p.publishDirty=true
   end)
