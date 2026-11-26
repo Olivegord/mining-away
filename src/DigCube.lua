@@ -333,8 +333,7 @@ D.DEPOSIT={
  },
  narrow=.16, -- the radius loses this share per layer down
  lean=.3, -- per layer, how far the column drifts sideways (share of its radius)
- -- Richer ore lies farther out (past the weather shelter's 210 studs, where
- -- storms hurt): from `near` to `far` studs from the hub the rarer kinds and
+ -- Richer ore lies farther out (where storms hurt more): from `near` to `far` studs from the hub the rarer kinds and
  -- the motherlode grow by up to `rich` times their weight.
  distance={near=120,far=520,rich={0,.6,2,4.5,7},motherlode=1.5},
 }
@@ -369,6 +368,10 @@ D.STRIKE={bite=.6,reach=10,radius=20,maxCells=7,seconds=16}
 -- dig (false restores digging around the player). gemWait: seconds a gem
 -- from a plot waits on the ground (you may be away while it is dug).
 D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5,throw=48} -- centerOut: studs over which a cell further from the middle is e times less likely to be next; throw: how far the plot marker can be thrown
+-- The player's shovel (owner, Nov 26): reach studs to where you dig, drop
+-- studs up or down from you, cooldown seconds a scoop, pickup studs to pull
+-- out a thrown Javelin Shovel.
+D.SHOVEL={reach=11,drop=9,cooldown=.4,pickup=8}
 -- A test (same request): "make different drones do MUCH more damage. better
 -- drones should not just be cosmetic". Dig power per type, on top of each
 -- style's own power; the starter Striker is 1. TIER_POWER=false puts every

@@ -21,7 +21,11 @@ local W={}
 
 W.RAMP=20 -- seconds a front builds up before it can hurt anyone
 W.FADE=14 -- seconds it takes to clear after it ends
-W.SAFE=210 -- studs from the base: the shelter dome's radius, covers Plot 1
+-- Owner, Nov 26: "the shield wall should be smaller, only protecting the
+-- shop area". It covered Plot 1 (210); now it is the hub plaza, the shops,
+-- the sell stations, the benches and the lamps (the farthest lamp stands 71
+-- studs from DepotHome), and the dig field is outside it.
+W.SAFE=78 -- studs from the base: the shelter dome's radius
 W.FAR=560 -- studs: fully exposed
 W.BLEND=14 -- seconds a preset spends blending into the next
 W.CLEAR={40,75} -- seconds of open sky between fronts (unused while PERIOD is set)

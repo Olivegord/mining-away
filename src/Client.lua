@@ -2350,7 +2350,7 @@ connect(UIS.InputBegan,function(input,processed)
  if input.KeyCode==Enum.KeyCode.Escape and selectorView:cancelPreview() then return end
  if processed or UIS:GetFocusedTextBox() then return end
  if input.UserInputType==Enum.UserInputType.Touch then
-  if pickupView.crew and pickupView.crew:press() then return end
+  if pickupView.crew and pickupView.crew:press(input.Position) then return end
   if selectorView.touch then selectorView.touch.active=false
   elseif not menusVisible() then selectorView.touch={input=input,start=input.Position,active=true} end
   return
@@ -2358,7 +2358,7 @@ connect(UIS.InputBegan,function(input,processed)
  if input.UserInputType==Enum.UserInputType.MouseButton1 then
   local point=UIS:GetMouseLocation()
   if not tacticalHUD:blocksPoint(point-game:GetService('GuiService'):GetGuiInset()) then
-   -- The dig toolbar's flag in hand: hold to draw it back, let go to throw (CrewView).
+   -- The dig toolbar's shovel in hand: click to dig; with the Javelin Shovel, hold to draw it back, let go to throw (CrewView).
    if pickupView.crew and pickupView.crew:press() then return end
    if selectorView.crackGeode and selectorView.crackGeode(point-game:GetService('GuiService'):GetGuiInset()) then return end
    if selectorView:aimPreview(mouse.UnitRay) then return end

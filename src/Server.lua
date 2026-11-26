@@ -5724,17 +5724,30 @@ function scene.bagCapacity(p) return Ca.capacity(data(p),previewPerks(p)) end
 function scene.digMarkPlot(p,payload)
  local hr=characterRoot(p)
  if not hr or not healthy(p) or p.busy or now<(p.digPlotAt or 0) then return end
- if not scene.digActive(p) then notice(p,'Stand on open ground to mark a plot.');return end
+ -- Owner, Nov 26: the thrown marker is now a gear upgrade, the Javelin
+ -- Shovel; while it is out you cannot dig until you pick it up.
+ if Shops.gearLevel(data(p),'javelin')<1 or p.shovelOut then return end
+ if not scene.digActive(p) then return end
  local at=hr.Position
  local point=type(payload)=='table' and payload.point
  if typeof(point)=='Vector3' then
   local flat=Vector3.new(point.X-at.X,0,point.Z-at.Z).Magnitude
-  if flat~=flat or flat>(DigCube.PLOT.throw or 48)+8 or not scene.digInside(point,4) then notice(p,'Throw the marker onto the dig field.');return end
+  if flat~=flat or flat>(DigCube.PLOT.throw or 48)+8 or not scene.digInside(point,4) then return end
   at=point
- end
+ else return end
+ scene.digSetFlag(p,at,true)
+ -- The shovel stays stuck in where it landed until you walk over to it.
+ p.shovelOut=at;p.player:SetAttribute('MA_ShovelOut',at)
+end
+-- Owner, Nov 26: "your first dig marks an imaginary flag that the drones
+-- mine around, and if you start digging outside that radius your drones
+-- quietly update their flag in the bg". The flag is the plot (the crew digs
+-- its square out, from the middle); planting it again says nothing and,
+-- unless `thrown`, lets the crew finish what it is cutting.
+function scene.digSetFlag(p,at,thrown)
  local half=Shops.gearValue(data(p),'plot')*.5
  local cx,cz=math.floor(at.X/2+.5)*2,math.floor(at.Z/2+.5)*2
- p.digPlotAt=now+DigCube.PLOT.cooldown
+ if thrown then p.digPlotAt=now+DigCube.PLOT.cooldown end
  p.digPlotSerial=(p.digPlotSerial or 0)+1
  -- Marking again ends the plot before it: its haul is paid out first.
  if p.digPlot then p.digPlotPay=true else p.digHaul=0 end
@@ -5742,9 +5755,78 @@ function scene.digMarkPlot(p,payload)
  p.publishDirty=true
  p.player:SetAttribute('MA_DigPlotProgress',0);p.player:SetAttribute('MA_DigHaul',math.floor(p.digHaul or 0))
  p.player:SetAttribute('MA_DigPlot',string.format('%d,%d,%d,%d,%d',cx-half,cz-half,cx+half,cz+half,p.digPlotSerial))
- -- The crew lets go of what it was cutting and comes to the plot (a
- -- committed shot still lands: scene.digDrop finishes it).
- for _,d in ipairs(p.drones) do scene.digDrop(d);d.digPickAt=0 end
+ -- A throw: the crew lets go of what it was cutting and goes to it (a
+ -- committed shot still lands: scene.digDrop finishes it). A dig: the crew
+ -- drifts over as each drone picks its next piece.
+ for _,d in ipairs(p.drones) do
+  if thrown then scene.digDrop(d) end
+  d.digPickAt=0
+ end
+end
+-- The shovel (owner, Nov 26: "when the game starts out you just start
+-- digging with the shovel, and your drones then help you"). payload.point is
+-- where you dug, within SHOVEL.reach of you: the open cell on top there
+-- breaks (its rock goes in the bag, a gem in it flies out) and the flag
+-- follows you if that was outside it.
+function scene.digShovel(p,payload)
+ local hr=characterRoot(p)
+ if not hr or not healthy(p) or p.busy or p.shovelOut or now<(p.shovelAt or 0) then return end
+ if not scene.digActive(p) then return end
+ local point=type(payload)=='table' and payload.point
+ if typeof(point)~='Vector3' then return end
+ local cfg=DigCube.SHOVEL
+ local flat=Vector3.new(point.X-hr.Position.X,0,point.Z-hr.Position.Z).Magnitude
+ if flat~=flat or flat>cfg.reach or math.abs(point.Y-hr.Position.Y)>cfg.drop then return end
+ p.shovelAt=now+cfg.cooldown
+ local i,j=DigCube.chunkAt(point.X,point.Z)
+ local dig=scene.digField.chunks[DigCube.chunkKey(i,j)]
+ if not dig or not dig.ready or not dig.cube or scene.digBlocked(i,j) then return end
+ local cube=dig.cube
+ local lx,lz=point.X-dig.origin.X,point.Z-dig.origin.Z
+ -- The top cell under the point, then whatever still lies over it.
+ local id
+ for L=1,#cube.layers do
+  local c=DigCube.cellAt(cube,L,lx,lz)
+  if c and not cube.removed[c] then id=c;break end
+ end
+ if not id then return end
+ for _=1,4 do
+  local over
+  for _,o in ipairs(DigCube.above(cube,id)) do if not cube.removed[o] then over=o;break end end
+  if not over then break end
+  id=over
+ end
+ if (cube.sealed and cube.sealed[id]) or dig.geodes[id] then return end
+ -- Only rock you can reach from where you stand (not the floor of a deep pit).
+ local top=dig.origin.Y+cube.cells[id].y1
+ if top<hr.Position.Y-cfg.drop then return end
+ local c=cube.cells[id]
+ scene.digSetFlagNear(p,dig.origin+Vector3.new(c.cx,0,c.cz))
+ local style=DigCube.STYLES.Striker
+ local digger={owner=p.player.UserId,role=style.role,id='shovel'..p.player.UserId}
+ scene.digBreak({ch=dig,ids={id},left={id},style=style,code=style.code},digger,p)
+end
+-- Plant the flag at `at` unless it already stands over it.
+function scene.digSetFlagNear(p,at)
+ local plot=p.digPlot
+ if plot then
+  local half=(plot.x1-plot.x0)*.5
+  if math.abs(at.X-plot.cx)<=half and math.abs(at.Z-plot.cz)<=half then plot.busyAt=now;return end
+ end
+ scene.digSetFlag(p,at,false)
+end
+-- Walk over to the thrown shovel to pull it out (CrewView asks when close).
+function scene.digShovelPickup(p)
+ local hr=characterRoot(p)
+ local at=p.shovelOut
+ if not hr or not at then return end
+ local flat=Vector3.new(at.X-hr.Position.X,0,at.Z-hr.Position.Z).Magnitude
+ if flat>DigCube.SHOVEL.pickup or math.abs(at.Y-hr.Position.Y)>40 then return end
+ scene.digShovelBack(p)
+end
+function scene.digShovelBack(p)
+ if not p.shovelOut then return end
+ p.shovelOut=nil;p.player:SetAttribute('MA_ShovelOut',nil)
 end
 -- The plot's cells in one chunk (DigCube.plotCells), kept until the chunk starts over.
 function scene.digPlotCells(plot,dig)
@@ -5759,8 +5841,8 @@ function scene.digPlotClear(p,done)
  p.digPlot=nil;p.player:SetAttribute('MA_DigPlot',nil)
  p.digPlotPay=true;p.publishDirty=true
  if done then
+  -- (Quietly: the next dig plants the next flag.)
   p.player:SetAttribute('MA_DigPlotDone',now)
-  notice(p,'Plot dug out. Mark the next one.')
  end
  if not p.digging then scene.digRelease(p) end
 end
@@ -6204,6 +6286,7 @@ local function droneStep(d: any,dt: number)
   -- Owner, Nov 25: "your drones should stop mining after you leave". The
   -- crew lets go and follows you; a marked plot waits for you to come back.
   scene.digRelease(p)
+  scene.digShovelBack(p)
  end
  if scene.chargingStation and not d.carrierId and d.stats.batteryCapacity>0 then
   local committed=scene.committedWork(d)
@@ -7738,6 +7821,10 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.digRequestOpen(p,payload)
  elseif action=='DigPlot' then
   scene.digMarkPlot(p,payload)
+ elseif action=='DigShovel' then
+  scene.digShovel(p,payload)
+ elseif action=='ShovelPickup' then
+  scene.digShovelPickup(p)
  elseif action=='CollectRubble' then
   scene.digCollectRubble(p,payload)
  elseif action=='VacuumGem' then

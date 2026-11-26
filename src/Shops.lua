@@ -213,7 +213,12 @@ S.GEAR={
  {id='rope',tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
  {id='drill',tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=6,cost=90,growth=2.05,value=function(l) return 100+20*l end},
  {id='rotors',tab='Crew',title='Fast Rotors',blurb='Drones fly faster',stat='Speed',unit='%',icon='rotors',color={90,200,255},max=4,cost=120,growth=2.3,value=function(l) return 100+15*l end},
- {id='plot',tab='Crew',title='Big Plots',blurb='Mark bigger plots, bigger hauls',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=4,cost=220,growth=2.5,value=function(l) return 48+8*l end},
+ {id='plot',tab='Crew',title='Big Plots',blurb='Your crew digs a wider patch',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=4,cost=220,growth=2.5,value=function(l) return 48+8*l end},
+ -- Owner, Nov 26: the old plot marker "is then going to be a later gear
+ -- upgrade for javelin shovel where you throw it and have to pick it up to
+ -- start mining again, but it lets your drones get a head start". value is
+ -- how far it can be thrown (CrewView; the server allows DigCube.PLOT.throw).
+ {id='javelin',tab='Crew',title='Javelin Shovel',blurb='Throw it, the crew starts first',stat='Throw',unit=' studs',icon='plot',color={255,0,0},max=1,cost=450,growth=1,value=function(l) return l>0 and 46 or 0 end},
  {id='appraise',tab='Crew',title='Appraiser',blurb='Every sale pays more',stat='Sale bonus',unit='%',icon='coin',color={255,196,64},max=5,cost=150,growth=2.3,value=function(l) return 10*l end},
 }
 S.GEAR_BY_ID={};for _,entry in ipairs(S.GEAR) do S.GEAR_BY_ID[entry.id]=entry end

@@ -618,7 +618,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    local deposit=Players.LocalPlayer:GetAttribute('MA_PlotDeposit')
    local plotted=Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil
    guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and (plotted and (type(deposit)=='string' and (deposit..' below')
-    or 'Vacuum rock, then sell') or 'Throw a plot')
+    or 'Vacuum rock, then sell') or 'Dig with the shovel')
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
  end

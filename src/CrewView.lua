@@ -67,12 +67,28 @@ local PLOT_COLOR=Color3.fromRGB(255,226,160)
 -- that matter are super cool and colorful"); the aiming arc stays pale.
 local FLAG_COLOR=Color3.fromRGB(255,0,0)
 local VACUUM_COLOR=Color3.fromRGB(120,226,214)
+-- Owner, Nov 26: "in the game you will have vacuums and shovels ...
+-- shovels should just be another item in the tool bar (no adding extra text
+-- to that bar) so when the game starts out you just start digging with the
+-- shovel, and your drones then help you". The PLOT slot (the javelin
+-- marker) became the SHOVEL: click (tap, R2) to dig the rock in front of
+-- you or under the cursor; hold to keep digging. Your first dig plants an
+-- unseen flag the crew digs around, and digging outside it moves the flag
+-- (server: DigShovel, scene.digSetFlag). With the Javelin Shovel gear, hold
+-- instead draws the shovel back to throw it (the old javelin): the crew
+-- starts where it lands, and you walk over to pull it out before you can
+-- dig again (MA_ShovelOut).
 local TOOLS={
  {id='vacuum',name='VACUUM',color=VACUUM_COLOR,keys={Enum.KeyCode.One,Enum.KeyCode.V,Enum.KeyCode.DPadLeft},hint='1'},
- {id='plot',name='PLOT',color=PLOT_COLOR,keys={Enum.KeyCode.Two,Enum.KeyCode.E,Enum.KeyCode.DPadDown},hint='2'},
+ {id='shovel',name='SHOVEL',color=PLOT_COLOR,keys={Enum.KeyCode.Two,Enum.KeyCode.E,Enum.KeyCode.DPadDown},hint='2'},
 }
 local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
+local DIG_REACH=10 -- studs to a clicked rock (the server allows DigCube.SHOVEL.reach)
+local SWING=.42 -- seconds a scoop takes; it bites BITE in
+local BITE=SWING*.55
+local HOLD_DRAW=.3 -- seconds held before a Javelin Shovel starts to draw back
+local PICKUP=6.5 -- studs from the thrown shovel to pull it out
 local THROW_MIN=8
 local ARC_DOTS=24
 local function fxPart(parent,name,color,shape)
@@ -164,32 +180,42 @@ local POSES={
  drawn={rx=4.55,rz=.2,ex=.2,lx=1.5,lz=-.25,wy=-.9,wx=.28,rh=-.45,rk=-.5,lh=.45,lk=-.15,dy=-.25},
  release={rx=1.4,rz=.12,ex=.45,lx=-.45,lz=-.1,wy=.55,wx=-.35,rh=.2,rk=-.25,lh=-.1,lk=-.35,dy=-.3},
  follow={rx=.55,rz=.05,ex=.25,lx=-.25,lz=0,wy=.35,wx=-.2,rh=.45,rk=-.7,lh=-.25,lk=-.2,dy=-.15},
+ -- The shovel: held low in both hands, lifted, driven into the rock.
+ dig={rx=.75,rz=.05,ex=.55,lx=.95,lz=-.05,wy=-.2,wx=-.05,rh=0,rk=0,lh=0,lk=0,dy=0},
+ lift={rx=1.9,rz=.15,ex=1.1,lx=1.6,lz=-.1,wy=-.35,wx=.12,rh=-.1,rk=-.15,lh=.1,lk=-.1,dy=0},
+ stab={rx=.35,rz=0,ex=.15,lx=.5,lz=0,wy=.05,wx=-.4,rh=.15,rk=-.35,lh=-.05,lk=-.3,dy=-.4},
 }
+-- Where a scoop is (0 to 1 through SWING): the pose and the shovel's tilt
+-- below level (radians).
+local function digPhase(u)
+ if u<.4 then local e=ease(u/.4);return mix(POSES.dig,POSES.lift,e),-.6+.5*e end
+ if u<.55 then local e=((u-.4)/.15)^2;return mix(POSES.lift,POSES.stab,e),-.1-1.1*e end
+ local e=ease((u-.55)/.45);return mix(POSES.stab,POSES.dig,e),-1.2+.6*e
+end
 local COIL=.2 -- of the charge spent loading before it draws back
 local function stakePart(parent,class,name,color,material)
  local p=Instance.new(class);p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
  p.Color=color;p.Material=material;p.Transparency=1;p.Parent=parent
  return p
 end
--- A javelin, built along +Y from its foot (the point hangs below the foot).
-local function stake(parent,trail)
+-- A shovel, built along +Y from its foot (the blade hangs below the foot).
+-- The thrown Javelin Shovel flies a flag; the one in your hand does not.
+local function stake(parent,trail,bare)
  local s={parts={},clear=1}
  local function add(p,size,off,kind)
   p.Size=size;table.insert(s.parts,{part=p,size=size,off=off,kind=kind,y=off.Y})
   return p
  end
- -- The point: four corner wedges make a square pyramid.
- local a=.17*STAKE
- for q=0,3 do
-  add(stakePart(parent,'CornerWedgePart','MarkerPoint',STEEL,Enum.Material.Metal),Vector3.new(a,POINT,a),
-   CFrame.Angles(math.pi,0,0)*CFrame.Angles(0,q*math.pi/2,0)*CFrame.new(-a/2,POINT/2,a/2),'point')
- end
+ -- The blade: a flat steel spade, narrowing to its tip.
+ local w=.62*STAKE
+ add(stakePart(parent,'Part','MarkerBlade',STEEL,Enum.Material.Metal),Vector3.new(w,POINT*.7,.07*STAKE),CFrame.new(0,-POINT*.35,0),'point')
+ add(stakePart(parent,'Part','MarkerPoint',STEEL,Enum.Material.Metal),Vector3.new(w*.55,POINT*.3,.07*STAKE),CFrame.new(0,-POINT*.85,0),'point')
  add(stakePart(parent,'Part','MarkerCollar',STEEL,Enum.Material.Metal),Vector3.new(.25,.14,.25)*STAKE,CFrame.new(0,.07*STAKE,0),'fixed')
  s.post=add(stakePart(parent,'Part','MarkerPost',WOOD,Enum.Material.Wood),Vector3.new(.16*STAKE,SHAFT,.16*STAKE),CFrame.new(0,SHAFT/2,0),'post')
  add(stakePart(parent,'Part','MarkerGrip',WRAP,Enum.Material.Fabric),Vector3.new(.2,.5,.2)*STAKE,CFrame.new(0,GRIP_AT,0),'fixed')
- s.flag=add(stakePart(parent,'Part','MarkerFlag',FLAG_COLOR,Enum.Material.Fabric),Vector3.new(.05,.62,.95)*STAKE,CFrame.new(0,SHAFT-.36*STAKE,0),'flag')
- s.tip=add(stakePart(parent,'Part','MarkerTip',FLAG_COLOR,Enum.Material.Neon),Vector3.one*.34*STAKE,CFrame.new(0,SHAFT,0),'fixed')
- s.tip.Shape=Enum.PartType.Ball
+ if not bare then s.flag=add(stakePart(parent,'Part','MarkerFlag',FLAG_COLOR,Enum.Material.Fabric),Vector3.new(.05,.62,.95)*STAKE,CFrame.new(0,SHAFT-.36*STAKE,0),'flag') end
+ -- The handle: a T grip (the thrown one also glows at the top).
+ s.tip=add(stakePart(parent,'Part','MarkerTip',bare and WRAP or FLAG_COLOR,bare and Enum.Material.Fabric or Enum.Material.Neon),Vector3.new(.62,.16,.16)*STAKE,CFrame.new(0,SHAFT,0),'fixed')
  if trail then
   -- A ribbon of light off the cap in flight.
   local a0=Instance.new('Attachment');a0.Position=Vector3.new(.3,0,0);a0.Parent=s.tip
@@ -317,8 +343,10 @@ function View:stepPose(clock,dt,aiming,power)
   else self.throwAnim=nil;pose=POSES.rest end
   target=1
  elseif aiming then
-  if not power then pose=POSES.ready
-  elseif power<COIL then pose=mix(POSES.ready,POSES.coil,ease(power/COIL))
+  if not power then
+   local sw=self.swing
+   pose=digPhase(sw and math.clamp((clock-sw.at)/SWING,0,1) or 1)
+  elseif power<COIL then pose=mix(POSES.dig,POSES.coil,ease(power/COIL))
   else
    pose=mix(POSES.coil,POSES.drawn,1-(1-(power-COIL)/(1-COIL))^2)
    -- Held back: breathing with tension, harder at full draw.
@@ -386,19 +414,8 @@ function View:buildTools()
   local flat=Shops and Shops.Flat
   local band=nil
   if flat then band=flat.grainBlock(ring,Color3.fromRGB(168,160,159),.5,{Name='Band',AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,4),Visible=false}) end
-  -- The plot's slot keeps its name while a plot is dug; how far along it
-  -- is shows as a thin line under the name and a small number in the
-  -- corner (it used to swap the name for a bare "21%").
-  local meter,meterFill,detail
-  if tool.id=='plot' then
-   meter=Instance.new('Frame');meter.Name='Progress';meter.BorderSizePixel=0;meter.BackgroundColor3=Color3.fromRGB(128,121,119)
-   meter.AnchorPoint=Vector2.new(.5,0);meter.Position=UDim2.fromScale(.5,.76);meter.Size=UDim2.new(.72,0,0,3);meter.Visible=false;meter.Parent=ring
-   meterFill=Instance.new('Frame');meterFill.Name='Fill';meterFill.BorderSizePixel=0;meterFill.BackgroundColor3=BONE;meterFill.Size=UDim2.fromScale(0,1);meterFill.Parent=meter
-   detail=label(ring,'',13,Color3.fromRGB(168,160,159));detail.Name='Detail';detail.AnchorPoint=Vector2.new(1,0);detail.Position=UDim2.new(1,-8,0,6);detail.Size=UDim2.fromOffset(48,16)
-   detail.TextXAlignment=Enum.TextXAlignment.Right;detail.Visible=false
-  end
   ring.Activated:Connect(function() self:equip(tool.id) end)
-  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band,meter=meter,meterFill=meterFill,detail=detail}
+  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band}
  end
  local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
  local dots={}
@@ -410,7 +427,7 @@ function View:buildTools()
  self.bar=bar;self.slots=slots
  self.cam={fov=0,kick=0,view=0,offset=Vector3.zero}
  self.plot={folder=folder,dots=dots,landing=landing,fill=fill,
-  held=stake(folder),throws={},name=slots.plot.name,meter=slots.plot.meter,meterFill=slots.plot.meterFill,detail=slots.plot.detail}
+  held=stake(folder,false,true),throws={}}
 end
 -- Take a tool out, or put it away (pressing the one in your hand).
 function View:equip(id)
@@ -421,7 +438,7 @@ function View:equip(id)
  self.tool=(was~=id) and id or nil
  self.charging=nil
  self.refs.audio:play('click',nil,{level=.7,pitch=self.tool and 1.25 or .8})
- if self.tool=='plot' then self.refs.audio:play('flag_charge',nil,{level=.45,pitch=1.15}) end
+ if self.tool=='shovel' then self.refs.audio:play('jav_stick',nil,{level=.18,pitch=1.6}) end
 end
 -- True while the vacuum is out (Client hands this to DigVacuum).
 function View:vacuumHeld(): boolean
@@ -476,34 +493,110 @@ function View:power()
  if not self.charging then return nil end
  return math.clamp((os.clock()-self.charging)/CHARGE_TIME,0,1)
 end
--- Mouse / touch / R2 down in the world: start drawing back. True if used.
-function View:press()
- if self.tool~='plot' or not self.bar or not self.bar.Visible or not self.root or self.throwAnim then return false end
- if not self.charging and os.clock()>=(self.plot.firedAt or 0)+.4 then
-  self.charging=os.clock();self.fullAt=nil
-  self.refs.audio:play('flag_charge',nil,{level=.8})
+-- Whether the Javelin Shovel gear is owned (hold draws a throw).
+function View:canThrow()
+ local profile=self.refs.profile and self.refs.profile()
+ return Shops~=nil and Shops.gearLevel~=nil and profile~=nil and Shops.gearLevel(profile,'javelin')>0
+end
+-- The thrown shovel is still stuck in the ground somewhere.
+function View:shovelOut()
+ return typeof(self.refs.player:GetAttribute('MA_ShovelOut'))=='Vector3'
+end
+-- Mouse / touch / R2 down in the world with the shovel out: a scoop now;
+-- held, more scoops (or, with the Javelin Shovel, the throw draws back).
+-- `screen` is a touch's screen position. True if used.
+function View:press(screen)
+ if self.tool~='shovel' or not self.bar or not self.bar.Visible or not self.root or self.throwAnim then return false end
+ self.down=os.clock();self.downScreen=screen and Vector2.new(screen.X,screen.Y) or nil
+ if self:shovelOut() then
+  self.refs.audio:play('click',nil,{level=.4,pitch=.6})
+  return true
  end
+ self:swingShovel(self.downScreen)
  return true
 end
--- Let go: throw it (whatever the charge). True if a throw was drawn back.
+-- Let go: a drawn-back throw is thrown (whatever the charge). True if so.
 function View:release()
+ self.down=nil
  local power=self:power()
  if not power then return false end
  self.charging=nil
  self:throwPlot(power)
  return true
 end
--- A world tap / click while the javelin is out belongs to the throw (Client
--- asks first so it does not also command drones).
+-- A world tap / click while the shovel is out belongs to it (Client asks
+-- first so it does not also command drones).
 function View:click()
- return (self.tool=='plot' and self.bar~=nil and self.bar.Visible) or self.throwAnim~=nil or os.clock()<(self.plot and self.plot.firedAt or -10)+.3
+ return (self.tool=='shovel' and self.bar~=nil and self.bar.Visible) or self.throwAnim~=nil or os.clock()<(self.plot and self.plot.firedAt or -10)+.3
+end
+-- Where a scoop goes: the rock under the cursor (or the touch) when it is
+-- within DIG_REACH, else the rock just in front of you.
+function View:digTarget(root,screen)
+ local camera=workspace.CurrentCamera
+ local ray
+ if camera then
+  if screen then ray=camera:ScreenPointToRay(screen.X,screen.Y)
+  elseif UIS.MouseEnabled then local m=UIS:GetMouseLocation();ray=camera:ViewportPointToRay(m.X,m.Y) end
+ end
+ local world=self.refs.world
+ local folder=world and world:FindFirstChild('DigField')
+ if ray and folder and workspace.Raycast then
+  local rocks={}
+  for _,holder in ipairs(folder:GetChildren()) do
+   local rock=holder:FindFirstChild('Rock')
+   if rock then table.insert(rocks,rock) end
+  end
+  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;params.FilterDescendantsInstances=rocks
+  local hit=#rocks>0 and workspace:Raycast(ray.Origin,ray.Direction*200,params)
+  if hit then
+   local d=hit.Position-root.Position
+   if Vector3.new(d.X,0,d.Z).Magnitude<=DIG_REACH and math.abs(d.Y)<8 then return hit.Position-hit.Normal*.3 end
+  end
+ end
+ local at=root.Position+self:heading(root)*3.5
+ local y=self:rockY(at) or self.ground or (root.Position.Y-3)
+ return Vector3.new(at.X,y-.3,at.Z)
+end
+function View:swingShovel(screen)
+ local root=self.root
+ local clock=os.clock()
+ if not root or clock<(self.swingAt or -10)+SWING*.95 then return end
+ local point=self:digTarget(root,screen)
+ local d=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z)
+ self.swing={at=clock,point=point,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
+ self.swingAt=clock
+ self.refs.audio:play('jav_whoosh',root.Position,{level=.22,pitch=1.55})
+end
+-- The bite: the server breaks the rock there (DigShovel); here, a thunk,
+-- a spray of dirt and a small camera beat.
+function View:biteShovel(s)
+ self.refs.command:FireServer('DigShovel',{point=s.point})
+ local audio=self.refs.audio
+ audio:play('jav_stick',s.point,{level=.5,pitch=1.35+math.random()*.12})
+ audio:play('stone_land',s.point,{level=.4,pitch=.9+math.random()*.2})
+ if self.refs.presentation then self.refs.presentation:cameraBeat('Pop',s.point,workspace:GetServerTimeNow(),.25) end
+ if self.refs.reduced and self.refs.reduced() then return end
+ local puff=fxPart(self.plot.folder,'ShovelDirt',PLOT_COLOR);puff.Size=Vector3.one*.2;puff.CFrame=CFrame.new(s.point+Vector3.yAxis*.4)
+ local dirt=Instance.new('ParticleEmitter');dirt.Rate=0;dirt.Speed=NumberRange.new(7,13);dirt.SpreadAngle=Vector2.new(35,35)
+ dirt.Lifetime=NumberRange.new(.35,.6);dirt.Acceleration=Vector3.new(0,-50,0);dirt.Drag=2
+ dirt.Color=ColorSequence.new(Color3.fromRGB(150,120,92),Color3.fromRGB(110,92,78))
+ dirt.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.4),NumberSequenceKeypoint.new(1,0)})
+ dirt.EmissionDirection=Enum.NormalId.Top;dirt.Parent=puff
+ local dust=Instance.new('ParticleEmitter');dust.Rate=0;dust.Speed=NumberRange.new(1.5,4);dust.SpreadAngle=Vector2.new(70,70)
+ dust.Texture='rbxasset://textures/particles/smoke_main.dds';dust.Lifetime=NumberRange.new(.6,1);dust.Drag=3
+ dust.Color=ColorSequence.new(Color3.fromRGB(214,200,182));dust.LightInfluence=1
+ dust.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.8),NumberSequenceKeypoint.new(1,2.4)})
+ dust.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(1,1)})
+ dust.EmissionDirection=Enum.NormalId.Top;dust.Parent=puff
+ if dirt.Emit then dirt:Emit(14);dust:Emit(5) end
+ game:GetService('Debris'):AddItem(puff,1.6)
 end
 -- Let go: the whip starts; the javelin leaves the hand RELEASE_AT later
 -- (stepHeld), for where you were aiming when you let go.
 function View:throwPlot(power)
  local plot=self.plot
  local root=self.root
- if not plot or not root or self.tool~='plot' or self.throwAnim then return end
+ if not plot or not root or self.tool~='shovel' or self.throwAnim then return end
  local ground=self.ground or (root.Position.Y-3)
  self.throwAnim={at=os.clock(),from=self.lastPose or POSES.drawn,power=power,to=self:throwTarget(root,power,ground),heading=self:heading(root)}
  plot.firedAt=os.clock()
@@ -515,7 +608,7 @@ end
 -- tool in hand takes TOOL_SLOW studs/s off your walk speed while it is out
 -- (more while you draw the javelin back), added on top of whatever else
 -- changes the speed and given back exactly.
-local TOOL_SLOW={vacuum=6,plot=3}
+local TOOL_SLOW={vacuum=6,shovel=0}
 local DRAW_SLOW=5
 function View:stepToolSlow()
  local character=self.refs.player.Character
@@ -540,7 +633,15 @@ function View:stepHeld(root,now,clock,power)
  local e=1-(1-(power or 0))^2
  local whip=a and math.clamp((clock-a.at)/WHIP,0,1) or 0
  local tilt=math.rad(18+16*e)
- if a then tilt=math.rad(18+16*(1-(1-a.power)^2))*(1-whip)+math.rad(4)*whip end
+ if a then tilt=math.rad(18+16*(1-(1-a.power)^2))*(1-whip)+math.rad(4)*whip
+ elseif not power then
+  -- Digging: the blade down in front of you, through the scoop.
+  local sw=self.swing
+  local u=sw and (clock-sw.at)/SWING or 1
+  if sw and u<1 then fwd=sw.heading end
+  local _,t=digPhase(math.clamp(u,0,1))
+  tilt=t+(u>=1 and .03*math.sin(now*2) or 0)
+ end
  local along=(fwd*math.cos(tilt)+Vector3.yAxis*math.sin(tilt)).Unit
  local hand
  local character=root.Parent
@@ -601,65 +702,82 @@ function View:stepPlot(now,root)
    s.scale.Scale=1+(out and .05*pop or 0)
   end
   if self.tool=='vacuum' then self.slots.vacuum.scale.Scale=1+.01*math.sin(now*30) end
-  -- While a plot is dug its slot shows how far along it is and what the
-  -- haul is worth so far (paid once, when the plot is finished).
-  local progress=tonumber(player:GetAttribute('MA_DigPlotProgress'))
-  local haul=tonumber(player:GetAttribute('MA_DigHaul'))
-  local marked=x0~=nil and progress~=nil
-  plot.name.Text='Plot'
-  if plot.meter then
-   plot.meter.Visible=marked;plot.detail.Visible=marked
-   if marked then
-    local out=self.tool=='plot'
-    local f=math.clamp(progress/100,0,1)
-    plot.shown=(plot.shown or f)+(f-(plot.shown or f))*.2
-    plot.meterFill.Size=UDim2.fromScale(plot.shown,1)
-    plot.meter.BackgroundColor3=out and Color3.fromRGB(208,201,200) or Color3.fromRGB(128,121,119)
-    plot.meterFill.BackgroundColor3=out and INK or BONE
-    plot.detail.Text=(haul and haul>0) and string.format('$%d',math.floor(haul)) or string.format('%d%%',math.floor(progress))
-    plot.detail.TextColor3=out and Color3.fromRGB(128,121,119) or Color3.fromRGB(168,160,159)
-   else plot.shown=nil end
+ end
+ -- The thrown shovel: away from when it leaves the hand until you pull it
+ -- out (the server says MA_ShovelOut). Its slot dims meanwhile.
+ local out=player:GetAttribute('MA_ShovelOut')
+ local away=typeof(out)=='Vector3'
+ for _,t in ipairs(plot.throws) do if t.state=='fly' or t.state=='stuck' or t.state=='wait' then away=true end end
+ if self.throwAnim and self.throwAnim.fired then away=true end
+ if show then self.slots.shovel.name.TextTransparency=away and .6 or 0 end
+ if typeof(out)=='Vector3' and root then
+  -- Walk over to it to pull it out.
+  local d=out-root.Position
+  if Vector3.new(d.X,0,d.Z).Magnitude<=PICKUP and math.abs(d.Y)<30 and clock>=(self.pickAskAt or 0) then
+   self.pickAskAt=clock+.5
+   self.refs.command:FireServer('ShovelPickup')
   end
  end
+ if self.wasOut and typeof(out)~='Vector3' then
+  self.refs.audio:play('jav_stick',root and root.Position or nil,{level=.45,pitch=1.2})
+  self.refs.audio:play('click',nil,{level=.6,pitch=1.3})
+ end
+ self.wasOut=typeof(out)=='Vector3'
  local y=(ground or (root and root.Position.Y-3) or 0)+.14
- -- The marked plot: once the javelin has settled the server stamps it (a
- -- thud, revealPlot) and the javelin that asked for it shakes its flag out
- -- and stays. A new plot pulls out the old flag; so does the plot ending.
+ -- A thrown shovel's plot: once it has settled the server stamps it (a
+ -- thud, revealPlot) and it shakes its flag out and stays until pulled out.
+ -- (The flag a dig plants is never shown, owner, Nov 26: "imaginary".)
  if x0 and serial then
   if serial~=plot.serial then
    local mine
    for i=#plot.throws,1,-1 do
     local t=plot.throws[i]
-    if t.state=='wait' and not mine then mine=t;t.state='planted';t.serial=serial;t.revealAt=clock
-    elseif t.state=='planted' then t.state='pull';t.pullAt=clock end
+    if t.state=='wait' and not mine then mine=t;t.state='planted';t.serial=serial;t.revealAt=clock end
    end
-   if plot.serial~=nil or mine then self:revealPlot(x0,z0,x1,z1,y) end
+   if mine then self:revealPlot(x0,z0,x1,z1,y) end
    plot.serial=serial;plot.stampedAt=clock
   end
- else
-  if plot.serial~=nil then
-   for _,t in ipairs(plot.throws) do if t.state=='planted' then t.state='pull';t.pullAt=clock end end
+ else plot.serial=nil end
+ for _,t in ipairs(plot.throws) do
+  if t.state=='planted' or t.state=='drop' then
+   if typeof(out)=='Vector3' then t.sawOut=true
+   elseif t.state=='planted' and (t.sawOut or clock-(t.revealAt or clock)>3) then t.state='pull';t.pullAt=clock end
   end
-  plot.serial=nil
  end
- -- Holding the javelin: you face where the camera faces (strafe) and the
- -- arm poses it; drawing back stretches a dotted arc to a landing ring.
- local aiming=show and self.tool=='plot' and root~=nil and not self.throwAnim
- if not aiming then self.charging=nil end
- local power=aiming and self:power() or nil
+ -- The shovel in hand: the arm poses it; a click scoops (stepped here);
+ -- with the Javelin Shovel, holding draws it back and stretches a dotted
+ -- arc to a landing ring.
+ local holding=show and self.tool=='shovel' and root~=nil and not self.throwAnim and not away
+ if not holding then self.charging=nil;self.down=nil end
+ if holding and self.down and not self.charging then
+  if self:canThrow() then
+   if clock-self.down>=HOLD_DRAW then
+    self.charging=clock;self.fullAt=nil
+    self.refs.audio:play('flag_charge',nil,{level=.8})
+   end
+  elseif clock>=(self.swingAt or -10)+SWING then self:swingShovel(self.downScreen) end
+ end
+ local sw=self.swing
+ if sw and not sw.bit and clock-sw.at>=BITE then
+  sw.bit=true
+  if holding and not self.charging then self:biteShovel(sw) end
+ end
+ local swinging=holding and sw~=nil and clock-sw.at<SWING and not self.charging
+ local power=holding and self:power() or nil
  if power and power>=1 and not self.fullAt then
   -- Fully drawn: a soft cloth snap.
   self.fullAt=clock
   self.refs.audio:play('flag_charge',nil,{level=.6,pitch=.78})
  end
- self:stepPose(clock,dt,aiming,power)
+ self:stepPose(clock,dt,holding,power)
  self:stepCamera(dt,power and (1-(1-power)^2) or 0)
  local a=self.throwAnim
  local character=root and root.Parent
  local humanoid=character and character:FindFirstChildOfClass('Humanoid')
- local facing=(aiming or (a and clock-a.at<WHIP+.2)) and root~=nil
+ -- You face the camera's way while drawing back, and the rock while you dig.
+ local facing=(power~=nil or swinging or (a and clock-a.at<WHIP+.2)) and root~=nil
  if facing and humanoid then
-  local flat=a and a.heading or self:heading(root)
+  local flat=a and a.heading or (power==nil and sw and sw.heading) or self:heading(root)
   if humanoid.AutoRotate then humanoid.AutoRotate=false;self.turned=humanoid end
   root.CFrame=CFrame.lookAt(root.Position,root.Position+flat)
  elseif self.turned then
@@ -667,32 +785,30 @@ function View:stepPlot(now,root)
   self.turned=nil
  end
  local point
- if root and (aiming or (a and not a.fired)) then point=self:stepHeld(root,now,clock,power) else self:hideHeld() end
+ if root and (holding or (a and not a.fired)) then point=self:stepHeld(root,now,clock,power) else self:hideHeld() end
  -- It leaves the hand at the top of the whip.
  if a and not a.fired and clock-a.at>=RELEASE_AT and point then
   a.fired=true
-  self.tool=nil
   self:launch(point,a.to,a.power)
   self:hideHeld()
  end
- if aiming and size and point then
-  local p=power or 0
-  local charging=power~=nil
+ if power and size and point then
+  local p=power
   local to=self:throwTarget(root,p,ground or root.Position.Y-3)
   for n,d in ipairs(plot.dots) do
-   local u=((n-1)+(now*(charging and 2.6 or 1.4))%1)/ARC_DOTS
+   local u=((n-1)+(now*2.6)%1)/ARC_DOTS
    local s=hang(u)
    d.CFrame=CFrame.new(arcAt(point,to,s))
-   d.Size=Vector3.one*(.18+.18*u)*(charging and 1 or .8)
-   d.Transparency=charging and (.08+.55*u*u) or (.55+.4*u)
+   d.Size=Vector3.one*(.18+.18*u)
+   d.Transparency=.08+.55*u*u
   end
-  local beat=1+.1*math.sin(now*(charging and 10 or 5))
+  local beat=1+.1*math.sin(now*10)
   flatRing(plot.landing,to+Vector3.yAxis*.12,(2.8-.6*p)*beat)
-  plot.landing.Transparency=charging and .25 or .55
+  plot.landing.Transparency=.25
   -- The ring fills as the throw is drawn back, and flashes at full.
-  local full=power and power>=1
+  local full=power>=1
   flatRing(plot.fill,to+Vector3.yAxis*.1,math.max(.05,(2.8-.6*p)*p*.92))
-  plot.fill.Transparency=charging and (full and .35+.2*math.sin(now*14) or .62) or 1
+  plot.fill.Transparency=full and .35+.2*math.sin(now*14) or .62
  else
   for _,d in ipairs(plot.dots) do d.Transparency=1 end
   plot.landing.Transparency=1;plot.fill.Transparency=1
@@ -879,17 +995,20 @@ function View:stepThrows(now,clock,dt)
      end
     end
    end
+   if t.state=='planted' and not t.revealAt then t.revealAt=clock end
    if t.state=='planted' then
     -- The plot is stamped: the flag shakes out.
     flap=1+.35*pulse(clock-(t.revealAt or -10),.5)
    elseif t.state=='drop' then
-    -- The rock under it broke: it drops with the rock, tips over and fades.
+    -- The rock under it broke: it drops with the rock and stays stuck in
+    -- where it lands (it is your shovel: you still have to fetch it).
     local v=clock-t.dropAt
     fall=math.min(t.dropBy,32*v*v)
-    local f=math.clamp((v-.1)/.4,0,1)
-    tilt=math.rad(70)*f*f
-    clear=math.clamp((v-.35)/.4,0,1)
-    if v>=.8 then clearThrow(t);table.remove(plot.throws,i);continue end
+    if fall>=t.dropBy then
+     t.to-=Vector3.yAxis*t.dropBy;fall=0
+     t.state='planted';t.rockY=nil;t.broke=0;t.rockAt=clock+.3
+     self.refs.audio:play('jav_stick',t.to,{level=.35,pitch=1.2})
+    end
    elseif t.state=='pull' then
     -- The plot is done: it pulls out and fades.
     local v=clock-t.pullAt
