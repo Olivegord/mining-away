@@ -540,9 +540,9 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   if not stroke then stroke=Instance.new('UIStroke');stroke.Parent=r.resources end
   stroke.Enabled=true;stroke.Color=Color3.fromRGB(255,255,255);stroke.Transparency=.9;stroke.Thickness=1;stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
   self.selectorStatus.BackgroundColor3=C.card;self.selectorStatus.BackgroundTransparency=.24
-  if r.skin then r.skin(r.resources,16,.12);r.skin(self.selectorStatus,12,.12) end
   local statusCorner=Instance.new('UICorner');statusCorner.CornerRadius=UDim.new(0,8);statusCorner.Parent=self.selectorStatus
   local statusPad=Instance.new('UIPadding');statusPad.PaddingLeft=UDim.new(0,8);statusPad.Parent=self.selectorStatus
+  if r.skin then r.skin(r.resources,16,.12);r.skin(self.selectorStatus,12,.12) end
  end
  r.resources.Position=UDim2.fromOffset(12,sideY);r.resources.Size=UDim2.fromOffset(width+pad*2+4,height+pad*1.25);r.resources.Visible=not hidden
  self.cargo.Position=UDim2.fromOffset(0,top+goalHeight);self.cargo.Size=UDim2.fromOffset(width,cargoHeight)
