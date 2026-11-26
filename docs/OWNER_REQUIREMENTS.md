@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 (night, last) — not Bauhaus: Roblox, minimal; keep the grid and the whites
+
+In the Figma icons chat: "the design language turned into bauhaus?????? no. this is roblox for kids. fix that", then "however, i do like the grid pattern and the whites, just make it less.......like that". In this chat: "so there are a bunch of chats that tried ot change uis and stuff. make sure you rectify all these changes and add them in. i dont want bauhaus, it needs to be roblox and minimal. then playtest and make sure it all works". Read: one UI language across every screen; keep the whites, the grid layouts (shop grid, bag grid) and a faint grid pattern; make it read as a Roblox game for kids: rounded corners, Builder Sans heavy, buttons you press down, soft shadows, friendly colour by meaning (green buy/ready, gold cash, blue progress/owned, red full/close). This supersedes the primary-colour splashes in the UI (red/yellow/blue blocks, the colour band, the Mondrian loading screen) and the flat pass's square corners, mono caps and film grain on blocks. The world's red/blue stand signs and yellow sell ring were not changed. Built in PROJECT_STATE.
+
 ## November 25 (night, last) — splashes of pure primary colour on the parts that matter; especially the loading screen
 
 "now that the new ui shop is all grey and drab. add splashes of color. very bright color. like 255 0 0 kind of red and other primary colors. especially in the loading screen. the whole thesis of the enviroment is its pretty bland, but the parts that matter are super cool and colorful". Read: the Flat language stays (warm greys, squares, grain); pure red, yellow and blue go only on what matters (what you can buy, what you own, cash, the next thing to do), never as decoration on everything. Then, offered the same for the world's key objects (sell counter, shop stands, drone accents): "Yes, do the world". Built in PROJECT_STATE.
