@@ -92,10 +92,14 @@ let UI: [(String, Mesh)] = [
     rgb(255,160,130), rgb(220,96,128), rgb(255,120,104)])),
 ]
 
-// The ground: 9 x 9 colour points over the 2048-stud field (x across, z
-// down the image). The hub is pale cream; each ring out is a step deeper
-// in colour (tougher ground that pays more), and the hue turns around the
-// hub with a twist: red for Ruby, orange for Amber, blue for Quartz,
+// The ground: 10 x 10 colour points over the 2048-stud field (x across, z
+// down the image). An even grid puts no point on the hub itself: the four
+// nearest sit about 160 studs out, right on the ring of plots, each its own
+// saturated pastel, so the ground by the hub already has colour (a single
+// cream point there blended toward its opposite hues and read white under
+// the day haze, seen in Play on Nov 26). Each ring out is deeper (darker and
+// richer): deep colour is tough ground that pays more. The hue turns around
+// the hub with a twist: red for Ruby, orange for Amber, blue for Quartz,
 // purple for Violet, with yellow, green and pink plain ground between.
 func hsl(_ h: Double, _ s: Double, _ l: Double) -> (Double, Double, Double) {
   let c = (1 - abs(2 * l - 1)) * s
@@ -108,29 +112,20 @@ func hsl(_ h: Double, _ s: Double, _ l: Double) -> (Double, Double, Double) {
   return ((r + m) * 255, (g + m) * 255, (b + m) * 255)
 }
 func groundMesh() -> Mesh {
-  let n = 9
+  let n = 10
   var pts: [SIMD2<Float>] = [], cs: [Color] = []
-  // (Nov 26, after the first look in Play: with 7 x 7 points the plots by
-  // the hub sat in a blend of the hub's colour and the far hues, which
-  // greys out; 9 x 9 puts a ring of colour 256 studs out, and every ring is
-  // a step richer.)
-  let rich: [Double] = [0.30, 0.66, 0.80, 0.91, 1.0]
+  // (lightness, saturation) per ring, the hub's ring first.
+  let rings: [(Double, Double)] = [(0.76, 0.86), (0.70, 0.80), (0.63, 0.76), (0.57, 0.72), (0.52, 0.70)]
   for j in 0..<n {
     for i in 0..<n {
-      pts.append(jitter(i, j, n, n, 0.34, 41))
-      let dx = Double(i - 4), dz = Double(j - 4)
-      let ring = Int(max(abs(dx), abs(dz)))
-      let k = rich[ring]
-      // Hue by the angle around the hub, twisted a little per ring.
+      pts.append(jitter(i, j, n, n, 0.30, 41))
+      let dx = Double(i) - 4.5, dz = Double(j) - 4.5
+      let ring = Int(max(abs(dx), abs(dz)) - 0.5)
       let hue = atan2(dz, dx) / (2 * .pi) + Double(ring) * 0.06 + 0.02
-      let pale = hsl(hue, 0.74, 0.80), deep = hsl(hue, 0.68, 0.53)
-      var c = (pale.0 + (deep.0 - pale.0) * k, pale.1 + (deep.1 - pale.1) * k, pale.2 + (deep.2 - pale.2) * k)
+      let (l, sat) = rings[ring]
+      var c = hsl(hue, sat, l)
       // A little warm stone in every colour keeps it ground, not neon.
-      c = (c.0 * 0.9 + 214 * 0.1, c.1 * 0.9 + 206 * 0.1, c.2 * 0.9 + 200 * 0.1)
-      // The hub (under the pad) is a warm cream: a near-neutral blends into
-      // every hue as a pastel of it (a colour of its own would grey out
-      // toward its opposite).
-      if ring == 0 { c = (246, 236, 222) }
+      c = (c.0 * 0.93 + 214 * 0.07, c.1 * 0.93 + 206 * 0.07, c.2 * 0.93 + 200 * 0.07)
       cs.append(rgb(c.0, c.1, c.2))
     }
   }
