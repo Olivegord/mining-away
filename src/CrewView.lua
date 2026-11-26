@@ -386,8 +386,19 @@ function View:buildTools()
   local flat=Shops and Shops.Flat
   local band=nil
   if flat then band=flat.grainBlock(ring,Color3.fromRGB(168,160,159),.5,{Name='Band',AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,4),Visible=false}) end
+  -- The plot's slot keeps its name while a plot is dug; how far along it
+  -- is shows as a thin line under the name and a small number in the
+  -- corner (it used to swap the name for a bare "21%").
+  local meter,meterFill,detail
+  if tool.id=='plot' then
+   meter=Instance.new('Frame');meter.Name='Progress';meter.BorderSizePixel=0;meter.BackgroundColor3=Color3.fromRGB(128,121,119)
+   meter.AnchorPoint=Vector2.new(.5,0);meter.Position=UDim2.fromScale(.5,.76);meter.Size=UDim2.new(.72,0,0,3);meter.Visible=false;meter.Parent=ring
+   meterFill=Instance.new('Frame');meterFill.Name='Fill';meterFill.BorderSizePixel=0;meterFill.BackgroundColor3=BONE;meterFill.Size=UDim2.fromScale(0,1);meterFill.Parent=meter
+   detail=label(ring,'',13,Color3.fromRGB(168,160,159));detail.Name='Detail';detail.AnchorPoint=Vector2.new(1,0);detail.Position=UDim2.new(1,-8,0,6);detail.Size=UDim2.fromOffset(48,16)
+   detail.TextXAlignment=Enum.TextXAlignment.Right;detail.Visible=false
+  end
   ring.Activated:Connect(function() self:equip(tool.id) end)
-  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band}
+  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band,meter=meter,meterFill=meterFill,detail=detail}
  end
  local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
  local dots={}
@@ -399,7 +410,7 @@ function View:buildTools()
  self.bar=bar;self.slots=slots
  self.cam={fov=0,kick=0,view=0,offset=Vector3.zero}
  self.plot={folder=folder,dots=dots,landing=landing,fill=fill,
-  held=stake(folder),throws={},name=slots.plot.name}
+  held=stake(folder),throws={},name=slots.plot.name,meter=slots.plot.meter,meterFill=slots.plot.meterFill,detail=slots.plot.detail}
 end
 -- Take a tool out, or put it away (pressing the one in your hand).
 function View:equip(id)
@@ -594,9 +605,21 @@ function View:stepPlot(now,root)
   -- haul is worth so far (paid once, when the plot is finished).
   local progress=tonumber(player:GetAttribute('MA_DigPlotProgress'))
   local haul=tonumber(player:GetAttribute('MA_DigHaul'))
-  if x0 and progress then
-   plot.name.Text=string.format('%d%%%s',progress,(haul and haul>0) and string.format(' $%d',haul) or '')
-  else plot.name.Text='Plot' end
+  local marked=x0~=nil and progress~=nil
+  plot.name.Text='Plot'
+  if plot.meter then
+   plot.meter.Visible=marked;plot.detail.Visible=marked
+   if marked then
+    local out=self.tool=='plot'
+    local f=math.clamp(progress/100,0,1)
+    plot.shown=(plot.shown or f)+(f-(plot.shown or f))*.2
+    plot.meterFill.Size=UDim2.fromScale(plot.shown,1)
+    plot.meter.BackgroundColor3=out and Color3.fromRGB(208,201,200) or Color3.fromRGB(128,121,119)
+    plot.meterFill.BackgroundColor3=out and INK or BONE
+    plot.detail.Text=(haul and haul>0) and string.format('$%d',math.floor(haul)) or string.format('%d%%',math.floor(progress))
+    plot.detail.TextColor3=out and Color3.fromRGB(128,121,119) or Color3.fromRGB(168,160,159)
+   else plot.shown=nil end
+  end
  end
  local y=(ground or (root and root.Position.Y-3) or 0)+.14
  -- The marked plot: once the javelin has settled the server stamps it (a

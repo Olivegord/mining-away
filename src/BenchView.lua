@@ -13,6 +13,14 @@ B.UP=4.4 -- studs above the seat
 B.FOV=58
 B.EASE=1.3 -- seconds to settle into the view
 local BIND='CozyBenchCamera'
+-- Once the view has settled the HUD steps aside, so a seat is a clean
+-- look at the sky (the touch controls stay, so a phone can still jump up);
+-- a small flat hint says how to get up, then fades.
+B.HUD_AFTER=1.1 -- seconds after sitting
+B.HIDE={MiningAwayHUD=true,WeatherHUD=true}
+local INK=Color3.fromRGB(78,73,72)
+local BONE=Color3.fromRGB(246,244,243)
+local FONT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 
 local function smooth(t) t=math.clamp(t,0,1);return t*t*(3-2*t) end
 
@@ -55,13 +63,42 @@ function B.sit(self,seat)
   cam.CameraType=Enum.CameraType.Scriptable
   cam.CFrame=self.from:Lerp(view,k)
   cam.FieldOfView=self.fov+(B.FOV-self.fov)*k
+  if t>=B.HUD_AFTER and not self.hidden then B.rest(self) end
+  if self.hint then
+   -- In over .4 s, held, out by 4.5 s.
+   local a=math.clamp((t-B.HUD_AFTER)/.4,0,1)*(1-math.clamp((t-B.HUD_AFTER-3.6)/.9,0,1))
+   self.hint.block.BackgroundTransparency=1-.92*a
+   self.hint.label.TextTransparency=1-a
+  end
  end)
+end
+
+-- The HUD steps aside and the hint comes up.
+function B.rest(self)
+ self.hidden={}
+ local gui=self.player:FindFirstChildOfClass('PlayerGui')
+ if not gui then return end
+ for _,g in ipairs(gui:GetChildren()) do
+  if g:IsA('ScreenGui') and B.HIDE[g.Name] and g.Enabled then g.Enabled=false;self.hidden[g]=true end
+ end
+ local screen=Instance.new('ScreenGui');screen.Name='BenchHint';screen.ResetOnSpawn=false;screen.DisplayOrder=13
+ screen.IgnoreGuiInset=false;screen.Parent=gui
+ local block=Instance.new('Frame');block.Name='Hint';block.BorderSizePixel=0;block.BackgroundColor3=INK;block.BackgroundTransparency=1
+ block.AnchorPoint=Vector2.new(.5,1);block.Position=UDim2.new(.5,0,1,-40);block.Size=UDim2.fromOffset(176,40);block.Parent=screen
+ local label=Instance.new('TextLabel');label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1);label.FontFace=FONT
+ label.TextSize=17;label.TextColor3=BONE;label.TextTransparency=1;label.Parent=block
+ local UIS=game:GetService('UserInputService')
+ label.Text=UIS.TouchEnabled and not UIS.KeyboardEnabled and 'Jump to stand' or (UIS.GamepadEnabled and not UIS.KeyboardEnabled and 'A to stand' or 'Space to stand')
+ self.hint={screen=screen,block=block,label=label}
 end
 
 function B.stand(self)
  if not self.seat then return end
  self.seat=nil
  pcall(function() RunService:UnbindFromRenderStep(BIND) end)
+ for g in pairs(self.hidden or {}) do if g.Parent then g.Enabled=true end end
+ self.hidden=nil
+ if self.hint then self.hint.screen:Destroy();self.hint=nil end
  self.player:SetAttribute('MA_OnBench',nil)
  local camera=workspace.CurrentCamera
  if camera then

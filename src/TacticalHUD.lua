@@ -130,7 +130,7 @@ function HUD.new(refs: any)
    -- No coin: a small square marks cash (sale credits fly into it) and the
    -- number sits beside it on the card's bone strip.
    name.Visible=false
-   local coin=frame(row,'Coin',C.coin);coin.Size=UDim2.fromOffset(12,12);coin.Position=UDim2.fromOffset(0,20)
+   local coin=frame(row,'Coin',C.coin);coin.Size=UDim2.fromOffset(10,10);coin.Position=UDim2.fromOffset(0,22)
    local mark=text(coin,'Mark',0,0,8,8,1,C.coin);mark.Text='';mark.Visible=false
    value.Position=UDim2.fromOffset(22,0);value.Size=UDim2.fromOffset(150,52);value.TextSize=36;value.FontFace=HEAVY
    value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=C.money;value.Text='0'
@@ -428,8 +428,10 @@ function HUD:animate(dt)
   entry.gain.Position=UDim2.fromOffset(100,reduced and 0 or math.floor(-6*math.clamp(age/1.6,0,1)+.5))
   local pulse=1-math.clamp((now-(entry.pulseAt or -10))/(entry.pulseDuration or .28),0,1)
   local k=math.floor(4*pulse+.5)
-  entry.coin.Size=UDim2.fromOffset(8+k,8+k)
-  entry.coin.Position=UDim2.fromOffset(-math.floor(k/2),12-math.floor(k/2))
+  -- The square sits on the middle of the digits (it read as a stray mark
+  -- in the card's top corner), and swells a little when cash lands.
+  entry.coin.Size=UDim2.fromOffset(10+k,10+k)
+  entry.coin.Position=UDim2.fromOffset(-math.floor(k/2),22-math.floor(k/2))
  end
  local t=self.bagTarget
  if not t then return end

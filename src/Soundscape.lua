@@ -78,6 +78,12 @@ local CUES = {
  -- "Plasma Trails Constant Airy Whooshing Windy 2", the ion bed "Spiraling
  -- Wind Data Tunnel Travelling 1", thunder "Thunder Distant Boom Thud Rapid
  -- Hits 20/21/15", a strike "Lightning Flashes Quick Electrical Bursts 36/32".
+ -- The nature bed under the lofi (WeatherView:stepNature, cozy polish Nov
+ -- 26), ProSoundEffects loops: "Neighborhood Birds 1" (light morning
+ -- twitter and chirps) by day, "Crickets Canyon 1" (constant chirping and a
+ -- breeze) at night. Quiet: a room tone, not a feature.
+ amb_birds={id='9112835056',volume=.11,attack=.8,cooldown=.1,range=400,nearDistance=400,priority=5,hold=1.5,skipMissing=true},
+ amb_crickets={id='9112764040',volume=.1,attack=.8,cooldown=.1,range=400,nearDistance=400,priority=5,hold=1.5,skipMissing=true},
  wx_wind={id='9125742262',region={2,31},volume=.3,attack=.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=1.5,skipMissing=true},
  wx_ion={id='9119462099',region={1,17},volume=.16,attack=.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=1.5,skipMissing=true},
  wx_thunder={ids={'9120018172','9120018216','9120018050'},volume=.32,pitch=.9,attack=.02,cooldown=1.5,naturalTail=true,duration=5,maxVoices=2,skipMissing=true},

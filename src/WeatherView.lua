@@ -312,6 +312,7 @@ function V:step(dt)
  self:stepParticles(now,kind,L,look,m)
  self:stepMusic(dt,now,kind,L)
  self:stepLamps(now)
+ self:stepNature(now,kind,L)
  self:stepSound(kind,L,m)
  self:stepDome(now,kind,L,look,home)
  self:stepRocks(now,kind,L,home)
@@ -753,8 +754,11 @@ function V:stepMusic(dt,now,kind,L)
   end
  end
 end
--- The base's lamps (Map.CozyBenches, cap attribute CozyLamp) light up warm
--- as the sky darkens and go out at dawn.
+-- The base's lamps (any part in the map with the attribute CozyLamp: the
+-- bench lamps in Map.CozyBenches and the posts around the hub in
+-- Map.CozyLamps) light up warm as the sky darkens and go out at dawn. They
+-- come on one by one, not all at once: each has its own small delay from
+-- where it stands, so dusk walks around the hub.
 function V:stepLamps(now)
  local clock=os.clock()
  if clock<(self.lampAt or 0) then return end
@@ -762,24 +766,49 @@ function V:stepLamps(now)
  if not self.lamps then
   local root=workspace:FindFirstChild('MiningAway')
   local map=root and root:FindFirstChild('Map')
-  local benches=map and map:FindFirstChild('CozyBenches')
   local lamps={}
-  for _,d in ipairs(benches and benches:GetDescendants() or {}) do
+  for _,d in ipairs(map and map:GetDescendants() or {}) do
    if d:IsA('BasePart') and d:GetAttribute('CozyLamp') then
-    table.insert(lamps,{part=d,light=d:FindFirstChildOfClass('PointLight'),color=d.Color,material=d.Material})
+    -- A stable 0..1 from the lamp's place (the same on every client).
+    local h=(math.floor(d.Position.X*7.31+d.Position.Z*3.17)%97)/96
+    table.insert(lamps,{part=d,light=d:FindFirstChildOfClass('PointLight'),color=d.Color,material=d.Material,delay=.16*h})
    end
   end
   if #lamps==0 then self.lampAt=clock+5;return end
   self.lamps=lamps
  end
- local k=math.clamp((self:darkness(now)-.08)/.45,0,1)
+ local dark=self:darkness(now)
  for _,lamp in ipairs(self.lamps) do
+  local k=math.clamp((dark-.08-lamp.delay)/.4,0,1)
   local on=k>0
   if lamp.light then lamp.light.Enabled=on;lamp.light.Brightness=1.15*k end
   local material=on and Enum.Material.Neon or lamp.material
   if lamp.part.Material~=material then lamp.part.Material=material end
   lamp.part.Color=lamp.color:Lerp(rgb(255,176,104),.9*k)
  end
+end
+
+-- A quiet nature bed under the lofi (cozy polish, Nov 26): soft birds by
+-- day, crickets at night, crossfading through dusk and dawn. A front's own
+-- wind takes over while it blows (the night aurora keeps the crickets), and
+-- sitting on a bench brings it up a touch. It goes through the soundscape,
+-- so M mutes it with everything else.
+local function ramp(x,a,b) return Weather.smooth((x-a)/(b-a)) end
+function V:stepNature(now,kind,L)
+ local audio=self.audio
+ if not audio or not audio.setLoop then return end
+ local camera=workspace.CurrentCamera
+ local at=camera and camera.CFrame.Position
+ if not at then return end
+ local start=workspace:GetAttribute('MA_DayStart');local length=workspace:GetAttribute('MA_DayLength')
+ local phase=(type(start)=='number' and type(length)=='number') and Weather.phase(now,start,length) or Weather.START_PHASE
+ local clock=Weather.clockAt(phase)
+ local busy=(kind and kind~='aurora') and L or 0
+ local boost=self.player and self.player:GetAttribute('MA_OnBench')==true and 1.4 or 1
+ local birds=ramp(clock,5.6,7.2)*(1-ramp(clock,16.8,18.4))*(1-busy)
+ local crickets=math.max(ramp(clock,17.9,19.4),1-ramp(clock,4.7,6.2))*(1-.85*busy)
+ audio:setLoop('natureDay','amb_birds',at,birds*boost)
+ audio:setLoop('natureNight','amb_crickets',at,crickets*boost)
 end
 
 function V:windDir()
