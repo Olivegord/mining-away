@@ -171,7 +171,7 @@ local ROLE_FX={
    trail={{smoke=true,color=C3(200,184,160),tr={.8,1},size={.5,1.3},speed={.3,.8},life={.5,.9},rate=6,accel=.5,most=6,stop=.7}}},
   spray={{color={C3(158,128,98),C3(112,94,80)},tr={0,1},size={.34,0},speed={8,16},life={.35,.7},drag=2,accel=-50,spread=55,count=22},
    {smoke=true,color=C3(214,200,182),tr={.55,1},size={1.2,3.4},speed={1,3},life={.8,1.3},drag=2,accel=.6,spread=140,count=8}},
-  sounds={{cue='jav_stick',pitch=1.05,level=.9},{cue='stone_land',pitch=.78,level=1.3},{cue='gravel_clink',pitch=.9,level=.9}},hold='piece',lift=1,speed=.9},
+  sounds={{cue='shovel_break',pitch=.95,level=1},{cue='stone_land',pitch=.78,level=1.1},{cue='gravel_clink',pitch=.9,level=.8}},hold='piece',lift=1,speed=.9},
 }
 V.ROLE_FX=ROLE_FX
 for code,fx in pairs(ROLE_FX) do fx.code=code end
@@ -2663,7 +2663,8 @@ function V:crackHit(proxy: any,step: number,k: number,hit: any)
  local rock=self.holder and self.holder:FindFirstChild('Rock')
  local surface=rock and rock:FindFirstChildWhichIsA('BasePart')
  if ctx.impact and surface then ctx.impact:chips(serverNow,point,Vector3.yAxis,surface,1+step,point.Y-4) end
- if ctx.beat then ctx.beat('Crack',point,serverNow,.7+.3*step) end
+ -- (No camera beat for a shovel scoop: every few tenths of a second it shook.)
+ if ctx.beat and proxy.code~='S' then ctx.beat('Crack',point,serverNow,.7+.3*step) end
 end
 -- A piece nobody is cutting any more goes quickly (its break op normally
 -- clears it first): no outline hangs on after the rock has gone.

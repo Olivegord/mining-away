@@ -5791,9 +5791,16 @@ function scene.digShovel(p,payload)
  if not dig or not dig.ready or not dig.cube or scene.digBlocked(i,j) then return end
  local cube=dig.cube
  local lx,lz=point.X-dig.origin.X,point.Z-dig.origin.Z
- -- The top cell under the point, then whatever still lies over it.
  local id
- for L=1,#cube.layers do
+ -- Keep digging the cell you were on while you aim near it (an aim a
+ -- little off used to start a fresh cell and throw the scoops away).
+ local sd=p.shovelDig
+ if sd and sd.key==DigCube.chunkKey(i,j) and sd.generation==dig.generation and now-sd.at<=cfg.forget and not cube.removed[sd.id] then
+  local c=cube.cells[sd.id]
+  if c and (Vector2.new(c.cx,c.cz)-Vector2.new(lx,lz)).Magnitude<=cfg.stick then id=sd.id end
+ end
+ -- Else the top cell under the point, then whatever still lies over it.
+ for L=1,(id and 0 or #cube.layers) do
   local c=DigCube.cellAt(cube,L,lx,lz)
   if c and not cube.removed[c] then id=c;break end
  end
@@ -5814,16 +5821,22 @@ function scene.digShovel(p,payload)
  -- far along it is replicate as MA_ShovelDig ('chunk|cell|progress') for
  -- its cracks (DigCubeView).
  local key=DigCube.chunkKey(i,j)
- local sd=p.shovelDig
- if not sd or sd.key~=key or sd.id~=id or sd.generation~=dig.generation or now-sd.at>cfg.forget then
-  sd={key=key,id=id,generation=dig.generation,hits=0,need=DigCube.shovelHits(cube,id)};p.shovelDig=sd
+ -- Scoops are kept per cell for a while (going back to a cell carries on).
+ p.shovelCells=p.shovelCells or {}
+ local cellKey=key..':'..id..':'..dig.generation
+ sd=p.shovelCells[cellKey]
+ if not sd or now-sd.at>cfg.forget then
+  sd={key=key,id=id,generation=dig.generation,hits=0,need=DigCube.shovelHits(cube,id),at=now}
+  p.shovelCells[cellKey]=sd
  end
+ for k,v in pairs(p.shovelCells) do if now-v.at>cfg.forget then p.shovelCells[k]=nil end end
+ p.shovelDig=sd
  sd.hits+=1;sd.at=now
  if sd.hits<sd.need then
   p.player:SetAttribute('MA_ShovelDig',string.format('%s|%d|%.3f',key,id,sd.hits/sd.need))
   return
  end
- p.shovelDig=nil;p.player:SetAttribute('MA_ShovelDig',nil)
+ p.shovelDig=nil;p.shovelCells[cellKey]=nil;p.player:SetAttribute('MA_ShovelDig',nil)
  local style=DigCube.STYLES.Shovel
  local digger={owner=p.player.UserId,role=style.role,id='shovel'..p.player.UserId}
  scene.digBreak({ch=dig,ids={id},left={id},style=style,code=style.code},digger,p)

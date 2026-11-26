@@ -422,7 +422,11 @@ D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5,throw=48} -- cen
 -- hits: scoops a surface cell takes (one more per layer down, up to
 -- maxHits); a Striker cuts a cell in about a second, a shovel in about 3 s.
 -- forget: seconds before a half-dug cell starts over.
-D.SHOVEL={reach=11,drop=9,cooldown=.38,pickup=8,hits=7,maxHits=11,forget=6}
+-- (Owner, Nov 26 later: "make mining with the shovel a LOT better.
+-- currently it is a horrible grating experience": 7 scoops a cell became 4,
+-- the cooldown sits well under the swing so no scoop is dropped, and the
+-- cell you are digging stays yours while you aim near it: stick studs.)
+D.SHOVEL={reach=11,drop=12,cooldown=.22,pickup=8,hits=4,maxHits=7,forget=8,stick=4.5}
 function D.shovelHits(cube: any,id: number): number
  return math.min(D.SHOVEL.maxHits,D.SHOVEL.hits+(cube.cells[id].layer-1))
 end

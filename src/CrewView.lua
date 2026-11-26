@@ -85,7 +85,7 @@ local TOOLS={
 local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
 local DIG_REACH=10 -- studs to a clicked rock (the server allows DigCube.SHOVEL.reach)
-local SWING=.42 -- seconds a scoop takes; it bites BITE in
+local SWING=.38 -- seconds a scoop takes; it bites BITE in
 local BITE=SWING*.55
 local HOLD_DRAW=.3 -- seconds held before a Javelin Shovel starts to draw back
 local PICKUP=6.5 -- studs from the thrown shovel to pull it out
@@ -517,13 +517,29 @@ function View:press(screen)
  self:swingShovel(self.downScreen)
  return true
 end
--- Let go: a drawn-back throw is thrown (whatever the charge). True if so.
+-- Let go of the mouse / touch / R2: stop digging.
 function View:release()
  self.down=nil
+ return false
+end
+-- The Javelin Shovel's throw is on the shovel's own key (2 / E / D-pad
+-- down): hold it with the shovel in hand to draw back, let go to throw; a
+-- tap still puts the shovel away. (Holding the mouse always digs; owner,
+-- Nov 26: digging was "a horrible grating experience" partly because with
+-- the gear every scoop needed its own click.)
+function View:keyHold(down)
+ if down then
+  if self.tool=='shovel' and self.bar and self.bar.Visible and self:canThrow() and not self:shovelOut() and not self.throwAnim then
+   self.keyDown=os.clock();return true
+  end
+  return false
+ end
+ local was=self.keyDown
+ if not was then return false end
+ self.keyDown=nil
  local power=self:power()
- if not power then return false end
- self.charging=nil
- self:throwPlot(power)
+ if power then self.charging=nil;self:throwPlot(power)
+ elseif os.clock()-was<HOLD_DRAW then self:equip('shovel') end
  return true
 end
 -- A world tap / click while the shovel is out belongs to it (Client asks
@@ -564,19 +580,26 @@ function View:swingShovel(screen)
  local clock=os.clock()
  if not root or clock<(self.swingAt or -10)+SWING*.95 then return end
  local point=self:digTarget(root,screen)
+ -- Stay on the spot you were digging while you aim near it (the server
+ -- keeps the same cell too): no more scoops lost to a twitch of the mouse.
+ local last=self.swing
+ if last and clock-last.at<2 and Vector3.new(point.X-last.point.X,0,point.Z-last.point.Z).Magnitude<3 then point=last.point end
  local d=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z)
  self.swing={at=clock,point=point,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
  self.swingAt=clock
- self.refs.audio:play('jav_whoosh',root.Position,{level=.22,pitch=1.55})
 end
 -- The bite: the server breaks the rock there (DigShovel); here, a thunk,
 -- a spray of dirt and a small camera beat.
 function View:biteShovel(s)
  self.refs.command:FireServer('DigShovel',{point=s.point})
+ -- How far into this cell (MA_ShovelDig): each bite sounds a little
+ -- deeper into the rock and throws a little more dirt; no camera shake.
+ local raw=self.refs.player:GetAttribute('MA_ShovelDig')
+ local pr=type(raw)=='string' and tonumber(string.match(raw,'|([%d%.]+)$')) or 0
  local audio=self.refs.audio
- audio:play('jav_stick',s.point,{level=.5,pitch=1.35+math.random()*.12})
- audio:play('stone_land',s.point,{level=.4,pitch=.9+math.random()*.2})
- if self.refs.presentation then self.refs.presentation:cameraBeat('Pop',s.point,workspace:GetServerTimeNow(),.25) end
+ audio:play('shovel_bite',s.point,{level=.75+.25*pr,pitch=1.08-.16*pr+math.random()*.06})
+ audio:play('gravel_clink',s.point,{level=.3+.2*pr,pitch=.9+math.random()*.15})
+ self.cam.kick-=.5+.6*pr
  if self.refs.reduced and self.refs.reduced() then return end
  local puff=fxPart(self.plot.folder,'ShovelDirt',PLOT_COLOR);puff.Size=Vector3.one*.2;puff.CFrame=CFrame.new(s.point+Vector3.yAxis*.4)
  local dirt=Instance.new('ParticleEmitter');dirt.Rate=0;dirt.Speed=NumberRange.new(7,13);dirt.SpreadAngle=Vector2.new(35,35)
@@ -590,7 +613,7 @@ function View:biteShovel(s)
  dust.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.8),NumberSequenceKeypoint.new(1,2.4)})
  dust.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(1,1)})
  dust.EmissionDirection=Enum.NormalId.Top;dust.Parent=puff
- if dirt.Emit then dirt:Emit(14);dust:Emit(5) end
+ if dirt.Emit then dirt:Emit(math.floor(10+10*pr));dust:Emit(math.floor(3+4*pr)) end
  game:GetService('Debris'):AddItem(puff,1.6)
 end
 -- Let go: the whip starts; the javelin leaves the hand RELEASE_AT later
@@ -775,14 +798,12 @@ function View:stepPlot(now,root)
  -- arc to a landing ring.
  local holding=show and self.tool=='shovel' and root~=nil and not self.throwAnim and not away
  if not holding then self.charging=nil;self.down=nil end
- if holding and self.down and not self.charging then
-  if self:canThrow() then
-   if clock-self.down>=HOLD_DRAW then
-    self.charging=clock;self.fullAt=nil
-    self.refs.audio:play('flag_charge',nil,{level=.8})
-   end
-  elseif clock>=(self.swingAt or -10)+SWING then self:swingShovel(self.downScreen) end
+ if not holding then self.keyDown=nil end
+ if holding and self.keyDown and not self.charging and clock-self.keyDown>=HOLD_DRAW then
+  self.charging=clock;self.fullAt=nil
+  self.refs.audio:play('flag_charge',nil,{level=.8})
  end
+ if holding and self.down and not self.charging and clock>=(self.swingAt or -10)+SWING then self:swingShovel(self.downScreen) end
  local sw=self.swing
  if sw and not sw.bit and clock-sw.at>=BITE then
   sw.bit=true
@@ -805,6 +826,9 @@ function View:stepPlot(now,root)
  if facing and humanoid then
   local flat=a and a.heading or (power==nil and sw and sw.heading) or self:heading(root)
   if humanoid.AutoRotate then humanoid.AutoRotate=false;self.turned=humanoid end
+  -- Turn toward it quickly but not in one frame (a snap each scoop jarred).
+  local look=root.CFrame.LookVector;look=Vector3.new(look.X,0,look.Z)
+  if look.Magnitude>1e-3 and not a then flat=look.Unit:Lerp(flat,math.min(1,dt*18));if flat.Magnitude>1e-3 then flat=flat.Unit end end
   root.CFrame=CFrame.lookAt(root.Position,root.Position+flat)
  elseif self.turned then
   if self.turned.Parent and self.tool~='vacuum' then self.turned.AutoRotate=true end
@@ -1111,15 +1135,18 @@ function View.new(refs)
   local tether=input.KeyCode==Enum.KeyCode.E and Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_TetherReady')==true
   for _,tool in ipairs(TOOLS) do
    for _,key in ipairs(tool.keys) do
-    if input.KeyCode==key and not tether then self:equip(tool.id) end
+    if input.KeyCode==key and not tether then
+     if not (tool.id=='shovel' and self:keyHold(true)) then self:equip(tool.id) end
+    end
    end
   end
-  -- Gamepad: hold R2 to draw the flag back, let go to throw.
+  -- Gamepad: hold R2 to dig (D-pad down held draws a Javelin Shovel throw).
   if input.KeyCode==Enum.KeyCode.ButtonR2 then self:press() end
  end)
  if UIS.InputEnded then
   self.inputUp=UIS.InputEnded:Connect(function(input)
    if input.KeyCode==Enum.KeyCode.ButtonR2 then self:release() end
+   for _,key in ipairs(TOOLS[2].keys) do if input.KeyCode==key then self:keyHold(false) end end
   end)
  end
  local net=game:GetService('ReplicatedStorage'):WaitForChild('MiningAway')

@@ -113,6 +113,11 @@ local CUES = {
  flag_dirt={id='9114109952',volume=.35,attack=.005,cooldown=.15,range=70,naturalTail=true,duration=1.26,skipMissing=true}, -- "Dirt Impacts 2 (SFX)"
  flag_settle={id='9119120449',region={0,1.1},volume=.22,attack=.02,cooldown=.3,range=60,skipMissing=true,duration=1.1}, -- "Shovel Dirt 1 (SFX)"
  plot_reveal={id='9125879362',volume=.45,pitch=.85,attack=.01,cooldown=.3,range=90,naturalTail=true,duration=1.07,layers={'plot_reveal_dirt'},skipMissing=true}, -- "Rock Scrape Deep Clunky Slides Rumbling Thun (SFX)", lowered
+ -- The shovel (owner, Nov 26: digging was "a horrible grating experience"):
+ -- the two shovel-in-dirt recordings, the start of each (a bite), and the
+ -- fuller throw for the break.
+ shovel_bite={ids={'9119120449','9114083394'},region={0,.55},volume=.34,attack=.008,cooldown=.1,range=60,maxVoices=3,skipMissing=true,duration=.55},
+ shovel_break={id='9114083394',region={0,1.1},volume=.42,attack=.01,cooldown=.2,range=80,skipMissing=true,duration=1.1,layers={'flag_dirt'}},
  plot_reveal_dirt={id='9114083394',region={0,1.3},volume=.2,attack=.03,cooldown=.3,range=90,skipMissing=true,duration=1.3}, -- "Dirt Dig Dirt Throws From Shovel 2 (SFX)"
  -- Rock going into the vacuum, and gravel clinks (owner, Nov 24: "the rocks
  -- themselves entering the backpack need sounds, and there should be gravel
