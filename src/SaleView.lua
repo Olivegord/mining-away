@@ -2,9 +2,13 @@
 -- turn with its modifiers, then breaks them into one large running total.
 local Ledger=require('./SaleLedger')
 local Sale={};Sale.__index=Sale;Sale.Ledger=Ledger
--- Flat (owner, Nov 25 UI overhaul): Builder Mono in bone over a soot edge,
--- square chips instead of gold coins.
-local CASH=Color3.fromRGB(246,244,243)
+-- Flat (owner, Nov 25 UI overhaul): Builder Mono over a soot edge, square
+-- chips instead of gold coins. Money is yellow (owner, Nov 25 later: "add
+-- splashes of color. very bright color ... the parts that matter are super
+-- cool and colorful"): the sale's numbers and the chips that fly to the
+-- HUD's yellow cash strip.
+local BONE=Color3.fromRGB(246,244,243)
+local CASH=Color3.fromRGB(255,214,0)
 local PAPER=Color3.fromRGB(208,201,200)
 local BONUS=Color3.fromRGB(255,255,255)
 local INK=Color3.fromRGB(78,73,72)
@@ -169,7 +173,7 @@ local function rockLabel(ore,group,width)
  for i,chip in ipairs(list) do
   local text=Instance.new('TextLabel');text.LayoutOrder=i;text.Text=chip.text
   text.Size=UDim2.fromScale(math.min(.62,.96/#list-.03),1);text.TextScaled=true;text.FontFace=MONO_BOLD
-  text.TextColor3=chip.color:Lerp(CASH,.3);text.BackgroundColor3=INK;text.BackgroundTransparency=0
+  text.TextColor3=chip.color:Lerp(BONE,.3);text.BackgroundColor3=INK;text.BackgroundTransparency=0
   text.BorderSizePixel=0;text.Parent=row
   local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(.06,0);pad.PaddingRight=UDim.new(.06,0)
   pad.PaddingTop=UDim.new(.12,0);pad.PaddingBottom=UDim.new(.12,0);pad.Parent=text
@@ -447,7 +451,7 @@ function Sale:cashOut(receipt)
   local count=amounts.Money>0 and COINS or 0
   for i=1,count do
    local coin=Instance.new('Frame');coin.Name='Coin';coin.AnchorPoint=Vector2.new(.5,.5);coin.Size=UDim2.fromOffset(10,10)
-   coin.BackgroundColor3=INK;coin.BorderSizePixel=0;coin.Parent=gui
+   coin.BackgroundColor3=CASH;coin.BorderSizePixel=0;coin.Parent=gui
    local angle=(i/count)*math.pi*2+math.random()*.6
    local speed=170+math.random()*150
    table.insert(cash.coins,{gui=coin,from=origin-gui.AbsolutePosition,velocity=Vector2.new(math.cos(angle),math.sin(angle)-.6)*speed,

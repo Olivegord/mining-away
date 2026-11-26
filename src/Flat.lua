@@ -32,8 +32,24 @@ F.C={
  soot=Color3.fromRGB(78,73,72),
  coal=Color3.fromRGB(46,43,43),
  white=Color3.new(1,1,1),
+ -- Splashes (owner, Nov 25: "the new ui shop is all grey and drab. add
+ -- splashes of color. very bright color. like 255 0 0 kind of red and other
+ -- primary colors. especially in the loading screen. the whole thesis of the
+ -- enviroment is its pretty bland, but the parts that matter are super cool
+ -- and colorful"). Pure primaries, flat, never tinted toward the greys, and
+ -- only on what matters: what you can buy, what you own, cash, the next
+ -- thing to do. Everything else stays warm grey.
+ red=Color3.fromRGB(255,0,0),
+ yellow=Color3.fromRGB(255,214,0),
+ blue=Color3.fromRGB(0,64,255),
 }
 local C=F.C
+-- The three in a fixed order (a grid of cells cycles through them).
+F.PRIMARY={C.red,C.yellow,C.blue}
+-- The text colour that reads on a primary: bone on red and blue, coal on yellow.
+function F.ink(color)
+ return color==C.yellow and C.coal or C.bone
+end
 F.MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
 F.MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 F.SANS=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
@@ -156,6 +172,23 @@ function F.grainBlock(parent,color,alpha,props)
  F.grain(b,alpha or .45)
  return b
 end
+-- The colour band: red, yellow and blue side by side in uneven widths
+-- (half, a third, the rest) under live grain. The game's one signature
+-- mark: under a screen's header, under the title's wordmark. props sizes
+-- the holder; returns the holder and its three blocks.
+function F.band(parent,alpha,props)
+ local holder=new('Frame',parent,{Name='Band',BackgroundTransparency=1,ZIndex=z(parent)})
+ for k,v in pairs(props or {}) do holder[k]=v end
+ local cuts={0,.5,.82,1}
+ local parts={}
+ for i,color in ipairs(F.PRIMARY) do
+  local part=F.block(holder,color,{Name=i==1 and 'Red' or i==2 and 'Yellow' or 'Blue',Position=UDim2.fromScale(cuts[i],0),
+   Size=UDim2.fromScale(cuts[i+1]-cuts[i],1),ZIndex=holder.ZIndex})
+  F.grain(part,alpha or .22,holder.ZIndex+1)
+  parts[i]=part
+ end
+ return holder,parts
+end
 local acc=0
 RunService.RenderStepped:Connect(function(dt)
  acc+=dt
@@ -272,8 +305,9 @@ function F.prompts(player)
   local b=new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=C.soot,Text='',AutoButtonColor=false})
   F.grain(b,.06,b.ZIndex)
   if not touch then
-   local k=new('Frame',b,{Size=UDim2.fromOffset(36,36),BackgroundColor3=C.bone,ZIndex=b.ZIndex+2})
-   F.text(k,key,17,C.soot,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
+   -- The key is the one splash on a prompt: it is what you press.
+   local k=new('Frame',b,{Size=UDim2.fromOffset(36,36),BackgroundColor3=C.yellow,ZIndex=b.ZIndex+2})
+   F.text(k,key,17,C.coal,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
   end
   F.text(b,word,16,C.bone,{FontFace=F.SANS_BOLD,Position=UDim2.fromOffset(touch and 12 or 48,0),Size=UDim2.new(1,touch and -24 or -56,1,0),ZIndex=b.ZIndex+2})
   b.Activated:Connect(function() p:InputHoldBegin();task.defer(function() p:InputHoldEnd() end) end)

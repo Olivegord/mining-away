@@ -543,16 +543,18 @@ function T:stepWaypoint(now: number)
  local counter=workspace:FindFirstChild('Converter')
  if not self.waypoint then
   if not needed or not counter or not counter:IsA('BasePart') then return end
-  -- Flat (owner, Nov 25 UI overhaul): a bone block saying SELL over a soot
-  -- block with the value, and a small square bobbing under them.
+  -- Flat (owner, Nov 25 UI overhaul): a block saying SELL over a soot block
+  -- with the value, and a small square bobbing under them. Red and yellow
+  -- (owner, Nov 25 later: "the parts that matter are super cool and
+  -- colorful"): selling is the thing to do; the value is cash.
   local mono=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
   local gui=Instance.new('BillboardGui');gui.Name='SellWaypoint';gui.Size=UDim2.fromOffset(132,84);gui.AlwaysOnTop=true;gui.LightInfluence=0
   gui.MaxDistance=1200;gui.StudsOffsetWorldSpace=Vector3.new(0,counter.Size.Y*.5+6,0);gui.Adornee=counter;gui.ResetOnSpawn=false
-  local title=Instance.new('TextLabel');title.BackgroundColor3=Color3.fromRGB(246,244,243);title.BorderSizePixel=0;title.Size=UDim2.new(1,0,0,34);title.FontFace=mono
-  title.TextSize=20;title.TextColor3=Color3.fromRGB(78,73,72);title.Text='Sell';title.TextStrokeTransparency=1;title.Parent=gui
+  local title=Instance.new('TextLabel');title.BackgroundColor3=Color3.fromRGB(255,0,0);title.BorderSizePixel=0;title.Size=UDim2.new(1,0,0,34);title.FontFace=mono
+  title.TextSize=20;title.TextColor3=Color3.fromRGB(246,244,243);title.Text='SELL';title.TextStrokeTransparency=1;title.Parent=gui
   local sub=Instance.new('TextLabel');sub.BackgroundColor3=Color3.fromRGB(78,73,72);sub.BorderSizePixel=0;sub.Position=UDim2.fromOffset(0,34);sub.Size=UDim2.new(1,0,0,28)
-  sub.FontFace=mono;sub.TextSize=17;sub.TextColor3=Color3.fromRGB(246,244,243);sub.TextStrokeTransparency=1;sub.Parent=gui
-  local arrow=Instance.new('TextLabel');arrow.BackgroundColor3=Color3.fromRGB(246,244,243);arrow.BorderSizePixel=0;arrow.AnchorPoint=Vector2.new(.5,0)
+  sub.FontFace=mono;sub.TextSize=17;sub.TextColor3=Color3.fromRGB(255,214,0);sub.TextStrokeTransparency=1;sub.Parent=gui
+  local arrow=Instance.new('TextLabel');arrow.BackgroundColor3=Color3.fromRGB(255,0,0);arrow.BorderSizePixel=0;arrow.AnchorPoint=Vector2.new(.5,0)
   arrow.Position=UDim2.new(.5,0,0,70);arrow.Size=UDim2.fromOffset(10,10);arrow.Text='';arrow.TextStrokeTransparency=1;arrow.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
   self.waypoint={gui=gui,title=title,sub=sub,arrow=arrow,shown=0}

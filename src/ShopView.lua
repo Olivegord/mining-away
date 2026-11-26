@@ -185,17 +185,29 @@ function V.gear(o)
  local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=FC.bone,ZIndex=2})
  self.gui,self.holder=gui,panel
- local HEAD,PAD,GAP,CELL=48,16,8,128
+ -- (Owner, Nov 25 later: "now that the new ui shop is all grey and drab.
+ -- add splashes of color. very bright color ... the parts that matter are
+ -- super cool and colorful". Pure red, yellow and blue (Flat.PRIMARY), and
+ -- only where it means something: the shop's own square, the colour band,
+ -- cash on yellow, each cell's levels in its colour, MAX in that colour
+ -- when you can afford it, and a maxed cell turned solid. Anything you
+ -- cannot buy yet stays grey.)
+ local HEAD,PAD,GAP,CELL,BAND=48,16,8,128,8
  local head=Flat.block(panel,FC.paper,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
- local title=Flat.text(head,'',14,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
- local wallet=Flat.text(head,'$0',20,FC.soot,{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
-  Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
+ -- The shop's square: red for the vacuum, blue for the crew.
+ local mark=Flat.block(head,FC.red,{Name='Mark',Size=UDim2.fromOffset(HEAD,HEAD),ZIndex=4})
+ Flat.grain(mark,.16,5)
+ local title=Flat.text(head,'',14,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(HEAD+PAD,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
+ -- Cash on a yellow block, sized to the number.
+ local wallet=Flat.text(head,'$0',20,FC.coal,{Name='Wallet',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,BackgroundTransparency=0,
+  BackgroundColor3=FC.yellow,AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-HEAD-8,.5,0),Size=UDim2.fromOffset(0,32),AutomaticSize=Enum.AutomaticSize.X,ZIndex=4})
+ fnew('UIPadding',wallet,{PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,12)})
  local close=Flat.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=FC.soot,onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0)
  Flat.cross(close.root,FC.bone,2)
- -- A thin grain bar under the header: the reference's textured band.
- Flat.grainBlock(panel,FC.stone,.4,{Name='Band',Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,4),ZIndex=3})
- local list=fnew('ScrollingFrame',panel,{Name='Grid',Position=UDim2.fromOffset(0,HEAD+4),Size=UDim2.new(1,0,1,-HEAD-4),BackgroundTransparency=1,ZIndex=3,
+ -- Under the header: the colour band (red, yellow, blue under live grain).
+ Flat.band(panel,.2,{Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,BAND),ZIndex=3})
+ local list=fnew('ScrollingFrame',panel,{Name='Grid',Position=UDim2.fromOffset(0,HEAD+BAND),Size=UDim2.new(1,0,1,-HEAD-BAND),BackgroundTransparency=1,ZIndex=3,
   ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=FC.ash,CanvasSize=UDim2.new(),
   AutomaticCanvasSize=Enum.AutomaticSize.Y,VerticalScrollBarInset=Enum.ScrollBarInset.None,Selectable=false})
  local grid=fnew('UIGridLayout',list,{CellPadding=UDim2.fromOffset(GAP,GAP),CellSize=UDim2.fromOffset(200,CELL),SortOrder=Enum.SortOrder.LayoutOrder})
@@ -216,7 +228,7 @@ function V.gear(o)
   local cw=math.floor((W-PAD*2-(cols-1)*GAP)/cols)
   grid.CellSize=UDim2.fromOffset(cw,CELL)
   local rows=math.max(1,math.ceil(count(self.tab)/cols))
-  local H=math.min(HEAD+4+PAD*2+rows*CELL+(rows-1)*GAP,math.floor(v.Y-96))
+  local H=math.min(HEAD+BAND+PAD*2+rows*CELL+(rows-1)*GAP,math.floor(v.Y-96))
   panel.Size=UDim2.fromOffset(W,H)
  end
  local function buy(row,which)
@@ -236,8 +248,10 @@ function V.gear(o)
  local function buildCell(e,index)
   local cell=fnew('Frame',list,{Name=e.id,BackgroundColor3=FC.paper,LayoutOrder=index,ZIndex=4,ClipsDescendants=true})
   local _,cellGrain=Flat.grain(cell,.05,4)
-  local row={entry=e,cell=cell,level=-1,grain=cellGrain}
-  Flat.text(cell,string.upper(e.title),13,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,10),Size=UDim2.new(1,-24,0,16),
+  -- Each cell has its own primary, cycling red, yellow, blue along the grid.
+  local color=Flat.PRIMARY[(index-1)%#Flat.PRIMARY+1]
+  local row={entry=e,cell=cell,level=-1,grain=cellGrain,color=color,ink=Flat.ink(color)}
+  row.title=Flat.text(cell,string.upper(e.title),13,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,10),Size=UDim2.new(1,-24,0,16),
    TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=5})
   local strip=fnew('Frame',cell,{BackgroundTransparency=1,Position=UDim2.fromOffset(12,34),Size=UDim2.new(1,-24,0,12),ZIndex=5})
   row.squares=Flat.squares(strip,e.max,12,4,FC.stone)
@@ -265,33 +279,56 @@ function V.gear(o)
   local maxed=level>=e.max
   local n,total=affordable(e,level,balance())
   local reach=maxed and 0 or (row.hover=='max' and math.max(1,n) or 1)
+  local color,ink=row.color,row.ink
+  -- Levels you own are solid colour; the ones a click would buy are the
+  -- colour under live grain (grey grain when you cannot pay for them yet).
+  -- A maxed cell turns solid colour, its squares and text in the ink.
   for i,sq in ipairs(row.squares) do
    local nextOne=i>level and i<=level+reach
-   sq.BackgroundColor3=i<=level and FC.soot or nextOne and FC.taupe or FC.stone
-   row.grains[i].ImageTransparency=nextOne and (n>0 and .4 or .82) or 1
+   sq.BackgroundColor3=maxed and ink or i<=level and color or nextOne and (n>0 and color or FC.taupe) or FC.stone
+   row.grains[i].ImageTransparency=nextOne and (n>0 and .5 or .82) or 1
   end
+  if row.maxed~=maxed then
+   row.maxed=maxed
+   row.cell.BackgroundColor3=maxed and color or FC.paper
+   row.grain.ImageTransparency=maxed and .86 or .95
+  end
+  row.title.TextColor3=maxed and ink or FC.soot
   row.one.root.Visible=not maxed;row.max.root.Visible=not maxed
   if maxed then
    row.stat.Text=string.format('%g%s',e.value(level),unit(e))
-   row.price.Text='MAX';row.price.TextColor3=FC.ash
+   row.stat.TextColor3=ink
+   row.price.Text='MAX';row.price.TextColor3=ink
   else
    row.stat.Text=delta(e,level,level+reach)
+   row.stat.TextColor3=FC.ash
    if not self.pending[e.id] then row.price.Text=Flat.money(row.hover=='max' and n>1 and total or Shops.gearPrice(e,level)) end
    local on=n>0
    row.price.TextColor3=on and FC.soot or FC.ash
    row.one.set(nil,on and FC.soot or FC.stone,on and FC.bone or FC.ash,on)
-   row.max.set(nil,on and FC.soot or FC.stone,on and FC.bone or FC.ash,on)
+   -- MAX is the cell's colour once you can pay for at least one level.
+   row.max.set(nil,on and color or FC.stone,on and ink or FC.ash,on)
   end
   if celebrate and row.level>=0 and level>row.level then self:celebrate(row,row.level,level) end
   row.level=level
  end
  function self:celebrate(row,from,to)
-  row.cell.BackgroundColor3=FC.bone;tween(row.cell,.6,{BackgroundColor3=FC.paper})
-  for i=from+1,to do
-   local sq=row.squares[i]
-   if sq then
-    sq.BackgroundColor3=FC.bone
-    task.delay((i-from-1)*.07,function() if sq.Parent then tween(sq,.3,{BackgroundColor3=FC.soot}) end end)
+  -- The cell flashes its colour and settles back; on the last level it
+  -- floods with the colour instead. The new squares step in one by one.
+  local maxed=to>=row.entry.max
+  row.cell.BackgroundColor3=maxed and FC.bone or row.color;tween(row.cell,maxed and .6 or .7,{BackgroundColor3=maxed and row.color or FC.paper})
+  if maxed then
+   for i,sq in ipairs(row.squares) do
+    sq.BackgroundColor3=row.color
+    task.delay(i*.06,function() if sq.Parent then tween(sq,.3,{BackgroundColor3=row.ink}) end end)
+   end
+  else
+   for i=from+1,to do
+    local sq=row.squares[i]
+    if sq then
+     sq.BackgroundColor3=FC.bone
+     task.delay((i-from-1)*.07,function() if sq.Parent then tween(sq,.3,{BackgroundColor3=row.color}) end end)
+    end
    end
   end
   if o.audio then o.audio:play('sale_gem',nil,{level=.5});task.delay(.1,function() o.audio:play('sale_credit',nil,{level=.5}) end) end
@@ -300,6 +337,7 @@ function V.gear(o)
   self.tab=name
   -- Two shops, one per stand (owner, Nov 25: "they should be seperate shops").
   title.Text=name=='Crew' and 'CREW' or 'VACUUM'
+  mark.BackgroundColor3=name=='Crew' and FC.blue or FC.red
   for _,row in ipairs(self.rows) do row.cell:Destroy() end
   table.clear(self.rows)
   local p=o.profile()
