@@ -1169,6 +1169,24 @@ local function frontMark(kind)
  return mod,Color3.fromRGB(table.unpack(mod.color)),math.floor(mod.cash*100+.5)
 end
 V.frontMark=frontMark
+-- The banner's frame (px) and its shapes. side/row place a shape off the
+-- plate's left or right edge, top or bottom (else its middle); a bar grows
+-- away from its anchor; delay/out are seconds into the entrance and exit.
+local FLAT={bone=rgb(246,244,243),paper=rgb(232,227,226),stone=rgb(208,201,200),taupe=rgb(168,160,159),
+ ash=rgb(128,121,119),soot=rgb(78,73,72),coal=rgb(46,43,43)}
+local BANNER_W,BANNER_H=640,180
+local BANNER_SHAPES={
+ {kind='bar',side='left',dx=-10,dy=-16,w=118,h=6,tone='taupe',anchor=Vector2.new(1,.5),delay=.18,out=.1},
+ {kind='bar',side='left',dx=-10,dy=10,w=62,h=6,tone='front',anchor=Vector2.new(1,.5),delay=.26,out=.04},
+ {kind='bar',side='right',dx=10,dy=-6,w=146,h=6,tone='stone',anchor=Vector2.new(0,.5),delay=.2,out=.08},
+ {kind='bar',side='right',dx=10,dy=14,w=46,h=6,tone='soot',anchor=Vector2.new(0,.5),delay=.3,out=0},
+ {kind='square',side='right',row='top',dx=14,dy=-12,s=26,tone='front',delay=.14,out=.18},
+ {kind='square',side='left',row='bottom',dx=-20,dy=10,s=18,tone='bone',delay=.24,out=.12},
+ {kind='square',side='left',row='top',dx=-14,dy=-16,s=12,tone='soot',delay=.34,out=.2},
+ {kind='square',side='right',dx=170,dy=4,s=16,tone='front',delay=.4,out=0},
+ {kind='square',side='left',dx=-140,dy=-2,s=14,tone='stone',delay=.36,out=.02},
+ {kind='square',side='right',row='bottom',dx=46,dy=12,s=10,tone='coal',delay=.46,out=.06},
+}
 function V:buildHud()
  local gui=Instance.new('ScreenGui');gui.Name='WeatherHUD';gui.ResetOnSpawn=false;gui.DisplayOrder=4
  local frame=Instance.new('Frame');frame.Name='Front';frame.AnchorPoint=Vector2.new(.5,0);frame.Position=UDim2.new(.5,0,0,10)
@@ -1183,28 +1201,51 @@ function V:buildHud()
  local mark=hudText(row,'Mark',MONO_BOLD,15);mark.LayoutOrder=3;mark.BackgroundTransparency=1;mark.Visible=false
  local markPad=Instance.new('UIPadding');markPad.PaddingLeft=UDim.new(0,6);markPad.PaddingRight=UDim.new(0,6);markPad.Parent=mark
  local note=hudText(frame,'Note',MONO,15);note.LayoutOrder=2
- -- The announcement.
- local banner=Instance.new('Frame');banner.Name='FrontBanner';banner.AnchorPoint=Vector2.new(.5,0);banner.Position=UDim2.new(.5,0,.15,0)
- banner.Size=UDim2.new(1,0,0,168);banner.BackgroundColor3=HUD_DARK;banner.BackgroundTransparency=1;banner.BorderSizePixel=0;banner.Visible=false;banner.Parent=gui
- -- One flat band across the screen, with live grain (Shops.Flat).
- local flat=Shops and Shops.Flat
- local grain=nil
- if flat then grain=select(2,flat.grain(banner,0)) end
- local stack=Instance.new('Frame');stack.Name='Stack';stack.BackgroundTransparency=1;stack.Size=UDim2.fromScale(1,1);stack.ZIndex=2;stack.Parent=banner
- hudList(stack,false,6)
- local kicker=hudText(stack,'Kicker',MONO,15,rgb(208,201,200));kicker.LayoutOrder=1
- local name=hudText(stack,'FrontName',MONO_BOLD,44);name.LayoutOrder=2;name.TextStrokeTransparency=1
- local rule=Instance.new('Frame');rule.Name='Rule';rule.BorderSizePixel=0;rule.Size=UDim2.fromOffset(0,4);rule.LayoutOrder=3;rule.Parent=stack
- local offer=hudText(stack,'Offer',MONO_BOLD,18);offer.LayoutOrder=4;offer.TextStrokeTransparency=1
- local danger=hudText(stack,'Danger',MONO,15,rgb(232,227,226));danger.LayoutOrder=5;danger.TextStrokeTransparency=1
- for _,t in ipairs({kicker,name,offer,danger}) do t.ZIndex=3 end;rule.ZIndex=3
- local scale=Instance.new('UIScale');scale.Parent=banner
+ -- The announcement (owner, Nov 26: "not everything should just be giant
+ -- blocks, especially the weather banner, it should be made up of lots of
+ -- cool animated shapes. ui should animate in and out with the amazing
+ -- curves in the video"). No band across the screen: a bone plate with the
+ -- front's name opens from its middle, a soot tab says when, a rule in the
+ -- front's colour draws under it and a soot strip carries the offer and the
+ -- danger; around it bars draw out from the plate's edges, squares turn in
+ -- from 45 degrees and drift, and a small grid of dots cascades in. They all
+ -- go back the way they came, faster (stepBanner).
+ local banner=Instance.new('Frame');banner.Name='FrontBanner';banner.AnchorPoint=Vector2.new(.5,0);banner.Position=UDim2.new(.5,0,.13,0)
+ banner.Size=UDim2.fromOffset(BANNER_W,BANNER_H);banner.BackgroundTransparency=1;banner.Visible=false;banner.Parent=gui
+ local function block(name,color,z)
+  local f=Instance.new('Frame');f.Name=name;f.BorderSizePixel=0;f.BackgroundColor3=color;f.Size=UDim2.fromOffset(0,0);f.ZIndex=z or 2;f.Parent=banner
+  return f
+ end
+ local plate=block('Plate',FLAT.bone,3);plate.AnchorPoint=Vector2.new(.5,.5);plate.ClipsDescendants=true
+ local name=hudText(plate,'FrontName',MONO_BOLD,44,FLAT.coal);name.AutomaticSize=Enum.AutomaticSize.None
+ name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.5);name.Size=UDim2.fromOffset(BANNER_W,56);name.ZIndex=4
+ local tab=block('Tab',FLAT.soot,3);tab.ClipsDescendants=true
+ local kicker=hudText(tab,'Kicker',MONO_BOLD,14,FLAT.bone);kicker.AutomaticSize=Enum.AutomaticSize.None
+ kicker.Position=UDim2.fromOffset(10,0);kicker.Size=UDim2.fromOffset(200,24);kicker.TextXAlignment=Enum.TextXAlignment.Left;kicker.ZIndex=4
+ local rule=block('Rule',FLAT.bone,3)
+ local strip=block('Strip',FLAT.soot,3);strip.ClipsDescendants=true
+ local offer=hudText(strip,'Offer',MONO_BOLD,17,FLAT.bone);offer.AutomaticSize=Enum.AutomaticSize.None
+ offer.Position=UDim2.fromOffset(12,2);offer.Size=UDim2.fromOffset(420,22);offer.TextXAlignment=Enum.TextXAlignment.Left;offer.ZIndex=4
+ local danger=hudText(strip,'Danger',MONO,14,FLAT.stone);danger.AutomaticSize=Enum.AutomaticSize.None
+ danger.Position=UDim2.fromOffset(12,24);danger.Size=UDim2.fromOffset(420,20);danger.TextXAlignment=Enum.TextXAlignment.Left;danger.ZIndex=4
+ -- The shapes (placed per front in announce).
+ local shapes={}
+ for i,spec in ipairs(BANNER_SHAPES) do
+  local f=block('Shape'..i,FLAT.stone,2);f.AnchorPoint=spec.anchor or Vector2.new(.5,.5)
+  shapes[i]={frame=f,spec=spec}
+ end
+ local dots={}
+ for i=1,9 do
+  local f=block('Dot'..i,FLAT.bone,2);f.AnchorPoint=Vector2.new(.5,.5)
+  dots[i]={frame=f,row=math.floor((i-1)/3),col=(i-1)%3}
+ end
  self.hud={gui=gui,frame=frame,stroke=stroke,glyph=glyph,title=title,mark=mark,note=note,
-  banner={frame=banner,kicker=kicker,name=name,rule=rule,offer=offer,danger=danger,scale=scale,grain=grain}}
+  banner={frame=banner,plate=plate,name=name,tab=tab,kicker=kicker,rule=rule,strip=strip,offer=offer,danger=danger,shapes=shapes,dots=dots}}
  local pg=self.player:FindFirstChildOfClass('PlayerGui') or self.player:WaitForChild('PlayerGui',10)
  if pg then gui.Parent=pg end
 end
--- Show the announcement for front `s` (once per front).
+-- Show the announcement for front `s` (once per front): text, colours and
+-- where every shape goes, sized to the name.
 function V:announce(s)
  local h=self.hud;local b=h and h.banner
  local spec=s and Weather.KINDS[s.kind]
@@ -1212,37 +1253,108 @@ function V:announce(s)
  local look=V.LOOKS[s.kind]
  local color=look and look.hud or rgb(236,236,240)
  local mod,modColor,percent=frontMark(s.kind)
- b.kicker.Text=spec.when=='night' and 'Tonight' or 'Weather'
- b.name.Text=spec.name;b.name.TextColor3=rgb(246,244,243);b.rule.BackgroundColor3=color
- b.offer.Text=mod and string.format('ORE <font color="%s">+%d%%</font>',hex(modColor),percent) or ''
- b.offer.Visible=mod~=nil
- b.danger.Text=spec.harm=='storm' and 'FLYING ROCKS OUTSIDE THE SHELTER'
-  or spec.harm=='strike' and 'LIGHTNING OUTSIDE THE SHELTER' or ''
- b.danger.Visible=spec.harm~=nil
+ b.kicker.Text=spec.when=='night' and 'TONIGHT' or 'WEATHER'
+ b.name.Text=spec.name
+ b.offer.Text=mod and string.format('Ore <font color="%s">+%d%%</font>',hex(modColor),percent) or ''
+ b.danger.Text=spec.harm=='storm' and 'Flying rocks outside the shelter'
+  or spec.harm=='strike' and 'Lightning outside the shelter' or ''
+ local ts=game:GetService('TextService')
+ local function width(text,size,font)
+  local ok,v=pcall(function() return ts:GetTextSize(text,size,font,Vector2.new(2000,200)) end)
+  return ok and v.X or #text*size*.55
+ end
+ local W=math.clamp(width(spec.name,44,Enum.Font.BuilderSansBold)+64,200,BANNER_W-200)
+ local info=math.max(mod and width((b.offer.Text:gsub('<[^>]->','')),17,Enum.Font.BuilderSansBold) or 0,spec.harm and width(b.danger.Text,14,Enum.Font.BuilderSans) or 0)
+ local cx,cy=BANNER_W/2,62
+ local left,right,top,bottom=cx-W/2,cx+W/2,cy-30,cy+30
+ local L={W=W,cx=cx,cy=cy,left=left,right=right,top=top,bottom=bottom,color=color,
+  tab=math.floor(width(b.kicker.Text,14,Enum.Font.BuilderSansBold)+22),
+  strip=info>0 and math.floor(info+28) or 0,stripH=(mod and spec.harm) and 46 or 24}
+ b.rule.BackgroundColor3=color
+ b.offer.Visible=mod~=nil;b.danger.Visible=spec.harm~=nil
+ b.danger.Position=UDim2.fromOffset(12,mod and 24 or 2)
+ for _,e in ipairs(b.shapes) do
+  local p=e.spec
+  e.frame.BackgroundColor3=p.tone=='front' and color or FLAT[p.tone]
+  e.x=(p.side=='left' and left or p.side=='right' and right or cx)+p.dx
+  e.y=(p.row=='top' and top or p.row=='bottom' and bottom or cy)+p.dy
+ end
+ for _,d in ipairs(b.dots) do
+  d.frame.BackgroundColor3=(d.row+d.col)%2==0 and color or FLAT.bone
+  d.x=left-58+d.col*11;d.y=top+8+d.row*11
+ end
+ b.layout=L
  self.banner={at=os.clock(),reduced=self.player:GetAttribute('ReducedMotion')==true}
  if self.audio then
   self.audio:play('upgrade',nil,{level=.9})
   if spec.harm then self.audio:play('wx_arm',nil,{level=.8}) end
  end
 end
+-- The film's curves: in, a long exponential ease-out; out, an exponential
+-- ease-in. k(delay) is 0..1 for a part that starts `delay` s in and leaves
+-- `outDelay` s into the exit.
+local function expoOut(t) t=math.clamp(t,0,1);return t>=1 and 1 or 1-2^(-10*t) end
+local function expoIn(t) t=math.clamp(t,0,1);return t<=0 and 0 or 2^(10*(t-1)) end
+local BANNER_LIFE,BANNER_IN,BANNER_OUT=5.6,.7,.45
 function V:stepBanner()
  local h=self.hud;local b=h and h.banner;local banner=self.banner
  if not b then return end
  local age=banner and os.clock()-banner.at or math.huge
- local life=5.4
- b.frame.Visible=age<life
- if age>=life then return end
- local inA=math.clamp(age/.4,0,1);inA=1-(1-inA)^3
- local out=math.clamp((age-(life-.7))/.7,0,1)
- local alpha=inA*(1-out)
- b.scale.Scale=1
- b.frame.Position=UDim2.new(.5,0,.15,banner.reduced and 0 or math.floor(-10*(1-inA)+.5))
- b.frame.BackgroundTransparency=1-alpha*.9
- if b.grain then b.grain.ImageTransparency=1-alpha*.16 end
- for _,t in ipairs({b.kicker,b.name,b.offer,b.danger}) do t.TextTransparency=1-alpha end
- b.kicker.TextTransparency=1-alpha*.75
- local grow=math.clamp((age-.15)/.55,0,1);grow=1-(1-grow)^3
- b.rule.Size=UDim2.fromOffset(math.floor(96*grow+.5),4);b.rule.BackgroundTransparency=1-alpha
+ b.frame.Visible=age<BANNER_LIFE and b.layout~=nil
+ if not b.frame.Visible then return end
+ local L=b.layout
+ local reduced=banner.reduced
+ local exit=BANNER_LIFE-BANNER_OUT-.35
+ local function k(delay,outDelay)
+  if reduced then return math.clamp(age/.3,0,1)*(1-math.clamp((age-exit)/.4,0,1)) end
+  return expoOut((age-delay)/BANNER_IN)*(1-expoIn((age-exit-(outDelay or 0))/BANNER_OUT))
+ end
+ local idle=reduced and 0 or 1
+ -- The plate opens from its middle; the name is revealed with it.
+ local kp=k(.08,.3)
+ b.plate.Position=UDim2.fromOffset(L.cx,L.cy);b.plate.Size=UDim2.fromOffset(math.floor(L.W*kp+.5),60)
+ b.name.TextTransparency=1-math.clamp(kp*1.4-.3,0,1)
+ -- The tab extends right from the plate's top-left corner.
+ local kt=k(.0,.22)
+ b.tab.Position=UDim2.fromOffset(L.left,L.top-28);b.tab.Size=UDim2.fromOffset(math.floor(L.tab*kt+.5),24)
+ b.kicker.TextTransparency=1-kt
+ -- The rule draws under the plate, then the strip below it.
+ local kr=k(.32,.14)
+ b.rule.Position=UDim2.fromOffset(L.left,L.bottom+4);b.rule.Size=UDim2.fromOffset(math.floor(L.W*.42*kr+.5),6)
+ local ks=L.strip>0 and k(.45,.06) or 0
+ b.strip.Visible=L.strip>0
+ b.strip.Position=UDim2.fromOffset(L.left,L.bottom+14);b.strip.Size=UDim2.fromOffset(math.floor(L.strip*ks+.5),L.stripH)
+ b.offer.TextTransparency=1-ks;b.danger.TextTransparency=1-ks
+ -- Bars draw out from the plate's edges; squares turn in from 45 degrees
+ -- and then drift and breathe a little while it is up.
+ local t=os.clock()
+ for i,e in ipairs(b.shapes) do
+  local p=e.spec
+  local ke=k(p.delay,p.out)
+  local f=e.frame
+  if p.kind=='bar' then
+   f.Position=UDim2.fromOffset(e.x,e.y+math.sin(t*1.3+i)*1.2*idle)
+   f.Size=UDim2.fromOffset(math.floor(p.w*ke+.5),p.h)
+  else
+   local u=math.clamp((age-p.delay)/BANNER_IN,0,1)
+   local o=math.clamp((age-exit-p.out)/BANNER_OUT,0,1)
+   local spin=45*(1-expoOut(u))-45*expoIn(o)
+   f.Rotation=spin+math.sin(t*.9+i*1.7)*5*idle
+   f.Position=UDim2.fromOffset(e.x+math.sin(t*.7+i)*2*idle,e.y+math.cos(t*.8+i*1.3)*2*idle)
+   local size=math.floor(p.s*ke+.5)
+   f.Size=UDim2.fromOffset(size,size)
+  end
+  f.Visible=ke>.01
+ end
+ -- The dots cascade in along the diagonal, twinkle, and go back out.
+ for _,d in ipairs(b.dots) do
+  local step=(d.row+d.col)*.05
+  local kd=k(.2+step,step*.6)
+  local size=math.floor(6*kd+.5)
+  d.frame.Position=UDim2.fromOffset(d.x,d.y);d.frame.Size=UDim2.fromOffset(size,size)
+  d.frame.BackgroundTransparency=.15*(.5+.5*math.sin(t*3+d.row*1.1+d.col*.7))*idle
+  d.frame.Visible=kd>.01
+ end
 end
 function V:stepHud(now,kind,L,look,inside)
  local h=self.hud

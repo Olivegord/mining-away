@@ -679,7 +679,31 @@ function View:stepPlot(now,root)
  end
  local show=digging and size~=nil and root~=nil and not self.refs.hidden()
  self.root=root;self.ground=ground
- self.bar.Visible=show
+ -- In and out on the film's curves (owner, Nov 26: "ui should animate in
+ -- and out"): the bar rises from below, its slots turning in from 30
+ -- degrees one after another; it drops away faster.
+ if show~=self.barWant then self.barWant=show;self.barAt=clock end
+ local reducedUI=self.refs.reduced and self.refs.reduced()
+ local since=clock-(self.barAt or -10)
+ local function expoOut(t) t=math.clamp(t,0,1);return t>=1 and 1 or 1-2^(-10*t) end
+ local function expoIn(t) t=math.clamp(t,0,1);return t<=0 and 0 or 2^(10*(t-1)) end
+ local barK=show and expoOut(since/.55) or 1-expoIn(since/.3)
+ if reducedUI then barK=show and 1 or 0 end
+ self.bar.Visible=barK>.001
+ do
+  local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
+  self.bar.Position=UDim2.new(.5,0,1,(touch and -20 or -14)+math.floor(90*(1-barK)+.5))
+ end
+ for i,tool in ipairs(TOOLS) do
+  local slot=self.slots[tool.id]
+  local ks=show and expoOut((since-.07*(i-1))/.5) or 1-expoIn((since-.04*(#TOOLS-i))/.26)
+  if reducedUI then ks=show and 1 or 0 end
+  slot.ring.Rotation=30*(1-ks)
+  slot.holder.Position=UDim2.fromOffset((i-1)*(SLOT+4),math.floor(26*(1-ks)+.5))
+  slot.ring.BackgroundTransparency=1-ks
+  slot.name.TextTransparency=1-ks
+  slot.key.TextTransparency=1-ks
+ end
  -- A tool stays in hand through a short hide (a menu, a step off the field
  -- edge): it pauses and picks up again (owner, Nov 24: the vacuum should
  -- "not randomly pause"). Away longer than 2.5 s, it is put away.
@@ -691,7 +715,7 @@ function View:stepPlot(now,root)
  self:stepToolSlow()
  if show then
   local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
-  self.bar.Position=UDim2.new(.5,0,1,touch and -20 or -14)
+
   for id,s in pairs(self.slots) do
    local out=self.tool==id
    s.key.Visible=not touch
@@ -709,7 +733,7 @@ function View:stepPlot(now,root)
  local away=typeof(out)=='Vector3'
  for _,t in ipairs(plot.throws) do if t.state=='fly' or t.state=='stuck' or t.state=='wait' then away=true end end
  if self.throwAnim and self.throwAnim.fired then away=true end
- if show then self.slots.shovel.name.TextTransparency=away and .6 or 0 end
+ do local n=self.slots.shovel.name;n.TextTransparency=math.max(away and .6 or 0,n.TextTransparency) end
  if typeof(out)=='Vector3' and root then
   -- Walk over to it to pull it out.
   local d=out-root.Position

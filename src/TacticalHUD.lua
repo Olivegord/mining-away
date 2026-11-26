@@ -413,9 +413,49 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
 end
 -- Every frame: the cash rolls toward its balance, a gain floats beside it,
 -- and the bag bar eases to its value (fills as rock arrives, drains on a sale).
+-- The film's curves (Flat, owner Nov 25/26: "ui should animate in and out
+-- with the amazing curves in the video"): a long exponential ease-out in, a
+-- quick exponential ease-in out.
+local function expoOut(t) t=math.clamp(t,0,1);return t>=1 and 1 or 1-2^(-10*t) end
+local function expoIn(t) t=math.clamp(t,0,1);return t<=0 and 0 or 2^(10*(t-1)) end
+local ROW_IN,ROW_OUT,CARD_IN,CARD_OUT=.5,.28,.6,.3
+-- A row on the card: it draws in from the left like a bar and pulls back
+-- out the same way; its place in the stack glides (animate).
+function HUD:present(row,want,position,size)
+ self.rows=self.rows or {}
+ local a=self.rows[row]
+ if not a then
+  a={want=false,at=-10,y=position.Y.Offset};self.rows[row]=a;row.ClipsDescendants=true
+ end
+ if want~=a.want then a.want=want;a.at=os.clock();if want and not row.Visible then a.y=position.Y.Offset end end
+ a.x=position.X.Offset;a.ty=position.Y.Offset;a.w=size.X.Offset;a.h=size.Y.Offset
+end
 function HUD:animate(dt)
  local reduced=Players.LocalPlayer:GetAttribute('ReducedMotion')==true
  local now=os.clock()
+ do
+  local r=self.refs;local c=self.card
+  if c then
+   -- The card slides in from the left edge on the film's curve, and its
+   -- height follows its rows.
+   c.sw=c.sw or c.w;c.sh=c.sh or c.h
+   local k=reduced and 1 or math.min(1,dt*12)
+   c.sw+=(c.w-c.sw)*k;c.sh+=(c.h-c.sh)*k
+   local u=now-c.at
+   local shown=c.want and (reduced and 1 or expoOut(u/CARD_IN)) or (reduced and 0 or 1-expoIn(u/CARD_OUT))
+   r.resources.Visible=shown>.001
+   r.resources.Position=UDim2.fromOffset(math.floor(c.x-(c.sw+c.x)*(1-shown)+.5),c.y)
+   r.resources.Size=UDim2.fromOffset(math.floor(c.sw+.5),math.floor(c.sh+.5))
+  end
+  for row,a in pairs(self.rows or {}) do
+   local u=now-a.at
+   local k=a.want and (reduced and 1 or expoOut(u/ROW_IN)) or (reduced and 0 or 1-expoIn(u/ROW_OUT))
+   row.Visible=k>.001
+   a.y+=((a.ty or a.y)-a.y)*(reduced and 1 or math.min(1,dt*14))
+   row.Position=UDim2.fromOffset(a.x or 0,math.floor(a.y+.5))
+   row.Size=UDim2.fromOffset(math.floor((a.w or 0)*k+.5),a.h or 0)
+  end
+ end
  for _,entry in ipairs(self.wallets) do
   if not entry.coin or entry.target==nil then continue end
   local goal=entry.target
@@ -523,7 +563,9 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local growthVisible=growth~=nil and type(growth.saleRequired)=='number' and sold==true
  local cargoHeight=self:updateBackpack(p,Players.LocalPlayer,world,now,width,fighting)
  local top=shown>0 and moneyHeight+8 or 0
- local goal=r.nextGoal and r.nextGoal() or nil
+ -- (Owner, Nov 26: "the main UI ... should not include depth, or the next
+ -- upgrade? thats useless". The next-upgrade row is gone; the shop says it.)
+ local goal=nil
  local goalHeight=goal and 46 or 0
  self.goal.Visible=goal~=nil
  if goal then
@@ -541,8 +583,9 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   if self.goalGrain then self.goalGrain.ImageTransparency=ready and .45 or 1 end
  end
  local afterCargo=top+goalHeight+cargoHeight
- local depthLayer=digging and Players.LocalPlayer:GetAttribute('MA_DigLayer') or nil
- local depthVisible=type(depthLayer)=='number'
+ -- (No Depth row either, owner Nov 26.)
+ local depthLayer=nil
+ local depthVisible=false
  local fixed=afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0))*rowHeight
  for i,entry in ipairs(extra) do entry.tile.Position=UDim2.fromOffset(0,fixed+(i-1)*rowHeight) end
  local height=fixed+#extra*rowHeight
@@ -568,12 +611,14 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  end
  self.moneyStrip.Visible=shown>0
  self.moneyStrip.Size=UDim2.fromOffset(width+pad*2,moneyHeight+pad+2)
- r.resources.Position=UDim2.fromOffset(12,sideY);r.resources.Size=UDim2.fromOffset(width+pad*2,height+pad*2);r.resources.Visible=not hidden
+ -- The card's size and whether it is up are eased every frame (animate).
+ local card=self.card or {want=not hidden,at=os.clock()}
+ self.card=card
+ if card.want~=(not hidden) then card.want=not hidden;card.at=os.clock() end
+ card.x=12;card.y=sideY;card.w=width+pad*2;card.h=height+pad*2
  self.cargo.Position=UDim2.fromOffset(0,top+goalHeight);self.cargo.Size=UDim2.fromOffset(width,cargoHeight)
- self.battery.Visible=batteryVisible
- self.battery.Position=UDim2.fromOffset(0,afterCargo);self.battery.Size=UDim2.fromOffset(width,rowHeight)
- self.growth.Visible=growthVisible
- self.growth.Position=UDim2.fromOffset(0,afterCargo+(batteryVisible and 1 or 0)*rowHeight);self.growth.Size=UDim2.fromOffset(width,rowHeight)
+ self:present(self.battery,batteryVisible,UDim2.fromOffset(0,afterCargo),UDim2.fromOffset(width,rowHeight))
+ self:present(self.growth,growthVisible,UDim2.fromOffset(0,afterCargo+(batteryVisible and 1 or 0)*rowHeight),UDim2.fromOffset(width,rowHeight))
  self.depth.Visible=depthVisible
  if depthVisible then
   self.depth.Position=UDim2.fromOffset(0,afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0))*rowHeight);self.depth.Size=UDim2.fromOffset(width,rowHeight)
