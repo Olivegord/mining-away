@@ -17,7 +17,8 @@
 local TweenService=game:GetService('TweenService')
 local Nap={}
 
-Nap.GREY=Color3.fromRGB(166,165,168)
+-- A warm grey: the sky's cool fill tints a neutral grey blue.
+Nap.GREY=Color3.fromRGB(174,170,165)
 Nap.SIZE=2.2
 -- Each drone's own pitch, picked by its id: the same drone always sounds the same.
 Nap.VOICES={.62,.7,.56,.76,.66,.52,.8,.59}
@@ -112,18 +113,18 @@ end
 local function puff(nap,hull,index)
  local big=index%3==0
  local gui=Instance.new('BillboardGui');gui.Name='NapZ';gui.Adornee=hull;gui.LightInfluence=0
- gui.Size=UDim2.fromScale(1,1);gui.StudsOffsetWorldSpace=Vector3.new(0,Nap.SIZE*.6,0)
- gui.MaxDistance=110;gui.ResetOnSpawn=false
+ gui.Size=UDim2.fromScale(1.7,1.7);gui.StudsOffsetWorldSpace=Vector3.new(0,Nap.SIZE*.6,0)
+ gui.MaxDistance=140;gui.ResetOnSpawn=false
  local label=Instance.new('TextLabel');label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1)
  label.Text=big and 'Z' or 'z';label.TextScaled=true;label.TextColor3=Color3.fromRGB(250,248,244)
  label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
- label.TextStrokeColor3=Color3.fromRGB(96,94,99);label.TextStrokeTransparency=.35;label.TextTransparency=1;label.Parent=gui
+ label.TextStrokeColor3=Color3.fromRGB(58,56,62);label.TextStrokeTransparency=.1;label.TextTransparency=1;label.Parent=gui
  gui.Parent=hull
  table.insert(nap.z,gui)
  local side=(index%2==0) and 1 or -1
  local rise=TweenInfo.new(2.6,Enum.EasingStyle.Sine,Enum.EasingDirection.Out)
- TweenService:Create(gui,rise,{StudsOffsetWorldSpace=Vector3.new(side*.9,Nap.SIZE*.6+3.6,side*.35),
-  Size=UDim2.fromScale(big and 1.9 or 1.4,big and 1.9 or 1.4)}):Play()
+ TweenService:Create(gui,rise,{StudsOffsetWorldSpace=Vector3.new(side*1.1,Nap.SIZE*.6+4.4,side*.4),
+  Size=UDim2.fromScale(big and 3.2 or 2.5,big and 3.2 or 2.5)}):Play()
  TweenService:Create(label,TweenInfo.new(.45,Enum.EasingStyle.Quad),{TextTransparency=0}):Play()
  task.delay(1.7,function()
   if label.Parent then
