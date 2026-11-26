@@ -384,10 +384,19 @@ end
 -- Searchlights (owner, Nov 25: "give drones searchlights that turn on in
 -- the night in a mini cascade as it gets dark"). Each drone view (the
 -- client clones named View_<id> beside this folder) gets a cool spot light
--- angled down and ahead, with a faint cone. They switch on one after
--- another as the sky darkens (each drone has its own fixed point in the
--- dusk), flicker as they catch, and go out in the same order at dawn.
-V.SEARCH={color=rgb(222,234,255),brightness=3.2,range=48,angle=40,cone=16,coneWidth=8.5}
+-- and a faint cone. They switch on one after another as the sky darkens
+-- (each drone has its own fixed point in the dusk), flicker as they catch,
+-- and go out in the same order at dawn. Later the same day: "make sure that
+-- the lights the drones project are much softer and wider, and dont just
+-- follow the player". So: dim and very wide (a soft pool, no hot spot), and
+-- each light is aimed in the world, not by the drone's facing: it sweeps
+-- its own slow loop over the ground (a Lissajous path from the drone's id)
+-- round a point that trails the drone by seconds, eased, never snapping.
+-- sweep: loop radius (studs); rate: loop speed (Hz); trail: how fast the
+-- loop's centre catches up with the drone (1/s; held within reach studs);
+-- ease: how fast the aim follows the loop (1/s).
+V.SEARCH={color=rgb(222,234,255),brightness=.95,range=72,angle=110,cone=22,coneWidth=19,coneAlpha=.07,
+ sweep=15,rate=.06,trail=.3,reach=16,ease=1.2}
 function V:darkness(now)
  local lock=self.fun.lightState.lock
  if lock then return lock==4 and 1 or 0 end
@@ -396,27 +405,31 @@ function V:darkness(now)
  local a,b,t=Weather.dayAt(phase)
  return (a==4 and 1-t or 0)+(b==4 and t or 0)
 end
-local function droneOrder(name)
- -- A stable place in the cascade per drone, from its id.
+local function droneHash(name)
+ -- A stable number per drone, from its id: its place in the cascade and
+ -- the shape and phase of its sweep.
  local h=0
  for i=1,#name do h=(h*31+string.byte(name,i))%100003 end
- return (h%997)/997
+ return h
 end
 function V:attachSearchlight(model)
  local pivot=model.PrimaryPart
  if not pivot then return nil end
- local dir=(model:GetPivot().LookVector*.45-Vector3.yAxis).Unit
+ local S=V.SEARCH
+ -- Aimed every frame in world space (aimSearchlight); straight down to start.
  local from=pivot.Position-Vector3.new(0,pivot.Size.Y*.4,0)
  local a0=Instance.new('Attachment');a0.Name='SearchlightFrom'
- a0.CFrame=pivot.CFrame:ToObjectSpace(CFrame.lookAt(from,from+dir));a0.Parent=pivot
+ a0.CFrame=pivot.CFrame:ToObjectSpace(CFrame.lookAt(from,from-Vector3.yAxis));a0.Parent=pivot
  local a1=Instance.new('Attachment');a1.Name='SearchlightTo'
- a1.CFrame=a0.CFrame*CFrame.new(0,0,-V.SEARCH.cone);a1.Parent=pivot
- local light=Instance.new('SpotLight');light.Name='Searchlight';light.Face=Enum.NormalId.Front;light.Angle=V.SEARCH.angle
- light.Range=V.SEARCH.range;light.Color=V.SEARCH.color;light.Brightness=0;light.Shadows=false;light.Enabled=false;light.Parent=a0
+ a1.CFrame=a0.CFrame*CFrame.new(0,0,-S.cone);a1.Parent=pivot
+ local light=Instance.new('SpotLight');light.Name='Searchlight';light.Face=Enum.NormalId.Front;light.Angle=S.angle
+ light.Range=S.range;light.Color=S.color;light.Brightness=0;light.Shadows=false;light.Enabled=false;light.Parent=a0
  local beam=Instance.new('Beam');beam.Name='SearchlightCone';beam.Attachment0=a0;beam.Attachment1=a1
- beam.Width0=.5;beam.Width1=V.SEARCH.coneWidth;beam.FaceCamera=true;beam.Segments=1;beam.LightEmission=1;beam.LightInfluence=0
- beam.Color=ColorSequence.new(V.SEARCH.color);beam.Transparency=NumberSequence.new(1);beam.Enabled=false;beam.Parent=a0
- return {model=model,light=light,beam=beam,order=droneOrder(model.Name),on=false,k=0,drawn=-1}
+ beam.Width0=1;beam.Width1=S.coneWidth;beam.FaceCamera=true;beam.Segments=1;beam.LightEmission=1;beam.LightInfluence=0
+ beam.Color=ColorSequence.new(S.color);beam.Transparency=NumberSequence.new(1);beam.Enabled=false;beam.Parent=a0
+ local h=droneHash(model.Name)
+ return {model=model,pivot=pivot,a0=a0,a1=a1,light=light,beam=beam,order=(h%997)/997,on=false,k=0,drawn=-1,
+  t=0,p1=(h%613)/613*math.pi*2,p2=(h%421)/421*math.pi*2,fx=.75+.5*(h%89)/89,fz=.85+.45*(h%53)/53,turn=(h%2==0) and 1 or -1}
 end
 function V:switchSearchlight(rec,on)
  rec.on=on;rec.serial=(rec.serial or 0)+1
@@ -428,23 +441,66 @@ function V:switchSearchlight(rec,on)
    task.delay(step[1],function() if rec.serial==serial then rec.k=step[2] end end)
   end
  else
-  rec.k=0
+  rec.k=0;rec.anchor=nil;rec.aim=nil
   task.delay(.05,function() if rec.serial==serial then rec.light.Enabled=false;rec.beam.Enabled=false end end)
  end
 end
-function V:drawSearchlight(rec)
+-- The ground under a drone, for its sweep: cast from just over it, past
+-- this client's drawn things, the server's hidden drones and characters.
+function V:groundUnder(position)
+ local params=self.searchParams
+ if not params then params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;self.searchParams=params end
+ local world=workspace:FindFirstChild('MiningAway')
+ local skip={self.folder.Parent or self.folder,world and world:FindFirstChild('Drones') or self.folder}
+ for _,p in ipairs(Players:GetPlayers()) do if p.Character then table.insert(skip,p.Character) end end
+ params.FilterDescendantsInstances=skip
+ local hit=workspace:Raycast(position+Vector3.yAxis*2,Vector3.new(0,-240,0),params)
+ return hit and hit.Position.Y or nil
+end
+-- Where this light looks now: its own slow loop over the ground round a
+-- point that trails the drone, eased. Reduced motion: half the speed.
+function V:aimSearchlight(rec,dt,calm)
+ local S=V.SEARCH
+ local pivot=rec.pivot
+ local from=pivot.Position-Vector3.new(0,pivot.Size.Y*.4,0)
+ local below=Vector3.new(from.X,rec.ground or from.Y-20,from.Z)
+ local anchor=rec.anchor
+ if anchor then
+  anchor=anchor:Lerp(below,1-math.exp(-dt*S.trail))
+  local off=anchor-below
+  if off.Magnitude>S.reach then anchor=below+off.Unit*S.reach end
+ else anchor=below end
+ rec.anchor=anchor
+ rec.t+=dt*math.pi*2*S.rate*(calm and .5 or 1)
+ local t,r=rec.t,S.sweep
+ local x=r*(.7*math.sin(t*rec.fx+rec.p1)+.3*math.sin(t*2.3*rec.fz+rec.p2))
+ local z=r*rec.turn*(.7*math.cos(t*rec.fz*1.13+rec.p1)+.3*math.sin(t*1.9*rec.fx+rec.p2))
+ local want=anchor+Vector3.new(x,0,z)
+ rec.aim=rec.aim and rec.aim:Lerp(want,1-math.exp(-dt*S.ease)) or want
+ -- Always well down at the ground, never out at the horizon.
+ local d=rec.aim-from
+ local flat=Vector3.new(d.X,0,d.Z)
+ d=Vector3.new(d.X,-math.max(-d.Y,flat.Magnitude*.7,2),d.Z).Unit
+ rec.a0.WorldCFrame=CFrame.lookAt(from,from+d)
+ rec.a1.WorldPosition=from+d*S.cone
+end
+function V:drawSearchlight(rec,dt,calm)
+ if not rec.light.Parent or not rec.pivot.Parent then return end
  local k=rec.k or 0
- if rec.drawn==k or not rec.light.Parent then return end
+ if rec.on then self:aimSearchlight(rec,dt,calm) end
+ if rec.drawn==k then return end
  rec.drawn=k
+ local a=V.SEARCH.coneAlpha*k
  rec.light.Brightness=V.SEARCH.brightness*k
- rec.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-.16*k),NumberSequenceKeypoint.new(.6,1-.05*k),NumberSequenceKeypoint.new(1,1)})
+ rec.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1-a),NumberSequenceKeypoint.new(.45,1-.5*a),NumberSequenceKeypoint.new(1,1)})
 end
 function V:stepSearchlights(now)
  local lights=self.searchlights
  if not lights then lights={};self.searchlights=lights end
  local clock=os.clock()
+ local dt=math.clamp(clock-(self.searchClock or clock),0,.1);self.searchClock=clock
  if clock>=(self.searchAt or 0) then
-  -- The scan runs at 5 Hz; the catch is drawn every frame below.
+  -- The scan runs at 5 Hz; the catch and the sweep are drawn every frame below.
   self.searchAt=clock+.2
   local dark=self:darkness(now)
   local parent=self.folder.Parent
@@ -459,6 +515,7 @@ function V:stepSearchlights(now)
      local at=.12+.7*rec.order
      if not rec.on and dark>=at then self:switchSearchlight(rec,true)
      elseif rec.on and dark<at-.04 then self:switchSearchlight(rec,false) end
+     if rec.on and rec.pivot.Parent then rec.ground=self:groundUnder(rec.pivot.Position) end
     end
    end
   end
@@ -466,7 +523,8 @@ function V:stepSearchlights(now)
    if not seen[model] or not model.Parent then lights[model]=nil end
   end
  end
- for _,rec in pairs(lights) do self:drawSearchlight(rec) end
+ local calm=self.player:GetAttribute('ReducedMotion')==true or self.player:GetAttribute('MA_ReducedMotion')==true
+ for _,rec in pairs(lights) do self:drawSearchlight(rec,dt,calm) end
 end
 
 -- Aurora curtains: tall vertical Beams high over the base, each one soft
@@ -966,8 +1024,8 @@ end
 -- a square soot chip in Builder Mono; the announcement is one full-width
 -- band with live grain, like the reference's textured bars.
 local HUD_DARK=rgb(78,73,72)
-local MONO=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Regular)
-local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+local MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
+local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local function hudText(parent,name,font,size,color)
  local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.FontFace=font;t.TextSize=size
  t.TextColor3=color or rgb(236,236,240);t.Text='';t.RichText=true;t.AutomaticSize=Enum.AutomaticSize.X
@@ -999,24 +1057,24 @@ function V:buildHud()
  local row=Instance.new('Frame');row.Name='Row';row.BackgroundTransparency=1;row.AutomaticSize=Enum.AutomaticSize.XY;row.Size=UDim2.fromOffset(0,0);row.LayoutOrder=1;row.Parent=frame
  hudList(row,true,8)
  local glyph=Instance.new('Frame');glyph.Name='Glyph';glyph.Size=UDim2.fromOffset(8,8);glyph.BorderSizePixel=0;glyph.BackgroundColor3=rgb(236,236,240);glyph.LayoutOrder=1;glyph.Parent=row
- local title=hudText(row,'Title',MONO_BOLD,13);title.LayoutOrder=2
- local mark=hudText(row,'Mark',MONO_BOLD,12);mark.LayoutOrder=3;mark.BackgroundTransparency=1;mark.Visible=false
+ local title=hudText(row,'Title',MONO_BOLD,16);title.LayoutOrder=2
+ local mark=hudText(row,'Mark',MONO_BOLD,15);mark.LayoutOrder=3;mark.BackgroundTransparency=1;mark.Visible=false
  local markPad=Instance.new('UIPadding');markPad.PaddingLeft=UDim.new(0,6);markPad.PaddingRight=UDim.new(0,6);markPad.Parent=mark
- local note=hudText(frame,'Note',MONO,12);note.LayoutOrder=2
+ local note=hudText(frame,'Note',MONO,15);note.LayoutOrder=2
  -- The announcement.
  local banner=Instance.new('Frame');banner.Name='FrontBanner';banner.AnchorPoint=Vector2.new(.5,0);banner.Position=UDim2.new(.5,0,.15,0)
- banner.Size=UDim2.new(1,0,0,128);banner.BackgroundColor3=HUD_DARK;banner.BackgroundTransparency=1;banner.BorderSizePixel=0;banner.Visible=false;banner.Parent=gui
+ banner.Size=UDim2.new(1,0,0,168);banner.BackgroundColor3=HUD_DARK;banner.BackgroundTransparency=1;banner.BorderSizePixel=0;banner.Visible=false;banner.Parent=gui
  -- One flat band across the screen, with live grain (Shops.Flat).
  local flat=Shops and Shops.Flat
  local grain=nil
  if flat then grain=select(2,flat.grain(banner,0)) end
  local stack=Instance.new('Frame');stack.Name='Stack';stack.BackgroundTransparency=1;stack.Size=UDim2.fromScale(1,1);stack.ZIndex=2;stack.Parent=banner
  hudList(stack,false,6)
- local kicker=hudText(stack,'Kicker',MONO,12,rgb(208,201,200));kicker.LayoutOrder=1
- local name=hudText(stack,'FrontName',MONO_BOLD,30);name.LayoutOrder=2;name.TextStrokeTransparency=1
+ local kicker=hudText(stack,'Kicker',MONO,15,rgb(208,201,200));kicker.LayoutOrder=1
+ local name=hudText(stack,'FrontName',MONO_BOLD,44);name.LayoutOrder=2;name.TextStrokeTransparency=1
  local rule=Instance.new('Frame');rule.Name='Rule';rule.BorderSizePixel=0;rule.Size=UDim2.fromOffset(0,4);rule.LayoutOrder=3;rule.Parent=stack
- local offer=hudText(stack,'Offer',MONO_BOLD,14);offer.LayoutOrder=4;offer.TextStrokeTransparency=1
- local danger=hudText(stack,'Danger',MONO,12,rgb(232,227,226));danger.LayoutOrder=5;danger.TextStrokeTransparency=1
+ local offer=hudText(stack,'Offer',MONO_BOLD,18);offer.LayoutOrder=4;offer.TextStrokeTransparency=1
+ local danger=hudText(stack,'Danger',MONO,15,rgb(232,227,226));danger.LayoutOrder=5;danger.TextStrokeTransparency=1
  for _,t in ipairs({kicker,name,offer,danger}) do t.ZIndex=3 end;rule.ZIndex=3
  local scale=Instance.new('UIScale');scale.Parent=banner
  self.hud={gui=gui,frame=frame,stroke=stroke,glyph=glyph,title=title,mark=mark,note=note,
@@ -1032,8 +1090,8 @@ function V:announce(s)
  local look=V.LOOKS[s.kind]
  local color=look and look.hud or rgb(236,236,240)
  local mod,modColor,percent=frontMark(s.kind)
- b.kicker.Text=spec.when=='night' and 'TONIGHT' or 'FRONT'
- b.name.Text=string.upper(spec.name);b.name.TextColor3=rgb(246,244,243);b.rule.BackgroundColor3=color
+ b.kicker.Text=spec.when=='night' and 'Tonight' or 'Weather'
+ b.name.Text=spec.name;b.name.TextColor3=rgb(246,244,243);b.rule.BackgroundColor3=color
  b.offer.Text=mod and string.format('ORE <font color="%s">+%d%%</font>',hex(modColor),percent) or ''
  b.offer.Visible=mod~=nil
  b.danger.Text=spec.harm=='storm' and 'FLYING ROCKS OUTSIDE THE SHELTER'

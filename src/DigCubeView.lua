@@ -1428,7 +1428,7 @@ function V:slump(f: any,now: number)
  local at=f.base.Position
  local near={}
  for _,g in ipairs(self.frags) do
-  if g~=f and g.settled and g.base and not g.pull and not g.dead and not g.flyAt and now>=(g.wakeAt or 0) then
+  if g~=f and not g.parked and g.settled and g.base and not g.pull and not g.dead and not g.flyAt and now>=(g.wakeAt or 0) then
    local d=g.base.Position-at
    local flat=math.sqrt(d.X*d.X+d.Z*d.Z)
    if flat<SLUMP_REACH and d.Y>-1.2 and d.Y<7 then table.insert(near,{g=g,d=d,flat=flat}) end
@@ -1613,6 +1613,7 @@ function V:stepShards(now: number)
  end
  for i=#self.frags,1,-1 do
   local f=self.frags[i]
+  if f.parked then continue end
   local t=now-f.at
   local k=f.k
   local clear=0
@@ -3783,7 +3784,7 @@ function V:banner(at: Vector3,text: string,color: Color3,big: number?)
  local gui=Instance.new('BillboardGui');gui.Size=UDim2.fromOffset(200*k,52*k);gui.AlwaysOnTop=true;gui.LightInfluence=0
  gui.MaxDistance=140;gui.Adornee=anchor;gui.Parent=anchor
  local label=Instance.new('TextLabel');label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1)
- label.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold);label.TextScaled=true;label.Text=text;label.TextColor3=color
+ label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold);label.TextScaled=true;label.Text=text;label.TextColor3=color
  label.TextStrokeTransparency=0;label.TextStrokeColor3=Color3.fromRGB(20,16,30);label.Parent=gui
  local scale=Instance.new('UIScale');scale.Scale=.2;scale.Parent=gui
  table.insert(self.banners,{anchor=anchor,label=label,scale=scale,at=os.clock(),from=anchor.Position})
@@ -4244,7 +4245,7 @@ function V:addDust(part: Instance,live: boolean)
   field.keep[part]=nil;entry.born=kept.born
   for _,f in ipairs(kept.frags) do
    for _,q in ipairs(f.parts) do q.part.Parent=self.fx end
-   f.dust=nil;f.keeper=nil;f.restSeen=nil;f.restCheck=0;f.restTo=nil;f.restOff=nil;f.restStep=nil
+   f.parked=nil;f.dust=nil;f.keeper=nil;f.restSeen=nil;f.restCheck=0;f.restTo=nil;f.restOff=nil;f.restStep=nil
    self:claim(entry,f);table.insert(self.frags,f)
   end
  end
@@ -4379,7 +4380,7 @@ function V:vacuumDust(vac: any,now: number)
   if entry.owner==self.meId and (part.Parent or entry.paid) and not entry.goneAt then
    for _,f in ipairs(entry.frags) do
     if f.pull and not f.dead then flying+=1
-    elseif not f.dead and not f.flyAt and stays(f) and f.pos and now>=(f.vacAfter or 0) and vac:inCone(f.pos) then
+    elseif not f.dead and not f.parked and not f.flyAt and stays(f) and f.pos and now>=(f.vacAfter or 0) and vac:inCone(f.pos) then
      if not f.settled and f.loose and f.released then self:settle(f) end
      if f.settled and f.base then
       entry.pulling=true
@@ -4551,13 +4552,25 @@ end
 -- The resting-piece count (self.resting); thins the oldest piles past
 -- RESTING_MAX to one piece each (their rock is still all there). Walking
 -- into rubble no longer collects it (owner, Nov 24): only the vacuum does.
+-- A piece set aside by the cap below: out of the world, kept whole.
+function V:unpark(f: any)
+ if not f.parked then return end
+ f.parked=nil
+ for _,q in ipairs(f.parts) do q.part.Parent=self.fx end
+end
 function V:countResting(now: number)
  if now>=(self.restCountAt or 0) then
   self.restCountAt=now+.25
   local count,piles=0,{}
+  local me=self.mePos
   for _,entry in pairs(self.dust) do
+   -- Back near a pile: the pieces the cap set aside come back.
+   local near=me and Vector3.new(entry.at.X-me.X,0,entry.at.Z-me.Z).Magnitude<THIN_NEAR
    local n=0
-   for _,f in ipairs(entry.frags) do if not f.dead and not f.flyAt and not f.pull and stays(f) then n+=1 end end
+   for _,f in ipairs(entry.frags) do
+    if near and f.parked then self:unpark(f) end
+    if not f.dead and not f.parked and not f.flyAt and not f.pull and stays(f) then n+=1 end
+   end
    count+=n
    if n>1 then table.insert(piles,entry) end
   end
@@ -4569,11 +4582,14 @@ function V:countResting(now: number)
     if me and Vector3.new(entry.at.X-me.X,0,entry.at.Z-me.Z).Magnitude<THIN_NEAR then continue end
     local kept=false
     for _,f in ipairs(entry.frags) do
-     if not f.dead and not f.flyAt and not f.pull and stays(f) and (f.settled or not f.loose) then
+     if not f.dead and not f.parked and not f.flyAt and not f.pull and stays(f) and (f.settled or not f.loose) then
       if not kept then kept=true
       else
-       -- Leaves the pile and fades like ordinary rubble.
-       f.dust=nil;f.keeper=nil;f.settledAt=now;f.fadeT=.5;f.at=math.min(f.at,now-f.T-f.wait);count-=1
+       -- (Owner, Nov 25: "debris shrinks into tiny weird piles if you
+       -- leave and come back": these pieces used to fade for good.) Set
+       -- aside whole while you are away; back when you come near.
+       if not f.settled then self:settle(f) end
+       f.parked=true;for _,q in ipairs(f.parts) do q.part.Parent=nil end;count-=1
       end
      end
     end
@@ -4611,7 +4627,7 @@ function V:stepWade(root: BasePart?,now: number)
   local reach=landed and STOMP_REACH or KICK_REACH
   local hit={}
   for _,f in ipairs(self.frags) do
-   if f.settled and f.base and not f.dead and not f.pull and not f.flyAt and stays(f) then
+   if f.settled and f.base and not f.dead and not f.parked and not f.pull and not f.flyAt and stays(f) then
     local d=f.base.Position-feet
     local flat2=d.X*d.X+d.Z*d.Z
     if math.abs(d.Y)<2.5 and flat2<WADE_REACH*WADE_REACH then n=math.min(6,n+1) end
@@ -4718,7 +4734,7 @@ function V:stepDust(now: number)
     local gone=0
     local wait={}
     for _,f in ipairs(entry.frags) do
-     if f.dead or f.flyAt or f.pull then gone+=1 else table.insert(wait,f) end
+     if f.dead or f.flyAt or f.pull then gone+=1 else self:unpark(f);table.insert(wait,f) end
     end
     if gone<want and #wait>0 then
      -- Nearest piece first, so the pile is pulled up toward you in a wave.
@@ -5092,9 +5108,9 @@ function V:buildShowcase()
   local pivot=at+Vector3.new(0,2.6,0)
   local sign=Instance.new('BillboardGui');sign.Name='GallerySign';sign.Adornee=plinth;sign.Size=UDim2.fromOffset(150,38)
   sign.StudsOffsetWorldSpace=Vector3.new(0,4.6,0);sign.MaxDistance=34;sign.LightInfluence=0;sign.Parent=plinth
-  local title=Instance.new('TextLabel');title.BackgroundTransparency=1;title.Size=UDim2.new(1,0,.58,0);title.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+  local title=Instance.new('TextLabel');title.BackgroundTransparency=1;title.Size=UDim2.new(1,0,.58,0);title.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
   title.TextScaled=true;title.TextColor3=V.primaryColor(def.code):Lerp(Color3.new(1,1,1),.3);title.TextStrokeTransparency=.55;title.Text=def.name;title.Parent=sign
-  local sub=Instance.new('TextLabel');sub.BackgroundTransparency=1;sub.Position=UDim2.fromScale(0,.58);sub.Size=UDim2.new(1,0,.42,0);sub.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Regular)
+  local sub=Instance.new('TextLabel');sub.BackgroundTransparency=1;sub.Position=UDim2.fromScale(0,.58);sub.Size=UDim2.new(1,0,.42,0);sub.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
   sub.TextScaled=true;sub.TextColor3=Color3.fromRGB(240,242,248);sub.TextStrokeTransparency=.6;sub.Text=def.sub;sub.Parent=sign
   local station={def=def,pivot=pivot}
   table.insert(self.showcase.stations,station)
@@ -5446,11 +5462,11 @@ function Field:depositMarker(dep: any): any
  local worth=typical*DigCube.gemPrice(dep.tier)+(size.heart and size.heart*DigCube.gemPrice(math.min(#DigCube.ORES,dep.tier+1)) or 0)
  local label=Instance.new('BillboardGui');label.Name='DepositLabel';label.Size=UDim2.fromOffset(170,40);label.LightInfluence=0
  label.AlwaysOnTop=false;label.MaxDistance=80;label.StudsOffsetWorldSpace=Vector3.new(0,3.4+dep.size,0);label.Parent=part
- local name=Instance.new('TextLabel');name.BackgroundTransparency=1;name.Size=UDim2.new(1,0,0,22);name.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+ local name=Instance.new('TextLabel');name.BackgroundTransparency=1;name.Size=UDim2.new(1,0,0,22);name.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
  name.TextSize=19;name.TextColor3=color:Lerp(Color3.new(1,1,1),.25);name.TextStrokeTransparency=.35;name.TextStrokeColor3=Color3.fromRGB(14,14,22)
  name.Text=string.upper(ore.name..' '..size.name);name.Parent=label
  local value=Instance.new('TextLabel');value.BackgroundTransparency=1;value.Position=UDim2.fromOffset(0,21);value.Size=UDim2.new(1,0,0,17)
- value.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold);value.TextSize=14;value.TextColor3=Color3.fromRGB(140,245,168);value.TextStrokeTransparency=.4
+ value.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold);value.TextSize=14;value.TextColor3=Color3.fromRGB(140,245,168);value.TextStrokeTransparency=.4
  value.TextStrokeColor3=Color3.fromRGB(14,14,22);value.Text=string.format('about %d gems  ·  ~$%d',typical+(size.heart or 0),worth);value.Parent=label
  part.Parent=workspace.CurrentCamera or workspace
  return {part=part,gui=gui,star=star,core=core,glow=glow,dep=dep,phase=(dep.x*.37+dep.z*.11)%6.28,label=label,name=name,value=value}

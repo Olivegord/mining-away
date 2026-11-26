@@ -9,7 +9,14 @@
 -- every frame.
 --
 -- Everything here is square. Sizes snap to an 8 px unit. Text is Builder
--- Mono, small, and only where a number or one word is needed.
+-- Sans, large and rare: a name, a number. (Owner, Nov 25 later: "too much
+-- like a sci fi ui. it needs to be more abstract and overall larger ... there
+-- should be static elements of ui, not just the bg blur (which should not be
+-- static) ... animate in with some of the curves and techniques in the
+-- video". So: the grain ("static") lives on the blocks; behind a screen the
+-- world is blurred, not grained; screens open the way the film moves:
+-- blocks extend like bars, wipes reveal, squares turn in from 45 degrees,
+-- all on long, soft exponential ease-outs.)
 --
 -- Bundled into the client as Shops.Flat (the client script has no local
 -- register to spare); TacticalHUD receives it through Interface.flat.
@@ -27,10 +34,54 @@ F.C={
  white=Color3.new(1,1,1),
 }
 local C=F.C
-F.MONO=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Regular)
-F.MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+F.MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
+F.MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 F.SANS=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
 F.SANS_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+F.HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
+local TS=game:GetService('TweenService')
+-- The film's curve: a long exponential ease-out (fast start, a soft landing).
+function F.tween(o,t,props,style,dir)
+ local x=TS:Create(o,TweenInfo.new(t,style or Enum.EasingStyle.Exponential,dir or Enum.EasingDirection.Out),props);x:Play();return x
+end
+-- A block extends from one edge like a bar being drawn (axis 'x' or 'y';
+-- from 0..1 is the anchor it grows from). Keeps the block's final size.
+function F.extend(o,axis,from,t,delay)
+ local size,pos,anchor=o.Size,o.Position,o.AnchorPoint
+ local a=axis=='x' and Vector2.new(from,anchor.Y) or Vector2.new(anchor.X,from)
+ -- Re-anchor without moving: shift the position by the anchor change.
+ local d=a-anchor
+ o.AnchorPoint=a
+ o.Position=pos+UDim2.new(size.X.Scale*d.X,size.X.Offset*d.X,size.Y.Scale*d.Y,size.Y.Offset*d.Y)
+ o.Size=axis=='x' and UDim2.new(0,0,size.Y.Scale,size.Y.Offset) or UDim2.new(size.X.Scale,size.X.Offset,0,0)
+ task.delay(delay or 0,function() if o.Parent then F.tween(o,t or .55,{Size=size}) end end)
+end
+-- A wipe: a cover in `color` over the block slides off it (to 'left' or
+-- 'right'), revealing it.
+function F.wipe(o,color,t,delay,toward)
+ local cover=F.new('Frame',o,{Name='Wipe',BackgroundColor3=color or C.bone,Size=UDim2.fromScale(1,1),ZIndex=o.ZIndex+40,
+  AnchorPoint=Vector2.new(toward=='left' and 0 or 1,0),Position=UDim2.fromScale(toward=='left' and 0 or 1,0)})
+ task.delay(delay or 0,function()
+  if not cover.Parent then return end
+  F.tween(cover,t or .5,{Size=UDim2.fromScale(0,1)}).Completed:Connect(function() cover:Destroy() end)
+ end)
+ return cover
+end
+-- A square turns in from 45 degrees and grows from nothing (the film's
+-- opening square).
+function F.turnIn(o,t,delay)
+ local size=o.Size
+ o.Rotation=45;o.Size=UDim2.new(0,0,0,0)
+ task.delay(delay or 0,function() if o.Parent then F.tween(o,t or .5,{Rotation=0,Size=size}) end end)
+end
+-- The world behind a screen goes soft: a camera blur plus a pale veil.
+function F.blur(on,t)
+ local cam=workspace.CurrentCamera
+ if not cam then return end
+ local b=cam:FindFirstChild('FlatBlur')
+ if not b then b=Instance.new('BlurEffect');b.Name='FlatBlur';b.Size=0;b.Parent=cam end
+ F.tween(b,t or .4,{Size=on and 20 or 0})
+end
 
 function F.new(class,parent,props)
  local o=Instance.new(class)
@@ -214,15 +265,17 @@ function F.prompts(player)
   local touch=input==Enum.ProximityPromptInputType.Touch
   local key=input==Enum.ProximityPromptInputType.Gamepad and ((p.GamepadKeyCode.Name:gsub('^Button','')))
    or (p.KeyboardKeyCode.Name)
-  local w=(touch and 0 or 24)+12+#word*7+8
+  word=word:sub(1,1)..word:sub(2):lower()
+  local w=(touch and 0 or 36)+16+#word*9+12
   local gui=new('BillboardGui',player:FindFirstChildOfClass('PlayerGui'),{Name='FlatPrompt',Adornee=anchor,AlwaysOnTop=true,LightInfluence=0,
-   Size=UDim2.fromOffset(w,24),StudsOffsetWorldSpace=Vector3.new(0,2.2,0),ResetOnSpawn=false,Active=true,ClipsDescendants=false})
+   Size=UDim2.fromOffset(w,36),StudsOffsetWorldSpace=Vector3.new(0,2.4,0),ResetOnSpawn=false,Active=true,ClipsDescendants=false})
   local b=new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=C.soot,Text='',AutoButtonColor=false})
+  F.grain(b,.06,b.ZIndex)
   if not touch then
-   local k=new('Frame',b,{Size=UDim2.fromOffset(24,24),BackgroundColor3=C.bone})
-   F.text(k,key,12,C.soot,{FontFace=F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Center})
+   local k=new('Frame',b,{Size=UDim2.fromOffset(36,36),BackgroundColor3=C.bone,ZIndex=b.ZIndex+2})
+   F.text(k,key,17,C.soot,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
   end
-  F.text(b,word,11,C.bone,{FontFace=F.MONO_BOLD,Position=UDim2.fromOffset(touch and 8 or 32,0),Size=UDim2.new(1,touch and -16 or -40,1,0)})
+  F.text(b,word,16,C.bone,{FontFace=F.SANS_BOLD,Position=UDim2.fromOffset(touch and 12 or 48,0),Size=UDim2.new(1,touch and -24 or -56,1,0),ZIndex=b.ZIndex+2})
   b.Activated:Connect(function() p:InputHoldBegin();task.defer(function() p:InputHoldEnd() end) end)
   shown[p]=gui
  end)

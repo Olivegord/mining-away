@@ -991,6 +991,120 @@ function DroneConfig.decorate(model: Model, role: string, finishColor: Color3?, 
  return model,body,emitter and emitter:IsA('BasePart') and emitter or nil
 end
 
+-- Flat finish (owner, Nov 25: "get the drones more grey and stuff, based on
+-- the ui too"). A built drone view takes the UI's warm greys (Flat.C, bone
+-- to coal) and a matte, lightly grained finish, with exactly ONE element in
+-- its type's colour so types still read at a glance. Shapes, sizes, motion
+-- tags, beams and attack effects are untouched: only paint and material.
+-- Each part keeps its own lightness, snapped to the nearest grey step, so a
+-- lid stays light, a visor dark and a dark orb dark. The largest block is
+-- Concrete (fine grain, like the UI's grain blocks); lighter parts are flat
+-- SmoothPlastic, darker ones Plastic. Glass and ice stay glass and ice.
+local FLAT_GREYS={
+ Color3.fromRGB(246,244,243), -- bone
+ Color3.fromRGB(232,227,226), -- paper
+ Color3.fromRGB(208,201,200), -- stone
+ Color3.fromRGB(168,160,159), -- taupe
+ Color3.fromRGB(128,121,119), -- ash
+ Color3.fromRGB(78,73,72), -- soot
+ Color3.fromRGB(46,43,43), -- coal
+}
+local function flatLuma(c: Color3): number return c.R*.3+c.G*.59+c.B*.11 end
+local function flatStep(c: Color3): number
+ local l=flatLuma(c);local best,gap=4,math.huge
+ for i,grey in ipairs(FLAT_GREYS) do
+  local d=math.abs(flatLuma(grey)-l)
+  if d<gap then best,gap=i,d end
+ end
+ return best
+end
+-- Never painted: beam origins, and the loaded ammunition and Ramiel's
+-- aperture core, which are part of the attack and keep its colour.
+local FLAT_LEAVE={Emmiter=true,MiningEmitter=true,Emitter=true,ChamberedDart=true,LoadedOrb=true,Core=true}
+local FLAT_KEEP_MATERIAL={[Enum.Material.Glass]=true,[Enum.Material.Ice]=true,[Enum.Material.ForceField]=true}
+-- The one coloured element of each rig, by part name; the first entry found
+-- wins and 'A+B' names one element made of two parts. Cube bodies (FunFX):
+-- the glowing part the attack leaves from. Decorated rigs: the lens, light,
+-- ring or panel that already carried the type colour, or the working face.
+DroneConfig.FlatAccent={
+ Striker={'TypeLens','MinerTopPanel'},Charger={'TypeFace','RamFace'},Ballcaster={'TypeOrb','OrbSeat'},
+ Needler={'TypeTip','DartRail'},Bubbler={'TypeDrip','PressureBulb'},Halver={'TypeSeam','ShearBlade'},
+ Gridcutter={'TypeGrid','GridLens'},Singularity={'TypeRing','ContainmentSegment'},Starforge={'TypeEmber','SolarCore'},
+ Frostbite={'TypeShine','CryoTank'},Resonator={'TypeForkTip','TuningProng'},Ramiel={'Core','TypeHeart'},
+ Nomad={'TypeEngine','InnerRingLight'},Lancer={'TypePoint','PulseLens'},Dart={'SeedOutlet'},
+ Medic={'RepairCrossA+RepairCrossB'},Courier={'LiftDrum'},Orbiter={'OrbitalLens'},
+ Scrapper={'FabricatorIndicator'},Vacuum={'IntakeTurbine'},Compactor={'PressJaw'},
+}
+-- A plain cube's lid, or the authored shell's side optics.
+local FLAT_FALLBACK={'FunCap','TypeOptic'}
+-- accent: the colour for the accent element, or nil to keep the colour it
+-- already has (a cube body's glowing core is its attack colour). A part with
+-- the FlatAccentKeep attribute keeps its own colour either way.
+function DroneConfig.flatFinish(model: Model,role: string?,accent: Color3?)
+ if model:GetAttribute('FlatFinish') then return end
+ model:SetAttribute('FlatFinish',true)
+ local named: {[string]:{BasePart}}={}
+ for _,item in ipairs(model:GetDescendants()) do
+  if item:IsA('BasePart') then
+   local list=named[item.Name]
+   if not list then list={};named[item.Name]=list end
+   table.insert(list,item)
+  end
+ end
+ local accented: {[BasePart]:boolean}={}
+ local function pick(entries: {string}): boolean
+  for _,entry in ipairs(entries) do
+   local found=false
+   for _,name in ipairs(string.split(entry,'+')) do
+    for _,part in ipairs(named[name] or {}) do accented[part]=true;found=true end
+   end
+   if found then return true end
+  end
+  return false
+ end
+ if not pick(DroneConfig.FlatAccent[role or ''] or {}) and not pick(FLAT_FALLBACK) then
+  -- Unknown rig: its smallest glowing group.
+  local best: string?, volume: number = nil, math.huge
+  for name,list in pairs(named) do
+   if not FLAT_LEAVE[name] then
+    local total,glows=0,false
+    for _,part in ipairs(list) do
+     if part.Material==Enum.Material.Neon and part.Transparency<.95 then glows=true end
+     total+=part.Size.X*part.Size.Y*part.Size.Z
+    end
+    if glows and total<volume then best,volume=name,total end
+   end
+  end
+  if best then pick({best :: string}) end
+ end
+ local paint: {BasePart}={}
+ local hull: BasePart? = nil
+ local hullVolume=-1
+ for _,part in ipairs(model:GetDescendants()) do
+  if part:IsA('BasePart') and not accented[part] and not FLAT_LEAVE[part.Name] and part.Transparency<.95 then
+   table.insert(paint,part)
+   local v=part.Size.X*part.Size.Y*part.Size.Z
+   if v>hullVolume then hull,hullVolume=part,v end
+  end
+ end
+ local hullStep=if hull then flatStep(hull.Color) else 4
+ for _,part in ipairs(paint) do
+  local step=flatStep(part.Color)
+  part.Color=FLAT_GREYS[step];part.MaterialVariant=''
+  if not FLAT_KEEP_MATERIAL[part.Material] then
+   part.Reflectance=0
+   part.Material=if step==hullStep then Enum.Material.Concrete
+    elseif step<hullStep then Enum.Material.SmoothPlastic else Enum.Material.Plastic
+  end
+ end
+ for part in pairs(accented) do
+  if not FLAT_LEAVE[part.Name] then
+   if accent and not part:GetAttribute('FlatAccentKeep') then part.Color=accent end
+   part.MaterialVariant=''
+  end
+ end
+end
+
 -- Equipment drops are rolled by the saved consumable rules, not timed buffs.
 DroneConfig.Discoveries = {
  PickupLifetime = 30,

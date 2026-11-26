@@ -231,7 +231,7 @@ function Vac:rig(player: Player): any
   -- The run counter over the tool.
   local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(120,46)
   board.StudsOffsetWorldSpace=Vector3.new(0,1.8,0);board.AlwaysOnTop=true;board.LightInfluence=0;board.Adornee=glow;board.Parent=model
-  local text=Instance.new('TextLabel');text.BackgroundTransparency=1;text.Size=UDim2.fromScale(1,1);text.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+  local text=Instance.new('TextLabel');text.BackgroundTransparency=1;text.Size=UDim2.fromScale(1,1);text.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
   text.TextScaled=true;text.TextColor3=Color3.new(1,1,1);text.TextStrokeColor3=Color3.fromRGB(16,18,32);text.TextStrokeTransparency=.2
   text.TextTransparency=1;text.Text='';text.Parent=board
   local scale=Instance.new('UIScale');scale.Parent=text

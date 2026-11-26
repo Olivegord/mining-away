@@ -276,7 +276,7 @@ local function pickupNumber(parent)
  local gui=Instance.new('BillboardGui');gui.Name='OrePickupAmount';gui.Size=UDim2.fromOffset(130,44)
  gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.MaxDistance=120;gui.Enabled=false
  local text=Instance.new('TextLabel');text.Name='Amount';text.Size=UDim2.fromScale(1,1);text.BackgroundTransparency=1
- text.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold);text.TextSize=24;text.TextColor3=Color3.fromRGB(255,224,124)
+ text.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold);text.TextSize=24;text.TextColor3=Color3.fromRGB(255,224,124)
  text.TextStrokeColor3=Color3.fromRGB(38,27,12);text.TextStrokeTransparency=.14;text.Parent=gui;gui.Parent=parent
  return gui,text
 end
@@ -398,7 +398,7 @@ local function popText(parent,position,text,color,size)
  local gui=Instance.new('BillboardGui');gui.Size=UDim2.fromOffset(size*5,size*1.3);gui.AlwaysOnTop=true;gui.LightInfluence=0
  gui.MaxDistance=120;gui.Adornee=anchor;gui.Parent=anchor
  local label=Instance.new('TextLabel');label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1)
- label.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold);label.TextScaled=true;label.Text=text;label.TextColor3=color
+ label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold);label.TextScaled=true;label.Text=text;label.TextColor3=color
  label.TextStrokeTransparency=0;label.TextStrokeColor3=Color3.fromRGB(25,18,10);label.Parent=gui
  local scale=Instance.new('UIScale');scale.Scale=.3;scale.Parent=gui
  local started=os.clock();local connection

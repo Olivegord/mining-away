@@ -376,7 +376,7 @@ local cargoTrack=frame(hud,UDim2.fromOffset(50,53),UDim2.new(1,-164,0,4),palette
 local cargoFill=frame(cargoTrack,UDim2.fromScale(0,0),UDim2.fromScale(0,1),palette.mineral);corner(cargoFill,3)
 local toast=U.panel(safeRoot,UDim2.fromOffset(0,170),UDim2.fromOffset(420,50),palette.panel,12);toast.Name='Feedback';toast.ZIndex=80;toast.Visible=false
 local notice=label(toast,UDim2.fromOffset(14,6),UDim2.new(1,-28,1,-12),'',13,palette.text,true);notice.TextXAlignment=Enum.TextXAlignment.Center
-ShopView.skin(toast,0,0);notice.FontFace=U.flat.MONO_BOLD;notice.TextSize=13;notice.TextColor3=U.flat.C.bone
+ShopView.skin(toast,0,0);notice.FontFace=U.flat.SANS_BOLD;notice.TextSize=17;notice.TextColor3=U.flat.C.bone
 local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),palette.panel,14);context.Name='ContextAction';context.Active=true;context.Visible=false
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
@@ -1164,6 +1164,7 @@ local function registerDrone(source)
   local panel=localPart(clone,'MinerTopPanel',pivot.Position)
   panel.Size=Vector3.new(pivot.Size.X*.75,.11,pivot.Size.Z*.58);panel.Transparency=0
   panel.Color=ink and Color3.fromRGB(255,224,66) or Color3.fromRGB(231,239,231);panel.Material=Enum.Material.SmoothPlastic
+  if ink then panel:SetAttribute('FlatAccentKeep',true) end
   panel.CFrame=pivot.CFrame*CFrame.new(0,pivot.Size.Y*.5+.045,0)
   local optic=localPart(clone,'MiningOptic',pivot.Position)
   optic.Shape=Enum.PartType.Cylinder;optic.Size=Vector3.new(.20,ink and .98 or .82,ink and .98 or .82)
@@ -1180,6 +1181,10 @@ local function registerDrone(source)
    local optic=localPart(clone,'TypeOptic',pivot.Position);optic.Size=Vector3.new(pivot.Size.X*.52,.035,.015);optic.Transparency=0;optic.Color=typeColor;optic.Material=Enum.Material.SmoothPlastic;optic.CFrame=pivot.CFrame*CFrame.new(0,-pivot.Size.Y*.24,side*(pivot.Size.Z*.5+.01))
   end
  end
+ -- Flat finish (owner, Nov 25): the UI's warm greys, matte, with one element
+ -- in the type's colour. A cube body's glowing core keeps its attack colour.
+ -- Before the part snapshots below, so hit flashes and debris use the greys.
+ DroneConfig.flatFinish(clone,role,not (cubeLook and Presentation.Fun.BODIES[role]) and typeColor or nil)
  hideModel(source)
  local parts={};for _,p in ipairs(clone:GetDescendants()) do if p:IsA('BasePart') then parts[p]=p.Transparency end end
  for _,child in ipairs(pivot:GetChildren()) do

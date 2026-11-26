@@ -10,10 +10,10 @@ function V.new(gui,parent,activate)
  local stroke=Instance.new('UIStroke');stroke.Color=Color3.new(1,1,1);stroke.Transparency=.25;stroke.Thickness=1.5;stroke.Parent=button
  local key=Instance.new('TextLabel');key.Position=UDim2.fromOffset(5,5);key.Size=UDim2.fromOffset(24,24)
  key.BackgroundColor3=Color3.fromRGB(246,248,250);key.TextColor3=Color3.fromRGB(25,29,35)
- key.BorderSizePixel=0;key.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold);key.TextSize=16;key.Parent=button
+ key.BorderSizePixel=0;key.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold);key.TextSize=16;key.Parent=button
  local kc=Instance.new('UICorner');kc.CornerRadius=UDim.new(0,5);kc.Parent=key
  local caption=Instance.new('TextLabel');caption.Position=UDim2.fromOffset(35,0);caption.Size=UDim2.new(1,-39,1,0)
- caption.BackgroundTransparency=1;caption.TextColor3=Color3.new(1,1,1);caption.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+ caption.BackgroundTransparency=1;caption.TextColor3=Color3.new(1,1,1);caption.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
  caption.TextSize=14;caption.TextXAlignment=Enum.TextXAlignment.Left;caption.Parent=button
  local anchor=Instance.new('Part');anchor.Name='InteractionAnchor';anchor.Anchored=true;anchor.Transparency=1
  anchor.CanQuery=false;anchor.CanTouch=false;anchor.CanCollide=false;anchor.Size=Vector3.one*.1;anchor.Parent=parent

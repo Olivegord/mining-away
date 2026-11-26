@@ -26,8 +26,8 @@ local INK=Color3.fromRGB(46,43,43)
 local PAPER=Color3.fromRGB(246,244,243)
 local MUTED=Color3.fromRGB(232,227,226)
 local ACCENT=Color3.fromRGB(246,244,243)
-local MONO=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Regular)
-local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+local MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
+local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local STEPS={'world','assets','character','profile','ready'}
 local STATUS={world='Finding the hub',assets='Polishing crystals',character='Waking your drones',profile='Reading your save',ready='Charging up'}
 local TIPS={

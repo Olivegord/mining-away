@@ -12,7 +12,7 @@ local KEYS={{Enum.KeyCode.Q,Enum.KeyCode.ButtonX,'Q'},{Enum.KeyCode.F,Enum.KeyCo
 -- icons for everything"): square soot blocks, Builder Mono, no pictograms.
 local INK=Color3.fromRGB(78,73,72)
 local BONE=Color3.fromRGB(246,244,243)
-local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local WHITE=Color3.new(1,1,1)
 local SIZE=84
 
@@ -54,38 +54,24 @@ end
 -- tool out; press it again to put it away. One tool at a time.
 --  * VACUUM: out means running (DigVacuum); nothing to hold down
 --  * PLOT: the javelin. Hold to draw it back (a dotted arc to a landing
---    ring, and a faint square the plot it would stamp), let go to throw it
---    along the camera. It sticks in and the plot is stamped round it
---    (server: DigPlot {point}). The marked plot is a solid outline the crew
---    digs out (MA_DigPlot 'x0,z0,x1,z1,serial'; size and ground height in
---    MA_DigPlotSize / MA_DigGround). See "The javelin" below.
+--    ring), let go to throw it along the camera. It sticks in and the plot
+--    is stamped round it (server: DigPlot {point}) for the crew to dig out
+--    (MA_DigPlot 'x0,z0,x1,z1,serial'; size and ground height in
+--    MA_DigPlotSize / MA_DigGround). Owner, Nov 25: "please remove the
+--    square that marks the edge of a field, instead just keep the flag, and
+--    only remove the flag once the rock under it breaks": no square is drawn
+--    (not while aiming, not on the stamp, not after); the javelin's flag is
+--    the only mark. See "The javelin" below.
 local PLOT_COLOR=Color3.fromRGB(255,226,160)
 local VACUUM_COLOR=Color3.fromRGB(120,226,214)
 local TOOLS={
  {id='vacuum',name='VACUUM',color=VACUUM_COLOR,keys={Enum.KeyCode.One,Enum.KeyCode.V,Enum.KeyCode.DPadLeft},hint='1'},
  {id='plot',name='PLOT',color=PLOT_COLOR,keys={Enum.KeyCode.Two,Enum.KeyCode.E,Enum.KeyCode.DPadDown},hint='2'},
 }
-local SLOT=64
+local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
 local THROW_MIN=8
 local ARC_DOTS=24
-local function plotStrips(folder,name)
- local strips={}
- for i=1,4 do
-  local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
-  p.CastShadow=false;p.Material=Enum.Material.SmoothPlastic;p.Color=PLOT_COLOR;p.Transparency=1;p.Parent=folder
-  strips[i]=p
- end
- return strips
-end
-local function placeStrips(strips,x0,z0,x1,z1,y,width,transparency)
- local cx,cz=(x0+x1)*.5,(z0+z1)*.5
- local w,d=x1-x0,z1-z0
- local spec={{cx,z0,w+width,width},{cx,z1,w+width,width},{x0,cz,width,d+width},{x1,cz,width,d+width}}
- for i,s in ipairs(spec) do
-  strips[i].Size=Vector3.new(s[3],.2,s[4]);strips[i].CFrame=CFrame.new(s[1],y,s[2]);strips[i].Transparency=transparency
- end
-end
 local function fxPart(parent,name,color,shape)
  local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
  p.CastShadow=false;p.Material=Enum.Material.Neon;p.Color=color;p.Transparency=1
@@ -100,11 +86,6 @@ local function mix(a,b,t)
  local o={}
  for k,v in pairs(a) do o[k]=v+(b[k]-v)*t end
  return o
-end
-local function backOut(t)
- t=math.clamp(t,0,1)
- local c=1.9
- return 1+(c+1)*(t-1)^3+c*(t-1)^2
 end
 
 -- ===== The javelin (the plot marker) =====
@@ -133,11 +114,12 @@ end
 --    back up a touch, the shaft twangs (a fast damped wobble about the
 --    point), and dirt, dust, chips, a ring of dust over the ground, a flash
 --    and a scar
---  * finish: the plot is stamped round it (server DigPlot): the square snaps
---    out with an overshoot, posts of light pop up at its corners one after
---    another with soft knocks, the walls rise and fade, the flag shakes out.
---    Then the javelin sinks a little and fades (owner: "make it fade after
---    it lands"). If the server refuses the spot it topples over and fades
+--  * finish: the plot is stamped round it (server DigPlot): a low thud and
+--    the flag shakes out. No square (owner, Nov 25, above). The javelin then
+--    stays standing (this supersedes Nov 24's "make it fade after it
+--    lands") until the rock under it breaks: it drops with the rock, tips
+--    and fades. A new plot or the plot ending pulls it out. If the server
+--    refuses the spot it topples over and fades
 local STAKE=1.8
 local SHAFT=2.4*STAKE -- the foot (the base of the point) to the top
 local POINT=.55*STAKE -- the steel point below the foot
@@ -396,8 +378,8 @@ function View:buildTools()
   local stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Parent=ring
   -- One word and its key, no pictogram. A tool in hand turns the block
   -- bone, with a band of live grain along its foot.
-  local name=label(ring,tool.name,12);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.54);name.Size=UDim2.fromScale(.86,.22)
-  local key=label(ring,tool.hint,11,Color3.fromRGB(168,160,159));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(6,5);key.Size=UDim2.fromOffset(12,12)
+  local name=label(ring,tool.name:sub(1,1)..tool.name:sub(2):lower(),17);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.56);name.Size=UDim2.fromScale(.86,.24)
+  local key=label(ring,tool.hint,14,Color3.fromRGB(168,160,159));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(8,6);key.Size=UDim2.fromOffset(14,16)
   local flat=Shops and Shops.Flat
   local band=nil
   if flat then band=flat.grainBlock(ring,Color3.fromRGB(168,160,159),.5,{Name='Band',AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,4),Visible=false}) end
@@ -413,7 +395,7 @@ function View:buildTools()
  local fill=fxPart(folder,'ArcFill',PLOT_COLOR,Enum.PartType.Cylinder)
  self.bar=bar;self.slots=slots
  self.cam={fov=0,kick=0,view=0,offset=Vector3.zero}
- self.plot={folder=folder,ghost=plotStrips(folder,'PlotGhost'),mark=plotStrips(folder,'PlotEdge'),dots=dots,landing=landing,fill=fill,
+ self.plot={folder=folder,dots=dots,landing=landing,fill=fill,
   held=stake(folder),throws={},name=slots.plot.name}
 end
 -- Take a tool out, or put it away (pressing the one in your hand).
@@ -611,12 +593,12 @@ function View:stepPlot(now,root)
   local haul=tonumber(player:GetAttribute('MA_DigHaul'))
   if x0 and progress then
    plot.name.Text=string.format('%d%%%s',progress,(haul and haul>0) and string.format(' $%d',haul) or '')
-  else plot.name.Text='PLOT' end
+  else plot.name.Text='Plot' end
  end
  local y=(ground or (root and root.Position.Y-3) or 0)+.14
- -- The marked plot: once the javelin has settled the server stamps it, and
- -- the square snaps out from it (revealPlot); the javelin that asked for it
- -- shakes its flag out, then fades.
+ -- The marked plot: once the javelin has settled the server stamps it (a
+ -- thud, revealPlot) and the javelin that asked for it shakes its flag out
+ -- and stays. A new plot pulls out the old flag; so does the plot ending.
  if x0 and serial then
   if serial~=plot.serial then
    local mine
@@ -625,26 +607,17 @@ function View:stepPlot(now,root)
     if t.state=='wait' and not mine then mine=t;t.state='planted';t.serial=serial;t.revealAt=clock
     elseif t.state=='planted' then t.state='pull';t.pullAt=clock end
    end
-   if plot.serial~=nil or mine then self:revealPlot(x0,z0,x1,z1,y,now,mine) end
+   if plot.serial~=nil or mine then self:revealPlot(x0,z0,x1,z1,y) end
    plot.serial=serial;plot.stampedAt=clock
   end
-  local age=clock-(plot.stampedAt or -10)
-  local grow=backOut(age/.38)
-  local cx,cz=(x0+x1)*.5,(z0+z1)*.5
-  local hx,hz=(x1-x0)*.5*grow,(z1-z0)*.5*grow
-  local flash=pulse(age,.7)
-  placeStrips(plot.mark,cx-hx,cz-hz,cx+hx,cz+hz,y,.7+.9*flash,.12)
  else
   if plot.serial~=nil then
    for _,t in ipairs(plot.throws) do if t.state=='planted' then t.state='pull';t.pullAt=clock end end
   end
   plot.serial=nil
-  for _,p in ipairs(plot.mark) do p.Transparency=1 end
  end
- self:stepReveal(clock)
  -- Holding the javelin: you face where the camera faces (strafe) and the
- -- arm poses it; drawing back stretches a dotted arc to a landing ring and
- -- the square it would stamp.
+ -- arm poses it; drawing back stretches a dotted arc to a landing ring.
  local aiming=show and self.tool=='plot' and root~=nil and not self.throwAnim
  if not aiming then self.charging=nil end
  local power=aiming and self:power() or nil
@@ -694,13 +667,9 @@ function View:stepPlot(now,root)
   local full=power and power>=1
   flatRing(plot.fill,to+Vector3.yAxis*.1,math.max(.05,(2.8-.6*p)*p*.92))
   plot.fill.Transparency=charging and (full and .35+.2*math.sin(now*14) or .62) or 1
-  local cx,cz=math.floor(to.X/2+.5)*2,math.floor(to.Z/2+.5)*2
-  local half=size*.5
-  placeStrips(plot.ghost,cx-half,cz-half,cx+half,cz+half,to.Y+.14,.35,(charging and .45 or .7)+.08*math.sin(now*3))
  else
   for _,d in ipairs(plot.dots) do d.Transparency=1 end
   plot.landing.Transparency=1;plot.fill.Transparency=1
-  for _,p in ipairs(plot.ghost) do p.Transparency=1 end
  end
  self:stepThrows(now,clock,dt)
 end
@@ -719,6 +688,8 @@ end
 local CHIP_COLOR=Color3.fromRGB(128,112,98)
 function View:landJavelin(t,clock)
  t.state='stuck';t.landAt=clock
+ -- The rock it went into, to see when that breaks (stepThrows).
+ t.rockY=self:rockY(t.to)
  local power=t.power or 0
  local audio=self.refs.audio
  audio:play('jav_stick',t.to,{level=.7+.3*power,pitch=1.05-.12*power})
@@ -776,6 +747,46 @@ function View:landJavelin(t,clock)
    rot=CFrame.Angles(math.random()*6,math.random()*6,math.random()*6),spin=Vector3.new(math.random()-.5,math.random()-.5,math.random()-.5)*16})
  end
 end
+-- The top of the dig rock under a point: the server's Rock in each
+-- DigField chunk (what DigCubeView's surfaceY reads, without the rubble).
+-- Also whether any rock is loaded here at all. The server cuts a piece's
+-- hole a moment before it breaks, under its drawn piece; see rockHeld.
+function View:rockY(at)
+ local world=self.refs.world
+ local folder=world and world:FindFirstChild('DigField')
+ if not folder or not workspace.Raycast then return nil,false end
+ local rocks={}
+ for _,holder in ipairs(folder:GetChildren()) do
+  local rock=holder:FindFirstChild('Rock')
+  if rock then table.insert(rocks,rock) end
+ end
+ if #rocks==0 then return nil,false end
+ local params=self.rockParams
+ if not params then params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;self.rockParams=params end
+ params.FilterDescendantsInstances=rocks
+ local hit=workspace:Raycast(at+Vector3.yAxis*3,Vector3.new(0,-40,0),params)
+ return hit and hit.Position.Y or nil,true
+end
+-- Whether a piece still being cut is drawn over a point: DigCubeView holds
+-- the cut-ahead hole shut (a DigCrackHold folder in its DigCubeFX) until
+-- the piece visibly breaks. (Box test on its wedges: generous by a little.)
+function View:rockHeld(at)
+ for _,fx in ipairs(workspace:GetChildren()) do
+  if fx.Name=='DigCubeFX' then
+   for _,hold in ipairs(fx:GetChildren()) do
+    if hold.Name=='DigCrackHold' then
+     for _,p in ipairs(hold:GetChildren()) do
+      if p:IsA('BasePart') then
+       local l=p.CFrame:PointToObjectSpace(at);local h=p.Size*.5+Vector3.one*.25
+       if math.abs(l.X)<=h.X and math.abs(l.Y)<=h.Y and math.abs(l.Z)<=h.Z then return true end
+      end
+     end
+    end
+   end
+  end
+ end
+ return false
+end
 local function clearThrow(t)
  dropStake(t.stake)
  for _,c in ipairs(t.chips or {}) do c.part:Destroy() end
@@ -819,24 +830,40 @@ function View:stepThrows(now,clock,dt)
    local bury=BURY*drive*(1+.3*math.exp(-after*10)*math.cos(after*30))
    local twang=(.32+.22*power)*math.exp(-after*5.5)*math.sin(after*32)
    local squash=math.clamp(math.exp(-after*10)*math.cos(after*34)*.8,-.6,1)
-   local tilt,sink,clear=0,0,0
+   local tilt,sink,clear,fall=0,0,0,0
    local flap=1
-   -- Owner, Nov 24: "make it fade after it lands". Once its plot is stamped
-   -- and the flag has shaken out, it sinks a little and fades.
-   if t.state=='planted' and clock>=math.max(t.landAt+1.6,(t.revealAt or 0)+.9) then
-    t.state='fade';t.fadeAt=clock
-    if t.puff and t.puff.Parent then
-     local dust=t.puff:FindFirstChildWhichIsA('ParticleEmitter')
-     if dust and dust.Emit then dust:Emit(6) end
+   -- Owner, Nov 25: "only remove the flag once the rock under it breaks".
+   -- A few times a second: has the rock top under its foot dropped (or
+   -- gone), with no piece still drawn there? Two readings in a row (a block
+   -- the server re-cuts can miss a ray for a moment), so it goes just after
+   -- the break. (Nothing loaded there, or far off where the rock may not be
+   -- streamed in: it waits. Planted off the rock: it stays for the plot.)
+   if t.state=='planted' and clock>=(t.rockAt or 0) then
+    t.rockAt=clock+.2
+    local y,known=self:rockY(t.to)
+    if not t.rockY then t.rockY=y
+    else
+     local broke=known and ((y and y<t.rockY-.6) or (not y and self.root~=nil and (self.root.Position-t.to).Magnitude<150))
+      and not self:rockHeld(t.to-Vector3.yAxis*.4)
+     t.broke=broke and (t.broke or 0)+1 or 0
+     if t.broke>=2 then
+      t.state='drop';t.dropAt=clock;t.dropBy=math.clamp(y and t.rockY-y or 5,.6,8)
+      if t.scar then t.scar:Destroy();t.scar=nil end
+      self.refs.audio:play('flag_land',t.to,{level=.35,pitch=.8})
+     end
     end
    end
    if t.state=='planted' then
     -- The plot is stamped: the flag shakes out.
     flap=1+.35*pulse(clock-(t.revealAt or -10),.5)
-   elseif t.state=='fade' then
-    local v=clock-t.fadeAt
-    sink=-.7*ease(v/.7);clear=math.clamp(v/.7,0,1)
-    if v>=.75 then clearThrow(t);table.remove(plot.throws,i);continue end
+   elseif t.state=='drop' then
+    -- The rock under it broke: it drops with the rock, tips over and fades.
+    local v=clock-t.dropAt
+    fall=math.min(t.dropBy,32*v*v)
+    local f=math.clamp((v-.1)/.4,0,1)
+    tilt=math.rad(70)*f*f
+    clear=math.clamp((v-.35)/.4,0,1)
+    if v>=.8 then clearThrow(t);table.remove(plot.throws,i);continue end
    elseif t.state=='pull' then
     -- The plot is done: it pulls out and fades.
     local v=clock-t.pullAt
@@ -856,7 +883,7 @@ function View:stepThrows(now,clock,dt)
    end
    local rot=CFrame.fromAxisAngle(t.wobAxis,twang+tilt)
    local base=upFrame(Vector3.zero,t.lean)
-   local foot=t.to+rot:VectorToWorldSpace(t.lean*(POINT-bury+sink))
+   local foot=t.to+rot:VectorToWorldSpace(t.lean*(POINT-bury+sink))-Vector3.yAxis*fall
    local planted=t.state=='planted'
    poseStake(t.stake,CFrame.new(foot)*rot*base.Rotation,clear,now*(planted and 3 or 6)*(planted and 1 or math.exp(-after)),squash,flap)
    -- Rock chips fly and fall, then fade.
@@ -882,81 +909,14 @@ function View:stepThrows(now,clock,dt)
   end
  end
 end
--- The square appears: it snaps out from the javelin, posts of light pop up
--- at its corners one after another with soft knocks, walls of light rise
--- off the edges and fade, with sparkles, a low thud and a small shake.
-local WALL_RISE,WALL_FADE,WALL_HEIGHT=.35,.9,4.5
-local POST_GAP,POST_HEIGHT=.07,3.2
-function View:revealPlot(x0,z0,x1,z1,y,now,mine)
- local plot=self.plot
+-- The plot is stamped: a low thud and a small camera beat. (Its square
+-- used to snap out with corner posts and rising walls, then stay drawn as
+-- an outline; owner, Nov 25: "please remove the square that marks the edge
+-- of a field, instead just keep the flag".)
+function View:revealPlot(x0,z0,x1,z1,y)
  local cx,cz=(x0+x1)*.5,(z0+z1)*.5
  self.refs.audio:play('plot_reveal',Vector3.new(cx,y,cz),{level=1})
  if self.refs.presentation then self.refs.presentation:cameraBeat('Split',Vector3.new(cx,y,cz),workspace:GetServerTimeNow(),.6) end
- if plot.reveal then
-  for _,w in ipairs(plot.reveal.walls) do w.part:Destroy() end
-  for _,p in ipairs(plot.reveal.posts) do p.part:Destroy() end
- end
- local walls,posts={},{}
- if not (self.refs.reduced and self.refs.reduced()) then
-  local spec={{cx,z0,x1-x0,.25},{cx,z1,x1-x0,.25},{x0,cz,.25,z1-z0},{x1,cz,.25,z1-z0}}
-  for n,sp in ipairs(spec) do
-   local w=fxPart(plot.folder,'PlotWall',PLOT_COLOR);w.Material=Enum.Material.Neon
-   w.Size=Vector3.new(sp[3],.1,sp[4]);w.CFrame=CFrame.new(sp[1],y,sp[2])
-   local g=Instance.new('ParticleEmitter');g.Texture='rbxasset://textures/particles/sparkles_main.dds';g.Rate=0
-   g.Lifetime=NumberRange.new(.6,1.2);g.Speed=NumberRange.new(2,6);g.SpreadAngle=Vector2.new(25,25);g.Drag=2
-   g.Acceleration=Vector3.new(0,3,0);g.LightEmission=.6;g.Color=ColorSequence.new(PLOT_COLOR,Color3.new(1,1,1))
-   g.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(1,0)})
-   g.EmissionDirection=Enum.NormalId.Top;g.Shape=Enum.ParticleEmitterShape.Box;g.Parent=w
-   if g.Emit then g:Emit(30) end
-   walls[n]={part=w,x=sp[1],z=sp[2],sx=sp[3],sz=sp[4]}
-  end
-  -- Corner posts, nearest the javelin first, round the square.
-  local corners={{x0,z0},{x1,z0},{x1,z1},{x0,z1}}
-  local from=mine and mine.to or Vector3.new(cx,y,cz)
-  local first,best=1,math.huge
-  for n,c in ipairs(corners) do
-   local d=(Vector3.new(c[1],y,c[2])-from).Magnitude
-   if d<best then first,best=n,d end
-  end
-  for k=0,3 do
-   local c=corners[(first-1+k)%4+1]
-   local p=fxPart(plot.folder,'PlotPost',Color3.new(1,1,1):Lerp(PLOT_COLOR,.3))
-   p.Size=Vector3.new(.35,.1,.35);p.CFrame=CFrame.new(c[1],y,c[2])
-   posts[k+1]={part=p,x=c[1],z=c[2],at=k*POST_GAP}
-  end
- end
- plot.reveal={at=os.clock(),walls=walls,posts=posts,y=y}
-end
-function View:stepReveal(clock)
- local r=self.plot.reveal
- if not r then return end
- local age=clock-r.at
- if age>WALL_RISE+WALL_FADE then
-  for _,w in ipairs(r.walls) do w.part:Destroy() end
-  for _,p in ipairs(r.posts) do p.part:Destroy() end
-  self.plot.reveal=nil
-  return
- end
- local rise=math.min(1,age/WALL_RISE)
- local h=WALL_HEIGHT*(1-(1-rise)^3)
- local fade=math.clamp((age-WALL_RISE*.6)/WALL_FADE,0,1)
- for _,w in ipairs(r.walls) do
-  w.part.Size=Vector3.new(w.sx,math.max(.1,h),w.sz)
-  w.part.CFrame=CFrame.new(w.x,r.y+h*.5,w.z)
-  -- (Faint: a recorded Play showed near-solid walls blanking the view.)
-  w.part.Transparency=.72+.28*fade
- end
- for n,p in ipairs(r.posts) do
-  local v=age-p.at
-  if v>=0 and not p.popped then
-   p.popped=true
-   self.refs.audio:play('stone_land',Vector3.new(p.x,r.y,p.z),{level=.45,pitch=1.05+.12*n})
-  end
-  local ph=v<0 and 0 or POST_HEIGHT*backOut(v/.22)*(1-.5*math.clamp((v-.25)/.5,0,1))
-  p.part.Size=Vector3.new(.35,math.max(.1,ph),.35)
-  p.part.CFrame=CFrame.new(p.x,r.y+ph*.5,p.z)
-  p.part.Transparency=v<0 and 1 or .15+.85*math.clamp((v-.35)/.6,0,1)
- end
 end
 
 function View.new(refs)

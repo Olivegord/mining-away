@@ -373,7 +373,7 @@ function V:heal(view,now)
    gui.Name='CrystalHealing';gui.Size=UDim2.fromOffset(22,22);gui.LightInfluence=0;gui.MaxDistance=68
    gui.Parent=self.options.parent
    local plus=Instance.new('TextLabel')
-   plus.Size=UDim2.fromScale(1,1);plus.BackgroundTransparency=1;plus.FontFace=Font.new('rbxasset://fonts/families/BuilderMono.json',Enum.FontWeight.Bold)
+   plus.Size=UDim2.fromScale(1,1);plus.BackgroundTransparency=1;plus.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
    plus.Text='+';plus.TextColor3=Color3.fromRGB(138,255,151);plus.TextSize=22;plus.Parent=gui
    available={gui=gui,text=plus};table.insert(self.cues,available)
   end
