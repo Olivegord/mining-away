@@ -8033,11 +8033,14 @@ addPlayer=function(pl)
   local firstField=scene.runStart or scene.fields[1].center
   if scene.fieldTools then scene.fieldTools:clear(p) end
   p.hazardAt={}
-  -- Cozy (owner, Nov 26: "no dying"): nothing takes health; anything that
-  -- still would is undone at once, and a body never falls apart.
+  -- Cozy (owner, Nov 26: "no dying"): nothing takes health, and health is
+  -- endless so no hit of any size can bring it to zero (seen in Play: a
+  -- 150 hit on 100 health killed in one step, before any restore could run).
+  -- Anything that lowers it is undone at once; a body never falls apart.
   local humanoid=ch:FindFirstChildOfClass('Humanoid') or ch:WaitForChild('Humanoid',5)
   if humanoid then
    humanoid.BreakJointsOnDeath=false
+   humanoid.MaxHealth=math.huge;humanoid.Health=math.huge
    humanoid.HealthChanged:Connect(function(health)
     if health>0 and health<humanoid.MaxHealth then humanoid.Health=humanoid.MaxHealth end
    end)

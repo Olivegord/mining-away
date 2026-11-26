@@ -42,8 +42,8 @@ V.LOOKS={
   exposure=.02,saturation=-.12,contrast=.08,sunTint=rgb(255,196,140),grade=rgb(255,226,196),hud=rgb(236,190,146),dome=rgb(255,196,140),
   cloud={cover=.72,density=.62,color=rgb(140,100,70)},bloom=.5,dof=.12},
  -- A charged violet cast, lightning walking the horizon, the ground steel-blue.
- ion={air=rgb(156,148,214),decay=rgb(70,60,120),density=.34,offset=.3,haze=1.6,glare=0,sun=.88,fill=.98,tint=rgb(214,216,255),bottom=rgb(20,16,70),
-  exposure=0,saturation=-.22,contrast=.12,sunTint=rgb(190,198,255),grade=rgb(220,224,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
+ ion={air=rgb(156,148,214),decay=rgb(70,60,120),density=.34,offset=.3,haze=1.6,glare=0,sun=.88,fill=.98,tint=rgb(226,228,255),bottom=rgb(20,16,70),
+  exposure=0,saturation=-.12,contrast=.12,sunTint=rgb(198,204,255),grade=rgb(232,234,255),hud=rgb(180,194,255),dome=rgb(170,196,255),
   cloud={cover=.8,density=.66,color=rgb(70,68,104)},bloom=.8,dof=.1},
  -- Warm grey fallout drifting down: a faded, sepia-leaning grade.
  ash={air=rgb(184,172,160),decay=rgb(100,92,84),density=.32,offset=.28,haze=1.4,glare=0,sun=.9,fill=.98,tint=rgb(246,238,230),bottom=rgb(50,46,44),
@@ -231,17 +231,17 @@ function V:shelter(v,look,k)
  local cast=look.dome:Lerp(rgb(200,224,255),.5)
  v.density+=(math.min(v.density,.42)-v.density)*k
  v.offset+=(.08-v.offset)*k
- v.haze+=(1.2*day-v.haze)*k
+ v.haze+=(.75*day-v.haze)*k
  v.airColor=v.airColor:Lerp(scale(rgb(196,214,236),day),k)
  v.airDecay=v.airDecay:Lerp(scale(rgb(120,150,190),day),k)
- v.glare+=(.25*day-v.glare)*k
- v.exposure+=.12*day*k
+ v.glare+=(.15*day-v.glare)*k
+ v.exposure+=.04*day*k
  v.saturation+=.12*k
  v.contrast+=.04*k
- v.tint=v.tint:Lerp(Color3.new(1,1,1):Lerp(cast,.45),k)
+ v.tint=v.tint:Lerp(Color3.new(1,1,1):Lerp(cast,.25),k)
  v.bottomTint=v.bottomTint:Lerp(rgb(30,50,90),k)
- v.ambient=v.ambient:Lerp(scale(mul(v.ambient,cast),1+.18*day),k)
- v.outdoor=v.outdoor:Lerp(scale(mul(v.outdoor,cast),1+.18*day),k)
+ v.ambient=v.ambient:Lerp(scale(mul(v.ambient,cast),1+.06*day),k)
+ v.outdoor=v.outdoor:Lerp(scale(mul(v.outdoor,cast),1+.06*day),k)
  v.sunTint=v.sunTint:Lerp(rgb(214,230,255),k)
 end
 function V:step(dt)

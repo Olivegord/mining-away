@@ -4,7 +4,9 @@ October 31, 2026. Existing place **136098934779395**, branch `codex/restore-feel
 
 ## Audio
 
-The client rotates three APM tracks with two-second fades at normal playback speed. Music starts quietly at 0.14 group volume, drops to 0.085 in menus and 0.055 during combat, and never delays input or drone rendering while loading. Missing tracks are skipped; if none load the game stays quiet and can recover when a track becomes available. The original unused soundtrack candidates remain preserved in ServerStorage.
+**Music (Nov 26, cozy): lofi only.** The old ambient songs are gone. `src/Soundscape.lua` `TRACKS` holds 13 Roblox-licensed lofi tracks: from APM Music's *LOFI HIP HOP* album (Afro Dizzy library) Sunday In Bed 9047104336, Beach Cushions 9047104411, Home Town Easy 9047104571, Decompression 9047104650, Time Goes By 9047104919, Light Dreamer 9047105702, Down In Brooklyn 9047105249, I'll Show Ya 9047105000; and DistroKid lofi: Floating On Clouds 134857517369161, Desk Lamp Glow 84638374437335, Moonlit Notes and Coffee Pots 138276578183464, lofi hip hop chill – smooth beats & cozy room 112489000993233, Sunday Morning Keys with Jazz Piano 73303361159954. Each loaded in Studio on Nov 26 (139–244 s). `src/MusicDirector.lua` plays them as a shuffled bag, continuously, 3–8 s apart; a track that will not load is skipped. Group volume .27 (menus .22). Drone beeps use ProSoundEffects "Nasa Transmission Beep 2 (SFX)" 9117060349 at fixed pitches.
+
+(Before Nov 26: the client rotated three APM tracks with two-second fades at normal playback speed. Music started quietly at 0.14 group volume, dropped to 0.085 in menus and 0.055 during combat, and never delayed input or drone rendering while loading. The original unused soundtrack candidates remain preserved in ServerStorage.)
 
 The added clips were found through Studio's Toolbox/Creator Store search. MarketplaceService metadata confirmed each asset ID, name, Audio type and creator. The source uses the IDs directly, following Roblox's documented [Creator Store audio workflow](https://create.roblox.com/docs/audio/assets). No third-party model scripts are imported.
 
