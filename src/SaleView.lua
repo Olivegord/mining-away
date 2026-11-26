@@ -2,16 +2,14 @@
 -- turn with its modifiers, then breaks them into one large running total.
 local Ledger=require('./SaleLedger')
 local Sale={};Sale.__index=Sale;Sale.Ledger=Ledger
--- Flat (owner, Nov 25 UI overhaul): Builder Mono over a soot edge, square
--- chips instead of gold coins. Money is yellow (owner, Nov 25 later: "add
--- splashes of color. very bright color ... the parts that matter are super
--- cool and colorful"): the sale's numbers and the chips that fly to the
--- HUD's yellow cash strip.
+-- Roblox, minimal (owner, Nov 25, last: "this is roblox for kids"): money
+-- is gold with a dark outline, the summary white with a dark outline, and
+-- round gold coins fly into the HUD's coin.
 local BONE=Color3.fromRGB(246,244,243)
-local CASH=Color3.fromRGB(255,214,0)
-local PAPER=Color3.fromRGB(208,201,200)
-local BONUS=Color3.fromRGB(255,255,255)
-local INK=Color3.fromRGB(78,73,72)
+local CASH=Color3.fromRGB(255,193,37)
+local PAPER=Color3.fromRGB(246,244,243)
+local BONUS=Color3.fromRGB(120,230,140)
+local INK=Color3.fromRGB(46,43,43)
 local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local SHOWN=5
 local LAND,STAGGER=.34,.07
@@ -173,8 +171,9 @@ local function rockLabel(ore,group,width)
  for i,chip in ipairs(list) do
   local text=Instance.new('TextLabel');text.LayoutOrder=i;text.Text=chip.text
   text.Size=UDim2.fromScale(math.min(.62,.96/#list-.03),1);text.TextScaled=true;text.FontFace=MONO_BOLD
-  text.TextColor3=chip.color:Lerp(BONE,.3);text.BackgroundColor3=INK;text.BackgroundTransparency=0
+  text.TextColor3=chip.color:Lerp(BONE,.3);text.BackgroundColor3=INK;text.BackgroundTransparency=.1
   text.BorderSizePixel=0;text.Parent=row
+  local round=Instance.new('UICorner');round.CornerRadius=UDim.new(.5,0);round.Parent=text
   local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(.06,0);pad.PaddingRight=UDim.new(.06,0)
   pad.PaddingTop=UDim.new(.12,0);pad.PaddingBottom=UDim.new(.12,0);pad.Parent=text
  end
@@ -450,8 +449,10 @@ function Sale:cashOut(receipt)
  else
   local count=amounts.Money>0 and COINS or 0
   for i=1,count do
-   local coin=Instance.new('Frame');coin.Name='Coin';coin.AnchorPoint=Vector2.new(.5,.5);coin.Size=UDim2.fromOffset(10,10)
+   local coin=Instance.new('Frame');coin.Name='Coin';coin.AnchorPoint=Vector2.new(.5,.5);coin.Size=UDim2.fromOffset(16,16)
    coin.BackgroundColor3=CASH;coin.BorderSizePixel=0;coin.Parent=gui
+   local disc=Instance.new('UICorner');disc.CornerRadius=UDim.new(.5,0);disc.Parent=coin
+   local rim=Instance.new('UIStroke');rim.Color=Color3.fromRGB(226,156,12);rim.Thickness=2;rim.Parent=coin
    local angle=(i/count)*math.pi*2+math.random()*.6
    local speed=170+math.random()*150
    table.insert(cash.coins,{gui=coin,from=origin-gui.AbsolutePosition,velocity=Vector2.new(math.cos(angle),math.sin(angle)-.6)*speed,
@@ -483,7 +484,7 @@ function Sale:stepCash(now)
     local k=math.clamp((t-(coin.flyAt-coin.delay))/.38,0,1)
     local eased=k*k*(3-2*k)
     local pos=(coin.spread or spread):Lerp(goal,eased)
-    coin.gui.Position=UDim2.fromOffset(pos.X,pos.Y);coin.gui.Size=UDim2.fromOffset(10-2*eased,10-2*eased)
+    coin.gui.Position=UDim2.fromOffset(pos.X,pos.Y);coin.gui.Size=UDim2.fromOffset(16-4*eased,16-4*eased)
     if k>=1 then
      coin.done=true;coin.gui:Destroy();cash.landed+=1
      local last=cash.landed>=#cash.coins

@@ -6,23 +6,23 @@ local RunService = game:GetService('RunService')
 local interfaceKit=nil
 local HUD = {}
 HUD.__index = HUD
--- The Flat language (owner, Nov 25: "UI OVERHAUL ... super flat and grid
--- based with barely any text"; the client's Shops.Flat, reached here as
--- refs.interface.flat): warm greys, square blocks on an 8 px grid, Builder
--- Mono, grain on the blocks that matter. Splashes of pure primary colour on
--- the parts that matter (owner, Nov 25 later: "very bright color. like 255 0
--- 0 kind of red and other primary colors ... the parts that matter are super
--- cool and colorful"): cash on a yellow strip, what to do next in yellow,
--- progress in blue, a full bag in red. Everything else stays warm grey.
+-- The game's UI language (the client's Shops.Flat, reached here as
+-- refs.interface.flat). Roblox, minimal (owner, Nov 25, last: "this is
+-- roblox for kids", "i do like the grid pattern and the whites", "roblox and
+-- minimal"): one white rounded card with a soft shadow; cash beside a gold
+-- coin; the bag as a grid of rounded squares that fill blue and go red when
+-- full; pill bars that fill blue and turn green when ready; the hint line a
+-- dark pill under the card, calls to action in gold.
 local C = {
- panel=Color3.fromRGB(78,73,72), line=Color3.fromRGB(46,43,43),
- text=Color3.fromRGB(246,244,243), muted=Color3.fromRGB(196,189,188),
- blue=Color3.fromRGB(232,227,226), green=Color3.fromRGB(232,227,226),
- red=Color3.fromRGB(168,160,159), track=Color3.fromRGB(102,96,95),
- money=Color3.fromRGB(46,43,43), gold=Color3.fromRGB(255,214,0), violet=Color3.fromRGB(208,201,200),
- card=Color3.fromRGB(78,73,72), coin=Color3.fromRGB(46,43,43), coinEdge=Color3.fromRGB(78,73,72), caption=Color3.fromRGB(168,160,159),
+ panel=Color3.fromRGB(246,244,243), line=Color3.fromRGB(232,227,226),
+ text=Color3.fromRGB(46,43,43), muted=Color3.fromRGB(128,121,119),
+ blue=Color3.fromRGB(41,148,255), green=Color3.fromRGB(28,160,64),
+ red=Color3.fromRGB(235,64,64), track=Color3.fromRGB(232,227,226),
+ money=Color3.fromRGB(46,43,43), gold=Color3.fromRGB(28,160,64), violet=Color3.fromRGB(208,201,200),
+ card=Color3.fromRGB(246,244,243), coin=Color3.fromRGB(255,193,37), coinEdge=Color3.fromRGB(226,156,12), caption=Color3.fromRGB(128,121,119),
  bone=Color3.fromRGB(246,244,243), paper=Color3.fromRGB(232,227,226), stone=Color3.fromRGB(208,201,200), ash=Color3.fromRGB(128,121,119),
- cash=Color3.fromRGB(255,214,0), alarm=Color3.fromRGB(255,0,0), progress=Color3.fromRGB(0,64,255),
+ cash=Color3.fromRGB(255,193,37), alarm=Color3.fromRGB(255,82,82), progress=Color3.fromRGB(41,148,255),
+ ready=Color3.fromRGB(52,199,89), go=Color3.fromRGB(28,160,64), dark=Color3.fromRGB(46,43,43), white=Color3.new(1,1,1),
 }
 local MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
 local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
@@ -44,6 +44,11 @@ local function text(parent: Instance, name: string, x: number, y: number, w: num
  t.TextXAlignment=Enum.TextXAlignment.Left; t.TextTruncate=Enum.TextTruncate.AtEnd; t.Text=''
  t.ZIndex=parent:IsA('GuiObject') and parent.ZIndex+1 or 2; t.Parent=parent
  return t
+end
+local function round(f: GuiObject, r: any)
+ local c=f:FindFirstChildOfClass('UICorner') or Instance.new('UICorner')
+ c.CornerRadius=r=='pill' and UDim.new(.5,0) or UDim.new(0,r or 8);c.Parent=f
+ return f
 end
 local function plain(f: GuiObject)
  if interfaceKit then interfaceKit.unskin(f) end
@@ -69,12 +74,13 @@ function HUD.styleWorldLabel(gui: BillboardGui)
   if field then label.Text=tostring(field)..'  '..string.upper(anchor.Parent.Name)
   elseif names[anchor.Name] then label.Text=names[anchor.Name] end
   label.AnchorPoint=Vector2.new(.5,.5); label.Position=UDim2.fromScale(.5,.5); label.Size=UDim2.fromScale(1,1)
-  label.BackgroundColor3=C.panel; label.BackgroundTransparency=0
-  label.TextColor3=C.text; label.FontFace=MONO_BOLD
+  label.BackgroundColor3=C.dark; label.BackgroundTransparency=.12
+  label.TextColor3=C.white; label.FontFace=HEAVY
   label.TextScaled=false; label.TextSize=14; label.TextWrapped=false; label.TextStrokeTransparency=1
   label.BorderSizePixel=0
   for _,v in label:GetChildren() do if v:IsA('UISizeConstraint') or v:IsA('UITextSizeConstraint') or v:IsA('UIPadding') then v:Destroy() end end
-  for _,v in label:GetChildren() do if v:IsA('UICorner') or v:IsA('UIStroke') then v:Destroy() end end
+  for _,v in label:GetChildren() do if v:IsA('UIStroke') then v:Destroy() end end
+  round(label,'pill')
  end
 end
 
@@ -86,10 +92,10 @@ function HUD.attachHealth(view: Model, source: Instance, color: Color3, turret: 
 	gui.Name = 'TacticalHealth'; gui.Adornee = anchor; gui.AlwaysOnTop = false; gui.LightInfluence=0
 	gui.Size = UDim2.fromScale(turret and 5.5 or 2.6, .3); gui.MaxDistance = turret and 120 or 75
 	gui.StudsOffsetWorldSpace = Vector3.new(0, turret and 6 or 2, 0); gui.Parent = anchor
-	local track = frame(gui, 'Track', C.panel); track.Size = UDim2.fromScale(1, 1); track.ClipsDescendants = true
+	local track = frame(gui, 'Track', C.dark); track.Size = UDim2.fromScale(1, 1); track.BackgroundTransparency=.3; round(track,'pill')
 	track.AnchorPoint=Vector2.new(.5,.5); track.Position=UDim2.fromScale(.5,.5)
 	local cap=Instance.new('UISizeConstraint'); cap.MaxSize=Vector2.new(turret and 84 or 44,6); cap.Parent=track
-	local fill = frame(track, 'Fill', color);fill.Position=UDim2.fromScale(0,0)
+	local fill = frame(track, 'Fill', color);fill.Position=UDim2.fromScale(0,0);round(fill,'pill')
 	local function update()
 		local health = source:GetAttribute('HP') or 0
 		local maximum = source:GetAttribute('MaxHP') or 1
@@ -132,15 +138,15 @@ function HUD.new(refs: any)
   if money then
    -- Cash leads the card: a coin and a large number that rolls to its value,
    -- with what just came in floating beside it.
-   -- No coin: a small square marks cash (sale credits fly into it) and the
-   -- number sits beside it on the card's bone strip.
+   -- A gold coin (sale credits fly into it) and the number beside it.
    name.Visible=false
-   local coin=frame(row,'Coin',C.coin);coin.Size=UDim2.fromOffset(12,12);coin.Position=UDim2.fromOffset(0,20)
-   local mark=text(coin,'Mark',0,0,8,8,1,C.coin);mark.Text='';mark.Visible=false
-   value.Position=UDim2.fromOffset(22,0);value.Size=UDim2.fromOffset(150,52);value.TextSize=36;value.FontFace=HEAVY
+   local coin=frame(row,'Coin',C.coin);coin.Size=UDim2.fromOffset(26,26);coin.Position=UDim2.fromOffset(0,13);round(coin,'pill')
+   local rim=frame(coin,'Rim',C.coinEdge);rim.AnchorPoint=Vector2.new(.5,.5);rim.Position=UDim2.fromScale(.5,.5);rim.Size=UDim2.fromScale(.62,.62);round(rim,'pill')
+   local face=frame(rim,'Face',Color3.fromRGB(255,214,92));face.AnchorPoint=Vector2.new(.5,.5);face.Position=UDim2.fromScale(.5,.5);face.Size=UDim2.new(1,-3,1,-3);round(face,'pill')
+   value.Position=UDim2.fromOffset(36,0);value.Size=UDim2.fromOffset(150,52);value.TextSize=34;value.FontFace=HEAVY
    value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=C.money;value.Text='0'
    value.TextStrokeTransparency=1
-   local gain=text(row,'Gain',WIDTH-100,0,100,52,16,C.panel);gain.TextXAlignment=Enum.TextXAlignment.Right;gain.FontFace=MONO_BOLD;gain.TextTransparency=1
+   local gain=text(row,'Gain',WIDTH-100,0,100,52,17,C.go);gain.TextXAlignment=Enum.TextXAlignment.Right;gain.FontFace=HEAVY;gain.TextTransparency=1
    entry.coin=coin;entry.gain=gain;entry.shown=0;entry.gainAmount=0;entry.gainAt=-10
   end
   self.wallets[i]=entry
@@ -148,11 +154,10 @@ function HUD.new(refs: any)
  -- The pinned next goal (the cheapest gear upgrade not yet maxed) and how
  -- close the wallet is to it.
  self.goal=frame(refs.resources,'NextGoal',C.panel);plain(self.goal);self.goal.Visible=false
- self.goalName=text(self.goal,'Goal',0,0,170,24,16,C.muted)
- self.goalPrice=text(self.goal,'Price',WIDTH-90,0,90,24,16,C.text);self.goalPrice.TextXAlignment=Enum.TextXAlignment.Right;self.goalPrice.FontFace=MONO_BOLD
- self.goalTrack=frame(self.goal,'Track',C.track);self.goalTrack.Position=UDim2.fromOffset(0,28);self.goalTrack.Size=UDim2.fromOffset(WIDTH,6)
- self.goalFill=frame(self.goalTrack,'Fill',C.stone);self.goalFill.Size=UDim2.fromScale(0,1)
- self.goalGrain=self.flat and select(2,self.flat.grain(self.goalFill,.5)) or nil
+ self.goalName=text(self.goal,'Goal',0,0,170,24,16,C.muted);self.goalName.FontFace=MONO_BOLD
+ self.goalPrice=text(self.goal,'Price',WIDTH-90,0,90,24,17,C.text);self.goalPrice.TextXAlignment=Enum.TextXAlignment.Right;self.goalPrice.FontFace=HEAVY
+ self.goalTrack=frame(self.goal,'Track',C.track);self.goalTrack.Position=UDim2.fromOffset(0,26);self.goalTrack.Size=UDim2.fromOffset(WIDTH,8);round(self.goalTrack,'pill')
+ self.goalFill=frame(self.goalTrack,'Fill',C.progress);self.goalFill.Size=UDim2.fromScale(0,1);round(self.goalFill,'pill')
  self.cargo=frame(refs.resources,'CargoCounter',C.panel);plain(self.cargo)
  local name=text(self.cargo,'Caption',0,0,40,24,16,C.caption);name.Text='Bag'
  -- What the bag would sell for now (marks included): the reason to go sell.
@@ -161,36 +166,37 @@ function HUD.new(refs: any)
  refs.cargoText.TextXAlignment=Enum.TextXAlignment.Right;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
- -- The bag's squares; when the bag is full they fill with live grain.
+ -- The bag's squares (a grid, two rows); a full bag turns them red.
  for i=1,BAG_CELLS do
-  local slot=frame(self.cargo,'Capacity'..i,C.track)
-  slot.ClipsDescendants=true
-  local fill=frame(slot,'Filled',C.blue)
+  local slot=frame(self.cargo,'Capacity'..i,C.track);round(slot,4)
+  local fill=frame(slot,'Filled',C.blue);round(fill,4)
   fill.Size=UDim2.fromScale(0,1)
-  local grain=self.flat and select(2,self.flat.grain(slot,0,slot.ZIndex+2)) or nil
-  self.cargoSlots[i]={track=slot,fill=fill,grain=grain}
+  self.cargoSlots[i]={track=slot,fill=fill}
  end
- self.sellGuide=text(self.cargo,'SellGuide',22,34,158,22,15,C.gold);self.sellGuide.FontFace=MONO_BOLD
- self.sellArrow=text(self.cargo,'SellDirection',0,34,18,22,16,C.gold)
+ self.sellGuide=text(self.cargo,'SellGuide',22,34,158,22,16,C.go);self.sellGuide.FontFace=HEAVY
+ self.sellArrow=text(self.cargo,'SellDirection',0,34,18,22,16,C.go)
  self.sellArrow.Text='▲';self.sellArrow.TextXAlignment=Enum.TextXAlignment.Center
  self.battery=frame(refs.resources,'BatteryCounter',C.panel);plain(self.battery);self.battery.Visible=false
  text(self.battery,'Caption',0,0,90,28,16,C.caption).Text='Power'
- self.batteryValue=text(self.battery,'Charge',WIDTH-110,0,110,28,16,C.text);self.batteryValue.TextXAlignment=Enum.TextXAlignment.Right;self.batteryValue.FontFace=MONO_BOLD
+ self.batteryValue=text(self.battery,'Charge',WIDTH-110,0,110,28,16,C.text);self.batteryValue.TextXAlignment=Enum.TextXAlignment.Right;self.batteryValue.FontFace=HEAVY
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
  text(self.growth,'Caption',0,0,98,24,16,C.caption).Text='Next drone'
- self.growthValue=text(self.growth,'Progress',WIDTH-90,0,90,24,16,C.text);self.growthValue.TextXAlignment=Enum.TextXAlignment.Right;self.growthValue.FontFace=MONO_BOLD
- self.growthTrack=frame(self.growth,'Track',C.track);self.growthTrack.Position=UDim2.fromOffset(0,26)
- self.growthFill=frame(self.growthTrack,'Fill',C.stone);self.growthFill.Size=UDim2.fromScale(0,1)
+ self.growthValue=text(self.growth,'Progress',WIDTH-90,0,90,24,16,C.text);self.growthValue.TextXAlignment=Enum.TextXAlignment.Right;self.growthValue.FontFace=HEAVY
+ self.growthTrack=frame(self.growth,'Track',C.track);self.growthTrack.Position=UDim2.fromOffset(0,24);round(self.growthTrack,'pill')
+ self.growthFill=frame(self.growthTrack,'Fill',C.progress);self.growthFill.Size=UDim2.fromScale(0,1);round(self.growthFill,'pill')
  -- Dig Cube: how deep you are and which ore that layer holds (deeper pays more).
  self.depth=frame(refs.resources,'DigDepth',C.panel);plain(self.depth);self.depth.Visible=false
  text(self.depth,'Caption',0,0,70,28,16,C.caption).Text='Depth'
- self.depthValue=text(self.depth,'Layer',WIDTH-150,0,150,28,16,C.text);self.depthValue.TextXAlignment=Enum.TextXAlignment.Right;self.depthValue.FontFace=MONO_BOLD
+ self.depthValue=text(self.depth,'Layer',WIDTH-150,0,150,28,16,C.text);self.depthValue.TextXAlignment=Enum.TextXAlignment.Right;self.depthValue.FontFace=HEAVY
  self.dock=frame(refs.root,'CommandDock',C.panel);plain(self.dock)
  self.selectorStatus=text(self.dock,'SelectorStatus',0,0,0,0,17,C.muted)
- self.selectorStatus.Visible=false;self.selectorStatus.TextStrokeTransparency=1;self.selectorStatus.FontFace=MONO_BOLD
+ self.selectorStatus.Visible=false;self.selectorStatus.TextStrokeTransparency=1;self.selectorStatus.FontFace=HEAVY
  for _,button in {refs.recall,refs.evade} do
-  button.Parent=self.dock;plain(button);button.Active=true;button.TextSize=16;button.FontFace=MONO_BOLD
-  button.TextXAlignment=Enum.TextXAlignment.Left;button.TextStrokeTransparency=1
+  button.Parent=self.dock;plain(button);button.Active=true;button.TextSize=16;button.FontFace=HEAVY
+  button.TextXAlignment=Enum.TextXAlignment.Center;button.TextStrokeTransparency=1
+  -- A dark pill like the hint line beside it.
+  button.BackgroundColor3=C.dark;button.BackgroundTransparency=.12;button.TextColor3=C.white
+  button:SetAttribute('EnabledColor',C.dark);round(button,'pill')
  end
  refs.unload.Visible=false;refs.test.Visible=false;refs.context.Visible=false
  self.connection=UIS.LastInputTypeChanged:Connect(function(input) self.input=input end)
@@ -369,7 +375,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
  end
  local limitless=capacity>=1e8
  self.worth.Text=(self.bagWorth or 0)>0 and ('$'..compact(self.bagWorth)) or ''
- local base=C.paper
+ local base=C.blue
  -- Segment i shows the unit that fills it: plain rock first, marked ore after.
  local colors={}
  for i=1,BAG_CELLS do
@@ -381,7 +387,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   colors[i]=color or base
  end
  self.bagTarget={ratio=ratio,colors=colors,limitless=limitless,width=width,capacity=capacity,amount=amount}
- self.refs.cargoText.TextColor3=full and C.gold or C.text
+ self.refs.cargoText.TextColor3=full and C.alarm or C.text
  local target=world:GetAttribute('PackCounterPosition')
  local character=player.Character
  local root=character and character:FindFirstChild('HumanoidRootPart')
@@ -399,7 +405,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   local delta=target-root.Position
   local distance=math.floor(delta.Magnitude+.5)
   self.sellGuide.Text=distance<=18 and 'Sell here' or (full and 'Full · sell ' or 'Sell ')..distance..'m'
-  self.sellGuide.TextColor3=full and C.gold or C.muted
+  self.sellGuide.TextColor3=full and C.alarm or C.go
   local camera=workspace.CurrentCamera
   if camera and distance>18 then
    local forward=Vector3.new(camera.CFrame.LookVector.X,0,camera.CFrame.LookVector.Z)
@@ -432,9 +438,9 @@ function HUD:animate(dt)
   entry.gain.TextTransparency=entry.gainAmount>0 and math.clamp((age-1.1)/.5,0,1) or 1
   entry.gain.Position=UDim2.fromOffset(100,reduced and 0 or math.floor(-6*math.clamp(age/1.6,0,1)+.5))
   local pulse=1-math.clamp((now-(entry.pulseAt or -10))/(entry.pulseDuration or .28),0,1)
-  local k=math.floor(4*pulse+.5)
-  entry.coin.Size=UDim2.fromOffset(10+k,10+k)
-  entry.coin.Position=UDim2.fromOffset(-math.floor(k/2),11-math.floor(k/2))
+  local k=math.floor(6*pulse+.5)
+  entry.coin.Size=UDim2.fromOffset(26+k,26+k)
+  entry.coin.Position=UDim2.fromOffset(-math.floor(k/2),13-math.floor(k/2))
  end
  local t=self.bagTarget
  if not t then return end
@@ -458,8 +464,7 @@ function HUD:animate(dt)
   slot.fill.Size=UDim2.fromScale(1,math.clamp(shownRatio*BAG_CELLS-(i-1),0,1))
   local newFill=i>math.floor((self.bagBefore or t.amount)/t.capacity*BAG_CELLS)
   -- A full bag turns red: the one thing to do now is sell.
-  slot.fill.BackgroundColor3=full and C.alarm or t.colors[i]:Lerp(C.text,newFill and glow*.8 or 0)
-  if slot.grain then slot.grain.ImageTransparency=full and (.55-fullPulse*.25) or 1 end
+  slot.fill.BackgroundColor3=full and C.alarm:Lerp(C.white,fullPulse*.25) or t.colors[i]:Lerp(C.white,newFill and glow*.7 or 0)
  end
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
@@ -504,7 +509,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
     if not entry.started and p then entry.started=true;entry.shown=balance end
     entry.target=balance
     entry.tile.Size=UDim2.fromOffset(width,moneyHeight);entry.tile.Position=UDim2.fromOffset(0,0);shown+=1
-    entry.value.TextColor3=C.money:Lerp(C.ash,pulse*.8)
+    entry.value.TextColor3=C.money:Lerp(C.go,pulse)
    else
     entry.tile.Size=UDim2.fromOffset(width,rowHeight);table.insert(extra,entry)
     local value=balance/100
@@ -534,15 +539,14 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   local have=wallet.Quartz or 0
   self.goal.Position=UDim2.fromOffset(0,top+4);self.goal.Size=UDim2.fromOffset(width,34)
   local ready=have>=goal.price
-  self.goalName.Text=string.upper(goal.title)
-  self.goalName.TextColor3=ready and C.gold or C.muted
+  self.goalName.Text=goal.title
+  self.goalName.TextColor3=ready and C.go or C.muted
   self.goalPrice.Text='$'..compact(goal.price)
-  self.goalTrack.Size=UDim2.fromOffset(width,6)
+  self.goalTrack.Size=UDim2.fromOffset(width,8)
   local fraction=math.clamp(have/math.max(1,goal.price),0,1)
   self.goalFill.Size=UDim2.fromScale(fraction,1)
-  self.goalFill.BackgroundColor3=ready and C.cash or C.progress
-  -- Ready: the bar turns to live grain.
-  if self.goalGrain then self.goalGrain.ImageTransparency=ready and .45 or 1 end
+  self.goalFill.Visible=fraction>.02
+  self.goalFill.BackgroundColor3=ready and C.ready or C.progress
  end
  local afterCargo=top+goalHeight+cargoHeight
  local depthLayer=digging and Players.LocalPlayer:GetAttribute('MA_DigLayer') or nil
@@ -551,30 +555,23 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  for i,entry in ipairs(extra) do entry.tile.Position=UDim2.fromOffset(0,fixed+(i-1)*rowHeight) end
  local height=fixed+#extra*rowHeight
  local sideY=8 -- Keep the flat list above the mobile movement controls.
- -- One flat soot block on the grid, cash on a bone strip across its top.
- local pad=8
+ -- One white rounded card with a soft shadow under it.
+ local pad=12
  if not self.cardStyled then
   self.cardStyled=true
   if r.skin then r.skin(r.resources,0,0);r.skin(self.selectorStatus,0,0) end
   r.resources.BackgroundColor3=C.card;r.resources.BackgroundTransparency=0;r.resources.BorderSizePixel=0
-  for _,v in r.resources:GetChildren() do if v:IsA('UICorner') or v:IsA('UIStroke') or v:IsA('UIGradient') then v:Destroy() end end
+  for _,v in r.resources:GetChildren() do if v:IsA('UIStroke') or v:IsA('UIGradient') or v:IsA('UIPadding') then v:Destroy() end end
+  round(r.resources,16)
   local padding=Instance.new('UIPadding');padding.PaddingLeft=UDim.new(0,pad);padding.PaddingRight=UDim.new(0,pad)
-  padding.PaddingTop=UDim.new(0,pad);padding.PaddingBottom=UDim.new(0,pad);padding.Parent=r.resources
-  -- Static on the card itself, faint (the grain lives on the blocks).
-  if self.flat then
-   local clip=self.flat.grain(r.resources,.06,r.resources.ZIndex)
-   clip.Position=UDim2.fromOffset(-pad,-pad);clip.Size=UDim2.new(1,pad*2,1,pad*2)
-  end
-  -- Cash sits on a yellow strip: the number that matters most.
-  self.moneyStrip=frame(r.resources,'CashStrip',C.cash);self.moneyStrip.ZIndex=r.resources.ZIndex
-  self.moneyStrip.Position=UDim2.fromOffset(-pad,-pad)
-  if self.flat then self.flat.grain(self.moneyStrip,.08,r.resources.ZIndex) end
-  self.selectorStatus.BackgroundColor3=C.card;self.selectorStatus.BackgroundTransparency=0
-  local statusPad=Instance.new('UIPadding');statusPad.PaddingLeft=UDim.new(0,10);statusPad.Parent=self.selectorStatus
+  padding.PaddingTop=UDim.new(0,pad-4);padding.PaddingBottom=UDim.new(0,pad);padding.Parent=r.resources
+  if self.flat and self.flat.shadow then self.flat.shadow(r.resources,4,.84,16) end
+  -- The hint line: a dark pill under the card.
+  self.selectorStatus.BackgroundColor3=C.dark;self.selectorStatus.BackgroundTransparency=.12
+  round(self.selectorStatus,'pill')
+  local statusPad=Instance.new('UIPadding');statusPad.PaddingLeft=UDim.new(0,16);statusPad.PaddingRight=UDim.new(0,16);statusPad.Parent=self.selectorStatus
  end
- self.moneyStrip.Visible=shown>0
- self.moneyStrip.Size=UDim2.fromOffset(width+pad*2,moneyHeight+pad+2)
- r.resources.Position=UDim2.fromOffset(12,sideY);r.resources.Size=UDim2.fromOffset(width+pad*2,height+pad*2);r.resources.Visible=not hidden
+ r.resources.Position=UDim2.fromOffset(12,sideY);r.resources.Size=UDim2.fromOffset(width+pad*2,height+pad*2-4);r.resources.Visible=not hidden
  self.cargo.Position=UDim2.fromOffset(0,top+goalHeight);self.cargo.Size=UDim2.fromOffset(width,cargoHeight)
  self.battery.Visible=batteryVisible
  self.battery.Position=UDim2.fromOffset(0,afterCargo);self.battery.Size=UDim2.fromOffset(width,rowHeight)
@@ -586,19 +583,20 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   local ore=Players.LocalPlayer:GetAttribute('MA_DigOre') or ''
   self.depthValue.Text=string.format('%d/%d  %s',depthLayer,Players.LocalPlayer:GetAttribute('MA_DigLayers') or 10,ore)
   local oreColor=Players.LocalPlayer:GetAttribute('MA_DigOreColor')
-  self.depthValue.TextColor3=typeof(oreColor)=='Color3' and oreColor:Lerp(Color3.new(1,1,1),.25) or C.text
+  self.depthValue.TextColor3=typeof(oreColor)=='Color3' and oreColor:Lerp(C.text,.4) or C.text
  end
  if growthVisible then
   local fraction=math.clamp((growth.earnings or 0)/math.max(1,growth.saleRequired),0,1)
   self.growthValue.Text=growth.eligible and 'Ready' or tostring(math.floor(fraction*100))..'%'
-  self.growthValue.TextColor3=growth.eligible and C.gold or C.text
-  self.growthTrack.Size=UDim2.fromOffset(width,4)
+  self.growthValue.TextColor3=growth.eligible and C.go or C.text
+  self.growthTrack.Size=UDim2.fromOffset(width,6)
   self.growthFill.Size=UDim2.fromScale(growth.eligible and 1 or fraction,1)
-  self.growthFill.BackgroundColor3=growth.eligible and C.cash or C.progress
+  self.growthFill.Visible=growth.eligible or fraction>.02
+  self.growthFill.BackgroundColor3=growth.eligible and C.ready or C.progress
  end
  local charge=math.floor(100*activity.battery/math.max(1,activity.maxBattery)+.5)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'
- self.batteryValue.TextColor3=activity.charging>0 and C.green or charge<25 and C.gold or C.text
+ self.batteryValue.TextColor3=activity.charging>0 and C.go or charge<25 and C.red or C.text
  r.cargoText.Position=UDim2.fromOffset(130,0);r.cargoText.Size=UDim2.fromOffset(width-130,24);r.cargoText.TextSize=16
  local working=activity.assigned;local delivering=activity.delivering
  local pin=Players.LocalPlayer:GetAttribute('MA_Selector')
@@ -637,14 +635,14 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local actions=(showStatusRow and 1 or 0)+(fighting and 1 or 0);local buttonHeight=touch and 48 or 44
  local recallWidth=showRecall and (statusText and 84 or width) or 0
  -- Wide enough for the line it carries (deposit and tow lines run long).
- local dockWidth=statusText and math.min(w-24,math.max(width+16,#statusText*9+36)) or width+16
+ local dockWidth=statusText and math.min(w-24,(showRecall and recallWidth+4 or 0)+math.max(140,#statusText*9+40)) or width+24
  self.dock.Size=UDim2.fromOffset(dockWidth,actions*buttonHeight)
- self.dock.Position=UDim2.fromOffset(12,sideY+height+pad*2+2)
+ self.dock.Position=UDim2.fromOffset(12,sideY+height+pad*2+6)
  r.recall.Visible=showRecall;r.recall.Position=UDim2.fromOffset(0,0);r.recall.Size=UDim2.fromOffset(recallWidth,buttonHeight)
  r.evade.Visible=fighting;r.evade.Position=UDim2.fromOffset(0,showStatusRow and buttonHeight or 0);r.evade.Size=UDim2.fromOffset(width,buttonHeight)
  self.selectorStatus.Visible=statusText~=nil
  self.selectorStatus.Text=statusText or ''
- self.selectorStatus.TextColor3=(guidance or status=='Working' or status=='SharedCut' or status=='BagFull' or status=='Surge' or status=='SurgeReady') and C.gold or C.text
+ self.selectorStatus.TextColor3=(guidance or status=='Working' or status=='SharedCut' or status=='BagFull' or status=='Surge' or status=='SurgeReady') and C.cash or C.white
  local statusX=showRecall and recallWidth+4 or 0
  self.selectorStatus.Position=UDim2.fromOffset(statusX,0)
  self.selectorStatus.Size=UDim2.fromOffset(math.max(0,dockWidth-statusX),buttonHeight)

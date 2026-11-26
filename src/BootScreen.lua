@@ -2,9 +2,9 @@
 -- game, such as loading screen etc"). Bundled as Interface.Boot (the client
 -- bundle has no room for another top-level local).
 --
--- 1. Loading: a taupe card with colour blocks at its edges, the wordmark,
---    and the colour band filling as real steps finish (world, assets,
---    character, save, client ready), never a timer.
+-- 1. Loading: a white cover with a faint grid pattern, the wordmark on a
+--    white rounded plate, and a pill bar filling as real steps finish
+--    (world, assets, character, save, client ready), never a timer.
 -- 2. Title: the card lifts off the live world, the camera slowly circles the
 --    hub, PLAY waits (click, tap, Enter, Space or gamepad A).
 -- 3. Play: the camera flies down behind your character into the normal
@@ -22,38 +22,27 @@ local StarterGui=game:GetService('StarterGui')
 local TweenService=game:GetService('TweenService')
 
 local B={}
--- Flat (owner, Nov 25 UI overhaul, after the reference cube film): warm
--- taupe under live grain, square blocks. With splashes of pure primary
--- colour (owner, Nov 25 later: "add splashes of color. very bright color.
--- like 255 0 0 kind of red and other primary colors. especially in the
--- loading screen. the whole thesis of the enviroment is its pretty bland,
--- but the parts that matter are super cool and colorful"): blocks of red,
--- yellow and blue reach in from the cover's edges; the wordmark is a bone
--- plate beside a red square; the loading bar under it is the colour band,
--- uncovered red, then yellow, then blue as the real steps finish. When the
--- card lifts, the edge blocks pull back out and over the plain live world
--- only the wordmark, its full band and a red PLAY stay.
+-- Roblox, minimal (owner, Nov 25, last: "the design language turned into
+-- bauhaus?????? no. this is roblox for kids", "i do like the grid pattern
+-- and the whites", "roblox and minimal"). The flat pass's colour blocks,
+-- red square and colour band are gone: the cover is white with a faint grid
+-- pattern, the wordmark sits on a white rounded plate with a soft shadow,
+-- the bar is a blue pill that turns green when ready, and PLAY is a big
+-- green button pressed down onto its lip. When the cover lifts, only the
+-- plate and PLAY stay over the live world.
 local COAL=Color3.fromRGB(46,43,43)
 local SOOT=Color3.fromRGB(78,73,72)
-local TAUPE=Color3.fromRGB(168,160,159)
+local ASH=Color3.fromRGB(128,121,119)
 local STONE=Color3.fromRGB(208,201,200)
+local PAPER=Color3.fromRGB(232,227,226)
 local BONE=Color3.fromRGB(246,244,243)
-local RED=Color3.fromRGB(255,0,0)
-local YELLOW=Color3.fromRGB(255,214,0)
-local BLUE=Color3.fromRGB(0,64,255)
+local WHITE=Color3.new(1,1,1)
+local GREEN=Color3.fromRGB(52,199,89)
+local GREEN_LIP=Color3.fromRGB(40,155,69)
+local BLUE=Color3.fromRGB(41,148,255)
 local INK=COAL
 local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
--- The colour blocks on the cover: where each sits, how it is sized (yy:
--- both sides measured on the screen's height, so squares stay square) and
--- the edge it grows out of and pulls back into.
-local SPLASHES={
- {name='Yellow',color=YELLOW,anchor=Vector2.new(0,0),pos=UDim2.fromScale(0,0),size=UDim2.new(.36,0,0,40),axis='x',grain=.2},
- {name='Blue',color=BLUE,anchor=Vector2.new(1,0),pos=UDim2.fromScale(1,0),size=UDim2.fromScale(.3,.3),yy=true,axis='y',grain=.2},
- {name='Soot',color=SOOT,anchor=Vector2.new(1,0),pos=UDim2.new(1,0,.3,8),size=UDim2.new(.3,0,0,16),yy=true,axis='x',grain=.3},
- {name='Red',color=RED,anchor=Vector2.new(0,1),pos=UDim2.fromScale(0,1),size=UDim2.fromScale(.16,.4),yy=true,axis='y',grain=.2},
- {name='Coal',color=COAL,anchor=Vector2.new(1,1),pos=UDim2.fromScale(1,1),size=UDim2.new(.24,0,0,24),axis='x',grain=.25},
-}
 local STEPS={'world','assets','character','profile','ready'}
 local STATUS={world='Finding the hub',assets='Polishing crystals',character='Waking your drones',profile='Reading your save',ready='Charging up'}
 local TIPS={
@@ -133,79 +122,61 @@ local function play(name,level)
  if state and state.audio then pcall(function() state.audio:play(name,nil,{level=level or 1}) end) end
 end
 
+local function round(o,r)
+ local c=Instance.new('UICorner');c.CornerRadius=r=='pill' and UDim.new(.5,0) or UDim.new(0,r or 12);c.Parent=o
+ return o
+end
 local function build(pg)
  local flat=Shops and Shops.Flat
- local function grain(parent,alpha)
-  return flat and select(2,flat.grain(parent,alpha)) or nil
- end
  local gui=Instance.new('ScreenGui');gui.Name='MiningAwayBoot';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false
  gui.DisplayOrder=60;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
- local cover=block(gui,'Cover',TAUPE,{Size=UDim2.fromScale(1,1),ZIndex=1})
- local coverGrain=grain(cover,.18)
- -- Over the live world on the title: a faint dark veil, so the blocks read
- -- on any sky.
+ local cover=block(gui,'Cover',BONE,{Size=UDim2.fromScale(1,1),ZIndex=1})
+ local grid=flat and flat.gridPattern and flat.gridPattern(cover,32,PAPER,0,1) or nil
+ -- Over the live world on the title: a faint dark veil.
  local vignette=block(gui,'Vignette',INK,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2})
- -- The colour blocks reach in from the edges, one after another.
- local splashes={}
- for i,sp in ipairs(SPLASHES) do
-  local f=block(gui,'Splash'..sp.name,sp.color,{AnchorPoint=sp.anchor,Position=sp.pos,Size=sp.size,ZIndex=3,
-   SizeConstraint=sp.yy and Enum.SizeConstraint.RelativeYY or Enum.SizeConstraint.RelativeXY})
-  grain(f,sp.grain)
-  splashes[i]={frame=f,size=sp.size,axis=sp.axis}
-  if flat then flat.extend(f,sp.axis,sp.axis=='x' and sp.anchor.X or sp.anchor.Y,.8,.05+.09*(i-1)) end
- end
 
- -- The wordmark: a red square, a bone plate with DRONE, the band under both.
+ -- The wordmark on a white rounded plate; the bar and the step under it.
  local brand=block(gui,'Brand',BONE,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.42),
-  Size=UDim2.fromOffset(600,184),ZIndex=5})
+  Size=UDim2.fromOffset(560,250),ZIndex=5})
  local brandScale=Instance.new('UIScale');brandScale.Parent=brand
- local mark=block(brand,'Mark',RED,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(60,60),Size=UDim2.fromOffset(120,120),ZIndex=5})
- grain(mark,.18)
- local plate=block(brand,'Plate',BONE,{Position=UDim2.fromOffset(128,0),Size=UDim2.fromOffset(472,120),ZIndex=5,ClipsDescendants=true})
- grain(plate,.05)
- local drone=label(plate,'Drone',HEAVY,92,COAL,{Position=UDim2.fromOffset(22,0),Size=UDim2.new(1,-44,0,92),Text='DRONE',
-  TextXAlignment=Enum.TextXAlignment.Left,ZIndex=7})
- local revolution=label(plate,'Revolution',MONO_BOLD,15,SOOT,{Position=UDim2.fromOffset(26,88),Size=UDim2.new(1,-52,0,20),Text='R E V O L U T I O N',
-  TextXAlignment=Enum.TextXAlignment.Left,ZIndex=7})
- -- The loading bar is the band itself: a stone track, the colours uncovered
- -- from the left as the steps finish.
- local track=block(brand,'Track',STONE,{Position=UDim2.fromOffset(0,128),Size=UDim2.fromOffset(600,24),ZIndex=5})
- local fill=block(track,'Fill',STONE,{BackgroundTransparency=1,Size=UDim2.fromScale(0,1),ClipsDescendants=true,ZIndex=6})
- if flat and flat.band then flat.band(fill,.2,{Size=UDim2.fromOffset(600,24),ZIndex=6})
- else block(fill,'Band',YELLOW,{Size=UDim2.fromOffset(600,24),ZIndex=6}) end
- local status=label(brand,'Status',MONO_BOLD,13,COAL,{Position=UDim2.fromOffset(0,160),Size=UDim2.fromOffset(600,20),
-  TextXAlignment=Enum.TextXAlignment.Left,ZIndex=5})
- if flat then
-  flat.turnIn(mark,.7,.1)
-  flat.wipe(plate,TAUPE,.7,.25,'right')
-  flat.extend(track,'x',0,.9,.35)
- end
+ local shade=round(block(brand,'Shadow',COAL,{Position=UDim2.fromOffset(0,8),Size=UDim2.fromOffset(560,168),BackgroundTransparency=.86,ZIndex=5}),24)
+ local plate=round(block(brand,'Plate',WHITE,{Size=UDim2.fromOffset(560,168),ZIndex=6}),24)
+ local drone=label(plate,'Drone',HEAVY,92,COAL,{Position=UDim2.fromOffset(0,14),Size=UDim2.new(1,0,0,96),Text='DRONE',
+  TextXAlignment=Enum.TextXAlignment.Center,ZIndex=7})
+ local revolution=label(plate,'Revolution',MONO_BOLD,18,ASH,{Position=UDim2.fromOffset(0,112),Size=UDim2.new(1,0,0,24),Text='R E V O L U T I O N',
+  TextXAlignment=Enum.TextXAlignment.Center,ZIndex=7})
+ local track=round(block(brand,'Track',STONE,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,198),Size=UDim2.fromOffset(400,14),ZIndex=5}),'pill')
+ local fill=round(block(track,'Fill',BLUE,{Size=UDim2.fromScale(0,1),ZIndex=6}),'pill')
+ local status=label(brand,'Status',MONO_BOLD,15,ASH,{Position=UDim2.fromOffset(0,220),Size=UDim2.fromOffset(560,22),
+  TextXAlignment=Enum.TextXAlignment.Center,ZIndex=5})
+ if flat and flat.pop then flat.pop(plate,.55,.85,.05);flat.pop(shade,.55,.85,.05) end
 
- -- A tip along the bottom: a blue TIP block, the line on bone.
- local tip=block(gui,'Tip',BONE,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-24),Size=UDim2.fromOffset(0,32),
-  AutomaticSize=Enum.AutomaticSize.X,ZIndex=5})
- local row=Instance.new('UIListLayout');row.FillDirection=Enum.FillDirection.Horizontal;row.SortOrder=Enum.SortOrder.LayoutOrder;row.Parent=tip
- local tipTag=label(tip,'Tag',MONO_BOLD,13,BONE,{BackgroundTransparency=0,BackgroundColor3=BLUE,Size=UDim2.fromOffset(48,32),Text='TIP',LayoutOrder=1,ZIndex=6})
- local tipText=label(tip,'Line',MONO_BOLD,14,COAL,{Size=UDim2.fromOffset(0,32),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=2,ZIndex=6,
+ -- A tip along the bottom: a white pill, a blue Tip tag.
+ local tip=round(block(gui,'Tip',WHITE,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-28),Size=UDim2.fromOffset(0,40),
+  AutomaticSize=Enum.AutomaticSize.X,ZIndex=5}),'pill')
+ local tipPad=Instance.new('UIPadding');tipPad.PaddingLeft=UDim.new(0,5);tipPad.PaddingRight=UDim.new(0,6);tipPad.Parent=tip
+ local row=Instance.new('UIListLayout');row.FillDirection=Enum.FillDirection.Horizontal;row.SortOrder=Enum.SortOrder.LayoutOrder
+ row.VerticalAlignment=Enum.VerticalAlignment.Center;row.Parent=tip
+ local tipTag=round(label(tip,'Tag',HEAVY,15,WHITE,{BackgroundTransparency=0,BackgroundColor3=BLUE,Size=UDim2.fromOffset(52,30),Text='Tip',LayoutOrder=1,ZIndex=6}),'pill')
+ local tipText=label(tip,'Line',MONO_BOLD,16,SOOT,{Size=UDim2.fromOffset(0,40),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=2,ZIndex=6,
   TextTruncate=Enum.TextTruncate.AtEnd})
- pad(tipText,14)
- local tipLimit=Instance.new('UISizeConstraint');tipLimit.MaxSize=Vector2.new(640,32);tipLimit.Parent=tipText
+ pad(tipText,12)
+ local tipLimit=Instance.new('UISizeConstraint');tipLimit.MaxSize=Vector2.new(640,40);tipLimit.Parent=tipText
 
- -- PLAY: a red block on a coal lip; the key that starts it on a yellow block.
- local lip=block(gui,'PlayLip',COAL,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.66,6),Size=UDim2.fromOffset(216,56),Visible=false,ZIndex=5})
+ -- PLAY: a big green button on its darker lip; the key that starts it on a dark pill.
+ local lip=round(block(gui,'PlayLip',GREEN_LIP,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.66,6),Size=UDim2.fromOffset(240,64),Visible=false,ZIndex=5}),16)
  local button=Instance.new('TextButton');button.Name='Play';button.AnchorPoint=Vector2.new(.5,.5);button.Position=UDim2.fromScale(.5,.66)
- button.Size=UDim2.fromOffset(216,56);button.BackgroundColor3=RED;button.BorderSizePixel=0;button.AutoButtonColor=false;button.Text=''
- button.Visible=false;button.ZIndex=6;button.Parent=gui
- local playGrain=grain(button,.16)
- local playText=label(button,'Label',HEAVY,26,BONE,{Size=UDim2.fromScale(1,1),Text='PLAY',ZIndex=8})
+ button.Size=UDim2.fromOffset(240,64);button.BackgroundColor3=GREEN;button.BorderSizePixel=0;button.AutoButtonColor=false;button.Text=''
+ button.Visible=false;button.ZIndex=6;button.Parent=gui;round(button,16)
+ local playText=label(button,'Label',HEAVY,32,WHITE,{Size=UDim2.fromScale(1,1),Text='Play',ZIndex=8})
  local press=Instance.new('UIScale');press.Parent=button
- local hint=label(gui,'Hint',MONO_BOLD,13,COAL,{BackgroundTransparency=0,BackgroundColor3=YELLOW,AnchorPoint=Vector2.new(.5,0),
-  Position=UDim2.new(.5,0,.66,40),Size=UDim2.fromOffset(0,24),AutomaticSize=Enum.AutomaticSize.X,Visible=false,ZIndex=5})
- pad(hint,8)
+ local hint=round(label(gui,'Hint',MONO_BOLD,15,WHITE,{BackgroundTransparency=0,BackgroundColor3=COAL,AnchorPoint=Vector2.new(.5,0),
+  Position=UDim2.new(.5,0,.66,48),Size=UDim2.fromOffset(0,28),AutomaticSize=Enum.AutomaticSize.X,Visible=false,ZIndex=5}),'pill')
+ pad(hint,12)
  gui.Parent=pg
- return {gui=gui,cover=cover,grain=coverGrain,vignette=vignette,splashes=splashes,brand=brand,brandScale=brandScale,
-  mark=mark,plate=plate,drone=drone,revolution=revolution,track=track,fill=fill,status=status,
-  tip=tipText,tipBar=tip,tipLimit=tipLimit,button=button,playText=playText,playGrain=playGrain,press=press,hint=hint,lip=lip,
+ return {gui=gui,cover=cover,grid=grid,grain=nil,vignette=vignette,splashes={},brand=brand,brandScale=brandScale,
+  plate=plate,shade=shade,drone=drone,revolution=revolution,track=track,fill=fill,status=status,
+  tip=tipText,tipBar=tip,tipLimit=tipLimit,button=button,playText=playText,playGrain=nil,press=press,hint=hint,lip=lip,
   -- (Collected once the intro motion has settled: see step.)
   brandParts=nil,tipParts=nil}
 end
@@ -318,7 +289,7 @@ local function step(dt)
   s.shown+=(target-s.shown)*math.min(1,dt*5)+dt*.02
   s.shown=math.min(s.shown,target<1 and target-.01+.06 or 1)
   ui.fill.Size=UDim2.fromScale(math.clamp(s.shown,0,1),1)
-  ui.status.Text=string.upper(pending and STATUS[pending] or 'Ready')
+  ui.status.Text=pending and STATUS[pending] or 'Ready'
   ui.brandScale.Scale=fit
   -- Every step done (or 18 s, whatever is still missing) and at least a
   -- beat on screen: lift the card.
@@ -333,19 +304,14 @@ local function step(dt)
   local t=now-(s.titleAt or now)
   local lift=ease(t/.9)
   ui.cover.BackgroundTransparency=lift
-  if ui.grain then ui.grain.ImageTransparency=.82+.18*lift end
-  ui.vignette.BackgroundTransparency=1-lift*.3
-  -- Loading is done: the band shows whole and stays with the wordmark.
-  ui.fill.Size=UDim2.fromScale(1,1);ui.status.TextTransparency=lift
-  if not s.retracted then
-   s.retracted=true
-   -- The colour blocks pull back into the edges they came out of; over the
-   -- live world only the wordmark and PLAY keep their colour.
-   for i,sp in ipairs(ui.splashes) do
-    local goal=sp.axis=='x' and UDim2.new(0,0,sp.size.Y.Scale,sp.size.Y.Offset) or UDim2.new(sp.size.X.Scale,sp.size.X.Offset,0,0)
-    TweenService:Create(sp.frame,TweenInfo.new(.7,Enum.EasingStyle.Exponential,Enum.EasingDirection.Out,0,false,.05*(i-1)),{Size=goal}):Play()
-   end
+  if ui.grid then
+   if lift>=1 then ui.grid.Visible=false
+   else for _,l in ipairs(ui.grid:GetChildren()) do if l:IsA('Frame') then l.BackgroundTransparency=lift end end end
   end
+  ui.vignette.BackgroundTransparency=1-lift*.3
+  -- Loading is done: the bar fills green, then fades with the cover.
+  ui.fill.Size=UDim2.fromScale(1,1);ui.fill.BackgroundColor3=GREEN;ui.status.TextTransparency=lift
+  ui.track.BackgroundTransparency=lift;ui.fill.BackgroundTransparency=lift
   ui.brand.Position=UDim2.fromScale(.5,.42-.12*lift);ui.brandScale.Scale=fit*(1-.18*lift)
   if s.phase=='title' then
    if player:GetAttribute('MA_SkipTitle')==true then startPlay() end
@@ -360,8 +326,8 @@ local function step(dt)
    local raise=s.hover and 3 or 0
    ui.button.Position=UDim2.new(.5,0,.66,-raise)
    ui.press.Scale=(.9+.1*pop)*(1+.012*math.sin(now*2.4)*pop)
-   ui.hint.Position=UDim2.new(.5,0,.66,44);ui.hint.TextTransparency=1-pop;ui.hint.BackgroundTransparency=1-pop
-   ui.hint.Text=touch and 'TAP' or gamepad and 'A' or 'ENTER'
+   ui.hint.Position=UDim2.new(.5,0,.66,48);ui.hint.TextTransparency=1-pop;ui.hint.BackgroundTransparency=1-pop
+   ui.hint.Text=touch and 'Tap' or gamepad and 'A' or 'Enter'
   end
   -- The camera circles the hub, slowly, high enough to see the field.
   if camera then

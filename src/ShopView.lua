@@ -1,11 +1,12 @@
 -- The Quartz Workshop and Star Shop rows (opened from menus only since the
--- Gear Shop took the stands) and the Gear Shop below, all in the Flat kit.
+-- Gear Shop took the stands) and the Gear Shop below, all in the Flat kit
+-- (rounded, white, Roblox-minimal).
 local V={}
-local INK=Shops.Flat.C.soot
-local BLUE=Shops.Flat.C.soot
-local WHITE=Shops.Flat.C.paper
+local INK=Shops.Flat.C.coal
+local BLUE=Shops.Flat.C.blue
+local WHITE=Shops.Flat.C.white
 local function rounded(U,parent,pos,size,color,edge)
- return U.frame(parent,pos,size,color)
+ return Shops.Flat.round(U.frame(parent,pos,size,color),Shops.Flat.R.cell)
 end
 local function label(U,parent,pos,size,text,pixels,bold)
  local t=U.text(parent,pos,size,text,pixels,INK,bold)
@@ -14,10 +15,10 @@ local function label(U,parent,pos,size,text,pixels,bold)
 end
 local function action(U,parent,pos,size,text,callback,enabled,color)
  local F=Shops.Flat
- local b=U.button(parent,pos,size,text,callback,F.C.soot)
- U.setEnabled(b,enabled);b.BackgroundColor3=enabled and F.C.soot or F.C.stone
- b.TextColor3=enabled and F.C.bone or F.C.ash
- b.TextStrokeTransparency=1;b.FontFace=F.MONO_BOLD;b.TextSize=14;b.TextWrapped=true
+ local b=U.button(parent,pos,size,text,callback,F.C.green)
+ U.setEnabled(b,enabled);b.BackgroundColor3=enabled and F.C.green or F.C.paper
+ b.TextColor3=enabled and F.C.white or F.C.taupe
+ b.TextStrokeTransparency=1;b.FontFace=F.HEAVY;b.TextSize=15;b.TextWrapped=true
  return b
 end
 local function percent(value) return string.format('%g%%',value*100) end
@@ -56,11 +57,11 @@ local function nextEffect(row)
 end
 function V.decorate(U,sheet,title,subtitle,close)
  local F=Shops.Flat
- F.flatten(sheet);sheet.BackgroundColor3=F.C.bone
- title.FontFace=F.MONO_BOLD;title.Text='WORKSHOP';title.TextSize=18
- title.TextColor3=F.C.soot;title.TextStrokeTransparency=1
- subtitle.TextColor3=F.C.ash;subtitle.FontFace=F.SANS;subtitle.TextSize=14
- F.flatten(close);close.BackgroundColor3=F.C.soot;close.TextColor3=F.C.bone;close.FontFace=F.MONO_BOLD;close.TextSize=18;close.TextStrokeTransparency=1
+ F.flatten(sheet);sheet.BackgroundColor3=F.C.bone;F.round(sheet,F.R.panel)
+ title.FontFace=F.HEAVY;title.Text='Workshop';title.TextSize=22
+ title.TextColor3=F.C.coal;title.TextStrokeTransparency=1
+ subtitle.TextColor3=F.C.ash;subtitle.FontFace=F.SANS_BOLD;subtitle.TextSize=14
+ F.flatten(close);close.BackgroundColor3=F.C.red;close.TextColor3=F.C.white;close.FontFace=F.HEAVY;close.TextSize=18;close.TextStrokeTransparency=1;F.round(close,F.R.button)
 end
 function V.render(U,parent,options)
  local p,width=options.profile,options.width
@@ -119,14 +120,14 @@ function V.renderStars(U,parent,options)
   y+=111
  end
 end
--- The Gear Shop, third look (owner, Nov 25: "UI OVERHAUL ... make the shop
--- also more mature, less icons and big boxes, and just a nice scrollable
--- grid shop with buy 1x, buy max buttons"). One flat grid in the Flat
--- language (Shops.Flat): each cell is a name, the levels as a row of
--- squares, the next value, a price and two buttons. No models, rays,
--- sparkles or confetti. Behind it the world goes warm grey under live
--- grain. Own ScreenGui above the HUD; the server owns prices and buys
--- several levels in one receipt (Shops.buyGear count).
+-- The Gear Shop (owner, Nov 25: "a nice scrollable grid shop with buy 1x,
+-- buy max buttons"; then, last: "this is roblox for kids", "i do like the
+-- grid pattern and the whites", "roblox and minimal"). A white panel with a
+-- faint grid pattern, rounded white tiles on a grid: a name, the levels as
+-- rounded squares (blue: owned), what the next level gives, the price with a
+-- coin, and two buttons you press down: 1x (green) and MAX (gold). Own
+-- ScreenGui above the HUD; the server owns prices and buys several levels in
+-- one receipt (Shops.buyGear count).
 local TS=game:GetService('TweenService')
 local UIS=game:GetService('UserInputService')
 local RS=game:GetService('RunService')
@@ -147,20 +148,23 @@ local function shake(o)
   o.Position=base;o:SetAttribute('Shaking',nil)
  end)
 end
--- The HUD's chrome in the same language: flat, square, one colour.
--- light=true for the bone blocks, otherwise the dark soot ones.
+-- The HUD's small chrome in the same language: rounded; light=true for the
+-- white buttons (mute, crew), otherwise a dark rounded chip.
 function V.skin(o,_radius,alpha,light)
  Flat.flatten(o)
- o.BackgroundColor3=light and FC.bone or FC.soot
- o.BackgroundTransparency=alpha or 0
+ o.BackgroundColor3=light and FC.bone or FC.coal
+ o.BackgroundTransparency=alpha or (light and 0 or .12)
+ Flat.round(o,Flat.R.button)
  if o:IsA('GuiButton') then o:SetAttribute('EnabledColor',o.BackgroundColor3) end
- if o:IsA('TextLabel') or o:IsA('TextButton') then o.FontFace=Flat.MONO_BOLD;o.TextColor3=light and FC.soot or FC.bone;o.TextStrokeTransparency=1 end
+ if o:IsA('TextLabel') or o:IsA('TextButton') then o.FontFace=Flat.HEAVY;o.TextColor3=light and FC.coal or FC.white;o.TextStrokeTransparency=1 end
  return o
 end
 local SHORT={[' studs']='',['%']='%',['°']='°',['/s']='/s',['']=''}
 local function unit(e) local u=SHORT[e.unit];if u==nil then u=e.unit end;return u end
+local function hex(c) return string.format('#%02X%02X%02X',math.floor(c.R*255+.5),math.floor(c.G*255+.5),math.floor(c.B*255+.5)) end
+local GREEN_TEXT=Color3.fromRGB(28,160,64)
 local function delta(e,from,to)
- return string.format('%g → %g%s',e.value(from),e.value(to),unit(e))
+ return string.format('%g%s → <font color="%s">%g%s</font>',e.value(from),unit(e),hex(GREEN_TEXT),e.value(to),unit(e))
 end
 -- How many levels the wallet covers from here, and what they cost together.
 local function affordable(e,level,bal)
@@ -173,45 +177,43 @@ local function affordable(e,level,bal)
  return n,total
 end
 V.affordable=affordable
+-- Each shop's own colour and letter, on its badge (the world's stands: the
+-- Vacuum stand red, the Crew stand blue).
+local SHOPS={Vacuum={name='Vacuum Shop',color=FC.red,letter='V'},Crew={name='Crew Shop',color=FC.blue,letter='C'}}
 function V.gear(o)
  local self={tab='Vacuum',rows={},pending={}}
  local gui=fnew('ScreenGui',o.parent,{Name='GearShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
- -- The world behind goes warm grey, under grain that never holds still.
- -- (Owner, Nov 25 later: "get the old shop back. this new one makes no
- -- sense" — this is that grid shop again, with the two notes made about it:
- -- "there should be static elements of ui, not just the bg blur (which
- -- should not be static)". Behind it the world is blurred under a pale tint,
- -- no grain; the grain is on the shop's own blocks.)
- local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
- local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=FC.bone,ZIndex=2})
+ -- Behind it the world is blurred and dimmed; a click there closes it.
+ local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.coal,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=FC.bone,ZIndex=3})
+ Flat.round(panel,Flat.R.panel)
+ local shade=Flat.shadow(panel,8,.7)
+ local pop=Flat.pop(panel,.01,1)
+ local shadePop=Flat.pop(shade,.01,1)
  self.gui,self.holder=gui,panel
- -- (Owner, Nov 25 later: "now that the new ui shop is all grey and drab.
- -- add splashes of color. very bright color ... the parts that matter are
- -- super cool and colorful". Pure red, yellow and blue (Flat.PRIMARY), and
- -- only where it means something: the shop's own square, the colour band,
- -- cash on yellow, each cell's levels in its colour, MAX in that colour
- -- when you can afford it, and a maxed cell turned solid. Anything you
- -- cannot buy yet stays grey.)
- local HEAD,PAD,GAP,CELL,BAND=48,16,8,128,8
- local head=Flat.block(panel,FC.paper,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
- -- The shop's square: red for the vacuum, blue for the crew.
- local mark=Flat.block(head,FC.red,{Name='Mark',Size=UDim2.fromOffset(HEAD,HEAD),ZIndex=4})
- Flat.grain(mark,.16,5)
- local title=Flat.text(head,'',14,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(HEAD+PAD,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
- -- Cash on a yellow block, sized to the number.
- local wallet=Flat.text(head,'$0',20,FC.coal,{Name='Wallet',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,BackgroundTransparency=0,
-  BackgroundColor3=FC.yellow,AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-HEAD-8,.5,0),Size=UDim2.fromOffset(0,32),AutomaticSize=Enum.AutomaticSize.X,ZIndex=4})
- fnew('UIPadding',wallet,{PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,12)})
- local close=Flat.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=FC.soot,onClick=function() self:close() end})
- close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0)
- Flat.cross(close.root,FC.bone,2)
- -- Under the header: the colour band (red, yellow, blue under live grain).
- Flat.band(panel,.2,{Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,BAND),ZIndex=3})
- local list=fnew('ScrollingFrame',panel,{Name='Grid',Position=UDim2.fromOffset(0,HEAD+BAND),Size=UDim2.new(1,0,1,-HEAD-BAND),BackgroundTransparency=1,ZIndex=3,
-  ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=FC.ash,CanvasSize=UDim2.new(),
+ local PAD,GAP,CELL,BADGE=16,12,156,44
+ local TOP=PAD+BADGE+PAD
+ -- Header: the shop's badge and name, the wallet, a red close button.
+ local badge=Flat.block(panel,FC.red,{Name='Badge',Position=UDim2.fromOffset(PAD,PAD),Size=UDim2.fromOffset(BADGE,BADGE),ZIndex=5},12)
+ local letter=Flat.text(badge,'V',26,FC.white,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=6})
+ local title=Flat.text(panel,'',26,FC.coal,{FontFace=Flat.HEAVY,Position=UDim2.fromOffset(PAD+BADGE+12,PAD),Size=UDim2.new(.5,-PAD-BADGE-12,0,BADGE),ZIndex=5})
+ local walletPill=Flat.pill(panel,FC.paper,{Name='WalletPill',AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-PAD-BADGE-10,0,PAD+4),Size=UDim2.fromOffset(0,36),
+  AutomaticSize=Enum.AutomaticSize.X,ZIndex=5})
+ fnew('UIPadding',walletPill,{PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,14)})
+ fnew('UIListLayout',walletPill,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder})
+ local coin=Flat.coin(walletPill,22,{LayoutOrder=1,ZIndex=6})
+ local wallet=Flat.text(walletPill,'$0',20,FC.coal,{Name='Wallet',FontFace=Flat.HEAVY,Size=UDim2.fromOffset(0,36),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=2,ZIndex=6})
+ local close=Flat.button(panel,{size=UDim2.fromOffset(BADGE,BADGE+4),color=FC.red,onClick=function() self:close() end})
+ close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,-PAD,0,PAD-2)
+ Flat.cross(close.face,FC.white,4)
+ -- The grid area: a faint grid pattern under the tiles.
+ local field=Flat.block(panel,FC.bone,{Name='Field',Position=UDim2.fromOffset(PAD,TOP),Size=UDim2.new(1,-PAD*2,1,-TOP-PAD),ZIndex=4},0)
+ Flat.gridPattern(field,24,FC.paper,0,4)
+ local list=fnew('ScrollingFrame',panel,{Name='Grid',Position=UDim2.fromOffset(0,TOP-4),Size=UDim2.new(1,0,1,-TOP+4-PAD+4),BackgroundTransparency=1,ZIndex=5,
+  ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=6,ScrollBarImageColor3=FC.taupe,CanvasSize=UDim2.new(),
   AutomaticCanvasSize=Enum.AutomaticSize.Y,VerticalScrollBarInset=Enum.ScrollBarInset.None,Selectable=false})
  local grid=fnew('UIGridLayout',list,{CellPadding=UDim2.fromOffset(GAP,GAP),CellSize=UDim2.fromOffset(200,CELL),SortOrder=Enum.SortOrder.LayoutOrder})
- fnew('UIPadding',list,{PaddingLeft=UDim.new(0,PAD),PaddingRight=UDim.new(0,PAD),PaddingTop=UDim.new(0,PAD),PaddingBottom=UDim.new(0,PAD)})
+ fnew('UIPadding',list,{PaddingLeft=UDim.new(0,PAD),PaddingRight=UDim.new(0,PAD),PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,8)})
  local shownMoney=0
  local function balance() local p=o.profile();return p and Shops.balance(p,'Quartz') or 0 end
  local function near()
@@ -223,13 +225,14 @@ function V.gear(o)
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  local W=math.floor(math.min(760,v.X-32))
-  local cols=W>=600 and 3 or W>=380 and 2 or 1
+  local W=math.floor(math.min(780,v.X-32))
+  local cols=W>=620 and 3 or W>=400 and 2 or 1
   local cw=math.floor((W-PAD*2-(cols-1)*GAP)/cols)
   grid.CellSize=UDim2.fromOffset(cw,CELL)
   local rows=math.max(1,math.ceil(count(self.tab)/cols))
-  local H=math.min(HEAD+BAND+PAD*2+rows*CELL+(rows-1)*GAP,math.floor(v.Y-96))
+  local H=math.min(TOP+rows*CELL+(rows-1)*GAP+PAD+8,math.floor(v.Y-96))
   panel.Size=UDim2.fromOffset(W,H)
+  title.Visible=W>=440
  end
  local function buy(row,which)
   local p=o.profile();if not p then return end
@@ -239,31 +242,35 @@ function V.gear(o)
   if not near() then o.notify('Walk back to the shop');shake(b.root);return end
   local n=affordable(e,level,balance())
   if n<1 then
-   shake(b.root);shake(wallet)
+   shake(b.root);shake(walletPill)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
    o.notify('Need '..Flat.money(Shops.gearPrice(e,level)-balance())..' more');return
   end
   if o.send(e.id,level,which=='max' and n or 1) then self.pending[e.id]=os.clock();row.price.Text='···' end
  end
  local function buildCell(e,index)
-  local cell=fnew('Frame',list,{Name=e.id,BackgroundColor3=FC.paper,LayoutOrder=index,ZIndex=4,ClipsDescendants=true})
-  local _,cellGrain=Flat.grain(cell,.05,4)
-  -- Each cell has its own primary, cycling red, yellow, blue along the grid.
-  local color=Flat.PRIMARY[(index-1)%#Flat.PRIMARY+1]
-  local row={entry=e,cell=cell,level=-1,grain=cellGrain,color=color,ink=Flat.ink(color)}
-  row.title=Flat.text(cell,string.upper(e.title),13,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,10),Size=UDim2.new(1,-24,0,16),
-   TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=5})
-  local strip=fnew('Frame',cell,{BackgroundTransparency=1,Position=UDim2.fromOffset(12,34),Size=UDim2.new(1,-24,0,12),ZIndex=5})
-  row.squares=Flat.squares(strip,e.max,12,4,FC.stone)
-  row.grains={}
-  for i,sq in ipairs(row.squares) do sq.ZIndex=5;local _,img=Flat.grain(sq,0,6);row.grains[i]=img end
-  row.stat=Flat.text(cell,'',12,FC.ash,{Position=UDim2.fromOffset(12,52),Size=UDim2.new(1,-24,0,16),ZIndex=5})
-  row.price=Flat.text(cell,'',20,FC.soot,{FontFace=Flat.MONO_BOLD,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,12,1,-12),Size=UDim2.new(1,-140,0,32),ZIndex=5,
-   TextTruncate=Enum.TextTruncate.AtEnd})
-  row.max=Flat.button(cell,{text='MAX',textSize=13,size=UDim2.fromOffset(56,32),onClick=function() buy(row,'max') end})
-  row.max.root.Name='BuyMax';row.max.root.AnchorPoint=Vector2.new(1,1);row.max.root.Position=UDim2.new(1,-12,1,-12)
-  row.one=Flat.button(cell,{text='1x',textSize=13,size=UDim2.fromOffset(44,32),onClick=function() buy(row,'one') end})
-  row.one.root.Name='BuyOne';row.one.root.AnchorPoint=Vector2.new(1,1);row.one.root.Position=UDim2.new(1,-12-56-4,1,-12)
+  -- A white tile on a darker lip, like a button that is not pressed.
+  local cell=fnew('Frame',list,{Name=e.id,BackgroundTransparency=1,LayoutOrder=index,ZIndex=6})
+  Flat.block(cell,FC.stone,{Name='Lip',Position=UDim2.fromOffset(0,4),Size=UDim2.new(1,0,1,-4),ZIndex=6},Flat.R.cell)
+  local face=Flat.block(cell,FC.white,{Name='Face',Size=UDim2.new(1,0,1,-4),ZIndex=7},Flat.R.cell)
+  local scale=fnew('UIScale',cell,{Scale=1})
+  local row={entry=e,cell=cell,face=face,scale=scale,level=-1}
+  row.title=Flat.text(face,e.title,18,FC.coal,{FontFace=Flat.HEAVY,Position=UDim2.fromOffset(14,10),Size=UDim2.new(1,-28,0,22),
+   TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=8})
+  local strip=fnew('Frame',face,{BackgroundTransparency=1,Position=UDim2.fromOffset(14,38),Size=UDim2.new(1,-28,0,14),ZIndex=8})
+  row.squares=Flat.squares(strip,e.max,14,5,FC.paper)
+  for _,sq in ipairs(row.squares) do sq.ZIndex=8;fnew('UIScale',sq,{Scale=1}) end
+  row.stat=Flat.text(face,'',15,FC.ash,{RichText=true,Position=UDim2.fromOffset(14,58),Size=UDim2.new(1,-28,0,20),ZIndex=8})
+  local priceRow=fnew('Frame',face,{BackgroundTransparency=1,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,14,1,-12),Size=UDim2.new(1,-150,0,32),ZIndex=8})
+  fnew('UIListLayout',priceRow,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder})
+  row.coin=Flat.coin(priceRow,18,{LayoutOrder=1,ZIndex=9})
+  row.price=Flat.text(priceRow,'',21,FC.coal,{FontFace=Flat.HEAVY,Size=UDim2.new(1,-24,1,0),LayoutOrder=2,ZIndex=9,TextTruncate=Enum.TextTruncate.AtEnd})
+  row.maxBadge=Flat.pill(face,FC.green,{Name='Maxed',AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,14,1,-14),Size=UDim2.fromOffset(76,30),Visible=false,ZIndex=9})
+  Flat.text(row.maxBadge,'MAX',16,FC.white,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=10})
+  row.max=Flat.button(face,{text='MAX',textSize=15,color=FC.gold,size=UDim2.fromOffset(62,40),onClick=function() buy(row,'max') end})
+  row.max.root.Name='BuyMax';row.max.root.AnchorPoint=Vector2.new(1,1);row.max.root.Position=UDim2.new(1,-12,1,-10)
+  row.one=Flat.button(face,{text='1x',textSize=16,color=FC.green,size=UDim2.fromOffset(50,40),onClick=function() buy(row,'one') end})
+  row.one.root.Name='BuyOne';row.one.root.AnchorPoint=Vector2.new(1,1);row.one.root.Position=UDim2.new(1,-12-62-6,1,-10)
   -- Pointing at a button previews what it buys: the squares it would
   -- fill, the value after, and (for MAX) the whole price.
   for which,b in pairs({one=row.one,max=row.max}) do
@@ -274,61 +281,46 @@ function V.gear(o)
   end
   return row
  end
+ local PREVIEW=FC.blue:Lerp(FC.white,.55)
  function self:paintRow(row,p,celebrate)
   local e=row.entry;local level=Shops.gearLevel(p,e.id)
   local maxed=level>=e.max
   local n,total=affordable(e,level,balance())
   local reach=maxed and 0 or (row.hover=='max' and math.max(1,n) or 1)
-  local color,ink=row.color,row.ink
-  -- Levels you own are solid colour; the ones a click would buy are the
-  -- colour under live grain (grey grain when you cannot pay for them yet).
-  -- A maxed cell turns solid colour, its squares and text in the ink.
+  -- Owned levels are blue; the ones a click would buy are light blue
+  -- (grey when you cannot pay for them yet). A maxed tile's squares go green.
   for i,sq in ipairs(row.squares) do
    local nextOne=i>level and i<=level+reach
-   sq.BackgroundColor3=maxed and ink or i<=level and color or nextOne and (n>0 and color or FC.taupe) or FC.stone
-   row.grains[i].ImageTransparency=nextOne and (n>0 and .5 or .82) or 1
+   sq.BackgroundColor3=maxed and FC.green or i<=level and FC.blue or nextOne and (n>0 and PREVIEW or FC.stone) or FC.paper
   end
-  if row.maxed~=maxed then
-   row.maxed=maxed
-   row.cell.BackgroundColor3=maxed and color or FC.paper
-   row.grain.ImageTransparency=maxed and .86 or .95
-  end
-  row.title.TextColor3=maxed and ink or FC.soot
   row.one.root.Visible=not maxed;row.max.root.Visible=not maxed
+  row.maxBadge.Visible=maxed;row.price.Parent.Visible=not maxed
   if maxed then
    row.stat.Text=string.format('%g%s',e.value(level),unit(e))
-   row.stat.TextColor3=ink
-   row.price.Text='MAX';row.price.TextColor3=ink
+   row.stat.TextColor3=FC.soot
   else
    row.stat.Text=delta(e,level,level+reach)
    row.stat.TextColor3=FC.ash
    if not self.pending[e.id] then row.price.Text=Flat.money(row.hover=='max' and n>1 and total or Shops.gearPrice(e,level)) end
    local on=n>0
-   row.price.TextColor3=on and FC.soot or FC.ash
-   row.one.set(nil,on and FC.soot or FC.stone,on and FC.bone or FC.ash,on)
-   -- MAX is the cell's colour once you can pay for at least one level.
-   row.max.set(nil,on and color or FC.stone,on and ink or FC.ash,on)
+   row.price.TextColor3=on and FC.coal or FC.ash
+   row.one.set(nil,on and FC.green or FC.paper,on and FC.white or FC.taupe,on)
+   row.max.set(nil,on and FC.gold or FC.paper,on and FC.coal or FC.taupe,on)
   end
   if celebrate and row.level>=0 and level>row.level then self:celebrate(row,row.level,level) end
   row.level=level
  end
  function self:celebrate(row,from,to)
-  -- The cell flashes its colour and settles back; on the last level it
-  -- floods with the colour instead. The new squares step in one by one.
+  -- The tile hops; the new squares pop in one by one.
   local maxed=to>=row.entry.max
-  row.cell.BackgroundColor3=maxed and FC.bone or row.color;tween(row.cell,maxed and .6 or .7,{BackgroundColor3=maxed and row.color or FC.paper})
-  if maxed then
-   for i,sq in ipairs(row.squares) do
-    sq.BackgroundColor3=row.color
-    task.delay(i*.06,function() if sq.Parent then tween(sq,.3,{BackgroundColor3=row.ink}) end end)
-   end
-  else
-   for i=from+1,to do
-    local sq=row.squares[i]
-    if sq then
-     sq.BackgroundColor3=FC.bone
-     task.delay((i-from-1)*.07,function() if sq.Parent then tween(sq,.3,{BackgroundColor3=row.color}) end end)
-    end
+  row.scale.Scale=1.06;tween(row.scale,.45,{Scale=1},Enum.EasingStyle.Back)
+  row.face.BackgroundColor3=maxed and Color3.fromRGB(226,250,232) or Color3.fromRGB(226,240,255)
+  tween(row.face,.6,{BackgroundColor3=FC.white})
+  for i=from+1,to do
+   local sq=row.squares[i];local s=sq and sq:FindFirstChildOfClass('UIScale')
+   if s then
+    s.Scale=.2
+    task.delay((i-from-1)*.06,function() if s.Parent then tween(s,.35,{Scale=1},Enum.EasingStyle.Back) end end)
    end
   end
   if o.audio then o.audio:play('sale_gem',nil,{level=.5});task.delay(.1,function() o.audio:play('sale_credit',nil,{level=.5}) end) end
@@ -336,8 +328,8 @@ function V.gear(o)
  function self:setTab(name)
   self.tab=name
   -- Two shops, one per stand (owner, Nov 25: "they should be seperate shops").
-  title.Text=name=='Crew' and 'CREW' or 'VACUUM'
-  mark.BackgroundColor3=name=='Crew' and FC.blue or FC.red
+  local look=SHOPS[name] or SHOPS.Vacuum
+  title.Text=look.name;badge.BackgroundColor3=look.color;letter.Text=look.letter
   for _,row in ipairs(self.rows) do row.cell:Destroy() end
   table.clear(self.rows)
   local p=o.profile()
@@ -375,8 +367,8 @@ function V.gear(o)
   gui.Enabled=true;shownMoney=Shops.balance(p,'Quartz');wallet.Text=Flat.money(shownMoney)
   if not was or tab~=self.tab or #self.rows==0 then self:setTab(tab or self.tab) else layout() end
   if not was then
-   veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.7});Flat.blur(true,.35)
-   panel.Position=UDim2.new(.5,0,.5,18);tween(panel,.28,{Position=UDim2.fromScale(.5,.5)})
+   veil.BackgroundTransparency=1;tween(veil,.3,{BackgroundTransparency=.62});Flat.blur(true,.3)
+   for _,sc in ipairs({pop,shadePop}) do sc.Scale=.9;tween(sc,.4,{Scale=1},Enum.EasingStyle.Back) end
    if o.audio then o.audio:play('click') end
    if UIS.GamepadEnabled and self.rows[1] then GS.SelectedObject=self.rows[1].one.root end
   end
@@ -386,8 +378,9 @@ function V.gear(o)
   if not gui.Enabled or self.closing then return end
   self.closing=true
   tween(veil,.14,{BackgroundTransparency=1});Flat.blur(false,.2)
-  tween(panel,.14,{Position=UDim2.new(.5,0,.5,12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
-   gui.Enabled=false;self.closing=false;panel.Position=UDim2.fromScale(.5,.5)
+  tween(shadePop,.14,{Scale=.94},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+  tween(pop,.14,{Scale=.94},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
+   gui.Enabled=false;self.closing=false;pop.Scale=1;shadePop.Scale=1
    if GS.SelectedObject and GS.SelectedObject:IsDescendantOf(gui) then GS.SelectedObject=nil end
    if o.onVisibility then o.onVisibility() end
   end)

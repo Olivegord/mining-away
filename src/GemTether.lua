@@ -72,16 +72,17 @@ function T.new(ctx: any)
  -- Its look (the prompt's own is hidden): a small key chip and a word just
  -- over the gem; a click or a tap on it fires too.
  local me=Players.LocalPlayer
- local gui=Instance.new('BillboardGui');gui.Name='TetherChip';gui.Size=UDim2.fromOffset(110,32);gui.StudsOffsetWorldSpace=Vector3.new(0,1.6,0)
+ local gui=Instance.new('BillboardGui');gui.Name='TetherChip';gui.Size=UDim2.fromOffset(120,38);gui.StudsOffsetWorldSpace=Vector3.new(0,1.6,0)
  gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.Active=true;gui.ResetOnSpawn=false;gui.Enabled=false;gui.Adornee=anchor
- -- Flat (owner, Nov 25 UI overhaul): a bone key square on a soot block.
- local mono=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
- local button=Instance.new('TextButton');button.BackgroundColor3=Color3.fromRGB(78,73,72);button.BackgroundTransparency=0;button.BorderSizePixel=0
- button.Size=UDim2.fromScale(1,1);button.AutoButtonColor=false;button.Text='';button.Parent=gui
- local key=Instance.new('TextLabel');key.BackgroundColor3=Color3.fromRGB(246,244,243);key.BorderSizePixel=0;key.Size=UDim2.fromOffset(32,32);key.Position=UDim2.fromOffset(0,0)
- key.FontFace=mono;key.TextSize=17;key.TextColor3=Color3.fromRGB(78,73,72);key.Text='E';key.Parent=button
- local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-42,1,0);word.Position=UDim2.fromOffset(42,0)
- word.FontFace=mono;word.TextSize=16;word.TextColor3=Color3.fromRGB(246,244,243);word.TextXAlignment=Enum.TextXAlignment.Left
+ -- Like every prompt (Flat.prompts): a dark pill, the key on a white chip.
+ local mono=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
+ local function round(o) local c=Instance.new('UICorner');c.CornerRadius=UDim.new(.5,0);c.Parent=o end
+ local button=Instance.new('TextButton');button.BackgroundColor3=Color3.fromRGB(46,43,43);button.BackgroundTransparency=.15;button.BorderSizePixel=0
+ button.Size=UDim2.fromScale(1,1);button.AutoButtonColor=false;button.Text='';button.Parent=gui;round(button)
+ local key=Instance.new('TextLabel');key.BackgroundColor3=Color3.new(1,1,1);key.BorderSizePixel=0;key.Size=UDim2.fromOffset(28,28);key.Position=UDim2.new(0,5,.5,-14)
+ key.FontFace=mono;key.TextSize=16;key.TextColor3=Color3.fromRGB(46,43,43);key.Text='E';key.Parent=button;round(key)
+ local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-46,1,0);word.Position=UDim2.fromOffset(40,0)
+ word.FontFace=mono;word.TextSize=17;word.TextColor3=Color3.new(1,1,1);word.TextXAlignment=Enum.TextXAlignment.Left
  word.RichText=true;word.Text='Tether';word.Parent=button
  local holder=me and me:FindFirstChildOfClass('PlayerGui')
  gui.Parent=holder or folder
@@ -211,8 +212,8 @@ function T:stepPrompt(now: number)
     local c=item.color or {255,255,255}
     local tint=string.format('#%02X%02X%02X',math.min(255,c[1]+40),math.min(255,c[2]+40),math.min(255,c[3]+40))
     self.chipWord.Text=string.format('<font color="%s">$%d</font>',tint,item.cash)
-    self.chip.Size=UDim2.fromOffset(42+#tostring(item.cash)*10+14,32)
-   else self.chipWord.Text='Tether';self.chip.Size=UDim2.fromOffset(110,32) end
+    self.chip.Size=UDim2.fromOffset(40+#tostring(item.cash)*11+24,38)
+   else self.chipWord.Text='Tether';self.chip.Size=UDim2.fromOffset(120,38) end
   end
  end
  self:show(best~=nil)
@@ -543,19 +544,21 @@ function T:stepWaypoint(now: number)
  local counter=workspace:FindFirstChild('Converter')
  if not self.waypoint then
   if not needed or not counter or not counter:IsA('BasePart') then return end
-  -- Flat (owner, Nov 25 UI overhaul): a block saying SELL over a soot block
-  -- with the value, and a small square bobbing under them. Red and yellow
-  -- (owner, Nov 25 later: "the parts that matter are super cool and
-  -- colorful"): selling is the thing to do; the value is cash.
-  local mono=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
-  local gui=Instance.new('BillboardGui');gui.Name='SellWaypoint';gui.Size=UDim2.fromOffset(132,84);gui.AlwaysOnTop=true;gui.LightInfluence=0
+  -- Roblox, minimal: a green "Sell" pill (selling is the thing to do), the
+  -- bag's value in gold with a dark outline, and a green diamond bobbing
+  -- under them, pointing at the counter.
+  local mono=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
+  local gui=Instance.new('BillboardGui');gui.Name='SellWaypoint';gui.Size=UDim2.fromOffset(132,92);gui.AlwaysOnTop=true;gui.LightInfluence=0
   gui.MaxDistance=1200;gui.StudsOffsetWorldSpace=Vector3.new(0,counter.Size.Y*.5+6,0);gui.Adornee=counter;gui.ResetOnSpawn=false
-  local title=Instance.new('TextLabel');title.BackgroundColor3=Color3.fromRGB(255,0,0);title.BorderSizePixel=0;title.Size=UDim2.new(1,0,0,34);title.FontFace=mono
-  title.TextSize=20;title.TextColor3=Color3.fromRGB(246,244,243);title.Text='SELL';title.TextStrokeTransparency=1;title.Parent=gui
-  local sub=Instance.new('TextLabel');sub.BackgroundColor3=Color3.fromRGB(78,73,72);sub.BorderSizePixel=0;sub.Position=UDim2.fromOffset(0,34);sub.Size=UDim2.new(1,0,0,28)
-  sub.FontFace=mono;sub.TextSize=17;sub.TextColor3=Color3.fromRGB(255,214,0);sub.TextStrokeTransparency=1;sub.Parent=gui
-  local arrow=Instance.new('TextLabel');arrow.BackgroundColor3=Color3.fromRGB(255,0,0);arrow.BorderSizePixel=0;arrow.AnchorPoint=Vector2.new(.5,0)
-  arrow.Position=UDim2.new(.5,0,0,70);arrow.Size=UDim2.fromOffset(10,10);arrow.Text='';arrow.TextStrokeTransparency=1;arrow.Parent=gui
+  local title=Instance.new('TextLabel');title.BackgroundColor3=Color3.fromRGB(52,199,89);title.BorderSizePixel=0;title.AnchorPoint=Vector2.new(.5,0)
+  title.Position=UDim2.fromScale(.5,0);title.Size=UDim2.fromOffset(104,36);title.FontFace=mono
+  title.TextSize=22;title.TextColor3=Color3.new(1,1,1);title.Text='Sell';title.TextStrokeTransparency=1;title.Parent=gui
+  local titleRound=Instance.new('UICorner');titleRound.CornerRadius=UDim.new(.5,0);titleRound.Parent=title
+  local sub=Instance.new('TextLabel');sub.BackgroundTransparency=1;sub.BorderSizePixel=0;sub.Position=UDim2.fromOffset(0,38);sub.Size=UDim2.new(1,0,0,28)
+  sub.FontFace=mono;sub.TextSize=22;sub.TextColor3=Color3.fromRGB(255,193,37);sub.TextStrokeColor3=Color3.fromRGB(46,43,43);sub.TextStrokeTransparency=0;sub.Parent=gui
+  local arrow=Instance.new('TextLabel');arrow.BackgroundColor3=Color3.fromRGB(52,199,89);arrow.BorderSizePixel=0;arrow.AnchorPoint=Vector2.new(.5,0)
+  arrow.Position=UDim2.new(.5,0,0,72);arrow.Size=UDim2.fromOffset(12,12);arrow.Rotation=45;arrow.Text='';arrow.TextStrokeTransparency=1;arrow.Parent=gui
+  local arrowRound=Instance.new('UICorner');arrowRound.CornerRadius=UDim.new(0,3);arrowRound.Parent=arrow
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
   self.waypoint={gui=gui,title=title,sub=sub,arrow=arrow,shown=0}
  end
@@ -566,8 +569,9 @@ function T:stepWaypoint(now: number)
  if count>0 then w.sub.Text=string.format('$%d',value+(type(worth)=='number' and worth or 0))
  elseif needed then w.sub.Text=string.format('$%d',type(worth)=='number' and worth or 0) end
  local bob=math.sin(now*3)*3
- w.arrow.Position=UDim2.new(.5,0,0,70+bob)
- for _,t in ipairs({w.title,w.sub,w.arrow}) do t.TextTransparency=1-w.shown;t.BackgroundTransparency=1-w.shown end
+ w.arrow.Position=UDim2.new(.5,0,0,72+bob)
+ for _,t in ipairs({w.title,w.arrow}) do t.TextTransparency=1-w.shown;t.BackgroundTransparency=1-w.shown end
+ w.sub.TextTransparency=1-w.shown;w.sub.TextStrokeTransparency=1-w.shown
 end
 
 -- The server took a towed gem at a sell station: the rope lets go of it and

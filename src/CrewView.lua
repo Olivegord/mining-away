@@ -8,16 +8,18 @@ local Players=game:GetService('Players')
 local View={};View.__index=View
 View.Abilities=Crew
 local KEYS={{Enum.KeyCode.Q,Enum.KeyCode.ButtonX,'Q'},{Enum.KeyCode.F,Enum.KeyCode.ButtonY,'F'},{Enum.KeyCode.G,Enum.KeyCode.ButtonL1,'G'}}
--- Flat UI (owner, Nov 25: "super flat and grid based ... no stupid prompts or
--- icons for everything"): square soot blocks, Builder Mono, no pictograms.
-local INK=Color3.fromRGB(78,73,72)
+-- Roblox, minimal (owner, Nov 25, last: "this is roblox for kids"): dark
+-- rounded tiles with one word; the tool in hand turns white with a blue bar.
+-- The crew's ability buttons are round again.
+local INK=Color3.fromRGB(46,43,43)
 local BONE=Color3.fromRGB(246,244,243)
-local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+local BLUE=Color3.fromRGB(41,148,255)
+local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
 local WHITE=Color3.new(1,1,1)
 local SIZE=84
 
 local function corner(parent,radius)
- local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,0);c.Parent=parent;return c
+ local c=Instance.new('UICorner');c.CornerRadius=radius and UDim.new(0,radius) or UDim.new(.5,0);c.Parent=parent;return c
 end
 local function label(parent,text,size,color)
  local l=Instance.new('TextLabel');l.BackgroundTransparency=1;l.Text=text;l.FontFace=MONO_BOLD
@@ -376,17 +378,15 @@ function View:buildTools()
   local holder=Instance.new('Frame');holder.Name='Slot_'..tool.id;holder.BackgroundTransparency=1
   holder.Size=UDim2.fromOffset(SLOT,SLOT);holder.Position=UDim2.fromOffset((i-1)*(SLOT+4),0);holder.Parent=bar
   local ring=Instance.new('TextButton');ring.Name='Button';ring.Text='';ring.AutoButtonColor=false
-  ring.Size=UDim2.fromOffset(SLOT,SLOT);ring.BackgroundColor3=INK;ring.BackgroundTransparency=0;ring.BorderSizePixel=0;ring.Parent=holder
+  ring.Size=UDim2.fromOffset(SLOT,SLOT);ring.BackgroundColor3=INK;ring.BackgroundTransparency=.12;ring.BorderSizePixel=0;ring.Parent=holder;corner(ring,14)
   local scale=Instance.new('UIScale');scale.Parent=ring
   local stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Parent=ring
-  -- One word and its key, no pictogram. A tool in hand turns the block
-  -- bone, with a red band of live grain along its foot (owner, Nov 25
-  -- later: splashes of pure primary colour on the parts that matter).
+  -- One word and its key. A tool in hand turns the tile white with a blue
+  -- bar along its foot.
   local name=label(ring,tool.name:sub(1,1)..tool.name:sub(2):lower(),17);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.56);name.Size=UDim2.fromScale(.86,.24)
-  local key=label(ring,tool.hint,14,Color3.fromRGB(168,160,159));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(8,6);key.Size=UDim2.fromOffset(14,16)
-  local flat=Shops and Shops.Flat
-  local band=nil
-  if flat then band=flat.grainBlock(ring,flat.C.red,.22,{Name='Band',AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,6),Visible=false}) end
+  local key=label(ring,tool.hint,14,Color3.fromRGB(168,160,159));key.Name='Key';key.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold);key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(8,6);key.Size=UDim2.fromOffset(14,16)
+  local band=Instance.new('Frame');band.Name='Band';band.BackgroundColor3=BLUE;band.BorderSizePixel=0;band.AnchorPoint=Vector2.new(.5,1)
+  band.Position=UDim2.new(.5,0,1,-7);band.Size=UDim2.new(1,-28,0,5);band.Visible=false;band.Parent=ring;corner(band)
   ring.Activated:Connect(function() self:equip(tool.id) end)
   slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band}
  end
@@ -584,7 +584,7 @@ function View:stepPlot(now,root)
   for id,s in pairs(self.slots) do
    local out=self.tool==id
    s.key.Visible=not touch
-   s.ring.BackgroundColor3=out and BONE or INK
+   s.ring.BackgroundColor3=out and BONE or INK;s.ring.BackgroundTransparency=out and 0 or .12
    s.name.TextColor3=out and INK or BONE
    if s.band then s.band.Visible=out end
    local pop=pulse(clock-(self.equipAt or -10),.22)

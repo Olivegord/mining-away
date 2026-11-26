@@ -321,7 +321,7 @@ local colors={Blue=Color3.fromRGB(99,198,246),Red=Color3.fromRGB(243,117,112),Gr
 for name,definition in pairs(DroneConfig.Types) do colors[name]=definition.Color end
 local gui=Instance.new('ScreenGui');gui.Name='MiningAwayHUD';gui.ResetOnSpawn=false;gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.DisplayOrder=12;gui.Parent=player:WaitForChild('PlayerGui')
 soundscape:bindUI(gui)
-U.flat.prompts(player) -- every default prompt drawn flat: a key square and one word
+U.flat.prompts(player) -- every default prompt drawn as a small dark pill: the key and one word
 local safeRoot=U.frame(gui,UDim2.fromScale(0,0),UDim2.fromScale(1,1));safeRoot.Name='SafeContent';safeRoot.BackgroundTransparency=1
 local historical={ScreenGui=true,IngameGui=true,lowPolyUI=true}
 local function isolate(g) if g:IsA('ScreenGui') and historical[g.Name] then g.Enabled=false end end
@@ -376,7 +376,7 @@ local cargoTrack=frame(hud,UDim2.fromOffset(50,53),UDim2.new(1,-164,0,4),palette
 local cargoFill=frame(cargoTrack,UDim2.fromScale(0,0),UDim2.fromScale(0,1),palette.mineral);corner(cargoFill,3)
 local toast=U.panel(safeRoot,UDim2.fromOffset(0,170),UDim2.fromOffset(420,50),palette.panel,12);toast.Name='Feedback';toast.ZIndex=80;toast.Visible=false
 local notice=label(toast,UDim2.fromOffset(14,6),UDim2.new(1,-28,1,-12),'',13,palette.text,true);notice.TextXAlignment=Enum.TextXAlignment.Center
-ShopView.skin(toast,0,0);notice.FontFace=U.flat.SANS_BOLD;notice.TextSize=17;notice.TextColor3=U.flat.C.bone
+ShopView.skin(toast,0,0);U.flat.round(toast,'pill');notice.FontFace=U.flat.HEAVY;notice.TextSize=18;notice.TextColor3=U.flat.C.white
 local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),palette.panel,14);context.Name='ContextAction';context.Active=true;context.Visible=false
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
@@ -689,17 +689,18 @@ do -- Sound on/off as three bars, not an emoji (Flat).
  b.Size=UDim2.fromOffset(40,40);b.Position=UDim2.new(1,-84,0,16)
  local pad=b:FindFirstChildOfClass('UIPadding');if pad then pad:Destroy() end
  local mark=U.flat.soundMark(b,U.flat.C.soot)
+ U.flat.shadow(b,3,.8,10)
  mark(not soundscape.allMuted)
  connect(player:GetAttributeChangedSignal('MA_AllMuted'),function() mark(player:GetAttribute('MA_AllMuted')~=true) end)
 end
-local fleetButton=button(safeRoot,UDim2.new(1,-76,0,16),UDim2.fromOffset(64,40),'CREW',function()
+local fleetButton=button(safeRoot,UDim2.new(1,-76,0,16),UDim2.fromOffset(64,40),'Crew',function()
  if not profile or menusVisible() then return end
  if fleetView:open(profile) then syncModalTouch();refreshFleetInspection() end
 end,palette.paper)
 fleetButton.Name='InspectCrew'
 fleetButton.Visible=false
--- A word on a flat block (Flat: no robot icon).
-ShopView.skin(fleetButton,0,0,true);fleetButton.TextSize=13
+-- A word on a white rounded button (no robot icon).
+ShopView.skin(fleetButton,0,0,true);fleetButton.TextSize=16;U.flat.shadow(fleetButton,3,.8,10)
 openShop=function()
  if not profile or not profile.run.wallet then return end
  local allowed,reason=availability('BuyUpgrade')
