@@ -186,15 +186,21 @@ function V.gear(o)
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=FC.bone,ZIndex=2})
  self.gui,self.holder=gui,panel
  local HEAD,PAD,GAP,CELL=48,16,8,128
- local head=Flat.block(panel,FC.paper,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
- local title=Flat.text(head,'',14,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
- local wallet=Flat.text(head,'$0',20,FC.soot,{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
+ -- (Owner, Nov 26: gradients everywhere, real mesh gradients.) The panel is
+ -- the ground's pastel rainbow, the header dusk, the cells frosted white over
+ -- it; buying is mint, MAX is gold, closing is ember.
+ Flat.mesh(panel,'ore')
+ local head=Flat.block(panel,FC.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
+ Flat.mesh(head,'dusk')
+ local title=Flat.text(head,'',14,Flat.ON_MESH.dusk,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
+ local wallet=Flat.text(head,'$0',20,Color3.fromRGB(255,214,120),{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
   Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
- local close=Flat.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=FC.soot,onClick=function() self:close() end})
+ local close=Flat.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0)
  Flat.cross(close.root,FC.bone,2)
- -- A thin grain bar under the header: the reference's textured band.
- Flat.grainBlock(panel,FC.stone,.4,{Name='Band',Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,4),ZIndex=3})
+ -- A thin band under the header: the spectrum, drawn as a linear gradient.
+ local band=Flat.grainBlock(panel,Color3.new(1,1,1),.25,{Name='Band',Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,4),ZIndex=3})
+ Flat.linear(band,Flat.SPECTRUM)
  local list=fnew('ScrollingFrame',panel,{Name='Grid',Position=UDim2.fromOffset(0,HEAD+4),Size=UDim2.new(1,0,1,-HEAD-4),BackgroundTransparency=1,ZIndex=3,
   ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=FC.ash,CanvasSize=UDim2.new(),
   AutomaticCanvasSize=Enum.AutomaticSize.Y,VerticalScrollBarInset=Enum.ScrollBarInset.None,Selectable=false})
@@ -234,7 +240,7 @@ function V.gear(o)
   if o.send(e.id,level,which=='max' and n or 1) then self.pending[e.id]=os.clock();row.price.Text='···' end
  end
  local function buildCell(e,index)
-  local cell=fnew('Frame',list,{Name=e.id,BackgroundColor3=FC.paper,LayoutOrder=index,ZIndex=4,ClipsDescendants=true})
+  local cell=fnew('Frame',list,{Name=e.id,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,LayoutOrder=index,ZIndex=4,ClipsDescendants=true})
   local _,cellGrain=Flat.grain(cell,.05,4)
   local row={entry=e,cell=cell,level=-1,grain=cellGrain}
   Flat.text(cell,string.upper(e.title),13,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,10),Size=UDim2.new(1,-24,0,16),
@@ -246,9 +252,9 @@ function V.gear(o)
   row.stat=Flat.text(cell,'',12,FC.ash,{Position=UDim2.fromOffset(12,52),Size=UDim2.new(1,-24,0,16),ZIndex=5})
   row.price=Flat.text(cell,'',20,FC.soot,{FontFace=Flat.MONO_BOLD,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,12,1,-12),Size=UDim2.new(1,-140,0,32),ZIndex=5,
    TextTruncate=Enum.TextTruncate.AtEnd})
-  row.max=Flat.button(cell,{text='MAX',textSize=13,size=UDim2.fromOffset(56,32),onClick=function() buy(row,'max') end})
+  row.max=Flat.button(cell,{text='MAX',textSize=13,size=UDim2.fromOffset(56,32),mesh='gold',onClick=function() buy(row,'max') end})
   row.max.root.Name='BuyMax';row.max.root.AnchorPoint=Vector2.new(1,1);row.max.root.Position=UDim2.new(1,-12,1,-12)
-  row.one=Flat.button(cell,{text='1x',textSize=13,size=UDim2.fromOffset(44,32),onClick=function() buy(row,'one') end})
+  row.one=Flat.button(cell,{text='1x',textSize=13,size=UDim2.fromOffset(44,32),mesh='mint',onClick=function() buy(row,'one') end})
   row.one.root.Name='BuyOne';row.one.root.AnchorPoint=Vector2.new(1,1);row.one.root.Position=UDim2.new(1,-12-56-4,1,-12)
   -- Pointing at a button previews what it buys: the squares it would
   -- fill, the value after, and (for MAX) the whole price.
@@ -279,14 +285,14 @@ function V.gear(o)
    if not self.pending[e.id] then row.price.Text=Flat.money(row.hover=='max' and n>1 and total or Shops.gearPrice(e,level)) end
    local on=n>0
    row.price.TextColor3=on and FC.soot or FC.ash
-   row.one.set(nil,on and FC.soot or FC.stone,on and FC.bone or FC.ash,on)
-   row.max.set(nil,on and FC.soot or FC.stone,on and FC.bone or FC.ash,on)
+   row.one.set(nil,on and FC.soot or FC.stone,on and Flat.ON_MESH.mint or FC.ash,on)
+   row.max.set(nil,on and FC.soot or FC.stone,on and Flat.ON_MESH.gold or FC.ash,on)
   end
   if celebrate and row.level>=0 and level>row.level then self:celebrate(row,row.level,level) end
   row.level=level
  end
  function self:celebrate(row,from,to)
-  row.cell.BackgroundColor3=FC.bone;tween(row.cell,.6,{BackgroundColor3=FC.paper})
+  row.cell.BackgroundTransparency=0;tween(row.cell,.6,{BackgroundTransparency=.3})
   for i=from+1,to do
    local sq=row.squares[i]
    if sq then

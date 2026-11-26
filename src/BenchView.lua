@@ -68,6 +68,7 @@ function B.sit(self,seat)
    -- In over .4 s, held, out by 4.5 s.
    local a=math.clamp((t-B.HUD_AFTER)/.4,0,1)*(1-math.clamp((t-B.HUD_AFTER-3.6)/.9,0,1))
    self.hint.block.BackgroundTransparency=1-.92*a
+   if self.hint.mesh then self.hint.mesh.ImageTransparency=1-.92*a end
    self.hint.label.TextTransparency=1-a
   end
  end)
@@ -87,9 +88,13 @@ function B.rest(self)
  block.AnchorPoint=Vector2.new(.5,1);block.Position=UDim2.new(.5,0,1,-40);block.Size=UDim2.fromOffset(176,40);block.Parent=screen
  local label=Instance.new('TextLabel');label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1);label.FontFace=FONT
  label.TextSize=17;label.TextColor3=BONE;label.TextTransparency=1;label.Parent=block
+ -- A dusk mesh gradient under the words (Nov 26 gradients).
+ local flat=Shops and Shops.Flat
+ local mesh=flat and flat.mesh(block,'dusk',{ImageTransparency=1}) or nil
+ label.ZIndex=block.ZIndex+2
  local UIS=game:GetService('UserInputService')
  label.Text=UIS.TouchEnabled and not UIS.KeyboardEnabled and 'Jump to stand' or (UIS.GamepadEnabled and not UIS.KeyboardEnabled and 'A to stand' or 'Space to stand')
- self.hint={screen=screen,block=block,label=label}
+ self.hint={screen=screen,block=block,label=label,mesh=mesh}
 end
 
 function B.stand(self)

@@ -8283,6 +8283,34 @@ addPlayer=function(pl)
    pl:SetAttribute('MA_DevNap',nil)
    for _,d in ipairs(p.drones or {}) do if (d.stats.batteryCapacity or 0)>0 then d.battery=0 end end
   end)
+  -- Studio only: the automation drones (Helpers). MA_DevHelpers
+  -- 'vacbot=1,seller=2,charger=1' sets those gear levels; MA_DevFill adds
+  -- that many units of rock to the bag; MA_DevFlag (a Vector3) plants the
+  -- crew's dig there, as a first shovel dig does.
+  pl:GetAttributeChangedSignal('MA_DevHelpers'):Connect(function()
+   local spec=pl:GetAttribute('MA_DevHelpers');if spec==nil then return end
+   pl:SetAttribute('MA_DevHelpers',nil)
+   if type(spec)~='string' then return end
+   local gear=data(p).gear;if type(gear)~='table' then gear={};data(p).gear=gear end
+   for id,n in spec:gmatch('(%w+)=(%d+)') do
+    local entry=Shops.GEAR_BY_ID[id]
+    if entry then gear[id]=math.clamp(tonumber(n) or 0,0,entry.max) end
+   end
+   p.publishDirty=true
+  end)
+  pl:GetAttributeChangedSignal('MA_DevFill'):Connect(function()
+   local n=pl:GetAttribute('MA_DevFill');if n==nil then return end
+   pl:SetAttribute('MA_DevFill',nil)
+   if type(n)~='number' or n<1 or n>1000 then return end
+   local ore=DigCube.ORES[1]
+   Pro.addCargo(data(p),Workshop.saleCargo(ore.material,2,true,Workshop.PITY_PERCENT,150,0,'Original'),math.floor(n),scene.bagCapacity(p))
+   p.dirty=true;p.publishDirty=true
+  end)
+  pl:GetAttributeChangedSignal('MA_DevFlag'):Connect(function()
+   local at=pl:GetAttribute('MA_DevFlag');if at==nil then return end
+   pl:SetAttribute('MA_DevFlag',nil)
+   if typeof(at)=='Vector3' then scene.digSetFlag(p,at) end
+  end)
   pl:GetAttributeChangedSignal('MA_DevGrantCash'):Connect(function()
    local n=pl:GetAttribute('MA_DevGrantCash');if n==nil then return end
    pl:SetAttribute('MA_DevGrantCash',nil)

@@ -39,6 +39,8 @@ local TIPS={
  'Your drones dig where you point them. You do the collecting.',
  'Drones nap when their battery runs out, then wake and get back to work.',
  'Sit on a bench at dusk and watch the lamps come on.',
+ 'The ground is a map: dig the red for Ruby, the blue for Quartz. Deeper colour is tougher rock and pays more.',
+ 'Your vacuum drone hoses up the rock you leave behind. Seller drones fly full cells to the counter.',
 }
 -- Screen guis the title hides while it holds the screen.
 local HIDE={MiningAwayHUD=true,WeatherHUD=true,TouchGui=true}
@@ -89,7 +91,10 @@ local function build(pg)
  local cover=Instance.new('Frame');cover.Name='Cover';cover.Size=UDim2.fromScale(1,1);cover.BorderSizePixel=0
  cover.BackgroundColor3=Color3.fromRGB(168,160,159);cover.Parent=gui
  local flat=Shops and Shops.Flat
- local grain=flat and select(2,flat.grain(cover,.18)) or nil
+ -- (Owner, Nov 26: gradients everywhere, real mesh gradients.) The loading
+ -- cover is the aurora mesh gradient, drifting, under the faint grain.
+ local coverMesh=flat and flat.mesh(cover,'aurora') or nil
+ local grain=flat and select(2,flat.grain(cover,.12)) or nil
  -- Over the live world on the title: dark at the top and bottom edges, clear
  -- in the middle, so the wordmark and PLAY read on any sky.
  local vignette=Instance.new('Frame');vignette.Name='Vignette';vignette.Size=UDim2.fromScale(1,1);vignette.BorderSizePixel=0
@@ -112,6 +117,8 @@ local function build(pg)
  local track=Instance.new('Frame');track.Name='Track';track.Size=UDim2.fromOffset(280,4);track.BorderSizePixel=0
  track.BackgroundColor3=PAPER;track.BackgroundTransparency=.86;track.Parent=loader;corner(track,2)
  local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromScale(0,1);fill.BorderSizePixel=0;fill.BackgroundColor3=ACCENT;fill.Parent=track;corner(fill,2)
+ -- The bar fills along the ground's spectrum (a linear gradient: it changes).
+ if flat then fill.BackgroundColor3=Color3.new(1,1,1);flat.linear(fill,flat.SPECTRUM) end
  local status=text(loader,'Status',Enum.Font.BuilderSansMedium,12,MUTED);status.Position=UDim2.fromOffset(140,24)
  local tip=text(gui,'Tip',Enum.Font.BuilderSansMedium,13,MUTED);tip.AnchorPoint=Vector2.new(.5,1);tip.Position=UDim2.new(.5,0,1,-34)
  tip.Size=UDim2.new(1,-48,0,22);tip.TextWrapped=true;tip.RichText=true;tip.TextStrokeTransparency=1
@@ -123,9 +130,17 @@ local function build(pg)
  local buttonEdge=Instance.new('UIStroke');buttonEdge.Color=PAPER;buttonEdge.Thickness=0;buttonEdge.Transparency=1
  buttonEdge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;buttonEdge.Parent=button
  local press=Instance.new('UIScale');press.Parent=button
+ -- (A child draws over the button's own text, so the word is its own label above the mesh.)
+ local buttonMesh=flat and flat.mesh(button,'mint',{ZIndex=button.ZIndex}) or nil
+ local playLabel=nil
+ if buttonMesh then
+  button.TextTransparency=1
+  playLabel=Instance.new('TextLabel');playLabel.Name='Word';playLabel.BackgroundTransparency=1;playLabel.Size=UDim2.fromScale(1,1)
+  playLabel.FontFace=MONO_BOLD;playLabel.TextSize=18;playLabel.TextColor3=INK;playLabel.Text='PLAY';playLabel.ZIndex=button.ZIndex+2;playLabel.Parent=button
+ end
  local hint=text(gui,'Hint',Enum.Font.BuilderSansMedium,12,MUTED);hint.Position=UDim2.fromScale(.5,.66);hint.Visible=false
  gui.Parent=pg
- return {gui=gui,cover=cover,grain=grain,vignette=vignette,brand=brand,brandScale=brandScale,glyph=glyph,ring=ring,ringEdge=ringEdge,drone=drone,revolution=revolution,
+ return {gui=gui,cover=cover,coverMesh=coverMesh,buttonMesh=buttonMesh,playLabel=playLabel,grain=grain,vignette=vignette,brand=brand,brandScale=brandScale,glyph=glyph,ring=ring,ringEdge=ringEdge,drone=drone,revolution=revolution,
   loader=loader,fill=fill,track=track,status=status,tip=tip,button=button,buttonEdge=buttonEdge,press=press,hint=hint,lip=lip}
 end
 
@@ -246,7 +261,8 @@ local function step(dt)
   local t=now-(s.titleAt or now)
   local lift=ease(t/.9)
   ui.cover.BackgroundTransparency=lift
-  if ui.grain then ui.grain.ImageTransparency=.82+.18*lift end
+  if ui.coverMesh then ui.coverMesh.ImageTransparency=lift end
+  if ui.grain then ui.grain.ImageTransparency=.88+.12*lift end
   ui.vignette.BackgroundTransparency=1-lift*.3
   ui.loader.Visible=t<.5;ui.fill.BackgroundTransparency=lift;ui.track.BackgroundTransparency=.86+.14*lift;ui.status.TextTransparency=lift
   ui.brand.Position=UDim2.fromScale(.5,.42-.12*lift);ui.brandScale.Scale=1-.18*lift
@@ -257,6 +273,7 @@ local function step(dt)
    ui.button.Visible=true;ui.hint.Visible=true;ui.lip.Visible=true
    local pop=ease((t-.45)/.5)
    ui.button.BackgroundTransparency=1-pop;ui.button.TextTransparency=1-pop;ui.buttonEdge.Transparency=1-pop*.6
+   if ui.buttonMesh then ui.buttonMesh.ImageTransparency=1-pop;ui.button.TextTransparency=1;ui.playLabel.TextTransparency=1-pop end
    ui.lip.BackgroundTransparency=1-pop
    -- Hover lifts the key off its lip; it settles a little with the music.
    local lift=s.hover and 3 or 0
@@ -299,6 +316,7 @@ local function step(dt)
     for _,label in ipairs({ui.drone,ui.revolution}) do label.TextTransparency=out;label.TextStrokeTransparency=1 end
     ui.glyph.BackgroundTransparency=out;ui.ringEdge.Transparency=.35+.65*out
     ui.button.BackgroundTransparency=out;ui.button.TextTransparency=out;ui.buttonEdge.Transparency=1;ui.lip.BackgroundTransparency=1
+    if ui.buttonMesh then ui.buttonMesh.ImageTransparency=out;ui.button.TextTransparency=1;ui.playLabel.TextTransparency=out end
     ui.button.Position=UDim2.new(.5,0,.66,5) -- pressed down onto its lip
     ui.hint.TextTransparency=1;ui.tip.TextTransparency=out
     ui.vignette.BackgroundTransparency=1-.3*(1-k)

@@ -436,6 +436,10 @@ function View:buildTools()
   ring.Size=UDim2.fromOffset(SLOT,SLOT);ring.BackgroundColor3=INK;ring.BackgroundTransparency=0;ring.BorderSizePixel=0;ring.Parent=holder
   local scale=Instance.new('UIScale');scale.Parent=ring
   local stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Parent=ring
+  -- (Owner, Nov 26: gradients everywhere, real mesh gradients.) The block is
+  -- dusk; the tool in hand turns to paper.
+  local flat=Shops and Shops.Flat
+  local mesh=flat and flat.mesh(ring,'dusk',{ZIndex=ring.ZIndex}) or nil
   -- One word and its key, no pictogram. A tool in hand turns the block
   -- bone, with a band of live grain along its foot.
   local name=label(ring,tool.name:sub(1,1)..tool.name:sub(2):lower(),17);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.56);name.Size=UDim2.fromScale(.86,.24)
@@ -446,7 +450,8 @@ function View:buildTools()
   local band=Instance.new('Frame');band.Name='Band';band.BorderSizePixel=0;band.BackgroundColor3=INK
   band.AnchorPoint=Vector2.new(0,1);band.Position=UDim2.new(0,8,1,-8);band.Size=UDim2.new(1,-16,0,4);band.Visible=false;band.Parent=ring
   ring.Activated:Connect(function() self:equip(tool.id) end)
-  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band}
+  name.ZIndex=ring.ZIndex+2;key.ZIndex=ring.ZIndex+2;band.ZIndex=ring.ZIndex+2
+  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band,mesh=mesh}
  end
  local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
  local dots={}
@@ -772,6 +777,7 @@ function View:stepPlot(now,root)
   slot.ring.Rotation=30*(1-ks)
   slot.holder.Position=UDim2.fromOffset((i-1)*(SLOT+4),math.floor(26*(1-ks)+.5))
   slot.ring.BackgroundTransparency=1-ks
+  if slot.mesh then slot.mesh.ImageTransparency=1-ks end
   slot.name.TextTransparency=1-ks
   slot.key.TextTransparency=1-ks
  end
@@ -791,6 +797,7 @@ function View:stepPlot(now,root)
    local out=self.tool==id
    s.key.Visible=not touch
    s.ring.BackgroundColor3=out and BONE or INK
+   if s.mesh then Shops.Flat.setMesh(s.mesh,out and 'paper' or 'dusk') end
    s.name.TextColor3=out and INK or BONE
    if s.band then s.band.Visible=out end
    local pop=pulse(clock-(self.equipAt or -10),.22)

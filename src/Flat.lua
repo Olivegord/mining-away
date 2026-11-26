@@ -4,9 +4,9 @@
 -- constantly refreshes like in the video ... no stupid prompts or icons for
 -- everything"). The reference is a minimalist cube animation
 -- (youtube.com/watch?v=EP0BJYhZMDo): warm greys from near-white to a dark
--- taupe, flat squares and bars laid on a grid, no outlines, no gradients, no
--- rounded corners, and some blocks filled with film grain that changes
--- every frame.
+-- taupe, flat squares and bars laid on a grid, no outlines, no rounded
+-- corners, and some blocks filled with film grain that changes every frame
+-- (since Nov 26 the blocks also carry real mesh gradients: see gradients).
 --
 -- Everything here is square. Sizes snap to an 8 px unit. Text is Builder
 -- Sans, large and rare: a name, a number. (Owner, Nov 25 later: "too much
@@ -169,6 +169,103 @@ RunService.RenderStepped:Connect(function(dt)
  end
 end)
 
+------------------------------------------------------------------ gradients
+-- Gradients (owner, Nov 26: "lets get some gradients going too! ... start
+-- adding gradients to the ui everywhere! ui that needs to change can use
+-- linear gradients sparingly. however, most gradients should be mesh
+-- gradients from either free images or made using online tools. NO FAKE MESH
+-- GRADIENTS WITH CIRCLES. ONLY REAL MESH GRADIENTS. this will overhaul the
+-- design language of the game").
+-- Every surface gradient is a real mesh gradient: an image drawn by SwiftUI's
+-- MeshGradient (a grid of colour points joined by Bezier patches, the same
+-- construction as Illustrator's gradient mesh) in tools/mesh_gradients.swift,
+-- uploaded to Roblox (assets/mesh/ids.json). Each surface shows its own
+-- window onto the image, and that window drifts very slowly, so the colour
+-- is alive the way the grain is. Linear gradients (F.linear) are only for
+-- things that change: bars and the bag filling.
+--  paper: cream, peach, blush, lilac (light panels, dark text)
+--  dusk: plum, indigo, wine, deep teal (dark panels, light text)
+--  ore: the ground's pastel rainbow (the loading screen, rich moments)
+--  mint: ready and buy; gold: cash; aurora: weather and night; ember: full, close
+F.MESH={
+ paper='rbxassetid://138284908337416',dusk='rbxassetid://74788585590391',ore='rbxassetid://125761053573239',
+ mint='rbxassetid://87302004314596',gold='rbxassetid://79960975963589',aurora='rbxassetid://123181450573057',
+ ember='rbxassetid://121213035511209',
+}
+-- The flat colour each mesh averages to: a block's own background under the
+-- image, so it reads right before the image has loaded.
+F.MESH_BASE={
+ paper=Color3.fromRGB(248,234,230),dusk=Color3.fromRGB(64,52,86),ore=Color3.fromRGB(214,190,210),
+ mint=Color3.fromRGB(150,218,196),gold=Color3.fromRGB(255,196,110),aurora=Color3.fromRGB(70,100,150),
+ ember=Color3.fromRGB(240,112,118),
+}
+-- Text that sits on each.
+F.ON_MESH={paper=Color3.fromRGB(78,62,70),dusk=Color3.fromRGB(250,242,240),ore=Color3.fromRGB(70,56,72),
+ mint=Color3.fromRGB(30,70,62),gold=Color3.fromRGB(86,52,34),aurora=Color3.fromRGB(246,244,255),ember=Color3.fromRGB(255,246,244)}
+local drifting=setmetatable({},{__mode='k'})
+local meshSerial=0
+-- A mesh gradient filling `parent` (under its children). Returns the
+-- ImageLabel. props may set Position/Size (for a padded parent), ZIndex,
+-- ImageTransparency; o.still stops the drift.
+function F.mesh(parent,name,props,still)
+ local id=F.MESH[name] or F.MESH.paper
+ meshSerial+=1
+ local img=new('ImageLabel',parent,{Name='Mesh',BackgroundTransparency=1,Image=id,Size=UDim2.fromScale(1,1),
+  ScaleType=Enum.ScaleType.Crop,ImageRectSize=Vector2.new(340,340),ZIndex=parent:IsA('GuiObject') and parent.ZIndex or 1,Active=false})
+ for k,v in pairs(props or {}) do img[k]=v end
+ if parent:IsA('GuiObject') and F.MESH_BASE[name] and parent.BackgroundTransparency<1 then parent.BackgroundColor3=F.MESH_BASE[name] end
+ -- A window of its own onto the image, drifting on a slow loop.
+ local seed=(meshSerial*2.399)%(math.pi*2)
+ img.ImageRectOffset=Vector2.new(86+80*math.sin(seed),86+80*math.cos(seed*1.3))
+ if not still then drifting[img]=seed end
+ img:SetAttribute('Mesh',name)
+ return img
+end
+-- Swap a mesh surface to another palette (a button turning ready).
+function F.setMesh(img,name)
+ if not img or img:GetAttribute('Mesh')==name then return end
+ img.Image=F.MESH[name] or img.Image;img:SetAttribute('Mesh',name)
+ local parent=img.Parent
+ if parent and parent:IsA('GuiObject') and F.MESH_BASE[name] then parent.BackgroundColor3=F.MESH_BASE[name] end
+end
+-- A block with a mesh gradient on it.
+function F.meshBlock(parent,name,props)
+ local b=F.block(parent,F.MESH_BASE[name] or C.bone,props)
+ F.mesh(b,name)
+ return b
+end
+-- A linear gradient over a changing element (a bar, the bag): colours left
+-- to right (or along `rotation`).
+function F.linear(o,colors,rotation)
+ local g=o:FindFirstChild('Linear')
+ if not g then g=new('UIGradient',o,{Name='Linear'}) end
+ local keys={}
+ for i,c in ipairs(colors) do keys[i]=ColorSequenceKeypoint.new((i-1)/math.max(1,#colors-1),c) end
+ g.Color=ColorSequence.new(keys);g.Rotation=rotation or 0
+ return g
+end
+-- The pastel spectrum the bag and the bars fill with (the ground's hues).
+F.SPECTRUM={Color3.fromRGB(255,170,150),Color3.fromRGB(255,206,140),Color3.fromRGB(240,232,150),Color3.fromRGB(160,226,176),
+ Color3.fromRGB(140,206,236),Color3.fromRGB(176,170,244),Color3.fromRGB(232,164,224)}
+function F.spectrum(t)
+ local n=#F.SPECTRUM
+ local f=1+math.clamp(t,0,1)*(n-1)
+ local i=math.min(n-1,math.floor(f))
+ return F.SPECTRUM[i]:Lerp(F.SPECTRUM[i+1],f-i)
+end
+local driftAcc=0
+RunService.RenderStepped:Connect(function(dt)
+ driftAcc+=dt
+ if driftAcc<1/30 then return end
+ local t=os.clock()
+ driftAcc=0
+ for img,seed in pairs(drifting) do
+  if img.Parent then
+   img.ImageRectOffset=Vector2.new(86+80*math.sin(t*.045+seed),86+80*math.cos(t*.037+seed*1.3))
+  end
+ end
+end)
+
 ------------------------------------------------------------------ pieces
 -- Strip the old kit's decoration (rounding, outlines, gradients, studs,
 -- rims, gloss) from an existing object.
@@ -188,10 +285,13 @@ function F.button(parent,o)
   Position=o.pos or UDim2.new(),ZIndex=z(parent),Selectable=true})
  local label=F.text(b,o.text or '',o.textSize or 14,o.textColor or C.bone,{FontFace=o.font or F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=b.ZIndex+2})
  local _,noise=F.grain(b,0,b.ZIndex+1)
- local self={root=b,label=label,noise=noise,color=color,enabled=true}
+ -- (o.mesh: the face is a mesh gradient while enabled; disabled it is flat.)
+ local face=o.mesh and F.mesh(b,o.mesh,{ZIndex=b.ZIndex}) or nil
+ local self={root=b,label=label,noise=noise,color=color,enabled=true,face=face,mesh=o.mesh}
  local hovering=false
  local function paint()
   b.BackgroundColor3=self.color
+  if face then face.Visible=self.enabled;if self.enabled then b.BackgroundColor3=F.MESH_BASE[self.mesh] or self.color end end
   noise.ImageTransparency=(hovering and self.enabled) and .78 or 1
  end
  self.paint=paint
@@ -202,11 +302,12 @@ function F.button(parent,o)
  b.MouseButton1Down:Connect(function() if self.enabled then b.BackgroundColor3=self.color:Lerp(C.coal,.35) end end)
  b.MouseButton1Up:Connect(paint)
  b.Activated:Connect(function() paint();if o.onClick then o.onClick(self) end end)
- function self.set(text,col,textColor,enabled)
+ function self.set(text,col,textColor,enabled,mesh)
   if text then label.Text=text end
   if col then self.color=col end
   if textColor then label.TextColor3=textColor end
   if enabled~=nil then self.enabled=enabled end
+  if mesh and face then self.mesh=mesh;F.setMesh(face,mesh) end
   paint()
  end
  return self
@@ -270,9 +371,11 @@ function F.prompts(player)
   local gui=new('BillboardGui',player:FindFirstChildOfClass('PlayerGui'),{Name='FlatPrompt',Adornee=anchor,AlwaysOnTop=true,LightInfluence=0,
    Size=UDim2.fromOffset(w,36),StudsOffsetWorldSpace=Vector3.new(0,2.4,0),ResetOnSpawn=false,Active=true,ClipsDescendants=false})
   local b=new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=C.soot,Text='',AutoButtonColor=false})
+  F.mesh(b,'dusk')
   F.grain(b,.06,b.ZIndex)
   if not touch then
    local k=new('Frame',b,{Size=UDim2.fromOffset(36,36),BackgroundColor3=C.bone,ZIndex=b.ZIndex+2})
+   F.mesh(k,'paper',nil,true)
    F.text(k,key,17,C.soot,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
   end
   F.text(b,word,16,C.bone,{FontFace=F.SANS_BOLD,Position=UDim2.fromOffset(touch and 12 or 48,0),Size=UDim2.new(1,touch and -24 or -56,1,0),ZIndex=b.ZIndex+2})

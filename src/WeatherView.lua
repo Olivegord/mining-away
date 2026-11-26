@@ -1236,6 +1236,15 @@ function V:buildHud()
   local f=block('Shape'..i,FLAT.stone,2);f.AnchorPoint=spec.anchor or Vector2.new(.5,.5)
   shapes[i]={frame=f,spec=spec}
  end
+ -- (Owner, Nov 26: gradients everywhere, real mesh gradients.) The plate is
+ -- paper, the tab and strip dusk, and the shapes around it carry the aurora
+ -- and the ground's rainbow.
+ local flat=Shops and Shops.Flat
+ if flat then
+  plate.ClipsDescendants=true;flat.mesh(plate,'paper',{ZIndex=3})
+  flat.mesh(tab,'dusk',{ZIndex=3});flat.mesh(strip,'dusk',{ZIndex=3})
+  for i,sh in ipairs(shapes) do sh.frame.ClipsDescendants=true;flat.mesh(sh.frame,i%2==0 and 'ore' or 'aurora',{ZIndex=2}) end
+ end
  local dots={}
  for i=1,9 do
   local f=block('Dot'..i,FLAT.bone,2);f.AnchorPoint=Vector2.new(.5,.5)

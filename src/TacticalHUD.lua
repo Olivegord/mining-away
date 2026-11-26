@@ -561,7 +561,18 @@ function HUD:animate(dt)
   slot.fill.AnchorPoint=Vector2.new(0,1);slot.fill.Position=UDim2.fromScale(0,1)
   slot.fill.Size=UDim2.fromScale(1,math.clamp(shownRatio*BAG_CELLS-(i-1),0,1))
   local newFill=i>math.floor((self.bagBefore or t.amount)/t.capacity*BAG_CELLS)
-  slot.fill.BackgroundColor3=t.colors[i]:Lerp(C.text,newFill and glow*.8 or 0)
+  -- Plain rock fills the bag along the ground's pastel spectrum (a linear
+  -- gradient across the squares: it changes, so it is linear); marked ore
+  -- keeps its own colour.
+  local base=t.colors[i]
+  if base==C.blue and self.flat then
+   base=self.flat.spectrum((i-1)/(BAG_CELLS-1))
+   if not slot.linear then
+    slot.linear=true
+    self.flat.linear(slot.fill,{Color3.new(1,1,1),Color3.fromRGB(226,216,228)},90)
+   end
+  end
+  slot.fill.BackgroundColor3=base:Lerp(C.text,newFill and glow*.8 or 0)
   if slot.grain then slot.grain.ImageTransparency=full and (.55-fullPulse*.25) or 1 end
  end
 end
@@ -645,7 +656,11 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.goalTrack.Size=UDim2.fromOffset(width,6)
   local fraction=math.clamp(have/math.max(1,goal.price),0,1)
   self.goalFill.Size=UDim2.fromScale(fraction,1)
-  self.goalFill.BackgroundColor3=ready and C.bone or C.stone
+  self.goalFill.BackgroundColor3=Color3.new(1,1,1)
+  if self.flat and self.goalReady~=ready then
+   self.goalReady=ready
+   self.flat.linear(self.goalFill,ready and {Color3.fromRGB(255,214,104),Color3.fromRGB(255,160,120)} or {Color3.fromRGB(150,226,190),Color3.fromRGB(140,200,240)})
+  end
   -- Ready: the bar turns to live grain.
   if self.goalGrain then self.goalGrain.ImageTransparency=ready and .45 or 1 end
  end
@@ -666,13 +681,17 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   for _,v in r.resources:GetChildren() do if v:IsA('UICorner') or v:IsA('UIStroke') or v:IsA('UIGradient') then v:Destroy() end end
   local padding=Instance.new('UIPadding');padding.PaddingLeft=UDim.new(0,pad);padding.PaddingRight=UDim.new(0,pad)
   padding.PaddingTop=UDim.new(0,pad);padding.PaddingBottom=UDim.new(0,pad);padding.Parent=r.resources
-  -- Static on the card itself, faint (the grain lives on the blocks).
+  -- The card is a dusk mesh gradient (owner, Nov 26: gradients everywhere,
+  -- real mesh gradients: Flat.mesh), with the faint static over it.
   if self.flat then
+   self.flat.mesh(r.resources,'dusk',{Position=UDim2.fromOffset(-pad,-pad),Size=UDim2.new(1,pad*2,1,pad*2)})
    local clip=self.flat.grain(r.resources,.06,r.resources.ZIndex)
    clip.Position=UDim2.fromOffset(-pad,-pad);clip.Size=UDim2.new(1,pad*2,1,pad*2)
   end
   self.moneyStrip=frame(r.resources,'CashStrip',C.bone);self.moneyStrip.ZIndex=r.resources.ZIndex
   self.moneyStrip.Position=UDim2.fromOffset(-pad,-pad)
+  -- Cash sits on gold.
+  if self.flat then self.flat.mesh(self.moneyStrip,'gold') end
   self.selectorStatus.BackgroundColor3=C.card;self.selectorStatus.BackgroundTransparency=0
   local statusPad=Instance.new('UIPadding');statusPad.PaddingLeft=UDim.new(0,10);statusPad.Parent=self.selectorStatus
  end
@@ -703,6 +722,10 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.growthValue.TextColor3=growth.eligible and C.gold or C.text
   self.growthTrack.Size=UDim2.fromOffset(width,4)
   self.growthFill.Size=UDim2.fromScale(growth.eligible and 1 or fraction,1)
+  if self.flat and not self.growthLinear then
+   self.growthLinear=true;self.growthFill.BackgroundColor3=Color3.new(1,1,1)
+   self.flat.linear(self.growthFill,{Color3.fromRGB(176,170,244),Color3.fromRGB(240,160,210)})
+  end
  end
  local charge=math.floor(100*activity.battery/math.max(1,activity.maxBattery)+.5)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'
