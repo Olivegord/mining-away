@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 26 (latest) — a smaller shelter; the shovel; the javelin becomes the Javelin Shovel gear
+
+"the shield wall should be smaller, only protecting the shop area." "the plot thrower thing needs a rework. so in the game you will have vacuums and shovels. vacuums make sense, but shovels should just be another item in the tool bar (no adding extra text to that bar) so when the game starts out you just start digging with the shovel, and your drones then help you, so your first dig marks an imaginary flag that the drones mine around, and if you start digging outside that radius your drones quitely update their flag in the bg if that makes sense. the curernt plot marker is then going to be a later gear upgrade for javeling shovel where you throw it and have to pick it up to start mining again, but it lets your drones get a head start".
+
+Read: the "shield wall" is the weather shelter dome. The toolbar is Vacuum and Shovel, one word each. The flag a dig plants is never drawn and moves without a notice. The Javelin Shovel is a one-level Gear Shop item; thrown, it stays where it lands until you walk over to it. Built in PROJECT_STATE.
+
 ## November 26 (later) — more polished and cozy
 
 "make this game more polished and cozy, just really work on it please. it should seem polished". An open brief inside the Nov 26 cozy lofi identity (below). Read: keep the identity and the flat grey UI; fix what looks unfinished in Play and add warmth through light, sound and small moments rather than new systems. Built in PROJECT_STATE.
