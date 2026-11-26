@@ -6,7 +6,9 @@ M.SELECTOR_LEASH=100
 M.ROCK_MODIFIERS={Massive=1,Charged=2,Frosted=4,Big=8,Titan=16,
  -- Weather marks (owner, Nov 25: "modifiers from weather"): ore broken or
  -- gathered while a front blows carries its mark to the counter.
- Windswept=32,Ionized=64,Ashen=128,Rimed=256,Aurora=512}
+ Windswept=32,Ionized=64,Ashen=128,Rimed=256,Aurora=512,
+ -- Gem traits (Nov 26 gem rolls): rolled once per dig gem, shown on it.
+ Flawless=1024,Prismatic=2048}
 M.SIZE_BITS={0,M.ROCK_MODIFIERS.Big,M.ROCK_MODIFIERS.Massive,M.ROCK_MODIFIERS.Titan}
 M.ORE_SIZE_SCALE={1,1.32,1.72,2.18}
 function M.sizeTier(mask)

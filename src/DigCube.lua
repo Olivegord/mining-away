@@ -299,6 +299,50 @@ D.GEM_P_ORE=.2;D.GEM_P_STONE=.001;D.GEM_VOL=77;D.GEM_VALUE_K=4;D.GEM_MAX_PER_CEL
 -- Owner, Nov 25 (later): gems "should be a lot more rare" and hidden; rock in
 -- the backpack is the living, a gem is a find worth a trip.
 D.GEM_PRICE={30,50,80,130,200} -- Amber, Ruby, Quartz, Violet, Diamond
+-- Gem rolls (Nov 26, after the chart research: "every find rolls"). Each
+-- gem the crew breaks out rolls a weight and, now and then, a trait, on the
+-- server, the moment it flies. The weight is the price (GEM_PRICE per kg)
+-- and the size you see: a long tail, so most gems are about a kilo, one in
+-- ten is over 1.5 kg and one in a hundred over 4. Mean about 1 kg, so the
+-- economy holds; the spread is the point. Big, Massive and Titan name the
+-- heavy ones (and add their small bonus); a trait is its own look and pay.
+D.GEM_WEIGHT={min=.55,tail=.45,max=6} -- kg = min*(1-u)^-tail, capped
+D.GEM_SIZE_KG={1.5,2.5,4} -- Big, Massive, Titan from these weights
+-- Modifier bits (the same as Mining.ROCK_MODIFIERS; this module stands alone).
+D.GEM_BITS={Big=8,Massive=1,Titan=16,Charged=2,Flawless=1024,Prismatic=2048}
+D.GEM_TRAITS={ -- tried in order; chance x (.7+.15*tier): richer ore, likelier
+ {name='Prismatic',p=.006},
+ {name='Flawless',p=.03},
+ {name='Charged',p=.06},
+}
+function D.gemWeight(u: number): number
+ local w=D.GEM_WEIGHT
+ return math.min(w.max,w.min*(1-math.clamp(u,0,.999999))^(-w.tail))
+end
+-- One gem's roll: {kg (tenths), mask (size bits and trait bits)}.
+function D.rollGem(tier: number,random: () -> number): {kg: number,mask: number}
+ local kg=math.max(.1,math.floor(D.gemWeight(random())*10+.5)/10)
+ local bits=D.GEM_BITS
+ local mask=0
+ local sizes={bits.Big,bits.Massive,bits.Titan}
+ for i=#D.GEM_SIZE_KG,1,-1 do
+  if kg>=D.GEM_SIZE_KG[i] then mask=sizes[i];break end
+ end
+ local luck=.7+.15*math.clamp(tier,1,#D.GEM_PRICE)
+ for _,trait in ipairs(D.GEM_TRAITS) do
+  if random()<trait.p*luck then mask=bit32.bor(mask,bits[trait.name]);break end
+ end
+ return {kg=kg,mask=mask}
+end
+-- Price of a rolled gem: ore price per kg, times `mult` (the catch streak).
+function D.gemValue(tier: number,kg: number,mult: number?): number
+ local base=D.GEM_PRICE[math.clamp(tier,1,#D.GEM_PRICE)]
+ return math.clamp(math.floor(base*kg*(mult or 1)+.5),1,1000000)
+end
+-- How big a gem of `kg` draws (size goes with the cube root of its weight).
+function D.gemScale(kg: number): number
+ return math.clamp(kg^(1/3),.8,1.85)
+end
 -- The first break into each new layer paid a guaranteed gem (Nov 22). Off:
 -- gems only where the seed hid them (treasure pockets, the odd lucky cell).
 D.LAYER_GEM=false

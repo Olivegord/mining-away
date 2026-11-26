@@ -654,6 +654,26 @@ do
  biteRatio=a10/a1
  check(biteRatio>=.45 and biteRatio<=.75,'mean chunk area L10/L1: '..biteRatio)
 end
+do
+ -- Gem rolls: weight spread with a mean near 1 kg, size bits from weight,
+ -- traits rare and richer for deeper ore, prices = ore price per kg.
+ local rng=Random.new(7);local n=60000;local sum,big,titan,traits=0,0,0,0
+ for _=1,n do
+  local g=D.rollGem(5,function() return rng:NextNumber() end)
+  check(g.kg>=.1 and g.kg<=D.GEM_WEIGHT.max,'gem kg bounds '..g.kg)
+  sum+=g.kg
+  if bit32.btest(g.mask,D.GEM_BITS.Big+D.GEM_BITS.Massive+D.GEM_BITS.Titan) then big+=1;check(g.kg>=D.GEM_SIZE_KG[1],'size bit needs weight') end
+  if bit32.btest(g.mask,D.GEM_BITS.Titan) then titan+=1 end
+  if bit32.btest(g.mask,D.GEM_BITS.Charged+D.GEM_BITS.Flawless+D.GEM_BITS.Prismatic) then traits+=1 end
+ end
+ check(math.abs(sum/n-1)<.06,'gem kg mean near 1: '..sum/n)
+ check(big/n>.08 and big/n<.16,'about one gem in ten is Big or more: '..big/n)
+ check(titan/n>.006 and titan/n<.02,'Titan about 1 in 80: '..titan/n)
+ check(traits/n>.1 and traits/n<.17,'tier-5 traits about 13%: '..traits/n)
+ check(D.gemValue(1,2.5)==75 and D.gemValue(5,.5,2)==200,'gem value = price per kg x mult')
+ check(D.gemScale(.1)==.8 and D.gemScale(6)<=1.85,'gem scale clamps')
+ print(string.format('PASS gem rolls: mean %.2f kg, %.1f%% Big+, %.2f%% Titan, %.1f%% traits (tier 5)',sum/n,big/n*100,titan/n*100,traits/n*100))
+end
 print(string.format('PASS dig roles: %d styles (%s), op grammar v2 round trip + replay, pieces none/terrace (terrace fingerprint unchanged)',#WORKERS,table.concat(WORKERS,' ')))
 print(string.format('PASS gems: %d over 3 cubes, %.2f per 1000 cubic studs, small/large cell ratio %.2f; clusters avg %.1f cells, %d/%d lines reach 3; depthPow mean layer %.2f -> %.2f; depth bite L10/L1 %.2f',
  gemCount,gemDensity,gemRatio,clusterStats.cells/clusterStats.n,lineStats.long,lineStats.n,meanLayer[1],meanLayer[2],biteRatio))
