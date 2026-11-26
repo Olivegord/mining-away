@@ -4847,10 +4847,23 @@ function scene.digWork(d,p,dt)
  -- Owner, Nov 24: "make it so drones dont mine while vacuuming". While its
  -- owner runs the vacuum the crew lets go of its rock (a committed shot
  -- still lands) and follows; it goes back to the plot when it is put away.
+ -- Walking off your plot brings the crew with you (owner, Nov 25: "drones
+ -- dont follow the player if you leave a plot": away used to be measured
+ -- from the plot's centre, half its diagonal plus 24 studs out, so stepping
+ -- off it 20 or 30 studs left them digging). Once you have stood on it,
+ -- more than 12 studs off its edge is away; they go back to it when you are
+ -- within 4. A plot thrown and never walked to keeps the wide radius.
  local plot=p.digPlot
- local away=plot and hr and Vector2.new(hr.Position.X-plot.cx,hr.Position.Z-plot.cz).Magnitude>(plot.x1-plot.x0)*.71+24
+ local away=false
+ if plot and hr then
+  local x,z=hr.Position.X,hr.Position.Z
+  local out=Vector2.new(math.max(plot.x0-x,0,x-plot.x1),math.max(plot.z0-z,0,z-plot.z1)).Magnitude
+  if out<=4 then plot.reached=true;plot.away=false
+  elseif plot.reached and out>12 then plot.away=true end
+  away=plot.away or Vector2.new(x-plot.cx,z-plot.cz).Magnitude>(plot.x1-plot.x0)*.71+24
+ end
  if (p.vacuuming and p.digging) or away then
-  scene.digDrop(d);d.state='Follow';d.mining=false;d.digPickAt=0
+  scene.digDrop(d);d.state='Follow';d.mining=false;d.digPickAt=0;d.digging=false
   if hr then move(d,scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt),dt) end
   return
  end
@@ -5921,26 +5934,19 @@ function scene.digCollectRubble(p,payload)
   local part=payload[n]
   if part~=nil then wanted[part]=true end
  end
- -- Owner, Nov 25: "your vacuum should not instantly fill up". A pile used to
- -- bank all its units (5-15) the moment the vacuum touched it, so two or
- -- three piles filled the bag. The vacuum now has a suction rate: units go
- -- in a few a second, so the bag climbs while you work the rubble.
- local rate=Shops.gearValue(data(p),'suction') -- Turbo Suction gear (3 a second base)
- p.suck=math.min(rate*1.5,(p.suck or rate)+math.max(0,now-(p.suckAt or now))*rate);p.suckAt=now
+ -- (Owner, Nov 25 later: "make sure that the vacuum sucks at its old
+ -- capacity, and the backpack just starts with like 300 space". The 3 a
+ -- second suction rate is gone: a pile banks all its units the moment the
+ -- vacuum takes it, as before; the bag is ten times bigger instead.)
  local list=scene.digField.dust
  for i=#list,1,-1 do
   local dust=list[i]
-  if p.suck<1 then break end
   if wanted[dust.part] and dust.p==p and now>=dust.readyAt and dust.part.Parent
    and (hr.Position-dust.position).Magnitude<=DUST_TOUCH_CHECK then
-   local before=dust.units
-   local done=scene.digDustCredit(p,dust,math.floor(p.suck))
-   p.suck-=before-dust.units
-   if done then table.remove(list,i) end
+   if scene.digDustCredit(p,dust) then table.remove(list,i) end
   end
  end
 end
-scene.SUCK_RATE=3 -- units a second the vacuum banks
 -- A gem's cargo: its value from the volume of the cell that held it.
 function scene.digGemCargo(tier,volume,mult,marks)
  local ore=DigCube.ORES[tier]
@@ -6105,18 +6111,17 @@ local function droneStep(d: any,dt: number)
   return
  end
  if scene.digActive(p) then
-  -- Owner, Nov 22: rocks never block the camera while digging; they turn
-  -- see-through (Invisicam; only the server can set it). Restored on leaving.
+  -- (Owner, Nov 25: "remove the camera can see through ground gimmick":
+  -- digging no longer switches the camera to Invisicam; it keeps the normal
+  -- Zoom occlusion everywhere.)
   if not p.digging then p.digging=true;p.player:SetAttribute('MA_Digging',true);leaveField(p)
    p.player:SetAttribute('MA_DigPlotSize',Config.DigCube.PLOT.only and Shops.gearValue(data(p),'plot') or nil);p.player:SetAttribute('MA_DigGround',Config.DigCube.GROUND)
-   pcall(function() p.cameraMode=p.cameraMode or p.player.DevCameraOcclusionMode;p.player.DevCameraOcclusionMode=Enum.DevCameraOcclusionMode.Invisicam end)
   end
   scene.digDrone(d,p,dt);return
  elseif p.digging then p.digging=false;p.digLeftAt=now;p.player:SetAttribute('MA_Digging',false)
   -- Owner, Nov 25: "your drones should stop mining after you leave". The
   -- crew lets go and follows you; a marked plot waits for you to come back.
   scene.digRelease(p)
-  pcall(function() p.player.DevCameraOcclusionMode=p.cameraMode or Enum.DevCameraOcclusionMode.Zoom;p.cameraMode=nil end)
  end
  if scene.chargingStation and not d.carrierId and d.stats.batteryCapacity>0 then
   local committed=scene.committedWork(d)

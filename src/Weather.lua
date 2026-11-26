@@ -70,11 +70,18 @@ W.STRIKE={ARM=1.7,RADIUS=7,DAMAGE=34,INTERVAL={9,4.5},LEAD=1.1,SCATTER=5}
 -- into the next over the last BLEND seconds of its window.
 W.DAY_LENGTH=450
 W.CLOCK0=5
-W.DAY_ORDER={{5,5,7.5},{1,7.5,13.5},{3,13.5,16.5},{2,16.5,19},{4,19,29}} -- {light, from clock, to clock}
+-- {light, from clock, to clock, blend hours (optional)}. (Owner, Nov 25:
+-- "somehow dusk is the darkest, then night hits, and it suddenly becomes
+-- bright": Sunset was held until 19:00, an hour after Roblox's sun sets at
+-- 18:00, so dusk lost its sun and went dark, then blended up into a Night
+-- lit more than the day. Sunset now hands over to Night across the sunset
+-- itself, 17.3 to 18.3, so the fill rises as the sun goes and the total
+-- keeps falling; Night is lit below dusk, Dawn above Night.)
+W.DAY_ORDER={{5,5,7.5},{1,7.5,13.5},{3,13.5,16.5},{2,16.5,18.3,1},{4,18.3,29}}
 W.DAY={}
 do
- local blend=W.BLEND/W.DAY_LENGTH
  for _,entry in ipairs(W.DAY_ORDER) do
+  local blend=entry[4] and entry[4]/24 or W.BLEND/W.DAY_LENGTH
   local at,to=(entry[2]-W.CLOCK0)/24,(entry[3]-W.CLOCK0)/24
   table.insert(W.DAY,{at=at,light=entry[1]})
   table.insert(W.DAY,{at=math.max(at,to-blend),light=entry[1]})

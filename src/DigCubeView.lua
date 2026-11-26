@@ -1262,20 +1262,52 @@ function V:restOnRock(f: any,now: number)
  else f.fallV=0 end
 end
 -- Rock dust with no piece drawn (its rubble was never made here, or this
--- view was rebuilt): one rock piece marks it, to touch.
+-- view was rebuilt when you came back to it): it is drawn again as a pile
+-- of full-size pieces, the same irregular rock prisms the break makes, more
+-- of them the more rock it holds. (Owner, Nov 25: "debris shrinks into tiny
+-- weird piles if you leave and come back": it used to come back as one
+-- 1.4-stud block per pile.)
 function V:dustPebble(entry: any,now: number)
  entry.fallback=true
  local color=entry.part:GetAttribute('Color')
  if typeof(color)~='Color3' then color=SHARD_DARK end
- local y=self:surfaceY(entry.at) or entry.part:GetAttribute('FloorY') or entry.at.Y
- local size=Vector3.new(1.4,.9,1.1)
- local pos=Vector3.new(entry.at.X,y+size.Y*.5,entry.at.Z)
- local part=fxPart(self.fx,'DigShard',color);part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT;part.CastShadow=true;part.Size=size
- local frame=CFrame.new(pos)*CFrame.Angles(0,self.random:NextNumber(0,math.pi*2),0)
- part.CFrame=frame
- local f={parts={{part=part,size=size,rel=CFrame.new()}},settled=true,base=frame,settledAt=now,k=1,scale=1,at=now,T=0,wait=0,born=now,
-  pos=pos,clear=0,axis=Vector3.xAxis,turn=0,from=pos,land=pos,hop=0,out=Vector3.xAxis,floor=y}
- self:claim(entry,f);table.insert(self.frags,f)
+ local ground=self:surfaceY(entry.at) or entry.part:GetAttribute('FloorY') or entry.at.Y
+ local r=self.random
+ local o=self.origin or Vector3.zero
+ local pieces=math.clamp(math.ceil((entry.units or 1)/2)+1,2,5)
+ for k=1,pieces do
+  local spread=k==1 and 0 or 1.9
+  local cx=entry.at.X+r:NextNumber(-spread,spread)-o.X
+  local cz=entry.at.Z+r:NextNumber(-spread,spread)-o.Z
+  local radius=r:NextNumber(.9,1.7)
+  local sides=r:NextInteger(5,7)
+  local poly={}
+  for i=1,sides do
+   local a=(i+r:NextNumber(-.3,.3))/sides*math.pi*2
+   local d=radius*r:NextNumber(.72,1.12)
+   table.insert(poly,{cx+math.cos(a)*d,cz+math.sin(a)*d})
+  end
+  local h=r:NextNumber(.9,1.7)
+  local y0=ground-o.Y+(k>2 and r:NextNumber(.2,.7) or 0)
+  local mid=o+Vector3.new(cx,y0+h*.5,cz)
+  local base=CFrame.new(mid)*CFrame.Angles(r:NextNumber(-.22,.22),r:NextNumber(0,math.pi*2),r:NextNumber(-.22,.22))
+  local parts={}
+  for _,w in ipairs(DigCube.polyWedges(poly,y0,y0+h)) do
+   local part=fxPart(self.fx,'DigShard',color,'WedgePart');part.CastShadow=true;part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
+   local size=Vector3.new(w.size[1],w.size[2],w.size[3])
+   local frame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
+    Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
+   local rel=CFrame.new(mid):Inverse()*frame
+   part.Size=size;part.CFrame=base*rel
+   table.insert(parts,{part=part,size=size,rel=rel})
+  end
+  if #parts>0 then
+   local pos=base.Position
+   local f={parts=parts,settled=true,base=base,settledAt=now,k=1,scale=1,at=now,T=0,wait=0,born=now,
+    pos=pos,clear=0,axis=Vector3.xAxis,turn=0,from=pos,land=pos,hop=0,out=Vector3.xAxis,floor=ground}
+   self:claim(entry,f);table.insert(self.frags,f)
+  end
+ end
 end
 -- Studio-only tally of how pieces end (shared.DigDebug), for checking in a
 -- recorded Play that collectible rubble is not fading away.

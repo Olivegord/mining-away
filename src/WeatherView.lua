@@ -185,8 +185,8 @@ function V:dayValues(now)
  local a,b,t,clock=Weather.dayAt(phase)
  local va=fun.lightValues(fun.LIGHTS[a],clock)
  local current=t<.5 and a or b
- if t<=0 then return va,fun.LIGHTS[a].name,current end
- return fun.blendLight(va,fun.lightValues(fun.LIGHTS[b],clock),t),fun.LIGHTS[current].name,current
+ if t<=0 then return va,fun.LIGHTS[a].name,current,clock end
+ return fun.blendLight(va,fun.lightValues(fun.LIGHTS[b],clock),t),fun.LIGHTS[current].name,current,clock
 end
 
 function V:overlay(v,look,L)
@@ -275,7 +275,7 @@ function V:step(dt)
  self.flash*=math.exp(-dt*16)
  if os.clock()>=self.writeAt or self.flash>.02 then
   self.writeAt=os.clock()+1/20
-  local v,name,current=self:dayValues(now)
+  local v,name,current,clock=self:dayValues(now)
   -- Inside the shelter (owner, Nov 24: "it should look different
   -- atmospherically"): the storm's fog is held off at the shell, the air
   -- is cool and clean with the shield's pale cast, a touch brighter.
@@ -290,7 +290,7 @@ function V:step(dt)
    v.exposure+=(beat.exposure or 0)*beat.k;v.contrast+=(beat.contrast or 0)*beat.k;v.saturation+=(beat.saturation or 0)*beat.k
   end
   self.fun.writeLight(v)
-  self:stepSky(current,kind,L,look,dt)
+  self:stepSky(current,kind,L,look,dt,clock)
   if os.clock()>=self.labelAt then
    self.labelAt=os.clock()+.5
    local label,color=self.fun.lightLabel()
@@ -563,9 +563,14 @@ function V:setSky(name)
  self.skies[name].Parent=Lighting
  self.currentSky=name
 end
-function V:stepSky(current,kind,L,look,dt)
+function V:stepSky(current,kind,L,look,dt,clock)
  local want='day'
  if current==4 then want='night' elseif current==2 or current==5 then want='sunset' end
+ -- In the cycle the sky follows the sun, not the middle of a blend: the
+ -- night sky once the sun is down, the sunset sky around it.
+ if type(clock)=='number' then
+  want=(clock>=18.1 or clock<5.4) and 'night' or (clock>=16.5 or clock<7.5) and 'sunset' or 'day'
+ end
  if kind=='dust' and L>=.5 and current~=4 then want='sunset' end
  self:setSky(want)
  local day=V.DAY_CLOUDS[current] or V.DAY_CLOUDS[1]
@@ -693,6 +698,7 @@ function V:stepDome(now,kind,L,look,home)
  if want<=0 then
   if self.dome then self.dome:Destroy();self.dome=nil end
   if self.ring then self.ring:Destroy();self.ring=nil end
+  if self.shell then self.shell:Destroy();self.shell=nil;self.edge=nil;self.beams=nil end
   return
  end
  if not self.dome then
@@ -711,13 +717,57 @@ function V:stepDome(now,kind,L,look,home)
    seg.CFrame=CFrame.new(home.X+math.cos(a)*Weather.SAFE,groundY+.3,home.Z+math.sin(a)*Weather.SAFE)*CFrame.Angles(0,-a,0)
    seg.Parent=ring
   end
-  self.dome=dome;self.ring=ring
+  -- (Owner, Nov 25: "dome is basically invisible if you are not looking at
+  -- it right": a force field only shows at a glancing angle.) Also, from
+  -- outside, a faint tinted shell and a bright outline round its edge; from
+  -- both sides, a cage of light arcs: eight meridians over the top and a
+  -- ring a third of the way up. Arcs are beams, so they show from inside
+  -- too (a ball part is not drawn from within).
+  local shell=Instance.new('Part');shell.Name='ShelterShell';shell.Shape=Enum.PartType.Ball;shell.Material=Enum.Material.SmoothPlastic
+  shell.Anchored=true;shell.CanCollide=false;shell.CanTouch=false;shell.CanQuery=false;shell.CastShadow=false
+  shell.Size=Vector3.one*(Weather.SAFE*2-1);shell.Position=home;shell.Transparency=1;shell.Parent=self.folder
+  local edge=Instance.new('Highlight');edge.Name='ShelterEdge';edge.Adornee=shell;edge.FillTransparency=1;edge.OutlineTransparency=1
+  edge.DepthMode=Enum.HighlightDepthMode.Occluded;edge.Parent=shell
+  local R=Weather.SAFE
+  local beams={}
+  local function arc(p0,axis0,p1,axis1,c0,c1)
+   local a0=Instance.new('Attachment');a0.Parent=shell;a0.WorldPosition=p0;a0.WorldAxis=axis0
+   local a1=Instance.new('Attachment');a1.Parent=shell;a1.WorldPosition=p1;a1.WorldAxis=axis1
+   local b=Instance.new('Beam');b.Attachment0=a0;b.Attachment1=a1;b.CurveSize0=c0;b.CurveSize1=c1
+   b.Width0=1.4;b.Width1=1.4;b.FaceCamera=true;b.LightEmission=1;b.LightInfluence=0;b.Segments=48
+   b.Transparency=NumberSequence.new(1);b.Parent=shell
+   table.insert(beams,b)
+  end
+  local base=Vector3.new(home.X,groundY,home.Z)
+  -- Meridians: a half circle from one side to the other, as one cubic
+  -- (control arms 4/3 r straight up put its top at r).
+  for i=0,3 do
+   local a=i/4*math.pi
+   local d=Vector3.new(math.cos(a),0,math.sin(a))
+   arc(base+d*R,Vector3.yAxis,base-d*R,-Vector3.yAxis,R*4/3,R*4/3)
+  end
+  -- A ring a third of the way up, in four quarter arcs (arms .5523 r).
+  local h=R*.34;local rr=math.sqrt(R*R-h*h)
+  for i=0,3 do
+   local a,b2=i*math.pi/2,(i+1)*math.pi/2
+   local p0=base+Vector3.new(math.cos(a)*rr,h,math.sin(a)*rr);local p1=base+Vector3.new(math.cos(b2)*rr,h,math.sin(b2)*rr)
+   local t0=Vector3.new(-math.sin(a),0,math.cos(a));local t1=Vector3.new(-math.sin(b2),0,math.cos(b2))
+   arc(p0,t0,p1,t1,rr*.5523,rr*.5523)
+  end
+  self.dome=dome;self.ring=ring;self.shell=shell;self.edge=edge;self.beams=beams
  end
  local color=look and look.dome or rgb(200,220,255)
  self.dome.Color=self.dome.Color:Lerp(color,.1)
  self.dome.Transparency=1-want*.75
  local pulse=.72+.1*math.sin(now*2.2)
  for _,seg in ipairs(self.ring:GetChildren()) do seg.Color=self.dome.Color;seg.Transparency=1-want*pulse*.6 end
+ if self.shell then
+  self.shell.Color=self.dome.Color;self.shell.Transparency=1-want*.1
+  self.edge.OutlineColor=self.dome.Color;self.edge.OutlineTransparency=1-want*.75
+  local beamAlpha=NumberSequence.new(1-want*pulse*.55)
+  local beamColor=ColorSequence.new(self.dome.Color)
+  for _,b in ipairs(self.beams) do b.Transparency=beamAlpha;b.Color=beamColor end
+ end
 end
 -- Crossing the shell: a ripple where you pass, a low pulse, a tint beat.
 function V:crossDome(inside,position,look)

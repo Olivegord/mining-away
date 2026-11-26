@@ -54,14 +54,15 @@ end
 local function corner(parent,_radius) local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,0);c.Parent=parent;return c end
 
 -- The first gameplay view for a character at `position` facing `lookAt`:
--- high and steep, so the hub and the field sit below it. The same frame as
--- Client's restoreCamera initial view (kept there as it was: the client
--- bundle has no register to spare), so the fly-in lands where play starts.
+-- high and steep, so the hub and the field sit below it. Built the way
+-- Roblox's Classic camera draws (the subject 1.5 up the root, 28 studs back
+-- along the look), so the fly-in lands on the frame play starts from; the
+-- hand-off then eases onto whatever the camera module actually draws.
 function B.viewFor(position: Vector3,lookAt: Vector3): CFrame?
  local delta=Vector3.new(lookAt.X-position.X,0,lookAt.Z-position.Z)
  if delta.Magnitude<=1 then return nil end
- local focus=position+Vector3.yAxis*2
- return CFrame.lookAt(focus-delta.Unit*20+Vector3.yAxis*20,focus+delta.Unit*4)
+ local dir=(delta.Unit*24-Vector3.yAxis*20).Unit
+ return CFrame.lookAlong(position+Vector3.yAxis*1.5-dir*28,dir)
 end
 
 function B.holding(): boolean
@@ -173,6 +174,17 @@ local function startPlay()
  play('click',1.2);play('upgrade',.7)
 end
 
+-- The camera goes back to Roblox's Custom camera, zoomed out at the
+-- fly-in's distance; the player's own zoom takes over after.
+local function handOff(camera,player,humanoid)
+ camera.CameraType=Enum.CameraType.Custom
+ if humanoid then camera.CameraSubject=humanoid end
+ local minimum=player.CameraMinZoomDistance
+ if minimum<28 then
+  player.CameraMinZoomDistance=28
+  task.delay(.25,function() if player.CameraMinZoomDistance==28 then player.CameraMinZoomDistance=minimum end end)
+ end
+end
 local function release()
  local s=state
  if not s or s.phase=='done' then return end
@@ -181,17 +193,11 @@ local function release()
  local camera=workspace.CurrentCamera
  local character=player.Character
  local humanoid=character and character:FindFirstChildOfClass('Humanoid')
- if camera then
-  camera.CameraType=Enum.CameraType.Custom
-  if humanoid then camera.CameraSubject=humanoid end
+ -- (After a normal landing the camera module already has it; this is for
+ -- an early release.)
+ if camera and not s.landAt then
+  handOff(camera,player,humanoid)
   if s.flyTo then camera.CFrame=s.flyTo end
-  -- As the initial view does: start zoomed out at the fly-in's distance,
-  -- then the player's own zoom takes over.
-  local minimum=player.CameraMinZoomDistance
-  if minimum<28 then
-   player.CameraMinZoomDistance=28
-   task.delay(.25,function() if player.CameraMinZoomDistance==28 then player.CameraMinZoomDistance=minimum end end)
-  end
  end
  RunService:UnbindFromRenderStep('MiningAwayBoot')
  if s.input then s.input:Disconnect() end
@@ -259,7 +265,7 @@ local function step(dt)
   end
   -- The camera circles the hub, slowly, high enough to see the field.
   if camera then
-   if camera.CameraType~=Enum.CameraType.Scriptable then camera.CameraType=Enum.CameraType.Scriptable end
+   if not s.landAt and camera.CameraType~=Enum.CameraType.Scriptable then camera.CameraType=Enum.CameraType.Scriptable end
    local center=orbitCenter(world)
    local angle=(now-(s.orbitStart or now))*(2*math.pi/110)+.6
    local orbit=CFrame.lookAt(center+Vector3.new(math.cos(angle)*78,38,math.sin(angle)*78),center+Vector3.yAxis*4)
@@ -267,12 +273,25 @@ local function step(dt)
    else
     -- Fly down behind your character into the first game view.
     local k=easeInOut((now-s.flyAt)/1.35)
-    local look=world and world:GetAttribute('StarterLookAt')
-    local goal=root and typeof(look)=='Vector3' and B.viewFor(root.Position,look)
-     or (root and CFrame.lookAt(root.Position+Vector3.new(0,20,20),root.Position)) or orbit
-    s.flyTo=goal
-    local from=s.flyFrom or orbit
-    camera.CFrame=from:Lerp(goal,k)
+    if s.landAt then
+     -- (Owner, Nov 25: "the intro camera cframe has a huge jump at the
+     -- end": the flight ended on a frame the Custom camera never draws; it
+     -- keeps only the look and puts the camera back by its own zoom, a few
+     -- studs off, the next frame.) Landed: the camera module has drawn this
+     -- frame from our look (it runs before this step); ease from the
+     -- flight's last frame onto exactly what it drew, then let go.
+     local u=easeInOut((now-s.landAt)/.35)
+     camera.CFrame=s.flyTo:Lerp(camera.CFrame,u)
+     if u>=1 then release();return end
+    else
+     local look=world and world:GetAttribute('StarterLookAt')
+     local goal=root and typeof(look)=='Vector3' and B.viewFor(root.Position,look)
+      or (root and CFrame.lookAt(root.Position+Vector3.new(0,20,20),root.Position)) or orbit
+     s.flyTo=goal
+     local from=s.flyFrom or orbit
+     camera.CFrame=from:Lerp(goal,k)
+     if k>=1 then s.landAt=now;handOff(camera,player,character and character:FindFirstChildOfClass('Humanoid')) end
+    end
     local out=ease((now-s.flyAt)/.6)
     ui.brand.Position=UDim2.fromScale(.5,.3-.06*out);ui.brandScale.Scale=.82+.1*out
     for _,label in ipairs({ui.drone,ui.revolution}) do label.TextTransparency=out;label.TextStrokeTransparency=1 end
@@ -281,14 +300,13 @@ local function step(dt)
     ui.button.Position=UDim2.new(.5,0,.66,5) -- pressed down onto its lip
     ui.hint.TextTransparency=1;ui.tip.TextTransparency=out
     ui.vignette.BackgroundTransparency=1-.3*(1-k)
-    if k>=1 then release();return end
    end
   end
  end
  -- A new tip every few seconds while it is up.
  if now>=(s.tipAt or 0) then
   s.tipAt=now+5.5;s.tip=(s.tip or math.random(#TIPS))%#TIPS+1
-  ui.tip.Text='<font color="#FF6296"><b>TIP</b></font>   '..TIPS[s.tip]
+  ui.tip.Text='<b>TIP</b>   '..TIPS[s.tip]
  end
  local glow=.5+.5*math.sin(now*1.7)
  if s.phase~='flying' then ui.ringEdge.Transparency=.2+.35*glow;ui.ring.Rotation=45+math.sin(now*.6)*6 end

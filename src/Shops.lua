@@ -204,8 +204,10 @@ end
 -- what a sale pays. value(level) is the stat at that level.
 S.GEAR_TABS={'Vacuum','Crew'}
 S.GEAR={
- {id='suction',tab='Vacuum',title='Turbo Suction',blurb='Rock goes in faster',stat='Suction',unit='/s',icon='suction',color={255,96,132},max=5,cost=60,growth=2.2,value=function(l) return 3+l end},
- {id='backpack',tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=5,cost=80,growth=2.25,value=function(l) return 30+10*l end},
+ -- (Turbo Suction is off the shelf: the vacuum takes rock at its old, full
+ -- speed again. Kept so saved levels still load.)
+ {id='suction',tab='Vacuum',hidden=true,title='Turbo Suction',blurb='Rock goes in faster',stat='Suction',unit='/s',icon='suction',color={255,96,132},max=5,cost=60,growth=2.2,value=function(l) return 3+l end},
+ {id='backpack',tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=5,cost=80,growth=2.25,value=function(l) return 300+100*l end},
  {id='reach',tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
  {id='mouth',tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
  {id='rope',tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},

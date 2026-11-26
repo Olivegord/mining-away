@@ -283,14 +283,14 @@ function Vac:near(position: Vector3): number
 end
 -- Seconds between pieces it takes, and how many may be on their way at
 -- once: faster and more as it works up to full power.
--- Owner, Nov 25: the vacuum filled the bag "instantly". Pieces now go in
--- one after another (about 3 a second spinning up, 10 at full power) and the
--- server banks about 3 units a second (scene.SUCK_RATE).
+-- (Owner, Nov 25 later: "make sure that the vacuum sucks at its old
+-- capacity, and the backpack just starts with like 300 space": back to the
+-- old pull, with a bag ten times the size instead of a suction rate.)
 function Vac:grabGap(): number
- return .32-.22*self.power
+ return .055-.037*self.power
 end
 function Vac:flyMax(): number
- return math.floor(3+7*self.power)
+ return math.floor(8+22*self.power)
 end
 -- With a full backpack it takes nothing: there was something to take, so
 -- the motor chokes (DigCubeView calls this).

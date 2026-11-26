@@ -147,9 +147,13 @@ local STEEL=Color3.fromRGB(176,182,196)
 local WOOD=Color3.fromRGB(128,96,70)
 local WRAP=Color3.fromRGB(70,58,64)
 local CHARGE_TIME=1.0
-local CHARGE_FOV=12 -- degrees in at full draw
-local RELEASE_FOV=7 -- degrees out on a full throw
-local HIT_FOV=4.5 -- degrees punched in on the hit
+-- (Owner, Nov 25: "plot placing javelin fov jump is hideous": the draw
+-- went 12 degrees in, then the throw kicked 7 out while it snapped back, a
+-- 19 degree swing in a blink. Now only a small zoom while drawing that
+-- drifts back slowly; no kick on the throw, the hit or the reveal.)
+local CHARGE_FOV=4 -- degrees in at full draw
+local RELEASE_FOV=0 -- degrees out on a full throw
+local HIT_FOV=0 -- degrees punched in on the hit
 local SHOULDER=Vector3.new(1.8,.55,0) -- camera offset at full draw
 local RELEASE_AT=.1 -- seconds into the whip it leaves the hand
 local WHIP,FOLLOW,RECOVER=.17,.35,.45
@@ -354,7 +358,7 @@ end
 function View:stepCamera(dt,charge)
  local cam=self.cam
  local reduced=self.refs.reduced and self.refs.reduced()
- cam.view+=(charge-cam.view)*math.min(1,dt*(charge>cam.view and 10 or 8))
+ cam.view+=(charge-cam.view)*math.min(1,dt*(charge>cam.view and 4 or 2))
  cam.kick*=math.exp(-dt*5.5)
  local fov=reduced and 0 or (-CHARGE_FOV*cam.view+cam.kick)
  local camera=workspace.CurrentCamera
@@ -888,7 +892,6 @@ function View:revealPlot(x0,z0,x1,z1,y,now,mine)
  local cx,cz=(x0+x1)*.5,(z0+z1)*.5
  self.refs.audio:play('plot_reveal',Vector3.new(cx,y,cz),{level=1})
  if self.refs.presentation then self.refs.presentation:cameraBeat('Split',Vector3.new(cx,y,cz),workspace:GetServerTimeNow(),.6) end
- if mine then self.cam.kick-=2.5 end
  if plot.reveal then
   for _,w in ipairs(plot.reveal.walls) do w.part:Destroy() end
   for _,p in ipairs(plot.reveal.posts) do p.part:Destroy() end

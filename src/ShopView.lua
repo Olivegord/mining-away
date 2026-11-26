@@ -203,7 +203,7 @@ function V.gear(o)
   for _,st in ipairs(o.stations()) do if st and (st.Position-root.Position).Magnitude<20 then return true end end
   return false
  end
- local function count(tab) local n=0;for _,e in ipairs(Shops.GEAR) do if e.tab==tab then n+=1 end end;return n end
+ local function count(tab) local n=0;for _,e in ipairs(Shops.GEAR) do if e.tab==tab and not e.hidden then n+=1 end end;return n end
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
@@ -300,7 +300,7 @@ function V.gear(o)
   local p=o.profile()
   local i=0
   for _,e in ipairs(Shops.GEAR) do
-   if e.tab==name then
+   if e.tab==name and not e.hidden then
     i+=1;local row=buildCell(e,i);table.insert(self.rows,row)
     if p then self:paintRow(row,p,false) end
    end

@@ -1136,16 +1136,26 @@ do
  -- The crew goes to work in it; then the player walks far off and leaves the field.
  for _=1,math.ceil(8/C.Tick) do tick(1);if next(cube.removed) then break end end
  assert(next(cube.removed),'the crew digs the plot')
+ local onPlot=pl.Character:GetPivot()
  pl.Character:PivotTo(CFrame.new(Vector3.new(-20,6,-20)));tick(5)
  assert(not p.digging and pl:GetAttribute('MA_Digging')==false and p.digPlot==plot,'off the field: not digging yourself, the plot stays')
+ -- Owner, Nov 25: "your drones should stop mining after you leave" and
+ -- "drones dont follow the player if you leave a plot": away, the crew lets
+ -- go and follows you; the plot waits.
  local before=0;for _ in pairs(cube.removed) do before+=1 end
+ for _=1,math.ceil(6/C.Tick) do tick(1) end
+ local idle=0;for _ in pairs(cube.removed) do idle+=1 end
+ assert(idle==before,'the crew stops digging the plot while its player is away: '..before..' -> '..idle)
+ for _,d in ipairs(p.drones) do assert(not d.digJob and d.state=='Follow','the crew follows you: '..tostring(d.state)) end
+ -- Back on the plot, they dig it out.
+ pl.Character:PivotTo(onPlot)
  local cleared=false
  for _=1,math.ceil(240/C.Tick) do
   tick(1)
   if not p.digPlot then cleared=true;break end
  end
  local after=0;for _ in pairs(cube.removed) do after+=1 end
- assert(after>before,'the crew keeps digging the plot while its player is away: '..before..' -> '..after)
+ assert(after>before,'back on the plot the crew digs again: '..before..' -> '..after)
  assert(cleared,'the plot ends once it is dug out')
  assert(#sales<=1,'nothing sells while the plot is dug: '..#sales)
  assert(root.DigField:FindFirstChild('DigDust',true)==dust,'no rock piles from a plot')
@@ -1154,7 +1164,7 @@ do
  assert(haul and haul>0,'the haul was counted up for the player to see')
  tick(5)
  assert(#sales==1 and Pro.cargoUnits(data(p))==0,'the plot pays out once, when it ends: '..#sales..' sales, '..Pro.cargoUnits(data(p))..' units left')
- assert(sales[1].units>Ca.BASE_CAPACITY,'the haul was far more than one bag: '..tostring(sales[1].units))
+ assert(sales[1].units>30,'the haul was far more than the old 30-unit bag: '..tostring(sales[1].units)) -- (the bag is 300 since Nov 25)
  assert(math.abs(sales[1].quartz-haul)<=math.max(2,haul*.02),'the payout is the haul shown: '..tostring(sales[1].quartz)..' vs '..haul)
  scene.sendSaleReceipt=realReceipt
  assert(pl:GetAttribute('MA_DigPlot')==nil and pl:GetAttribute('MA_DigPlotDone')~=nil,'the outline goes and the player is told')

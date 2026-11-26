@@ -2094,7 +2094,7 @@ local tacticalHUD=TacticalHUD.new({interface=U,root=safeRoot,gui=gui,modal=modal
   local best,bestPrice
   for _,e in ipairs(Shops.GEAR) do
    local level=Shops.gearLevel(profile,e.id)
-   if level<e.max then local price=Shops.gearPrice(e,level);if not bestPrice or price<bestPrice then best,bestPrice=e,price end end
+   if level<e.max and not e.hidden then local price=Shops.gearPrice(e,level);if not bestPrice or price<bestPrice then best,bestPrice=e,price end end
   end
   return best and {title=best.title,price=bestPrice,color=Color3.fromRGB(table.unpack(best.color))} or nil
  end,
