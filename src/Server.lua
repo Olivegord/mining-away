@@ -4295,6 +4295,18 @@ function scene.digBuildRock(ch)
  rock.Parent=ch.holder;ch.rock=rock
 end
 -- Split every column reaching the local x/z box [lo,hi] into its layer blocks.
+-- A rock block that has been replaced (split into layers, or carved into a
+-- new union) goes a moment later, not in the same frame (owner, Nov 26:
+-- "less lag when the pieces finnaly break"). Seen in a muted Play: the old
+-- blocks reached the client a frame or more before their replacements drew,
+-- so half the field flashed to the dark rock underneath at every break. The
+-- old block stops colliding and being hit at once; only its picture stays.
+local ROCK_RETIRE=.25 -- seconds a replaced block stays drawn
+function scene.retireRockPart(part)
+ if not part or not part.Parent then return end
+ part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.Name='RockRetired'
+ Debris:AddItem(part,ROCK_RETIRE)
+end
 function scene.digSplitColumns(ch,lo,hi)
  local cube=ch.cube
  if not cube or not ch.rock then return 0 end
@@ -4302,7 +4314,7 @@ function scene.digSplitColumns(ch,lo,hi)
  for i=#ch.blocks,1,-1 do
   local b=ch.blocks[i]
   if b.column and b.hi.X>lo.X and b.lo.X<hi.X and b.hi.Z>lo.Z and b.lo.Z<hi.Z then
-   table.remove(ch.blocks,i);b.part:Destroy();split+=1
+   table.remove(ch.blocks,i);scene.retireRockPart(b.part);split+=1
    for _,layer in ipairs(cube.layers) do
     local part=rockBlock(ch,b.lo.X,b.hi.X,layer.y0,layer.y1,b.lo.Z,b.hi.Z,layer.index)
     part.Parent=ch.rock
@@ -4412,7 +4424,7 @@ function scene.digCarve(job)
     result.Material=block.part.Material;result.MaterialVariant=block.part.MaterialVariant;result.Name='RockBlock'
     for _,tex in ipairs(block.part:GetChildren()) do if tex:IsA('Texture') then tex:Clone().Parent=result end end
     result.Parent=dig.rock
-    block.part:Destroy();block.part=result
+    scene.retireRockPart(block.part);block.part=result
    elseif (ok and not result) or (not ok and string.find(tostring(result),'empty')) then
     -- Nothing left of the block. SubtractAsync now returns nil with no error
     -- for an empty result; that used to count as a failed cut, and the
@@ -5865,7 +5877,7 @@ function scene.digShovel(p,payload)
  p.shovelDig=sd
  sd.hits+=1;sd.at=now
  if sd.hits<sd.need then
-  p.player:SetAttribute('MA_ShovelDig',string.format('%s|%d|%.3f',key,id,sd.hits/sd.need))
+  p.player:SetAttribute('MA_ShovelDig',string.format('%s|%d|%.3f|%d',key,id,sd.hits/sd.need,sd.need))
   return
  end
  p.shovelDig=nil;p.shovelCells[cellKey]=nil;p.player:SetAttribute('MA_ShovelDig',nil)

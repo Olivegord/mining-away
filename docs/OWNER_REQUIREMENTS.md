@@ -4,6 +4,14 @@
 
 # Owner requirements
 
+## November 26 (latest, seventh follow-up) — shovel SO much better; rock bits on all mining
+
+"make shovel mining MUCH better. new animation, less janky, less lag when the pieces finnaly break, overall make it SO much better. so so so so much better" and "moreover ALL mining should shoot off new small rock bits with trails just for more pizzaz". Built in PROJECT_STATE.
+
+## November 26 (latest, sixth follow-up) — the backpack count
+
+"go in and fix the backpack filing systyem. it is super janky and somtimes the number does not go up!". Built in PROJECT_STATE.
+
 ## November 26 (latest, fifth follow-up) — shovel mining must feel good
 
 "make mining with the shovel a LOT better. currently it is a horrible gratign experience". Built in PROJECT_STATE.
