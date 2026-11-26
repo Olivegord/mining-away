@@ -411,9 +411,11 @@ function View:buildTools()
   -- bone, with a band of live grain along its foot.
   local name=label(ring,tool.name:sub(1,1)..tool.name:sub(2):lower(),17);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.56);name.Size=UDim2.fromScale(.86,.24)
   local key=label(ring,tool.hint,14,Color3.fromRGB(168,160,159));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(8,6);key.Size=UDim2.fromOffset(14,16)
-  local flat=Shops and Shops.Flat
-  local band=nil
-  if flat then band=flat.grainBlock(ring,Color3.fromRGB(168,160,159),.5,{Name='Band',AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,4),Visible=false}) end
+  -- (Owner, Nov 26: "VACUUM UI IS STILL BROKEN". The band was a 4 px strip
+  -- of live grain, which drew as a garbled line of noise hanging under the
+  -- block whenever the vacuum was out. Now a plain soot bar inside its foot.)
+  local band=Instance.new('Frame');band.Name='Band';band.BorderSizePixel=0;band.BackgroundColor3=INK
+  band.AnchorPoint=Vector2.new(0,1);band.Position=UDim2.new(0,8,1,-8);band.Size=UDim2.new(1,-16,0,4);band.Visible=false;band.Parent=ring
   ring.Activated:Connect(function() self:equip(tool.id) end)
   slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band}
  end

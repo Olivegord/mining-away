@@ -430,9 +430,37 @@ function HUD:present(row,want,position,size)
  if want~=a.want then a.want=want;a.at=os.clock();if want and not row.Visible then a.y=position.Y.Offset end end
  a.x=position.X.Offset;a.ty=position.Y.Offset;a.w=size.X.Offset;a.h=size.Y.Offset
 end
+-- The rest of the HUD at spawn (the title screen switches every HUD screen
+-- back on in one frame): once the title is gone the command row, the
+-- sound button, CREW and the save note grow in from their anchors and turn
+-- in from a small angle, one after another, on the film's curve.
+local INTRO={'CommandDock','InspectCrew','MuteAllSounds','SaveStatus'}
+function HUD:stepIntro(now,reduced)
+ local root=self.refs.root
+ if not root then return end
+ if Players.LocalPlayer:GetAttribute('MA_TitleUp')==true then self.introAt=nil;self.introDone=nil end
+ if self.introDone then return end
+ local up=Players.LocalPlayer:GetAttribute('MA_TitleUp')==true
+ if not up and not self.introAt then self.introAt=now+.15 end
+ local all=true
+ for i,name in ipairs(INTRO) do
+  local o=root:FindFirstChild(name)
+  if o and o:IsA('GuiObject') then
+   local scale=o:FindFirstChildOfClass('UIScale')
+   if not scale then scale=Instance.new('UIScale');scale.Name='IntroScale';scale.Parent=o end
+   local k=0
+   if self.introAt then k=reduced and 1 or expoOut((now-self.introAt-.09*(i-1))/.6) end
+   if k<1 then all=false end
+   scale.Scale=k
+   o.Rotation=(name=='CommandDock' and 0 or 18)*(1-k)
+  end
+ end
+ if all and self.introAt then self.introDone=true end
+end
 function HUD:animate(dt)
  local reduced=Players.LocalPlayer:GetAttribute('ReducedMotion')==true
  local now=os.clock()
+ self:stepIntro(now,reduced)
  do
   local r=self.refs;local c=self.card
   if c then
@@ -612,9 +640,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  self.moneyStrip.Visible=shown>0
  self.moneyStrip.Size=UDim2.fromOffset(width+pad*2,moneyHeight+pad+2)
  -- The card's size and whether it is up are eased every frame (animate).
- local card=self.card or {want=not hidden,at=os.clock()}
+ -- (Owner, Nov 26: "MOST UI DOEES NOT ANIMATE IN AT SPAWN": the card's
+ -- entrance played behind the title screen. It waits for the title now.)
+ local up=hidden or Players.LocalPlayer:GetAttribute('MA_TitleUp')==true
+ local card=self.card or {want=false,at=os.clock()-1}
  self.card=card
- if card.want~=(not hidden) then card.want=not hidden;card.at=os.clock() end
+ if card.want~=(not up) then card.want=not up;card.at=os.clock() end
  card.x=12;card.y=sideY;card.w=width+pad*2;card.h=height+pad*2
  self.cargo.Position=UDim2.fromOffset(0,top+goalHeight);self.cargo.Size=UDim2.fromOffset(width,cargoHeight)
  self:present(self.battery,batteryVisible,UDim2.fromOffset(0,afterCargo),UDim2.fromOffset(width,rowHeight))
