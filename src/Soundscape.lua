@@ -81,12 +81,14 @@ local CUES = {
  -- The nature bed under the lofi (WeatherView:stepNature, cozy polish Nov
  -- 26), ProSoundEffects loops: "Neighborhood Birds 1" (light morning
  -- twitter and chirps) by day, "Crickets Canyon 1" (constant chirping and a
- -- breeze) at night. A room tone, not a feature: field recordings measure
- -- about a tenth as loud as the mastered lofi (PlaybackLoudness ~23 vs
- -- ~200 at volume 1), so these levels sit about 14 dB under the music
- -- (which plays at .27; Play, Nov 26: at .1 the bed was ~28 dB under).
- amb_birds={id='9112835056',volume=.42,attack=.8,cooldown=.1,range=400,nearDistance=400,priority=5,hold=1.5,skipMissing=true},
- amb_crickets={id='9112764040',volume=.45,attack=.8,cooldown=.1,range=400,nearDistance=400,priority=5,hold=1.5,skipMissing=true},
+ -- breeze) at night. A room tone, not a feature. These loops are quiet
+ -- recordings (PlaybackLoudness, which ignores Volume, measured in Play on
+ -- Nov 26: birds 3.4, crickets 2.1, against the storm bed wx_wind 35, the
+ -- vacuum 45 and a lofi track ~290), so they play near unity gain: about
+ -- 4 effective, a few dB under the storm wind (35 x .3) and well under the
+ -- music (x .27). At .1 they would have been inaudible.
+ amb_birds={id='9112835056',volume=1.2,attack=.8,cooldown=.1,range=400,nearDistance=400,priority=5,hold=1.5,skipMissing=true},
+ amb_crickets={id='9112764040',volume=1.6,attack=.8,cooldown=.1,range=400,nearDistance=400,priority=5,hold=1.5,skipMissing=true},
  wx_wind={id='9125742262',region={2,31},volume=.3,attack=.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=1.5,skipMissing=true},
  wx_ion={id='9119462099',region={1,17},volume=.16,attack=.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=1.5,skipMissing=true},
  wx_thunder={ids={'9120018172','9120018216','9120018050'},volume=.32,pitch=.9,attack=.02,cooldown=1.5,naturalTail=true,duration=5,maxVoices=2,skipMissing=true},
