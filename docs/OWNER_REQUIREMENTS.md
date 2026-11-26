@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 26 (later) — more polished and cozy
+
+"make this game more polished and cozy, just really work on it please. it should seem polished". An open brief inside the Nov 26 cozy lofi identity (below). Read: keep the identity and the flat grey UI; fix what looks unfinished in Play and add warmth through light, sound and small moments rather than new systems. Built in PROJECT_STATE.
+
 ## November 26 — a new identity: lofi, cozy mining; the old flat UI back
 
 "ok so the game now has a new identity! the game will be moving towards LOFI mining, or cozy mining. that means get some lofi tracks playing and remove the current songs from the song list. the game should be a lot more chill, so no dying. instead, just keep the ragdolls as that is punishment enough. to aid in this vibe, the main base should have some more cohesivness. perhaps add some benches you can sit on that just locks your camera forward". "this means really dial lighting in. no more crazy wash at night, or any ugly lighting. so go fix that." "also, drones should have a bit mroe personaility. this will be done by ironically simplifying them. drones should just be grey cubes. nothign more or less. bring back the battery system and when they are low they float down to somewhere clear of mining, then drop, and after settling with physics, little "z"s float out from the drone for some time. also give them like cute little beeping sounds. make sure this arent random, and play when they are assigned, going to sleep, etc." "to help the lofi vibe, make any ambient enviroment particles noise responsive to the music. get a lens flare going when you look at the sun. this game should be really cozy and fun. this combined with the already flat and grey ui will give an excellent vibe". Then, while it was being built: "also get the old ui back. the new overly rounded one is NOT it".
