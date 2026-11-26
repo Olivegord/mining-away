@@ -85,8 +85,9 @@ local TOOLS={
 local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
 local DIG_REACH=10 -- studs to a clicked rock (the server allows DigCube.SHOVEL.reach)
-local SWING=.38 -- seconds a scoop takes; it bites BITE in
-local BITE=SWING*.55
+local SWING=.4 -- seconds a scoop takes; it bites BITE in
+local BITE=SWING*.44 -- (the blade lands at the bottom of the drive: digPhase)
+local TOSS=SWING*.7 -- the clods leave the blade at the top of the toss
 local HOLD_DRAW=.3 -- seconds held before a Javelin Shovel starts to draw back
 local PICKUP=6.5 -- studs from the thrown shovel to pull it out
 local THROW_MIN=8
@@ -180,17 +181,45 @@ local POSES={
  drawn={rx=4.55,rz=.2,ex=.2,lx=1.5,lz=-.25,wy=-.9,wx=.28,rh=-.45,rk=-.5,lh=.45,lk=-.15,dy=-.25},
  release={rx=1.4,rz=.12,ex=.45,lx=-.45,lz=-.1,wy=.55,wx=-.35,rh=.2,rk=-.25,lh=-.1,lk=-.35,dy=-.3},
  follow={rx=.55,rz=.05,ex=.25,lx=-.25,lz=0,wy=.35,wx=-.2,rh=.45,rk=-.7,lh=-.25,lk=-.2,dy=-.15},
- -- The shovel: held low in both hands, lifted, driven into the rock.
- dig={rx=.75,rz=.05,ex=.55,lx=.95,lz=-.05,wy=-.2,wx=-.05,rh=0,rk=0,lh=0,lk=0,dy=0},
- lift={rx=1.9,rz=.15,ex=1.1,lx=1.6,lz=-.1,wy=-.35,wx=.12,rh=-.1,rk=-.15,lh=.1,lk=-.1,dy=0},
- stab={rx=.35,rz=0,ex=.15,lx=.5,lz=0,wy=.05,wx=-.4,rh=.15,rk=-.35,lh=-.05,lk=-.3,dy=-.4},
+ -- The shovel (owner, Nov 26: "new animation, less janky ... SO much
+ -- better"): one whole-body scoop that loops. From the ready carry it
+ -- winds up (raised high in both hands, body back, knees loading), drives
+ -- the blade down hard (leaning in, dropping into a crouch, front foot
+ -- planted), levers back against the rock, then flicks the load up and
+ -- over to the left and settles back to ready.
+ dig={rx=.8,rz=.05,ex=.5,lx=1,lz=-.05,wy=-.15,wx=-.04,rh=0,rk=-.08,lh=0,lk=-.08,dy=-.05},
+ raise={rx=2.35,rz=.2,ex=1.05,lx=2.05,lz=-.1,wy=-.38,wx=.2,rh=-.08,rk=-.25,lh=.18,lk=-.12,dy=.04},
+ drive={rx=.28,rz=0,ex=.1,lx=.42,lz=0,wy=.1,wx=-.45,rh=.22,rk=-.5,lh=-.12,lk=-.45,dy=-.5},
+ lever={rx=.62,rz=.05,ex=.32,lx=.78,lz=-.05,wy=-.08,wx=.14,rh=.05,rk=-.38,lh=-.06,lk=-.32,dy=-.32},
+ toss={rx=1.55,rz=-.15,ex=.72,lx=1.35,lz=.16,wy=.48,wx=.04,rh=0,rk=-.12,lh=.1,lk=-.1,dy=-.06},
 }
 -- Where a scoop is (0 to 1 through SWING): the pose and the shovel's tilt
--- below level (radians).
+-- above level (radians; negative is the blade down). Keyframes with their
+-- own eases: a slow wind-up, a drive that accelerates into the rock (the
+-- bite, BITE), a short lever, the toss and a settle. It starts and ends on
+-- `dig`, so held scoops loop without a seam.
+local DIG_KEYS={
+ {u=0,pose='dig',tilt=-.55},
+ {u=.3,pose='raise',tilt=.12,ease='out'},
+ {u=.44,pose='drive',tilt=-1.3,ease='in'},
+ {u=.56,pose='lever',tilt=-.72,ease='out'},
+ {u=.72,pose='toss',tilt=.3,ease='inout'},
+ {u=1,pose='dig',tilt=-.55,ease='out'},
+}
 local function digPhase(u)
- if u<.4 then local e=ease(u/.4);return mix(POSES.dig,POSES.lift,e),-.6+.5*e end
- if u<.55 then local e=((u-.4)/.15)^2;return mix(POSES.lift,POSES.stab,e),-.1-1.1*e end
- local e=ease((u-.55)/.45);return mix(POSES.stab,POSES.dig,e),-1.2+.6*e
+ u=math.clamp(u,0,1)
+ for k=2,#DIG_KEYS do
+  local b=DIG_KEYS[k]
+  if u<=b.u then
+   local a=DIG_KEYS[k-1]
+   local t=(u-a.u)/(b.u-a.u)
+   if b.ease=='in' then t=t*t*t
+   elseif b.ease=='inout' then t=t<.5 and 4*t*t*t or 1-(-2*t+2)^3/2
+   else t=ease(t) end
+   return mix(POSES[a.pose],POSES[b.pose],t),a.tilt+(b.tilt-a.tilt)*t
+  end
+ end
+ return mix(POSES.dig,POSES.dig,0),-.55
 end
 local COIL=.2 -- of the charge spent loading before it draws back
 local function stakePart(parent,class,name,color,material)
@@ -583,19 +612,36 @@ function View:swingShovel(screen)
  -- Stay on the spot you were digging while you aim near it (the server
  -- keeps the same cell too): no more scoops lost to a twitch of the mouse.
  local last=self.swing
- if last and clock-last.at<2 and Vector3.new(point.X-last.point.X,0,point.Z-last.point.Z).Magnitude<4.5 then point=last.point end
+ local sticky=false
+ if last and clock-last.at<2 and Vector3.new(point.X-last.point.X,0,point.Z-last.point.Z).Magnitude<4.5 then point=last.point;sticky=true end
  local d=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z)
- self.swing={at=clock,point=point,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
+ self.swing={at=clock,point=point,sticky=sticky,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
  self.swingAt=clock
 end
 -- The bite: the server breaks the rock there (DigShovel); here, a thunk,
 -- a spray of dirt and a small camera beat.
 function View:biteShovel(s)
  self.refs.command:FireServer('DigShovel',{point=s.point})
- -- How far into this cell (MA_ShovelDig): each bite sounds a little
- -- deeper into the rock and throws a little more dirt; no camera shake.
+ -- How far into this cell (MA_ShovelDig 'chunk|cell|progress|need'): each
+ -- bite sounds a little deeper into the rock and throws a little more dirt;
+ -- no camera shake.
  local raw=self.refs.player:GetAttribute('MA_ShovelDig')
- local pr=type(raw)=='string' and tonumber(string.match(raw,'|([%d%.]+)$')) or 0
+ local pr,need=0,nil
+ if type(raw)=='string' then
+  local p,n=string.match(raw,'^[^|]+|%d+|([%d%.]+)|(%d+)$')
+  pr=tonumber(p) or 0;need=tonumber(n)
+ end
+ -- The bite that finishes the cell (the one the server is waiting on, on
+ -- the same spot): its break plays now (DigCubeView Field:shovelBite),
+ -- not a round trip later.
+ local final=need~=nil and s.sticky==true and raw~=self.lastDigRaw and pr*need>=need-1-1e-3
+ self.lastDigRaw=raw
+ local dig=self.refs.dig and self.refs.dig()
+ if dig and dig.shovelBite then
+  local root=self.root
+  local toward=root and Vector3.new(s.point.X-root.Position.X,0,s.point.Z-root.Position.Z) or nil
+  pcall(function() dig:shovelBite(s.point,pr,final,toward) end)
+ end
  local audio=self.refs.audio
  audio:play('shovel_bite',s.point,{level=.75+.25*pr,pitch=1.08-.16*pr+math.random()*.06})
  audio:play('gravel_clink',s.point,{level=.3+.2*pr,pitch=.9+math.random()*.15})
@@ -836,6 +882,15 @@ function View:stepPlot(now,root)
  end
  local point
  if root and (holding or (a and not a.fired)) then point=self:stepHeld(root,now,clock,power) else self:hideHeld() end
+ -- The toss: a few clods leave the blade at the top of the flick.
+ if sw and sw.bit and not sw.tossed and clock-sw.at>=TOSS and point and holding and not self.charging then
+  sw.tossed=true
+  local dig=self.refs.dig and self.refs.dig()
+  if dig and dig.shovelToss and root then
+   local side=root.CFrame.RightVector
+   pcall(function() dig:shovelToss(point,-side*1.2+sw.heading*.3) end)
+  end
+ end
  -- It leaves the hand at the top of the whip.
  if a and not a.fired and clock-a.at>=RELEASE_AT and point then
   a.fired=true

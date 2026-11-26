@@ -2134,7 +2134,8 @@ connect(RS.MiningAway:WaitForChild('Sale').OnClientEvent,function(receipt)
 end)
 if profile then pickupView.sales:receiveProfile(profile) end
 pickupView.crew=CrewView.new({gui=safeRoot,player=player,world=world,localFX=localFX,command=command,audio=soundscape,
- presentation=presentation,reduced=CrystalImpactView.reducedMotion,hidden=menusVisible,profile=function() return profile end,freeze=hitStop.freeze})
+ presentation=presentation,reduced=CrystalImpactView.reducedMotion,hidden=menusVisible,profile=function() return profile end,freeze=hitStop.freeze,
+ dig=function() return pickupView.dig end})
 pickupView.dig=DigCubeView.new({world=world,player=player,command=command,audio=soundscape,crack=crystalAudio,presentation=presentation,freeze=hitStop.freeze,withRole=Presentation.Fun.withRole,styleParticle=Presentation.Fun.styleParticle,lightSwitch=Presentation.Fun.lightSwitch,pitShade=Presentation.Fun.setPitShade,
  beat=cameraBeat,splitBeat=rockDamage.splitBeat,reduced=CrystalImpactView.reducedMotion,impact=rockDamage.feedback,effects=RoleVisuals,gems=RockFinish.Gems,
  vacuum=function() return pickupView.crew:vacuumHeld() end,

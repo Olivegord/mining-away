@@ -2647,6 +2647,11 @@ function V:crackHit(proxy: any,step: number,k: number,hit: any)
   if not self:reduced() then RockChunks.hop(proxy.mesh,now,self.random,.7) end
  end
  local ctx=self.ctx
+ -- Rock bits off every hit (the shovel throws its own from the blade).
+ if proxy.code~='S' and not self:reduced() then
+  local o=self.origin
+  V.rockBits(point,self:colorAt(math.clamp(point.Y-o.Y-.2,0,self.cube.height-.01),point.X-o.X,point.Z-o.Z),hit.owned and 3+step or 2,hit.owned and 1 or .8,nil,self.random)
+ end
  if proxy.code=='S' then
   -- A shovel scoop: no crystal crack, just gravel (the spade's thunk is CrewView's).
   if ctx.audio then ctx.audio:play('gravel_clink',point,{pitch=.85+.05*step+self.random:NextNumber(-.04,.04),level=volume*.7}) end
@@ -3027,6 +3032,7 @@ function V:burst(op: any,e: any)
    ctx.audio:play('crystal_release_tink',point,{level=volume*.5,pitch=1+.1*(op.stage or 1)})
   end
   if lively then
+   V.rockBits(point,e.color,e.owned and 6 or 3,1,nil,self.random)
    if e.owned then
     self:lightFlash(e.center,primary,10+2*e.bulk,4,.3)
     if ctx.beat then ctx.beat('Hit',point,now,1) end
@@ -3034,7 +3040,14 @@ function V:burst(op: any,e: any)
   end
   return
  end
- if ctx.audio then
+ -- Your shovel's break was already played on its last bite (Field:shovelBite).
+ local guessed=V.SHOVEL_PREDICT
+ local predicted=fx.code=='S' and e.owned and guessed~=nil and os.clock()-guessed.at<1.5 and (guessed.point-point).Magnitude<9
+ if predicted then V.SHOVEL_PREDICT=nil end
+ if lively and not predicted then
+  V.rockBits(point,e.color,(e.owned and 9 or 4)+math.floor(math.min(e.bulk or 1,6)),e.owned and 1.15 or .9,nil,self.random)
+ end
+ if ctx.audio and not predicted then
   if fx.sounds=='classic' then
    ctx.audio:play('crystal_split',point,{level=volume,rockSize=e.bulk})
    ctx.audio:play('crystal_impact',point,{level=volume*math.clamp(strength,.9,1.25)})
@@ -3049,7 +3062,7 @@ function V:burst(op: any,e: any)
  -- A gem bursts out with the rock, not after it, and its color takes over.
  if gem then self:reveal({tier=op.tier,treasure=op.treasure,center=e.center+Vector3.yAxis*1.2,ground=ground,size=e.bulk,owned=e.owned,op=op},os.clock()) end
  if not lively then return end
- if not gem and fx.spray then self:spray(e.point,fx.spray,e.owned) end
+ if not gem and fx.spray and not predicted then self:spray(e.point,fx.spray,e.owned) end
  if not gem and fx.quake then
   -- Weight, not heat: a wide shockwave and dust, no spark discs.
   self:shockwave(e.point,e.owned,true)
@@ -5332,6 +5345,125 @@ end
 local Field={}
 Field.__index=Field
 V.Field=Field
+-- Rock bits (owner, Nov 26: "ALL mining should shoot off new small rock
+-- bits with trails just for more pizzaz"). Every hit (V:crackHit: every
+-- drone's crack step and every shovel scoop), every break (V:burst) and
+-- the shovel's toss throws a few small chips of the rock's own colour on
+-- short arcs, each drawing a thin fading trail. Hand-flown (no physics),
+-- pooled (V.BITS.max), skipped with reduced motion. Your own work throws
+-- more than other players'.
+V.BITS={live={},free={},folder=nil,stepAt=nil,max=90,gravity=62,earth=Color3.fromRGB(150,124,98)}
+function V.bitPart(): any
+ local B=V.BITS
+ local b=table.remove(B.free)
+ if b then return b end
+ if not B.folder or not B.folder.Parent then
+  local f=Instance.new('Folder');f.Name='DigRockBits';f.Parent=workspace;B.folder=f
+ end
+ local part=Instance.new('Part');part.Name='RockBit';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
+ part.CastShadow=false;part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT;part.TopSurface=Enum.SurfaceType.Smooth;part.BottomSurface=Enum.SurfaceType.Smooth
+ part.CFrame=CFrame.new(0,-400,0);part.Parent=B.folder
+ local a0=Instance.new('Attachment');a0.Position=Vector3.new(0,.09,0);a0.Parent=part
+ local a1=Instance.new('Attachment');a1.Position=Vector3.new(0,-.09,0);a1.Parent=part
+ local trail=Instance.new('Trail');trail.Attachment0=a0;trail.Attachment1=a1;trail.FaceCamera=true
+ trail.Lifetime=.2;trail.MinLength=.04;trail.LightEmission=0;trail.LightInfluence=1;trail.Enabled=false
+ trail.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.25),NumberSequenceKeypoint.new(1,1)})
+ trail.WidthScale=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,.15)})
+ trail.Parent=part
+ return {part=part,trail=trail,a0=a0,a1=a1}
+end
+-- `n` bits from `at` in `color`; `dir` leans them (else straight up and
+-- out); `power` scales speed and size.
+function V.rockBits(at: Vector3,color: Color3,n: number,power: number?,dir: Vector3?,random: Random?)
+ local B=V.BITS
+ local r=random or Random.new()
+ local k=power or 1
+ for _=1,n do
+  if #B.live>=B.max then break end
+  local b=V.bitPart()
+  local size=r:NextNumber(.14,.3)*math.clamp(k,.7,1.4)
+  local a=r:NextNumber(0,math.pi*2)
+  local side=Vector3.new(math.cos(a),0,math.sin(a))
+  local lean=dir and Vector3.new(dir.X,0,dir.Z) or Vector3.zero
+  local flat=(side+lean*1.4)
+  flat=flat.Magnitude>1e-3 and flat.Unit or side
+  local v=flat*r:NextNumber(5,11)*k+Vector3.yAxis*r:NextNumber(9,17)*k
+  local tone=color:Lerp(r:NextNumber()<.5 and Color3.new(1,1,1) or Color3.new(0,0,0),r:NextNumber(0,.16))
+  b.part.Size=Vector3.one*size;b.part.Color=tone
+  b.trail.Color=ColorSequence.new(tone:Lerp(Color3.new(1,1,1),.35),tone)
+  b.a0.Position=Vector3.new(0,size*.42,0);b.a1.Position=Vector3.new(0,-size*.42,0)
+  b.part.CFrame=CFrame.new(at)
+  b.trail:Clear();b.trail.Enabled=true
+  b.pos=at;b.vel=v;b.size=size;b.born=os.clock();b.life=r:NextNumber(.45,.8)
+  b.spin=Vector3.new(r:NextNumber(-14,14),r:NextNumber(-14,14),r:NextNumber(-14,14));b.rot=CFrame.Angles(r:NextNumber(0,6),r:NextNumber(0,6),r:NextNumber(0,6))
+  b.floor=at.Y-6
+  table.insert(B.live,b)
+ end
+end
+function V.stepBits(now: number)
+ local B=V.BITS
+ local dt=math.clamp(now-(B.stepAt or now),0,.05);B.stepAt=now
+ for i=#B.live,1,-1 do
+  local b=B.live[i]
+  local age=(now-b.born)/b.life
+  if age>=1 then
+   table.remove(B.live,i)
+   b.trail.Enabled=false;b.part.CFrame=CFrame.new(0,-400,0)
+   table.insert(B.free,b)
+  else
+   b.vel=Vector3.new(b.vel.X*(1-dt*1.2),b.vel.Y-B.gravity*dt,b.vel.Z*(1-dt*1.2))
+   local pos=b.pos+b.vel*dt
+   -- A bit that reaches its floor skids and stops its fall.
+   if pos.Y<b.floor then pos=Vector3.new(pos.X,b.floor,pos.Z);b.vel=Vector3.new(b.vel.X*.5,math.abs(b.vel.Y)*.25,b.vel.Z*.5) end
+   b.pos=pos
+   b.rot*=CFrame.Angles(b.spin.X*dt,b.spin.Y*dt,b.spin.Z*dt)
+   -- Shrinks away over its last third.
+   local s=b.size*math.clamp((1-age)/.33,0,1)
+   if math.abs(b.part.Size.X-s)>.005 then b.part.Size=Vector3.one*math.max(.02,s) end
+   b.part.CFrame=CFrame.new(pos)*b.rot
+  end
+ end
+end
+-- The rock colour under a world point, from whichever chunk view holds it.
+function V.rockColorAt(views: any,at: Vector3): Color3?
+ for _,view in pairs(views) do
+  local cube=view.cube
+  local o=view.origin
+  if cube and o and at.X>=o.X and at.Z>=o.Z and at.X<=o.X+cube.width and at.Z<=o.Z+cube.width then
+   return view:colorAt(math.clamp(at.Y-o.Y,0,cube.height-.01),at.X-o.X,at.Z-o.Z)
+  end
+ end
+ return nil
+end
+-- The shovel bites (CrewView:biteShovel): bits off the blade, more as the
+-- cell gives. On the bite that will finish the cell, its break is played
+-- here at once (sounds, dirt spray, a big throw of bits) instead of after
+-- the server's break op comes back: the op's own break then only brings
+-- the rubble (V:burst skips what was already played).
+V.SHOVEL_PREDICT=nil
+function Field:shovelBite(at: Vector3,progress: number,final: boolean,toward: Vector3?)
+ if self.ctx.reduced and self.ctx.reduced() then return end
+ local color=V.rockColorAt(self.views,at) or V.BITS.earth
+ V.rockBits(at,color:Lerp(V.BITS.earth,.35),math.floor(4+4*progress),.85+.3*progress,toward)
+ if not final then return end
+ V.SHOVEL_PREDICT={at=os.clock(),point=at}
+ local fx=ROLE_FX.S
+ local audio=self.ctx.audio
+ if audio then
+  for _,cue in ipairs(fx.sounds) do audio:play(cue.cue,at,{pitch=cue.pitch or 1,level=cue.level or 1}) end
+ end
+ for _,view in pairs(self.views) do
+  if view.cube and view.fx then view:spray(at,fx.spray,true);break end
+ end
+ V.rockBits(at,color,12,1.25,nil)
+end
+-- The shovel's toss at the end of a scoop: a few clods off the blade.
+function Field:shovelToss(at: Vector3,toward: Vector3)
+ if self.ctx.reduced and self.ctx.reduced() then return end
+ local color=V.rockColorAt(self.views,at-Vector3.yAxis*1.5) or V.BITS.earth
+ V.rockBits(at,color:Lerp(V.BITS.earth,.5),3,.7,toward)
+end
+
 function V.newField(ctx: any)
  local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil,keep={}},Field)
  self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat,bagFull=ctx.bagFull,pickups=ctx.pickups})
@@ -5400,6 +5532,7 @@ function Field:update()
  for _,view in pairs(self.views) do if view.cube then view:update() end end
  self:stepShovels(now)
  self:stepShares(now)
+ V.stepBits(now)
  self:stepLamp(now)
  self:stepDeposits(now)
  self:stepPacks(now)
@@ -5454,7 +5587,7 @@ function Field:stepShares(now: number)
   me:SetAttribute('MA_BagPieces',bag.pieces)
  end
 end
--- Every player's shovel at work (server MA_ShovelDig 'chunk|cell|progress'):
+-- Every player's shovel at work (server MA_ShovelDig 'chunk|cell|progress|need'):
 -- the cell cracks a step with each scoop, in the shovel's own look (ROLE_FX.S),
 -- until its break op. Shown for a while after the last scoop.
 function Field:stepShovels(now: number)
@@ -5466,7 +5599,7 @@ function Field:stepShovels(now: number)
   if type(raw)~='string' then self.shovelSeen[player]=nil;continue end
   if not seen or seen.raw~=raw then seen={raw=raw,at=now};self.shovelSeen[player]=seen end
   if now-seen.at>DigCube.SHOVEL.forget then continue end
-  local key,id,progress=string.match(raw,'^([^|]+)|(%d+)|([%d%.]+)$')
+  local key,id,progress=string.match(raw,'^([^|]+)|(%d+)|([%d%.]+)')
   local view=key and self.views[key]
   if view and view.cube and tonumber(id) then
    local cell=tonumber(id) :: number
