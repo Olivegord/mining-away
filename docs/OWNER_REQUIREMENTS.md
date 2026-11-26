@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 25 (night, latest) — UI overhaul: super flat, grid based, barely any text, live grain; a mature grid shop with 1x and MAX
+
+"UI OVERHAUL https://www.youtube.com/watch?v=EP0BJYhZMDo make all the ui super flat and grid based with barely any text. make the shop also more mature, less icons and big boxes, and just a nice scrollable grid shop with buy 1x, buy max buttons. make it based on the textures and shapes of the video, and make sure the grain texture constantly refreshes like in the video. this will be great. extend this ui language and SIMPLICITY to the entire game. no stupid prompts or icons for everythng." The video is a minimalist cube animation: warm greys from near-white to dark taupe, flat squares and bars on a grid, no outlines or gradients, and some blocks filled with film grain that changes every frame. This supersedes the Catch a Brainrot look (chunky slabs, glossy rims, cartoon fonts, egg-style cards with models and rays). Built in PROJECT_STATE (Flat UI).
+
 ## November 25 (night, later) — cards tabled; an amazing, simple shop UI in the Catch a Brainrot spirit, not studs
 
 "ok table the cards for now and get an amazing shop ui going that is simple and minimal, yet also super cool (look up catch a brainrot on roblox and look at their approach to ui [just use a different texture other than stud]) have fun, and make sure all UI is amazing and works". Built in PROJECT_STATE (Gear Shop).
