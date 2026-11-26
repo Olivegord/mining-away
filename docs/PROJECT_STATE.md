@@ -1,3 +1,15 @@
+## November 26 (latest, fifth follow-up) — shovel mining reworked for feel
+
+Owner: "make mining with the shovel a LOT better. currently it is a horrible grating experience". Installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335). **Not published.**
+
+What made it grating, found in the code and a recorded Play: (1) progress was one cell per player, so an aim a little off started a fresh cell and threw the scoops away; (2) the server's 0.38 s cooldown against a 0.42 s swing dropped scoops whenever the network bunched two; (3) with the Javelin Shovel, holding drew a throw, so every scoop needed its own click; (4) each scoop played a high whoosh, a metallic thunk and a stone hit and shook the camera twice (a beat on the bite and another on the crack); (5) seven identical scoops a cell.
+
+- **Server** (`DigCube.SHOVEL`, `scene.digShovel`): the cell you dig stays yours while you aim within 4.5 studs of it; scoops are kept per cell for 8 s (going back carries on); cooldown 0.22 s; 4 scoops a surface cell, one more per layer down, up to 7; reach 11, 12 up or down.
+- **Client** (`CrewView`): holding the mouse / touch / R2 always digs, one scoop every 0.38 s; the client also stays on the spot it was digging while the aim is within 4.5 studs. The Javelin Shovel throw is holding the shovel's own key (2 / E / D-pad down) with it in hand; a tap still puts it away. Each bite is a shovel-in-dirt recording (`shovel_bite`, "Shovel Dirt 1" and "Dirt Dig ... From Shovel 2") that deepens in pitch as the cell gives, a gravel clink, more dirt each scoop, a half-degree FOV nudge, and no whoosh or camera shake. The character turns toward the spot quickly but smoothly.
+- **Break** (`DigCubeView` `ROLE_FX.S`): a shovel dirt throw (`shovel_break`) with a stone thud and gravel; no camera beat on the scoop cracks.
+- **Seen in a muted Play** (mouse held 8+ s with the aim wobbling): a scoop every 0.40 s, none dropped, every cell broke on its 4th scoop (about 1.6 s a cell), 8 cells in a row. With a wide wobble the aim alternated between two cells and both kept their scoops. No script errors.
+- **Not verified:** the owner's ear and hand (sound was muted); the Javelin Shovel's new key-hold throw in Play (no gear grant).
+
 ## November 26 (latest, fourth follow-up) — the vacuum bag, client driven (`f76ddd7`)
 
 Owner: "still horribly broken ... sometimes goes down ... make it client driven completely ... give currency based on how much of the active debris is currently being sucked up ... then just check the TOTAL on the server". Supersedes the third follow-up's `MA_BagLead` estimate (it could dip when a pile stopped leading).

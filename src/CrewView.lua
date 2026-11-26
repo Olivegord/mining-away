@@ -583,7 +583,7 @@ function View:swingShovel(screen)
  -- Stay on the spot you were digging while you aim near it (the server
  -- keeps the same cell too): no more scoops lost to a twitch of the mouse.
  local last=self.swing
- if last and clock-last.at<2 and Vector3.new(point.X-last.point.X,0,point.Z-last.point.Z).Magnitude<3 then point=last.point end
+ if last and clock-last.at<2 and Vector3.new(point.X-last.point.X,0,point.Z-last.point.Z).Magnitude<4.5 then point=last.point end
  local d=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z)
  self.swing={at=clock,point=point,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
  self.swingAt=clock

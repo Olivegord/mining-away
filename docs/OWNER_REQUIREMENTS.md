@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 26 (latest, fifth follow-up) — shovel mining must feel good
+
+"make mining with the shovel a LOT better. currently it is a horrible gratign experience". Built in PROJECT_STATE.
+
 ## November 26 (latest, fourth follow-up) — the vacuum bag, client driven
 
 "still horribly broken. it does not respond well, and sometimes goes down?????? ok dude, just make it client driven completely, and then give currency based on how much of the active debris is currrently being sucked up??? then just check the TOTAL on the server??????". Built in PROJECT_STATE; supersedes the MA_BagLead estimate of the third follow-up.
