@@ -415,7 +415,14 @@ function V.gear(o)
   return {frame=vf,model=model,base=model:GetPivot()}
  end
  -- Built per open/resize, at the right size (one stage, replaced whole).
+ -- (Turning the screen on resizes it, which fired a second build in the
+ -- middle of the first; the first then finished on a stage already thrown
+ -- away and the cards went nowhere. Builds never nest now.)
+ local building=false
+ local lastSize=Vector2.zero
  local function build()
+  if building then return end
+  building=true
   if parts.stage then parts.stage:Destroy() end
   table.clear(self.rows)
   local stage=new('Frame',holder,{Name='Stage',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2});parts.stage=stage
@@ -456,6 +463,7 @@ function V.gear(o)
   parts.list=shelf
   -- Tabs: a dark bar under the cards, the chosen one lit.
   parts.tabs={}
+  lastSize=gui.AbsoluteSize
   local tw,th=compact and 104 or 128,compact and 36 or 42
   local bar=new('Frame',panel.content,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-(footer-th-8)/2-2),Size=UDim2.fromOffset(tw*2+16,th+8),BackgroundColor3=Color3.fromRGB(18,18,30),ZIndex=10})
   round(bar,1);outline(bar,Color3.fromRGB(8,8,16),2)
@@ -465,6 +473,7 @@ function V.gear(o)
    t.label=shout(t.content,name:upper(),compact and 16 or 19,16)
    parts.tabs[name]=t
   end
+  building=false
  end
  -- One tall card per gear item: the model speaks; little text.
  local function buildCard(entry,index)
@@ -664,9 +673,10 @@ function V.gear(o)
  UIS.InputBegan:Connect(function(input)
   if gui.Enabled and (input.KeyCode==Enum.KeyCode.Escape or input.KeyCode==Enum.KeyCode.ButtonB) then self:close() end
  end)
- local lastSize=Vector2.zero
  gui:GetPropertyChangedSignal('AbsoluteSize'):Connect(function()
-  if gui.Enabled and (gui.AbsoluteSize-lastSize).Magnitude>40 then lastSize=gui.AbsoluteSize;build();self:setTab(self.tab,false) end
+  task.defer(function()
+   if gui.Enabled and not building and (gui.AbsoluteSize-lastSize).Magnitude>40 then build();self:setTab(self.tab,false) end
+  end)
  end)
  -- Idle life: the shine sweeps, the coin and icons bob; walking away closes.
  local t0=os.clock()
