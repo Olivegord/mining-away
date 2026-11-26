@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 26 (latest, gems) — every find rolls
+
+After asking what the top Roblox charts have that this game lacks ("no i mean for gameplay. not just superficial fluff. like figure out the gameplay loops and do much mroe thorough research"), the owner picked gap #1 of the report: "Yes, build #1". Read: each gem differs in weight (its price and its drawn size) and sometimes a trait, shown on the gem itself before it is secured; physical, not a new UI. Built in PROJECT_STATE.
+
 ## November 26 (latest) — a smaller shelter; the shovel; the javelin becomes the Javelin Shovel gear
 
 "the shield wall should be smaller, only protecting the shop area." "the plot thrower thing needs a rework. so in the game you will have vacuums and shovels. vacuums make sense, but shovels should just be another item in the tool bar (no adding extra text to that bar) so when the game starts out you just start digging with the shovel, and your drones then help you, so your first dig marks an imaginary flag that the drones mine around, and if you start digging outside that radius your drones quitely update their flag in the bg if that makes sense. the curernt plot marker is then going to be a later gear upgrade for javeling shovel where you throw it and have to pick it up to start mining again, but it lets your drones get a head start".
