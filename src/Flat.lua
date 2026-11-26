@@ -185,8 +185,12 @@ function F.soundMark(parent,color)
   bars[i]=new('Frame',holder,{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,(i-1)*6,1,0),Size=UDim2.new(0,4,h,0),BackgroundColor3=color or C.soot,ZIndex=holder.ZIndex})
  end
  local heights={.55,1,.75}
+ -- Off: the bars lie down into one flat line.
  return function(on)
-  for i,b in ipairs(bars) do b.Size=UDim2.new(0,4,on and heights[i] or 0,on and 0 or 2) end
+  for i,b in ipairs(bars) do
+   b.Visible=on or i==1
+   b.Size=on and UDim2.new(0,4,heights[i],0) or UDim2.new(0,16,0,2)
+  end
  end
 end
 -- Roblox's own prompt card (key, action, object name, rounded dark panel)

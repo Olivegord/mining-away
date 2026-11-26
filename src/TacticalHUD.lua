@@ -415,7 +415,7 @@ function HUD:animate(dt)
   local goal=entry.target
   if reduced or math.abs(goal-entry.shown)<.5 then entry.shown=goal
   else entry.shown+=(goal-entry.shown)*math.min(1,dt*9);if math.abs(goal-entry.shown)<.5 then entry.shown=goal end end
-  local text=compact(entry.shown>=goal-.5 and goal or math.floor(entry.shown))
+  local text='$'..compact(entry.shown>=goal-.5 and goal or math.floor(entry.shown))
   if entry.value.Text~=text then entry.value.Text=text end
   local age=now-entry.gainAt
   entry.gain.TextTransparency=entry.gainAmount>0 and math.clamp((age-1.1)/.5,0,1) or 1
@@ -486,7 +486,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
     -- (animate rolls the number; a rise shows as "+$N" beside it.)
     if entry.target and balance>entry.target and entry.started then
      entry.gainAmount=(now-entry.gainAt<1.4 and entry.gainAmount or 0)+(balance-entry.target);entry.gainAt=now
-     entry.gain.Text='+'..compact(entry.gainAmount)
+     entry.gain.Text='+$'..compact(entry.gainAmount)
     end
     if not entry.started and p then entry.started=true;entry.shown=balance end
     entry.target=balance
