@@ -503,11 +503,15 @@ function HUD:animate(dt)
  end
  local t=self.bagTarget
  if not t then return end
- -- What the vacuum has swallowed and the server has not paid yet shows at
- -- once, piece by piece (MA_BagLead, DigCubeView); each piece in lights the
- -- newest square and jolts the bag.
- local lead=tonumber(Players.LocalPlayer:GetAttribute('MA_BagLead')) or 0
- local live=math.clamp(t.amount+lead,0,t.capacity)
+ -- Each piece in lights the newest square and jolts the bag.
+ -- Client driven (DigCubeView Field:stepShares): the bag's units, plus the
+ -- shares of the pieces you have vacuumed, less what the server has paid of
+ -- them. Exact, and it only climbs while you vacuum.
+ local me=Players.LocalPlayer
+ local units=tonumber(me:GetAttribute('BackpackUnits')) or t.amount
+ local server=tonumber(me:GetAttribute('MA_RubbleShare')) or 0
+ local mine=tonumber(me:GetAttribute('MA_RubbleMine')) or server
+ local live=math.clamp(units+math.max(0,mine-math.floor(server+1e-6)),0,t.capacity)
  if self.bagLive and live>self.bagLive+1e-3 then
   self.bagPickupAt=now;self.bagBefore=self.bagLive;self.bagJolt=now
  end

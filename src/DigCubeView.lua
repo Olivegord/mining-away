@@ -4354,6 +4354,15 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  local last,big=false,false
  if entry then
   entry.arrived=(entry.arrived or 0)+1;entry.arriveAt=os.clock()
+  -- Your piece is in the bag: its share of the pile, now (V.BAG, sent by
+  -- Field:stepShares).
+  if mine then
+   entry.pieces=entry.pieces or math.max(1,#entry.frags)
+   if entry.arrived<=entry.pieces and (entry.initial or 0)>0 then
+    V.BAG.mine+=entry.initial/entry.pieces;V.BAG.changed=true
+    entry.sendUntil=os.clock()+8
+   end
+  end
   big=#entry.frags>=5
   last=(entry.part:GetAttribute('CollectedAt') or 0)>0
   for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end
@@ -4414,10 +4423,8 @@ function V:vacuumDust(vac: any,now: number)
     end
    end
    -- A pile it has touched is asked for until it is paid, even after its
-   -- pieces have gone in (they never wait at the lip). See askPiles.
-   if send and part.Parent and entry.pulling and entry.units>0 and now>=(entry.askAt or 0) and #ask<12 and not vac.full then
-    entry.askAt=now+VAC_RETRY;table.insert(ask,part)
-   end
+   -- pieces have gone in (they never wait at the lip).
+   -- (Credit is per piece as it arrives: rubbleArrive, Field:stepShares.)
   end
  end
  if #list>0 and vac.full then vac:choke(now);list={} end
@@ -4434,24 +4441,6 @@ function V:vacuumDust(vac: any,now: number)
   end
  end
  if #ask>0 and self.ctx.command then
-  self.touchAt=now+.15
-  pcall(function() self.ctx.command:FireServer('CollectRubble',ask) end)
- end
-end
--- Piles the vacuum already swallowed pieces of are asked for until they are
--- paid, with the vacuum put away too (owner, Nov 26: the backpack
--- "sometimes doesnt fill up": the server ignores CollectRubble while an
--- autosave holds the profile, and the asking used to stop with the vacuum).
-function V:askPiles(now: number)
- if now<(self.touchAt or 0) or not self.ctx.command then return end
- local ask={}
- for part,entry in pairs(self.dust) do
-  if #ask>=12 then break end
-  if entry.owner==self.meId and part.Parent and not entry.goneAt and (entry.arrived or 0)>0 and entry.units>0 and now>=(entry.askAt or 0) then
-   entry.askAt=now+VAC_RETRY;table.insert(ask,part)
-  end
- end
- if #ask>0 then
   self.touchAt=now+.15
   pcall(function() self.ctx.command:FireServer('CollectRubble',ask) end)
  end
@@ -4760,7 +4749,7 @@ function V:stepDust(now: number)
  local vac=self.ctx.field and self.ctx.field.vac
  local vacOn=vac~=nil and vac.on==true and vac.mouth~=nil
  if V.TOUCH_RUBBLE then
-  if vacOn then self:vacuumDust(vac,now) else self:askPiles(now) end
+  if vacOn then self:vacuumDust(vac,now) end
   self:countResting(now)
  end
  for part,entry in pairs(self.dust) do
@@ -5401,40 +5390,57 @@ function Field:update()
  self.tether:step(now)
  for _,view in pairs(self.views) do if view.cube then view:update() end end
  self:stepShovels(now)
- self:stepBagLead(now)
+ self:stepShares(now)
  self:stepLamp(now)
  self:stepDeposits(now)
  self:stepPacks(now)
 end
--- The bag fills as the vacuum swallows each piece (owner, Nov 26: "THE UI
--- THAT THE VACUUM FILLS UP AS IT SUCKS ... STILL DOES NOT RESPOND"). The
--- server pays a whole pile when its first piece goes in, a moment later; the
--- other pieces of it then went in with the bag standing still. Here each of
--- your piles being vacuumed counts its share piece by piece (its units x
--- pieces in / pieces), less what the server has paid for it so far, and the
--- sum is the bag's lead (MA_BagLead, units, may be negative: held back until
--- the pieces catch up). TacticalHUD adds it to the bag it shows. A pile
--- stops leading 2.5 s after its last piece, or when the vacuum stops, so the
--- bag always settles on the server's count.
-function Field:stepBagLead(now: number)
+-- The bag, client driven (owner, Nov 26: "THE UI THAT THE VACUUM FILLS UP
+-- AS IT SUCKS ... STILL DOES NOT RESPOND", then "just make it client driven
+-- completely, and then give currency based on how much of the active debris
+-- is currrently being sucked up ... then just check the TOTAL on the
+-- server"). V.BAG.mine is the running total of the shares of your pieces
+-- that have gone into the vacuum (rubbleArrive); the server keeps the same
+-- running total of what it credited (MA_RubbleShare, published with the
+-- bag's units). The HUD shows bag units + mine - floor(server total), which
+-- only goes up while you vacuum and lands exactly on the server's count.
+-- Each pile with pieces in is reported ({part,n,of}) until the server's
+-- Took matches, for up to 8 s after its last piece.
+V.BAG={mine=nil,changed=false,sendAt=0,heldAt=nil}
+function Field:stepShares(now: number)
  local me=Players.LocalPlayer
  if not me then return end
- local lead=0
- if self.vac and self.vac.on then
-  for _,view in pairs(self.views) do
-   for _,entry in pairs(view.dust or {}) do
-    if entry.owner==me.UserId and (entry.arrived or 0)>0 and now-(entry.arriveAt or -10)<2.5 then
-     local n=#entry.frags
-     local initial=entry.initial or 0
-     if n>0 and initial>0 then
-      lead+=initial*math.min(1,entry.arrived/n)-(initial-(entry.units or initial))
-     end
+ local bag=V.BAG
+ local server=tonumber(me:GetAttribute('MA_RubbleShare')) or 0
+ -- Start from the server (a new client, or the server ahead).
+ if bag.mine==nil or bag.mine<server-1e-6 then bag.mine=server;bag.changed=true end
+ local send={}
+ local waiting=false
+ for _,view in pairs(self.views) do
+  for part,entry in pairs(view.dust or {}) do
+   if entry.owner==me.UserId and entry.pieces and (entry.arrived or 0)>0 and part.Parent then
+    local n=math.min(entry.arrived,entry.pieces)
+    if (part:GetAttribute('Took') or 0)<n and now<(entry.sendUntil or 0) then
+     waiting=true
+     if #send<16 then table.insert(send,{part=part,n=n,of=entry.pieces}) end
     end
    end
   end
  end
- lead=math.floor(lead*100+.5)/100
- if lead~=self.bagLead then self.bagLead=lead;me:SetAttribute('MA_BagLead',lead~=0 and lead or nil) end
+ if #send>0 and now>=bag.sendAt and self.ctx.command then
+  bag.sendAt=now+.12
+  pcall(function() self.ctx.command:FireServer('CollectRubble',send) end)
+ end
+ -- Nothing left to send and the server still behind for 4 s (refused: out
+ -- of reach, a full bag): line up with the server.
+ if not waiting and bag.mine>server+1e-6 then
+  bag.heldAt=bag.heldAt or now
+  if now-bag.heldAt>4 then bag.mine=server;bag.changed=true end
+ else bag.heldAt=nil end
+ if bag.changed then
+  bag.changed=false
+  me:SetAttribute('MA_RubbleMine',math.floor(bag.mine*1000+.5)/1000)
+ end
 end
 -- Every player's shovel at work (server MA_ShovelDig 'chunk|cell|progress'):
 -- the cell cracks a step with each scoop, in the shovel's own look (ROLE_FX.S),

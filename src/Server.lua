@@ -144,7 +144,7 @@ local function publish(p)
  for _,d in ipairs(p.drones) do
   autoMine=autoMine or (DroneRoles.isWorker(d.role) and (d.stats.plotAuto or 0)>0);autoHaul=autoHaul or d.role=='Courier'
  end
- p.player:SetAttribute('BackpackUnits',copy.cargoUnits);p.player:SetAttribute('BackpackCapacity',copy.capacity)
+ p.player:SetAttribute('MA_RubbleShare',p.rubbleShare or 0);p.player:SetAttribute('BackpackUnits',copy.cargoUnits);p.player:SetAttribute('BackpackCapacity',copy.capacity)
  p.player:SetAttribute('StorageUnits',Logistics.bagUnits(copy.run.logistics.storage))
  p.player:SetAttribute('StorageCapacity',Logistics.CAPACITY)
  p.player:SetAttribute('LaunchCargoUnits',Logistics.bagUnits(copy.run.logistics.launchCargo))
@@ -6058,7 +6058,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  part:SetAttribute('Color',Color3.fromRGB(c[1],c[2],c[3]));part:SetAttribute('Born',now)
  part.Parent=dig.dustFolder
  table.insert(scene.digField.dust,{ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
-  cargo=cargo,material=ore.material,value=value,units=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil})
+  cargo=cargo,material=ore.material,value=value,units=count,initial=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil})
 end
 -- Rock dust flies into its owner's bag when they come within range.
 function scene.digDustStep()
@@ -6111,30 +6111,88 @@ function scene.digDustCredit(p,dust,limit)
  end
  return false
 end
--- A client reports touching rubble (DigCubeView): each reported pile of
--- yours that is ready and near you is collected.
+-- The vacuum, client driven (owner, Nov 26: "just make it client driven
+-- completely, and then give currency based on how much of the active debris
+-- is currrently being sucked up ... then just check the TOTAL on the
+-- server"). The client reports, per pile of yours, how many of its pieces
+-- have gone into the vacuum and how many it has ({part,n,of}); the first
+-- report fixes the piece count. Each new piece is worth initial/of units.
+-- Shares add up in p.rubbleShare (fractions kept), and the bag gets the
+-- whole units as they complete, so the server's total is floor(shares) and
+-- can never pass what your own rubble was worth. MA_RubbleShare (published
+-- with the bag) lets the client line its bag up exactly.
 function scene.digCollectRubble(p,payload)
  if not scene.DIG_TOUCH_RUBBLE or type(payload)~='table' then return end
  local hr=characterRoot(p)
  if not hr or not healthy(p) then return end
  local wanted={}
- for n=1,math.min(#payload,12) do
-  -- (Only a lookup key: it must be one of the server's own dust parts.)
-  local part=payload[n]
-  if part~=nil then wanted[part]=true end
+ for k=1,math.min(#payload,16) do
+  local r=payload[k]
+  if type(r)=='table' and typeof(r.part)=='Instance' and type(r.n)=='number' and type(r.of)=='number'
+   and r.n==r.n and r.of==r.of and r.of>=1 and r.of<=64 and r.n>=1 then
+   wanted[r.part]={n=math.floor(math.min(r.n,r.of)),of=math.floor(r.of)}
+  end
  end
- -- (Owner, Nov 25 later: "make sure that the vacuum sucks at its old
- -- capacity, and the backpack just starts with like 300 space". The 3 a
- -- second suction rate is gone: a pile banks all its units the moment the
- -- vacuum takes it, as before; the bag is ten times bigger instead.)
  local list=scene.digField.dust
  for i=#list,1,-1 do
   local dust=list[i]
-  if wanted[dust.part] and dust.p==p and now>=dust.readyAt and dust.part.Parent
-   and (hr.Position-dust.position).Magnitude<=DUST_TOUCH_CHECK then
-   if scene.digDustCredit(p,dust) then table.remove(list,i) end
+  local want=wanted[dust.part]
+  if want and dust.p==p and dust.part.Parent and (hr.Position-dust.position).Magnitude<=DUST_TOUCH_CHECK then
+   if scene.digDustShare(p,dust,want.n,want.of) then table.remove(list,i) end
   end
  end
+end
+-- Credit `n` of a pile's `of` pieces (those not yet credited); true once
+-- the pile is used up.
+function scene.digDustShare(p,dust,n,of)
+ dust.initial=dust.initial or dust.units
+ dust.of=dust.of or of
+ n=math.min(n,dust.of)
+ local took=dust.took or 0
+ if n<=took then return false end
+ local before=p.rubbleShare or 0
+ local after=before+dust.initial*(n-took)/dust.of
+ local units=math.floor(after+1e-6)-math.floor(before+1e-6)
+ if units>0 then
+  local accepted=scene.digDustAdd(p,dust,units)
+  -- A full bag takes no more: the rest of this rock is lost (the pieces
+  -- are already in the vacuum).
+  if accepted<units then after=math.floor(before+1e-6)+accepted end
+ end
+ p.rubbleShare=after;p.publishDirty=true
+ dust.took=n
+ dust.units=math.max(0,dust.initial-math.floor(dust.initial*n/dust.of+1e-6))
+ dust.part:SetAttribute('Took',n);dust.part:SetAttribute('Count',dust.units)
+ if n>=dust.of then
+  dust.units=0;dust.part:SetAttribute('Count',0)
+  dust.part:SetAttribute('CollectedAt',now)
+  Debris:AddItem(dust.part,2)
+  return true
+ end
+ return false
+end
+-- `units` of a pile's rock into the bag (its streak and weather marks);
+-- how many fitted.
+function scene.digDustAdd(p,dust,units)
+ local mult=scene.digStreakMult(p)
+ local cargo=dust.cargo
+ local marks=scene.weatherMarks(dust.wx)
+ if mult>1 or marks>0 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,marks,'Original') end
+ local accepted=Pro.addCargo(data(p),cargo,units,scene.bagCapacity(p))
+ if accepted>0 then
+  p.dirty=true;p.publishDirty=true
+  p.collectSerial=(p.collectSerial or 0)+1
+  p.collectTotal=(p.collectTotal or 0)+accepted
+  p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
+  local color=dust.part:GetAttribute('Color') or Color3.new(1,1,1)
+  p.player:SetAttribute('MA_Collect',Http:JSONEncode({serial=p.collectSerial,total=p.collectTotal,at=now,units=accepted,pickupId=0,exhausted=false,physical=true,mult=mult,wx=marks>0 and marks or nil,
+   x=dust.position.X,y=dust.position.Y,z=dust.position.Z,r=math.floor(color.R*255),g=math.floor(color.G*255),b=math.floor(color.B*255)}))
+  if p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(cargo).cash*accepted end
+ elseif now>=(p.rubbleFullAt or 0) then
+  p.rubbleFullAt=now+4
+  notice(p,'Backpack full. Sell to pick up more rock.')
+ end
+ return accepted
 end
 -- A gem's cargo. Rolled (`roll`, DigCube.rollGem): its ore's price per kg,
 -- with its size and trait bits; else (a sealed gem paid at a chunk reset)
