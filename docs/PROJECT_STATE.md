@@ -1,3 +1,11 @@
+## November 26 (latest, second follow-up) — vacuum slot band, HUD entrance at spawn (`16608e3`)
+
+Owner: "VACUUM UI IS STILL BROKEN. MOST UI DOEES NOT ANIMATE IN AT SPAWN". Branch `codex/shovel-rework`, installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335). **Not published.**
+
+- **Vacuum slot** (`CrewView`). The tool-in-hand band was a 4 px strip of live grain that drew as a garbled line of noise under the Vacuum slot (seen in a Play screenshot). It is a plain soot bar inside the block's foot now.
+- **Spawn** (`TacticalHUD`). BootScreen switches every HUD screen back on in one frame when the title lifts, and the card's slide-in used to play behind the title. The card now waits for `MA_TitleUp` to clear, then slides in; the command row, CREW, the sound button and the save note grow from their anchors and turn in (18°) one after another (0.09 s apart, exponential ease-out over 0.6 s). Measured right after the title lifted: card at x −137 sliding to 12, the others at scale 0 → 1, all settled by 0.8 s; screenshots checked.
+- **Also seen:** the bag counter follows every credit (6 → 21 in a 10 s vacuum run). Possible remaining feel issue, not changed: a break's 1–4 units are claimed by its first piece in, so the later pieces of the same pile go in without moving the bag.
+
 ## November 26 (latest, follow-up) — slow shovel with its own breaks, backpack fix, animated UI
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, latest, follow-up). Same branch `codex/shovel-rework`; installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335) through Team Create saves 674–677. **Not published.** Studio left open in Edit.

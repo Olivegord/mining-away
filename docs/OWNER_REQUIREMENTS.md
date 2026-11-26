@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 26 (latest, second follow-up) — vacuum UI; UI at spawn
+
+"VACUUM UI IS STILL BROKEN. MOST UI DOEES NOT ANIMATE IN AT SPAWN". Read: the visible fault in Play was the Vacuum slot's band (a garbled strip of grain under the block); the HUD came up in one frame when the title lifted. Built in PROJECT_STATE.
+
 ## November 26 (latest, follow-up) — a slow shovel with its own breaks; the backpack not filling; animated UI
 
 "the starter shovel shoudl NOT one shot rocks. itr should be much slower than drones. it should also have unique break effects, dotn just reuse the laser effects. that is sloppy. also the backpack filling up is broken. it just sometimes doesnt fill up". Then, while that was being built: "also while you are at it, the main UI sucks. it should not include depth, or the next upgrade? thats useless. also usign what previous chats found in the ref video, refresh the ui further. it should animate it! not everything should just be giant blocks, especially the weather banner, it should be made up of lots of cool animated shapes. ui should animate in and out with the amazing curves in the video".
