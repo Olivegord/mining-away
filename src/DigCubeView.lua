@@ -4401,16 +4401,6 @@ function V:vacuumDust(vac: any,now: number)
  local send=now>=(self.touchAt or 0)
  local list={}
  local flying=0
- local dbg=STUDIO and {} or nil
- local function why(k) if dbg then dbg[k]=(dbg[k] or 0)+1 end end
- for part,entry in pairs(self.dust) do
-  if dbg then
-   if entry.owner~=self.meId then why('notMine:'..tostring(entry.owner)) elseif entry.goneAt then why('gone') elseif not (part.Parent or entry.paid) then why('noPart') else why('entries') end
-   if entry.owner==self.meId then for _,f in ipairs(entry.frags) do
-    if f.dead then why('dead') elseif f.parked then why('parked') elseif f.flyAt then why('flyAt') elseif not stays(f) then why('notStays') elseif not f.pos then why('noPos')
-    elseif now<(f.vacAfter or 0) then why('vacAfter') elseif not vac:inCone(f.pos) then why('outCone') elseif not f.settled and not (f.loose and f.released) then why('unsettled') else why('ok') end
-   end end
-  end
   if entry.owner==self.meId and (part.Parent or entry.paid) and not entry.goneAt then
    for _,f in ipairs(entry.frags) do
     if f.pull and not f.dead then flying+=1
@@ -4423,7 +4413,7 @@ function V:vacuumDust(vac: any,now: number)
     end
    end
    -- A pile it has touched is asked for until it is paid, even after its
-   -- pieces have gone in (they never wait at the lip).
+   -- pieces have gone in (they never wait at the lip). See askPiles.
    if send and part.Parent and entry.pulling and entry.units>0 and now>=(entry.askAt or 0) and #ask<12 and not vac.full then
     entry.askAt=now+VAC_RETRY;table.insert(ask,part)
    end
@@ -4442,12 +4432,25 @@ function V:vacuumDust(vac: any,now: number)
    flying+=1
   end
  end
- if dbg and now>=(self.vdbgAt or 0) then
-  self.vdbgAt=now+1
-  dbg.full=vac.full and 1 or 0;dbg.frags=#self.frags
-  pcall(function() Players.LocalPlayer:SetAttribute('DbgVac',game:GetService('HttpService'):JSONEncode(dbg)) end)
- end
  if #ask>0 and self.ctx.command then
+  self.touchAt=now+.15
+  pcall(function() self.ctx.command:FireServer('CollectRubble',ask) end)
+ end
+end
+-- Piles the vacuum already swallowed pieces of are asked for until they are
+-- paid, with the vacuum put away too (owner, Nov 26: the backpack
+-- "sometimes doesnt fill up": the server ignores CollectRubble while an
+-- autosave holds the profile, and the asking used to stop with the vacuum).
+function V:askPiles(now: number)
+ if now<(self.touchAt or 0) or not self.ctx.command then return end
+ local ask={}
+ for part,entry in pairs(self.dust) do
+  if #ask>=12 then break end
+  if entry.owner==self.meId and part.Parent and not entry.goneAt and (entry.arrived or 0)>0 and entry.units>0 and now>=(entry.askAt or 0) then
+   entry.askAt=now+VAC_RETRY;table.insert(ask,part)
+  end
+ end
+ if #ask>0 then
   self.touchAt=now+.15
   pcall(function() self.ctx.command:FireServer('CollectRubble',ask) end)
  end
@@ -4756,7 +4759,7 @@ function V:stepDust(now: number)
  local vac=self.ctx.field and self.ctx.field.vac
  local vacOn=vac~=nil and vac.on==true and vac.mouth~=nil
  if V.TOUCH_RUBBLE then
-  if vacOn then self:vacuumDust(vac,now) end
+  if vacOn then self:vacuumDust(vac,now) else self:askPiles(now) end
   self:countResting(now)
  end
  for part,entry in pairs(self.dust) do

@@ -6025,7 +6025,11 @@ local DUST_TOUCH_CHECK=45 -- studs (Long Nozzle gear reaches up to 33): how far 
 local DUST_STAND=3 -- studs: standing right on the pile's middle collects it too (no client report needed)
 local DUST_KEEP=900 -- seconds touch rubble waits before it crumbles
 function scene.digRock(p,owner,ids,count,position,collect,dig)
- if not healthy(p) then return end
+ -- (Owner, Nov 26: "the backpack filling up ... sometimes doesnt fill up".
+ -- This used to need healthy(p), which is false for the seconds an autosave
+ -- holds p.busy every 30 s: rock broken then dropped no rubble at all. A
+ -- pile is only a world part; it is credited later through CollectRubble.)
+ if not p or p.leaving or not p.player.Parent then return end
  dig=dig or scene.dig;local cube=dig.cube
  local first=cube.cells[ids[1]]
  local layer=first.layer
