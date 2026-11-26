@@ -5802,7 +5802,21 @@ function scene.digShovel(p,payload)
  if top<hr.Position.Y-cfg.drop then return end
  local c=cube.cells[id]
  scene.digSetFlagNear(p,dig.origin+Vector3.new(c.cx,0,c.cz))
- local style=DigCube.STYLES.Striker
+ -- Several scoops a cell (DigCube.shovelHits): the cell being dug and how
+ -- far along it is replicate as MA_ShovelDig ('chunk|cell|progress') for
+ -- its cracks (DigCubeView).
+ local key=DigCube.chunkKey(i,j)
+ local sd=p.shovelDig
+ if not sd or sd.key~=key or sd.id~=id or sd.generation~=dig.generation or now-sd.at>cfg.forget then
+  sd={key=key,id=id,generation=dig.generation,hits=0,need=DigCube.shovelHits(cube,id)};p.shovelDig=sd
+ end
+ sd.hits+=1;sd.at=now
+ if sd.hits<sd.need then
+  p.player:SetAttribute('MA_ShovelDig',string.format('%s|%d|%.3f',key,id,sd.hits/sd.need))
+  return
+ end
+ p.shovelDig=nil;p.player:SetAttribute('MA_ShovelDig',nil)
+ local style=DigCube.STYLES.Shovel
  local digger={owner=p.player.UserId,role=style.role,id='shovel'..p.player.UserId}
  scene.digBreak({ch=dig,ids={id},left={id},style=style,code=style.code},digger,p)
 end

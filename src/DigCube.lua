@@ -265,6 +265,10 @@ D.STYLES={
  Nomad={code='A',kernel='volley',pick='cone',size='cluster',pieces='none',power=1,color={70,160,255},shape='Nomad',carveAhead=true,
   volley={hover=16,charge=2.2,flight=.95,breakDelay=0,recover=.4,budget=3.4,radius=8,maxCells=7,preferOre=false,blastRadius=6}}, -- (5.5 -> 8, blast 4 -> 6 with the wider cells)
  -- Pulse laser (owner's reference video): short punchy pulses, each bites a big piece out.
+ -- The player's shovel (owner, Nov 26: "the starter shovel should NOT one
+ -- shot rocks ... much slower than drones ... unique break effects"). Never
+ -- a drone's role; only scene.digShovel breaks with it.
+ Shovel={code='S',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={176,160,138},rockCarry=false},
  Lancer={code='Z',kernel='pulse',pick='cone',size='medium',pieces='none',early=true,power=1,color={255,236,170},pulse={charge=.45,interval=.7,bite=.36,hover=7}},
 } :: {[string]:any}
 D.STYLES_BY_CODE={} :: {[string]:any} -- code -> style; each style also gets .role=<key>
@@ -371,7 +375,13 @@ D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5,throw=48} -- cen
 -- The player's shovel (owner, Nov 26): reach studs to where you dig, drop
 -- studs up or down from you, cooldown seconds a scoop, pickup studs to pull
 -- out a thrown Javelin Shovel.
-D.SHOVEL={reach=11,drop=9,cooldown=.4,pickup=8}
+-- hits: scoops a surface cell takes (one more per layer down, up to
+-- maxHits); a Striker cuts a cell in about a second, a shovel in about 3 s.
+-- forget: seconds before a half-dug cell starts over.
+D.SHOVEL={reach=11,drop=9,cooldown=.38,pickup=8,hits=7,maxHits=11,forget=6}
+function D.shovelHits(cube: any,id: number): number
+ return math.min(D.SHOVEL.maxHits,D.SHOVEL.hits+(cube.cells[id].layer-1))
+end
 -- A test (same request): "make different drones do MUCH more damage. better
 -- drones should not just be cosmetic". Dig power per type, on top of each
 -- style's own power; the starter Striker is 1. TIER_POWER=false puts every

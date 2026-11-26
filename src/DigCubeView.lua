@@ -161,6 +161,17 @@ local ROLE_FX={
  Z={proxy={pulse=true,mesh={}},
   rubble={per=2.2,min=1,max=5,up={6,9},out={18,26},spin={4,8},dark={.1,.2},near=.5,dcap=.85,scorch=C3(60,40,20),pattern='jet'},
   sounds={{cue='crystal_split',pitch=1.1}},hold='split',lift=1.1,speed=1.1},
+ -- The player's shovel (owner, Nov 26: "unique break effects, dont just
+ -- reuse the laser effects"). No beam, glow, scorch or light: each scoop
+ -- cracks the cell a step and knocks a chip loose (mesh hits); the last one
+ -- heaves it up and it crumbles into loose earth-coloured clods, with a
+ -- spray of dirt, a low dust cloud, a spade's thunk and gravel.
+ S={proxy={tone=C3(96,82,68),cap=.28,mesh={hits=true}},
+  rubble={per=2.6,min=2,max=5,up={6,10},out={2,5},spin={2,5},dark={.02,.06},near=.1,dcap=.2,friction=.7,pattern='crumble',
+   trail={{smoke=true,color=C3(200,184,160),tr={.8,1},size={.5,1.3},speed={.3,.8},life={.5,.9},rate=6,accel=.5,most=6,stop=.7}}},
+  spray={{color={C3(158,128,98),C3(112,94,80)},tr={0,1},size={.34,0},speed={8,16},life={.35,.7},drag=2,accel=-50,spread=55,count=22},
+   {smoke=true,color=C3(214,200,182),tr={.55,1},size={1.2,3.4},speed={1,3},life={.8,1.3},drag=2,accel=.6,spread=140,count=8}},
+  sounds={{cue='jav_stick',pitch=1.05,level=.9},{cue='stone_land',pitch=.78,level=1.3},{cue='gravel_clink',pitch=.9,level=.9}},hold='piece',lift=1,speed=.9},
 }
 V.ROLE_FX=ROLE_FX
 for code,fx in pairs(ROLE_FX) do fx.code=code end
@@ -2202,6 +2213,7 @@ local BURST={
  P={count=2,strength=1.4,mode='pry',ring=.26,speed=14},
  A={count=2,strength=1.5,mode='lift',ring=.3,speed=12},
  Z={count=2,strength=1,mode='pry',ring=.22,speed=20,width=.8,glow=.85},
+ S={count=1,strength=.75,mode='pry',ring=0,speed=8},
 }
 V.BURST=BURST
 -- Every drone type breaks the rock its own way (owner, Nov 22: "all drones
@@ -2635,9 +2647,14 @@ function V:crackHit(proxy: any,step: number,k: number,hit: any)
   if not self:reduced() then RockChunks.hop(proxy.mesh,now,self.random,.7) end
  end
  local ctx=self.ctx
- if ctx.crack then ctx.crack:playCrack(point) end
- if ctx.audio then
-  ctx.audio:play('crystal_impact',point,{pitch=.72+.09*step+.04*k+self.random:NextNumber(-.03,.03),level=volume*(.32+.14*step)})
+ if proxy.code=='S' then
+  -- A shovel scoop: no crystal crack, just gravel (the spade's thunk is CrewView's).
+  if ctx.audio then ctx.audio:play('gravel_clink',point,{pitch=.85+.05*step+self.random:NextNumber(-.04,.04),level=volume*.7}) end
+ else
+  if ctx.crack then ctx.crack:playCrack(point) end
+  if ctx.audio then
+   ctx.audio:play('crystal_impact',point,{pitch=.72+.09*step+.04*k+self.random:NextNumber(-.03,.03),level=volume*(.32+.14*step)})
+  end
  end
  -- A crack is a small beat: the piece pops loose (the motion is the effect),
  -- a crack sound, a couple of chips. No ring or dust; those belong to breaks.
@@ -4384,7 +4401,16 @@ function V:vacuumDust(vac: any,now: number)
  local send=now>=(self.touchAt or 0)
  local list={}
  local flying=0
+ local dbg=STUDIO and {} or nil
+ local function why(k) if dbg then dbg[k]=(dbg[k] or 0)+1 end end
  for part,entry in pairs(self.dust) do
+  if dbg then
+   if entry.owner~=self.meId then why('notMine:'..tostring(entry.owner)) elseif entry.goneAt then why('gone') elseif not (part.Parent or entry.paid) then why('noPart') else why('entries') end
+   if entry.owner==self.meId then for _,f in ipairs(entry.frags) do
+    if f.dead then why('dead') elseif f.parked then why('parked') elseif f.flyAt then why('flyAt') elseif not stays(f) then why('notStays') elseif not f.pos then why('noPos')
+    elseif now<(f.vacAfter or 0) then why('vacAfter') elseif not vac:inCone(f.pos) then why('outCone') elseif not f.settled and not (f.loose and f.released) then why('unsettled') else why('ok') end
+   end end
+  end
   if entry.owner==self.meId and (part.Parent or entry.paid) and not entry.goneAt then
    for _,f in ipairs(entry.frags) do
     if f.pull and not f.dead then flying+=1
@@ -4415,6 +4441,11 @@ function V:vacuumDust(vac: any,now: number)
    self:startPull(f,now+self:pullRattle(f))
    flying+=1
   end
+ end
+ if dbg and now>=(self.vdbgAt or 0) then
+  self.vdbgAt=now+1
+  dbg.full=vac.full and 1 or 0;dbg.frags=#self.frags
+  pcall(function() Players.LocalPlayer:SetAttribute('DbgVac',game:GetService('HttpService'):JSONEncode(dbg)) end)
  end
  if #ask>0 and self.ctx.command then
   self.touchAt=now+.15
@@ -5365,9 +5396,33 @@ function Field:update()
  self.vac:step(now)
  self.tether:step(now)
  for _,view in pairs(self.views) do if view.cube then view:update() end end
+ self:stepShovels(now)
  self:stepLamp(now)
  self:stepDeposits(now)
  self:stepPacks(now)
+end
+-- Every player's shovel at work (server MA_ShovelDig 'chunk|cell|progress'):
+-- the cell cracks a step with each scoop, in the shovel's own look (ROLE_FX.S),
+-- until its break op. Shown for a while after the last scoop.
+function Field:stepShovels(now: number)
+ self.shovelSeen=self.shovelSeen or {}
+ local me=Players.LocalPlayer
+ for _,player in ipairs(Players:GetPlayers()) do
+  local raw=player:GetAttribute('MA_ShovelDig')
+  local seen=self.shovelSeen[player]
+  if type(raw)~='string' then self.shovelSeen[player]=nil;continue end
+  if not seen or seen.raw~=raw then seen={raw=raw,at=now};self.shovelSeen[player]=seen end
+  if now-seen.at>DigCube.SHOVEL.forget then continue end
+  local key,id,progress=string.match(raw,'^([^|]+)|(%d+)|([%d%.]+)$')
+  local view=key and self.views[key]
+  if view and view.cube and tonumber(id) then
+   local cell=tonumber(id) :: number
+   if view.cube.removed[cell] then continue end
+   local owned=player==me
+   if owned then view.mine[cell]=true end
+   view:crackStage(tostring(cell),tonumber(progress) or 0,now,V.primaryColor('S'),owned,now-seen.at<.6,'S',nil)
+  end
+ end
 end
 V.TREASURE_SPARKLES=false
 -- The backpack on every player's back fills with rock as their bag fills
