@@ -174,25 +174,32 @@ local function affordable(e,level,bal)
 end
 V.affordable=affordable
 function V.gear(o)
- -- Fourth look (owner, Nov 25 later: "far too crowded compared to the
- -- amazing boxes and grids of the exemplar ... needs to be GREAT not simply
- -- good, especially the shop ... more abstract and overall larger ...
- -- animate in with some of the curves and techniques in the video"). The
- -- world behind is blurred (no grain). The panel is a composition of big
- -- blocks on a stone ground with thin seams: a dark rail (the shop's name
- -- over live grain, the wallet, a square close, a block of pure grain) and a
- -- two-column grid of large tiles. A tile shows a name, its levels as
- -- squares, a price and two buttons; what the next level does appears only
- -- while you point at a button. Opening: the panel opens out from its
- -- middle, the rail's blocks extend like drawn bars, wipes uncover the
- -- tiles one after another, and the level squares turn in from 45 degrees.
  local self={tab='Vacuum',rows={},pending={}}
  local gui=fnew('ScreenGui',o.parent,{Name='GearShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
+ -- The world behind goes warm grey, under grain that never holds still.
+ -- (Owner, Nov 25 later: "get the old shop back. this new one makes no
+ -- sense" — this is that grid shop again, with the two notes made about it:
+ -- "there should be static elements of ui, not just the bg blur (which
+ -- should not be static)". Behind it the world is blurred under a pale tint,
+ -- no grain; the grain is on the shop's own blocks.)
  local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
- local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=FC.stone,ZIndex=2,ClipsDescendants=true})
+ local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=FC.bone,ZIndex=2})
  self.gui,self.holder=gui,panel
- local GAP,PAD=8,24
- local parts={}
+ local HEAD,PAD,GAP,CELL=48,16,8,128
+ local head=Flat.block(panel,FC.paper,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
+ local title=Flat.text(head,'',14,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
+ local wallet=Flat.text(head,'$0',20,FC.soot,{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
+  Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
+ local close=Flat.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=FC.soot,onClick=function() self:close() end})
+ close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0)
+ Flat.cross(close.root,FC.bone,2)
+ -- A thin grain bar under the header: the reference's textured band.
+ Flat.grainBlock(panel,FC.stone,.4,{Name='Band',Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,4),ZIndex=3})
+ local list=fnew('ScrollingFrame',panel,{Name='Grid',Position=UDim2.fromOffset(0,HEAD+4),Size=UDim2.new(1,0,1,-HEAD-4),BackgroundTransparency=1,ZIndex=3,
+  ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=FC.ash,CanvasSize=UDim2.new(),
+  AutomaticCanvasSize=Enum.AutomaticSize.Y,VerticalScrollBarInset=Enum.ScrollBarInset.None,Selectable=false})
+ local grid=fnew('UIGridLayout',list,{CellPadding=UDim2.fromOffset(GAP,GAP),CellSize=UDim2.fromOffset(200,CELL),SortOrder=Enum.SortOrder.LayoutOrder})
+ fnew('UIPadding',list,{PaddingLeft=UDim.new(0,PAD),PaddingRight=UDim.new(0,PAD),PaddingTop=UDim.new(0,PAD),PaddingBottom=UDim.new(0,PAD)})
  local shownMoney=0
  local function balance() local p=o.profile();return p and Shops.balance(p,'Quartz') or 0 end
  local function near()
@@ -201,66 +208,16 @@ function V.gear(o)
   return false
  end
  local function count(tab) local n=0;for _,e in ipairs(Shops.GEAR) do if e.tab==tab and not e.hidden then n+=1 end end;return n end
- local W,H,RAIL,compact=900,560,280,false
- local function measure()
+ local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  W=math.floor(math.min(1000,v.X-48));H=math.floor(math.min(600,v.Y-64))
-  compact=W<760
-  RAIL=compact and 0 or 280
- end
- -- Built whole each time it opens (sizes follow the screen).
- local function build()
-  if parts.stage then parts.stage:Destroy() end
-  table.clear(self.rows)
-  measure()
+  local W=math.floor(math.min(760,v.X-32))
+  local cols=W>=600 and 3 or W>=380 and 2 or 1
+  local cw=math.floor((W-PAD*2-(cols-1)*GAP)/cols)
+  grid.CellSize=UDim2.fromOffset(cw,CELL)
+  local rows=math.max(1,math.ceil(count(self.tab)/cols))
+  local H=math.min(HEAD+4+PAD*2+rows*CELL+(rows-1)*GAP,math.floor(v.Y-96))
   panel.Size=UDim2.fromOffset(W,H)
-  local stage=fnew('Frame',panel,{Name='Stage',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=3});parts.stage=stage
-  local top=compact and 96 or 0
-  -- The rail (or, on a narrow screen, a strip across the top).
-  local title,wallet,close
-  if compact then
-   local strip=Flat.block(stage,FC.soot,{Name='Title',Size=UDim2.new(1,-72-GAP,0,top-GAP),ZIndex=4})
-   Flat.grain(strip,.06,5)
-   title=Flat.text(strip,'',34,FC.bone,{FontFace=Flat.HEAVY,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=6})
-   wallet=Flat.text(strip,'',30,FC.bone,{Name='Wallet',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=6})
-   close=Flat.button(stage,{size=UDim2.fromOffset(72,top-GAP),color=FC.coal,onClick=function() self:close() end})
-   close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.fromScale(1,0)
-   parts.anim={{strip,'x',0,.6,.05}}
-  else
-   local nameBlock=Flat.block(stage,FC.soot,{Name='Title',Size=UDim2.fromOffset(RAIL,196),ZIndex=4})
-   Flat.grain(nameBlock,.07,5)
-   -- The mark: three squares in three greys, one of them all grain.
-   local marks={}
-   for k,c in ipairs({FC.bone,FC.taupe,FC.stone}) do
-    local m=Flat.block(nameBlock,c,{Position=UDim2.fromOffset(PAD+(k-1)*22,PAD),Size=UDim2.fromOffset(16,16),ZIndex=6})
-    if k==2 then Flat.grain(m,.6,7) end
-    marks[k]=m
-   end
-   title=Flat.text(nameBlock,'',46,FC.bone,{FontFace=Flat.HEAVY,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,PAD,1,-PAD+6),Size=UDim2.new(1,-PAD*2,0,52),ZIndex=6})
-   local walletBlock=Flat.block(stage,FC.bone,{Name='WalletBlock',Position=UDim2.fromOffset(0,196+GAP),Size=UDim2.fromOffset(RAIL-72-GAP,104),ZIndex=4})
-   wallet=Flat.text(walletBlock,'',36,FC.soot,{Name='Wallet',FontFace=Flat.HEAVY,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(1,-PAD,1,0),ZIndex=6})
-   close=Flat.button(stage,{size=UDim2.fromOffset(72,104),color=FC.coal,onClick=function() self:close() end})
-   close.root.Position=UDim2.fromOffset(RAIL-72,196+GAP)
-   local static=Flat.block(stage,FC.taupe,{Name='Static',Position=UDim2.fromOffset(0,196+GAP+104+GAP),Size=UDim2.new(0,RAIL,1,-(196+GAP+104+GAP)),ZIndex=4})
-   Flat.grain(static,.5,5)
-   local foot=Flat.block(static,FC.coal,{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,PAD,1,-PAD),Size=UDim2.fromOffset(24,24),ZIndex=6})
-   parts.anim={{nameBlock,'y',0,.65,.04},{walletBlock,'x',0,.55,.14},{static,'y',0,.8,.2},{foot,'turn',nil,.6,.5}}
-   for k,m in ipairs(marks) do table.insert(parts.anim,{m,'turn',nil,.5,.3+k*.07}) end
-  end
-  close.root.Name='Close'
-  Flat.cross(close.root,FC.bone,2)
-  table.insert(parts.anim,{close.root,'x',1,.5,.22})
-  parts.title,parts.wallet=title,wallet
-  -- The grid.
-  local gx=compact and 0 or RAIL+GAP
-  local list=fnew('ScrollingFrame',stage,{Name='Grid',Position=UDim2.fromOffset(gx,top),Size=UDim2.new(1,-gx,1,-top),BackgroundTransparency=1,ZIndex=4,
-   ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=6,ScrollBarImageColor3=FC.soot,CanvasSize=UDim2.new(),
-   AutomaticCanvasSize=Enum.AutomaticSize.Y,VerticalScrollBarInset=Enum.ScrollBarInset.None,Selectable=false})
-  local cols=(W-gx)>=520 and 2 or 1
-  parts.cols=cols;parts.tw=math.floor(((W-gx)-(cols-1)*GAP)/cols);parts.areaH=H-top
-  parts.grid=fnew('UIGridLayout',list,{CellPadding=UDim2.fromOffset(GAP,GAP),CellSize=UDim2.fromOffset(parts.tw,180),SortOrder=Enum.SortOrder.LayoutOrder})
-  parts.list=list
  end
  local function buy(row,which)
   local p=o.profile();if not p then return end
@@ -270,41 +227,35 @@ function V.gear(o)
   if not near() then o.notify('Walk back to the shop');shake(b.root);return end
   local n=affordable(e,level,balance())
   if n<1 then
-   shake(b.root);shake(parts.wallet)
+   shake(b.root);shake(wallet)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
    o.notify('Need '..Flat.money(Shops.gearPrice(e,level)-balance())..' more');return
   end
-  if o.send(e.id,level,which=='max' and n or 1) then self.pending[e.id]=os.clock();row.price.Text='...' end
+  if o.send(e.id,level,which=='max' and n or 1) then self.pending[e.id]=os.clock();row.price.Text='···' end
  end
- local function buildTile(e,index)
-  local h=parts.tileH
-  local tile=fnew('Frame',parts.list,{Name=e.id,BackgroundColor3=FC.paper,LayoutOrder=index,ZIndex=5,ClipsDescendants=true})
-  local _,tileGrain=Flat.grain(tile,.04,6)
-  local row={entry=e,cell=tile,grain=tileGrain,level=-1}
-  Flat.text(tile,e.title,24,FC.soot,{FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,18),Size=UDim2.new(1,-PAD*2,0,30),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=7})
-  -- The levels are the tile's big shape: squares sized to the tile.
-  local sz=h>=260 and 32 or h>=200 and 24 or 18
-  local strip=fnew('Frame',tile,{BackgroundTransparency=1,Position=UDim2.fromOffset(PAD,62),Size=UDim2.new(1,-PAD*2,0,sz),ZIndex=7})
-  row.squares={}
+ local function buildCell(e,index)
+  local cell=fnew('Frame',list,{Name=e.id,BackgroundColor3=FC.paper,LayoutOrder=index,ZIndex=4,ClipsDescendants=true})
+  local _,cellGrain=Flat.grain(cell,.05,4)
+  local row={entry=e,cell=cell,level=-1,grain=cellGrain}
+  Flat.text(cell,string.upper(e.title),13,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,10),Size=UDim2.new(1,-24,0,16),
+   TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=5})
+  local strip=fnew('Frame',cell,{BackgroundTransparency=1,Position=UDim2.fromOffset(12,34),Size=UDim2.new(1,-24,0,12),ZIndex=5})
+  row.squares=Flat.squares(strip,e.max,12,4,FC.stone)
   row.grains={}
-  for k=1,e.max do
-   -- (Each square sits in a holder so it can turn in about its middle.)
-   local slot=fnew('Frame',strip,{BackgroundTransparency=1,Position=UDim2.fromOffset((k-1)*(sz+sz//3),0),Size=UDim2.fromOffset(sz,sz),ZIndex=7})
-   local sq=fnew('Frame',slot,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(1,1),BackgroundColor3=FC.stone,ZIndex=7})
-   local _,img=Flat.grain(sq,0,8)
-   row.squares[k]=sq;row.grains[k]=img
-  end
-  row.stat=Flat.text(tile,'',18,FC.ash,{Position=UDim2.fromOffset(PAD,62+sz+12),Size=UDim2.new(1,-PAD*2,0,22),ZIndex=7,TextTransparency=1})
-  row.price=Flat.text(tile,'',32,FC.soot,{FontFace=Flat.HEAVY,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,PAD,1,-PAD+4),Size=UDim2.new(1,-PAD-170,0,40),ZIndex=7,
+  for i,sq in ipairs(row.squares) do sq.ZIndex=5;local _,img=Flat.grain(sq,0,6);row.grains[i]=img end
+  row.stat=Flat.text(cell,'',12,FC.ash,{Position=UDim2.fromOffset(12,52),Size=UDim2.new(1,-24,0,16),ZIndex=5})
+  row.price=Flat.text(cell,'',20,FC.soot,{FontFace=Flat.MONO_BOLD,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,12,1,-12),Size=UDim2.new(1,-140,0,32),ZIndex=5,
    TextTruncate=Enum.TextTruncate.AtEnd})
-  row.max=Flat.button(tile,{text='MAX',textSize=17,font=Flat.SANS_BOLD,size=UDim2.fromOffset(84,52),onClick=function() buy(row,'max') end})
-  row.max.root.Name='BuyMax';row.max.root.AnchorPoint=Vector2.new(1,1);row.max.root.Position=UDim2.new(1,-PAD+8,1,-PAD+8)
-  row.one=Flat.button(tile,{text='1×',textSize=17,font=Flat.SANS_BOLD,size=UDim2.fromOffset(64,52),onClick=function() buy(row,'one') end})
-  row.one.root.Name='BuyOne';row.one.root.AnchorPoint=Vector2.new(1,1);row.one.root.Position=UDim2.new(1,-PAD+8-84-6,1,-PAD+8)
+  row.max=Flat.button(cell,{text='MAX',textSize=13,size=UDim2.fromOffset(56,32),onClick=function() buy(row,'max') end})
+  row.max.root.Name='BuyMax';row.max.root.AnchorPoint=Vector2.new(1,1);row.max.root.Position=UDim2.new(1,-12,1,-12)
+  row.one=Flat.button(cell,{text='1x',textSize=13,size=UDim2.fromOffset(44,32),onClick=function() buy(row,'one') end})
+  row.one.root.Name='BuyOne';row.one.root.AnchorPoint=Vector2.new(1,1);row.one.root.Position=UDim2.new(1,-12-56-4,1,-12)
+  -- Pointing at a button previews what it buys: the squares it would
+  -- fill, the value after, and (for MAX) the whole price.
   for which,b in pairs({one=row.one,max=row.max}) do
-   local function enter() row.hover=which;local p=o.profile();if p then self:paintRow(row,p,false) end end
+   b.root.MouseEnter:Connect(function() row.hover=which;local p=o.profile();if p then self:paintRow(row,p,false) end end)
+   b.root.SelectionGained:Connect(function() row.hover=which;local p=o.profile();if p then self:paintRow(row,p,false) end end)
    local function leave() if row.hover==which then row.hover=nil;local p=o.profile();if p then self:paintRow(row,p,false) end end end
-   b.root.MouseEnter:Connect(enter);b.root.SelectionGained:Connect(enter)
    b.root.MouseLeave:Connect(leave);b.root.SelectionLost:Connect(leave)
   end
   return row
@@ -313,88 +264,54 @@ function V.gear(o)
   local e=row.entry;local level=Shops.gearLevel(p,e.id)
   local maxed=level>=e.max
   local n,total=affordable(e,level,balance())
-  local reach=(maxed or not row.hover) and 0 or (row.hover=='max' and math.max(1,n) or 1)
-  for k,sq in ipairs(row.squares) do
-   local nextOne=k>level and k<=level+reach
-   sq.BackgroundColor3=k<=level and FC.soot or nextOne and FC.taupe or FC.stone
-   row.grains[k].ImageTransparency=nextOne and (n>0 and .35 or .8) or 1
+  local reach=maxed and 0 or (row.hover=='max' and math.max(1,n) or 1)
+  for i,sq in ipairs(row.squares) do
+   local nextOne=i>level and i<=level+reach
+   sq.BackgroundColor3=i<=level and FC.soot or nextOne and FC.taupe or FC.stone
+   row.grains[i].ImageTransparency=nextOne and (n>0 and .4 or .82) or 1
   end
   row.one.root.Visible=not maxed;row.max.root.Visible=not maxed
-  -- What the next level does shows only while you point at a button.
-  local showStat=row.hover~=nil and not maxed
-  row.stat.Text=showStat and delta(e,level,level+reach) or ''
-  if (row.stat.TextTransparency<.5)~=showStat then Flat.tween(row.stat,.25,{TextTransparency=showStat and 0 or 1}) end
   if maxed then
-   row.price.Text='Max';row.price.TextColor3=FC.ash
-   row.cell.BackgroundColor3=FC.stone
+   row.stat.Text=string.format('%g%s',e.value(level),unit(e))
+   row.price.Text='MAX';row.price.TextColor3=FC.ash
   else
+   row.stat.Text=delta(e,level,level+reach)
    if not self.pending[e.id] then row.price.Text=Flat.money(row.hover=='max' and n>1 and total or Shops.gearPrice(e,level)) end
    local on=n>0
    row.price.TextColor3=on and FC.soot or FC.ash
    row.one.set(nil,on and FC.soot or FC.stone,on and FC.bone or FC.ash,on)
-   row.max.set(nil,on and FC.coal or FC.stone,on and FC.bone or FC.ash,on)
+   row.max.set(nil,on and FC.soot or FC.stone,on and FC.bone or FC.ash,on)
   end
   if celebrate and row.level>=0 and level>row.level then self:celebrate(row,row.level,level) end
   row.level=level
  end
  function self:celebrate(row,from,to)
-  -- The tile flares with grain, and the new squares turn in one by one.
-  row.grain.ImageTransparency=.45;Flat.tween(row.grain,.9,{ImageTransparency=.96})
-  for k=from+1,to do
-   local sq=row.squares[k]
-   if sq then sq.BackgroundColor3=FC.soot;Flat.turnIn(sq,.55,(k-from-1)*.09) end
+  row.cell.BackgroundColor3=FC.bone;tween(row.cell,.6,{BackgroundColor3=FC.paper})
+  for i=from+1,to do
+   local sq=row.squares[i]
+   if sq then
+    sq.BackgroundColor3=FC.bone
+    task.delay((i-from-1)*.07,function() if sq.Parent then tween(sq,.3,{BackgroundColor3=FC.soot}) end end)
+   end
   end
   if o.audio then o.audio:play('sale_gem',nil,{level=.5});task.delay(.1,function() o.audio:play('sale_credit',nil,{level=.5}) end) end
  end
  function self:setTab(name)
   self.tab=name
   -- Two shops, one per stand (owner, Nov 25: "they should be seperate shops").
-  if parts.title then parts.title.Text=name=='Crew' and 'Crew' or 'Vacuum' end
+  title.Text=name=='Crew' and 'CREW' or 'VACUUM'
   for _,row in ipairs(self.rows) do row.cell:Destroy() end
   table.clear(self.rows)
-  for _,f in ipairs(parts.fillers or {}) do f:Destroy() end
-  parts.fillers={}
-  -- The tiles fill the panel's height (fewer rows, bigger boxes); a spare
-  -- cell in the last row is an abstract block, so the grid stays whole.
-  if parts.grid then
-   local n=count(name);local rows=math.max(1,math.ceil(n/parts.cols))
-   parts.tileH=math.max(150,math.floor((parts.areaH-(rows-1)*GAP)/rows))
-   parts.grid.CellSize=UDim2.fromOffset(parts.tw,parts.tileH)
-   for k=1,rows*parts.cols-n do
-    local filler=Flat.block(parts.list,k%2==1 and FC.taupe or FC.soot,{Name='Filler',LayoutOrder=1000+k,ZIndex=5,ClipsDescendants=true})
-    Flat.grain(filler,k%2==1 and .5 or .08,6)
-    local mark=Flat.block(filler,k%2==1 and FC.coal or FC.bone,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(40,40),ZIndex=7})
-    table.insert(parts.fillers,filler);filler:SetAttribute('Mark',true);parts.fillerMarks=parts.fillerMarks or {};parts.fillerMarks[filler]=mark
-   end
-  end
   local p=o.profile()
   local i=0
   for _,e in ipairs(Shops.GEAR) do
    if e.tab==name and not e.hidden then
-    i+=1;local row=buildTile(e,i);table.insert(self.rows,row)
+    i+=1;local row=buildCell(e,i);table.insert(self.rows,row)
     if p then self:paintRow(row,p,false) end
    end
   end
-  if parts.list then parts.list.CanvasPosition=Vector2.zero end
- end
- -- The film's entrance (see the header).
- local function animateIn()
-  panel.Size=UDim2.fromOffset(0,H);Flat.tween(panel,.6,{Size=UDim2.fromOffset(W,H)})
-  for _,a in ipairs(parts.anim or {}) do
-   if a[2]=='turn' then Flat.turnIn(a[1],a[4],a[5]) else Flat.extend(a[1],a[2],a[3],a[4],a[5]) end
-  end
-  for i,row in ipairs(self.rows) do
-   local col=(i-1)%2;local line=math.floor((i-1)/2)
-   local delay=.22+.07*(line*2+col)
-   Flat.wipe(row.cell,FC.stone,.6,delay,i%2==1 and 'right' or 'left')
-   for k,sq in ipairs(row.squares) do Flat.turnIn(sq,.5,delay+.25+.05*k) end
-  end
-  for k,filler in ipairs(parts.fillers or {}) do
-   local delay=.22+.07*(#self.rows+k)
-   Flat.wipe(filler,FC.stone,.7,delay,'left')
-   local mark=parts.fillerMarks and parts.fillerMarks[filler]
-   if mark then Flat.turnIn(mark,.7,delay+.3) end
-  end
+  layout()
+  list.CanvasPosition=Vector2.zero
  end
  function self:update(p)
   for id,at in pairs(self.pending) do if os.clock()-at>4 then self.pending[id]=nil end end
@@ -404,27 +321,24 @@ function V.gear(o)
    self:paintRow(row,p,true)
   end
   local target=Shops.balance(p,'Quartz')
-  if target~=shownMoney and parts.wallet then
+  if target~=shownMoney then
    local from=shownMoney;shownMoney=target
    if gui.Enabled then
     local value=Instance.new('NumberValue');value.Value=from
-    value.Changed:Connect(function(v) if parts.wallet then parts.wallet.Text=Flat.money(v) end end)
-    Flat.tween(value,.6,{Value=target}).Completed:Connect(function() if parts.wallet then parts.wallet.Text=Flat.money(target) end;value:Destroy() end)
-   else parts.wallet.Text=Flat.money(target) end
+    value.Changed:Connect(function(v) wallet.Text=Flat.money(v) end)
+    tween(value,.45,{Value=target}).Completed:Connect(function() wallet.Text=Flat.money(target);value:Destroy() end)
+   else wallet.Text=Flat.money(target) end
   end
  end
  function self:isOpen() return gui.Enabled end
  function self:open(tab)
   local p=o.profile();if not p then return end
   local was=gui.Enabled
-  gui.Enabled=true;self.closing=false
-  if not was then build() end
-  shownMoney=Shops.balance(p,'Quartz');parts.wallet.Text=Flat.money(shownMoney)
-  if not was or tab~=self.tab or #self.rows==0 then self:setTab(tab or self.tab) end
+  gui.Enabled=true;shownMoney=Shops.balance(p,'Quartz');wallet.Text=Flat.money(shownMoney)
+  if not was or tab~=self.tab or #self.rows==0 then self:setTab(tab or self.tab) else layout() end
   if not was then
-   Flat.blur(true,.45)
-   veil.BackgroundTransparency=1;Flat.tween(veil,.45,{BackgroundTransparency=.62})
-   animateIn()
+   veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.7});Flat.blur(true,.35)
+   panel.Position=UDim2.new(.5,0,.5,18);tween(panel,.28,{Position=UDim2.fromScale(.5,.5)})
    if o.audio then o.audio:play('click') end
    if UIS.GamepadEnabled and self.rows[1] then GS.SelectedObject=self.rows[1].one.root end
   end
@@ -433,11 +347,9 @@ function V.gear(o)
  function self:close()
   if not gui.Enabled or self.closing then return end
   self.closing=true
-  Flat.blur(false,.25)
-  Flat.tween(veil,.2,{BackgroundTransparency=1})
-  Flat.tween(panel,.22,{Size=UDim2.fromOffset(0,H)},Enum.EasingStyle.Exponential,Enum.EasingDirection.In).Completed:Connect(function()
-   if not self.closing then return end
-   gui.Enabled=false;self.closing=false
+  tween(veil,.14,{BackgroundTransparency=1});Flat.blur(false,.2)
+  tween(panel,.14,{Position=UDim2.new(.5,0,.5,12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
+   gui.Enabled=false;self.closing=false;panel.Position=UDim2.fromScale(.5,.5)
    if GS.SelectedObject and GS.SelectedObject:IsDescendantOf(gui) then GS.SelectedObject=nil end
    if o.onVisibility then o.onVisibility() end
   end)
@@ -452,14 +364,7 @@ function V.gear(o)
  UIS.InputBegan:Connect(function(input)
   if gui.Enabled and (input.KeyCode==Enum.KeyCode.Escape or input.KeyCode==Enum.KeyCode.ButtonB) then self:close() end
  end)
- local lastSize=Vector2.zero
- gui:GetPropertyChangedSignal('AbsoluteSize'):Connect(function()
-  task.defer(function()
-   if gui.Enabled and not self.closing and (gui.AbsoluteSize-lastSize).Magnitude>40 then
-    lastSize=gui.AbsoluteSize;build();self:setTab(self.tab);local p=o.profile();if p then parts.wallet.Text=Flat.money(Shops.balance(p,'Quartz')) end
-   end
-  end)
- end)
+ gui:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() if gui.Enabled then layout() end end)
  -- Walking away closes it; a purchase the server never answered clears.
  local last=0
  RS.Heartbeat:Connect(function()
