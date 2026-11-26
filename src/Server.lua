@@ -4933,6 +4933,85 @@ end
 function scene.digRecover(d,seconds)
  d.digHoldUntil=now+seconds;d.digHoldAt=d.pos;d.digPickAt=now+seconds
 end
+-- Naps (owner, Nov 26: "bring back the battery system and when they are
+-- low they float down to somewhere clear of mining, then drop, and after
+-- settling with physics, little "z"s float out from the drone for some
+-- time"). A worker's battery drains only while it digs; empty, it lets go
+-- of its rock, drifts down to a quiet spot just off the plot (Drowsy),
+-- sleeps there while it recharges (Sleep: the client drops the cube with
+-- physics and floats z's out of it), then wakes (Wake: a little hop) and
+-- goes back to work. Each drone has its own stamina, so a crew never naps
+-- all at once. Nobody else changes: no charger trip, no lost work.
+scene.NAP={WORK=75,SLEEP=18,WAKE=1.4,SPEED=7,HOVER=3.2,MARGIN=7,REST=1.1,STAMINA={1,.84,1.18,.92,1.08,.78,1.24,.96}}
+function scene.napDrain(d)
+ local cap=d.stats.batteryCapacity or 0
+ local stamina=scene.NAP.STAMINA[((d.slot or 1)-1)%#scene.NAP.STAMINA+1]
+ return cap/(scene.NAP.WORK*stamina)
+end
+-- A quiet patch of ground for a nap: just off the edge of the plot nearest
+-- the drone (spread a little by slot), else beside its owner.
+function scene.napSpot(d,p,hr)
+ local from=d.pos;local plot=p.digPlot;local x,z
+ if plot then
+  local m=scene.NAP.MARGIN
+  local dx,dz=from.X-plot.cx,from.Z-plot.cz
+  local hw,hd=math.max(1,(plot.x1-plot.x0)*.5),math.max(1,(plot.z1-plot.z0)*.5)
+  if math.abs(dx)/hw>=math.abs(dz)/hd then
+   x=dx>=0 and plot.x1+m or plot.x0-m;z=math.clamp(from.Z,plot.z0+2,plot.z1-2)
+  else
+   z=dz>=0 and plot.z1+m or plot.z0-m;x=math.clamp(from.X,plot.x0+2,plot.x1-2)
+  end
+ else
+  local base=hr and hr.Position or from
+  local away=Vector3.new(from.X-base.X,0,from.Z-base.Z)
+  away=away.Magnitude>.1 and away.Unit or Vector3.new(1,0,0)
+  x,z=base.X+away.X*9,base.Z+away.Z*9
+ end
+ local angle=(d.slot or 1)*2.4
+ x+=math.cos(angle)*2.4;z+=math.sin(angle)*2.4
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+ local skip={droneFolder}
+ for _,pl in ipairs(Players:GetPlayers()) do if pl.Character then table.insert(skip,pl.Character) end end
+ params.FilterDescendantsInstances=skip
+ local hit=workspace:Raycast(Vector3.new(x,from.Y+30,z),Vector3.new(0,-(from.Y+30-DigCube.CENTER[2]+40),0),params)
+ local y=hit and hit.Position.Y or scene.digSurface(x,z) or DigCube.GROUND
+ return Vector3.new(x,y,z)
+end
+-- One drone's nap step; true while it naps (the rest of droneStep waits).
+function scene.napStep(d,p,hr,dt)
+ local N=scene.NAP;local cap=d.stats.batteryCapacity or 0
+ if cap<=0 or not DroneRoles.isWorker(d.role) then d.nap=nil;return false end
+ local nap=d.nap
+ if not nap then
+  if p.digging and d.digging and d.digJob then d.battery=math.max(0,math.min(cap,d.battery or cap)-scene.napDrain(d)*dt) end
+  if (d.battery or cap)>0 or d.state=='BreakerImpact' or d.state=='BreakerRecover' or d.slamRecover then return false end
+  scene.digDrop(d);d.digJob=nil;d.digCell=nil;d.digging=false;d.mining=false;d.digWarm=nil
+  nap={phase='Drowsy',spot=scene.napSpot(d,p,hr),at=now};d.nap=nap;d.state='Drowsy';d.digDirty=true
+ end
+ if nap.phase=='Drowsy' then
+  -- A slow, sleepy drift down to just above the spot.
+  local goal=nap.spot+Vector3.yAxis*N.HOVER
+  local offset=goal-d.pos;local distance=offset.Magnitude
+  local step=math.min(distance,N.SPEED*dt)
+  d.velocity=distance>.01 and offset.Unit*(step/math.max(dt,1e-3)) or Vector3.zero
+  d.pos+=distance>.01 and offset.Unit*step or Vector3.zero
+  d.goal=goal;d.intentGoal=goal;d.state='Drowsy'
+  if distance<.35 or now-nap.at>14 then
+   nap.phase='Sleep';nap.sleepAt=now;d.state='Sleep';d.digDirty=true
+   d.pos=nap.spot+Vector3.yAxis*N.REST;d.goal=d.pos;d.intentGoal=d.pos;d.velocity=Vector3.zero
+  end
+ elseif nap.phase=='Sleep' then
+  d.battery=math.min(cap,(d.battery or 0)+cap/N.SLEEP*dt);d.state='Sleep';d.velocity=Vector3.zero
+  if d.battery>=cap then nap.phase='Wake';nap.wakeAt=now;d.state='Wake';d.digDirty=true end
+ else
+  d.state='Wake';d.velocity=Vector3.zero
+  if now-nap.wakeAt>=N.WAKE then
+   d.nap=nil;d.state='Follow';d.digPickAt=now+.3;d.digDirty=true
+   d.pos+=Vector3.yAxis*2;return false
+  end
+ end
+ return true
+end
 -- Beam roles (today's laser): hover over the chunk, charge, then cut it
 -- down; terrace stages break off on the way.
 function scene.digBeamStep(d,p,job,dt)
@@ -6056,7 +6135,7 @@ local function droneStep(d: any,dt: number)
  if d.specialRecovery and not d.specialPausedAt and (not d.specialRecovery.part.Parent or now>=d.specialRecovery.startedAt+d.specialRecovery.duration+1.15) then d.specialRecovery=nil end
  if d.hp<=0 then
   if d.digJob then scene.digDrop(d) end
-  d.velocity=Vector3.zero
+  d.nap=nil;d.velocity=Vector3.zero
   d.state=now>=d.readyAt-C.Assembly and 'Reprinting' or 'Destroyed';d.pos=scene.printer.Position+Vector3.new((d.slot-1)%4*2,3,math.floor((d.slot-1)/4)*2);d.goal=d.pos
   if R.finishReprint(d,now,d.stats.maxHealth) then d.field=nil;d.commandOutAt=nil end
   return
@@ -6112,6 +6191,7 @@ local function droneStep(d: any,dt: number)
   end
   return
  end
+ if scene.napStep(d,p,hr,dt) then return end
  if scene.digActive(p) then
   -- (Owner, Nov 25: "remove the camera can see through ground gimmick":
   -- digging no longer switches the camera to Invisicam; it keeps the normal

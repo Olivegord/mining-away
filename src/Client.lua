@@ -1137,7 +1137,9 @@ local function registerDrone(source)
  -- Ramiel and the two gunners keep their original bodies on the Dig Cube
  -- too (owner, Nov 22: "bring back old effects"): Ramiel's glass rig and
  -- charge flare and the guns' slide and recoil need those parts.
- local oldBody=cube and (role=='Ramiel' or role=='Needler' or role=='Ballcaster')
+ -- Owner, Nov 26: "drones should just be grey cubes. nothign more or less":
+ -- no cube keeps an old body any more (DroneNap.plainCube).
+ local oldBody=false
  if not cube or oldBody then
   if not referenceMiner then DroneConfig.decorate(clone,role,nil,true) end
   DroneConfig.fitBody(clone,role)
@@ -1171,8 +1173,8 @@ local function registerDrone(source)
   optic.Transparency=0;optic.Material=Enum.Material.Metal;optic.Color=emitter.Color
   optic.CFrame=pivot.CFrame*CFrame.new(0,-pivot.Size.Y*.5-.07,0)*CFrame.Angles(0,0,math.pi/2)
  elseif cube and not oldBody then
-  -- One look per drone type (FunFX.LOOKS): role colors and silhouette, the same for every drone of the type.
-  cubeLook=Presentation.Fun.paintCube(clone,pivot,id,Presentation.Fun.rolePrimary and Presentation.Fun.rolePrimary(source:GetAttribute('Role')) or nil,source:GetAttribute('Role'))
+  -- One plain grey cube (Presentation.Nap); its beam keeps the role's colour.
+  cubeLook=Presentation.Nap.plainCube(clone,pivot,emitter,Presentation.Fun.rolePrimary and Presentation.Fun.rolePrimary(source:GetAttribute('Role')) or nil)
  elseif typeColor and not clone:GetAttribute('RoleGeometry') then
   pivot.Color=Color3.fromRGB(111,120,123):Lerp(typeColor,.18)
   -- Keep the authored shell/emitter; small case seams make its type readable in flight.
@@ -1184,7 +1186,7 @@ local function registerDrone(source)
  -- Flat finish (owner, Nov 25): the UI's warm greys, matte, with one element
  -- in the type's colour. A cube body's glowing core keeps its attack colour.
  -- Before the part snapshots below, so hit flashes and debris use the greys.
- DroneConfig.flatFinish(clone,role,not (cubeLook and Presentation.Fun.BODIES[role]) and typeColor or nil)
+ if not cube then DroneConfig.flatFinish(clone,role,not (cubeLook and Presentation.Fun.BODIES[role]) and typeColor or nil) end
  hideModel(source)
  local parts={};for _,p in ipairs(clone:GetDescendants()) do if p:IsA('BasePart') then parts[p]=p.Transparency end end
  for _,child in ipairs(pivot:GetChildren()) do
@@ -1197,12 +1199,12 @@ local function registerDrone(source)
  d.cubeLook=cubeLook
  d.shotMuzzle=clone:FindFirstChild('ShotMuzzle',true)
  d.specialMotion=SpecialDroneMotion.new(clone,source:GetAttribute('Role'))
- d.updateStatus=SpecialDroneMotion.status.draw
+ d.updateStatus=not cube and SpecialDroneMotion.status.draw or nil
  if role=='Ramiel' then d.ramiel=DroneConfig.ramielRig(clone)
  elseif role=='Nomad' then d.nomadProjectors=clone:FindFirstChild('NomadProjectors') end
  drones[source]=d;droneIndex[tostring(id)]=d
  clone:PivotTo(CFrame.new(pos)*CFrame.Angles(0,d.yaw,0))
- TacticalHUD.attachHealth(clone,source,typeColor or colors.Blue)
+ if not cube then TacticalHUD.attachHealth(clone,source,typeColor or colors.Blue) end
  presentation:registerDrone(d,workspace:GetServerTimeNow())
  return true
 end
@@ -1712,7 +1714,13 @@ local function renderDrone(d,dt,now)
    end
   end
  end
- d.view:PivotTo(visiblePose)
+ -- Naps: sway when drowsy, a physics drop and z's asleep, a hop awake (Presentation.Nap).
+ local napHeld=false
+ if d.cubeLook and d.cubeLook.plain then
+  Presentation.Nap.observe(d,s,state,now,soundscape)
+  visiblePose,napHeld=Presentation.Nap.pose(d,s,state,visiblePose,logical,now,dt,soundscape)
+ end
+ if not napHeld then d.view:PivotTo(visiblePose) end
  if d.cubeLook then
   Presentation.Fun.stepCube(d.cubeLook,velocity.Magnitude,state=='Mine' or state=='Warmup',state=='Destroyed' or state=='Reprinting' or motionPaused,now)
  end

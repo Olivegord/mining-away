@@ -300,7 +300,8 @@ function V:step(dt)
  end
  self:stepAurora(now,kind,L)
  self:stepMotion(now,dt,kind,L,m)
- self:stepSearchlights(now)
+ -- (Owner, Nov 26: "drones should just be grey cubes. nothign more or
+ -- less": no searchlights on them; stepSearchlights is kept but unused.)
  self:stepParticles(now,kind,L,look,m)
  self:stepSound(kind,L,m)
  self:stepDome(now,kind,L,look,home)

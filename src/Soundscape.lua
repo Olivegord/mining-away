@@ -190,6 +190,12 @@ local CUES = {
  command={id='9126066421',volume=.12,duration=.5,pitch=1.12,cooldown=.12,fallback='volume_slider.ogg'},
  denied={id='9118941971',volume=.1,duration=.4,pitch=.65,cooldown=.25,fallback='volume_slider.ogg'},
  full={id='9126066421',volume=.12,duration=.6,pitch=.7,cooldown=2,fallback='volume_slider.ogg'},
+ -- Drone beeps (owner, Nov 26: "give them like cute little beeping sounds.
+ -- make sure this arent random, and play when they are assigned, going to
+ -- sleep, etc."): one clean tone, "Nasa Transmission Beep 2 (SFX)"
+ -- (ProSoundEffects), pitched down into soft notes. exact: no pitch spread,
+ -- so every melody (Soundscape:beeps) is the same each time.
+ beep={id='9117060349',volume=.15,duration=.15,attack=.006,cooldown=0,range=70,nearDistance=16,maxVoices=8,exact=true,skipMissing=true},
 }
 -- Owner-provided WAVs, cuts and measurements: assets/audio/downloads/manifest.json.
 -- Completed Roblox upload receipts, owned by this experience's creator.
@@ -505,7 +511,7 @@ function Soundscape:_voice(name,position,looped,options)
  if not ready then sound.SoundId='rbxasset://sounds/'..(cue.fallback or 'action_get_up.mp3') end
  sound.Volume=0
  -- Sample a voice once so live charge bends don't pick up frame-to-frame jitter.
- local spread=looped and (cue.softLaser and .02 or .04) or (cue.softLaser and .03 or .08)
+ local spread=cue.exact and 0 or looped and (cue.softLaser and .02 or .04) or (cue.softLaser and .03 or .08)
  local pitchFactor=self.random:NextNumber(1-spread,1+spread)
  sound.PlaybackSpeed=(cue.pitch or 1)*pitchFactor
  local clipDuration
@@ -569,6 +575,15 @@ function Soundscape:play(name,position,options)
  Debris:AddItem(anchor or sound,duration+.10)
  if cue.layers then
   for _,layer in ipairs(cue.layers) do self:play(layer,position,{level=options and options.level or 1}) end
+ end
+end
+-- A little melody of beeps at a place: notes is a list of {ratio, at}
+-- (pitch ratio against voice, seconds after the first). voice is the
+-- drone's own pitch, so each drone always sounds like itself.
+function Soundscape:beeps(position,notes,voice,level)
+ for _,note in ipairs(notes) do
+  local function one() self:play('beep',position,{pitch=(voice or .6)*note[1],level=(level or 1)*(note[3] or 1)}) end
+  if (note[2] or 0)<=0 then one() else task.delay(note[2],one) end
  end
 end
 function Soundscape:stopLoop(key,immediate)
