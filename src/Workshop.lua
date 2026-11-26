@@ -30,7 +30,7 @@ end
 function W.permanentMiningBonus(completed)
  return .5*math.min(completed,3)+.25*math.max(0,completed-3)
 end
-W.EMPTIERS=2
+W.EMPTIERS=3 -- (also the seller drones' delivery ids: Helpers, up to 3)
 W.VACUUM_ENABLED=false
 W.ORE_REACH_SCALE=.28
 W.STARTER_SPECIALISTS={'Needler','Ballcaster','Vacuum','Compactor'}

@@ -616,6 +616,11 @@ local SHARD_CUT,SHARD_MAX=60,110 -- live pieces: cells stop being cut up, then s
 -- touches a piece; then the whole pile flies into their bag. Other rubble
 -- still fades. false: one pebble per pile stays (the Nov 23 behaviour).
 V.TOUCH_RUBBLE=true
+-- Vacuum drones' hose mouths, by helper key (HelperView writes them; the
+-- pieces of a pile a drone is on fly to its mouth). V.onHose(key,color,at)
+-- is called as each piece goes in.
+V.HOSES={} :: {[string]:{mouth:Vector3}}
+V.onHose=nil :: ((string,Color3,Vector3) -> ())?
 -- Owner, Nov 24: only the vacuum takes rubble, and a paid pile's pieces are
 -- not flown to the backpack when the vacuum is off; they wait for it.
 V.VACUUM_ONLY=true
@@ -1679,7 +1684,7 @@ function V:stepShards(now: number)
     for _,q in ipairs(f.parts) do q.part.CollisionGroup='DigRubble' end
    end
    if primary.Position.Y<f.floor-8 or not primary.Parent then self:dropShard(f,'fell');table.remove(self.frags,i);continue end
-   if t>=f.life or (f.flyAt and now>=f.flyAt) then self:settle(f)
+   if t>=f.life or (f.flyAt and now>=f.flyAt) or (f.hoseAt and now>=f.hoseAt) then self:settle(f)
    else
     -- Owner, Nov 23: "a mix between the two rock debris systems, the timed
     -- one and the velocity one". Each piece keeps tumbling and starts to
@@ -1733,6 +1738,35 @@ function V:stepShards(now: number)
    local state,pframe,pk=self:stepPull(f,now)
    if state=='gone' then self:dropShard(f,'vacuumed');table.remove(self.frags,i);continue end
    frame=pframe;k=pk
+  elseif f.hoseAt and now>=f.hoseAt then
+   -- Up a vacuum drone's hose (HelperView sets V.HOSES[key].mouth): a hop
+   -- loose, then sucked in faster and faster, spinning, shrinking at the end.
+   local hose=V.HOSES[f.hoseKey]
+   local target=hose and hose.mouth or (f.flyFrom+Vector3.yAxis*4)
+   if not f.flyDur then
+    local dist=(target-f.flyFrom).Magnitude
+    f.flyDur=math.clamp(.42+dist*.03,.42,.8)
+    f.flyLift=Vector3.yAxis*self.random:NextNumber(.8,1.6)
+    f.flySpin=self.random:NextUnitVector()
+   end
+   local u=math.clamp((now-f.hoseAt)/f.flyDur,0,1)
+   if u>=1 then
+    local part=f.parts[1] and f.parts[1].part
+    if hose and V.onHose then V.onHose(f.hoseKey,part and part.Color or SHARD_DARK,target) end
+    self:dropShard(f,'hosed');table.remove(self.frags,i);continue
+   end
+   local POP=.22
+   local pos
+   if u<POP then
+    pos=f.flyFrom+f.flyLift*(1-(1-u/POP)^2)
+    k=f.flyK or f.k
+   else
+    local s2=(u-POP)/(1-POP)
+    local g=s2*s2*(.3+.7*s2)
+    pos=(f.flyFrom+f.flyLift):Lerp(target,g)
+    k=(f.flyK or f.k)*(1-.7*s2*s2)
+   end
+   frame=CFrame.new(pos)*(f.base and f.base.Rotation or CFrame.identity)*CFrame.fromAxisAngle(f.flySpin,u*u*10)
   elseif f.flyAt and now>=f.flyAt then
    local target=self:rubbleTarget(f.dust and f.dust.owner)
    if not f.flyDur then
@@ -4420,10 +4454,10 @@ function V:vacuumDust(vac: any,now: number)
  local list={}
  local flying=0
  for part,entry in pairs(self.dust) do
-  if entry.owner==self.meId and (part.Parent or entry.paid) and not entry.goneAt then
+  if entry.owner==self.meId and (part.Parent or entry.paid) and not entry.goneAt and not (part.Parent and part:GetAttribute('HelperVac')) then
    for _,f in ipairs(entry.frags) do
     if f.pull and not f.dead then flying+=1
-    elseif not f.dead and not f.parked and not f.flyAt and stays(f) and f.pos and now>=(f.vacAfter or 0) and vac:inCone(f.pos) then
+    elseif not f.dead and not f.parked and not f.flyAt and not f.hoseAt and stays(f) and f.pos and now>=(f.vacAfter or 0) and vac:inCone(f.pos) then
      if not f.settled and f.loose and f.released then self:settle(f) end
      if f.settled and f.base then
       entry.pulling=true
@@ -4768,9 +4802,44 @@ function V:stepDust(now: number)
    -- Collected (all or part): that share of the pile flies to its owner,
    -- the pieces one after another.
    local share=(part:GetAttribute('CollectedAt') or 0)>0 and 1 or (entry.initial>0 and 1-entry.units/entry.initial or 1)
+   -- A vacuum drone on this pile (Helpers, HelperVac): what the server has
+   -- taken (TookFrac) goes up its hose, nearest the nozzle first.
+   local hoseKey=part.Parent and part:GetAttribute('HelperVac') or entry.hoseKey
+   if hoseKey then
+    entry.hoseKey=hoseKey
+    local took=math.max(tonumber(part:GetAttribute('TookFrac')) or 0,share)
+    if (part:GetAttribute('CollectedAt') or 0)>0 then took=1 end
+    -- (Counted from what was left when the drone came: pieces the player's
+    -- vacuum took before do not count.)
+    if not entry.hoseFrom then
+     local live=0
+     for _,f in ipairs(entry.frags) do if not f.dead and not f.flyAt and not f.pull and not f.hoseAt then live+=1 end end
+     entry.hoseFrom={frac=tonumber(part:GetAttribute('TookFrac')) or 0,live=live}
+     entry.hoseFrom.frac=math.min(entry.hoseFrom.frac,math.max(0,took-1e-3))
+    end
+    local base=entry.hoseFrom
+    local want=math.ceil(base.live*math.clamp((took-base.frac)/math.max(1e-3,1-base.frac),0,1)-1e-6)
+    local sent=entry.hoseSent or 0
+    if sent<want then
+     local hose=V.HOSES[hoseKey]
+     local to=hose and hose.mouth
+     local wait={}
+     for _,f in ipairs(entry.frags) do
+      if not f.dead and not f.flyAt and not f.pull and not f.hoseAt then self:unpark(f);table.insert(wait,f) end
+     end
+     if to then table.sort(wait,function(a,b) return ((a.pos or a.from)-to).Magnitude<((b.pos or b.from)-to).Magnitude end) end
+     local n=0
+     for _,f in ipairs(wait) do
+      if sent>=want then break end
+      f.hoseAt=now+.07*n;f.hoseKey=hoseKey;f.flyFrom=f.pos or f.from;f.flyK=f.scale;f.flyDur=nil
+      n+=1;sent+=1
+     end
+     entry.hoseSent=sent
+    end
+   end
    -- (With the vacuum running, it takes the pile's pieces itself, one at a
    -- time; the rest fly to the backpack once it is off.)
-   if share>0 and not vacOn and not V.VACUUM_ONLY then
+   if share>0 and not vacOn and not V.VACUUM_ONLY and not hoseKey then
     local want=math.ceil(#entry.frags*share-1e-6)
     local gone=0
     local wait={}

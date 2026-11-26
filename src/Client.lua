@@ -2141,9 +2141,24 @@ pickupView.dig=DigCubeView.new({world=world,player=player,command=command,audio=
  pickups=pickupView,
  bagFull=function() local p=profile;local capacity=p and (p.capacity or 10) or 1e9;return capacity<1e8 and cargoUnits(p)>=capacity end,
  fractures=function(name) local folder=command.Parent:FindFirstChild('CrystalFractures');return folder and folder:FindFirstChild(name) end})
+-- (Handed over as data: a closure that captures DigCubeView pushes the
+-- client script past Luau's 200-local limit.)
+pickupView.digModule=DigCubeView
 RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value+3,function()
  if hitStop.frozen() then return end
  pickupView.sales:update();pickupView.crew:update();pickupView.dig:update()
+ -- The automation drones and every player's light drone (Presentation.Helpers).
+ local helpers=pickupView.helpers
+ if helpers==nil then
+  local ok,made=pcall(Presentation.Helpers.new,{net=command.Parent,parent=localFX,audio=soundscape,reduced=CrystalImpactView.reducedMotion,
+   darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,dig=pickupView.digModule,mesh=Shops.Flat.mesh})
+  if not ok then warn('[Helpers] '..tostring(made)) end
+  helpers=ok and made or false;pickupView.helpers=helpers
+ end
+ if helpers then
+  local ok,err=pcall(helpers.update,helpers)
+  if not ok and not helpers.warned then helpers.warned=true;warn('[Helpers] '..tostring(err)) end
+ end
 end)
 logisticsView=LogisticsView.start({interface=U,parent=safeRoot,world=world,localFX=localFX,command=command,dock=tacticalHUD.dock,context=context,
  profile=function() return profile end,hidden=function() return modal.Visible or inspectingFleet() end,

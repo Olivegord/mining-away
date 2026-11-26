@@ -182,7 +182,7 @@ function P.validate(p,uid)
  end
  local manifests={}
  for id,manifest in pairs(r.deliveries) do
-  if not cargoId(p,id) or type(manifest)~='table' or manifest.droneId~=id or manifest.runId~=r.id or type(manifest.id)~='string' or #manifest.id<1 or #manifest.id>128 or manifests[manifest.id] or not validBag(manifest.cargo) or bagUnits(manifest.cargo)<=0 or bagUnits(manifest.cargo)>32 then return false,'Invalid delivery manifest' end
+  if not cargoId(p,id) or type(manifest)~='table' or manifest.droneId~=id or manifest.runId~=r.id or type(manifest.id)~='string' or #manifest.id<1 or #manifest.id>128 or manifests[manifest.id] or not validBag(manifest.cargo) or bagUnits(manifest.cargo)<=0 or bagUnits(manifest.cargo)>200 then return false,'Invalid delivery manifest' end
   manifests[manifest.id]=true;cargoTotal=cargoTotal+bagUnits(manifest.cargo)
  end
  for _,key in ipairs({'storage','launchCargo','backpackCargo','pendingCargo'}) do cargoTotal=cargoTotal+bagUnits(r.logistics[key]) end
@@ -613,6 +613,41 @@ function P.finishDelivery(p,droneId,prices,tx,expectedRun)
  p.run.deliveries[droneId]=nil;p.run.credits=p.run.wallet.Quartz;p.run.saleEarnings=p.run.saleEarnings+amount;p.run.quartzEarnings+=quartz
  local result={id=tx,droneId=droneId,runId=p.run.id,units=bagUnits(manifest.cargo),credits=amount,quartz=quartz,cargo=clone(manifest.cargo),resources=resources}
  P.record(p,'FinishDelivery',tx,result);return true,result
+end
+-- A seller drone's cell (Helpers, owner Nov 26: "seller drones that go take
+-- out the cells from your backpack and fly off and sell it"). takeCell moves
+-- up to `units` of the bag (the most valuable first) into a delivery under
+-- the seller's emptier id, so a cell in flight is saved with the profile and
+-- a rejoin puts it back in the bag (reconcileCargo). sellCell sells it at
+-- the counter like a backpack sale (the Appraiser bonus included). Server
+-- driven, so no client transaction ids or receipts.
+function P.takeCell(p,droneId,units,id)
+ if not cargoId(p,droneId) or not integer(units) or units<1 or units>200 or p.run.deliveries[droneId] then return nil end
+ if type(id)~='string' or #id<1 or #id>128 then return nil end
+ local bag=deliveryCargo(p.run.cargo,units,true)
+ if bagUnits(bag)<=0 then return nil end
+ for material,n in pairs(bag) do
+  local left=p.run.cargo[material]-n
+  p.run.cargo[material]=left>0 and left or nil
+ end
+ p.run.deliveries[droneId]={id=id,droneId=droneId,runId=p.run.id,cargo=bag}
+ return bag
+end
+function P.sellCell(p,droneId,prices)
+ local manifest=p.run.deliveries[droneId]
+ if type(manifest)~='table' or manifest.runId~=p.run.id then return false,'No cell in flight' end
+ local amount=0
+ for material,units in pairs(manifest.cargo) do
+  local price=Shops.oreValue(prices,material);if not finite(price) or price<0 then return false,'Unknown material value' end
+  amount+=units*price
+ end
+ amount=math.floor(amount)
+ if not integer(amount) or p.run.credits+amount>=1e14 or p.run.saleEarnings+amount>=1e14 then return false,'Sale limit exceeded' end
+ local deposited,quartz,resources=Shops.deposit(p.run,manifest.cargo);if not deposited then return false,quartz end
+ local bonus=math.floor(quartz*Shops.gearValue(p,'appraise')/100)
+ if bonus>0 and integer(p.run.wallet.Quartz+bonus) then p.run.wallet.Quartz+=bonus;amount+=bonus;quartz+=bonus else bonus=0 end
+ p.run.deliveries[droneId]=nil;p.run.credits=p.run.wallet.Quartz;p.run.saleEarnings+=amount;p.run.quartzEarnings+=quartz
+ return true,{credits=amount,quartz=quartz,units=bagUnits(manifest.cargo),cargo=clone(manifest.cargo),resources=resources,appraised=bonus}
 end
 function P.sell(p,prices,tx,expectedRun)
  local replay=P.receipt(p,'Sell',tx);if replay then

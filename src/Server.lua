@@ -3776,6 +3776,29 @@ do
  end
  ground.plateTop=DigCube.GROUND
  ground.plateThick=ground.plates[1] and ground.plates[1].thick or 1
+ -- The ground's mesh gradient (owner, Nov 26: "the ground itself should be
+ -- a MASSIVE gradient of colors"): one texture over the whole field, laid in
+ -- world position on every plate and every piece cut from one (alignTextures),
+ -- so it runs on unbroken under the chunks. The rock's top layer takes the
+ -- same colours from DigCube.groundAt.
+ if DigCube.GROUND_GRADIENT then
+  for _,pl in ipairs(ground.plates) do
+   local part=pl.template
+   if not part:FindFirstChild('GroundMesh') then
+    local t=Instance.new('Texture');t.Name='GroundMesh';t.Face=Enum.NormalId.Top;t.Texture=DigCube.GROUND_IMAGE
+    t.StudsPerTileU=DigCube.GROUND_HALF*2;t.StudsPerTileV=DigCube.GROUND_HALF*2
+    t.Parent=part
+   end
+   -- (alignTextures does the same for every piece cut from it.)
+   local t=part:FindFirstChild('GroundMesh')
+   local hi=part.Position+part.Size*.5
+   t.OffsetStudsU=(DigCube.GROUND_HALF-hi.X)%(DigCube.GROUND_HALF*2)
+   t.OffsetStudsV=(DigCube.GROUND_HALF-hi.Z)%(DigCube.GROUND_HALF*2)
+   part.Material=Enum.Material.SmoothPlastic
+   local r,g,b=DigCube.groundAt(part.Position.X,part.Position.Z)
+   part.Color=Color3.fromRGB(r,g,b)
+  end
+ end
  -- The top layer looks like this ground (owner, Nov 23: loaded chunks must
  -- look the same, not turn blue). Clients read TopColor for their rubble.
  local look=ground.plates[1] and ground.plates[1].template
@@ -3847,7 +3870,15 @@ end
 scene.digSubtractSquares=subtractSquares
 local function alignTextures(part,lo,origin)
  for _,t in ipairs(part:GetChildren()) do
-  if t:IsA('Texture') and t.Face==Enum.NormalId.Top then
+  if t:IsA('Texture') and t.Name=='GroundMesh' then
+   -- A Top texture starts at the face's +x,+z corner and runs toward -x,-z
+   -- (OffsetStuds adds along it): pin the image's first pixel to the
+   -- field's +x,+z corner wherever this piece sits.
+   local span=DigCube.GROUND_HALF*2
+   local hi=part.Position+part.Size*.5
+   t.OffsetStudsU=(DigCube.GROUND_HALF-hi.X)%span
+   t.OffsetStudsV=(DigCube.GROUND_HALF-hi.Z)%span
+  elseif t:IsA('Texture') and t.Face==Enum.NormalId.Top then
    local u,v=t.StudsPerTileU,t.StudsPerTileV
    if u>0 and v>0 then
     t.OffsetStudsU=(origin.offU+(lo.X-origin.lo.X))%u
@@ -5009,7 +5040,8 @@ function scene.napStep(d,p,hr,dt)
    d.pos=nap.spot+Vector3.yAxis*N.REST;d.goal=d.pos;d.intentGoal=d.pos;d.velocity=Vector3.zero
   end
  elseif nap.phase=='Sleep' then
-  d.battery=math.min(cap,(d.battery or 0)+cap/N.SLEEP*dt);d.state='Sleep';d.velocity=Vector3.zero
+  -- (A Charger drone's cable on it charges it napBoost times as fast: Helpers.)
+  d.battery=math.min(cap,(d.battery or 0)+cap/N.SLEEP*dt*(d.napBoost or 1));d.state='Sleep';d.velocity=Vector3.zero
   if d.battery>=cap then nap.phase='Wake';nap.wakeAt=now;d.state='Wake';d.digDirty=true end
  else
   d.state='Wake';d.velocity=Vector3.zero
@@ -6051,7 +6083,8 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  local tier=Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not tier then return end
  local c=DigCube.layerColor(cube,layer,position.X-dig.origin.X,position.Z-dig.origin.Z)
- local value=DigCube.rockPrice(layer)
+ -- Deep-coloured ground pays more for its rock (DigCube.groundPriceMul).
+ local value=math.max(1,math.floor(DigCube.rockPrice(layer)*DigCube.groundPriceMul(position.X,position.Z)+.5))
  local cargo=Workshop.saleCargo(ore.material,value,true,Workshop.PITY_PERCENT,150,0,'Original')
  -- A plot's rock is the drones' haul: straight into the bag, no pile to
  -- walk to and no pickup text (owner, Nov 23: picking up rocks is lame;
@@ -6157,6 +6190,8 @@ function scene.digCollectRubble(p,payload)
   local dust=list[i]
   local frac=wanted[dust.part]
   if frac and dust.p==p and dust.part.Parent and (hr.Position-dust.position).Magnitude<=DUST_TOUCH_CHECK then
+   -- (Your vacuum's pile from now on: a vacuum drone lets go of it.)
+   dust.playerAt=now;dust.playerTouched=true
    if scene.digDustShare(p,dust,frac) then table.remove(list,i) end
   end
  end
@@ -6182,6 +6217,35 @@ function scene.digDustShare(p,dust,frac)
   return true
  end
  return false
+end
+-- A vacuum drone's sip (Helpers): one more unit of the pile, into its
+-- hopper rather than the bag (it brings the hopper to your backpack). The
+-- pile's TookFrac and Count move as for your own vacuum, so every client
+-- draws the pieces going up the hose (DigCubeView hose). Returns units,
+-- the cargo key (streak and weather marks as digDustAdd) and the colour.
+function scene.helperTakeDust(p,dust)
+ local total=dust.initial or dust.units
+ dust.initial=total
+ if total<=0 or (dust.units or 0)<=0 then return 0,nil,nil end
+ local old=dust.frac or 0
+ local frac=math.min(1,(total-dust.units+1)/total)
+ local units=rubbleUnitsUpTo(total,frac)-rubbleUnitsUpTo(total,old)
+ dust.frac=frac
+ dust.units=math.max(0,total-rubbleUnitsUpTo(total,frac))
+ dust.part:SetAttribute('TookFrac',frac);dust.part:SetAttribute('Count',dust.units)
+ local mult=scene.digStreakMult(p)
+ local cargo=dust.cargo
+ local marks=scene.weatherMarks(dust.wx)
+ if mult>1 or marks>0 then cargo=Workshop.saleCargo(dust.material,math.min(1000000,math.floor(dust.value*mult+.5)),true,Workshop.PITY_PERCENT,150,marks,'Original') end
+ local color=dust.part:GetAttribute('Color') or Color3.fromRGB(170,160,150)
+ if frac>=1 then
+  dust.units=0;dust.part:SetAttribute('Count',0);dust.part:SetAttribute('CollectedAt',now)
+  Debris:AddItem(dust.part,2)
+  local list=scene.digField.dust
+  for i=#list,1,-1 do if list[i]==dust then table.remove(list,i);break end end
+ end
+ if units>0 and p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(cargo).cash*units end
+ return units,cargo,color
 end
 -- `units` of a pile's rock into the bag (its streak and weather marks);
 -- how many fitted.
@@ -6220,6 +6284,9 @@ end
 scene.gemRandom=Random.new()
 function scene.digGem(p,owner,tier,volume,position,high)
  if not healthy(p) then return end
+ -- The ground's colour leans the gem's ore (red Ruby, orange Amber, blue
+ -- Quartz, purple Violet; the deepest ground can hold Diamond).
+ tier=DigCube.groundGemTier(position.X,position.Z,tier,scene.gemRandom:NextNumber(),scene.gemRandom:NextNumber())
  local roll=DigCube.rollGem(tier,function() return scene.gemRandom:NextNumber() end)
  local cargo,ore=scene.digGemCargo(tier,volume,1,0,roll)
  if not cargo then return end
@@ -8248,6 +8315,7 @@ end
 Players.PlayerAdded:Connect(function(pl) task.spawn(addPlayer,pl) end)
 local function removePlayer(pl)
  local p=profiles[pl.UserId];if not p or p.leaving then return end
+ if scene.helpers then scene.helpers:remove(p) end
  p.leaving=true;RoleEffects.ClearAbility(pl.UserId);leaveField(p);if p.connection then p.connection:Disconnect() end
  if scene.fieldTools then scene.fieldTools:clear(p) end
  logistics:remove(p);packDelivery:clear(p)
@@ -8272,8 +8340,52 @@ local function removePlayer(pl)
 end
 Players.PlayerRemoving:Connect(removePlayer)
 for _,pl in ipairs(Players:GetPlayers()) do task.spawn(addPlayer,pl) end
+-- The automation drones (Config.Helpers: vacuum, seller and charger drones).
+scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
+ now=function() return now end,home=function() return home end,
+ root=characterRoot,healthy=healthy,
+ ready=function(p) return p.characterReady==true and p.drones~=nil and p.session~=nil and p.session.data~=nil end,
+ gearLevel=function(p,id) return Shops.gearLevel(data(p),id) end,
+ dust=function() return scene.digField and scene.digField.dust or {} end,
+ takeDust=function(p,dust) local units,key,color=scene.helperTakeDust(p,dust);if units>0 then p.dirty=true end;return units,key,color end,
+ addCargo=function(p,key,units)
+  local accepted=Pro.addCargo(data(p),key,units,scene.bagCapacity(p))
+  if accepted>0 then p.dirty=true;p.publishDirty=true
+  elseif now>=(p.rubbleFullAt or 0) then p.rubbleFullAt=now+4;notice(p,'Backpack full. Sell to pick up more rock.') end
+  return accepted
+ end,
+ capacity=function(p) return scene.bagCapacity(p) end,
+ bagUnits=function(p) return Pro.cargoUnits(data(p)) end,
+ takeCell=function(p,h,units)
+  local profile=data(p)
+  local id=Workshop.emptierId(profile.run.id,h.index)
+  local bag=Pro.takeCell(profile,id,units,Http:GenerateGUID(false))
+  if not bag then return false,nil end
+  p.dirty=true;p.publishDirty=true
+  -- The cell's colour: its richest rock's ore colour.
+  local best,bestN=nil,0
+  for key,n in pairs(bag) do if n>bestN then best,bestN=key,n end end
+  local item=best and Workshop.saleItem(best)
+  local c=item and item.color
+  return true,c and Color3.fromRGB(c[1],c[2],c[3]) or Color3.fromRGB(190,176,160)
+ end,
+ sellCell=function(p,h)
+  local profile=data(p)
+  local ok,result=Pro.sellCell(profile,Workshop.emptierId(profile.run.id,h.index),prices)
+  if not ok then return false,0 end
+  p.dirty=true;p.publishDirty=true
+  return true,result.credits
+ end,
+ stations=function()
+  local out={}
+  for _,station in ipairs({scene.converter or scene.packStation,shopStations.Quartz}) do
+   if station and station:IsA('BasePart') then table.insert(out,station.Position+Vector3.yAxis*(station.Size.Y*.5)) end
+  end
+  return out
+ end})
 RunService.Heartbeat:Connect(function(dt: number)
  now=workspace:GetServerTimeNow()
+ scene.helpers:step(math.min(dt,.1))
  scene.stepClusterShots()
  discoveries:Step()
  scene.weather:step(now)

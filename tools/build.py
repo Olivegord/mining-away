@@ -120,6 +120,8 @@ def module_bundle(names):
    code=code.replace("require('./DroneStatus')",'(function()\n'+(ROOT/'src/DroneStatus.lua').read_text()+'\nend)()')
   if name=='Presentation':
    code=code.replace("require('./FunFX')",'(function()\n'+(ROOT/'src/FunFX.lua').read_text()+'\nend)()')
+  if name=='HelperView':
+   code=code.replace("require('./Rope')",'(function()\n'+(ROOT/'src/Rope.lua').read_text()+'\nend)()')
   if name=='WeatherView':
    code=code.replace("require('./Weather')",'(function()\n'+(ROOT/'src/Weather.lua').read_text()+'\nend)()')
   if name=='DigCubeView':
@@ -160,13 +162,13 @@ def module_bundle(names):
   if 'Consumables' in names[:names.index(name)]:code=code.replace("local Consumables=require('./Consumables')\n",'')
   if 'DigCube' in names[:names.index(name)]:code=code.replace("local DigCube=require('./DigCube')\n",'')
   boundary=': any' if name=='World' else ''
-  binding={'PlayerHazards':'ToolRules.Hazards','Weather':'ToolRules.Weather','ToolService':'ToolRules.Service','DigCube':'Config.DigCube','WeatherView':'Presentation.Weather','DroneNap':'Presentation.Nap','BenchView':'Presentation.Bench','LensFlare':'Presentation.Flare','BootScreen':'Interface.Boot','Flat':'Shops.Flat'}.get(name)
+  binding={'PlayerHazards':'ToolRules.Hazards','Weather':'ToolRules.Weather','ToolService':'ToolRules.Service','DigCube':'Config.DigCube','Helpers':'Config.Helpers','HelperView':'Presentation.Helpers','WeatherView':'Presentation.Weather','DroneNap':'Presentation.Nap','BenchView':'Presentation.Bench','LensFlare':'Presentation.Flare','BootScreen':'Interface.Boot','Flat':'Shops.Flat'}.get(name)
   s+=(binding or ('local '+name+boundary))+' = (function()\n'+code+'\nend)()\n'
  return s
 def bundle():
- return module_bundle(('Shops','ShopStands','DroneAbilities','CrewAbilities','DroneCatalog','DroneRoles','Consumables','ConsumableService','ToolRules','PlayerHazards','Weather','ToolService','Config','Feel','Mining','ResourcePlacement','JunkField','CrystalCuts','OreDrops','Rules','Profile','Packs','Cards','Persistence','DroneConfig','DroneRoleEffects','MiningDiscoveries','MapLayout','HarborLighting','Daylight','Facets','NativeMeadow','World','Logistics','PackDelivery','DigCube'))+(ROOT/'src/Server.lua').read_text()
+ return module_bundle(('Shops','ShopStands','DroneAbilities','CrewAbilities','DroneCatalog','DroneRoles','Consumables','ConsumableService','ToolRules','PlayerHazards','Weather','ToolService','Config','Feel','Mining','ResourcePlacement','JunkField','CrystalCuts','OreDrops','Rules','Profile','Packs','Cards','Persistence','DroneConfig','DroneRoleEffects','MiningDiscoveries','MapLayout','HarborLighting','Daylight','Facets','NativeMeadow','World','Logistics','PackDelivery','DigCube','Helpers'))+(ROOT/'src/Server.lua').read_text()
 def client_bundle():
- return module_bundle(('Shops','Flat','Feel','JunkField','Mining','Feedback','AudioFeedback','SentryMotion','Soundscape','BeamVFX','RockFinish','WorkEffects','DroneCatalog','CrystalGeometry','RockDamage','DroneFX','SpecialDroneMotion','MotionBuffer','RoleVisuals','RoleEffectView','PickupMotion','CrystalImpactView','Presentation','DroneNap','BenchView','LensFlare','WeatherView','LaserShowcase','ImpactFreeze','CelestialRainPreview','WindVortexV1','UILayout','Interface','BootScreen','Packs','CardView','DroneRoles','FleetView','PackView','ShopView','AbilityView','ToolRules','ToolArt','ToolView','OreDrops','PickupDisplay','PickupView','SaleView','CommandView','LogisticsView','SelectorView','ChargerView','CrewView','DigCubeView'))+(ROOT/'src/Client.lua').read_text()
+ return module_bundle(('Shops','Flat','Feel','JunkField','Mining','Feedback','AudioFeedback','SentryMotion','Soundscape','BeamVFX','RockFinish','WorkEffects','DroneCatalog','CrystalGeometry','RockDamage','DroneFX','SpecialDroneMotion','MotionBuffer','RoleVisuals','RoleEffectView','PickupMotion','CrystalImpactView','Presentation','DroneNap','BenchView','LensFlare','WeatherView','LaserShowcase','ImpactFreeze','CelestialRainPreview','WindVortexV1','UILayout','Interface','BootScreen','Packs','CardView','DroneRoles','FleetView','PackView','ShopView','AbilityView','ToolRules','ToolArt','ToolView','OreDrops','PickupDisplay','PickupView','SaleView','CommandView','LogisticsView','SelectorView','ChargerView','CrewView','DigCubeView','HelperView'))+(ROOT/'src/Client.lua').read_text()
 def editor_layout_script():
  """Materialize the requested map in Studio Edit without running gameplay."""
  return module_bundle(('Config','Shops','World','ShopStands'))+'''

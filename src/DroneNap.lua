@@ -140,9 +140,13 @@ end
 -- The drawn pose for a drone this frame. Returns pose, held: held means the
 -- cube is under physics (or resting where physics left it) and must not be
 -- moved by the renderer.
+-- Each drone's drawn cube by its id, for the Charger drone's cable (HelperView).
+Nap.HULLS=setmetatable({},{__mode='v'})
 function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
  local hull=d.view.PrimaryPart
  if not hull then return visiblePose,false end
+ local id=source:GetAttribute('DroneId')
+ if id then Nap.HULLS[tostring(id)]=hull end
  local nap=d.napView
  if state=='Sleep' then
   if not nap or nap.waking then

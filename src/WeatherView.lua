@@ -763,6 +763,8 @@ function V:stepLamps(now)
  local clock=os.clock()
  if clock<(self.lampAt or 0) then return end
  self.lampAt=clock+.25
+ -- (The light drones read how dark it is: HelperView.)
+ V.DARK=self:darkness(now)
  if not self.lamps then
   local root=workspace:FindFirstChild('MiningAway')
   local map=root and root:FindFirstChild('Map')
