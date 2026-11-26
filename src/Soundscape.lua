@@ -9,14 +9,28 @@ local Http = game:GetService('HttpService')
 local MusicDirector = require('./MusicDirector')
 local Soundscape = {}; Soundscape.__index = Soundscape
 
+-- Lofi only (owner, Nov 26: "get some lofi tracks playing and remove the
+-- current songs from the song list"). Roblox-licensed music: APM Music's
+-- "LOFI HIP HOP" album (Afro Dizzy library, the calm tracks) and DistroKid
+-- lofi. Each was loaded in Studio and its length checked on Nov 26.
 local TRACKS = {
- Amber={name='Ambient',id='116857311274471'},
- Ruby={name='Matt’s Emotional Ambient Synthscape',id='81744055232053'},
- Quartz={name='Calm Ambient Dreamscape',id='105147018523009'},
- Violet={name='Sci-Fi Ambient',id='133891253196953'},
- Diamond={name='Deep Ambient',id='102181496252358'},
- Sell={name='Chill Ambient',id='124734593853134'},
+ SundayInBed={name='Sunday In Bed',id='9047104336'},
+ BeachCushions={name='Beach Cushions',id='9047104411'},
+ HomeTownEasy={name='Home Town Easy',id='9047104571'},
+ Decompression={name='Decompression',id='9047104650'},
+ TimeGoesBy={name='Time Goes By',id='9047104919'},
+ LightDreamer={name='Light Dreamer',id='9047105702'},
+ DownInBrooklyn={name='Down In Brooklyn',id='9047105249'},
+ IllShowYa={name="I'll Show Ya",id='9047105000'},
+ FloatingOnClouds={name='Floating On Clouds',id='134857517369161'},
+ DeskLampGlow={name='Desk Lamp Glow',id='84638374437335'},
+ MoonlitNotes={name='Moonlit Notes and Coffee Pots',id='138276578183464'},
+ CozyRoom={name='Smooth Beats & Cozy Room',id='112489000993233'},
+ SundayMorningKeys={name='Sunday Morning Keys',id='73303361159954'},
 }
+local PLAYLIST = {}
+for key in pairs(TRACKS) do table.insert(PLAYLIST,key) end
+table.sort(PLAYLIST)
 local FIELD_CONTEXT = {'Amber','Ruby','Quartz','Violet','Diamond'}
 local CUES = {
  gem_ready={id='9119816710',volume=.15,pitch=.74,range=38,nearDistance=7,priority=3,attack=.15},
@@ -230,8 +244,8 @@ function Soundscape.new(effectParent)
   voices=0,closed=false,musicMuted=false,effectsMuted=false,combat=false,menu=false,
   loops={},loopCount=0,active={},cueVoices={},droneStates={},
   nextMusicSample=0,nextMusicCheck=0,musicRetryAt=0,lastMusicVolume=-1,random=Random.new()},Soundscape)
- -- A random track starts right away (owner request for testing, Nov 22).
- self.musicDirector=MusicDirector.new(Random.new(),os.clock(),{'Amber','Ruby','Quartz','Violet','Diamond','Sell'})
+ -- A shuffled lofi playlist that starts right away and keeps going.
+ self.musicDirector=MusicDirector.new(Random.new(),os.clock(),PLAYLIST)
  self.musicGroup=group(folder,'Music',0)
  local music=Instance.new('Sound');music.Name='BackgroundMusic';music.Volume=0
  music.Looped=false;music.SoundGroup=self.musicGroup;music.Parent=folder
@@ -334,7 +348,8 @@ function Soundscape:_musicStep()
   return
  end
  if not music.IsLoaded then
-  if now>=self.musicLoadDeadline then self.pendingTrack=nil;self.musicRetryAt=now+45 end
+  -- A song that will not load is skipped; the next one in the bag plays.
+  if now>=self.musicLoadDeadline then self.pendingTrack=nil;self.musicDirector:started(context);self.musicDirector:finished(now) end
   return
  end
  self.pendingTrack=nil
@@ -342,11 +357,35 @@ function Soundscape:_musicStep()
  self.musicDirector:started(context)
  music.Volume=0;music.TimePosition=0;music:Play();fade(music,3,1)
 end
+-- How loud the music is right now, for things that move with it (owner,
+-- Nov 26: "make any ambient enviroment particles noise responsive to the
+-- music"). level: 0..1, the song's loudness against its own recent peak
+-- (so quiet and loud songs both use the whole range); beat: 0..1, a pulse
+-- that jumps when the loudness rises sharply and decays in about .35 s.
+-- Both are 0 while music is off or everything is muted. Call once a frame.
+function Soundscape:musicLevel(dt)
+ local m=self.meter
+ if not m then m={level=0,beat=0,fast=0,slow=0,peak=60};self.meter=m end
+ dt=math.clamp(dt or 1/60,0,.25)
+ local raw=0
+ if self.current and not self.musicMuted and not self.allMuted and self.music.IsPlaying then
+  raw=self.music.PlaybackLoudness or 0
+ end
+ m.peak=math.max(raw,m.peak-(m.peak-60)*math.min(1,dt*.12))
+ local x=math.clamp(raw/math.max(m.peak,1),0,1)
+ m.fast+=(x-m.fast)*math.min(1,dt*18)
+ m.slow+=(x-m.slow)*math.min(1,dt*2.2)
+ if m.fast-m.slow>.12 and m.fast>.35 then m.beat=math.max(m.beat,math.clamp((m.fast-m.slow)*3,0,1)) end
+ m.beat=math.max(0,m.beat-dt/.35)
+ m.level+=(m.fast-m.level)*math.min(1,dt*8)
+ return m.level,m.beat
+end
 function Soundscape:setContext(combat,menu)
  self.combat=combat==true;self.menu=menu==true
  -- Owner, Nov 22: a little louder. Game mixes commonly sit music about
  -- 10-15 dB under the effects; .27 is about 11 dB under (was .14, ~17 dB).
- local volume=self.musicMuted and 0 or (self.combat and .105 or (self.menu and .16 or .27))
+ -- Lofi is a constant bed (Nov 26), so menus only dip it a little.
+ local volume=self.musicMuted and 0 or (self.combat and .14 or (self.menu and .22 or .27))
  if volume~=self.lastMusicVolume then
   self.lastMusicVolume=volume
   if self.musicTween then self.musicTween:Cancel() end

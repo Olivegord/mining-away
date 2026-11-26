@@ -125,17 +125,18 @@ check('death, prestige, disconnect and expiry clear temporary gear while fleet s
  tools:clear(p);local held=collect(p,discover(p,'BowlingBall'));data(p).run.id='next-run';tools:step(.05);assert(not tools.items[held.id])
  local held2=collect(p,discover(p,'BowlingBall'));players.PlayerRemoving:Fire(p.player);assert(not tools.items[held2.id])
 end)
-check('lasers and explosions hurt players including the owner, with cover and shields',function()
+check('nobody is hurt: beams graze, explosions knock players over (cover, shields and home respected)',function()
  local _,p=fixture();local hr=p.player.Character.PrimaryPart;local h=p.player.Character:FindFirstChildOfClass('Humanoid')
- local from=hr.Position+Vector3.new(0,6,0);scene.hazards:beam(from,hr.Position-Vector3.new(0,4,0),10);assert(h.Health==100,'spawn shield failed')
+ local from=hr.Position+Vector3.new(0,6,0)
+ scene.hazards:blast(hr.Position,12,40);assert(h.Health==100 and not hr.LastImpulse,'spawn shield failed')
  p.player.Character:FindFirstChildOfClass('ForceField'):Destroy()
- scene.hazards:beam(from,hr.Position-Vector3.new(0,4,0),10);assert(h.Health==90)
- scene.hazards:beam(from,hr.Position,10);assert(h.Health==90,'beam spam bypassed interval')
- advance(.4);local ray=workspace.Raycast;local wall=Instance.new('Part');wall.Parent=workspace
+ scene.hazards:beam(from,hr.Position-Vector3.new(0,4,0),10);assert(h.Health==100 and not hr.LastImpulse,'a beam must not hurt or knock')
+ local ray=workspace.Raycast;local wall=Instance.new('Part');wall.Parent=workspace
  workspace.Raycast=function()return {Instance=wall,Position=from}end
- scene.hazards:blast(hr.Position,12,40);assert(h.Health==90,'explosion ignored cover');workspace.Raycast=ray
- scene.hazards:blast(hr.Position,12,40);assert(h.Health==50 and hr.LastImpulse,'owner explosion or impulse missing')
- hr.Position=home;advance(.4);scene.hazards:blast(home,12,40);assert(h.Health==50,'home safe area missing')
+ scene.hazards:blast(hr.Position,12,40);assert(not hr.LastImpulse,'explosion ignored cover');workspace.Raycast=ray
+ scene.hazards:blast(hr.Position,12,40);assert(h.Health==100 and hr.LastImpulse,'explosion must knock, not hurt')
+ hr.LastImpulse=nil;advance(.4);scene.hazards:blast(hr.Position,12,40);assert(not hr.LastImpulse,'knocked again before getting up')
+ hr.Position=home;advance(3);scene.hazards:blast(home,12,40);assert(not hr.LastImpulse,'home safe area missing')
 end)
 check('a near-miss acquires a rock and windup preserves the chosen face point',function()
  local _,p=fixture();tools:previewLoadout(p);local s=tools:state(p);local r=node(3);local ball=s.slots[1];equip(p,ball)

@@ -36,8 +36,9 @@ W.NIGHT_CLEAR={15,30} -- a shorter clear spell into the night: the night is shor
 -- back to fronts of their own length with a clear spell (W.CLEAR) between.
 W.PERIOD=nil
 
--- harm: 'storm' hurts every exposed player over time and throws rocks,
--- 'strike' aims telegraphed discharges at exposed players, nil is weather only.
+-- harm: 'storm' throws rocks at exposed players (a hit ragdolls them),
+-- 'strike' aims telegraphed discharges at exposed players (a hit knocks them
+-- over), nil is weather only. Nobody is hurt (owner, Nov 26: "no dying").
 -- when: 'day' or 'night' (owner, Nov 25: "queue some weather events for
 -- only day and night. for example night should only have aurora for now").
 W.KINDS={
@@ -427,16 +428,8 @@ function Server:step(now: number)
  local spec=W.KINDS[s.kind]
  local harmful=W.harmful(s,now)
  if harmful and spec.harm=='storm' then
-  if now>=self.nextStormAt then
-   self.nextStormAt=now+1
-   for _,p in pairs(ctx.players) do
-    local e,hr=self:exposed(p)
-    if e>0 and hr and ctx.hazards then
-     -- From high overhead: a roof or an overhang is cover.
-     ctx.hazards:hit(p,W.stormDps(e),hr.Position+Vector3.new(0,70,0),'weather',.9)
-    end
-   end
-  end
+  -- No damage over time any more (owner, Nov 26: "no dying"); only a
+  -- rock that actually hits you knocks you over.
   for _,p in pairs(ctx.players) do
    local e,hr=self:exposed(p)
    if e>0 and hr then

@@ -511,7 +511,9 @@ local function abilityLineOfSight(p,from,r)
  return los(from,r.part.Position,r.part,{droneFolder,p.player.Character})
 end
 scene.hazards=ToolRules.Hazards.new({players=profiles,root=characterRoot,home=home,now=function() return now end,
- clear=function(from,to,character) return los(from,to,character,{droneFolder}) end})
+ clear=function(from,to,character) return los(from,to,character,{droneFolder}) end,
+ -- No dying (Nov 26): a hard hit ragdolls you, drawn by WeatherView:ragdoll.
+ knock=function(p,velocity) local e=net:FindFirstChild('WeatherHit');if e then e:FireClient(p.player,velocity) end end})
 -- Weather and the day-night cycle (owner, Nov 24; ToolRules.Weather is
 -- src/Weather.lua). One front at a time for everyone; damage only after its
 -- 20 s build-up and only away from the base. For a test, set the workspace
@@ -7944,6 +7946,15 @@ addPlayer=function(pl)
   local firstField=scene.runStart or scene.fields[1].center
   if scene.fieldTools then scene.fieldTools:clear(p) end
   p.hazardAt={}
+  -- Cozy (owner, Nov 26: "no dying"): nothing takes health; anything that
+  -- still would is undone at once, and a body never falls apart.
+  local humanoid=ch:FindFirstChildOfClass('Humanoid') or ch:WaitForChild('Humanoid',5)
+  if humanoid then
+   humanoid.BreakJointsOnDeath=false
+   humanoid.HealthChanged:Connect(function(health)
+    if health>0 and health<humanoid.MaxHealth then humanoid.Health=humanoid.MaxHealth end
+   end)
+  end
   if p.characterReady then leaveField(p,nil,nil,true) end
   p.characterReady=true
   scene.applyWalkSpeed(p)

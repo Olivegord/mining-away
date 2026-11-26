@@ -1,29 +1,35 @@
 -- Every hit is server-owned. Safe home, spawn shields and cover are respected.
+-- Nobody dies (owner, Nov 26: "the game should be a lot more chill, so no
+-- dying. instead, just keep the ragdolls as that is punishment enough"): a
+-- hit never takes health. A hard hit (a blast, a strike, a storm rock)
+-- knocks you off your feet through ctx.knock(p, velocity), the same ragdoll
+-- the storm rocks use; grazing a beam does nothing.
 local H={};H.__index=H
+H.KNOCK_INTERVAL=2.4 -- seconds before the same player can be knocked down again
 function H.new(ctx) return setmetatable({ctx=ctx},H) end
 function H:hit(p,amount,from,key,interval,impulse)
+ if not impulse then return end
  local ctx=self.ctx;local hr=ctx.root(p);if not hr then return end
- local humanoid=p.player.Character:FindFirstChildOfClass('Humanoid')
+ local character=p.player.Character
+ local humanoid=character and character:FindFirstChildOfClass('Humanoid')
  if not humanoid or humanoid.Health<=0 or (hr.Position-ctx.home).Magnitude<23
-  or p.player.Character:FindFirstChildOfClass('ForceField') then return end
+  or character:FindFirstChildOfClass('ForceField') then return end
  p.hazardAt=p.hazardAt or {};local now=ctx.now()
- if now<(p.hazardAt[key] or 0) then return end
- if not ctx.clear(from,hr.Position,p.player.Character) then return end
- p.hazardAt[key]=now+(interval or .25)
  -- Bounded categories keep a long server from accumulating per-projectile keys.
- humanoid:TakeDamage(math.clamp(amount,0,65))
+ if now<(p.hazardAt[key] or 0) or now<(p.hazardAt.knock or 0) then return end
+ if not ctx.clear(from,hr.Position,character) then return end
+ p.hazardAt[key]=now+(interval or .25)
+ p.hazardAt.knock=now+H.KNOCK_INTERVAL
  p.player:SetAttribute('MA_HurtAt',now)
- if impulse then
-  local away=hr.Position-from;away=Vector3.new(away.X,0,away.Z)
-  if away.Magnitude>.01 then away=away.Unit else away=Vector3.new(1,0,0) end
-  hr:ApplyImpulse((away*impulse+Vector3.new(0,impulse*.45,0))*hr.AssemblyMass)
- end
+ local away=hr.Position-from;away=Vector3.new(away.X,0,away.Z)
+ if away.Magnitude>.01 then away=away.Unit else away=Vector3.new(1,0,0) end
+ local strength=math.clamp((amount or 0)/30,.35,1)
+ local push=math.max(impulse,22+26*strength)
+ local velocity=away*push+Vector3.new(0,12+14*strength,0)
+ if ctx.knock then ctx.knock(p,velocity) else hr:ApplyImpulse(velocity*hr.AssemblyMass) end
 end
-function H:beam(from,to,amount,key)
- for _,p in pairs(self.ctx.players) do
-  local hr=self.ctx.root(p)
-  if hr and ToolRules.segmentDistance(hr.Position,from,to)<1.8 then self:hit(p,amount,from,key or 'laser',.24) end
- end
+function H:beam(_from,_to,_amount,_key)
+ -- Beams graze; nothing happens (no damage in the cozy game).
 end
 function H:blast(position,radius,amount,key)
  for _,p in pairs(self.ctx.players) do
