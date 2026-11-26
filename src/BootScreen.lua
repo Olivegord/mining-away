@@ -33,10 +33,12 @@ local STATUS={world='Finding the hub',assets='Polishing crystals',character='Wak
 local TIPS={
  'Weather fronts mark the ore you gather in them. Marked ore sells for more.',
  'Tow gems home on your tether (E) and drop them at the counter.',
- 'A rock storm hurts outside the shelter, but its ore pays the most.',
+ 'A rock storm can knock you over outside the shelter, but its ore pays the most.',
  'Press M to mute everything.',
  'Deeper rock is worth more.',
  'Your drones dig where you point them. You do the collecting.',
+ 'Drones nap when their battery runs out, then wake and get back to work.',
+ 'Sit on a bench at dusk and watch the lamps come on.',
 }
 -- Screen guis the title hides while it holds the screen.
 local HIDE={MiningAwayHUD=true,WeatherHUD=true,TouchGui=true}
