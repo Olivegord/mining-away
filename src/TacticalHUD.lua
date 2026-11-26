@@ -9,15 +9,20 @@ HUD.__index = HUD
 -- The Flat language (owner, Nov 25: "UI OVERHAUL ... super flat and grid
 -- based with barely any text"; the client's Shops.Flat, reached here as
 -- refs.interface.flat): warm greys, square blocks on an 8 px grid, Builder
--- Mono, grain on the blocks that matter.
+-- Mono, grain on the blocks that matter. Splashes of pure primary colour on
+-- the parts that matter (owner, Nov 25 later: "very bright color. like 255 0
+-- 0 kind of red and other primary colors ... the parts that matter are super
+-- cool and colorful"): cash on a yellow strip, what to do next in yellow,
+-- progress in blue, a full bag in red. Everything else stays warm grey.
 local C = {
  panel=Color3.fromRGB(78,73,72), line=Color3.fromRGB(46,43,43),
  text=Color3.fromRGB(246,244,243), muted=Color3.fromRGB(196,189,188),
  blue=Color3.fromRGB(232,227,226), green=Color3.fromRGB(232,227,226),
  red=Color3.fromRGB(168,160,159), track=Color3.fromRGB(102,96,95),
- money=Color3.fromRGB(78,73,72), gold=Color3.fromRGB(255,255,255), violet=Color3.fromRGB(208,201,200),
- card=Color3.fromRGB(78,73,72), coin=Color3.fromRGB(78,73,72), coinEdge=Color3.fromRGB(78,73,72), caption=Color3.fromRGB(168,160,159),
+ money=Color3.fromRGB(46,43,43), gold=Color3.fromRGB(255,214,0), violet=Color3.fromRGB(208,201,200),
+ card=Color3.fromRGB(78,73,72), coin=Color3.fromRGB(46,43,43), coinEdge=Color3.fromRGB(78,73,72), caption=Color3.fromRGB(168,160,159),
  bone=Color3.fromRGB(246,244,243), paper=Color3.fromRGB(232,227,226), stone=Color3.fromRGB(208,201,200), ash=Color3.fromRGB(128,121,119),
+ cash=Color3.fromRGB(255,214,0), alarm=Color3.fromRGB(255,0,0), progress=Color3.fromRGB(0,64,255),
 }
 local MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
 local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
@@ -135,7 +140,7 @@ function HUD.new(refs: any)
    value.Position=UDim2.fromOffset(22,0);value.Size=UDim2.fromOffset(150,52);value.TextSize=36;value.FontFace=HEAVY
    value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=C.money;value.Text='0'
    value.TextStrokeTransparency=1
-   local gain=text(row,'Gain',WIDTH-100,0,100,52,16,C.ash);gain.TextXAlignment=Enum.TextXAlignment.Right;gain.FontFace=MONO_BOLD;gain.TextTransparency=1
+   local gain=text(row,'Gain',WIDTH-100,0,100,52,16,C.panel);gain.TextXAlignment=Enum.TextXAlignment.Right;gain.FontFace=MONO_BOLD;gain.TextTransparency=1
    entry.coin=coin;entry.gain=gain;entry.shown=0;entry.gainAmount=0;entry.gainAt=-10
   end
   self.wallets[i]=entry
@@ -428,8 +433,8 @@ function HUD:animate(dt)
   entry.gain.Position=UDim2.fromOffset(100,reduced and 0 or math.floor(-6*math.clamp(age/1.6,0,1)+.5))
   local pulse=1-math.clamp((now-(entry.pulseAt or -10))/(entry.pulseDuration or .28),0,1)
   local k=math.floor(4*pulse+.5)
-  entry.coin.Size=UDim2.fromOffset(8+k,8+k)
-  entry.coin.Position=UDim2.fromOffset(-math.floor(k/2),12-math.floor(k/2))
+  entry.coin.Size=UDim2.fromOffset(10+k,10+k)
+  entry.coin.Position=UDim2.fromOffset(-math.floor(k/2),11-math.floor(k/2))
  end
  local t=self.bagTarget
  if not t then return end
@@ -452,7 +457,8 @@ function HUD:animate(dt)
   slot.fill.AnchorPoint=Vector2.new(0,1);slot.fill.Position=UDim2.fromScale(0,1)
   slot.fill.Size=UDim2.fromScale(1,math.clamp(shownRatio*BAG_CELLS-(i-1),0,1))
   local newFill=i>math.floor((self.bagBefore or t.amount)/t.capacity*BAG_CELLS)
-  slot.fill.BackgroundColor3=t.colors[i]:Lerp(C.text,newFill and glow*.8 or 0)
+  -- A full bag turns red: the one thing to do now is sell.
+  slot.fill.BackgroundColor3=full and C.alarm or t.colors[i]:Lerp(C.text,newFill and glow*.8 or 0)
   if slot.grain then slot.grain.ImageTransparency=full and (.55-fullPulse*.25) or 1 end
  end
 end
@@ -534,7 +540,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.goalTrack.Size=UDim2.fromOffset(width,6)
   local fraction=math.clamp(have/math.max(1,goal.price),0,1)
   self.goalFill.Size=UDim2.fromScale(fraction,1)
-  self.goalFill.BackgroundColor3=ready and C.bone or C.stone
+  self.goalFill.BackgroundColor3=ready and C.cash or C.progress
   -- Ready: the bar turns to live grain.
   if self.goalGrain then self.goalGrain.ImageTransparency=ready and .45 or 1 end
  end
@@ -559,8 +565,10 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    local clip=self.flat.grain(r.resources,.06,r.resources.ZIndex)
    clip.Position=UDim2.fromOffset(-pad,-pad);clip.Size=UDim2.new(1,pad*2,1,pad*2)
   end
-  self.moneyStrip=frame(r.resources,'CashStrip',C.bone);self.moneyStrip.ZIndex=r.resources.ZIndex
+  -- Cash sits on a yellow strip: the number that matters most.
+  self.moneyStrip=frame(r.resources,'CashStrip',C.cash);self.moneyStrip.ZIndex=r.resources.ZIndex
   self.moneyStrip.Position=UDim2.fromOffset(-pad,-pad)
+  if self.flat then self.flat.grain(self.moneyStrip,.08,r.resources.ZIndex) end
   self.selectorStatus.BackgroundColor3=C.card;self.selectorStatus.BackgroundTransparency=0
   local statusPad=Instance.new('UIPadding');statusPad.PaddingLeft=UDim.new(0,10);statusPad.Parent=self.selectorStatus
  end
@@ -586,6 +594,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.growthValue.TextColor3=growth.eligible and C.gold or C.text
   self.growthTrack.Size=UDim2.fromOffset(width,4)
   self.growthFill.Size=UDim2.fromScale(growth.eligible and 1 or fraction,1)
+  self.growthFill.BackgroundColor3=growth.eligible and C.cash or C.progress
  end
  local charge=math.floor(100*activity.battery/math.max(1,activity.maxBattery)+.5)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'

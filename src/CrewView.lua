@@ -377,12 +377,13 @@ function View:buildTools()
   local scale=Instance.new('UIScale');scale.Parent=ring
   local stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Parent=ring
   -- One word and its key, no pictogram. A tool in hand turns the block
-  -- bone, with a band of live grain along its foot.
+  -- bone, with a red band of live grain along its foot (owner, Nov 25
+  -- later: splashes of pure primary colour on the parts that matter).
   local name=label(ring,tool.name:sub(1,1)..tool.name:sub(2):lower(),17);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.56);name.Size=UDim2.fromScale(.86,.24)
   local key=label(ring,tool.hint,14,Color3.fromRGB(168,160,159));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(8,6);key.Size=UDim2.fromOffset(14,16)
   local flat=Shops and Shops.Flat
   local band=nil
-  if flat then band=flat.grainBlock(ring,Color3.fromRGB(168,160,159),.5,{Name='Band',AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,4),Visible=false}) end
+  if flat then band=flat.grainBlock(ring,flat.C.red,.22,{Name='Band',AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,6),Visible=false}) end
   ring.Activated:Connect(function() self:equip(tool.id) end)
   slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band}
  end
