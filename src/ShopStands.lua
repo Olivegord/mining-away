@@ -24,7 +24,7 @@ local function quartzWorkshop(stations)
  for key,station in pairs(stations) do
   local stars=key=='Ruby'
   -- Cards are tabled (owner, Nov 25): both hub stands open the Gear Shop, each on its own tab.
-  local title=stars and 'Crew Gear' or key=='Quartz' and 'Vacuum Gear' or 'Future field'
+  local title=stars and 'Crew Shop' or key=='Quartz' and 'Vacuum Shop' or 'Future field'
   if stars then station:SetAttribute('Interaction','Stars') end
   local prompt=station:FindFirstChildOfClass('ProximityPrompt')
   if prompt then prompt.Enabled=key=='Quartz' or stars;prompt.ActionText='Shop';prompt.ObjectText=title end

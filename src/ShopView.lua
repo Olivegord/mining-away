@@ -336,7 +336,7 @@ function V.gear(o)
  local function vacuum(model,stretch,widen)
   local spec={{-1.15,1,.78,VBODY},{-.5,.3,.46,VTRIM},{-.22,.28,.66,VMOUTH},{.04,.26,.94,VMOUTH},{.28,.24,1.24,VMOUTH},{.5,.22,1.56,VMOUTH},{.7,.18,1.9,VMOUTH},{.86,.12,2.1,VTRIM}}
   for i,s in ipairs(spec) do
-   local x=s[1]+(i>=3 and stretch or 0);local d=i>=3 and s[3]*(1+widen*(i-2)/6) or s[3]
+   local x=s[1]+(i>=3 and stretch or 0);local d=i>=3 and s[3]*(1+widen*math.min(i-2,5)/10) or s[3]
    piece(model,'F'..i,Vector3.new(s[2],d,d),CFrame.new(x,0,0)*CFrame.Angles(0,0,0),s[4],CYL,i>=3 and i<8 and Enum.Material.Metal or nil)
   end
   if stretch>0 then piece(model,'Hose',Vector3.new(stretch+.3,.4,.4),CFrame.new(-.5+stretch/2+.15,0,0),VTRIM,CYL) end
@@ -375,13 +375,13 @@ function V.gear(o)
  end
  local MODELS={
   reach=function(m) vacuum(m,1.2,0) end,
-  mouth=function(m) vacuum(m,0,1.1) end,
+  mouth=function(m) vacuum(m,0,.9) end,
   rope=function(m)
-   crystal(m,CFrame.new(0,0,0),2.2)
+   crystal(m,CFrame.new(0,0,0),2.6)
    for i=1,18 do local a=i/18*math.pi*2
     piece(m,'Rope'..i,Vector3.new(.5,.16,.16),CFrame.new(math.cos(a)*.75,.35,math.sin(a)*.75)*CFrame.Angles(0,-a+math.pi/2,0),Color3.fromRGB(214,190,140),CYL)
    end
-   for i=1,6 do piece(m,'Tail'..i,Vector3.new(.45,.15,.15),CFrame.new(.75+i*.36,.35+i*.12,0)*CFrame.Angles(0,0,math.rad(18)),Color3.fromRGB(214,190,140),CYL) end
+   for i=1,3 do piece(m,'Tail'..i,Vector3.new(.4,.15,.15),CFrame.new(.75+i*.3,.35+i*.1,0)*CFrame.Angles(0,0,math.rad(18)),Color3.fromRGB(214,190,140),CYL) end
   end,
   drill=drone,
   plot=function(m)
@@ -431,7 +431,7 @@ function V.gear(o)
   local W=math.floor(math.min(780,v.X-40))
   local compact=W<600;self.compact=compact
   local pad=compact and 16 or 26;local gap=compact and 12 or 20
-  local header=compact and 58 or 74;local footer=compact and 60 or 74
+  local header=compact and 58 or 74;local footer=compact and 14 or 22
   local cw=math.floor((W-pad*2-gap*2)/3)
   local ch=math.floor(math.min(cw*1.34,v.Y-80-header-footer-pad))
   local H=header+ch+footer+pad
@@ -442,11 +442,11 @@ function V.gear(o)
   parts.panel=panel
   -- Title: pixel letters, silver, spaced.
   local titleF=new('Frame',panel.content,{Position=UDim2.fromOffset(pad,0),Size=UDim2.new(1,-pad*2,0,header),BackgroundTransparency=1,ZIndex=10})
-  local title=new('TextLabel',titleF,{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),Text='G E A R   S H O P',Font=Enum.Font.Arcade,TextSize=compact and 26 or 34,
+  local title=new('TextLabel',titleF,{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),Text='',Font=Enum.Font.Arcade,TextSize=compact and 26 or 34,
    TextColor3=P.white,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=11})
   new('UIGradient',title,{Rotation=90,Color=ColorSequence.new(P.white,Color3.fromRGB(170,176,200))})
   new('UIStroke',title,{Color=Color3.fromRGB(8,8,16),Thickness=3})
-  parts.plaque={root=titleF}
+  parts.plaque={root=titleF};parts.title=title
   -- Money, top left; close, top right.
   local mh=compact and 34 or 40
   local pill=slab(panel.content,{size=Vector2.new(compact and 104 or 132,mh),pos=UDim2.fromOffset(pad,(header-mh)/2),color=Color3.fromRGB(20,20,32),radius=1,depth=3,z=12,stroke=2,outline=Color3.fromRGB(8,8,16),shadow=false,rimAlpha=.85})
@@ -461,18 +461,8 @@ function V.gear(o)
   -- The cards' shelf.
   local shelf=new('Frame',panel.content,{Position=UDim2.fromOffset(pad,header),Size=UDim2.fromOffset(W-pad*2,ch),BackgroundTransparency=1,ZIndex=8})
   parts.list=shelf
-  -- Tabs: a dark bar under the cards, the chosen one lit.
   parts.tabs={}
   lastSize=gui.AbsoluteSize
-  local tw,th=compact and 104 or 128,compact and 36 or 42
-  local bar=new('Frame',panel.content,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-(footer-th-8)/2-2),Size=UDim2.fromOffset(tw*2+16,th+8),BackgroundColor3=Color3.fromRGB(18,18,30),ZIndex=10})
-  round(bar,1);outline(bar,Color3.fromRGB(8,8,16),2)
-  for i,name in ipairs(Shops.GEAR_TABS) do
-   local t=pressable(slab(bar,{size=Vector2.new(tw,th-4),pos=UDim2.fromOffset(4+(i-1)*(tw+8),2),color=P.tab[name],radius=1,depth=3,z=12,button=true,shadow=false}),
-    function() if self.tab~=name then self:setTab(name,true) end end)
-   t.label=shout(t.content,name:upper(),compact and 16 or 19,16)
-   parts.tabs[name]=t
-  end
   building=false
  end
  -- One tall card per gear item: the model speaks; little text.
@@ -492,14 +482,14 @@ function V.gear(o)
   local card=new('Frame',slide,{Size=UDim2.fromOffset(cw,cardH),BackgroundColor3=darker(color,.42),ZIndex=10});round(card,r)
   outline(card,darker(color,.78),3)
   -- Soft centre light (stacked circles), the glowing rim, a top line.
+  local rays=new('CanvasGroup',card,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,GroupTransparency=.1,ZIndex=11});round(rays,r)
   for k,f in ipairs({{1.15,.72},{.85,.6},{.55,.5}}) do
-   local glow=new('Frame',card,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.42),Size=UDim2.fromOffset(cw*f[1],cw*f[1]),BackgroundColor3=lighter(color,.1*k),BackgroundTransparency=f[2],ZIndex=11})
+   local glow=new('Frame',rays,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.42),Size=UDim2.fromOffset(cw*f[1],cw*f[1]),BackgroundColor3=lighter(color,.1*k),BackgroundTransparency=f[2],ZIndex=11})
    round(glow,1)
   end
   local rimF=new('Frame',card,{Position=UDim2.fromOffset(3,3),Size=UDim2.new(1,-6,1,-6),BackgroundTransparency=1,ZIndex=12});round(rimF,r-3);outline(rimF,lighter(color,.45),2.5,.15)
   local line=new('Frame',card,{Position=UDim2.new(0,16,0,6),Size=UDim2.new(1,-32,0,2),BackgroundColor3=P.white,BackgroundTransparency=.4,ZIndex=13});round(line,1)
   -- Rays turning slowly behind the model (a CanvasGroup clips them).
-  local rays=new('CanvasGroup',card,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,GroupTransparency=.1,ZIndex=12});round(rays,r)
   local spin=new('Frame',rays,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.42),Size=UDim2.fromOffset(cw*1.6,cw*1.6),BackgroundTransparency=1,ZIndex=12})
   for i=0,11 do
    local ray=new('Frame',spin,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(0,cw*.09,1,0),Rotation=i*15,BackgroundColor3=P.white,BackgroundTransparency=.9,ZIndex=12})
@@ -594,11 +584,10 @@ function V.gear(o)
  end
  function self:setTab(name,animate)
   self.tab=name
-  for key,t in pairs(parts.tabs) do
-   local on=key==name
-   t.paint(on and P.tab[key] or Color3.fromRGB(44,44,64))
-   t.label.front.TextColor3=on and P.white or Color3.fromRGB(150,150,176)
-  end
+  -- Two shops, one per stand (owner, Nov 25: "they should be seperate shops").
+  parts.title.Text=name=='Crew' and 'C R E W   S H O P' or 'V A C U U M   S H O P'
+  local g=parts.title:FindFirstChildOfClass('UIGradient')
+  if g then g.Color=ColorSequence.new(P.white,lighter(P.tab[name] or P.white,.35)) end
   for _,row in ipairs(self.rows) do row.root:Destroy() end
   table.clear(self.rows)
   local p=o.profile()
