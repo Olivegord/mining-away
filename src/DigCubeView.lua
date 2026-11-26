@@ -1269,6 +1269,7 @@ end
 -- 1.4-stud block per pile.)
 function V:dustPebble(entry: any,now: number)
  entry.fallback=true
+ tally('DbgFallback')
  local color=entry.part:GetAttribute('Color')
  if typeof(color)~='Color3' then color=SHARD_DARK end
  local ground=self:surfaceY(entry.at) or entry.part:GetAttribute('FloorY') or entry.at.Y
@@ -4241,7 +4242,9 @@ function V:addDust(part: Instance,live: boolean)
  -- as they were, the same pile.
  local field=self.ctx.field
  local kept=not live and field and field.keep and field.keep[part]
+ if not live then tally('DbgDustSeen') end
  if kept then
+  tally('DbgPilesBack');tally('DbgPiecesBack',#kept.frags)
   field.keep[part]=nil;entry.born=kept.born
   for _,f in ipairs(kept.frags) do
    for _,q in ipairs(f.parts) do q.part.Parent=self.fx end
@@ -4589,7 +4592,7 @@ function V:countResting(now: number)
        -- leave and come back": these pieces used to fade for good.) Set
        -- aside whole while you are away; back when you come near.
        if not f.settled then self:settle(f) end
-       f.parked=true;for _,q in ipairs(f.parts) do q.part.Parent=nil end;count-=1
+       f.parked=true;for _,q in ipairs(f.parts) do q.part.Parent=nil end;count-=1;tally('DbgParked')
       end
      end
     end
@@ -5244,10 +5247,18 @@ end
 -- the resting pieces of every pile still on the server are set aside on the
 -- field, whole, keyed by the server's dust part; addDust puts them back when
 -- the view is built again.
+-- Studio-only tallies of the rubble keeping (LocalPlayer attributes).
+local function tally(name,n)
+ if not game:GetService('RunService'):IsStudio() then return end
+ local me=game:GetService('Players').LocalPlayer
+ if me then me:SetAttribute(name,(me:GetAttribute(name) or 0)+(n or 1)) end
+end
+V.tally=tally
 function V:keepRubble()
  local field=self.ctx.field
  local keep=field and field.keep
- if not keep then return end
+ tally('DbgViewsGone')
+ if not keep then tally('DbgNoKeep');return end
  for part,entry in pairs(self.dust) do
   if part.Parent and not entry.goneAt and (entry.units or 0)>0 then
    local kept={}
@@ -5258,13 +5269,13 @@ function V:keepRubble()
      table.insert(kept,f)
     end
    end
-   if #kept>0 then keep[part]={frags=kept,born=entry.born} end
+   if #kept>0 then keep[part]={frags=kept,born=entry.born};tally('DbgPilesKept');tally('DbgPiecesKept',#kept) end
   end
  end
 end
 function V:destroy()
  self.dead=true
- if self.keepOnDestroy then pcall(function() self:keepRubble() end) end
+ if self.keepOnDestroy then local ok,err=pcall(function() self:keepRubble() end);if not ok then warn('[DigField] keepRubble: '..tostring(err)) end else tally('DbgNoKeepFlag') end
  for _,c in ipairs(self.connections) do c:Disconnect() end
   if self.lamp then self.lamp:Destroy() end
  self:restorePitLight()
