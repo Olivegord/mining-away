@@ -1,9 +1,9 @@
 {
-  "commit": "abcb358094468b6eccde53a090c26c5309e8daa0",
-  "installed_at": "2026-11-26T02:47:47+00:00",
+  "commit": "1562a3b0a132c00c154f598d207eae2017962300",
+  "installed_at": "2026-11-26T02:58:12+00:00",
   "place_id": 124078027733625,
   "universe_id": 10774898335,
-  "canonical_sha256": "8c4432c4858e6d59ecd87719b045c4ed62e2fd60e87f962bd78f9bae6d06d96c",
+  "canonical_sha256": "b807ec7c0af67f9d8fc3c2d99b86e4263e4f15484ddf2aefeac6f8b2f5a0ea57",
   "sources": {
     "ReplicatedStorage.Shared.CrystalAudio": "e7a2af785430e054385eec1ffe3b69036a1af8d4f33d43634fd91e65eed0215e",
     "ReplicatedStorage.Shared.DroneConfig": "f3aa9757325cc53b9f79f58e2c729c1241248bede120dfddec57d10d73ee193f",
