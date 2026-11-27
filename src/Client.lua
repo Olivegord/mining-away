@@ -120,6 +120,8 @@ do
  -- flare when you look at the sun.
  ok,err=pcall(Presentation.Bench.new,player,soundscape)
  if not ok then warn('[Bench] '..tostring(err)) end
+ ok,err=pcall(Shops.HoverBike.drive,player)
+ if not ok then warn('[HoverBike] '..tostring(err)) end
  ok,err=pcall(Presentation.Flare.new,player)
  if not ok then warn('[Flare] '..tostring(err)) end
 end

@@ -1,3 +1,9 @@
+## November 27 — a hover bike beside spawn
+
+- **Why** (owner): "create a hover bike near spawn so that i can get around the map super duper fast"; "it can just be a flat rock with a square chair".
+- [src/HoverBike.lua](../src/HoverBike.lua), bound as `Shops.HoverBike` in both bundles. The server builds `Map.HoverBike` at start (a 5×8 slate slab, a square VehicleSeat with a back), parked 12 studs to the right of spawn and bobbing 3 studs off the ground. Sitting gives the rider network ownership; the client flies it with a LinearVelocity and AlignOrientation: W/S throttle (top speed 140 studs/s, walking is 16), A/D turn (wider at speed, with a little bank), it follows the ground by raycast and climbs over rocks; jump to get off. Left empty it settles where it stopped and drifts back to its pad after 45 s.
+- Compiled in Studio; not played by an agent (the owner tests gameplay).
+
 ## November 27 — landmarks: the Ruby colonnade and the Diamond star spires; a Diamond biome
 
 - **Why** (owner): "the map is super duper flat rn. lets add some structures"; then "that arch woudl look cool in ruby. so that is now the ruby area decoration and it spawns on a random ruby" area; "this is the diamond area one. it is a cluster of these cool pointed black objects, with glowing stars nestled in between them, and those small particle clouds". Asked where the Diamond area is (there was none), the owner chose a new Diamond biome.
