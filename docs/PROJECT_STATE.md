@@ -1,3 +1,14 @@
+## November 26 (nineteenth follow-up) — vibrant world: grass hub over dirt, flower patches, welcoming spawn (`27f73e9`, installed by `5acc6e9`)
+
+Owner: "make the world more vibrant! the start area should be grass, not stone, with dirt underneath. other areas should have patches of flowers on little bits of green. the starter area should be more welcoming". On `main`, installed by `tools/studio_apply.py` in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 718; canonical `build/DRONE_GAME.rbxl` sha256 `4a64c472…`. **Not published.** Studio was already open and left open in Edit.
+
+- **Hub biomes are grass** (`DigCube.BIOMES` 3 and 4 are `Meadow`, `grass=true`, warm and cool greens; were pale neutral `Stone`). Their layers under the top are warm dirt (`D.DIRT`, 82% over the strata, deepening per layer) in `D.layerColor`, so a dig by spawn shows grass over dirt. The biome title now reads "Meadow ground …".
+- **More vibrant ores:** every ore biome colour is a step more saturated (`D.BIOME_COLORS`).
+- **Hub lawn** (Server, after the biome ground): a 0.06-stud grass disc (`HubLawn`, no collision/query) on top of the authored round `HubPad`, and the `HubRim` recoloured to a dirt brown, both at runtime; the authored pad is unchanged in Edit.
+- **Decor** (`src/BiomeDecor.lua`): within 230 studs of the hub the grass gets 2–4 bits a cell, with flower clusters (stem + square head, one or two colours each), little two-block bushes, tufts and pebbles; the hub exclusion is now the round pad (r 69). In every ore biome about one bit in six is a small square of green with 3–6 flowers and a tuft.
+
+**Checked:** the seven Sources compile in Studio. **Not verified:** the look in Play (owner tests; no agent Play was run), including how bright the new greens read under Clear day.
+
 ## November 26 (eighteenth follow-up) — readable lighting, old looks kept as presets, studs on everything
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, eighteenth follow-up). Branch `codex/readable-lighting`.
