@@ -27,10 +27,10 @@ V.STRIP=Vector2.new(1020,800) -- the painted strip
 V.FACES=12
 V.ROWS=6
 V.STEPS=12 -- shell blocks round a row
-V.DARK=Color3.fromRGB(44,44,54)
+V.DARK=Color3.fromRGB(22,22,25) -- reads as black (owner, Nov 27)
 V.RAY=Color3.fromRGB(226,226,255)
 V.RAY_CHANCE=.6 -- share of shell gaps a shaft of light comes out of
-V.LINE=Color3.fromRGB(74,75,98) -- a quiet carved line, a step lighter than the stone
+V.LINE=Color3.fromRGB(54,54,58) -- a neutral carved line, a step lighter than the stone, never blue
 V.GLOW=Color3.fromRGB(206,206,255)
 V.FAR=320 -- studs: farther ones are not animated
 
@@ -129,7 +129,7 @@ function V.build(seed,cf,parent)
    local len=math.min(rng:NextInteger(1,3),V.STEPS-walked)
    -- About two runs in five are left open so the core shows through.
    if rng:NextNumber()<.62 then
-    local color=V.DARK:Lerp(Color3.fromRGB(70,70,84),rng:NextNumber()*.5)
+    local color=V.DARK:Lerp(Color3.fromRGB(36,36,40),rng:NextNumber())
     local push=rng:NextNumber()*.14 -- loose: each run sits a little out
     local lift=(rng:NextNumber()*2-1)*.05
     local phase=rng:NextNumber()*math.pi*2
