@@ -341,56 +341,72 @@ function D.biomeInfo(x: number,z: number): (string,string,Color3,number)
  return D.BIOMES[s[3]].name,D.BIOME_TIERS[s[4]].name,Color3.fromRGB(s[5],s[6],s[7]),k
 end
 -- The ground colour at world x,z (0..255 each): its biome's.
--- Colour within a biome (owner, Nov 26: "now that the map colors are
--- physical, you can add color variation within each area"): each region is
--- cut into a few patches (the nearest of PATCHES points inside it), each a
--- slight recolour of the biome ("they can also be slight recolors, spice it
--- up"): its hue turned a little, a little more or less saturated, a shade
--- lighter or darker.
-D.PATCHES=4
-D.PATCH_SHADE=.07 -- up to this lighter or darker
-D.PATCH_HUE=.033 -- up to this much of the colour wheel either way (12 degrees)
-D.PATCH_SAT=.14 -- up to this more or less saturated
-function D.biomePatches(k: number): {any}
+-- Colour within a biome (owner, Nov 26: "add color variation within each
+-- area", "slight recolors", "not like super noisy, there should be larger
+-- but unique gradient patterns across each biome, not just random colors",
+-- "make sure these colors dont line up with cells"). One slow colour wave
+-- runs over the whole map, through the biome borders: each place's biome
+-- colour is turned a little in hue, saturation and value by it. It is laid
+-- as broad stripes (STRIPE studs, one direction for the whole server, cut
+-- where they meet a biome: convex pieces, so they build as wedges), each
+-- piece the wave's colour at its middle.
+D.STRIPE=40
+D.WAVE=280 -- studs: the size of the wave's swells
+D.WAVE_HUE=.035 -- up to this much of the colour wheel either way (13 degrees)
+D.WAVE_SAT=.12
+D.WAVE_VAL=.07
+local function wave(): (number,number,number)
+ local R=D.rng(math.floor(math.abs(D.biomeSeed or 1))%2147000*11+17)
+ local a=R(0,math.pi)
+ return math.cos(a),math.sin(a),math.floor(R(1,99999))
+end
+-- The wave's recolour of base colour {r,g,b} at x,z.
+local function recolour(r: number,g: number,b: number,x: number,z: number): {number}
+ local _,_,seed=wave()
+ local function at(o: number): number
+  return math.clamp((D.noise3(x/D.WAVE,o,z/D.WAVE,seed)-.5)*2.4,-1,1)
+ end
+ local h,sat,val=Color3.fromRGB(r,g,b):ToHSV()
+ local c=Color3.fromHSV((h+at(1.3)*D.WAVE_HUE)%1,math.clamp(sat*(1+at(5.1)*D.WAVE_SAT),0,1),math.clamp(val*(1+at(9.7)*D.WAVE_VAL),0,1))
+ return {math.floor(c.R*255+.5),math.floor(c.G*255+.5),math.floor(c.B*255+.5)}
+end
+local function stripes(k: number): any
  D.biomePoly(k)
  local cache=D.biomePolys[k]
- if cache.patches then return cache.patches end
- local poly,box=cache.poly,cache.box
+ if cache.grad then return cache.grad end
+ local poly=cache.poly
  local s=(D.BIOME_SEEDS :: {{number}})[k]
- local R=D.rng(math.floor(math.abs(D.biomeSeed or 1))%2147000*5+k*7919+3)
- local pts={}
- for _=1,40 do
-  if #pts>=D.PATCHES then break end
-  local x,z=R(box[1],box[3]),R(box[2],box[4])
-  local _,at=D.biomeAt(x,z)
-  if at==k then table.insert(pts,{x,z}) end
- end
- if #pts==0 then pts={{s[1],s[2]}} end
- local out={}
- for i,p in ipairs(pts) do
-  local sub=poly
-  for j,q in ipairs(pts) do
-   if j~=i and #sub>=3 then sub=D.clipHalf(sub,q[1]-p[1],q[2]-p[2],(q[1]*q[1]+q[2]*q[2]-p[1]*p[1]-p[2]*p[2])*.5) end
+ local dx,dz=wave()
+ local W=D.STRIPE
+ local lo,hi=math.huge,-math.huge
+ for _,v in ipairs(poly) do local t=v[1]*dx+v[2]*dz;lo=math.min(lo,t);hi=math.max(hi,t) end
+ local bands={}
+ for i=math.floor(lo/W),math.floor(hi/W) do
+  local piece=D.clipHalf(poly,dx,dz,(i+1)*W)
+  if #piece>=3 then piece=D.clipHalf(piece,-dx,-dz,-i*W) end
+  if #piece>=3 then
+   local cx,cz=0,0
+   for _,v in ipairs(piece) do cx+=v[1];cz+=v[2] end
+   cx/=#piece;cz/=#piece
+   bands[i]={poly=piece,color=recolour(s[5],s[6],s[7],cx,cz)}
   end
-  local h,sat,v=Color3.fromRGB(s[5],s[6],s[7]):ToHSV()
-  h=(h+R(-D.PATCH_HUE,D.PATCH_HUE))%1
-  sat=math.clamp(sat*(1+R(-D.PATCH_SAT,D.PATCH_SAT)),0,1)
-  v=math.clamp(v*(1+R(-D.PATCH_SHADE,D.PATCH_SHADE)),0,1)
-  local c=Color3.fromHSV(h,sat,v)
-  table.insert(out,{x=p[1],z=p[2],poly=sub,color={math.floor(c.R*255+.5),math.floor(c.G*255+.5),math.floor(c.B*255+.5)}})
  end
- cache.patches=out
- return out
+ local list={}
+ for _,band in pairs(bands) do table.insert(list,band) end
+ cache.grad={dx=dx,dz=dz,bands=bands,list=list}
+ return cache.grad
+end
+-- Biome k's stripe pieces: {poly, color} each.
+function D.biomePatches(k: number): {any}
+ return stripes(k).list
 end
 function D.groundAt(x: number,z: number): (number,number,number)
  local s,k=D.biomeAt(x,z)
  if k==0 then return s[5],s[6],s[7] end
- local best,bestD=nil,math.huge
- for _,p in ipairs(D.biomePatches(k)) do
-  local d=(p.x-x)^2+(p.z-z)^2
-  if d<bestD then best,bestD=p,d end
- end
- return best.color[1],best.color[2],best.color[3]
+ local g=stripes(k)
+ local band=g.bands[math.floor((x*g.dx+z*g.dz)/D.STRIPE)]
+ local c=band and band.color or {s[5],s[6],s[7]}
+ return c[1],c[2],c[3]
 end
 -- The ground's patches inside a rectangle: {poly, color} each.
 function D.groundPieces(x0: number,z0: number,x1: number,z1: number): {any}
