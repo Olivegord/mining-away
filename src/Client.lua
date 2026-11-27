@@ -1728,7 +1728,10 @@ local function renderDrone(d,dt,now)
   Presentation.Nap.observe(d,s,state,now,soundscape)
   visiblePose,napHeld=Presentation.Nap.pose(d,s,state,visiblePose,logical,now,dt,soundscape)
  end
- if not napHeld then d.view:PivotTo(visiblePose) end
+ if not napHeld then
+  d.view:PivotTo(visiblePose)
+  if d.cubeLook then Presentation.Nap.stepBody(d.cubeLook,state,dt) end
+ end
  if d.cubeLook then
   Presentation.Fun.stepCube(d.cubeLook,velocity.Magnitude,state=='Mine' or state=='Warmup',state=='Destroyed' or state=='Reprinting' or motionPaused,now)
  end
@@ -2016,7 +2019,7 @@ RunService:BindToRenderStep('MiningAwayWorldPresentation',Enum.RenderPriority.Ca
    end
   end
   if checkVisibility and d.cubeLook then
-   local body=d.view.PrimaryPart
+   local body=d.cubeLook.shell or d.view.PrimaryPart
    local state=d.source:GetAttribute('State') or '?'
    local reason
    if not d.view.Parent then reason='render model is not in the scene'

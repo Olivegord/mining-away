@@ -6,13 +6,13 @@
 -- "eahc drone needs a unique shape. vacuumer should be an upside down
 -- pyramid, and the grabber can be a tall skinny rectangle"); what they do is
 -- carried by their ropes (Rope, the gem tether's rope):
---  * Vacuumer (vacuum drone, an upside-down pyramid): a mini vacuum dangling
+--  * Vacuumer (vacuum drone, a tetrahedron since Nov 27): a mini vacuum dangling
 --    on its green cord sips rubble piles (each piece flies into its nozzle,
 --    DigCubeView V.HOSES, and it swells a little). With a whole cell it
 --    flies up behind you and ties the green rope to your backpack; the cell
 --    under it closes into a little slab, slides down the rope and into its
 --    drawer in the pack (owner: "use green and red ropes to signify these").
---  * Grabber (seller drone, a tall slab): flies up behind you, shoots its
+--  * Grabber (seller drone, the puller since Nov 27): flies up behind you, shoots its
 --    red rope into your backpack and slowly pulls one cell, a little slab,
 --    out of its drawer; fully out it pops open to a full-size cell, is reeled
 --    up and swings under the drone all the way to the counter, is lowered in
@@ -50,10 +50,21 @@ local RED=Color3.fromRGB(228,96,92)
 local CABLE=Color3.fromRGB(52,50,58)
 local SPARK=Color3.fromRGB(176,236,255)
 local WARM=Color3.fromRGB(255,214,158)
--- The vacuumer's pyramid (base, height), the grabber's slab, the charger's cube.
--- (Owner, Nov 26: "make all the drones heftier and larger".)
-local PYRAMID_W,PYRAMID_H=2.7,2.05
-local SLAB=Vector3.new(1.1,3,1.1)
+-- (Owner, Nov 26: "make all the drones heftier and larger".) Owner, Nov 27
+-- ("no longer will they be cubes ... second drone is the puller: triangle
+-- panels, but the bottom is a wireframe ... 3rd image is vacuum drone ...
+-- just the general shape"):
+--  * Grabber (puller): a hipped roof of four triangle panels on a dark band,
+--    and under it an upside-down pyramid of bare struts whose point holds
+--    the red rope. PULL_W across, PULL_H from roof ridge to strut point.
+--  * Vacuumer: a squat tetrahedron standing on its base, a big dark window
+--    in each of its three sides; the mini vacuum hangs under its base.
+--  * Charger: still the cube.
+local PULL_W,PULL_H=2.4,2.8
+local TETRA_R,TETRA_H,TETRA_DROP=1.6,2.3,1
+local PANEL_GREY=Color3.fromRGB(192,188,182)
+local BAND=Color3.fromRGB(118,114,112)
+local WINDOW=Color3.fromRGB(62,66,78)
 local CUBE=2.1
 -- The vacuumer's tool: the player's vacuum, small and simplified (owner:
 -- "remove its dongle completely and replace it with just a mini version of
@@ -103,37 +114,73 @@ local function rootOf(player: Player): BasePart?
  return root and root:IsA('BasePart') and root or nil
 end
 local function ease(u: number): number u=math.clamp(u,0,1);return u*u*(3-2*u) end
--- Which corner of a CornerWedgePart its peak stands over (found once by
--- raycasting one, so the pyramid never depends on a guess).
-local PEAK: Vector3?=nil
-local function wedgePeak(): Vector3
- if PEAK then return PEAK end
- local peak=Vector3.new(1,0,-1)
- local ok=pcall(function()
-  local w=Instance.new('CornerWedgePart');w.Anchored=true;w.CanCollide=false;w.Transparency=1;w.CastShadow=false
-  w.Size=Vector3.new(2,2,2);w.CFrame=CFrame.new(0,4000,0);w.Parent=workspace
-  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;params.FilterDescendantsInstances={w}
-  local bestY=-math.huge
-  for _,c in ipairs({Vector3.new(1,0,1),Vector3.new(1,0,-1),Vector3.new(-1,0,1),Vector3.new(-1,0,-1)}) do
-   local hit=workspace:Raycast(Vector3.new(c.X*.8,4003,c.Z*.8),Vector3.new(0,-6,0),params)
-   if hit and hit.Position.Y>bestY then peak,bestY=c,hit.Position.Y end
-  end
-  w:Destroy()
- end)
- if not ok then peak=Vector3.new(1,0,-1) end
- PEAK=peak
- return peak
-end
--- The turn that puts a wedge's peak toward the pyramid's middle from the
--- quadrant (qx, qz).
-local function wedgeTurn(qx: number,qz: number): CFrame
- local peak=wedgePeak()
- local want=Vector3.new(-qx,0,-qz)
- for _,a in ipairs({0,math.pi/2,math.pi,math.pi*1.5}) do
-  local turn=CFrame.Angles(0,a,0)
-  if (turn:VectorToWorldSpace(peak)-want).Magnitude<.1 then return turn end
+-- A flat triangle a, b, c (in the body's frame) as two thin wedges, each
+-- added to `list` with its offset from the body.
+local function triangle(model: Instance,list: {any},a: Vector3,b: Vector3,c: Vector3,color: Color3,thick: number)
+ local ab,ac,bc=b-a,c-a,c-b
+ local abd,acd,bcd=ab:Dot(ab),ac:Dot(ac),bc:Dot(bc)
+ if abd>acd and abd>bcd then c,a=a,c elseif acd>bcd and acd>abd then a,b=b,a end
+ ab,ac,bc=b-a,c-a,c-b
+ local right=ac:Cross(ab).Unit
+ local up=bc:Cross(right).Unit
+ local back=bc.Unit
+ local height=math.abs(ab:Dot(up))
+ local function wedge(size: Vector3,offset: CFrame)
+  local w=Instance.new('WedgePart');w.Name='Panel';w.Anchored=true;w.CanCollide=false;w.CanQuery=false;w.CanTouch=false
+  w.Size=size;w.Color=color;w.Material=Enum.Material.SmoothPlastic;w.CastShadow=true
+  w.TopSurface=Enum.SurfaceType.Smooth;w.BottomSurface=Enum.SurfaceType.Smooth;w.Parent=model
+  table.insert(list,{part=w,offset=offset})
  end
- return CFrame.identity
+ wedge(Vector3.new(thick,height,math.abs(ab:Dot(back))),CFrame.fromMatrix((a+b)/2,right,up,back))
+ wedge(Vector3.new(thick,height,math.abs(ac:Dot(back))),CFrame.fromMatrix((a+c)/2,-right,up,-back))
+end
+-- A round strut from a to b (body frame).
+local function strut(model: Instance,list: {any},a: Vector3,b: Vector3,d: number,color: Color3)
+ local p=Instance.new('Part');p.Name='Strut';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+ p.Shape=Enum.PartType.Cylinder;p.Size=Vector3.new((b-a).Magnitude+d*.6,d,d);p.Color=color
+ p.Material=Enum.Material.SmoothPlastic;p.CastShadow=true;p.Parent=model
+ table.insert(list,{part=p,offset=CFrame.lookAt((a+b)/2,b)*CFrame.Angles(0,math.pi/2,0)})
+end
+-- The puller: roof, band and struts round a body at the middle of PULL_H.
+local function buildPuller(model: Instance,list: {any})
+ local h=PULL_W*.5
+ local ridgeY,eaveY,bandY,tipY=PULL_H*.5,.2,-.15,-PULL_H*.5
+ local r1,r2=Vector3.new(-.5,ridgeY,0),Vector3.new(.5,ridgeY,0)
+ local c={Vector3.new(-h,eaveY,-h),Vector3.new(h,eaveY,-h),Vector3.new(h,eaveY,h),Vector3.new(-h,eaveY,h)}
+ triangle(model,list,c[1],c[2],r2,PANEL_GREY,.12);triangle(model,list,c[1],r2,r1,PANEL_GREY,.12)
+ triangle(model,list,c[3],c[4],r1,PANEL_GREY,.12);triangle(model,list,c[3],r1,r2,PANEL_GREY,.12)
+ triangle(model,list,c[2],c[3],r2,GREY,.12);triangle(model,list,c[4],c[1],r1,GREY,.12)
+ local band=Instance.new('Part');band.Name='Band';band.Anchored=true;band.CanCollide=false;band.CanQuery=false;band.CanTouch=false
+ band.Size=Vector3.new(PULL_W+.04,eaveY-bandY,PULL_W+.04);band.Color=BAND;band.Material=Enum.Material.SmoothPlastic
+ band.TopSurface=Enum.SurfaceType.Smooth;band.BottomSurface=Enum.SurfaceType.Smooth;band.Parent=model
+ table.insert(list,{part=band,offset=CFrame.new(0,(eaveY+bandY)/2,0)})
+ local w=h-.08
+ local q={Vector3.new(-w,bandY,-w),Vector3.new(w,bandY,-w),Vector3.new(w,bandY,w),Vector3.new(-w,bandY,w)}
+ local tip=Vector3.new(0,tipY,0)
+ for i=1,4 do
+  strut(model,list,q[i],q[i%4+1],.16,CABLE)
+  strut(model,list,q[i],tip,.16,CABLE)
+ end
+end
+-- The vacuumer: a tetrahedron on its base, base TETRA_DROP under the body.
+local function buildTetra(model: Instance,list: {any})
+ local y0,top=-TETRA_DROP,Vector3.new(0,TETRA_H-TETRA_DROP,0)
+ local c={}
+ for i=1,3 do
+  local a=(i-1)*math.pi*2/3
+  c[i]=Vector3.new(math.cos(a)*TETRA_R,y0,math.sin(a)*TETRA_R)
+ end
+ triangle(model,list,c[1],c[2],c[3],GREY,.14)
+ for i=1,3 do
+  local a,b=c[i],c[i%3+1]
+  triangle(model,list,a,b,top,GREY,.14)
+  -- The window: the side shrunk about its middle, set just proud of it.
+  local mid=(a+b+top)/3
+  local out=(b-a):Cross(top-a).Unit
+  if out:Dot(mid-Vector3.new(0,y0,0))<0 then out=-out end
+  local function k(p: Vector3): Vector3 return mid+(p-mid)*.62+out*.09 end
+  triangle(model,list,k(a),k(b),k(top),WINDOW,.04)
+ end
 end
 
 function HV.new(ctx: any)
@@ -174,12 +221,12 @@ function HV:build(conf: Configuration): any
  local model=Instance.new('Model');model.Name='Helper_'..conf.Name;model.Parent=self.fx
  local body,height,size
  if kind=='Vacuum' then
-  -- An upside-down pyramid: four corner wedges around an unseen core.
+  -- A tetrahedron around an unseen core (its base TETRA_DROP below it).
   body=part(model,'Body',Vector3.one*.2,GREY);body.Transparency=1;body.CastShadow=false
-  height,size=PYRAMID_H,PYRAMID_W
+  height,size=TETRA_DROP*2,TETRA_R*2
  elseif kind=='Seller' then
-  body=part(model,'Body',SLAB,GREY)
-  height,size=SLAB.Y,SLAB.X
+  body=part(model,'Body',Vector3.one*.2,GREY);body.Transparency=1;body.CastShadow=false
+  height,size=PULL_H,PULL_W
  else
   body=part(model,'Body',Vector3.one*CUBE,GREY)
   height,size=CUBE,CUBE
@@ -188,12 +235,7 @@ function HV:build(conf: Configuration): any
   yaw=0,lean=Vector3.zero,tug=Vector3.zero,taut=0,serial=conf:GetAttribute('Serial') or 0,sales=conf:GetAttribute('Sales') or 0,state='Follow',tipFree=true}
  if kind=='Vacuum' then
   v.wedges={}
-  for _,q in ipairs({{1,1},{1,-1},{-1,1},{-1,-1}}) do
-   local w=Instance.new('CornerWedgePart');w.Name='Face';w.Anchored=true;w.CanCollide=false;w.CanQuery=false;w.CanTouch=false
-   w.Size=Vector3.new(PYRAMID_W/2,PYRAMID_H,PYRAMID_W/2);w.Color=GREY;w.Material=Enum.Material.SmoothPlastic
-   w.TopSurface=Enum.SurfaceType.Smooth;w.BottomSurface=Enum.SurfaceType.Smooth;w.Parent=model
-   table.insert(v.wedges,{part=w,offset=CFrame.new(q[1]*PYRAMID_W/4,0,q[2]*PYRAMID_W/4)*wedgeTurn(q[1],q[2])})
-  end
+  buildTetra(model,v.wedges)
   -- The mini vacuum, and the green rope (only while it feeds you a cell).
   v.mini={}
   for _,m in ipairs(MINI) do
@@ -208,6 +250,8 @@ function HV:build(conf: Configuration): any
   v.cell.Transparency=1;v.cell.CastShadow=false
   v.free=2.2
  elseif kind=='Seller' then
+  v.wedges={}
+  buildPuller(model,v.wedges)
   v.rope=Rope.new(model,{nodes=10,width=.15,color=RED,name='Grapple'})
   v.rope:show(false)
   v.tool=part(model,'Hook',Vector3.new(.4,.4,.6),SOOT)
@@ -274,11 +318,12 @@ function HV:move(v: any,serverNow: number,dt: number)
  if v.lean.Magnitude>1e-3 then cf*=CFrame.fromAxisAngle(v.lean.Unit,v.lean.Magnitude) end
  v.body.CFrame=cf*strain*CFrame.Angles(0,v.yaw,0)*CFrame.Angles(math.sin(t*1.7+v.size)*.03,0,math.sin(t*1.3)*.035)
  if v.wedges then
-  local flip=v.body.CFrame*CFrame.Angles(math.pi,0,0)
-  for _,w in ipairs(v.wedges) do w.part.CFrame=flip*w.offset end
+  local frame=v.body.CFrame
+  for _,w in ipairs(v.wedges) do w.part.CFrame=frame*w.offset end
  end
 end
--- The rope's top: the drone's underside (the pyramid's point).
+-- The rope's top: the drone's underside (the puller's strut point, the
+-- vacuumer's base).
 function HV:anchor(v: any): Vector3
  if v.mouth then return v.mouth end
  return v.body.CFrame:PointToWorldSpace(Vector3.new(0,-v.height*.5,0))
@@ -395,7 +440,7 @@ function HV:stepVacuum(v: any,serverNow: number,dt: number)
  local owner=Players:GetPlayerByUserId(v.owner)
  local mine=self:mine(v)
  v.gulp=math.max(0,(v.gulp or 0)-dt*5)
- -- The mini vacuum, fixed under the pyramid's point: it looks down, and at
+ -- The mini vacuum, fixed under the tetrahedron's base: it looks down, and at
  -- the pile while it sucks (shaking a little, swelling with each gulp).
  local point=v.body.CFrame:PointToWorldSpace(Vector3.new(0,-v.height*.5,0))
  local aim=-Vector3.yAxis

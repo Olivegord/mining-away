@@ -50,20 +50,87 @@ function Nap.voice(source)
  return Nap.VOICES[hash(id)%#Nap.VOICES+1]
 end
 
--- The drone body: the hull itself, one grey cube. Returns the record the
--- client keeps as d.cubeLook (beams still use the role's colour).
+-- The laser drone (owner, Nov 27: "drone models! no longer will they be
+-- cubes! first image is laser drone. while traveling it is folded up and
+-- then it opens with 4 panels and lasers ... dont include the little
+-- details, just the general shape"): a thick grey saucer with a dark recess,
+-- a ring glowing in the drone's beam colour round a low dome, a dark core
+-- underneath and four leg panels hinged under the rim. Flying, the panels
+-- fold in under it into a cone; mining, they swing out and down like legs
+-- (stepBody) and the beam comes from the core between them.
+-- The hull is the invisible box round all of it (it is what lands and
+-- tumbles when the drone naps); `shell` is the drawn part checks look at.
+Nap.BODY=Vector3.new(3.3,1.8,3.3)
+local SOOT=Color3.fromRGB(70,66,66)
+local PANEL=Color3.fromRGB(204,200,194)
+local DOME=Color3.fromRGB(196,192,186)
+local DISC=CFrame.Angles(0,0,math.pi/2)
+-- Leg panels: hinge height and radius, length, width; folded and open angles
+-- (radians out from straight down; negative tucks the tip in under the core).
+local LEG={y=-.22,r=1.05,len=1.25,w=.95,thick=.16,folded=-.8,open=.36}
+Nap.WORKING={Mine=true,Warmup=true,SpecialMine=true,Attack=true,Charging=true,Press=true,Intake=true}
+local function piece(view,name,size,color,shape,material)
+ local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+ p.Massless=true;p.Size=size;p.Color=color;p.Material=material or Enum.Material.SmoothPlastic;p.CastShadow=true
+ p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
+ if shape then p.Shape=shape end
+ p.Parent=view
+ return p
+end
+local function legFrame(a,angle)
+ return CFrame.new(math.cos(a)*LEG.r,LEG.y,math.sin(a)*LEG.r)*CFrame.Angles(0,-a,0)
+  *CFrame.Angles(0,0,angle)*CFrame.new(0,-LEG.len*.5,0)
+end
+
+-- The drone body. Returns the record the client keeps as d.cubeLook (beams
+-- still use the role's colour).
 function Nap.plainCube(view,hull,emitter,primary)
  for _,x in ipairs(view:GetDescendants()) do
   if x:IsA('Decal') or x:IsA('Texture') or x:IsA('SurfaceAppearance') or x:IsA('Light') then x:Destroy() end
  end
- hull.Size=Vector3.one*Nap.SIZE;hull.Shape=Enum.PartType.Block
- hull.Color=Nap.GREY;hull.Material=Enum.Material.SmoothPlastic;hull.MaterialVariant=''
- hull.Reflectance=0;hull.Transparency=0;hull.CastShadow=true
- if emitter and emitter~=hull then
-  emitter.CFrame=hull.CFrame*CFrame.new(0,-Nap.SIZE*.5,0);emitter.Transparency=1;emitter.CastShadow=false
- end
  local color=primary or Nap.GREY
- return {color=color,body=hull,primary=color,accent=color,anim={},light={Brightness=0},u=Nap.SIZE,part=0,plain=true}
+ hull.Size=Nap.BODY;hull.Shape=Enum.PartType.Block
+ hull.Color=Nap.GREY;hull.Material=Enum.Material.SmoothPlastic;hull.MaterialVariant=''
+ hull.Reflectance=0;hull.Transparency=1;hull.CastShadow=false
+ local at=hull.CFrame
+ local function disc(name,d,h,y,c,material)
+  local p=piece(view,name,Vector3.new(h,d,d),c,Enum.PartType.Cylinder,material)
+  p.CFrame=at*CFrame.new(0,y,0)*DISC
+  return p
+ end
+ disc('Rim',3.3,.6,.25,Nap.GREY)
+ disc('RimUnder',2.8,.24,-.12,Nap.GREY)
+ disc('Recess',2.7,.06,.57,SOOT)
+ local glow=disc('Glow',2.25,.07,.59,color,Enum.Material.Neon);glow.CastShadow=false
+ disc('Lid',1.95,.09,.6,SOOT)
+ local dome=piece(view,'Dome',Vector3.one*1.5,DOME,Enum.PartType.Ball)
+ dome.CFrame=at*CFrame.new(0,.36,0)
+ disc('Core',1.5,.7,-.55,SOOT)
+ local legs={}
+ for i=1,4 do
+  local a=(i-.5)*math.pi/2
+  local leg=piece(view,'Leg',Vector3.new(LEG.thick,LEG.len,LEG.w),PANEL)
+  leg.CFrame=at*legFrame(a,LEG.folded)
+  table.insert(legs,{part=leg,a=a})
+ end
+ if emitter and emitter~=hull then
+  emitter.CFrame=at*CFrame.new(0,-.95,0);emitter.Transparency=1;emitter.CastShadow=false
+ end
+ return {color=color,body=hull,shell=dome,primary=color,accent=color,anim={},light={Brightness=0},u=Nap.SIZE,part=0,plain=true,
+  legs=legs,open=0,openVel=0}
+end
+-- Every frame the drone is drawn by the renderer (not while it lies under
+-- physics asleep): the legs spring toward open while it works, folded while
+-- it flies, with a little clunk of overshoot either way.
+function Nap.stepBody(look,state,dt)
+ if not look or not look.legs then return end
+ local want=Nap.WORKING[state] and 1 or 0
+ local w,z=13,.5
+ look.openVel+=((want-look.open)*w*w-look.openVel*2*z*w)*math.min(dt,1/30)
+ look.open+=look.openVel*math.min(dt,1/30)
+ local angle=LEG.folded+(LEG.open-LEG.folded)*look.open
+ local at=look.body.CFrame
+ for _,leg in ipairs(look.legs) do leg.part.CFrame=at*legFrame(leg.a,angle) end
 end
 
 local function play(audio,song,position,voice)
@@ -114,7 +181,7 @@ end
 -- a ring of it spreading, all bigger the harder it came down.
 local function thud(hull,speed,audio)
  local k=math.clamp(speed/30,.4,1.3)
- local at=hull.Position-Vector3.yAxis*Nap.SIZE*.5
+ local at=hull.Position-Vector3.yAxis*hull.Size.Y*.5
  if audio and audio.play then
   audio:play('stone_land',at,{level=1.1+.5*k,pitch=.5+.05*k})
   audio:play('gravel_step',at,{level=.9+.4*k,pitch=.55})
