@@ -114,6 +114,7 @@ local function notice(p,message)
 end
 local function publish(p)
  if not p.player.Parent then return end
+ p.player:SetAttribute('MA_Artifacts',data(p).artifacts or 0)
  local copy={}
  for key,value in pairs(data(p)) do if key~='seed' and key~='receipts' then copy[key]=Pro.clone(value) end end
  copy.capacity=Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
@@ -5260,11 +5261,13 @@ function scene.gemPlace(ch)
   F.gemNodes[id]={id=id,ch=ch,generation=ch.generation,part=part,r=n.r,tier=n.tier,cells=n.cells,seed=n.seed,
    hp=maxHp,maxHp=maxHp,stage=0,credit={},checkAt=0,grip=#n.cells,hits=0}
  end
+ scene.artifactPlace(ch,nodes)
 end
 -- A chunk starts over or is dropped: its gems go with its rock (a loose one
 -- somebody was working breaks open for them instead of vanishing).
 function scene.gemClear(ch)
  local F=scene.digField
+ scene.artifactClear(ch)
  for id,node in pairs(F.gemNodes or {}) do
   if node.ch==ch and not node.broken then
    if node.loose and next(node.credit) then scene.gemBreak(node)
@@ -5316,6 +5319,7 @@ function scene.gemBreak(node)
 end
 function scene.gemStep()
  local F=scene.digField;local G=Config.GemNodes
+ scene.artifactStep()
  local nodes=F.gemNodes
  if not nodes then return end
  local floor=DigCube.CENTER[2]-60
@@ -5358,6 +5362,82 @@ function scene.gemStep()
     if profiles[g.owner]~=g.p or now>g.giveUp then table.remove(drops,i)
     elseif not healthy(g.p) then g.at=now+.5 -- (an autosave holds the player a moment)
     else table.remove(drops,i);scene.digGem(g.p,g.owner,g.tier,DigCube.GEM_VOL,g.position,true,true) end
+   end
+  end
+ end
+end
+-- Artifacts (Config.Artifacts; owner, Nov 27): a collectible buried in
+-- some chunks, held by the cells round it like a gem. Dug out (FREE or
+-- fewer cells left) it rises out of the pit and hovers (the server part
+-- jumps to the hover spot; From is where it was, every client draws the
+-- rise, Presentation.Artifacts). Walk within REACH after SETTLE and it is
+-- yours: profile.artifacts goes up (saved, kept through prestige).
+function scene.artifactPlace(ch,gems)
+ local F=scene.digField;local A=Config.Artifacts
+ F.artifacts=F.artifacts or {}
+ scene.artifactClear(ch)
+ if ch.random:NextNumber()>A.CHANCE then return end
+ local ok,node=pcall(A.place,DigCube,Config.GemNodes,ch.cube,function() return ch.random:NextNumber() end,gems)
+ if not ok then warn('[Artifacts] '..tostring(node));return end
+ if not node then return end
+ local folder=workspace:FindFirstChild('Artifacts')
+ if not folder then folder=Instance.new('Folder');folder.Name='Artifacts';folder.Parent=workspace end
+ F.artifactSerial=(F.artifactSerial or 0)+1
+ local id='a'..F.artifactSerial
+ local part=Instance.new('Part')
+ part.Name='Artifact';part.Size=Vector3.new(2,A.HEIGHT,2)
+ part.CFrame=CFrame.new(ch.origin+Vector3.new(node.x,node.y,node.z))*CFrame.Angles(0,node.yaw,0)
+ part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.CastShadow=false;part.Transparency=1
+ for k,v in pairs({Artifact=id,Seed=node.seed,Free=false,FreeAt=0,TakenBy=0,TakenAt=0}) do part:SetAttribute(k,v) end
+ part.Parent=folder
+ F.artifacts[id]={id=id,ch=ch,generation=ch.generation,part=part,cells=node.cells,checkAt=0}
+end
+-- A chunk starts over or is dropped: a buried artifact goes with its rock
+-- (a free one stays up for somebody to take).
+function scene.artifactClear(ch)
+ local F=scene.digField
+ for id,a in pairs(F.artifacts or {}) do
+  if a.ch==ch and not a.free then a.part:Destroy();F.artifacts[id]=nil end
+ end
+end
+function scene.artifactTake(a,p)
+ local A=Config.Artifacts
+ local profile=data(p)
+ profile.artifacts=(profile.artifacts or 0)+1
+ p.dirty=true;p.publishDirty=true
+ a.taken=true;a.goneAt=now+1
+ a.part:SetAttribute('TakenBy',p.player.UserId);a.part:SetAttribute('TakenAt',now)
+ p.player:SetAttribute('MA_Artifacts',profile.artifacts)
+ notice(p,profile.artifacts==1 and 'ARTIFACT FOUND' or 'ARTIFACT FOUND · '..profile.artifacts..' COLLECTED')
+end
+function scene.artifactStep()
+ local F=scene.digField;local A=Config.Artifacts
+ if not F.artifacts then return end
+ for id,a in pairs(F.artifacts) do
+  local part=a.part
+  local ch=a.ch
+  if not part.Parent then F.artifacts[id]=nil
+  elseif a.taken then
+   if now>=a.goneAt then part:Destroy();F.artifacts[id]=nil end
+  elseif not a.free then
+   if ch.dropped or ch.generation~=a.generation or not ch.cube then part:Destroy();F.artifacts[id]=nil
+   elseif now>=a.checkAt then
+    a.checkAt=now+.25
+    if Config.GemNodes.grip(ch.cube,a.cells)<=A.FREE then
+     -- Up out of the pit to just over the ground (or over where it was).
+     local from=part.Position
+     local ground=ch.origin.Y+ch.cube.height
+     local hover=Vector3.new(from.X,math.max(from.Y,ground)+A.HOVER+A.HEIGHT*.5,from.Z)
+     a.free=true;a.freeAt=now
+     part:SetAttribute('From',from);part:SetAttribute('FreeAt',now);part:SetAttribute('Free',true)
+     part.CFrame=CFrame.new(hover)*part.CFrame.Rotation
+    end
+   end
+  elseif now-a.freeAt>A.LIFE then part:Destroy();F.artifacts[id]=nil
+  elseif now-a.freeAt>=A.SETTLE then
+   for _,p in pairs(profiles) do
+    local hr=healthy(p) and characterRoot(p)
+    if hr and (hr.Position-part.Position).Magnitude<=A.REACH then scene.artifactTake(a,p);break end
    end
   end
  end

@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 27 — artifacts: collectibles with a painted core
+
+"add this as an artifact in the game. these will be collectibles. it is important that you TEXTURE it yourself ok. you can model the outside bits, but make sure that the inside part is a texture" (with a picture: a white glowing pillar engraved with a pale periwinkle labyrinth, inside a loose shell of dark charcoal segmented blocks with engraved lines).
+
+Read: the inside is our own painted image (not modelled, not generated); the shell is modelled from parts. They are collectibles found in the ground and kept. Built in PROJECT_STATE.
+
 ## November 27 — a tidy hub; every plot claimed and named; plots on the hub's ground
 
 "work on the map further. the main base is hideous. also each radial plot should be claimed by a player and have placeholders that say like somebodys plot. they should also just have the same ground as the middle"

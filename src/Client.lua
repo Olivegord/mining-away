@@ -2124,6 +2124,12 @@ pickupView.digModule=DigCubeView
 -- cracks and glow by stage, its break and drone beams onto it.
 pickupView.gemNodes=Presentation.GemNodes.new({gems=RockFinish.Gems,dig=DigCubeView.DigCube,audio=soundscape,freeze=hitStop.freeze,beat=cameraBeat,
  effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX})
+-- Artifacts (Presentation.Artifacts): the collectible pillars buried in the
+-- rock, risen and hovering once dug out, flying to whoever takes one.
+task.spawn(function()
+ local ok,err=pcall(Presentation.Artifacts.start,{parent=localFX,audio=soundscape,reduced=CrystalImpactView.reducedMotion})
+ if not ok then warn('[Artifacts] '..tostring(err)) end
+end)
 -- The ore spires: a cluster of giant ore crystals in every ore biome
 -- (Presentation.Spires; scenery, the rock under them is never dug).
 task.spawn(function()
