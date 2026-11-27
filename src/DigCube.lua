@@ -292,7 +292,7 @@ end
 --  toward the hub and away (local -Z and +Z).
 D.LANDMARKS={
  {name='Colonnade',kind=1,at={-700,120},w=140,front=84,back=38}, -- the ruined arches, a Ruby biome (tools/studio_colonnade.lua)
- {name='Aqueduct',kind=1,at={-700,-300},w=160,front=34,back=34}, -- a broken arcade of banded columns, another Ruby biome (tools/studio_aqueduct.lua)
+ {name='Aqueduct',kind=1,at={-700,-300},w=180,front=34,back=34}, -- a broken arcade of banded columns, another Ruby biome (tools/studio_aqueduct.lua)
  {name='StarSpires',kind=8,at={850,-850},w=90,front=90,back=90}, -- black spires and glowing stars, a Diamond biome (tools/studio_star_spires.lua)
 }
 D.LANDMARK_SALT=27112026
