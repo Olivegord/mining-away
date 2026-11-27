@@ -30,7 +30,7 @@ OUT = pathlib.Path(__file__).resolve().parent.parent / 'assets' / 'artifact'
 FACES = 12
 FACE_PX = 85
 W, H = FACES * FACE_PX, 800
-COLS, ROWS = 20, 15  # maze cells (cols wrap)
+COLS, ROWS = 18, 14  # maze cells (cols wrap)
 SEED = 27
 
 
@@ -104,30 +104,51 @@ def main():
         for shift in (-W, 0, W):  # draw across the seam on both sides
             segment(x0 + shift, y0, x1 + shift, y1)
 
-    # The white field: brightest down the middle, a faint cool cast at the ends.
+    # Painted, not printed (owner, Nov 27: "much more subtle and smooth and
+    # painted"): every layer is soft. Blurs wrap sideways so the seam holds.
+    def blur(a, r):
+        """Three box passes (about a Gaussian), wrapping in x."""
+        for _ in range(3):
+            acc = np.zeros_like(a)
+            for d in range(-r, r + 1):
+                acc += np.roll(a, d, axis=1)
+            a = acc / (2 * r + 1)
+            padded = np.pad(a, ((r, r), (0, 0)), mode='edge')
+            acc = np.zeros_like(a)
+            for d in range(2 * r + 1):
+                acc += padded[d:d + H]
+            a = acc / (2 * r + 1)
+        return a
+
+    def wash(scale, seed):
+        """Smooth low-frequency noise, 0..1, seamless in x."""
+        n = np.random.default_rng(seed).random((H, W)).astype(np.float32)
+        n = blur(n, scale)
+        n -= n.min()
+        return n / max(float(n.max()), 1e-6)
+
     v = ys / (H - 1)
-    field = 1 - .10 * (np.abs(v - .5) * 2) ** 2
-    white = np.array([250, 250, 255], np.float32)
-    cool = np.array([226, 228, 250], np.float32)
-    base = cool + (white - cool) * field[..., None]
+    # The field: warm white, a faint lavender bloom in soft patches, a little
+    # cooler toward the ends of the pillar.
+    white = np.array([252, 251, 255], np.float32)
+    lilac = np.array([232, 230, 252], np.float32)
+    cloud = wash(40, SEED + 1) * .55 + (np.abs(v - .5) * 2) ** 2 * .45
+    img = white + (lilac - white) * cloud[..., None]
 
-    groove = np.array([158, 162, 236], np.float32)  # periwinkle channel
-    bevel = np.array([214, 216, 252], np.float32)  # pale rim round it
-    halo = np.array([196, 198, 248], np.float32)  # soft glow off the line
-    half = 7.5
-    core = np.clip((half - dist) / 1.4 + .5, 0, 1)  # anti-aliased groove
-    rim = np.clip((half + 4 - dist) / 1.4 + .5, 0, 1) - core
-    glow = np.exp(-np.maximum(dist - half, 0) / 9) * .35 * (1 - core - rim)
-    # A thin highlight down each channel's middle: a groove holding light.
-    shine = np.clip((2.2 - dist) / 1.2 + .5, 0, 1) * .45
-
-    img = base
-    img = img + (halo - img) * glow[..., None]
-    img = img + (bevel - img) * rim[..., None]
-    img = img + (groove - img) * core[..., None]
-    img = img + (bevel - img) * shine[..., None]
-    # Fine grain so the field reads as a lit material, not flat UI.
-    img += rng.normal(0, 1.6, (H, W, 1)).astype(np.float32)
+    # The labyrinth as brush strokes: soft-edged, the paint thicker in some
+    # runs than others, a wide pale bloom round each line.
+    half = 5.5
+    stroke = np.clip((half - dist) / 3.0 + .5, 0, 1)
+    stroke = blur(stroke, 2)
+    weight = .45 + .55 * wash(28, SEED + 2)  # paint load along the strokes
+    bloom = blur(np.clip((half + 10 - dist) / 10, 0, 1), 10) * .5
+    paint = np.array([170, 172, 236], np.float32)  # pale periwinkle
+    haze = np.array([214, 214, 250], np.float32)
+    img = img + (haze - img) * (bloom * (.5 + .5 * weight))[..., None]
+    img = img + (paint - img) * (stroke * weight)[..., None]
+    # A soft light down each stroke's middle, as if lit from inside.
+    inner = blur(np.clip((2 - dist) / 2.5 + .5, 0, 1), 1) * .35 * weight
+    img = img + (np.array([236, 236, 255], np.float32) - img) * inner[..., None]
     OUT.mkdir(parents=True, exist_ok=True)
     png(OUT / 'core.png', np.clip(img, 0, 255).astype(np.uint8))
     # Seam check: the first and last columns must belong together.

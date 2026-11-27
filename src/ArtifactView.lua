@@ -9,9 +9,11 @@
 --    inside it gives the ends their white light.
 --  * The shell: dark charcoal blocks in six rows round the core, each a
 --    curved run of one to three steps, some reaching into the next row (the
---    L and T pieces), a few pale and see-through behind, every one with an
---    engraved line inset along its edges. Made from the artifact's Seed, so
---    no two are the same.
+--    L and T pieces), every one solid stone with an engraved line inset
+--    along its edges. Made from the artifact's Seed, so no two are the same.
+--  * God rays: the core's light shines out through the gaps in the shell
+--    as soft pale shafts (crossed Beams, bright at the core, fading out). Owner, Nov 27: the pale wedges in the picture are light from
+--    the glowing middle, not see-through stones.
 --
 -- Buried it sits still in the rock (the core's light faintly through any
 -- gap you have dug). Freed (Free/FreeAt/From) it rises out of the pit over
@@ -20,13 +22,14 @@
 local Artifacts=require('./Artifacts')
 local V={};V.__index=V
 V.Artifacts=Artifacts
-V.CORE='rbxassetid://98492146644606' -- assets/artifact/ids.json
+V.CORE='rbxassetid://94433306686814' -- assets/artifact/ids.json
 V.STRIP=Vector2.new(1020,800) -- the painted strip
 V.FACES=12
 V.ROWS=6
 V.STEPS=12 -- shell blocks round a row
 V.DARK=Color3.fromRGB(44,44,54)
-V.PALE=Color3.fromRGB(168,170,182)
+V.RAY=Color3.fromRGB(226,226,255)
+V.RAY_CHANCE=.6 -- share of shell gaps a shaft of light comes out of
 V.LINE=Color3.fromRGB(92,94,128)
 V.GLOW=Color3.fromRGB(206,206,255)
 V.FAR=320 -- studs: farther ones are not animated
@@ -69,7 +72,7 @@ function V.build(seed,cf,parent)
  local H,R=A.HEIGHT,A.RADIUS
  local apothem=R*math.cos(math.pi/V.FACES)
  local faceW=2*R*math.sin(math.pi/V.FACES)
- local glow=block(model,'Glow',Vector3.new(H*.995,apothem*2*.97,apothem*2*.97),Color3.fromRGB(236,236,255),Enum.Material.Neon)
+ local glow=block(model,'Glow',Vector3.new(H*.995,apothem*2*.97,apothem*2*.97),Color3.fromRGB(244,243,255))
  glow.Shape=Enum.PartType.Cylinder
  glow.CFrame=cf*CFrame.Angles(0,0,math.pi/2)
  glow.PivotOffset=CFrame.Angles(0,0,-math.pi/2) -- the model's pivot is `cf`, upright
@@ -82,7 +85,7 @@ function V.build(seed,cf,parent)
   local face=block(model,'CoreFace',Vector3.new(faceW*1.03,H,.04),Color3.new(1,1,1))
   face.Transparency=1
   face.CFrame=cf*CFrame.Angles(0,i*2*math.pi/V.FACES,0)*CFrame.new(0,0,-apothem)
-  local gui=Instance.new('SurfaceGui');gui.Name='Core';gui.Face=Enum.NormalId.Front;gui.LightInfluence=0;gui.Brightness=1.08
+  local gui=Instance.new('SurfaceGui');gui.Name='Core';gui.Face=Enum.NormalId.Front;gui.LightInfluence=.3;gui.Brightness=1.25
   gui.SizingMode=Enum.SurfaceGuiSizingMode.FixedSize;gui.CanvasSize=Vector2.new(slice,V.STRIP.Y);gui.MaxDistance=400;gui.Parent=face
   local image=Instance.new('ImageLabel');image.Name='Maze';image.BackgroundTransparency=1;image.BorderSizePixel=0
   image.Size=UDim2.fromScale(1,1);image.Image=V.CORE;image.ImageRectOffset=Vector2.new(i*slice,0);image.ImageRectSize=Vector2.new(slice,V.STRIP.Y)
@@ -91,14 +94,31 @@ function V.build(seed,cf,parent)
  -- The shell: rows of runs round the core. `taken[row][step]` marks a
  -- place already filled (by a run or a piece reaching from the next row).
  local moving={}
- local inner,outer=A.SHELL.inner,A.SHELL.outer
- local depth=outer-inner
- local span=H*1.02
- local pitch=span/V.ROWS
- local gap=.16
- local rowH=pitch-gap
+ -- Barrel profile (owner, Nov 27: "biggest and furthest in the middle of
+ -- the cylinder, and smaller and closer on the edges"): each row's bulge
+ -- (0 at the ends .. 1 in the middle) sets how far out it sits, how deep
+ -- and how tall its blocks are.
+ local S=A.SHELL
+ local span=H*1.04
+ local gap=.14
  local stepA=2*math.pi/V.STEPS
- local blockW=2*outer*math.tan(stepA/2)+.01
+ local rows={}
+ local total=0
+ for row=1,V.ROWS do
+  local bulge=math.sin(math.pi*(row-.5)/V.ROWS)
+  local r={bulge=bulge,weight=.55+.75*bulge}
+  r.inner=S.inner-.1+.62*bulge -- the ends hug the core, the middle stands off
+  r.depth=.28+.42*bulge
+  r.outer=r.inner+r.depth
+  r.width=2*r.outer*math.tan(stepA/2)+.01
+  rows[row]=r;total+=r.weight
+ end
+ local y=-span/2
+ for _,r in ipairs(rows) do
+  local h=(span-gap*(V.ROWS-1))*r.weight/total
+  r.y0=y;r.y1=y+h;r.h=h;r.mid=y+h/2
+  y+=h+gap
+ end
  local taken={}
  for row=1,V.ROWS do taken[row]={} end
  for row=1,V.ROWS do
@@ -109,8 +129,7 @@ function V.build(seed,cf,parent)
    local len=math.min(rng:NextInteger(1,3),V.STEPS-walked)
    -- About two runs in five are left open so the core shows through.
    if rng:NextNumber()<.62 then
-    local ghost=rng:NextNumber()<.14
-    local color=ghost and V.PALE or V.DARK:Lerp(Color3.fromRGB(70,70,84),rng:NextNumber()*.5)
+    local color=V.DARK:Lerp(Color3.fromRGB(70,70,84),rng:NextNumber()*.5)
     local push=rng:NextNumber()*.14 -- loose: each run sits a little out
     local lift=(rng:NextNumber()*2-1)*.05
     local phase=rng:NextNumber()*math.pi*2
@@ -121,16 +140,18 @@ function V.build(seed,cf,parent)
      local s=(step+k-1)%V.STEPS
      if not taken[row][s] then
       taken[row][s]=true
-      local y=-span/2+(row-.5)*pitch+lift
-      local h=rowH
+      local R=rows[row]
+      local y0,y1=R.y0,R.y1
       local other=row+dir
       local tall=k==reach and other>=1 and other<=V.ROWS and not taken[other][s]
-      if tall then taken[other][s]=true;h=rowH*2+gap;y+=dir*pitch/2 end
+      if tall then
+       taken[other][s]=true
+       y0=math.min(y0,rows[other].y0);y1=math.max(y1,rows[other].y1)
+      end
       local a=(s+stagger)*stepA
-      local mid=inner+depth/2+push
-      local offset=CFrame.new(0,y,0)*CFrame.Angles(0,a,0)*CFrame.new(0,0,-mid)
-      local part=block(model,'Shell',Vector3.new(blockW,h,depth),color)
-      if ghost then part.Transparency=.4 end
+      local mid=R.inner+R.depth/2+push
+      local offset=CFrame.new(0,(y0+y1)/2+lift,0)*CFrame.Angles(0,a,0)*CFrame.new(0,0,-mid)
+      local part=block(model,'Shell',Vector3.new(R.width,y1-y0,R.depth),color)
       part.CFrame=cf*offset
       engrave(part,k==1 or tall,k==len or tall)
       table.insert(moving,{part=part,offset=offset,out=Vector3.new(-math.sin(a),0,-math.cos(a)),phase=phase})
@@ -141,6 +162,38 @@ function V.build(seed,cf,parent)
    walked+=len
    -- A one-step gap after most runs.
    if rng:NextNumber()<.7 and walked<V.STEPS then step=(step+1)%V.STEPS;walked+=1 end
+  end
+ end
+ -- God rays out of the gaps: one shaft for each open place (a share of
+ -- them), from the core's face out past the shell, widening and fading.
+ local fade=NumberSequence.new({NumberSequenceKeypoint.new(0,.62),NumberSequenceKeypoint.new(.4,.82),NumberSequenceKeypoint.new(1,1)})
+ for row=1,V.ROWS do
+  local stagger=(row%2)*.5
+  for s=0,V.STEPS-1 do
+   if not taken[row][s] and rng:NextNumber()<V.RAY_CHANCE then
+    local a=(s+stagger)*stepA
+    local R=rows[row]
+    local y=R.mid
+    local inner=R.inner
+    local length=R.outer+.5+rng:NextNumber()*1.1
+    -- Two crossed shafts fixed in the world (one flat, one upright), not
+    -- facing the camera: a camera-facing ribbon pointed at you smears over
+    -- the stones beside its gap, these stay inside it from every side.
+    local base=cf*CFrame.Angles(0,a,0) -- -Z is out of the gap
+    local width=math.min(R.h,R.width)
+    for k=0,1 do
+     local turn=CFrame.Angles(0,0,k*math.pi/2)
+     local a0=Instance.new('Attachment');a0.Name='RayFrom';a0.Parent=glow
+     a0.WorldCFrame=base*CFrame.new(0,y,-inner)*turn
+     local a1=Instance.new('Attachment');a1.Name='RayTo';a1.Parent=glow
+     a1.WorldCFrame=base*CFrame.new(0,y,-length)*turn
+     local ray=Instance.new('Beam');ray.Name='GodRay';ray.Attachment0=a0;ray.Attachment1=a1
+     ray.FaceCamera=false;ray.Segments=1;ray.LightEmission=1;ray.LightInfluence=0;ray.Brightness=1.1
+     ray.Color=ColorSequence.new(V.RAY);ray.Transparency=fade
+     ray.Width0=width*.55;ray.Width1=width*(.8+rng:NextNumber()*.3)
+     ray.Parent=glow
+    end
+   end
   end
  end
  model.Parent=parent

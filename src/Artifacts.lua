@@ -17,7 +17,7 @@ local A={}
 A.CHANCE=.3 -- share of dig chunks that hold one
 A.HEIGHT=4.4 -- studs: the glowing core
 A.RADIUS=.9 -- studs: the core's corners (12 faces)
-A.SHELL={inner=1.05,outer=1.55} -- the segmented shell, radially
+A.SHELL={inner=1.05} -- the shell rows' inside at the ends (ArtifactView bulges the middle out)
 A.BALL=1.9 -- studs: the ball whose cells hold it
 A.HOLD=3 -- placed only where this many cells touch it
 A.FREE=1 -- let go at this many or fewer
