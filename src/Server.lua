@@ -4403,9 +4403,24 @@ end
 -- so half the field flashed to the dark rock underneath at every break. The
 -- old block stops colliding and being hit at once; only its picture stays.
 local ROCK_RETIRE=.25 -- seconds a replaced block stays drawn
+-- Owner, Nov 26: "when the player first starts mining, there is a flash
+-- where the rocks load in ... it happens a few times and then never again
+-- in that area". The first cut in a tile splits its column into layer
+-- blocks that fill exactly the column's box, so for those .25 s the old
+-- column's faces (top-layer colour all the way down) and the new blocks'
+-- faces (each layer's colour) lay in the same planes and z-fought. The
+-- retired picture now shrinks a tenth of a stud about its middle, so its
+-- faces sit just behind the replacement's and only fill a gap until the
+-- new part has drawn.
+local ROCK_RETIRE_INSET=.1
 function scene.retireRockPart(part)
  if not part or not part.Parent then return end
  part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.Name='RockRetired'
+ local size=part.Size
+ if size.X>ROCK_RETIRE_INSET*2 and size.Y>ROCK_RETIRE_INSET*2 and size.Z>ROCK_RETIRE_INSET*2 then
+  local cf=part.CFrame
+  pcall(function() part.Size=size-Vector3.one*ROCK_RETIRE_INSET;part.CFrame=cf end)
+ end
  Debris:AddItem(part,ROCK_RETIRE)
 end
 function scene.digSplitColumns(ch,lo,hi)
@@ -4416,7 +4431,7 @@ function scene.digSplitColumns(ch,lo,hi)
   local b=ch.blocks[i]
   if b.column and b.hi.X>lo.X and b.lo.X<hi.X and b.hi.Z>lo.Z and b.lo.Z<hi.Z then
    table.remove(ch.blocks,i);scene.retireRockPart(b.part);split+=1
-   if b.skin then for _,p in ipairs(b.skin) do p:Destroy() end;b.skin=nil end
+   if b.skin then for _,p in ipairs(b.skin) do scene.retireRockPart(p) end;b.skin=nil end
    for _,layer in ipairs(cube.layers) do
     local part=rockBlock(ch,b.lo.X,b.hi.X,layer.y0,layer.y1,b.lo.Z,b.hi.Z,layer.index)
     part.Parent=ch.rock
@@ -5620,7 +5635,12 @@ function scene.digBreak(job,d,p)
   table.insert(dig.ops,DigCube.formatOp(ids,code,immediate,flag,arg))
  end
  for _,id in ipairs(sealed) do table.insert(dig.ops,DigCube.formatOp({id},code,sealedSet[id],'K')) end
- if #broken>0 then scene.digCollapse(broken,code,p,d.owner,dig) end
+ if #broken>0 then
+  local fallen=scene.digCollapse(broken,code,p,d.owner,dig)
+  local edge=table.clone(broken)
+  for _,id in ipairs(fallen) do table.insert(edge,id) end
+  scene.digSpill(dig,edge,code,p,d.owner)
+ end
  scene.digMark(dig)
  if #sealed>0 then scene.digPublishGeodes(dig) end
  -- The cut: whatever was not already carved ahead.
@@ -5831,6 +5851,13 @@ function scene.digCollapse(seeds,code,p,owner,dig)
  dig=dig or scene.dig;local cube=dig.cube
  local fallen=DigCube.collapse(cube,seeds)
  if #fallen==0 then return fallen end
+ scene.digFall(fallen,code,p,owner,dig)
+ return fallen
+end
+-- Cells already taken out of the cube (a collapse, a seam spill): their
+-- op, any gems they held (a fountain for `p`), their cut and their rock.
+function scene.digFall(fallen,code,p,owner,dig)
+ local cube=dig.cube
  local tier=0
  for _,id in ipairs(fallen) do
   dig.recent[id]=now
@@ -5863,7 +5890,78 @@ function scene.digCollapse(seeds,code,p,owner,dig)
   local _,floor=DigCube.contact(cube,fallen)
   scene.digRock(p,owner,fallen,math.max(1,DigCube.rockDrops(DigCube.volume(cube,fallen))),dig.origin+Vector3.new(lx,floor+1,lz),nil,dig)
  end
- return fallen
+end
+-- Seams between chunks (owner, Nov 26: "avoid the formation of flat walls
+-- like these"). Each chunk's cells are cut to its 88-stud square, so a
+-- chunk dug a layer deeper than its neighbour left one long straight cliff
+-- along the whole border, every layer stacked in the same plane. A cut
+-- that reaches the border now carries on across it: the neighbour's cells
+-- of the same layer that sit mostly against the cut cells' border edges
+-- (SPILL_SHARE of their own edge) go too, when they can be dug. Only one
+-- step across (spilled cells do not spill back), so it never runs along a
+-- seam; what is left of the seam is a short cell-length step like any
+-- other crater wall.
+local SPILL_SIDE={[-1]={0,-1,-3},[-2]={1,0,-4},[-3]={0,1,-1},[-4]={-1,0,-2}}
+local SPILL_SHARE=.5
+function scene.digSpill(dig,ids,code,p,owner)
+ local cube=dig.cube
+ if not cube or not dig.i then return end
+ local F=scene.digField
+ local want,order={},{}
+ for _,id in ipairs(ids) do
+  local c=cube.cells[id]
+  if c and c.boundary then
+   local n=#c.poly
+   for k=1,n do
+    local m=SPILL_SIDE[c.labels[k]]
+    if m then
+     local a,b=c.poly[k],c.poly[k%n+1]
+     local axis=m[1]==0 and 1 or 2 -- a south/north edge runs along x
+     local s0,s1=math.min(a[axis],b[axis]),math.max(a[axis],b[axis])
+     local key=DigCube.chunkKey(dig.i+m[1],dig.j+m[2])
+     local other=F.chunks[key]
+     if s1-s0>.2 and other and other~=dig and other.ready and other.cube and not other.dropped and not scene.digBlocked(other.i,other.j) then
+      local entry=want[key]
+      if not entry then entry={ch=other,ids={},set={}};want[key]=entry;table.insert(order,key) end
+      local oc=other.cube
+      local layer=oc.layers[c.layer]
+      for _,oid in ipairs(layer and layer.cells or {}) do
+       local o=oc.cells[oid]
+       if o.boundary and not entry.set[oid] and not oc.removed[oid] then
+        local on=#o.poly
+        for q=1,on do
+         if o.labels[q]==m[3] then
+          local u,v=o.poly[q],o.poly[q%on+1]
+          local t0,t1=math.min(u[axis],v[axis]),math.max(u[axis],v[axis])
+          if t1-t0>.2 and math.min(s1,t1)-math.max(s0,t0)>=(t1-t0)*SPILL_SHARE then
+           entry.set[oid]=true;table.insert(entry.ids,oid)
+          end
+          break
+         end
+        end
+       end
+      end
+     end
+    end
+   end
+  end
+ end
+ for _,key in ipairs(order) do
+  local entry=want[key];local other=entry.ch;local oc=other.cube
+  local spilled={}
+  table.sort(entry.ids)
+  for _,oid in ipairs(entry.ids) do
+   if not oc.removed[oid] and not (oc.fixed and oc.fixed[oid]) and not (oc.sealed and oc.sealed[oid])
+    and not other.geodes[oid] and not other.claimed[oid] and DigCube.diggable(oc,oid) then
+    DigCube.remove(oc,oid);table.insert(spilled,oid)
+   end
+  end
+  if #spilled>0 then
+   if not other.rendered then scene.digRender(other) end
+   scene.digFall(spilled,code,p,owner,other)
+   scene.digCollapse(spilled,code,p,owner,other)
+  end
+ end
 end
 -- Plots (DigCube.PLOT). The player's button stamps a square around them;
 -- digPick keeps the crew inside it; it ends when nothing in it can be cut
