@@ -18,6 +18,9 @@
 -- come near and dropped as you leave. A bit over ground that has been dug
 -- away hides (a short ray down finds no ground at the surface).
 local Decor={}
+-- Owner, Nov 27: "remove/hide the decorations for each zone. they are too
+-- confusing for now". Off: start draws nothing. Set true to bring them back.
+Decor.ENABLED=false
 Decor.CELL=28 -- studs per scatter cell
 Decor.RADIUS=80 -- drawn within this of you
 Decor.BUILD_PER_STEP=2 -- cells built per step (a carpet cell is several hundred blades)
@@ -247,6 +250,7 @@ end
 
 -- ctx: dig (DigCube, its biomes made), seed (the world seed), parent.
 function Decor.start(ctx: any)
+ if not Decor.ENABLED then return end
  local D=ctx.dig
  local folder=Instance.new('Folder');folder.Name='BiomeDecor';folder.Parent=ctx.parent or workspace
  local cells: {[string]:{Bit}}={}
