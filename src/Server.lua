@@ -4039,6 +4039,23 @@ function scene.biomeGround(squares)
 end
 -- The whole map at once at startup (before any chunk renders).
 task.defer(function() if not scene.digField.biomeSkin then scene.biomeGround({}) end end)
+-- The round hub is a lawn (owner, Nov 26: "the start area should be grass,
+-- not stone ... the starter area should be more welcoming"): a thin grass
+-- disc over the authored HubPad, same footprint, no collision or query, so
+-- everything standing on the pad stays where it is. The authored pad and
+-- its rim (now the dirt edge) are unchanged in Edit.
+task.defer(function()
+ local pad=scene.map and scene.map:FindFirstChild('HubPad',true)
+ if not (pad and pad:IsA('Part') and pad.Shape==Enum.PartType.Cylinder) or pad.Parent:FindFirstChild('HubLawn') then return end
+ local lawn=Instance.new('Part');lawn.Name='HubLawn';lawn.Shape=Enum.PartType.Cylinder
+ lawn.Anchored=true;lawn.CanCollide=false;lawn.CanQuery=false;lawn.CanTouch=false;lawn.CastShadow=false
+ lawn.Material=Enum.Material.SmoothPlastic;lawn.Color=Color3.fromRGB(126,196,96)
+ lawn.Size=Vector3.new(.06,pad.Size.Y-.4,pad.Size.Z-.4)
+ lawn.CFrame=pad.CFrame+Vector3.new(0,pad.Size.X*.5+.03,0)
+ lawn.Parent=pad.Parent
+ local rim=pad.Parent:FindFirstChild('HubRim')
+ if rim and rim:IsA('BasePart') then rim.Color=Color3.fromRGB(146,104,70) end
+end)
 -- Walls where a rendered chunk meets ground with no rock under it (a
 -- neighbor not rendered), and a floor under every rendered chunk: the old
 -- pit's shaft walls and floor, per chunk.

@@ -177,8 +177,8 @@ D.TOP_LOOK=nil :: {color:{number}}?
 -- borders running through plots at any angle; the earlier smooth
 -- mesh-gradient wash (same day) is gone.
 --  * kind (hue) = what the ground holds, in rings round the hub ("somewhat
---    circular, so the better ores are GENERALLY further out"): plain pale
---    stone (warm or cool) at the hub, then Amber (orange), Ruby (red),
+--    circular, so the better ores are GENERALLY further out"): grass
+--    over dirt (warm or cool green) at the hub, then Amber (orange), Ruby (red),
 --    Quartz (blue) and Violet (purple) farthest out. In an ore biome most
 --    gems are its ore (groundGemTier); plain ground gives any ore.
 --  * tier (depth of colour) = toughness: soft (pale, by the hub), firm, hard
@@ -194,32 +194,37 @@ D.GROUND_GRADIENT=true -- (the name stays: false turns the biomes off)
 D.GROUND_HALF=1024 -- the field's plates run -1024..1024 in x and z
 D.GROUND_DEEP=.24 -- how far the deeper layers lean toward the biome's colour
 D.BIOMES={
- {name='Ruby',ore=2},{name='Amber',ore=1},{name='Stone'},{name='Stone'},{name='Quartz',ore=3},{name='Violet',ore=4},
+ {name='Ruby',ore=2},{name='Amber',ore=1},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3},{name='Violet',ore=4},
 }
+-- Grass over dirt (owner, Nov 26: "the start area should be grass, not
+-- stone, with dirt underneath"): a grass biome's top layer is its green,
+-- the layers under it warm dirt, deepening, with a little of the strata.
+D.DIRT={{164,116,76},{142,100,68},{118,86,64}}
+D.DIRT_SHARE=.82
 -- lean: the share of an ore biome's gems that are its ore.
 D.BIOME_TIERS={{name='soft',tough=0,lean=.5},{name='firm',tough=.5,lean=.65},{name='hard',tough=1,lean=.8}}
 D.BIOME_N=11 -- seeds per side: regions about 186 studs across ("more cells than that")
 D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
 -- Rings ("somewhat circular, so the better ores are GENERALLY further
--- out"): plain ground (Sand or Moss) at the hub, then Amber, Ruby, Quartz,
+-- out"): grass over dirt at the hub, then Amber, Ruby, Quartz,
 -- Violet from these distances out, the edges wobbling round the hub.
 D.BIOME_RINGS={270,500,730,960}
 D.BIOME_RING_KINDS={2,1,5,6}
 D.BIOME_PLAIN={3,4}
 D.BIOME_SOFT,D.BIOME_FIRM=380,760 -- toughness by distance: firm, then hard
 -- Colour per kind and tier (soft, firm, hard). The plain ground round the
--- hub is pale neutral stone, warm or cool (owner, Nov 26: everything by
--- spawn read yellow when it was Sand; "Pale stone, neutral"; paler than
--- this reads white in daylight, seen in a muted Play). The ores'
--- soft is a clear colour:
--- paler tints read white under the day light and haze.
+-- hub is grass now, warm or cool (owner, Nov 26: "make the world more
+-- vibrant! the start area should be grass, not stone"; it was pale
+-- neutral stone, and Sand before that read yellow). The ores are a step
+-- more saturated than the first palette for the same reason; their soft
+-- tier stays a clear colour (paler tints read white under the day haze).
 D.BIOME_COLORS={
- {{238,150,164},{222,104,124},{188,64,90}},
- {{246,176,112},{232,138,64},{204,104,40}},
- {{196,188,176},{178,170,158},{152,144,132}},
- {{186,184,178},{168,166,160},{142,140,134}},
- {{140,196,240},{88,156,222},{52,112,190}},
- {{190,160,240},{148,112,222},{110,74,190}},
+ {{244,134,152},{228,92,116},{192,54,84}},
+ {{250,170,94},{238,132,52},{208,98,32}},
+ {{142,204,98},{118,184,80},{96,160,66}},
+ {{112,196,112},{92,174,98},{74,148,84}},
+ {{118,190,246},{76,150,228},{44,106,196}},
+ {{184,148,246},{144,102,230},{106,64,196}},
 }
 D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
 D.biomeSeed=nil :: number?
@@ -454,6 +459,10 @@ function D.layerColor(cube: any,L: number,x: number,z: number): {number}
   local r,g,b=D.groundAt(wx,wz)
   if L==1 then return {r,g,b} end
   local c=D.strataColor(cube,L,x,z)
+  if D.BIOMES[D.biomeAt(wx,wz)[3]].grass then
+   local dirt=D.DIRT[math.min(L-1,#D.DIRT)]
+   return mix(c,dirt,D.DIRT_SHARE)
+  end
   local k=D.GROUND_DEEP*(1-.35*math.clamp((L-2)/math.max(1,D.LAYERS-2),0,1))
   return {c[1]+(r-c[1])*k,c[2]+(g-c[2])*k,c[3]+(b-c[3])*k}
  end

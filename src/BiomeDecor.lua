@@ -2,10 +2,16 @@
 -- Little bits on each biome (owner, Nov 26: "add tiny little things to spice
 -- up each zone. green zones can have some little RECTANGLE grass bits. some
 -- others can have little boulders etc. keep these simple"). Client only,
--- scenery: plain blocks, no collision, never dug or vacuumed. The plain
--- stone round the hub gets small rectangle grass tufts (and a pebble now
+-- scenery: plain blocks, no collision, never dug or vacuumed. The grass
+-- round the hub gets small rectangle grass tufts (and a pebble now
 -- and then), Amber and Ruby little boulders, Quartz flat ice chips, Violet
 -- thin slivers.
+-- Owner, Nov 26 later: "make the world more vibrant! the start area should
+-- be grass ... other areas should have patches of flowers on little bits of
+-- green. the starter area should be more welcoming". The grass round the
+-- hub is thicker near spawn and carries flower clusters and little bushes;
+-- every other biome now and then has a small square of green with a few
+-- flowers on it.
 --
 -- Scattered over a grid of CELL-stud cells near the player, each cell's
 -- bits fixed by the world seed (every client sees the same), built as you
@@ -17,7 +23,9 @@ Decor.RADIUS=170 -- drawn within this of you
 Decor.BUILD_PER_STEP=14 -- cells built per step
 Decor.STEP=.4 -- seconds between steps
 Decor.CHECKS=80 -- bits checked for ground per step
-Decor.HUB={54,52} -- never on the hub pad (half sizes in x and z)
+Decor.HUB=69 -- never on the round hub pad (its radius and rim)
+Decor.NEAR=230 -- within this of the hub the grass is thicker (welcoming)
+Decor.PATCH=.16 -- share of bits in an ore biome that are a flower patch
 
 type Bit={model:Model,at:Vector3,shown:boolean}
 
@@ -33,19 +41,62 @@ local function tilt(r: Random,deg: number): CFrame
 end
 local GRASS={Color3.fromRGB(128,190,104),Color3.fromRGB(150,206,118),Color3.fromRGB(108,172,96)}
 local PEBBLE=Color3.fromRGB(164,158,150)
+local PATCH=Color3.fromRGB(122,192,92)
+local STEM=Color3.fromRGB(86,150,70)
+local BUSH={Color3.fromRGB(96,168,82),Color3.fromRGB(112,184,90)}
+local PETALS={Color3.fromRGB(255,214,74),Color3.fromRGB(255,138,170),Color3.fromRGB(255,250,240),
+ Color3.fromRGB(176,140,255),Color3.fromRGB(255,150,92),Color3.fromRGB(120,196,255)}
+
+-- A few flowers round `at`: a thin stem and a square head, one or two
+-- colours per cluster so it reads as a patch, not confetti.
+local function flowers(m: Model,r: Random,at: Vector3,count: number,spread: number)
+ local a=PETALS[r:NextInteger(1,#PETALS)]
+ local b=r:NextNumber()<.5 and a or PETALS[r:NextInteger(1,#PETALS)]
+ for _=1,count do
+  local h=r:NextNumber(.35,.75)
+  local base=at+Vector3.new(r:NextNumber(-spread,spread),0,r:NextNumber(-spread,spread))
+  part(m,Vector3.new(.08,h,.08),CFrame.new(base+Vector3.new(0,h*.5,0)),STEM)
+  local s=r:NextNumber(.22,.34)
+  part(m,Vector3.new(s,s*.6,s),CFrame.new(base+Vector3.new(0,h,0))*CFrame.Angles(0,r:NextNumber(0,math.pi/2),0),r:NextNumber()<.5 and a or b)
+ end
+end
+-- A tuft: a few thin rectangle blades.
+local function tuft(m: Model,r: Random,at: Vector3)
+ for _=1,r:NextInteger(3,5) do
+  local h=r:NextNumber(.45,1.05)
+  local off=Vector3.new(r:NextNumber(-.35,.35),h*.5,r:NextNumber(-.35,.35))
+  part(m,Vector3.new(.16,h,.06),CFrame.new(at+off)*tilt(r,14),GRASS[r:NextInteger(1,#GRASS)])
+ end
+end
 
 -- One bit at ground point `at` for biome kind `kind` (DigCube.BIOMES index)
 -- in colour `tone`.
-local function build(parent: Instance,r: Random,kind: number,tone: Color3,at: Vector3): Model
+local function build(parent: Instance,r: Random,kind: number,tone: Color3,at: Vector3,near: boolean): Model
  local m=Instance.new('Model');m.Name='Decor'
- if kind==3 or kind==4 then
-  if r:NextNumber()<.82 then
-   -- A tuft: a few thin rectangle blades.
-   for _=1,r:NextInteger(3,5) do
-    local h=r:NextNumber(.45,1.05)
-    local off=Vector3.new(r:NextNumber(-.35,.35),h*.5,r:NextNumber(-.35,.35))
-    part(m,Vector3.new(.16,h,.06),CFrame.new(at+off)*tilt(r,14),GRASS[r:NextInteger(1,#GRASS)])
-   end
+ local roll=r:NextNumber()
+ if kind~=3 and kind~=4 and roll<Decor.PATCH then
+  -- A little bit of green with flowers on it, lying on the biome.
+  local w,d=r:NextNumber(2.4,4.2),r:NextNumber(2,3.6)
+  local turn=CFrame.Angles(0,r:NextNumber(0,math.pi/2),0)
+  part(m,Vector3.new(w,.08,d),CFrame.new(at+Vector3.new(0,.04,0))*turn,PATCH:Lerp(tone,.08))
+  flowers(m,r,at+Vector3.new(0,.08,0),r:NextInteger(3,6),math.min(w,d)*.36)
+  if r:NextNumber()<.6 then tuft(m,r,at+Vector3.new(r:NextNumber(-1,1),.08,r:NextNumber(-1,1))) end
+ elseif kind==3 or kind==4 then
+  -- Near spawn: more flowers and the odd bush (welcoming); farther out
+  -- mostly tufts.
+  local flower=near and .42 or .2
+  local bush=near and .1 or .03
+  if roll<flower then
+   flowers(m,r,at,r:NextInteger(4,8),1.1)
+   if r:NextNumber()<.5 then tuft(m,r,at) end
+  elseif roll<flower+bush then
+   local s=r:NextNumber(1.4,2.2)
+   local c=BUSH[r:NextInteger(1,#BUSH)]
+   part(m,Vector3.new(s,s*.8,s),CFrame.new(at+Vector3.new(0,s*.4,0))*CFrame.Angles(0,r:NextNumber(0,math.pi/2),0),c)
+   part(m,Vector3.new(s*.7,s*.6,s*.7),CFrame.new(at+Vector3.new(r:NextNumber(-.2,.2),s*.95,r:NextNumber(-.2,.2)))*CFrame.Angles(0,r:NextNumber(0,math.pi/2),0),c:Lerp(Color3.new(1,1,1),.1))
+   if r:NextNumber()<.5 then flowers(m,r,at+Vector3.new(0,0,s*.7),r:NextInteger(2,3),.5) end
+  elseif roll<.9 then
+   tuft(m,r,at)
   else
    local s=r:NextNumber(.35,.7)
    part(m,Vector3.new(s*1.3,s*.6,s),CFrame.new(at+Vector3.new(0,s*.2,0))*tilt(r,10),PEBBLE:Lerp(tone,.2))
@@ -96,17 +147,19 @@ function Decor.start(ctx: any)
   local out: {Bit}={}
   local C=Decor.CELL
   local r=Random.new((ctx.seed%1000003)*7919+i*73856093+j*19349663)
-  local n=r:NextInteger(0,2)
+  local cx,cz=(i+.5)*C,(j+.5)*C
+  local near=cx*cx+cz*cz<Decor.NEAR*Decor.NEAR
+  local n=near and r:NextInteger(2,4) or r:NextInteger(0,2)
   for _=1,n do
    local x,z=(i+r:NextNumber())*C,(j+r:NextNumber())*C
    local inField=math.abs(x)<D.GROUND_HALF-4 and math.abs(z)<D.GROUND_HALF-4
-   local onHub=math.abs(x)<Decor.HUB[1] and math.abs(z)<Decor.HUB[2]
+   local onHub=x*x+z*z<Decor.HUB*Decor.HUB
    if inField and not onHub then
     local s=D.biomeAt(x,z)
     -- (Grass is a touch thicker: an extra tuft now and then.)
     local kind=s[3]
     local at=Vector3.new(x,top,z)
-    local m=build(folder,r,kind,Color3.fromRGB(s[5],s[6],s[7]),at)
+    local m=build(folder,r,kind,Color3.fromRGB(s[5],s[6],s[7]),at,near)
     local bit={model=m,at=at,shown=true}
     table.insert(out,bit);table.insert(bits,bit)
    end
