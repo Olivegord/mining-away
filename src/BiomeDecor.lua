@@ -19,10 +19,10 @@
 -- away hides (a short ray down finds no ground at the surface).
 local Decor={}
 Decor.CELL=28 -- studs per scatter cell
-Decor.RADIUS=100 -- drawn within this of you (170 before the grass got thick)
-Decor.BUILD_PER_STEP=6 -- cells built per step (fewer since the grass got thick)
-Decor.STEP=.4 -- seconds between steps
-Decor.CHECKS=160 -- bits checked for ground per step
+Decor.RADIUS=72 -- drawn within this of you (170 before the grass became a carpet)
+Decor.BUILD_PER_STEP=2 -- cells built per step (a carpet cell is several hundred blades)
+Decor.STEP=.2 -- seconds between steps
+Decor.CHECKS=200 -- bits checked for ground per step
 Decor.HUB=69 -- never on the round hub pad (its radius and rim)
 Decor.NEAR=230 -- within this of the hub the grass is thicker (welcoming)
 Decor.LUSH=110 -- studs: the size of the lush and bare stretches of grass
@@ -69,16 +69,25 @@ local BUSH={Color3.fromRGB(96,168,82),Color3.fromRGB(112,184,90)}
 -- a clump leans to one hue (yellow-green, green, teal, lime) with the
 -- others mixed in. Flowers are flat star flowers on thin stems
 -- (FLOWERS, their own colours), turned up toward the sky.
-Decor.BLADES={'rbxassetid://100859509862548','rbxassetid://102470296712158','rbxassetid://138337132235016','rbxassetid://82095733168681'}
--- Cards of two or three blades side by side: a meadow in fewer cards.
-Decor.CLUSTERS={'rbxassetid://73894507586761','rbxassetid://105340816840455','rbxassetid://78057075159148'}
-Decor.CLUSTER_SHARE=.55 -- share of cards that are clusters
+-- Then: "your clusters are still far too thin and angled. look at teh ref
+-- AGAIN". The blades are wide strips with flat or diagonally cut tops,
+-- standing nearly upright (a few degrees of lean), and the grass biomes
+-- are a carpet of them round you (carpet in Decor.start): density, height
+-- and hue each follow their own slow noise, so there are taller, thinner,
+-- yellower and tealer stretches, with flower patches at the grass tops.
+Decor.BLADES={'rbxassetid://113059379791340','rbxassetid://82571779519287','rbxassetid://101444927265413','rbxassetid://118420551400729'}
 Decor.FLOWERS={'rbxassetid://74764079560959','rbxassetid://118139739603828','rbxassetid://71880976189816','rbxassetid://112960699988235'}
-Decor.BLADE_H={1.2,2.8} -- blade height at a clump's middle, min..max
-Decor.BLADE_W={.45,.85} -- blade width
-Decor.DENSITY=1.1 -- cards per square stud (about 2 blades)
-Decor.MAX_BLADES=360 -- cards per clump
-Decor.PIECE=2.6
+Decor.BLADE_H={1.2,2.4} -- blade height at a clump's middle, min..max
+Decor.BLADE_W={.55,.95} -- blade width
+Decor.LEAN=4 -- degrees a blade may lean
+Decor.DENSITY=1.2 -- blades per square stud in a clump
+Decor.MAX_BLADES=300 -- per clump
+Decor.PIECE=4
+-- The carpet on grass biomes.
+Decor.SPACING=1 -- studs between blades (jittered)
+Decor.CARPET_H={1,2.3} -- blade height, short..tall stretches
+Decor.CARPET_SCALE={dense=20,height=16,hue=34} -- studs: size of each noise's stretches
+Decor.FLOWER_PATCHES={1,3} -- flower patches per cell
 local HUES={Color3.fromRGB(222,240,112),Color3.fromRGB(128,210,98),Color3.fromRGB(104,212,180),
  Color3.fromRGB(188,234,84),Color3.fromRGB(150,222,128)}
 
@@ -132,12 +141,8 @@ local function clump(r: Random,at: Vector3,rad: number,out: {Piece},flowerChance
   local w=r:NextNumber(Decor.BLADE_W[1],Decor.BLADE_W[2])
   local tint=r:NextNumber()<.65 and hue or HUES[r:NextInteger(1,#HUES)]
   tint=tint:Lerp(Color3.new(1,1,1),r:NextNumber(0,.15))
-  local cf=CFrame.new(p)*CFrame.Angles(0,r:NextNumber(0,math.pi*2),0)*CFrame.Angles(math.rad(r:NextNumber(-16,16)),0,math.rad(r:NextNumber(-10,10)))*CFrame.new(0,h*.5,0)
-  if r:NextNumber()<Decor.CLUSTER_SHARE then
-   card(pieceAt(p),w*2.1,h,cf,Decor.CLUSTERS[r:NextInteger(1,#Decor.CLUSTERS)],tint)
-  else
-   card(pieceAt(p),w,h,cf,Decor.BLADES[r:NextInteger(1,#Decor.BLADES)],tint)
-  end
+  local cf=CFrame.new(p)*CFrame.Angles(0,r:NextNumber(0,math.pi*2),0)*CFrame.Angles(math.rad(r:NextNumber(-Decor.LEAN,Decor.LEAN)),0,math.rad(r:NextNumber(-Decor.LEAN,Decor.LEAN)))*CFrame.new(0,h*.5,0)
+  card(pieceAt(p),w,h,cf,Decor.BLADES[r:NextInteger(1,#Decor.BLADES)],tint)
  end
  -- Flowers poke up through a bigger clump now and then.
  if rad>1.4 and r:NextNumber()<flowerChance then
@@ -243,6 +248,67 @@ function Decor.start(ctx: any)
   for _,p in ipairs(players:GetPlayers()) do if p.Character then table.insert(list,p.Character) end end
   return list
  end
+ local seed=ctx.seed%100000
+ local function keep(pc: Piece,out: {Bit})
+  local px,pz=pc.at.X,pc.at.Z
+  if px*px+pz*pz<Decor.HUB*Decor.HUB then pc.model:Destroy();return end
+  pc.model.Parent=folder
+  local bit={model=pc.model,at=Vector3.new(px,top,pz),shown=true}
+  table.insert(out,bit);table.insert(bits,bit)
+ end
+ -- The grass carpet over cell i,j: blades on a jittered grid wherever the
+ -- ground is a grass biome (not the hub), thinned, sized and tinted by
+ -- slow noises; then a few flower patches at the grass tops.
+ local function carpet(i: number,j: number,r: Random,out: {Bit})
+  local C,S,P=Decor.CELL,Decor.SPACING,Decor.PIECE
+  local sc=Decor.CARPET_SCALE
+  local pieces: {[string]:Piece}={}
+  local list: {Piece}={}
+  local steps=math.floor(C/S)
+  for a=0,steps-1 do
+   for b=0,steps-1 do
+    local x=(i*C)+(a+r:NextNumber(.1,.9))*S
+    local z=(j*C)+(b+r:NextNumber(.1,.9))*S
+    local dense=math.clamp((D.noise3(x/sc.dense,7.7,z/sc.dense,seed)-.18)/.32,0,1)
+    if r:NextNumber()<.3+.7*dense and x*x+z*z>=Decor.HUB*Decor.HUB
+     and math.abs(x)<D.GROUND_HALF-4 and math.abs(z)<D.GROUND_HALF-4
+     and D.BIOMES[D.biomeAt(x,z)[3]].grass then
+     local hn=math.clamp((D.noise3(x/sc.height,3.1,z/sc.height,seed)-.2)/.6,0,1)
+     local h=(Decor.CARPET_H[1]+(Decor.CARPET_H[2]-Decor.CARPET_H[1])*hn)*r:NextNumber(.8,1.15)
+     local w=r:NextNumber(Decor.BLADE_W[1],Decor.BLADE_W[2])
+     -- Hue along the palette by a slow noise, a fifth picked at random.
+     local tint
+     if r:NextNumber()<.2 then tint=HUES[r:NextInteger(1,#HUES)]
+     else
+      local f=math.clamp((D.noise3(x/sc.hue,9.3,z/sc.hue,seed)-.15)/.7,0,.999)*(#HUES-1)
+      local k=math.floor(f)
+      tint=HUES[k+1]:Lerp(HUES[k+2],f-k)
+     end
+     tint=tint:Lerp(Color3.new(1,1,1),r:NextNumber(0,.12))
+     local key=math.floor(x/P)..'_'..math.floor(z/P)
+     local pc=pieces[key]
+     if not pc then
+      pc={model=model(),at=Vector3.new((math.floor(x/P)+.5)*P,top,(math.floor(z/P)+.5)*P)}
+      pieces[key]=pc;table.insert(list,pc)
+     end
+     local cf=CFrame.new(x,top,z)*CFrame.Angles(0,r:NextNumber(0,math.pi*2),0)
+      *CFrame.Angles(math.rad(r:NextNumber(-Decor.LEAN,Decor.LEAN)),0,math.rad(r:NextNumber(-Decor.LEAN,Decor.LEAN)))*CFrame.new(0,h*.5,0)
+     card(pc.model,w,h,cf,Decor.BLADES[r:NextInteger(1,#Decor.BLADES)],tint)
+    end
+   end
+  end
+  for _,pc in ipairs(list) do keep(pc,out) end
+  for _=1,r:NextInteger(Decor.FLOWER_PATCHES[1],Decor.FLOWER_PATCHES[2]) do
+   local x,z=(i+r:NextNumber())*C,(j+r:NextNumber())*C
+   if x*x+z*z>=Decor.HUB*Decor.HUB and D.BIOMES[D.biomeAt(x,z)[3]].grass then
+    local hn=math.clamp((D.noise3(x/sc.height,3.1,z/sc.height,seed)-.2)/.6,0,1)
+    local h=Decor.CARPET_H[1]+(Decor.CARPET_H[2]-Decor.CARPET_H[1])*hn
+    local m=model()
+    Decor.flowers(m,r,Vector3.new(x,top,z),r:NextInteger(4,12),r:NextNumber(1,2.6),h*.75)
+    keep({model=m,at=Vector3.new(x,top,z)},out)
+   end
+  end
+ end
  local function fill(i: number,j: number): {Bit}
   local out: {Bit}={}
   local C=Decor.CELL
@@ -254,7 +320,8 @@ function Decor.start(ctx: any)
   local grassy=D.BIOMES[D.biomeAt(cx,cz)[3]].grass
   local n
   if grassy then
-   n=math.floor((near and 2 or 1)+lush*(near and 5 or 4)+r:NextNumber(0,2))
+   carpet(i,j,r,out)
+   n=r:NextNumber()<.12 and 1 or 0 -- the odd bush or pebble
   else
    n=near and r:NextInteger(2,4) or r:NextInteger(0,2)
   end

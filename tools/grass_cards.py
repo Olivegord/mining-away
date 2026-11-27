@@ -10,12 +10,10 @@ have liek gradient colors and flowers". So each card is ONE blade, fixed in
 the world at its own angle, and the flowers are flat star flowers.
 
 Writes (RGBA, transparent outside the shape):
-  assets/grass/blade_{1..4}.png  128x512: one wide blade with a slanted
+  assets/grass/blade_{1..4}.png  256x512: one wide upright blade with a slanted
       blunt tip, a gradient from a dark cool foot to a pale warm tip. It is
       fairly neutral so BiomeDecor's per-blade Color3 (a Decal multiplies)
       decides the hue: yellow-green, green, teal, lime.
-  assets/grass/cluster_{1..3}.png 256x512: two or three such blades side by
-      side on one card, so a meadow needs fewer cards.
   assets/grass/flower_{1..4}.png 256x256: flat flowers in their own colours
       (blue with a yellow eye, yellow buttercup, white daisy, pink), not
       tinted in game.
@@ -78,7 +76,7 @@ def finish(rgb, alpha, w, h):
 
 
 def blade(lean, taper, slant, curve):
-    w, h = 128, 512
+    w, h = 256, 512
     ys, xs = np.mgrid[0:h * SS, 0:w * SS].astype(float)
     u = xs / (w * SS) - .5      # -.5..5 across
     v = 1 - ys / (h * SS)       # 0 foot .. 1 top
@@ -90,32 +88,6 @@ def blade(lean, taper, slant, curve):
     rgb = ramp(np.clip(v, 0, 1), BLADE)
     rgb *= (1 - .07 * across.clip(-1, 1))[..., None]            # a touch of shading across
     return finish(rgb, inside.astype(float), w, h)
-
-
-def cluster(specs):
-    """Two or three blades side by side on one card (fewer cards, same look).
-
-    specs: (x, height, width, lean, slant) per blade, x and width as shares
-    of the card, drawn back to front with the later ones a touch lighter.
-    """
-    w, h = 256, 512
-    ys, xs = np.mgrid[0:h * SS, 0:w * SS].astype(float)
-    u = xs / (w * SS)
-    v = 1 - ys / (h * SS)
-    rgb = np.zeros((h * SS, w * SS, 3))
-    alpha = np.zeros((h * SS, w * SS))
-    for i, (x0, bh, bw, lean, slant) in enumerate(specs):
-        t = np.clip(v / bh, 0, 1)
-        centre = x0 + lean * t ** 1.6
-        half = bw * .5 * (1 - .35 * t)
-        across = (u - centre) / half
-        top = bh * (.985 - abs(slant) * .5 + slant * .5 * across)
-        inside = (np.abs(across) < 1) & (v < top)
-        col = ramp(t, BLADE) * (.9 + .1 * i / max(1, len(specs) - 1))
-        col *= (1 - .07 * across.clip(-1, 1))[..., None]
-        rgb[inside] = col[inside]
-        alpha[inside] = 1
-    return finish(rgb, alpha, w, h)
 
 
 def flower(petals, colour, eye, petal_len, petal_w, eye_r, round_tip):
@@ -140,21 +112,16 @@ def flower(petals, colour, eye, petal_len, petal_w, eye_r, round_tip):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    # Wide, upright strips with flat or diagonally cut tops (owner, Nov 27:
+    # "your clusters are still far too thin and angled. look at teh ref").
     blades = [
-        blade(lean=0.0, taper=.75, slant=.18, curve=0.0),
-        blade(lean=.12, taper=.6, slant=-.25, curve=.03),
-        blade(lean=-.1, taper=.7, slant=.3, curve=-.03),
-        blade(lean=.04, taper=.45, slant=.0, curve=.05),
+        blade(lean=0.0, taper=.95, slant=.3, curve=0.0),
+        blade(lean=.02, taper=.9, slant=-.35, curve=0.0),
+        blade(lean=-.02, taper=.92, slant=.12, curve=.01),
+        blade(lean=0.0, taper=.88, slant=-.15, curve=0.0),
     ]
     for i, img in enumerate(blades, 1):
         png(OUT / f'blade_{i}.png', img)
-    clusters = [
-        cluster([(.22, .78, .34, -.05, .2), (.55, .99, .36, .04, -.25), (.8, .66, .3, .08, .15)]),
-        cluster([(.3, .97, .4, -.08, -.2), (.7, .8, .4, .07, .25)]),
-        cluster([(.2, .6, .3, -.06, .3), (.48, .9, .34, -.02, .1), (.78, .98, .32, .06, -.2)]),
-    ]
-    for i, img in enumerate(clusters, 1):
-        png(OUT / f'cluster_{i}.png', img)
     flowers = [
         flower(8, (92, 120, 255), (255, 214, 72), .95, .2, .2, True),     # blue, yellow eye
         flower(5, (255, 216, 46), (240, 150, 30), .8, .3, .2, True),     # buttercup
