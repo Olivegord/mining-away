@@ -472,20 +472,19 @@ function HUD:stepBiome(now: number)
    local ink,soft=Color3.fromRGB(78,62,70),Color3.fromRGB(150,128,136)
    title={}
    local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,64)
-   g.AutomaticSize=Enum.AutomaticSize.X;g.Size=UDim2.fromOffset(0,48);g.BackgroundTransparency=1;g.GroupTransparency=1;g.Parent=self.refs.root
-   local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=g
-   local swatch=frame(g,'Swatch',C.bone);swatch.Size=UDim2.fromOffset(48,48);swatch.LayoutOrder=1
+   g.Size=UDim2.fromOffset(200,48);g.BackgroundTransparency=1;g.GroupTransparency=1;g.Parent=self.refs.root
+   local swatch=frame(g,'Swatch',C.bone);swatch.Size=UDim2.fromOffset(48,48)
    if self.flat then self.flat.grain(swatch,.1) end
-   local plate=frame(g,'Plate',C.paper);plate.AutomaticSize=Enum.AutomaticSize.X;plate.Size=UDim2.fromOffset(0,48);plate.LayoutOrder=2
+   local plate=frame(g,'Plate',C.paper);plate.Position=UDim2.fromOffset(48,0);plate.Size=UDim2.fromOffset(152,48)
    if self.flat then self.flat.mesh(plate,'paper') end
-   local row=Instance.new('UIListLayout');row.FillDirection=Enum.FillDirection.Horizontal;row.VerticalAlignment=Enum.VerticalAlignment.Center
-   row.SortOrder=Enum.SortOrder.LayoutOrder;row.Padding=UDim.new(0,10);row.Parent=plate
-   local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(0,16);pad.PaddingRight=UDim.new(0,16);pad.Parent=plate
-   local name=text(plate,'Name',0,0,0,48,22,ink);name.FontFace=HEAVY;name.AutomaticSize=Enum.AutomaticSize.X;name.TextTruncate=Enum.TextTruncate.None
-   name.ZIndex=plate.ZIndex+3;name.LayoutOrder=1
-   local tier=text(plate,'Tier',0,0,0,48,16,soft);tier.FontFace=MONO_BOLD;tier.AutomaticSize=Enum.AutomaticSize.X;tier.TextTruncate=Enum.TextTruncate.None
-   tier.ZIndex=plate.ZIndex+3;tier.LayoutOrder=2
-   title.gui=g;title.swatch=swatch;title.name=name;title.tier=tier
+   -- The words sit on a row of their own (the mesh image must not join the list).
+   local row=frame(plate,'Row',C.paper);row.BackgroundTransparency=1;row.Position=UDim2.fromOffset(16,0)
+   row.AutomaticSize=Enum.AutomaticSize.X;row.Size=UDim2.fromOffset(0,48);row.ZIndex=plate.ZIndex+2
+   local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.VerticalAlignment=Enum.VerticalAlignment.Center
+   list.SortOrder=Enum.SortOrder.LayoutOrder;list.Padding=UDim.new(0,10);list.Parent=row
+   local name=text(row,'Name',0,0,0,48,22,ink);name.FontFace=HEAVY;name.AutomaticSize=Enum.AutomaticSize.X;name.TextTruncate=Enum.TextTruncate.None;name.LayoutOrder=1
+   local tier=text(row,'Tier',0,0,0,48,16,soft);tier.FontFace=MONO_BOLD;tier.AutomaticSize=Enum.AutomaticSize.X;tier.TextTruncate=Enum.TextTruncate.None;tier.LayoutOrder=2
+   title.gui=g;title.swatch=swatch;title.plate=plate;title.row=row;title.name=name;title.tier=tier
    self.biomeTitle=title
   end
   title.name.Text=tostring(lp:GetAttribute('MA_Biome') or '')..' ground'
@@ -497,6 +496,10 @@ function HUD:stepBiome(now: number)
  local age=now-(self.biomeAt or -100)
  local alpha=age<BIOME_IN and age/BIOME_IN or age<BIOME_IN+BIOME_HOLD and 1 or math.max(0,1-(age-BIOME_IN-BIOME_HOLD)/BIOME_OUT)
  title.gui.Visible=alpha>0
+ local w=title.row.AbsoluteSize.X+32
+ if w>32 and w~=title.width then
+  title.width=w;title.plate.Size=UDim2.fromOffset(w,48);title.gui.Size=UDim2.fromOffset(48+w,48)
+ end
  title.gui.GroupTransparency=1-alpha
  title.gui.Position=UDim2.new(.5,0,0,64-8*(1-alpha))
 end

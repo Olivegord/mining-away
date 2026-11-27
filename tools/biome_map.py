@@ -49,14 +49,16 @@ SS = 4           # supersamples per axis: smooth, crisp borders
 SOFT, FIRM = 300, 700  # studs from the hub where firm and hard ground begin
 HUB_SOFT = 230   # always soft this close to the hub
 
-# Rainbow order around the hub. (name, colour per tier: soft, firm, hard)
+# Rainbow order around the hub. (name, colour per tier: soft, firm, hard.)
+# Even the soft tier is a clear colour: paler tints read white under the
+# day light and haze (seen in a muted Play, Nov 26).
 KINDS = [
-    ('Ruby', [(246, 188, 198), (236, 140, 152), (208, 88, 110)]),
-    ('Amber', [(252, 200, 148), (244, 170, 102), (222, 126, 56)]),
-    ('Sand', [(238, 238, 156), (232, 206, 104), (204, 168, 56)]),
-    ('Moss', [(196, 232, 182), (146, 202, 128), (92, 162, 96)]),
-    ('Quartz', [(184, 220, 248), (128, 186, 234), (72, 140, 206)]),
-    ('Violet', [(226, 200, 248), (176, 148, 232), (130, 98, 202)]),
+    ('Ruby', [(238, 150, 164), (222, 104, 124), (188, 64, 90)]),
+    ('Amber', [(246, 176, 112), (232, 138, 64), (204, 104, 40)]),
+    ('Sand', [(232, 222, 100), (218, 188, 58), (186, 150, 36)]),
+    ('Moss', [(160, 214, 140), (110, 184, 104), (70, 146, 80)]),
+    ('Quartz', [(140, 196, 240), (88, 156, 222), (52, 112, 190)]),
+    ('Violet', [(190, 160, 240), (148, 112, 222), (110, 74, 190)]),
 ]
 
 
