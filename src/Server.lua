@@ -3992,12 +3992,12 @@ end
 -- region is laid in chunk-grid pieces around them instead, so the rock
 -- shows; rebuilt only when the chunks it touches change.
 local SKIN_TOP,SKIN_THICK=DigCube.GROUND+.03,.2
-local function skinSlab(poly,color,parent,list,lift)
+local function skinSlab(poly,color,parent,list,lift,reflect)
  if #poly<3 then return end
  local top=SKIN_TOP+(lift or 0)
  for _,w in ipairs(DigCube.polyWedges(poly,top-SKIN_THICK,top)) do
   local p=Instance.new('WedgePart');p.Name='BiomeGround';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
-  p.CastShadow=false;p.Material=Enum.Material.SmoothPlastic;p.Color=color
+  p.CastShadow=false;p.Material=Enum.Material.SmoothPlastic;p.Color=color;p.Reflectance=reflect or 0
   p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
   p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
   p.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
@@ -4034,9 +4034,10 @@ function scene.biomeGround(squares)
    region={key=key,parts={}};skin.regions[k]=region
    -- (Each region in its shaded patches: DigCube.biomePatches.)
    local patches=DigCube.biomePatches(k)
+   local sheen=DigCube.BIOMES[seed[3]].reflect or 0 -- the Diamond biome shines a little
    if key=='' then
     for _,pt in ipairs(patches) do
-     skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts,pt.lift)
+     skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts,pt.lift,sheen)
     end
    else
     -- Chunk-grid pieces, leaving out the rendered chunks.
@@ -4049,7 +4050,7 @@ function scene.biomeGround(squares)
       local x0,z0=DigCube.chunkCorner(i,j)
       if not skip[string.format('%d_%d',math.floor(x0+.5),math.floor(z0+.5))] then
        for _,pt in ipairs(patches) do
-        skinSlab(DigCube.clipRect(pt.poly,x0,z0,x0+W,z0+W),Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts,pt.lift)
+        skinSlab(DigCube.clipRect(pt.poly,x0,z0,x0+W,z0+W),Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts,pt.lift,sheen)
        end
       end
      end
@@ -4503,6 +4504,7 @@ local function rockBlock(ch,x0,x1,y0,y1,z0,z1,L)
    -- Biomes: the top's texture is the biome map; its sides take the
    -- biome's colour (not the plate's one colour).
    if DigCube.GROUND_GRADIENT then part.Color=Color3.fromRGB(c[1],c[2],c[3]) end
+   part.Reflectance=DigCube.groundReflect(ch.origin.X+(x0+x1)*.5,ch.origin.Z+(z0+z1)*.5)
   end
  end
  return part

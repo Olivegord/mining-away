@@ -158,16 +158,23 @@ local function spike(g, frame, b, h, color, opts)
             * CFrame.Angles(0, best * math.pi / 2, 0), Vector3.new(b / 2, h, b / 2), color, opts)
     end
 end
--- Stars sit low, as in the reference (owner: "why tf are teh stars on teh tops?????? look at
--- the ref"): a third sunk in the ground at the foot of the tetrapods, wedged into the gaps
--- and in view. Each starts outside the pile at angle `a` round the great tetrapod (degrees in
--- the local x,z plane; 180..360 is the side facing the hub) and moves in only until its
--- points first touch a leg (tested against the parts' real shapes, briefly parented so the
--- query can see them).
--- {a, s: tip to tip across}
+-- Where the stars sit (owner: "why tf are teh stars on teh tops?????? look at the ref";
+-- then "this new version has them too far on the edges. do a mix between the one when they
+-- were in crevices, versus this new one, with a few evne on top, in between angles"):
+--   foot: starts outside the pile at angle `a` round the great tetrapod (degrees in the local
+--     x,z plane; 180..360 faces the hub), a third sunk in the ground, and moves in until its
+--     points first touch a leg;
+--   crevice: the same from angle `a`, but keeps going until its core meets a leg, so it ends
+--     wedged in the gap between legs;
+--   top: dropped from above at `d` studs from the great tetrapod's centre at angle `a`, onto
+--     whatever leg it meets, sitting in the angle between legs.
+-- Tested against the parts' real shapes (the model is briefly parented so queries see it).
+-- {mode, a, d, s: tip to tip across}
 local STARS = {
-    {a = 205, s = 44}, {a = 240, s = 50}, {a = 272, s = 40}, {a = 300, s = 46},
-    {a = 332, s = 34}, {a = 355, s = 30}, {a = 60, s = 34}, {a = 140, s = 30},
+    {mode = "foot", a = 210, s = 44}, {mode = "crevice", a = 245, s = 46}, {mode = "foot", a = 285, s = 40},
+    {mode = "crevice", a = 318, s = 42}, {mode = "foot", a = 350, s = 30}, {mode = "crevice", a = 150, s = 34},
+    {mode = "top", a = 250, d = 14, s = 30}, {mode = "top", a = 20, d = 20, s = 26},
+    {mode = "foot", a = 70, s = 32},
 }
 model.Parent = marks
 local overlap = OverlapParams.new()
@@ -184,13 +191,26 @@ local function touches(at, r)
     probe.CFrame = F * CFrame.new(at)
     return #workspace:GetPartsInPart(probe, overlap) > 0
 end
+local cast = RaycastParams.new()
+cast.FilterType = Enum.RaycastFilterType.Include
+cast.FilterDescendantsInstances = podModels
 local function nestle(st)
     local c = PODS[1]
     local r = st.s / 2
     local dir = Vector3.new(math.cos(math.rad(st.a)), 0, math.sin(math.rad(st.a)))
+    if st.mode == "top" then
+        local x, z = c.x + dir.X * st.d, c.z + dir.Z * st.d
+        local hit = workspace:Raycast(F * Vector3.new(x, 400, z), F:VectorToWorldSpace(Vector3.new(0, -500, 0)), cast)
+        if hit then
+            local at = F:PointToObjectSpace(hit.Position)
+            return at + F:VectorToObjectSpace(hit.Normal) * r * .25, true
+        end
+    end
+    -- foot: the points' reach touches; crevice: the core touches
+    local reach = st.mode == "crevice" and .8 or 1.7
     local at = Vector3.new(c.x, r * .3, c.z) + dir * (HALF - r) -- a third of it under the ground
-    for _ = 1, 80 do
-        if touches(at, r) then return at, true end
+    for _ = 1, 120 do
+        if touches(at, r * reach / 1.7) then return at, true end
         at -= dir * 1.5
     end
     return at, false

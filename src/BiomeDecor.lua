@@ -21,6 +21,10 @@ local Decor={}
 -- Owner, Nov 27: "remove/hide the decorations for each zone. they are too
 -- confusing for now". Off: start draws nothing. Set true to bring them back.
 Decor.ENABLED=false
+-- Biomes drawn even while ENABLED is off (owner, Nov 27: "diamond area deco can be little
+-- tetrapods a tiny bit bured in little clusters"): the Diamond biome (DigCube.BIOMES[8]).
+Decor.KINDS={[8]=true} :: {[number]:boolean}
+Decor.TETRA_BURY=.3 -- share of a little tetrapod's lowest leg drop that is under the ground
 Decor.CELL=28 -- studs per scatter cell
 Decor.RADIUS=80 -- drawn within this of you
 Decor.BUILD_PER_STEP=2 -- cells built per step (a carpet cell is several hundred blades)
@@ -189,8 +193,38 @@ end
 
 -- The bits at ground point `at` for biome kind `kind` (DigCube.BIOMES
 -- index) in colour `tone`, added to `out`. `lush` 0..1: how grassy here.
+-- Little tetrapods for the Diamond biome, in the landmark's night slate (StarSpires): four
+-- square legs from one centre, a leg about half as thick as it is long, a little buried.
+local TETRA={Vector3.new(1,1,1).Unit,Vector3.new(1,-1,-1).Unit,Vector3.new(-1,1,-1).Unit,Vector3.new(-1,-1,1).Unit}
+local SLATE={Color3.fromRGB(16,18,30),Color3.fromRGB(24,28,44)}
+local function tetrapods(r: Random,m: Model,at: Vector3)
+ local n=r:NextInteger(2,4)
+ local size=r:NextNumber(1.6,3.2)
+ for k=1,n do
+  local leg=size*(k==1 and 1 or r:NextNumber(.55,.9))
+  local turn=CFrame.Angles(r:NextNumber(0,math.pi*2),r:NextNumber(0,math.pi*2),r:NextNumber(0,math.pi*2))
+  local low=0
+  for _,d in ipairs(TETRA) do low=math.min(low,turn:VectorToWorldSpace(d).Y) end
+  -- packed round the first so they touch
+  local a=r:NextNumber(0,math.pi*2)
+  local off=k==1 and Vector3.zero or Vector3.new(math.cos(a),0,math.sin(a))*(size+leg)*.62
+  local centre=at+off+Vector3.new(0,-low*leg*(1-Decor.TETRA_BURY),0)
+  local color=SLATE[r:NextInteger(1,#SLATE)]
+  for _,d in ipairs(TETRA) do
+   local dir=turn:VectorToWorldSpace(d)
+   local right=(math.abs(dir.Y)<.95 and Vector3.yAxis or Vector3.xAxis):Cross(dir).Unit
+   local p=part(m,Vector3.new(leg*.55,leg,leg*.55),CFrame.fromMatrix(centre,right,dir)*CFrame.new(0,leg/2,0),color)
+   p.CastShadow=true
+  end
+ end
+end
 local function build(r: Random,kind: number,tone: Color3,at: Vector3,near: boolean,lush: number,out: {Piece})
  local m=model()
+ if kind==8 then
+  tetrapods(r,m,at)
+  table.insert(out,{model=m,at=at})
+  return
+ end
  local roll=r:NextNumber()
  if kind~=3 and kind~=4 and roll<Decor.PATCH then
   -- A bit of green with flowers and a clump of grass on it.
@@ -250,7 +284,7 @@ end
 
 -- ctx: dig (DigCube, its biomes made), seed (the world seed), parent.
 function Decor.start(ctx: any)
- if not Decor.ENABLED then return end
+ if not Decor.ENABLED and not next(Decor.KINDS) then return end
  local D=ctx.dig
  local folder=Instance.new('Folder');folder.Name='BiomeDecor';folder.Parent=ctx.parent or workspace
  local cells: {[string]:{Bit}}={}
@@ -333,9 +367,14 @@ function Decor.start(ctx: any)
   local near=cx*cx+cz*cz<Decor.NEAR*Decor.NEAR
   -- Lush stretches and bare ones (a slow noise over the map).
   local lush=math.clamp((D.noise3(cx/Decor.LUSH,4.2,cz/Decor.LUSH,ctx.seed%100000)-.3)/.45,0,1)
-  local grassy=D.BIOMES[D.biomeAt(cx,cz)[3]].grass
+  local kind=D.biomeAt(cx,cz)[3]
+  -- With the decor off, only the biomes in KINDS are drawn.
+  if not Decor.ENABLED and not Decor.KINDS[kind] then return out end
+  local grassy=D.BIOMES[kind].grass
   local n
-  if grassy then
+  if kind==8 then
+   n=r:NextNumber()<.4 and 1 or 0 -- a little cluster in about every other cell
+  elseif grassy then
    carpet(i,j,r,out)
    n=r:NextNumber()<.12 and 1 or 0 -- the odd bush or pebble
   else
@@ -347,6 +386,7 @@ function Decor.start(ctx: any)
    local onHub=x*x+z*z<Decor.HUB*Decor.HUB or D.inLandmark(x,z,4)
    if inField and not onHub then
     local s=D.biomeAt(x,z)
+    if not Decor.ENABLED and not Decor.KINDS[s[3]] then continue end
     local pieces: {Piece}={}
     build(r,s[3],Color3.fromRGB(s[5],s[6],s[7]),Vector3.new(x,top,z),near,lush,pieces)
     for _,pc in ipairs(pieces) do

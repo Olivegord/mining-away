@@ -196,7 +196,7 @@ D.GROUND_DEEP=.24 -- how far the deeper layers lean toward the biome's colour
 D.BIOMES={
  {name='Ruby',ore=2},{name='Amber',ore=1},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3},{name='Violet',ore=4},
  {name='Stone'}, -- 7: the hub ground only (HUB_K)
- {name='Diamond',ore=5}, -- 8: the field's far corners, past Violet (owner, Nov 27: a Diamond area)
+ {name='Diamond',ore=5,reflect=.16}, -- 8: the field's far corners, past Violet (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective")
 }
 -- Grass over dirt (owner, Nov 26: "the start area should be grass, not
 -- stone, with dirt underneath"): a grass biome's top layer is its green,
@@ -373,6 +373,12 @@ function D.inLandmark(x: number,z: number,margin: number?): boolean
   if x>r[1]-m and x<r[3]+m and z>r[2]-m and z<r[4]+m then return true end
  end
  return false
+end
+-- A biome's ground sheen (BIOMES[k].reflect): the ground slabs and the top
+-- layer of dug rock take it.
+function D.groundReflect(x: number,z: number): number
+ if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return 0 end
+ return D.BIOMES[D.biomeAt(x,z)[3]].reflect or 0
 end
 D.HUB_SIDES=64
 D.HUB_K=nil :: number?
