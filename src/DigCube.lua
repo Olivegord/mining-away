@@ -233,10 +233,46 @@ D.biomeSeed=nil :: number?
 -- The hub ground (owner, Nov 27: the plots "should also just have the same
 -- ground as the middle"; then "radial plots should be grey, as should the
 -- entire circular base"): one round region over the hub and the plot ring,
--- plain grey stone (kind 7), flat (no wave or patches), stone strata under. It is the last entry of BIOME_SEEDS (index HUB_K, flag 1
+-- kind 7, flat (no wave or patches): grey plots and pad over stone, green
+-- walkways over dirt (HUB_GREEN, hubGreyAt below). It is the last entry of BIOME_SEEDS (index HUB_K, flag 1
 -- in slot 8); every other region is cut round it.
 D.HUB_GROUND_R=184 -- the plots end 176 out (Map.PlotRing PlotOuter)
 D.HUB_COLOR={174,176,178} -- grey; the hub pad's top (Server HubLawn) uses it too
+-- The walkways stay green (owner, Nov 27: "the walkways should still be
+-- green"): only the plots (Map.PlotRing's ring wedges: 80..176 out, 8 of
+-- them, sides LANE/2 off the spokes between them) and the pad are grey; the
+-- lanes between plots and the ring round the pad are the old lawn, grass
+-- over dirt.
+D.HUB_GREEN={126,196,96}
+D.HUB_PLOTS={inner=80,outer=176,lane=12,count=8}
+-- Grey here (a plot or the pad) rather than a green walkway?
+function D.hubGreyAt(x: number,z: number): boolean
+ local r=math.sqrt(x*x+z*z)
+ if r<68 then return true end
+ local P=D.HUB_PLOTS
+ if r<P.inner or r>P.outer then return false end
+ local step=math.pi*2/P.count
+ local a=(math.atan2(z,x)-step/2)%step -- angle past the last spoke
+ return r*math.sin(math.min(a,step-a))>=P.lane/2
+end
+-- The plots as convex slices (inner and outer arcs, sides on the lane lines).
+function D.hubPlotPieces(): {{{number}}}
+ local P=D.HUB_PLOTS
+ local out={}
+ local step=math.pi*2/P.count
+ local n=16
+ for k=0,P.count-1 do
+  local th=k*step
+  local i0,i1=th-step/2+math.asin(P.lane/2/P.inner),th+step/2-math.asin(P.lane/2/P.inner)
+  local o0,o1=th-step/2+math.asin(P.lane/2/P.outer),th+step/2-math.asin(P.lane/2/P.outer)
+  for s=0,n-1 do
+   local t0,t1=s/n,(s+1)/n
+   local function at(r: number,a: number): {number} return {math.cos(a)*r,math.sin(a)*r} end
+   table.insert(out,{at(P.inner,i0+(i1-i0)*t0),at(P.outer,o0+(o1-o0)*t0),at(P.outer,o0+(o1-o0)*t1),at(P.inner,i0+(i1-i0)*t1)})
+  end
+ end
+ return out
+end
 D.HUB_SIDES=64
 D.HUB_K=nil :: number?
 -- Make this server's biomes from its world seed (again only if it changed).
@@ -265,7 +301,7 @@ function D.useBiomes(seed: number)
    table.insert(out,{x,z,kind,tier,ch(c[1]),ch(c[2]),ch(c[3])})
   end
  end
- local g=D.HUB_COLOR
+ local g=D.HUB_GREEN
  table.insert(out,{0,0,7,1,g[1],g[2],g[3],1})
  D.HUB_K=#out
  D.BIOME_SEEDS=out;D.biomeSeed=seed;D.biomePolys={}
@@ -477,8 +513,10 @@ local function stripes(k: number): any
  local poly=cache.poly
  local s=(D.BIOME_SEEDS :: {{number}})[k]
  if k==D.HUB_K then
-  -- The hub ground: one flat grey piece.
-  cache.grad={dx=1,dz=0,px=0,pz=1,bands={},list={{poly=poly,color={s[5],s[6],s[7]}}}}
+  -- The hub ground: one flat green piece, the grey plots laid a hair over it.
+  local list={{poly=poly,color={s[5],s[6],s[7]}}}
+  for _,q in ipairs(D.hubPlotPieces()) do table.insert(list,{poly=q,color=D.HUB_COLOR,lift=.02}) end
+  cache.grad={dx=1,dz=0,px=0,pz=1,bands={},list=list}
   return cache.grad
  end
  local dx,dz=wave()
@@ -526,6 +564,7 @@ function D.biomePatches(k: number): {any}
 end
 function D.groundAt(x: number,z: number): (number,number,number)
  local s,k=D.biomeAt(x,z)
+ if k==D.HUB_K and D.hubGreyAt(x,z) then local g=D.HUB_COLOR;return g[1],g[2],g[3] end
  if k==0 or k==D.HUB_K then return s[5],s[6],s[7] end
  local g=stripes(k)
  local band=g.bands[math.floor((x*g.dx+z*g.dz)/D.STRIPE)]
@@ -582,7 +621,8 @@ function D.layerColor(cube: any,L: number,x: number,z: number): {number}
   local r,g,b=D.groundAt(wx,wz)
   if L==1 then return {r,g,b} end
   local c=D.strataColor(cube,L,x,z)
-  if D.BIOMES[D.biomeAt(wx,wz)[3]].grass then
+  local _,bk=D.biomeAt(wx,wz)
+  if D.BIOMES[D.biomeAt(wx,wz)[3]].grass or (bk==D.HUB_K and not D.hubGreyAt(wx,wz)) then
    local dirt=D.DIRT[math.min(L-1,#D.DIRT)]
    return mix(c,dirt,D.DIRT_SHARE)
   end

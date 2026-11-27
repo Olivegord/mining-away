@@ -3977,9 +3977,10 @@ end
 -- region is laid in chunk-grid pieces around them instead, so the rock
 -- shows; rebuilt only when the chunks it touches change.
 local SKIN_TOP,SKIN_THICK=DigCube.GROUND+.03,.2
-local function skinSlab(poly,color,parent,list)
+local function skinSlab(poly,color,parent,list,lift)
  if #poly<3 then return end
- for _,w in ipairs(DigCube.polyWedges(poly,SKIN_TOP-SKIN_THICK,SKIN_TOP)) do
+ local top=SKIN_TOP+(lift or 0)
+ for _,w in ipairs(DigCube.polyWedges(poly,top-SKIN_THICK,top)) do
   local p=Instance.new('WedgePart');p.Name='BiomeGround';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
   p.CastShadow=false;p.Material=Enum.Material.SmoothPlastic;p.Color=color
   p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
@@ -4020,7 +4021,7 @@ function scene.biomeGround(squares)
    local patches=DigCube.biomePatches(k)
    if key=='' then
     for _,pt in ipairs(patches) do
-     skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts)
+     skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts,pt.lift)
     end
    else
     -- Chunk-grid pieces, leaving out the rendered chunks.
@@ -4033,7 +4034,7 @@ function scene.biomeGround(squares)
       local x0,z0=DigCube.chunkCorner(i,j)
       if not skip[string.format('%d_%d',math.floor(x0+.5),math.floor(z0+.5))] then
        for _,pt in ipairs(patches) do
-        skinSlab(DigCube.clipRect(pt.poly,x0,z0,x0+W,z0+W),Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts)
+        skinSlab(DigCube.clipRect(pt.poly,x0,z0,x0+W,z0+W),Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts,pt.lift)
        end
       end
      end
