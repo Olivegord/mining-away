@@ -32,6 +32,9 @@ function G.start()
   if not v:IsA('BasePart') then return end
   local r=v:GetAttribute('Replaces')
   if type(r)~='string' or r=='' then return end
+  -- A replacement never moves here, even for a frame before the server's
+  -- Anchored reaches this client.
+  if not v.Anchored then v.Anchored=true end
   for key in string.gmatch(r,'[^,]+') do count(key) end
  end)
  local function retire(part)
@@ -41,12 +44,14 @@ function G.start()
   if type(key)~='string' or type(need)~='number' or need<=0 then return end
   local a=arrived[key]
   if a and a.n>=need then return end -- already here: nothing to cover
+  local frame=part.CFrame
   local ok,ghost=pcall(function()
    part.Archivable=true
    return part:Clone()
   end)
   if not ok or not ghost then return end
-  ghost.Name='RockGhost';ghost.Anchored=true;ghost.CanCollide=false;ghost.CanQuery=false;ghost.CanTouch=false
+  ghost.Anchored=true;ghost.CFrame=frame -- (anchored where it stood, before it is in the world)
+  ghost.Name='RockGhost';ghost.CanCollide=false;ghost.CanQuery=false;ghost.CanTouch=false
   ghost.Parent=holder
   local w=waiting[key]
   if not w then w={need=need,ghosts={},untilAt=os.clock()+G.MAX};waiting[key]=w end

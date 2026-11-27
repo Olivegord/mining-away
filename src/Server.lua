@@ -3959,6 +3959,7 @@ function scene.digGroundUpdate(extra)
    else
     local lo,hi=Vector2.new(r[1],r[2]),Vector2.new(r[3],r[4])
     local part=pl.template:Clone()
+    part.Anchored=true -- (owner, Nov 27: new pieces must never move; anchored before they are in the world)
     part.Name=pl.template.Name
     part.Size=Vector3.new(hi.X-lo.X,pl.template.Size.Y,hi.Y-lo.Y)
     part.CFrame=CFrame.new((lo.X+hi.X)*.5,pl.y,(lo.Y+hi.Y)*.5)
@@ -3979,6 +3980,7 @@ function scene.digGroundUpdate(extra)
    if not keep[piece] and not (piece.original and made[1] and made[1].original) then
     if piece.original then
      local ghost=piece.part:Clone()
+     ghost.Anchored=true
      for _,child in ipairs(ghost:GetChildren()) do if not child:IsA('Texture') then child:Destroy() end end
      ghost.Parent=piece.part.Parent
      piece.part.Parent=ground.archive
@@ -4622,6 +4624,10 @@ function scene.rockSwap(old,new)
  local need=0
  for _,part in ipairs(new) do
   if typeof(part)=='Instance' and part:IsA('BasePart') and part.Parent then
+   -- (Every part made for the dig is anchored before it is parented; this
+   -- only guards a template that was not: owner, Nov 27, "the new parts
+   -- jump. make sure they are anchored to start".)
+   if not part.Anchored then part.Anchored=true end
    need+=1
    local had=part:GetAttribute('Replaces')
    part:SetAttribute('Replaces',type(had)=='string' and had~='' and had..','..key or key)
