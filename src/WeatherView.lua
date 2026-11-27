@@ -620,7 +620,7 @@ function V:buildSky()
  -- The moon is a dark ringed world, half in shadow (free decal "Ringed
  -- Ilum", 82346446894327; owner, Nov 24: "a ringed realistic planet ...
  -- sells the otherworldy feel"), large in the sky. Client-side only.
- self.daySky.MoonTextureId=V.MOON;self.daySky.MoonAngularSize=V.MOON_SIZE
+ if not V.OWNER_SKY then self.daySky.MoonTextureId=V.MOON;self.daySky.MoonAngularSize=V.MOON_SIZE end
  self.skies={day=self.daySky}
  for name,spec in pairs(V.SKIES) do
   local sky=Instance.new('Sky');sky.Name='Weather_'..name
@@ -639,8 +639,14 @@ function V:buildSky()
  clouds.Enabled=true
  self.clouds=clouds
 end
-V.DAY_SKY='cartoon' -- the sky shown by day (nil: the authored sky)
+-- Owner, Nov 27: "remove the custom skybox in place of the one i just
+-- added". The owner's sky in Lighting is the sky at every hour: no cartoon
+-- day sky, no sunset or night skybox swapped in, and its moon is left as
+-- authored. (OWNER_SKY=false brings the V.SKIES swaps back.)
+V.OWNER_SKY=true
+V.DAY_SKY=nil -- the sky shown by day (nil: the authored sky; was 'cartoon')
 function V:setSky(name)
+ if V.OWNER_SKY then name='day' end
  if name=='day' and V.DAY_SKY and self.skies[V.DAY_SKY] then name=V.DAY_SKY end
  if self.currentSky==name or not self.skies[name] then return end
  local old=self.skies[self.currentSky]

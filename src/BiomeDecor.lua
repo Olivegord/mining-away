@@ -19,15 +19,17 @@
 -- away hides (a short ray down finds no ground at the surface).
 local Decor={}
 Decor.CELL=28 -- studs per scatter cell
-Decor.RADIUS=170 -- drawn within this of you
-Decor.BUILD_PER_STEP=14 -- cells built per step
+Decor.RADIUS=150 -- drawn within this of you (170 before the grass got thick)
+Decor.BUILD_PER_STEP=6 -- cells built per step (fewer since the grass got thick)
 Decor.STEP=.4 -- seconds between steps
-Decor.CHECKS=80 -- bits checked for ground per step
+Decor.CHECKS=160 -- bits checked for ground per step
 Decor.HUB=69 -- never on the round hub pad (its radius and rim)
 Decor.NEAR=230 -- within this of the hub the grass is thicker (welcoming)
+Decor.LUSH=110 -- studs: the size of the lush and bare stretches of grass
 Decor.PATCH=.16 -- share of bits in an ore biome that are a flower patch
 
 type Bit={model:Model,at:Vector3,shown:boolean}
+type Piece={model:Model,at:Vector3}
 
 local function part(parent: Instance,size: Vector3,cf: CFrame,color: Color3): Part
  local p=Instance.new('Part')
@@ -39,7 +41,13 @@ end
 local function tilt(r: Random,deg: number): CFrame
  return CFrame.Angles(math.rad(r:NextNumber(-deg,deg)),r:NextNumber(0,math.pi*2),math.rad(r:NextNumber(-deg,deg)))
 end
-local GRASS={Color3.fromRGB(128,190,104),Color3.fromRGB(150,206,118),Color3.fromRGB(108,172,96)}
+local function model(): Model
+ local m=Instance.new('Model');m.Name='Decor'
+ return m
+end
+local GRASS={Color3.fromRGB(128,190,104),Color3.fromRGB(150,206,118),Color3.fromRGB(108,172,96),
+ Color3.fromRGB(96,160,84),Color3.fromRGB(166,204,112),Color3.fromRGB(118,184,120)}
+local LIGHT,DARK=Color3.fromRGB(226,240,170),Color3.fromRGB(52,96,52)
 local PEBBLE=Color3.fromRGB(164,158,150)
 local PATCH=Color3.fromRGB(122,192,92)
 local STEM=Color3.fromRGB(86,150,70)
@@ -47,58 +55,116 @@ local BUSH={Color3.fromRGB(96,168,82),Color3.fromRGB(112,184,90)}
 local PETALS={Color3.fromRGB(255,214,74),Color3.fromRGB(255,138,170),Color3.fromRGB(255,250,240),
  Color3.fromRGB(176,140,255),Color3.fromRGB(255,150,92),Color3.fromRGB(120,196,255)}
 
--- A few flowers round `at`: a thin stem and a square head, one or two
--- colours per cluster so it reads as a patch, not confetti.
-local function flowers(m: Model,r: Random,at: Vector3,count: number,spread: number)
- local a=PETALS[r:NextInteger(1,#PETALS)]
- local b=r:NextNumber()<.5 and a or PETALS[r:NextInteger(1,#PETALS)]
- for _=1,count do
-  local h=r:NextNumber(.35,.75)
-  local base=at+Vector3.new(r:NextNumber(-spread,spread),0,r:NextNumber(-spread,spread))
-  part(m,Vector3.new(.08,h,.08),CFrame.new(base+Vector3.new(0,h*.5,0)),STEM)
-  local s=r:NextNumber(.22,.34)
-  part(m,Vector3.new(s,s*.6,s),CFrame.new(base+Vector3.new(0,h,0))*CFrame.Angles(0,r:NextNumber(0,math.pi/2),0),r:NextNumber()<.5 and a or b)
- end
+-- Owner, Nov 27: "the cute little enviromental decorations are far too
+-- small and predictable. like the grass and flowers. grass should overall
+-- be a LOT higher and dense, and have clumps randing from just a few to a
+-- decently big area". Grass is now clumps of tall blades (BLADE_H studs,
+-- tallest in the middle, shorter at the rim, so a clump is a soft mound),
+-- from a handful of blades to a meadow several studs across (clumpRadius).
+-- How much grass a cell has follows a slow noise (lush stretches and bare
+-- ones), so it does not come out evenly spread. A big clump is cut into
+-- pieces about PIECE studs across, each hiding on its own over dug ground.
+Decor.BLADE_H={1.3,3.4} -- blade height at a clump's middle, min..max
+Decor.DENSITY=1 -- blades per square stud
+Decor.MAX_BLADES=170 -- per clump
+Decor.PIECE=2.6
+
+-- A clump's radius: mostly small, sometimes medium, now and then big.
+local function clumpRadius(r: Random,lush: number): number
+ local u=r:NextNumber()
+ if u<.5-lush*.25 then return r:NextNumber(.5,1.3) end
+ if u<.86-lush*.2 then return r:NextNumber(1.5,3.2) end
+ return r:NextNumber(3.6,6.5)
 end
--- A tuft: a few thin rectangle blades.
-local function tuft(m: Model,r: Random,at: Vector3)
- for _=1,r:NextInteger(3,5) do
-  local h=r:NextNumber(.45,1.05)
-  local off=Vector3.new(r:NextNumber(-.35,.35),h*.5,r:NextNumber(-.35,.35))
-  part(m,Vector3.new(.16,h,.06),CFrame.new(at+off)*tilt(r,14),GRASS[r:NextInteger(1,#GRASS)])
+
+-- A clump of grass round `at`, radius `rad` (elliptical, turned), as one or
+-- more pieces.
+local function clump(r: Random,at: Vector3,rad: number,out: {Piece},flowerChance: number)
+ local tall=r:NextNumber(Decor.BLADE_H[1],Decor.BLADE_H[2])
+ local base=GRASS[r:NextInteger(1,#GRASS)]
+ local ex,ez=rad*r:NextNumber(.75,1.25),rad*r:NextNumber(.65,1.1)
+ local turn=r:NextNumber(0,math.pi)
+ local c,s=math.cos(turn),math.sin(turn)
+ local n=math.clamp(math.floor(math.pi*ex*ez*Decor.DENSITY+.5),3,Decor.MAX_BLADES)
+ local pieces: {[string]:Piece}={}
+ local function pieceAt(p: Vector3): Model
+  local key=math.floor(p.X/Decor.PIECE)..'_'..math.floor(p.Z/Decor.PIECE)
+  local pc=pieces[key]
+  if not pc then
+   pc={model=model(),at=Vector3.new((math.floor(p.X/Decor.PIECE)+.5)*Decor.PIECE,at.Y,(math.floor(p.Z/Decor.PIECE)+.5)*Decor.PIECE)}
+   pieces[key]=pc;table.insert(out,pc)
+  end
+  return pc.model
+ end
+ for _=1,n do
+  -- A point in the ellipse (sqrt for an even spread).
+  local a,d=r:NextNumber(0,math.pi*2),math.sqrt(r:NextNumber())
+  local lx,lz=math.cos(a)*d*ex,math.sin(a)*d*ez
+  local p=at+Vector3.new(lx*c-lz*s,0,lx*s+lz*c)
+  local h=tall*(1-.55*d*d)*r:NextNumber(.7,1.15)
+  local w=r:NextNumber(.18,.32)
+  local col=base:Lerp(r:NextNumber()<.5 and LIGHT or DARK,r:NextNumber(0,.22))
+  part(pieceAt(p),Vector3.new(w,h,.07),CFrame.new(p+Vector3.new(0,h*.5,0))*tilt(r,16),col)
+ end
+ -- Flowers poke up through a bigger clump now and then.
+ if rad>1.4 and r:NextNumber()<flowerChance then
+  local m=model()
+  Decor.flowers(m,r,at,r:NextInteger(3,math.floor(4+rad*2)),rad*.7,tall*.85)
+  table.insert(out,{model=m,at=at})
  end
 end
 
--- One bit at ground point `at` for biome kind `kind` (DigCube.BIOMES index)
--- in colour `tone`.
-local function build(parent: Instance,r: Random,kind: number,tone: Color3,at: Vector3,near: boolean): Model
- local m=Instance.new('Model');m.Name='Decor'
+-- Flowers round `at`: a thin stem and a square head, one or two colours per
+-- cluster so it reads as a patch, not confetti. Sizes vary a lot cluster to
+-- cluster (Nov 27: "too small and predictable").
+function Decor.flowers(m: Model,r: Random,at: Vector3,count: number,spread: number,lift: number?)
+ local a=PETALS[r:NextInteger(1,#PETALS)]
+ local b=r:NextNumber()<.5 and a or PETALS[r:NextInteger(1,#PETALS)]
+ local scale=r:NextNumber(.8,1.7)
+ local top=lift or 0
+ for _=1,count do
+  local h=(top+r:NextNumber(.5,1.1))*scale
+  local ang,d=r:NextNumber(0,math.pi*2),math.sqrt(r:NextNumber())*spread
+  local base=at+Vector3.new(math.cos(ang)*d,0,math.sin(ang)*d)
+  part(m,Vector3.new(.1,h,.1),CFrame.new(base+Vector3.new(0,h*.5,0))*tilt(r,8),STEM)
+  local sz=r:NextNumber(.3,.5)*scale
+  part(m,Vector3.new(sz,sz*.55,sz),CFrame.new(base+Vector3.new(0,h,0))*CFrame.Angles(0,r:NextNumber(0,math.pi/2),0),r:NextNumber()<.5 and a or b)
+ end
+end
+
+-- The bits at ground point `at` for biome kind `kind` (DigCube.BIOMES
+-- index) in colour `tone`, added to `out`. `lush` 0..1: how grassy here.
+local function build(r: Random,kind: number,tone: Color3,at: Vector3,near: boolean,lush: number,out: {Piece})
+ local m=model()
  local roll=r:NextNumber()
  if kind~=3 and kind~=4 and roll<Decor.PATCH then
-  -- A little bit of green with flowers on it, lying on the biome.
-  local w,d=r:NextNumber(2.4,4.2),r:NextNumber(2,3.6)
+  -- A bit of green with flowers and a clump of grass on it.
+  local w,d=r:NextNumber(3,6.5),r:NextNumber(2.6,5.5)
   local turn=CFrame.Angles(0,r:NextNumber(0,math.pi/2),0)
   part(m,Vector3.new(w,.08,d),CFrame.new(at+Vector3.new(0,.04,0))*turn,PATCH:Lerp(tone,.08))
-  flowers(m,r,at+Vector3.new(0,.08,0),r:NextInteger(3,6),math.min(w,d)*.36)
-  if r:NextNumber()<.6 then tuft(m,r,at+Vector3.new(r:NextNumber(-1,1),.08,r:NextNumber(-1,1))) end
+  Decor.flowers(m,r,at+Vector3.new(0,.08,0),r:NextInteger(3,9),math.min(w,d)*.4)
+  table.insert(out,{model=m,at=at})
+  if r:NextNumber()<.75 then clump(r,at+Vector3.new(r:NextNumber(-1.2,1.2),.08,r:NextNumber(-1.2,1.2)),r:NextNumber(.6,1.6),out,0) end
+  return
  elseif kind==3 or kind==4 then
-  -- Near spawn: more flowers and the odd bush (welcoming); farther out
-  -- mostly tufts.
-  local flower=near and .42 or .2
-  local bush=near and .1 or .03
+  -- Grass round the hub: clumps of every size, flowers (more near spawn)
+  -- and the odd bush or pebble.
+  local flower=near and .22 or .12
+  local bush=near and .07 or .03
   if roll<flower then
-   flowers(m,r,at,r:NextInteger(4,8),1.1)
-   if r:NextNumber()<.5 then tuft(m,r,at) end
+   Decor.flowers(m,r,at,r:NextInteger(4,14),r:NextNumber(.8,2.6))
+   if r:NextNumber()<.6 then clump(r,at,r:NextNumber(.6,1.8),out,0) end
   elseif roll<flower+bush then
-   local s=r:NextNumber(1.4,2.2)
+   local s=r:NextNumber(1.6,3)
    local c=BUSH[r:NextInteger(1,#BUSH)]
    part(m,Vector3.new(s,s*.8,s),CFrame.new(at+Vector3.new(0,s*.4,0))*CFrame.Angles(0,r:NextNumber(0,math.pi/2),0),c)
    part(m,Vector3.new(s*.7,s*.6,s*.7),CFrame.new(at+Vector3.new(r:NextNumber(-.2,.2),s*.95,r:NextNumber(-.2,.2)))*CFrame.Angles(0,r:NextNumber(0,math.pi/2),0),c:Lerp(Color3.new(1,1,1),.1))
-   if r:NextNumber()<.5 then flowers(m,r,at+Vector3.new(0,0,s*.7),r:NextInteger(2,3),.5) end
-  elseif roll<.9 then
-   tuft(m,r,at)
+   if r:NextNumber()<.5 then Decor.flowers(m,r,at+Vector3.new(0,0,s*.7),r:NextInteger(2,4),.6) end
+   clump(r,at,s*.8,out,0)
+  elseif roll<.95 then
+   clump(r,at,clumpRadius(r,lush),out,near and .35 or .2)
   else
-   local s=r:NextNumber(.35,.7)
+   local s=r:NextNumber(.35,.8)
    part(m,Vector3.new(s*1.3,s*.6,s),CFrame.new(at+Vector3.new(0,s*.2,0))*tilt(r,10),PEBBLE:Lerp(tone,.2))
   end
  elseif kind==1 or kind==2 then
@@ -124,8 +190,7 @@ local function build(parent: Instance,r: Random,kind: number,tone: Color3,at: Ve
    part(m,Vector3.new(.26,h,.26),CFrame.new(at+Vector3.new(r:NextNumber(-.6,.6),h*.4,r:NextNumber(-.6,.6)))*tilt(r,16),glow)
   end
  end
- m.Parent=parent
- return m
+ if #m:GetChildren()>0 then table.insert(out,{model=m,at=at}) else m:Destroy() end
 end
 
 -- ctx: dig (DigCube, its biomes made), seed (the world seed), parent.
@@ -149,19 +214,33 @@ function Decor.start(ctx: any)
   local r=Random.new((ctx.seed%1000003)*7919+i*73856093+j*19349663)
   local cx,cz=(i+.5)*C,(j+.5)*C
   local near=cx*cx+cz*cz<Decor.NEAR*Decor.NEAR
-  local n=near and r:NextInteger(2,4) or r:NextInteger(0,2)
+  -- Lush stretches and bare ones (a slow noise over the map).
+  local lush=math.clamp((D.noise3(cx/Decor.LUSH,4.2,cz/Decor.LUSH,ctx.seed%100000)-.3)/.45,0,1)
+  local grassy=D.BIOMES[D.biomeAt(cx,cz)[3]].grass
+  local n
+  if grassy then
+   n=math.floor((near and 2 or 1)+lush*(near and 5 or 4)+r:NextNumber(0,2))
+  else
+   n=near and r:NextInteger(2,4) or r:NextInteger(0,2)
+  end
   for _=1,n do
    local x,z=(i+r:NextNumber())*C,(j+r:NextNumber())*C
    local inField=math.abs(x)<D.GROUND_HALF-4 and math.abs(z)<D.GROUND_HALF-4
    local onHub=x*x+z*z<Decor.HUB*Decor.HUB
    if inField and not onHub then
     local s=D.biomeAt(x,z)
-    -- (Grass is a touch thicker: an extra tuft now and then.)
-    local kind=s[3]
-    local at=Vector3.new(x,top,z)
-    local m=build(folder,r,kind,Color3.fromRGB(s[5],s[6],s[7]),at,near)
-    local bit={model=m,at=at,shown=true}
-    table.insert(out,bit);table.insert(bits,bit)
+    local pieces: {Piece}={}
+    build(r,s[3],Color3.fromRGB(s[5],s[6],s[7]),Vector3.new(x,top,z),near,lush,pieces)
+    for _,pc in ipairs(pieces) do
+     local px,pz=pc.at.X,pc.at.Z
+     if px*px+pz*pz<Decor.HUB*Decor.HUB then
+      pc.model:Destroy()
+     else
+      pc.model.Parent=folder
+      local bit={model=pc.model,at=Vector3.new(px,top,pz),shown=true}
+      table.insert(out,bit);table.insert(bits,bit)
+     end
+    end
    end
   end
   return out

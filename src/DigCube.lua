@@ -375,6 +375,46 @@ local function recolour(r: number,g: number,b: number,x: number,z: number): {num
  local c=Color3.fromHSV((h+at(1.3)*D.WAVE_HUE)%1,math.clamp(sat*(1+at(5.1)*D.WAVE_SAT),0,1),math.clamp(val*(1+at(9.7)*D.WAVE_VAL),0,1))
  return {math.floor(c.R*255+.5),math.floor(c.G*255+.5),math.floor(c.B*255+.5)}
 end
+-- Owner, Nov 27: "there should be more color variation in plots. i know
+-- there are big picture gradients, but we need more variation". Each
+-- stripe is cut across into patches of uneven length (PATCH_MIN..MAX
+-- studs, the cuts different in every stripe, so it reads as a patchwork,
+-- not a grid), and each patch is turned a little more on top of the wave
+-- (PATCH_HUE, PATCH_SAT, PATCH_VAL). The cuts run on through biome
+-- borders; only the base colour changes there.
+D.PATCH_MIN,D.PATCH_MAX=22,62
+D.PATCH_HUE=.022
+D.PATCH_SAT=.14
+D.PATCH_VAL=.085
+local bandCuts: {[number]:{number}}={}
+local cutsSeed: number?=nil
+-- Stripe i's cut positions across the stripe, sorted.
+local function cutsFor(i: number): {number}
+ if cutsSeed~=D.biomeSeed then bandCuts={};cutsSeed=D.biomeSeed end
+ local c=bandCuts[i]
+ if c then return c end
+ local R=D.rng(math.floor(math.abs(D.biomeSeed or 1))%2147000*13+i*7919+101)
+ c={}
+ local u=-1600-R(0,D.PATCH_MAX)
+ while u<1600+D.PATCH_MAX do table.insert(c,u);u+=R(D.PATCH_MIN,D.PATCH_MAX) end
+ bandCuts[i]=c
+ return c
+end
+-- The patch index holding position u across a stripe (cuts[s] <= u < cuts[s+1]).
+local function patchIndex(cuts: {number},u: number): number
+ local lo,hi=1,#cuts
+ while hi-lo>1 do
+  local mid=(lo+hi)//2
+  if cuts[mid]<=u then lo=mid else hi=mid end
+ end
+ return lo
+end
+local function jitter(c: {number},i: number,s: number): {number}
+ local R=D.rng(math.floor(math.abs(D.biomeSeed or 1))%2147000*17+i*104729+s*7907+3)
+ local h,sat,val=Color3.fromRGB(c[1],c[2],c[3]):ToHSV()
+ local out=Color3.fromHSV((h+R(-1,1)*D.PATCH_HUE)%1,math.clamp(sat*(1+R(-1,1)*D.PATCH_SAT),0,1),math.clamp(val*(1+R(-1,1)*D.PATCH_VAL),0,1))
+ return {math.floor(out.R*255+.5),math.floor(out.G*255+.5),math.floor(out.B*255+.5)}
+end
 local function stripes(k: number): any
  D.biomePoly(k)
  local cache=D.biomePolys[k]
@@ -382,26 +422,44 @@ local function stripes(k: number): any
  local poly=cache.poly
  local s=(D.BIOME_SEEDS :: {{number}})[k]
  local dx,dz=wave()
+ local px,pz=-dz,dx -- across the stripes
  local W=D.STRIPE
  local lo,hi=math.huge,-math.huge
  for _,v in ipairs(poly) do local t=v[1]*dx+v[2]*dz;lo=math.min(lo,t);hi=math.max(hi,t) end
  local bands={}
+ local list={}
  for i=math.floor(lo/W),math.floor(hi/W) do
   local piece=D.clipHalf(poly,dx,dz,(i+1)*W)
   if #piece>=3 then piece=D.clipHalf(piece,-dx,-dz,-i*W) end
   if #piece>=3 then
    local cx,cz=0,0
-   for _,v in ipairs(piece) do cx+=v[1];cz+=v[2] end
+   local ulo,uhi=math.huge,-math.huge
+   for _,v in ipairs(piece) do
+    cx+=v[1];cz+=v[2]
+    local u=v[1]*px+v[2]*pz;ulo=math.min(ulo,u);uhi=math.max(uhi,u)
+   end
    cx/=#piece;cz/=#piece
-   bands[i]={poly=piece,color=recolour(s[5],s[6],s[7],cx,cz)}
+   local cuts=cutsFor(i)
+   local band={cuts=cuts,segs={},color=recolour(s[5],s[6],s[7],cx,cz)}
+   for si=patchIndex(cuts,ulo),math.min(#cuts-1,patchIndex(cuts,uhi)) do
+    local seg=D.clipHalf(piece,px,pz,cuts[si+1])
+    if #seg>=3 then seg=D.clipHalf(seg,-px,-pz,-cuts[si]) end
+    if #seg>=3 then
+     local sx,sz=0,0
+     for _,v in ipairs(seg) do sx+=v[1];sz+=v[2] end
+     sx/=#seg;sz/=#seg
+     local patch={poly=seg,color=jitter(recolour(s[5],s[6],s[7],sx,sz),i,si)}
+     band.segs[si]=patch
+     table.insert(list,patch)
+    end
+   end
+   bands[i]=band
   end
  end
- local list={}
- for _,band in pairs(bands) do table.insert(list,band) end
- cache.grad={dx=dx,dz=dz,bands=bands,list=list}
+ cache.grad={dx=dx,dz=dz,px=px,pz=pz,bands=bands,list=list}
  return cache.grad
 end
--- Biome k's stripe pieces: {poly, color} each.
+-- Biome k's patches: {poly, color} each.
 function D.biomePatches(k: number): {any}
  return stripes(k).list
 end
@@ -410,7 +468,11 @@ function D.groundAt(x: number,z: number): (number,number,number)
  if k==0 then return s[5],s[6],s[7] end
  local g=stripes(k)
  local band=g.bands[math.floor((x*g.dx+z*g.dz)/D.STRIPE)]
- local c=band and band.color or {s[5],s[6],s[7]}
+ local c={s[5],s[6],s[7]}
+ if band then
+  local seg=band.segs[patchIndex(band.cuts,x*g.px+z*g.pz)]
+  c=seg and seg.color or band.color
+ end
  return c[1],c[2],c[3]
 end
 -- The ground's patches inside a rectangle: {poly, color} each.
