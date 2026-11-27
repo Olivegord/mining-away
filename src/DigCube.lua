@@ -292,6 +292,7 @@ end
 --  toward the hub and away (local -Z and +Z).
 D.LANDMARKS={
  {name='Colonnade',kind=1,at={-700,120},w=140,front=84,back=38}, -- the ruined arches, a Ruby biome (tools/studio_colonnade.lua)
+ {name='Aqueduct',kind=1,at={-700,-300},w=160,front=34,back=34}, -- a broken arcade of banded columns, another Ruby biome (tools/studio_aqueduct.lua)
  {name='StarSpires',kind=8,at={850,-850},w=90,front=90,back=90}, -- black spires and glowing stars, a Diamond biome (tools/studio_star_spires.lua)
 }
 D.LANDMARK_SALT=27112026
@@ -328,6 +329,7 @@ function D.landmarkSites(): {any}
    for _,s in ipairs(out) do
     if x0<s.rect[3] and x1>s.rect[1] and z0<s.rect[4] and z1>s.rect[2] then overlaps=true end
    end
+   for _,s in ipairs(out) do if s.biome==k then overlaps=true end end -- one landmark per biome
    if x0>-half and x1<half and z0>-half and z1<half and nx*nx+nz*nz>clear*clear and not overlaps then
     table.insert(out,{name=l.name,x=x,z=z,face={fx,fz},rect={x0,z0,x1,z1},biome=k})
     break
