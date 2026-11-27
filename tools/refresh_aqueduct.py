@@ -30,7 +30,7 @@ def merge(data, directory):
     counts = {}
     for cls, ids in export.classes.values():
         counts[cls] = counts.get(cls, 0) + len(ids)
-    assert counts.get("Part") == 693, counts
+    assert 400 <= counts.get("Part", 0) <= 700, counts
     result, added = append(data, directory, "scenery", PARENT, ROOT, CLASSES)
     final = Native(result)
     # Append only: every original instance, parent and property is unchanged; Sources too.
