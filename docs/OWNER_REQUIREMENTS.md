@@ -4,7 +4,13 @@
 
 # Owner requirements
 
-## November 26 (latest, twelfth follow-up) — systems: things that recur; the vacuum drone's cube; the backpack holds the light drone
+## November 26 (latest, thirteenth follow-up) — lamp posts hold light drones; benches are drones that fly up
+
+Offered more things to give the recurring treatment (after the twelfth follow-up), the owner picked two: "2 is excellent" (the hub's lamp posts hold the same light drone in the same socket as the backpack, rising and flickering on at dusk) and "5 is good a little modified: when you sit on a bench it transforms a bit, revealing its a drones a flying up".
+
+Read: every lamp post around the hub (the bench lamps too) holds a light drone ball in a round socket on its cap; at dusk each one rises out, flickers on like the backpack's and hovers over its post, at dawn it drops back in. A bench is a drone in disguise: sitting wakes it, its legs fold into plain grey cube drones and it carries whoever sits up into the air, where it hovers; it sets down when everyone stands up. The others offered (sales as cubes, drone batteries as squares, tools hanging on the pack, one money chip) were not picked. Built in PROJECT_STATE.
+
+## November 26 (twelfth follow-up) — systems: things that recur; the vacuum drone's cube; the backpack holds the light drone
 
 "systems sytems systems. good games trhive on reoccuring THINGS." "the vacuumer should drop a mini vacuum out -- danglishing from a reused cord from pulling ores! and should it pipe into the backpack? no. instead, it should drop a cube made of a bunch of facets that you pick up, and lo and behold this cube fits ONE WHOLE CUBE in your backpack ui! wow. smart. one thing, make each cube store like 3x rock for now". "also start the player with grabbers too". "what is the light drone supposed to be. who knows? what about part of the exisitng backpack! smart, so it comes out leaving a small half circle hole in the top of the backpack when its dark, then flickers on! smart. while we are at it, the backpacks back should be visually showing the squares that are filling up. of course, only for aesthetics as the ui shows actual values". "while workign on these, look for other things in the game that can get the same treatment and tell me before".
 

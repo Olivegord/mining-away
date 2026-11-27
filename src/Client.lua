@@ -118,7 +118,7 @@ do
  if not ok then warn('[Weather] '..tostring(err)) end
  -- Cozy (Nov 26): sitting on a base bench locks the camera forward; a lens
  -- flare when you look at the sun.
- ok,err=pcall(Presentation.Bench.new,player)
+ ok,err=pcall(Presentation.Bench.new,player,soundscape)
  if not ok then warn('[Bench] '..tostring(err)) end
  ok,err=pcall(Presentation.Flare.new,player)
  if not ok then warn('[Flare] '..tostring(err)) end

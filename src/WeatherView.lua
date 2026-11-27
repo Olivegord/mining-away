@@ -773,7 +773,8 @@ end
 -- bench lamps in Map.CozyBenches and the posts around the hub in
 -- Map.CozyLamps) light up warm as the sky darkens and go out at dawn. They
 -- come on one by one, not all at once: each has its own small delay from
--- where it stands, so dusk walks around the hub.
+-- where it stands, so dusk walks around the hub. A cap that holds a light
+-- drone (Map.LampDrones, drawn by HelperView stepLamps) is left alone.
 function V:stepLamps(now)
  local clock=os.clock()
  if clock<(self.lampAt or 0) then return end
@@ -796,6 +797,15 @@ function V:stepLamps(now)
  end
  local dark=self:darkness(now)
  for _,lamp in ipairs(self.lamps) do
+  if lamp.part:GetAttribute('MA_DroneLamp') then
+   -- A light drone lives in this cap now (HelperView stepLamps): the cap
+   -- stays as it is.
+   if not lamp.handed then
+    lamp.handed=true;lamp.part.Material=lamp.material;lamp.part.Color=lamp.color
+    if lamp.light then lamp.light.Enabled=false end
+   end
+   continue
+  end
   local k=math.clamp((dark-.08-lamp.delay)/.4,0,1)
   local on=k>0
   if lamp.light then lamp.light.Enabled=on;lamp.light.Brightness=1.15*k end

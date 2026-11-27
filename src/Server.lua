@@ -8746,6 +8746,51 @@ RunService.Heartbeat:Connect(function(dt: number)
   end
  end
 end)
+-- The cozy benches are drones (owner, Nov 26: "when you sit on a bench it
+-- transforms a bit, revealing its a drones a flying up"). When someone sits,
+-- the bench gets MA_UpAt (a server time) and every client plays the same lift
+-- from it (src/BenchView.lua: the legs fold into cube drones and carry it
+-- up); when the last one stands up, MA_DownAt and it sets down. The bench
+-- here never moves. A friend can still sit while it wakes; after that its
+-- empty seats are switched off until it has landed, so nobody standing under
+-- it is pulled into a seat in the air.
+do
+ local WAKE,LANDED=.9,3.1 -- BenchView B.LIFT: WAKE; LAND+FOLD and a margin
+ local root=workspace:FindFirstChild('MiningAway')
+ local map=root and root:FindFirstChild('Map')
+ local benches=map and map:FindFirstChild('CozyBenches')
+ for _,bench in ipairs(benches and benches:GetChildren() or {}) do
+  local seats={}
+  for _,d in ipairs(bench:GetChildren()) do
+   if d:IsA('Seat') and d:GetAttribute('CozyBench')==true then table.insert(seats,d) end
+  end
+  if #seats==0 then continue end
+  local up,serial=false,0
+  local function closeEmpty()
+   for _,seat in ipairs(seats) do if not seat.Occupant then seat.Disabled=true end end
+  end
+  local function changed()
+   local sitting=0
+   for _,seat in ipairs(seats) do if seat.Occupant then sitting+=1 end end
+   serial+=1;local mine=serial
+   if sitting>0 and not up then
+    up=true;bench:SetAttribute('MA_UpAt',workspace:GetServerTimeNow())
+    task.delay(WAKE,function() if serial==mine and up then closeEmpty() end end)
+   elseif sitting>0 then
+    local woke=bench:GetAttribute('MA_UpAt')
+    if type(woke)=='number' and workspace:GetServerTimeNow()-woke>=WAKE then closeEmpty()
+    else task.delay(WAKE,function() if serial==mine and up then closeEmpty() end end) end
+   elseif up then
+    up=false;bench:SetAttribute('MA_DownAt',workspace:GetServerTimeNow())
+    for _,seat in ipairs(seats) do seat.Disabled=true end
+    task.delay(LANDED,function()
+     if serial==mine and not up then for _,seat in ipairs(seats) do seat.Disabled=false end end
+    end)
+   end
+  end
+  for _,seat in ipairs(seats) do seat:GetPropertyChangedSignal('Occupant'):Connect(changed) end
+ end
+end
 game:BindToClose(function()
  local pending=0
  for _,p in pairs(profiles) do pending=pending+1;task.spawn(function() removePlayer(p.player);pending=pending-1 end) end

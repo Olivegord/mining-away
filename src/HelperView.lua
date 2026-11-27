@@ -23,6 +23,9 @@
 --    gets dark it rises out, leaving the dark hole, flickers on with a beep
 --    and follows above and to the side; at day it drops back into the hole.
 --    Drawn for every player; it needs nothing from the server.
+--  * Lamp drones: every lamp post around the hub holds the same light drone
+--    in the same kind of socket (owner, Nov 26), rising and flickering on at
+--    dusk one post after another (stepLamps).
 local Players=game:GetService('Players')
 local Rope=require('./Rope')
 local HV={}
@@ -591,50 +594,140 @@ function HV:stepLights(now: number,dt: number)
    sq.LocalTransparencyModifier=hidden and 1 or 0
   end
   -- The light drone: in its socket by day; out and lit when it gets dark.
-  local socket=top.Position+top.UpVector*.0
+  local socket=top.Position
   local want=l.on and dark>.05 or (not l.on and dark>.12)
   if want~=l.on then
-   l.on=want;l.switchAt=now
-   if want then l.docked=false;l.pos=socket;l.vel=top.UpVector*9 end
+   self:switchLight(l,want,socket,top.UpVector,now)
    if want and player==self.me and self.ctx.audio and self.ctx.audio.beeps then
     self.ctx.audio:beeps(socket,{{1.5,0},{2,.08},{2.5,.16}},.7,.4)
    end
   end
-  if l.docked then
-   l.pos=socket;l.vel=Vector3.zero
-  else
-   -- Out: above and to the side, behind your shoulder, on a slow soft spring
-   -- that starts at once; going home it heads for the socket and drops in.
-   local goal=l.on and (root.CFrame:PointToWorldSpace(Vector3.new(2.3,3.3,.7))+Vector3.yAxis*math.sin(now*1.6+l.seed)*.18) or socket
-   local w,z=l.on and 3.6 or 6,l.on and .74 or 1
-   local acc=(goal-l.pos)*w*w-l.vel*2*z*w
-   l.vel+=acc*dt;l.pos+=l.vel*dt
-   if (goal-l.pos).Magnitude>30 then l.pos=goal;l.vel=Vector3.zero end
-   if not l.on and (socket-l.pos).Magnitude<.18 then
-    l.docked=true
-    if player==self.me then self:play('gravel_clink',socket,{level=.35,pitch=1.6}) end
-   end
-  end
-  local target=l.on and 1 or 0
-  l.k+=(target-l.k)*math.min(1,dt*(l.on and 2.2 or 3))
-  local k=l.k
-  if l.on and l.switchAt and now-l.switchAt<.9 and not reduced then
-   -- It rises dark, then flickers on: irregular blinks that settle.
-   local t=now-l.switchAt
-   if t<.3 then k=0
-   else
-    local blink=math.floor((t-.3)*22)
-    k=(blink%3==0 or blink%5==1) and .9 or .08
-   end
-  end
-  l.ball.Material=k>.05 and Enum.Material.Neon or Enum.Material.SmoothPlastic
-  l.ball.Color=GREY:Lerp(WARM,k)
-  l.light.Brightness=1.7*k;l.light.Enabled=k>.02
+  -- Out: above and to the side, behind your shoulder.
+  local goal=root.CFrame:PointToWorldSpace(Vector3.new(2.3,3.3,.7))+Vector3.yAxis*math.sin(now*1.6+l.seed)*.18
+  local k,docked=self:flyLight(l,socket,goal,dt,now,reduced)
+  if docked and player==self.me then self:play('gravel_clink',socket,{level=.35,pitch=1.6}) end
+  self:paintLight(l,k,1.7)
   l.ball.Position=l.pos
   l.ball.LocalTransparencyModifier=(hidden and l.docked) and 1 or 0
  end
  for player,l in pairs(self.lights) do
   if not seen[player] then l.folder:Destroy();self.lights[player]=nil end
+ end
+end
+
+-- One light drone, wherever it lives (on every backpack, on every lamp post
+-- around the hub): the same ball, the same socket, the same dusk. Docked in
+-- its socket by day; switched on it leaves the socket, stays dark .3 s,
+-- flickers irregularly for .6 s and settles lit, then hangs at its goal on a
+-- slow soft spring; switched off it heads home and drops in. Returns the glow
+-- (0..1) and true on the frame it docks.
+function HV:switchLight(l: any,on: boolean,socket: Vector3,up: Vector3,now: number)
+ l.on=on;l.switchAt=now
+ if on then l.docked=false;l.pos=socket;l.vel=up*9 end
+end
+function HV:flyLight(l: any,socket: Vector3,goal: Vector3,dt: number,now: number,reduced: boolean): (number,boolean)
+ local docked=false
+ if l.docked then
+  l.pos=socket;l.vel=Vector3.zero
+ else
+  local target=l.on and goal or socket
+  local w,z=l.on and 3.6 or 6,l.on and .74 or 1
+  local acc=(target-l.pos)*w*w-l.vel*2*z*w
+  l.vel+=acc*dt;l.pos+=l.vel*dt
+  if (target-l.pos).Magnitude>30 then l.pos=target;l.vel=Vector3.zero end
+  if not l.on and (socket-l.pos).Magnitude<.18 then l.docked=true;docked=true;l.pos=socket end
+ end
+ l.k+=((l.on and 1 or 0)-l.k)*math.min(1,dt*(l.on and 2.2 or 3))
+ local k=l.k
+ if l.on and l.switchAt and now-l.switchAt<.9 and not reduced then
+  -- It rises dark, then flickers on: irregular blinks that settle.
+  local t=now-l.switchAt
+  if t<.3 then k=0
+  else
+   local blink=math.floor((t-.3)*22)
+   k=(blink%3==0 or blink%5==1) and .9 or .08
+  end
+ end
+ return k,docked
+end
+function HV:paintLight(l: any,k: number,brightness: number)
+ if math.abs(k-(l.painted or -1))<.01 then return end
+ l.painted=k
+ l.ball.Material=k>.05 and Enum.Material.Neon or Enum.Material.SmoothPlastic
+ l.ball.Color=GREY:Lerp(WARM,k)
+ l.light.Brightness=brightness*k;l.light.Enabled=k>.02
+end
+
+-- The lamp posts around the hub hold light drones too (owner, Nov 26: the
+-- hub lamps become light-drone balls in sockets that rise and flicker on at
+-- dusk, like yours). The balls and sockets are authored in the map
+-- (Map.LampDrones, tools/studio_lamp_drones.lua; each Ball has the attribute
+-- LampDrone). At dusk each one wakes on its own small delay from where it
+-- stands, so dusk walks around the hub, rises out of its post, flickers on
+-- and hovers over it; at dawn it drops back in with a click. The cap under it
+-- no longer glows itself (WeatherView stepLamps skips a cap marked
+-- MA_DroneLamp).
+HV.LAMP={HOVER=1.55,BOB=.12,RANGE=20,BRIGHT=1.25,HEAR=60}
+function HV:scanLamps(): boolean
+ local root=workspace:FindFirstChild('MiningAway')
+ local map=root and root:FindFirstChild('Map')
+ local folder=map and map:FindFirstChild('LampDrones')
+ if not folder then return false end
+ local caps={}
+ for _,d in ipairs(map:GetDescendants()) do
+  if d:IsA('BasePart') and d:GetAttribute('CozyLamp') then table.insert(caps,d) end
+ end
+ local lamps={}
+ for _,ball in ipairs(folder:GetDescendants()) do
+  if ball:IsA('BasePart') and ball:GetAttribute('LampDrone')==true then
+   local at=ball.Position
+   -- The cap it sits in stops glowing on its own (this client only).
+   for _,cap in ipairs(caps) do
+    local flat=Vector3.new(cap.Position.X-at.X,0,cap.Position.Z-at.Z)
+    if flat.Magnitude<.5 and at.Y>cap.Position.Y then cap:SetAttribute('MA_DroneLamp',true) end
+   end
+   -- The same stable 0..1 from its place as WeatherView's lamps.
+   local h=(math.floor(at.X*7.31+at.Z*3.17)%97)/96
+   local light=Instance.new('PointLight');light.Name='LampGlow';light.Color=WARM;light.Range=HV.LAMP.RANGE
+   light.Brightness=0;light.Shadows=false;light.Enabled=false;light.Parent=ball
+   table.insert(lamps,{ball=ball,light=light,socket=at,delay=.16*h,seed=h*6.283,
+    pos=at,vel=Vector3.zero,k=0,on=false,docked=true,color=ball.Color,material=ball.Material})
+  end
+ end
+ self.lamps=lamps
+ return #lamps>0
+end
+function HV:stepLamps(now: number,dt: number)
+ if not self.lamps then
+  if now<(self.lampScanAt or 0) then return end
+  self.lampScanAt=now+3
+  if not self:scanLamps() then self.lamps=nil;return end
+  self.lampQuietAt=now+2 -- (no chorus of beeps on joining at night)
+ end
+ local dark=self.ctx.darkness and self.ctx.darkness() or 0
+ local camera=workspace.CurrentCamera
+ local eye=camera and camera.CFrame.Position
+ local reduced=self:reduced()
+ local audio=self.ctx.audio
+ for _,l in ipairs(self.lamps) do
+  if not l.ball.Parent then continue end
+  local line=.08+l.delay
+  local want=l.on and dark>line-.02 or (not l.on and dark>line+.02)
+  local near=eye~=nil and (l.socket-eye).Magnitude<HV.LAMP.HEAR
+  if want~=l.on then
+   self:switchLight(l,want,l.socket,Vector3.yAxis,now)
+   if want and near and now>=(self.lampQuietAt or 0) and audio and audio.beeps then audio:beeps(l.socket,{{1.5,0},{2,.08},{2.5,.16}},.62,.22) end
+  end
+  if l.docked and not l.on and (l.painted or 0)<=0 then continue end -- asleep
+  local goal=l.socket+Vector3.yAxis*(HV.LAMP.HOVER+math.sin(now*1.3+l.seed)*HV.LAMP.BOB)
+  local k,docked=self:flyLight(l,l.socket,goal,dt,now,reduced)
+  if docked and near then self:play('gravel_clink',l.socket,{level=.22,pitch=1.5}) end
+  l.ball.Position=l.pos
+  self:paintLight(l,k,HV.LAMP.BRIGHT)
+  if l.docked and not l.on and k<.02 then
+   -- Home: exactly as authored.
+   l.ball.Color=l.color;l.ball.Material=l.material;l.light.Enabled=false;l.painted=0
+  end
  end
 end
 
@@ -658,6 +751,7 @@ function HV:update()
  self:stepTexts()
  self:stepCubes(now)
  self:stepLights(now,dt)
+ self:stepLamps(now,dt)
 end
 
 function HV:destroy()

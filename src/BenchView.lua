@@ -6,6 +6,18 @@
 -- view just behind and above you, looking out where the bench faces (west,
 -- into the sunset), and stays there with a slow breathing drift. Jump to
 -- stand up; the normal camera comes back.
+--
+-- The benches are drones (owner, Nov 26: "when you sit on a bench it
+-- transforms a bit, revealing its a drones a flying up"). The two legs of
+-- every bench are grey cube drones asleep. When someone sits, the server
+-- marks the bench MA_UpAt (a server time, src/Server.lua); every client then
+-- plays the same lift from it: the legs wake with the drones' beep, turn and
+-- fold into plain grey cubes, the back leans a little, and the cubes carry
+-- the bench up B.LIFT.HEIGHT studs, where it hovers and sways. When the last
+-- one stands up (MA_DownAt) it sets down and the cubes stretch back into
+-- legs. Only the clients move the parts: the people sitting ride along on
+-- their seat welds, and the server's bench stays on the floor with its empty
+-- seats switched off while it flies.
 local RunService=game:GetService('RunService')
 local B={}
 B.BACK=5.4 -- studs behind the seat (the lamp posts stay out of the view)
@@ -24,8 +36,16 @@ local FONT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight
 
 local function smooth(t) t=math.clamp(t,0,1);return t*t*(3-2*t) end
 
-function B.new(player)
- local self={player=player}
+-- (WAKE and LAND+FOLD are mirrored in src/Server.lua's bench lifts.)
+B.LIFT={WAKE=.9,RISE=2.6,HEIGHT=7,LAND=2.4,FOLD=.5,BOB=.2,HEAR=60}
+local DRONE=Color3.fromRGB(174,170,165) -- HelperView's drone grey
+local CUBE=Vector3.one*1.2
+local LIFT_BIND='CozyBenchLift'
+
+function B.new(player,audio)
+ local self={player=player,audio=audio,benches={},scanAt=0}
+ -- Before the bench camera, so it reads the seat where it is this frame.
+ RunService:BindToRenderStep(LIFT_BIND,Enum.RenderPriority.Camera.Value-1,function() B.stepLifts(self) end)
  local function watch(character)
   local humanoid=character:WaitForChild('Humanoid',10)
   if not humanoid or character~=player.Character then return end
@@ -110,6 +130,115 @@ function B.stand(self)
   camera.CameraType=Enum.CameraType.Custom
   if self.fov then camera.FieldOfView=self.fov end
  end
+end
+
+------------------------------------------------------------------ lifts
+function B.scanLifts(self)
+ local root=workspace:FindFirstChild('MiningAway')
+ local map=root and root:FindFirstChild('Map')
+ local folder=map and map:FindFirstChild('CozyBenches')
+ for _,bench in ipairs(folder and folder:GetChildren() or {}) do
+  local back=bench:IsA('Model') and bench:FindFirstChild('Back')
+  if not back or not back:IsA('BasePart') or self.benches[bench] then continue end
+  -- The bench's own frame (tools/studio_cozy_benches.lua): its middle on
+  -- the floor, -Z where you look, the back at +Z.
+  local frame=back.CFrame*CFrame.new(0,-2.65,-1.33)
+  local b={model=bench,frame=frame,parts={},seen={up=bench:GetAttribute('MA_UpAt'),down=bench:GetAttribute('MA_DownAt')}}
+  for _,p in ipairs(bench:GetChildren()) do
+   if p:IsA('BasePart') then
+    table.insert(b.parts,{part=p,rest=p.CFrame,offset=frame:ToObjectSpace(p.CFrame),size=p.Size,
+     color=p.Color,material=p.Material,leg=p.Name=='Leg',back=p.Name=='Back'})
+   end
+  end
+  self.benches[bench]=b
+ end
+end
+-- Where a bench is at server time `now`: its height, how awake its legs are
+-- (0..1) and the time since it woke, or nil when it rests on the floor.
+function B.pose(b,now)
+ local L=B.LIFT
+ local up=b.model:GetAttribute('MA_UpAt');local down=b.model:GetAttribute('MA_DownAt')
+ if type(up)~='number' then return nil end
+ local function air(t)
+  local h=L.HEIGHT*smooth((t-L.WAKE)/L.RISE)
+  h+=math.sin(t*1.1)*L.BOB*smooth((t-L.WAKE-L.RISE*.6)/1.2)
+  return math.max(0,h),smooth(t/L.WAKE)
+ end
+ if type(down)=='number' and down>=up then
+  local t=now-down
+  if t>=L.LAND+L.FOLD then return nil end
+  local h0,w0=air(down-up)
+  return h0*(1-smooth(t/L.LAND)),w0*(1-smooth((t-L.LAND)/L.FOLD)),now-up,t
+ end
+ local h,wake=air(now-up)
+ return h,wake,now-up,nil
+end
+function B.place(b,h,wake,t)
+ local lift=math.clamp(h/B.LIFT.HEIGHT,0,1)
+ local sway=CFrame.Angles(math.sin(t*.53)*.016*lift,math.sin(t*.37)*.02*lift,math.sin(t*.71)*.024*lift)
+ local body=b.frame*CFrame.new(0,h,0)*sway
+ for _,r in ipairs(b.parts) do
+  local p=r.part
+  if r.leg then
+   -- A leg folds into a cube drone: a quarter turn, a 1.2 cube, a little
+   -- gap under the seat, drone grey, bobbing on its own under its corner.
+   local side=r.offset.Position.X>=0 and 1 or -1
+   local size=r.size:Lerp(CUBE,wake)
+   local top=r.offset.Position.Y+r.size.Y/2-.14*wake
+   local bob=math.sin(t*2.3+side)*.06*wake*lift
+   p.Size=size
+   p.CFrame=body*CFrame.new(r.offset.Position.X+side*.12*wake,top-size.Y/2+bob,r.offset.Position.Z)
+    *CFrame.Angles(0,side*wake*math.pi/2,0)*(r.offset-r.offset.Position)
+   p.Color=r.color:Lerp(DRONE,wake)
+   p.Material=wake>.5 and Enum.Material.SmoothPlastic or r.material
+  elseif r.back then
+   -- The back leans a little, for the sky.
+   local hinge=r.offset.Position-Vector3.new(0,r.size.Y/2,0)
+   p.CFrame=body*CFrame.new(hinge)*CFrame.Angles(.13*wake,0,0)*CFrame.new(0,r.size.Y/2,0)*(r.offset-r.offset.Position)
+  else
+   p.CFrame=body*r.offset
+  end
+ end
+end
+function B.settle(b)
+ for _,r in ipairs(b.parts) do
+  r.part.CFrame=r.rest;r.part.Size=r.size;r.part.Color=r.color;r.part.Material=r.material
+ end
+end
+function B.stepLifts(self)
+ local clock=os.clock()
+ if clock>=self.scanAt then self.scanAt=clock+4;B.scanLifts(self) end
+ local now=workspace:GetServerTimeNow()
+ local camera=workspace.CurrentCamera
+ local eye=camera and camera.CFrame.Position
+ for model,b in pairs(self.benches) do
+  if not model.Parent then self.benches[model]=nil;continue end
+  local h,wake,t,landing=B.pose(b,now)
+  -- The drones' beeps: up as it wakes, down as it sets off home; a soft
+  -- thump when it touches the floor.
+  local near=eye~=nil and (b.frame.Position-eye).Magnitude<B.LIFT.HEAR
+  local up=model:GetAttribute('MA_UpAt');local down=model:GetAttribute('MA_DownAt')
+  if up~=b.seen.up then
+   if near and h and not landing then B.beep(self,b,{{1.5,0},{2,.08},{2.5,.16}}) end
+   b.seen.up=up
+  end
+  if down~=b.seen.down then
+   if near and landing then B.beep(self,b,{{2.5,0},{2,.08},{1.5,.16}}) end
+   b.seen.down=down
+  end
+  if landing and landing>=B.LIFT.LAND and not b.thumped then
+   b.thumped=true
+   if near and self.audio and b.moving then self.audio:play('gravel_clink',b.frame.Position,{level=.4,pitch=.8}) end
+  elseif not landing then b.thumped=nil end
+  if h then
+   B.place(b,h,wake,t);b.moving=true
+  elseif b.moving then
+   B.settle(b);b.moving=false
+  end
+ end
+end
+function B.beep(self,b,notes)
+ if self.audio and self.audio.beeps then self.audio:beeps(b.frame.Position+Vector3.yAxis,notes,.8,.45) end
 end
 
 return B
