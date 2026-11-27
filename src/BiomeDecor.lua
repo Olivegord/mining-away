@@ -23,7 +23,10 @@ Decor.RADIUS=100 -- drawn within this of you
 Decor.BUILD_PER_STEP=2 -- cells built per step (a carpet cell is several hundred blades)
 Decor.STEP=.2 -- seconds between steps
 Decor.CHECKS=200 -- bits checked for ground per step
-Decor.HUB=69 -- never on the round hub pad (its radius and rim)
+-- Never on the hub ground: the round pad and the plot ring round it are one
+-- plain lawn (owner, Nov 27: the plots "should also just have the same
+-- ground as the middle"; DigCube.HUB_GROUND_R).
+Decor.HUB=184
 Decor.NEAR=230 -- within this of the hub the grass is thicker (welcoming)
 Decor.LUSH=110 -- studs: the size of the lush and bare stretches of grass
 Decor.PATCH=.16 -- share of bits in an ore biome that are a flower patch

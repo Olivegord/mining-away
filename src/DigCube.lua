@@ -228,6 +228,15 @@ D.BIOME_COLORS={
 }
 D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
 D.biomeSeed=nil :: number?
+-- The hub ground (owner, Nov 27: the plots "should also just have the same
+-- ground as the middle"): one round region over the hub and the plot ring,
+-- the hub lawn's own green, flat (no wave or patches), grass over dirt like
+-- any grass biome. It is the last entry of BIOME_SEEDS (index HUB_K, flag 1
+-- in slot 8); every other region is cut round it.
+D.HUB_GROUND_R=184 -- the plots end 176 out (Map.PlotRing PlotOuter)
+D.HUB_GREEN={126,196,96} -- the hub lawn (Server HubLawn uses this too)
+D.HUB_SIDES=64
+D.HUB_K=nil :: number?
 -- Make this server's biomes from its world seed (again only if it changed).
 function D.useBiomes(seed: number)
  if D.biomeSeed==seed and D.BIOME_SEEDS then return end
@@ -254,6 +263,9 @@ function D.useBiomes(seed: number)
    table.insert(out,{x,z,kind,tier,ch(c[1]),ch(c[2]),ch(c[3])})
   end
  end
+ local g=D.HUB_GREEN
+ table.insert(out,{0,0,D.BIOME_PLAIN[1],1,g[1],g[2],g[3],1})
+ D.HUB_K=#out
  D.BIOME_SEEDS=out;D.biomeSeed=seed;D.biomePolys={}
 end
 -- Keep the side of the line nx*x+nz*z=c where the value is <= c.
@@ -279,12 +291,51 @@ function D.clipRect(poly: {{number}},x0: number,z0: number,x1: number,z1: number
  return D.clipHalf(poly,0,1,z1)
 end
 -- Biome k's region (its Voronoi cell inside the field), with its box.
+-- The hub ground's outline: a HUB_SIDES-gon round HUB_GROUND_R (vertices
+-- on the circle, so a point inside the polygon is inside the circle).
+function D.hubPoly(): {{number}}
+ local out={}
+ local R,n=D.HUB_GROUND_R,D.HUB_SIDES
+ for i=0,n-1 do
+  local a=(i/n)*math.pi*2
+  table.insert(out,{math.cos(a)*R,math.sin(a)*R})
+ end
+ return out
+end
+-- Convex polygon `poly` minus the hub polygon, as convex pieces: the part
+-- outside edge 1, then of the rest the part outside edge 2, and so on.
+function D.cutHub(poly: {{number}}): {{{number}}}
+ local R,n=D.HUB_GROUND_R,D.HUB_SIDES
+ -- (Fast path: a piece whose box clears the circle.)
+ local lo,hi={math.huge,math.huge},{-math.huge,-math.huge}
+ for _,v in ipairs(poly) do lo={math.min(lo[1],v[1]),math.min(lo[2],v[2])};hi={math.max(hi[1],v[1]),math.max(hi[2],v[2])} end
+ if lo[1]>R or hi[1]<-R or lo[2]>R or hi[2]<-R then return {poly} end
+ local out={}
+ local rest=poly
+ local c=R*math.cos(math.pi/n)
+ for i=0,n-1 do
+  local a=(i+.5)/n*math.pi*2
+  local nx,nz=math.cos(a),math.sin(a)
+  local piece=D.clipHalf(rest,-nx,-nz,-c)
+  if #piece>=3 then table.insert(out,piece) end
+  rest=D.clipHalf(rest,nx,nz,c)
+  if #rest<3 then break end
+ end
+ return out
+end
 function D.biomePoly(k: number): ({{number}},{number})
  local cache=D.biomePolys and D.biomePolys[k]
  if cache then return cache.poly,cache.box end
  local seeds=D.BIOME_SEEDS :: {{number}}
  local N,H=D.BIOME_N,D.GROUND_HALF
  local s=seeds[k]
+ if k==D.HUB_K then
+  local poly=D.hubPoly()
+  local R=D.HUB_GROUND_R
+  D.biomePolys=D.biomePolys or {}
+  D.biomePolys[k]={poly=poly,box={-R,-R,R,R}}
+  return poly,D.biomePolys[k].box
+ end
  local i,j=(k-1)%N,(k-1)//N
  local poly={{-H,-H},{H,-H},{H,H},{-H,H}}
  for jj=math.max(0,j-2),math.min(N-1,j+2) do
@@ -323,6 +374,8 @@ end
 local NO_BIOME={0,0,3,1,232,222,100}
 function D.biomeAt(x: number,z: number): ({number},number)
  if not D.BIOME_SEEDS then return NO_BIOME,0 end
+ local hub=D.HUB_K
+ if hub and x*x+z*z<D.HUB_GROUND_R*D.HUB_GROUND_R then return (D.BIOME_SEEDS :: {{number}})[hub],hub end
  local N=D.BIOME_N
  local cs=2*D.GROUND_HALF/N
  local gi=math.clamp(math.floor((x+D.GROUND_HALF)/cs),0,N-1)
@@ -421,6 +474,11 @@ local function stripes(k: number): any
  if cache.grad then return cache.grad end
  local poly=cache.poly
  local s=(D.BIOME_SEEDS :: {{number}})[k]
+ if k==D.HUB_K then
+  -- The hub ground: one flat piece in the lawn's green.
+  cache.grad={dx=1,dz=0,px=0,pz=1,bands={},list={{poly=poly,color={s[5],s[6],s[7]}}}}
+  return cache.grad
+ end
  local dx,dz=wave()
  local px,pz=-dz,dx -- across the stripes
  local W=D.STRIPE
@@ -450,7 +508,8 @@ local function stripes(k: number): any
      sx/=#seg;sz/=#seg
      local patch={poly=seg,color=jitter(recolour(s[5],s[6],s[7],sx,sz),i,si)}
      band.segs[si]=patch
-     table.insert(list,patch)
+     -- (Drawn round the hub ground, which lies over every region near it.)
+     for _,cut in ipairs(D.cutHub(seg)) do table.insert(list,{poly=cut,color=patch.color}) end
     end
    end
    bands[i]=band
@@ -465,7 +524,7 @@ function D.biomePatches(k: number): {any}
 end
 function D.groundAt(x: number,z: number): (number,number,number)
  local s,k=D.biomeAt(x,z)
- if k==0 then return s[5],s[6],s[7] end
+ if k==0 or k==D.HUB_K then return s[5],s[6],s[7] end
  local g=stripes(k)
  local band=g.bands[math.floor((x*g.dx+z*g.dz)/D.STRIPE)]
  local c={s[5],s[6],s[7]}

@@ -3717,6 +3717,11 @@ do
  for _,plot in ipairs(ring and ring:GetChildren() or {}) do
   local c=plot:GetAttribute('Center')
   if plot:GetAttribute('AngleDegrees')==180 and typeof(c)=='Vector3' then table.insert(F.blocked,{c.X,c.Z,50}) end
+  -- Each plot's gate and the spot its owner's orbital storage stands on
+  -- (tools/studio_hub_square.lua) stay on solid ground.
+  local sign,store=plot:GetAttribute('SignSpot'),plot:GetAttribute('StorageSpot')
+  if typeof(sign)=='Vector3' then table.insert(F.blocked,{sign.X,sign.Z,8}) end
+  if typeof(store)=='Vector3' then table.insert(F.blocked,{store.X,store.Z,13}) end
  end
  for _,f in ipairs(scene.fields or {}) do
   if f.part and f.part:IsA('BasePart') then box(f.part.CFrame,f.part.Size,4) end
@@ -4049,7 +4054,7 @@ task.defer(function()
  if not (pad and pad:IsA('Part') and pad.Shape==Enum.PartType.Cylinder) or pad.Parent:FindFirstChild('HubLawn') then return end
  local lawn=Instance.new('Part');lawn.Name='HubLawn';lawn.Shape=Enum.PartType.Cylinder
  lawn.Anchored=true;lawn.CanCollide=false;lawn.CanQuery=false;lawn.CanTouch=false;lawn.CastShadow=false
- lawn.Material=Enum.Material.SmoothPlastic;lawn.Color=Color3.fromRGB(126,196,96)
+ lawn.Material=Enum.Material.SmoothPlastic;lawn.Color=Color3.fromRGB(table.unpack(DigCube.HUB_GREEN))
  lawn.Size=Vector3.new(.06,pad.Size.Y-.4,pad.Size.Z-.4)
  lawn.CFrame=pad.CFrame+Vector3.new(0,pad.Size.X*.5+.03,0)
  lawn.Parent=pad.Parent
@@ -4346,6 +4351,54 @@ function scene.digPlotLines()
    if part.Transparency~=want then part.Transparency=want end
   end
  end
+end
+-- Claimed plots (owner, Nov 27: "each radial plot should be claimed by a
+-- player and have placeholders that say like somebodys plot"). A player who
+-- joins takes the first open plot (Map.PlotRing, by PlotIndex; never the
+-- test plot) until they leave. The plot folder carries Owner (UserId) and
+-- OwnerName, the player MA_Plot (its PlotIndex), and the board on its gate
+-- reads OPEN PLOT or the owner's name. Nothing is kept in the profile: a
+-- plot is yours for this visit.
+function scene.plotFolders()
+ local ring=scene.map and scene.map:FindFirstChild('PlotRing')
+ local list={}
+ for _,plot in ipairs(ring and ring:GetChildren() or {}) do
+  if typeof(plot:GetAttribute('PlotIndex'))=='number' and not plot:GetAttribute('TestPlot') and plot:GetAttribute('AngleDegrees')~=180 then
+   table.insert(list,plot)
+  end
+ end
+ table.sort(list,function(a,b) return a:GetAttribute('PlotIndex')<b:GetAttribute('PlotIndex') end)
+ return list
+end
+function scene.plotSign(plot)
+ local name=plot:GetAttribute('OwnerName')
+ local text=type(name)=='string' and (string.upper(name)..(name:sub(-1):lower()=='s' and "' PLOT" or "'S PLOT")) or 'OPEN PLOT'
+ for _,d in ipairs(plot:GetDescendants()) do
+  if d:IsA('TextLabel') and d.Name=='PlotName' then d.Text=text end
+ end
+end
+function scene.claimPlot(p)
+ if p.plot and p.plot.Parent then return p.plot end
+ for _,plot in ipairs(scene.plotFolders()) do
+  local owner=plot:GetAttribute('Owner')
+  if owner==nil or not profiles[owner] then
+   plot:SetAttribute('Owner',p.player.UserId)
+   plot:SetAttribute('OwnerName',p.player.DisplayName)
+   scene.plotSign(plot)
+   p.plot=plot
+   p.player:SetAttribute('MA_Plot',plot:GetAttribute('PlotIndex'))
+   return plot
+  end
+ end
+ return nil
+end
+function scene.releasePlot(p)
+ local plot=p.plot;p.plot=nil
+ if plot and plot:GetAttribute('Owner')==p.player.UserId then
+  plot:SetAttribute('Owner',nil);plot:SetAttribute('OwnerName',nil)
+  scene.plotSign(plot)
+ end
+ if p.player.Parent then p.player:SetAttribute('MA_Plot',nil) end
 end
 function scene.digFieldStep()
  local F=scene.digField
@@ -7325,6 +7378,8 @@ logistics=Logistics.new({C=C,R=R,W=World,root=root,origin=home,profiles=profiles
   return logisticsTerrain:surface(x,z)
  end,
  guid=function() return Http:GenerateGUID(false) end,prices=prices,release=release,
+ -- Your orbital storage stands in your plot (Map.PlotRing StorageSpot).
+ plotSpot=function(p) local at=p.plot and p.plot:GetAttribute('StorageSpot');return typeof(at)=='Vector3' and at or nil end,
  recall=function(d) local p=profiles[d.owner];if p then leaveDroneField(p,d) end end,
  assignFleet=function(p,field,fleet)
   if not healthy(p) or not playerCanMine(p,field) or activeAssault(p) or #fleet==0 then return false end
@@ -8857,6 +8912,7 @@ addPlayer=function(pl)
   end
  end
  p.connection=pl.CharacterAdded:Connect(character)
+ scene.claimPlot(p)
  rebuildFleet(p,spawnAt);logistics:create(p);publish(p)
  if pl.Character then task.spawn(character,pl.Character) end
 end
@@ -8866,7 +8922,7 @@ local function removePlayer(pl)
  if scene.helpers then scene.helpers:remove(p) end
  p.leaving=true;RoleEffects.ClearAbility(pl.UserId);leaveField(p);if p.connection then p.connection:Disconnect() end
  if scene.fieldTools then scene.fieldTools:clear(p) end
- logistics:remove(p);packDelivery:clear(p)
+ logistics:remove(p);packDelivery:clear(p);scene.releasePlot(p)
  for _,d in ipairs(p.drones) do if d.digJob then scene.digDrop(d) end;release(d);spend(d);d.model:Destroy();drones[d.id]=nil end
  -- Wait for the one ordered economy operation, then final save/unlock. No default fallback.
  local deadline=os.clock()+12

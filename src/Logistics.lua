@@ -255,6 +255,9 @@ function L.new(ctx: any): any
     end
    end
   end
+  -- In the owner's claimed plot when they have one (Server plotSpot).
+  local spot=ctx.plotSpot and ctx.plotSpot(p)
+  if typeof(spot)=='Vector3' then base=spot end
   local function groundAt(x: any, z: any): any
    return ctx.groundHeight and ctx.groundHeight(x,z) or ctx.origin.Y-.5
   end
