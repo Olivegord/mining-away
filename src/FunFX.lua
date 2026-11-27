@@ -619,9 +619,16 @@ table.insert(Fun.LIGHTS,{name='Dawn',lamp=rgb(255,186,176),sun=.78,ambient=.76,o
 -- of the sun, a neutral (not yellow) key so pale ground stays a colour, a
 -- slightly lower fill so faces and pits have form, crisper shadows, thin
 -- clear air without glare, and the authored +.18 saturation pulled back.
-table.insert(Fun.LIGHTS,{name='Clear day',lamp=rgb(196,226,255),sun=.66,ambient=.8,outdoor=.74,ambientTint=rgb(222,230,246),outdoorTint=rgb(216,226,248),
- diffuse=.75,specular=.6,shadow=.22,exposure=-.12,sunTint=rgb(255,247,234),saturation=-.08,contrast=.08,tint=rgb(255,254,250),bottomTint=rgb(30,36,50),
- haze=.45,density=.75,glare=0,airColor=rgb(188,210,236),airDecay=rgb(104,142,198)})
+-- Owner, later the same night: "get a cartoon simple sky, and just tune the
+-- lighting, perhaps more atmosphere ... more saturated". Under the cartoon
+-- sky (WeatherView.V.DAY_SKY) the colour comes up well past neutral, the
+-- fill goes cooler and the sun a little warmer so lit and shaded sides
+-- differ in hue, and the air is thicker and coloured: a clear sky-blue
+-- that gathers with distance and gives the field depth, still without
+-- glare and still well under the old sun, so nothing burns out.
+table.insert(Fun.LIGHTS,{name='Clear day',lamp=rgb(120,196,255),sun=.68,ambient=.8,outdoor=.74,ambientTint=rgb(204,220,255),outdoorTint=rgb(198,216,255),
+ diffuse=.75,specular=.6,shadow=.22,exposure=-.1,sunTint=rgb(255,242,222),saturation=.14,contrast=.1,tint=rgb(255,253,248),bottomTint=rgb(26,40,72),
+ haze=.85,density=1.25,offset=.12,glare=0,airColor=rgb(150,200,250),airDecay=rgb(86,146,226)})
 Fun.CLEAR_DAY=#Fun.LIGHTS
 -- Owner, Nov 23 (night): "keep the current lighting as a preset, but bring
 -- back the pastel lighting for the default". Since Nov 26 (above) the

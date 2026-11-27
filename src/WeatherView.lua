@@ -81,6 +81,10 @@ local NIGHT_AIR=.8 -- the day sky's air brightness; darker skies darken the fron
 -- rock storm runs under the warm sunset sky and colours the air itself.
 V.SKIES={
  sunset={bk='rbxassetid://323494035',dn='rbxassetid://323494368',ft='rbxassetid://323494130',lf='rbxassetid://323494252',rt='rbxassetid://323494067',up='rbxassetid://323493360',stars=1200},
+ -- Owner, Nov 26: "get a cartoon simple sky". Our own skybox
+ -- (tools/cartoon_sky.py, assets/sky/ids.json): a saturated blue gradient
+ -- with flat white puffs round the horizon. It is the day sky now.
+ cartoon={bk='rbxassetid://82444544176856',dn='rbxassetid://84092119110528',ft='rbxassetid://114803307239449',lf='rbxassetid://128267417364621',rt='rbxassetid://82140226309804',up='rbxassetid://96315158658488',stars=0},
  night={bk='rbxassetid://116758234',dn='rbxassetid://116758314',ft='rbxassetid://116758367',lf='rbxassetid://116758446',rt='rbxassetid://116758478',up='rbxassetid://116758496',stars=3000},
 }
 -- The clear sky's clouds and sun rays by preset (FunFX.LIGHTS index).
@@ -92,14 +96,16 @@ V.MOON_SIZE=28
 -- bloom (it lifted the whole screen into a wash).
 V.DAY_FX={[1]={bloom=.35,dof=.06},[2]={bloom=.55,dof=.1},[3]={bloom=.3,dof=.06},[4]={bloom=.42,dof=.08},[5]={bloom=.5,dof=.1},
  -- Clear day (Nov 26, readable): barely any glow, so only lit things shine.
- [6]={bloom=.12,dof=.05}}
+ [6]={bloom=.15,dof=.05}}
 V.DAY_CLOUDS={
  [1]={cover=.36,density=.5,color=rgb(255,255,255),rays=.05},
  [2]={cover=.44,density=.55,color=rgb(255,196,170),rays=.18},
  [3]={cover=.3,density=.48,color=rgb(255,244,226),rays=.09},
  [4]={cover=.26,density=.5,color=rgb(112,122,160),rays=0},
  [5]={cover=.42,density=.55,color=rgb(255,214,214),rays=.14},
- [6]={cover=.34,density=.5,color=rgb(244,246,250),rays=0},
+ -- Clear day under the cartoon sky: its clouds are painted on, so no
+ -- volumetric ones over them.
+ [6]={cover=0,density=.5,color=rgb(255,255,255),rays=0},
 }
 
 local function shield(e)
@@ -633,7 +639,9 @@ function V:buildSky()
  clouds.Enabled=true
  self.clouds=clouds
 end
+V.DAY_SKY='cartoon' -- the sky shown by day (nil: the authored sky)
 function V:setSky(name)
+ if name=='day' and V.DAY_SKY and self.skies[V.DAY_SKY] then name=V.DAY_SKY end
  if self.currentSky==name or not self.skies[name] then return end
  local old=self.skies[self.currentSky]
  if old then old.Parent=self.skyShelf end

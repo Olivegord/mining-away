@@ -7,7 +7,9 @@ Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, eighteenth
 - **Old looks kept:** Pastel day, Sunset, Shadow day, Night and Dawn are unchanged and still on the lighting lamp (L); the lamp goes Clear day → day cycle → Pastel day → … → Dawn → Clear day.
 - **Studs** (`Fun.studs`, started from `Client.lua`): every block `Part`, `WedgePart` and `CornerWedgePart` in `workspace`, authored and made later, gets Roblox's `Studs` surface on all six faces, on the client only (attribute `NoStuds` opts a part out). Balls, cylinders, meshes and unions have no surfaces and are unchanged. Not stamped into the authored Edit map (runtime only).
 
-**Not verified:** how Clear day and the studs look in the owner's Play (see the handoff for what was checked in Edit).
+- **Cartoon sky and tuning** (owner, later: "get a cartoon simple sky, and just tune the lighting, perhaps more atmosphere ... more saturated"): our own skybox, made by `tools/cartoon_sky.py` (saturated blue gradient, flat white puffs, clouds only on the side faces and clear of every edge so no seams) and uploaded through Studio (`assets/sky/ids.json`). `WeatherView.V.SKIES.cartoon` is the day sky (`V.DAY_SKY`); sunset and night skies are unchanged. Clear day's volumetric clouds are off (painted ones instead). Clear day now: saturation +.14, contrast .1, cooler fill, slightly warmer sun, thicker sky-blue air (density x1.25, haze x.85, offset .12, no glare), bloom .15.
+
+**Not verified:** how Clear day, the cartoon sky and the studs look in the owner's Play; Roblox's face orientation of the skybox (the clouds are upright on each face, the gradient is seamless either way).
 
 ## November 26 (latest, seventeenth follow-up) — buried gems in the rock; they fall loose and break with the pickaxe and the crew
 
