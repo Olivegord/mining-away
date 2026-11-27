@@ -9,11 +9,9 @@
 //
 //   swift tools/mesh_gradients.swift <out-dir>
 //
-// It writes the UI set (ui_<name>.png, 512 px), the world ground
-// (ground.png, 1024 px over the 2048-stud field) and ground64.txt: the same
-// ground mesh drawn at 64 x 64 as base64 RGB, which DigCube.GROUND_MESH holds
-// so the server and every client colour the rock exactly like the ground
-// texture (src/DigCube.lua, D.groundAt).
+// It writes the UI set (ui_<name>.png, 512 px). (The ground was a mesh
+// gradient here too until the owner asked for biomes the same day:
+// tools/biome_map.py.)
 import SwiftUI
 import AppKit
 
@@ -92,59 +90,8 @@ let UI: [(String, Mesh)] = [
     rgb(255,160,130), rgb(220,96,128), rgb(255,120,104)])),
 ]
 
-// The ground: 10 x 10 colour points over the 2048-stud field (x across, z
-// down the image). An even grid puts no point on the hub itself: the four
-// nearest sit about 160 studs out, right on the ring of plots, each its own
-// saturated pastel, so the ground by the hub already has colour (a single
-// cream point there blended toward its opposite hues and read white under
-// the day haze, seen in Play on Nov 26). Each ring out is deeper (darker and
-// richer): deep colour is tough ground that pays more. The hue turns around
-// the hub with a twist: red for Ruby, orange for Amber, blue for Quartz,
-// purple for Violet, with yellow, green and pink plain ground between.
-func hsl(_ h: Double, _ s: Double, _ l: Double) -> (Double, Double, Double) {
-  let c = (1 - abs(2 * l - 1)) * s
-  let hp = (h.truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1) * 6
-  let x = c * (1 - abs(hp.truncatingRemainder(dividingBy: 2) - 1))
-  var r = 0.0, g = 0.0, b = 0.0
-  switch Int(hp) { case 0: (r,g,b)=(c,x,0); case 1: (r,g,b)=(x,c,0); case 2: (r,g,b)=(0,c,x)
-  case 3: (r,g,b)=(0,x,c); case 4: (r,g,b)=(x,0,c); default: (r,g,b)=(c,0,x) }
-  let m = l - c / 2
-  return ((r + m) * 255, (g + m) * 255, (b + m) * 255)
-}
-func groundMesh() -> Mesh {
-  let n = 10
-  var pts: [SIMD2<Float>] = [], cs: [Color] = []
-  // (lightness, saturation) per ring, the hub's ring first.
-  let rings: [(Double, Double)] = [(0.76, 0.86), (0.70, 0.80), (0.63, 0.76), (0.57, 0.72), (0.52, 0.70)]
-  for j in 0..<n {
-    for i in 0..<n {
-      pts.append(jitter(i, j, n, n, 0.30, 41))
-      let dx = Double(i) - 4.5, dz = Double(j) - 4.5
-      let ring = Int(max(abs(dx), abs(dz)) - 0.5)
-      let hue = atan2(dz, dx) / (2 * .pi) + Double(ring) * 0.06 + 0.02
-      let (l, sat) = rings[ring]
-      var c = hsl(hue, sat, l)
-      // A little warm stone in every colour keeps it ground, not neon.
-      c = (c.0 * 0.93 + 214 * 0.07, c.1 * 0.93 + 206 * 0.07, c.2 * 0.93 + 200 * 0.07)
-      cs.append(rgb(c.0, c.1, c.2))
-    }
-  }
-  return Mesh(w: n, h: n, points: pts, colors: cs)
-}
-
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "."
 MainActor.assumeIsolated {
   for (name, mesh) in UI { _ = write(mesh, 512, "\(out)/ui_\(name).png") }
-  let ground = groundMesh()
-  _ = write(ground, 1024, "\(out)/ground.png")
-  let small = write(ground, 64, "")
-  var bytes = [UInt8]()
-  for y in 0..<64 { for x in 0..<64 {
-    let c = small.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
-    bytes += [UInt8(max(0, min(255, (c.redComponent * 255).rounded()))),
-              UInt8(max(0, min(255, (c.greenComponent * 255).rounded()))),
-              UInt8(max(0, min(255, (c.blueComponent * 255).rounded())))]
-  } }
-  try! Data(bytes).base64EncodedString().write(toFile: "\(out)/ground64.txt", atomically: true, encoding: .utf8)
-  print("wrote \(UI.count) UI meshes, ground.png and ground64.txt to \(out)")
+  print("wrote \(UI.count) UI meshes to \(out)")
 }

@@ -5894,11 +5894,29 @@ function Field:surfaceY(at: Vector3): number?
  if view and view.cube then return view:surfaceY(at) end
  return nil
 end
+-- The biome you stand in, for the HUD's biome title (TacticalHUD.stepBiome):
+-- a new one counts once you have been in it half a second, so walking
+-- along a border does not flicker.
+function Field:stepBiome(root: BasePart?,now: number)
+ if not DigCube.GROUND_GRADIENT or not root or now<(self.biomeCheck or 0) then return end
+ self.biomeCheck=now+.2
+ local p=root.Position
+ local E=DigCube.FIELD.EXTENT
+ if math.abs(p.X)>E or math.abs(p.Z)>E then return end
+ local name,tier,color,id=DigCube.biomeInfo(p.X,p.Z)
+ if id~=self.biomeSeen then self.biomeSeen=id;self.biomeSince=now end
+ local player=Players.LocalPlayer
+ if now-self.biomeSince>=.5 and player:GetAttribute('MA_BiomeId')~=id then
+  player:SetAttribute('MA_Biome',name);player:SetAttribute('MA_BiomeTier',tier);player:SetAttribute('MA_BiomeColor',color)
+  player:SetAttribute('MA_BiomeId',id)
+ end
+end
 -- The pit lamp and shade follow the chunk you stand in; crossing a border
 -- hands them over, so the light does not jump.
 function Field:stepLamp(now: number)
  local dt=math.clamp(now-(self.lampAt or now),0,.25);self.lampAt=now
  local root=self:root()
+ self:stepBiome(root,now)
  local function inside(v: any): boolean
   if not root or not v or not v.cube then return false end
   local l=root.Position-v.origin

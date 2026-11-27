@@ -3776,11 +3776,12 @@ do
  end
  ground.plateTop=DigCube.GROUND
  ground.plateThick=ground.plates[1] and ground.plates[1].thick or 1
- -- The ground's mesh gradient (owner, Nov 26: "the ground itself should be
- -- a MASSIVE gradient of colors"): one texture over the whole field, laid in
- -- world position on every plate and every piece cut from one (alignTextures),
- -- so it runs on unbroken under the chunks. The rock's top layer takes the
- -- same colours from DigCube.groundAt.
+ -- The ground's biomes (owner, Nov 26: "there should be BIOMES so you know
+ -- what you are mining"): one map of flat-coloured regions over the whole
+ -- field (DigCube.GROUND_IMAGE), laid in world position on every plate,
+ -- every piece cut from one and the rock's top (alignTextures), so a border
+ -- runs on unbroken under the chunks. The rock takes the same colours from
+ -- DigCube.groundAt.
  if DigCube.GROUND_GRADIENT then
   for _,pl in ipairs(ground.plates) do
    local part=pl.template
@@ -3791,6 +3792,7 @@ do
    end
    -- (alignTextures does the same for every piece cut from it.)
    local t=part:FindFirstChild('GroundMesh')
+   t.Texture=DigCube.GROUND_IMAGE
    local hi=part.Position+part.Size*.5
    t.OffsetStudsU=(DigCube.GROUND_HALF-hi.X)%(DigCube.GROUND_HALF*2)
    t.OffsetStudsV=(DigCube.GROUND_HALF-hi.Z)%(DigCube.GROUND_HALF*2)
@@ -3878,7 +3880,7 @@ local function alignTextures(part,lo,origin)
    local hi=part.Position+part.Size*.5
    t.OffsetStudsU=(DigCube.GROUND_HALF-hi.X)%span
    t.OffsetStudsV=(DigCube.GROUND_HALF-hi.Z)%span
-  elseif t:IsA('Texture') and t.Face==Enum.NormalId.Top then
+  elseif origin and t:IsA('Texture') and t.Face==Enum.NormalId.Top then
    local u,v=t.StudsPerTileU,t.StudsPerTileV
    if u>0 and v>0 then
     t.OffsetStudsU=(origin.offU+(lo.X-origin.lo.X))%u
@@ -4272,6 +4274,9 @@ local function rockBlock(ch,x0,x1,y0,y1,z0,z1,L)
     if tex:IsA('Texture') and tex.Face==Enum.NormalId.Top then tex:Clone().Parent=part end
    end
    alignTextures(part,Vector2.new(ch.origin.X+x0,ch.origin.Z+z0),tilingOf(pl))
+   -- Biomes: the top's texture is the biome map; its sides take the
+   -- biome's colour (not the plate's one colour).
+   if DigCube.GROUND_GRADIENT then part.Color=Color3.fromRGB(c[1],c[2],c[3]) end
   end
  end
  return part
@@ -4423,6 +4428,8 @@ function scene.digCarve(job)
     result.Anchored=true;result.CanTouch=false;result.CastShadow=DigCube.ROCK_SHADOWS;result.UsePartColor=true;result.Color=block.part.Color
     result.Material=block.part.Material;result.MaterialVariant=block.part.MaterialVariant;result.Name='RockBlock'
     for _,tex in ipairs(block.part:GetChildren()) do if tex:IsA('Texture') then tex:Clone().Parent=result end end
+    -- A cut can shrink the block's box: pin the biome map to the world again.
+    alignTextures(result,Vector2.zero,nil)
     result.Parent=dig.rock
     scene.retireRockPart(block.part);block.part=result
    elseif (ok and not result) or (not ok and string.find(tostring(result),'empty')) then

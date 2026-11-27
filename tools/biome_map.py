@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""The ground's biomes: distinct regions you can see from where you stand.
+
+    python3 tools/biome_map.py
+
+Owner, Nov 26: "the map should not be an image wash mesh gradient???? there
+should be BIOMES so you know what you are mining. so there should still be
+distinct cells" and "biomes should NOT line up with the plots".
+
+The 2048-stud field is cut into Voronoi regions around jittered seeds (about
+146 studs apart, so a border runs through plots at any angle, never along
+the 88-stud chunk grid). Each region is one flat colour:
+
+  * kind (hue) = what it holds, in rainbow order around the hub: Ruby (red),
+    Amber (orange), Sand (yellow, plain), Moss (green, plain), Quartz (blue),
+    Violet (purple). An ore biome's gems lean to its ore.
+  * tier (depth of colour) = toughness: soft (pale, by the hub), firm, hard
+    (deep, the far field). Tough ground takes longer and pays more.
+
+No two neighbours share a kind and tier, or look nearly alike, so every
+region reads as its own cell.
+
+Writes two things from one generation, so they always agree:
+  * the seed table between the `biomes BEGIN` / `biomes END` lines of
+    src/DigCube.lua (the server and every client colour the rock and judge
+    the ground from it: D.biomeAt), and
+  * assets/biomes/ground.png, 1024 px over the field, laid on the ground
+    plates and the rock's top (Server.lua, GroundMesh texture). Upload it and
+    put its id in D.GROUND_IMAGE and assets/biomes/ids.json.
+"""
+import math
+import pathlib
+import random
+import struct
+import zlib
+
+import numpy as np
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DIGCUBE = ROOT / 'src' / 'DigCube.lua'
+OUT = ROOT / 'assets' / 'biomes'
+
+HALF = 1024      # the field runs -1024..1024 in x and z (DigCube.GROUND_HALF)
+N = 14           # seeds per side: 146-stud cells
+JITTER = .42     # seed jitter, a share of a cell (D.biomeAt searches 5 x 5)
+SEED = 2611262
+RES = 1024       # texture pixels per side (2 studs a pixel)
+SS = 4           # supersamples per axis: smooth, crisp borders
+SOFT, FIRM = 300, 700  # studs from the hub where firm and hard ground begin
+HUB_SOFT = 230   # always soft this close to the hub
+
+# Rainbow order around the hub. (name, colour per tier: soft, firm, hard)
+KINDS = [
+    ('Ruby', [(246, 194, 200), (236, 140, 152), (208, 88, 110)]),
+    ('Amber', [(250, 212, 166), (244, 170, 102), (222, 126, 56)]),
+    ('Sand', [(244, 232, 168), (232, 206, 104), (204, 168, 56)]),
+    ('Moss', [(202, 232, 184), (146, 202, 128), (92, 162, 96)]),
+    ('Quartz', [(190, 222, 246), (128, 186, 234), (72, 140, 206)]),
+    ('Violet', [(222, 204, 246), (176, 148, 232), (130, 98, 202)]),
+]
+
+
+def generate():
+    rng = random.Random(SEED)
+    cs = 2 * HALF / N
+    seeds = []
+    for j in range(N):
+        for i in range(N):
+            x = -HALF + (i + .5 + rng.uniform(-JITTER, JITTER)) * cs
+            z = -HALF + (j + .5 + rng.uniform(-JITTER, JITTER)) * cs
+            seeds.append([x, z])
+    xy = np.array(seeds)
+
+    # Neighbours, from a raster of the regions.
+    grid = nearest(np.linspace(-HALF, HALF, 600), np.linspace(-HALF, HALF, 600), xy)
+    adj = [set() for _ in seeds]
+    for a, b in ((grid[:, :-1], grid[:, 1:]), (grid[:-1, :], grid[1:, :])):
+        diff = a != b
+        for p, q in zip(a[diff].tolist(), b[diff].tolist()):
+            adj[p].add(q)
+            adj[q].add(p)
+
+    want = []
+    for x, z in seeds:
+        d = math.hypot(x, z)
+        f = math.atan2(z, x) / (2 * math.pi) * len(KINDS) + rng.uniform(-.55, .55)
+        kind = int(math.floor(f + .5)) % len(KINDS)
+        tier = 0 if d < SOFT else 1 if d < FIRM else 2
+        if d > HUB_SOFT and rng.random() < .22:
+            tier = min(2, max(0, tier + rng.choice((-1, 1))))
+        want.append((kind, tier, 1 + rng.uniform(-.03, .03)))
+
+    def colour(kind, tier, shade):
+        return tuple(max(0, min(255, round(c * shade))) for c in KINDS[kind][1][tier])
+
+    # Nearest the hub first; each takes the first look no placed neighbour shares.
+    order = sorted(range(len(seeds)), key=lambda k: math.hypot(*seeds[k]))
+    placed = {}
+    for k in order:
+        kind, tier, shade = want[k]
+        near = [placed[n] for n in adj[k] if n in placed]
+
+        def clash(kd, t):
+            c = colour(kd, t, shade)
+            for (k2, t2, c2) in near:
+                if (k2, t2) == (kd, t) or sum((u - v) ** 2 for u, v in zip(c, c2)) < 36 ** 2:
+                    return True
+            return False
+
+        soft_only = math.hypot(*seeds[k]) <= HUB_SOFT
+        tiers = [tier] if soft_only else sorted(range(3), key=lambda t: (abs(t - tier), t))
+        kinds = [kind, (kind + 1) % 6, (kind - 1) % 6, (kind + 2) % 6, (kind - 2) % 6, (kind + 3) % 6]
+        choice = None
+        for kd in kinds:
+            for t in tiers:
+                if not clash(kd, t):
+                    choice = (kd, t)
+                    break
+            if choice:
+                break
+        choice = choice or (kind, tier)
+        placed[k] = (choice[0], choice[1], colour(choice[0], choice[1], shade))
+    return seeds, [placed[k] for k in range(len(seeds))]
+
+
+def nearest(xs, zs, xy):
+    """Index of the nearest seed for every (z row, x column) point."""
+    X, Z = np.meshgrid(xs, zs)
+    best = np.full(X.shape, np.inf)
+    idx = np.zeros(X.shape, dtype=np.int32)
+    for k, (sx, sz) in enumerate(xy):
+        d = (X - sx) ** 2 + (Z - sz) ** 2
+        closer = d < best
+        best[closer] = d[closer]
+        idx[closer] = k
+    return idx
+
+
+def render(seeds, looks):
+    """The texture: pixel (u, v) from the field's +x,+z corner toward -x,-z
+    (how Roblox lays a Texture on a Top face)."""
+    xy = np.array(seeds)
+    cols = np.array([c for (_, _, c) in looks], dtype=np.float64)
+    step = 2 * HALF / RES
+    sub = (np.arange(RES * SS) + .5) / SS
+    world = HALF - sub * step
+    img = np.zeros((RES, RES, 3))
+    band = 64
+    for v0 in range(0, RES, band):
+        zs = world[v0 * SS:(v0 + band) * SS]
+        idx = nearest(world, zs, xy)
+        c = cols[idx]
+        img[v0:v0 + band] = c.reshape(band, SS, RES, SS, 3).mean(axis=(1, 3))
+    return np.clip(np.rint(img), 0, 255).astype(np.uint8)
+
+
+def write_png(path, img):
+    h, w, _ = img.shape
+    raw = b''.join(b'\x00' + img[y].tobytes() for y in range(h))
+
+    def chunk(tag, data):
+        return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
+    png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+    png += chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
+    path.write_bytes(png)
+
+
+def lua_block(seeds, looks):
+    lines = ['-- biomes BEGIN (tools/biome_map.py writes this block: do not edit by hand)',
+             f'D.BIOME_N={N}',
+             '-- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z',
+             'D.BIOME_SEEDS={']
+    row = []
+    for (x, z), (kind, tier, c) in zip(seeds, looks):
+        row.append('{%.1f,%.1f,%d,%d,%d,%d,%d}' % (x, z, kind + 1, tier + 1, *c))
+        if len(row) == N:
+            lines.append(' ' + ','.join(row) + ',')
+            row = []
+    lines += ['}', '-- biomes END']
+    return '\n'.join(lines)
+
+
+def main():
+    seeds, looks = generate()
+    OUT.mkdir(parents=True, exist_ok=True)
+    write_png(OUT / 'ground.png', render(seeds, looks))
+    text = DIGCUBE.read_text()
+    a = text.index('-- biomes BEGIN')
+    b = text.index('-- biomes END') + len('-- biomes END')
+    DIGCUBE.write_text(text[:a] + lua_block(seeds, looks) + text[b:])
+    counts = {}
+    for kind, tier, _ in looks:
+        key = KINDS[kind][0] + ' ' + ('soft', 'firm', 'hard')[tier]
+        counts[key] = counts.get(key, 0) + 1
+    print(f'{len(seeds)} biomes; ground.png written; DigCube.lua block updated')
+    print(', '.join(f'{k} {v}' for k, v in sorted(counts.items())))
+
+
+if __name__ == '__main__':
+    main()

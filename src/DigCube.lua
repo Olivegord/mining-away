@@ -168,72 +168,86 @@ end
 -- plate and publishes it (DigField TopColor); nil keeps the strata color.
 D.TOP_LOOK=nil :: {color:{number}}?
 ------------------------------------------------------------------ ground
--- The ground is one huge mesh gradient (owner, Nov 26: "the ground itself
--- should be a MASSIVE gradient of colors that is basically impossible to see
--- in a single plot, but looking everywhere it is a huge rainbow of ground
--- signifying different ores and toughness of ground!").
--- A real mesh gradient (SwiftUI MeshGradient, 10 x 10 colour points over the
--- 2048-stud field: tools/mesh_gradients.swift) is drawn twice: as the ground
--- texture (GROUND_IMAGE, on the plates) and as the 64 x 64 samples below,
--- which colour the rock's top layer the same everywhere (server blocks,
--- client pieces and rubble). What the colour means:
---  * hue = the ore the ground leans to: red Ruby, orange Amber, blue Quartz,
---    purple Violet (yellow, green and pink are plain ground). A gem dug there
---    is likelier to be that ore (groundOre, Server scene.digGem).
---  * depth of colour = toughness: the light pastels by the hub dig fast and
---    pay little; deep, darker colour out at the edges takes longer to break
---    (groundHardMul on every cell's HP, extra shovel scoops) and its rock
---    pays more (groundPriceMul). Toughness is read from the colour's
---    lightness, so what you see is what you dig.
-D.GROUND_GRADIENT=true
-D.GROUND_IMAGE='rbxassetid://91345305850262'
+-- The ground is cut into biomes (owner, Nov 26: "there should be BIOMES so
+-- you know what you are mining. so there should still be distinct cells";
+-- "biomes should NOT line up with the plots"). About 200 regions, each one
+-- flat colour, borders running through plots at any angle; the earlier
+-- smooth mesh-gradient wash (same day) is gone.
+--  * kind (hue) = what the ground holds, in rainbow order around the hub:
+--    Ruby red, Amber orange, Sand yellow, Moss green, Quartz blue, Violet
+--    purple. In an ore biome most gems are its ore (groundGemTier); Sand and
+--    Moss are plain ground, any ore.
+--  * tier (depth of colour) = toughness: soft (pale, by the hub), firm, hard
+--    (deep, the far field). Tough ground has more HP and more shovel scoops
+--    (groundHardMul, shovelHits) and its rock pays more (groundPriceMul);
+--    hard ground can hold Diamond.
+-- tools/biome_map.py makes the seed table below and the ground texture
+-- (GROUND_IMAGE: on the plates and the rock's top, in world position) from
+-- one generation, so the rock's colours and the texture agree.
+D.GROUND_GRADIENT=true -- (the name stays: false turns the biomes off)
+D.GROUND_IMAGE='rbxassetid://117800547541723' -- assets/biomes/ground.png
 D.GROUND_HALF=1024 -- the field's plates run -1024..1024 in x and z
-D.GROUND_N=64
-D.GROUND_DEEP=.24 -- how far the deeper layers lean toward the ground's colour
-D.GROUND_MESH='5Fa341i25Fez5Fax5Feu5Far41ao5FWm41Wh41Sd5FWa41aX41aS5FOO41OM41WH41SC41J+5FV55FN141Jw41Jr41Nm41Jf41JZ41JV41NT41JS41NR41dQ5FpQ415N42JN42ZL42lK421J43FJ5HVK4nhJ5HtJ439K44NK5IVJ4opL441K45BJ45JK45ZK45pJ4p1K46BJ4qJK46VJ4qdL4qtK4q1K4q9K4rJL4rVK4rhK4rxK4sFI48NK4sZH5Fa35Fa241e041ez41ix41iv41er5Fep41io41ij5Feg5Fed5FeY5FiU41aQ5VeO5FaJ5FWF5FWB5FV85FR341Ry5FRu41Nn5FRi5FJd5FNZ5FNW41ZW5FZV5FhT5FxR5GFQ42VN42lL42tM43BK43VK43ZJ5HpK44BL44JK5IVL5IhK5IxL5I9L45JK5JZL45pL451L4qBL46NL4qZL4qhL46pN4q1L4rBM47NL47VL47hK4r5K4sBK4sRK4sdH5Fe441e441i441u441u34ly341y141ux41qv5Fus5Fyo41um41ui5Fyd5Fua5VyX41qS5VmO5ViL5ViH5VaC5VZ+5lN45Vdz5FVu5FRp41Ri5FVf5FRf41db5Fpb41xX5F9V5GRT5GdS42tQ425O4nJO5HVN5HpM43xM5YBN5IVN5IZN5ItM5I5N5JFN5JZO45hN5JxN4p9O5KJO5KRN46hP5KlO5K1P469O47JO47VN47lM5L9M48JK48VL4shI5Fm64lq841u94129412/41+/41++41+841+642C35GCz5GCw5WGt5V+p5GCk5F+h5V+d5l6a5VuW51qS5liO5leL5liG5leA5VZ75lh15Vhw5Fdt5Vdo5FZm5Vpj5V1g5F9d5GJb5GdX42pU5WxT5G9T5HNR5HZQ5HpR5H5R5YFQ5YVQ5YhR5YxQ5I9Q5JJR5JdR45tR455R5J9S46JR5KRS46hS5KpR461S5LBR5LVR47lR479M48NL4shK48lK5Fi+41q/413B41/F42HG42PI42TJ42PI42PG42TB5GS/5GS85GS45Wa05Wax5WSu5mOp52Km52Cj51+e6F6b6FuX6FqT6FqO51qK5lqD51l+5lp45lp15lly5lpv5Vxq5GBn5GFi5WRf5Gdc5GtZ5G5W5HFV5XNV5nZU5ntT5X1U5YBT5YVT5IlS5YxT5JFT5ZVT5ZdU5JtU5J5T5aFV5aRU5aVV5qhW5atV5bBT5bZR5LtQ5MFO48VM48lL48tI5FjB41vD41/G41/L4WTP4mXR42bT42jS42fR42bN5WbL5mXI5WfE5mfA5mi+5Wq45mm26Gaz52Wv52Kr6GCn6F2k6Vue6F2Z6F2V6FyQ512L512F5lyB5V585V145l905WBw5WFr5WVm5GZi42pg5Wpd5W5b5XBZ5nNX5ndW5npX5n1V5oFV54VV5olW5Y9W5ZNX5pZX5JhX5JtX5J5X5Z9a5qFY5aZY5qlX5q9X5bZV5LtT48FP48dN48pL5M1J5FjE41vG42DL42LQ4mbV42ja4mnb42nb42nZ5GjW5GfV5WnS5WrQ52rL52vI52vF52rB52m96Ge66Ga26GSy6WKv6mCq6F+m6V+g6V+c52CW6F+R516N51+H5mCD52B95WF552F05mVv5mZq5Whk5Wli5mtf5m5d5nBb5nNa5nVa53pZ5X9Z54JY5ohY5oxa5ZBY5pNY5pZa5phb5ppb5p1c56Bc5qVb5qhZ56xZ5bVW5bxT5cJS5MlN481M5c9J5FnG41zJ4l/O42PU4mja4Wrf4mvj42ri42vh42rg5Wrc52rb52nY52vV52vR523O52zL52vI6GvF6GjA6Ge96WS56WS16WOw6mOs6GKn6GOi6GKd6GKX52GT52ON52KI52OC52R85mR252Rx52ds5mho52ll52ti525g5nFe6HNc6Hda53ta54Ba5oZa54lb549c5pFc55Nc5pZc55lc55pd559d56Jd56dc5q5Z5rZX5r1V5cRS5MlQ489L4tJJ5FrJ413L4l/Q42XW4Wjc4Wvh4m3l4mvl5Grl5Gjj5mjj52jg6Gje6Grb6Gra6GzW6GvU6GvR6GvN6GrJ6GnG6GfC6Ge+6Ge56Ge16Gax52ar52am6GWi52Wd52SX52SS6GOL6GOF52N+52R552Rz52Zv6Ghq52lk52ti521e6HFe6HRc53pb539b6IRd5old6Ixd55Fd5pJe6JVd55de55pe6J5e56Jd5qlc57Bb5bZW5cBU5MdS481P49FM4tNI41vM413P41/S4WTX4mfc4Wvh4Wrk4Wrl4mjl42jl5Wjl5Wjj5mfj6Gjh52ff52nd52va52zX5mzU52zR52vM5mzJ52vG52vD52u+52u56Wm06Giw6Gmq6Wil6Gef6GaZ6GWS6WWO6GSG6GSA6WR66GZ052du6Glp52pl6G1g6XFe6HRc6Hlc6X5c54Nc6Ihe6Ite6I5e55Fe6JNe6JVe55lf551f56Nd56lc5rFb5rhY5cBV5MlS4s5N4dNL4dVI5FvR413S4mDW4mHa32be3mni3Wvl3mvl3mjm3mjm32jn4Gjm4mnm4Wnl4Wvl4Gzi4G/g4XDd4nHb4nHX43HU5HLR5HHO5XDK52/F527B6G286m246muy62qu62uo62qi62ma6meU62aO62SH6WeB6Wd86Gh26mpw6Gxr6Gxl53Bh53Vf6Xdf6Hxf6IFf6INf6Ylg6Ixg6I9g6JJf6JRf6Jhe6Jtf56Bd56dd5rBb5bdX48BW4shS4c9P39VM4NdJ41zW417W4GDY32Tc3WXf22ni2Wrk2Wzl2Gzn2Gvo2Gzp2G3p2G3o2G/o2HLn2Hbm2HXl2Xbi23fg3Xfe3nfb4Hfa43bW5XXS53PO6XHJ63HF7W+/7W+77G+17G6w7G2p7Guj7Gqd7GqV7GmO62mJ62qD62p+62t36W5z629u6nFp6XRn6Hdk6Xpj6n5i6oJj6oRk6Ylj6Ytj6ZBi6JNi6JZh6Jtg56Be56Ze5q1b5bZZ48BV4sdS4NBN3tZL3NlI5FvZ413a32Db3WLd2mXf12fj1Gnk02rl0mzn0W/nz2/pz3LpznPqzXjqzXnqzXvp0Hzp1H3n2Hvl2nzk3Hvh4Xng5Hne53fa6nbW7HTR7nPN73PJ7nTD73O+7XO47XKw7W+q7W+k7G6d7G2Y7G6R62+N7G6F626A629763J163Jx63Ru63Zs63pr6nxq6oBp6oNp6odo6Ylm6Y1l6ZFj6ZVj6Jpi559g56Vf5qtd5bRZ471X4MdT4NBP3NVL29pJ5Frb41vb3l7e3GHf12Xg02jj0GjkzmrlzG3nym/oxnPqxXbqxXjqwn3rw37sxn/qy4Dr0X/p137p2n7p3n3n4nzm5Hzj6Hng7Hjd7njY7njU8HjQ8HnL7nfF7ne/7ne47nWx7nWr7XSm7HOf7XSa7HOV7HOO7HKK7HKE7HN/63V763V37Hd063ly63xx6n5u6oFv64Rs64Zt7Itr649o65Rn6Jtk559h56Vg6Kpd5bVb5L5X4cdV3dFP2thM2dxJ4lnd31ve3V3e2WHg1GTh0WfjzGnkymvlx23nxm/ownPqwHfqvnvru37svIDrwIHsxoDtzIHs1H/t2X7t3H7r4Xzq5nzo6Xzm7Hvi7nzf7nza737W7n7Q7n7L733E7nu/7nq47Xmx7nis7nen7nah7nic7naV7naR7nWM73WH7XeD7Xh/7Xh87Xl67Hp37Xx17H9164Fy7IVx64dw641s65Fq65hn6p9l6KVi6Kpg5rFd5L1X4MZU3tFQ2tlL2NxJ31rf3Vre2V7g1WHhz2Tiy2fjx2rlxWrmw23nwG7ovnPpvXbqunjqtn3rtYHsuIPsvIPtwoPuyIPuz4Lu1ILu2IHu3YHt4YHr5IDp54Hn6oLk6oPg7ILb7ILV7YLP74DJ7n3D736873638H2w73yq73uk8Huf7nqZ8HmT73mP7nqK73qG7nqC7nqA7Xx873177n547n927oJ274Rz7olx7o9v7JZs655p6qNk6Kth57Jf5Lpb4sRV3M9P2thN2d1J3Vnf2Vzf1l7g0mDgzGXjxmfkw2nlwGrlvmzlvW7ou3HpuHXqtXnqs3vrsYDssIHtsoPttobuu4XuwIjuxIjvyojvzojv04fu2obu3obr4obp5ofo54jl6Ybg6ofb7IbV74TP74PJ8ILC8IK88IK274Gw8ICq73+l8H6c8H2Y8H2T73+P73+J736F8H+C735+8IB774F574N274h07o1y7pVw7Zts7KNo66tl6bJg57de5L9Z4slV3NBS2dhM191J2Vrg1Vzg0V7gzGHhxWXjwGnlvmnlu2vlumzmuG7ot3HptHPps3XqsHnrq37qq4HsqoPtq4furojusIrutIvwuY3wvY7wwo3wyY3v0Y3v1ozu24vs4Ivq44vp5Yrl6ong7Yna74jV8ofO8YfI8IjD8Yi98Ya28IWw8YSq8oOl8YOe8YSY8YOR8ISL74WF74WA74V78Id474p27o907pZx7Z5u7aZr665n6rVh6Lxe5MBb4sdV3c9S2dRO1dlM1dxI1Frg0lvhzV7hxmTjwWXjvGjkuGnlt2rmtWvmtGzosm/nr3HprXXqrXfqqnvrpn7rpIPtoobuo4nupYzuqI7wqo/vrZLwspLxuZLwwZPxx5Lxz5Hw1ZDu24/u4I/r5Y7p6o3l7o3f8IzY8ozT8o7M843G8ozB8ou684my8oit84mm8ome8YuX8YqP8oyI8Ix/8I5674937pN07ply7qFw7als7LJn6rlk58Be5cVa4clX3c9U19RN1NhN0dtKzt1L0FrgzlzgyGDhw2HivGbkt2fls2rlsWvlsWvmrm3nrm7orHHpqXPqp3bqpHrqoH3snoLtnYXtnofunYzuoI3wopDwp5HxqZTxrZXxtJbwupXywpbyyJXyz5Xx1ZTw3JPu45Lr6ZLn7pHh8pDb85HW85LQ85LI85HC84+6846y846s8pCj8pGZ8ZKP8ZSG7pV875Z37Zl07J5x7aZv7a1u7bVo671j6MRg5Mhc4stX3M9U2NRS0tZOztlMy9tKyd1Kzlrhy1zhx17hwGLjuWXjtGjlr2nlrmnmrGvlqm3nqW3pp3DppHXqonbqn3rrm37smYLtmIXumorunYzvoI7wo5Hwp5PyrJTysJfytJjyu5jywZjyyJjyzpjy0pfy2pfw4pbu6ZXp7pTj85Xf9JXZ85fT8pfL85TE9JO78pSz9JKs85Oj85aZ8peN8ZqD8Jx57Z507KJz7Klx7rFu7blp68Fl6clg5cxc4c9Y29JU19VS0NdOzdpMyNtLxN1Lwt1Iy1vhyFviwl/ivGHitmXksGjkrGjlq2nlqGvmpmzopW3no2/pn3PqnHbrlnvrk4HskYTtlIbtl4rumozwoJDxpJPyqJXxrJbysJfytJn0uZn0wJr0xZv1ypv00prz2pjx45nt6Zfp75jl85bd9JjY9JnR9JjJ9ZfA85a385Ww9ZWn85ai8pia8pqP8Z6G8aB97qR17aZy7Kxx7LNv7bxs68Rn6Mth5NFc4NNY2dZV1NhSztlOx9tNwtxLvt1Ivd1Ix1rhxFrhwF/huWHis2TjrWflqWjkpWnlpGrmomvnoGznnW/pmXLqlXfqjnvrjH/si4XtjonulIzvmY/wn5PvpZTyqZfyrJjzr5v0s5zzuJz2vZ32w5z2ypz005zz3Zrw5pns7Zjn8pjh95jc9ZrW9JvP9JrF85m785ix85ep85ei85id85qX8Z6N8aGH8aR/7ql47axz7bBx7Ldv7L5r6cZn6c1k5tJg4dZa3NhW1NpUzdtPxttNvt1Kud1KuN1Iw1nhwVvhvF3htmLjr2TjqmbkpGjloWnloGrnnmnmnGvol2/qlHLqj3fqh33shYHshYXuiYrukZDvl5LwnpXxpJjxp5zzq5zyrZ71sZ/1tKD2uqD2v6D2yaD11J3z357u6Jvr8Znl9Zrg9pzb9JzS9ZzJ9Jy+85u19Jmr85ii85mc8pqZ852T8qCM8aWH8Kl/76x57bF07LVy6rxv6sJs6Mpn5tBl5dZg4dpf39xZ1d1Vz91Txd5Qvt5Ntd1Lsd5JwVrhvFzhuV3ismDirGTjpWfkoGflnmjlm2jmmWnmlmvok2/qjXLqhnjqf37rfITsgInuho7vkJPwmJjxnprwo53ypJ/zpqL1qaP2raP2saT3t6X2v6T2yqP016Ly4p7t7J7p8p3k9p3d9p7W9p/P9p/F9J649Jyt9Jyl85uc8pmW8pyU8p6Q8aOL8KiG8KyB77F77rV27Llz679w6sVt58xp5tFm5Ndj4txg395d2d9a0d9Vx99Sut5Mst1Mrt1KvFnhuVzhtV3hrmDhqGPiombjnGjlmWjllmnllGvmkmvojm7qiXLqf3nrd3/sdofteo3ugpTujZnvlZ7wm6HxnaTynqbzoKf0oan2pqr2qqr2s6n2vqr1zafy2qXu56Pp76Ll9qHg96HY9qPR9qLI9aO+9KKx9KGm85+c86CV8p6R86CP86KM8aaL8auG8bCC8LV97rp47r9068Nw6slt585p5tRl49li4d1h3+Fg3OJd1eBayuBWvOBPrd1Mp91JuljhtlvhsV7hq2HipWTjnmXjmGjklmjlk2nmkWjnkGroi23phXLqfHrqcoLtb4vtdpTuf5rviaDwkabxkKnxkqzykq7zlLD2l7D2nLH2pbH2sLH1wLDyz63w3azr66nn86jh96fb96rV96nM9qrC9ai29Kiq9aWf86WV86KP86SN86SM8qeL8qyI8bCG77WA77t97r967cR17Mhy6cxt6NBo5tVm4ttj395h3uFf3uNe2+Jd0OJYv99Trt5MpN1LtVjgs1rhr1zip2DioGTjmmXjlWfkkmflj2nmjmnnjGroiW3phHPqenvrcoTsbYztb5budp3vfqXwhKvwiK/yiLPyibXzibbzjbj1kLj0lrnzpLrysrjxxLbu1bTq47Pl7rDg9q/a+bDW+LDL97DC9q639q2r9aue9aqW9amO9KiL86mL866J8rGH8raE8byA78F87cV57Ml06s1v6tJr5ddo5Ntk4t1i3uFh3eFe2+Jd1+NayuFXu95Tq95Nnt1KsVjhrlrhqF7ho2Hhm2TjlWbkj2fljGjmimjmiWnmiGzohm7pg3Tqe3zrcYTsbY3tbZjuc6DveajwgK/xg7Xyg7jyg7vygr3yg8DyhcHyjcHxmMLwqMLtusHqzb/m3bzi6rvd9LnZ+LnR+LrL+LnB+Le39bWs9bOg9LGV9LCN9a+K9LGK9LSI87iG8r2D8MJ/78h77c1369Bz69Rv6ddq5dpn4t5j3uBi3OJf2eNe2OJd0OFaweFVs99Sp95Mm9xJr1nhq1rhpl3hnmHhl2TjjmfjimjlhmjlhWjmhmnnhWvohHDqgXbqfX7rc4frbpDtbZrvcaXvdKzxerPyfLryfr/ygMLyf8Xxfsjwgcjuh8vujszrnczpscvlxMri1sjf5cba8MTU98TO+MPI+cO/98K197+s972h97mX97eP+LWK97eK9ruI9cGF8sSC8cl/78577dR169Zy6tlu5dxo4t5m4OBi2uFg1+Jf0+FdzuFcxOFYuN9Uq95Pnt5MltxLq1jhp1rhoV/hmWHikGbkiWfkgmjlgWjmgWjngWrogG/of3TpfnvqeoLqc4zscJTubZ7vcKjxdbHxe7fzfb/yfsTygMjxgMzwf8/tgNHrgtPpitXll9bkqNbgvNXcztPZ39HT7M/P9s7K+c3E+M69+cy098mq+Mah+MKZ97+Q+L6L98CJ9sOJ9caF8syD8NF+7tV77Np36txx6N5s5OBo3uJl2eFi1uNh0uJezOJcxOFZu+FVrd9So95Ol91Lj91KqFrhpVvhnF7hlGHhi2Xjg2bifGjle2fme2nmfGznfXHofXjqfH/qeofrdZDscJnucKHuc6vwdLTyebzyfMT0gMrygs/xgdTvgtbsgtnphdrlit7gkt/dod/btd/Wx97S2tzO6dnJ8tjD+Ne++da3+dWv+dOn+M+f98yW+MiR+cWM+ceK98qI9c6G8tSB8Nl97d156uB06eJw5eNr4ONo2uRj0+RhzeRgyuFexOJbvOBYsd9Vpt9SnN5QkNxLit1Jo1nhn1vhmV/hj2LihmXjfWfkdmjmdmfmd2nneG7oeXTpeXzqeYTqeYvqdZPscpvtcqXudK/xeLjyesDzgMjzgs3zhdTyhdjuhtzqheDmiOLiieTdkObYnOjTsOfPwefL0uXH4+PC7uG99uC3+N+x+N6r99qk+Nid+NOX99CR+c2N98+L9dKI9NWF8NqC7t996+N46OVz6Ods4+Zp3eVl1eRjy+RhxOJeweFcueFbsuBYpuBUnN5Qk95MjN1Lht1KoVnhm1vhk17hiWLif2XjdmjjcWflc2jmc2vndHHodnjpdX/peIbqdZDrdJjqdKDtdanvd7LwebvyfcPzgcvzhdHyidfziNzuiuHrieTljOjgjenak+zUmu3Oqe7Ju+7Dzey/3um76ei18uaw9+as9+Wl9uKf+N+b99yX9teS99WP9tWL9NeH8tyF7uCA7eV86ud36Odx5eht3+Zo1+ZlzeRixONgvOFduOFcr+FYpuBUnd5Rk99OjN1Nht1Lgd1JnFjhl1zhkF/ihWPiemXicGfkbmfmb2nmb2vmcnHocXvpcoPqdIvqdZPqdJ3sdqXudqzuerXve7/ygMfzhM30htXzitryjOHwjOXrjOjljuvej+7Xk/DRmfHLo/PFsfK+xPG61u+25eyw8eqt9umn9umi9+ed9uSZ8+CW892T89yQ8tuM8N6H79+F7eOB7Od86eh36Ohx4+hs3eZo0+VmyeRiv+NguOJdseFbqOBYn99Ult9Rjd5Oh91Mgd1LfN1Jmljhk1zhi2DhgGPhdmbjbWjlamjla2nmbW7obXXob33ocYbqc5DrdJjrdKDrdqfsebDuebnvfcDxgsnyhdHyidfzi93yj+Pvjefrjuzlj+3fjvDYlPHQl/LIoPPCrvS8wvK20vGx4u6t7eyn9eqj9uqf9OmZ8ueW8uOV8OGS7t+P7t+M7uGI7OOE6uWA6Od96Od35+lx4udu3eZq0+Vly+RkwONhtuJdr+Bcp+FXneBUlN9TjN5Ogd1LfN5Ked1Kl1jgkFvgiGDhfWPic2bia2jkamnlbGnnbG/obHjoboDqborqcZPqcZ3qc6Trda3seLXtfL3ufsXwg8/whtbxh93xjOLvj+ftj+roju3gj+/ZkvHRlfPJnPPCpPS8tPO1xvOw1u+r5O6m7euk8+ud8uua8eqX7+eW7uST7eSR6+KP6eSL6eSI6OaF6OeC5uh95ul35ehy4ehv2+dp0uZnyeVkweNit+JgruJepuBYm99Vk99Tid9Qf91Med1LdtxJk1jhj1nhhl7hfWLhc2XjbGfkamjma2znanLna3robYPqb47qb5jqc6HqdKnsdbPreLvufsPugMzuf9buhtzuiOLui+fsjevnj+3hjfDbkPHTkfPKlfPCm/O7qPO1uvOwyPCs1u+m4u6h6+ue7Oya7eqX7eqV6+mT6OeR6OaQ5+aO5uaL5+aH5+eF5OiB4ul84ul54uh13ehv1+hrz+dnx+RlveNiteNgreFdpeFbm+BXkd9Th95Rfd5Mdt1Jct1Jj1fhjFjhhV3hfWHidWTibmfjaGrlaG3manTnan3pbIXqbZHqb57scqXrdK7rdrfseMHsf8nrgNLsg9rsh+LriebqjOroje3jju/bkPDVj/LLlPLDl/K7nvO0q/Owu/KqyPCm1u6h4O2d5uya5u2V5uyU5euS5eqR5umQ5eiP4umO4+iL4umI4uiF4emB4Ol93el43ehz2ehw1edtzuZoxOVmveNks+NhreJfpeFcm+BWkd9Vhd5Re95Lc95LbtxIi1fgiFnhglzhe2DhdGTibGnjZ2vlaG/maHfoaIHpbIrpbpXrb6Drc6rrc7Prd7zqesfqfc/qgdfphN7oiubni+nljO3jje/cj+/WjfHNkvLFlPK8mPK0oPKwrPKpu/Gmx++f0e+c2OyZ3eyV3u2T3uyR4OyR4euR4euQ4euP4OuM4eyK4eqI3+uF3eqB3Op92ep52Oh01ulx0OZuyedpwuVnu+RksuNhq+Jgo+FcmuBYj99Vhd5Sd91PcN1Lad1Jh1fhhVnhf1zheWHhcmTibGnkZ23kZXHmaHjnZoLoaY3qa5jrbqTrca/sdLjsdcLqe8vqf9TogtznhOTlh+njjO3hjO/cjvDWjvHPkPDGkPG9k/K1l/GvoPGprPClt++gwe+czO6Y0eyV1O6T1u2S1+2Q2+yP3OyO3+yP3uyN3uyO3uyL3uuI3OuF2+uC2Op+1ul60ul10Ohyy+huxeZsvuZoueVlseRiqeJgo+FfmOBZjt9Wg99Sdt5NbdxLaNxKg1fhgVnhfVzhd2HhcmXhbWrjZm7jZHTlZHznZYfpaJHqbJ7rb6ntcbTscr3qdsjpetHnf9nlhOHjiOfgi+zfjO7bje7Yju/Rj/DJkPC/kfC3kvCwmPGqoPGlqvCftO6bu+6Xw+6VyO6Syu6Qz+2P0u2P1uyO2eyN3OyO3e2O3u2N3O2K3OyJ2uyG1uuB1Ot90ul6zul1yuhxx+dvw+Zsu+VqteRmsONlquNiouJfmeBcjd9Wgt9Sdd5NaN1KYtxJgFfgfVjhelzhdmDicGXia2vjZXHkZHflYn7mY4rpZJXqaKLrbq/ucrjscsLqdszne9blgd3ihObgiOvdi+/bjO/XivDSjO/Lje/Dju+5j++wkO+slfCmne+hpe+drO6Yte6Uuu2Sv+6Qwu2PyO6OzO6N0u2O1++O2+2N3O2N2+6N2+6K2u2J1+yG1OuD0ep9zel6yel3x+h0wuhwv+ZuueZqsOZmrONkp+Nin+JgmeFdjeBbgd9UdN1Rad1MYN1Kelfheljhd1vhc2Hib2bia2vjZXHkY3jlYIDmY4zpY5nqZ6XtbrLtcb7tdMbqeNLmftrkgeLghujciu7aiu/Yie/Vi/DOjPDGjO++je60je6uju+nk+6imO6cnu6Zpu6Uq+2Ssu2Pt+2Nve6NxO2NyO6Mz+6N1u6N2O6O3O6O3O6N2u+L2O2I1eyG0uuCz+t+y+l8xul2wuhzwOdwuuZvtOZsr+ZpqeRlo+Rjn+FgmOFejuBZgN9Vc95QZt1NXN1KeFbhd1nhdFzhcWDhbmfhaGzjZXPjYXrkX4LmXo7mY5rqaKjsbLXucsLtdMvqedXlgN3ig+bdiOvZiu7Yi+7Wiu7SjO7LjO3DjO66iu2yiu2si+6njO6gku+cmO2Ynu6Tpe2Qqu6NsO2Lt+2Mvu6LxO6Mze6L0u6L1u6M2u+M2u6N2O2L1uyI0+yG0OyCyup9x+l6w+l3v+hzuudwteZtsOZrq+VnpONlnuNil+FfkeFdiOBaet5Ubd5RYd1NWd1KdFXhclrgcF7ibGPiaGriZXHkY3jkX3/mXofmX5PoY6HrZ67sbbntccbtcc/qd9blf9/jguXeherbie7Zi+/Xi+7ViO/Oie3Giu7Aiu23h+2wh+2qiO2mjOygj+2ble2WmuyRn+6Mpe2Mq+2Ksu6JvO2Kwu2Ky+6Jz+6J1e6J1e6K1O6I0uyGz+yDy+yBx+p7w+p5wOh1uudzt+dxsuZureVspuVnn+JjmeJhk+FeiuFbgt9ZdN5VZd1RXN1NUtxLbVbhbFrhamDhZ2fhZm7jY3jkX3/kXobmXZDmYZvpYKrrabbta8Hub8ztcdPqd9nneuDlf+bggurdhezbiO7XiO7Wh+3Rhu3Lhu3EiOu+hOy2heuvg+yphOykiOydjOyYkOuTk+yOmOyLn+uJqOuHsO2Gt+2FwOyGxu2GzO2Gzu2Gy+2Fy+2EyeyBxup9xOp7v+l4uul0t+hzs+dxr+ZtpuVqo+NmmuNkkuJgjeBeg99bed5Wbt5TZN1RVt1NT9xMZlbhZlzhZWPhZGrjX3TjX33jXYflXI/mXZvnX6bqYbPqaL3tbMjtb9Htcdnqd97neuLleubggOrehOzbhO7Zhu7Xg+3Tg+7OhOzHg+zBguy6fuyzgeuugOyng+uhg+ych+uWiuuQj+uNkeyJmeuGoeyDrOuDseyDt+2AvuyBweyAxOyBwut+wet+v+t7vet4u+l2uOh1tuhzsedwrOZupeVrneRmleNijOFehOFdfeBacd9WZd1TWt1QT9xNStxNYFfhYFzhYGXiYW/hXnvjXYXlXo3lXZfmYKLnYa7qZrnraMXtas/tb9bsctvqdd/oduTleufjfOjgfuzdf+3bf+3Zfu3Wf+zRfuzMf+vFfuu/fuu4f+qyfeqtfuunfuufgOqZg+qThuqNiuqJj+qGk+uCnOqAoet+q+p7r+t8tOt6tut7tut6uOp5uOt4uOh3t+l1tOh1sudzrudwp+ZuoeVql+Nlj+Fhh+FfgOBcd+BXbt9WZN5TW91ST91PRtxOXVfhXV/hXWjhXHPiW4LkXI3lXpbmXKDmYKjoYrXqZsDraMrsa9PtcNrsc97qc+LpdOXmeOfkeenheurge+vdfOzbeezXd+zVd+zPeezKduvDd+q8eOq3d+mwduqqeemle+mdfOqXf+mQf+mLgumGh+qBjel+k+l8nep5oep4pOp3qOp2rep3rul2rup1sul1seh0seh1ruhyqeZwouVumuVpkeRjieFhgeFde+Bccd5aaN5UXN5TVN1SSNxQRNxPWlfhW1/iWWziWnrkWojjXZTlXp3lYafnYbDoZbnqaMbqa87sa9ftcNvsc+Hrc+PpdObndubldujkdurhdurgdevcdevZc+vWderRdOvMcurHderBdOq7dem2dOmvdOmqcumid+idduiVeOmOeOmIfOmDgel/hul7i+l3kOl2lulzmulznulzo+h0pulzquhzrel0rud1rOZzpuZwnuVtlORmiuRigeFfe+Bcc+BbbN9ZZN5WWN1TUd1SS9xQRNxRWVfhWl7hWWzhW3riWofkXZXlX6HlY6rnZLPoZ73qasjra9Hrbdjsb97scuLrc+PpdOXocufmcuflcejjcOjhcOnfb+nbburZcOnUbunPbujLburFb+jAcOi7cOm0cemvceioc+ehc+eac+iSdeaOceiHdeiBduh9fOh5geh2ied1i+hzkehymehzn+hzo+hzp+h0qeh0p+dyoeZvmeVsj+NnheFhfOFedeBbbuBZZN5YXt5WVN1UT91TRNxRQdxRWVjhV2DhWGvhWXvjWojkW5TlW6DlX6rmYrPnY7zoZcTqZ87qa9brbdrrb97qb+DpcOLobePncOXlb+bjbufgbOfeaOjcaOjXbunVZ+nQaujKaejGbei/aui7aei2buevbeeobOeibOaabuaUa+eOaOiIa+eDbud/cud7ded5fOZ4guZ2ied2jud0luZ0nOZ0oOd0ouZ0oOdyneZwleVrjONnguNieuFecuFdbN9bZd9YXd1WUt5UTN1UQ9xUQtxSVVrhVGHiVW7iVXviWIjkW5blW6DlXarlYbHlYrnnZsDnZMjpZs7qadPqbNjpbNvpad3ma9/laeHlaeLjZuThaOXgZubbY+fYZObUaOjRZOjLZ+fGaefBZOi8Zee2ZuexZOeoZuaiZuadZOaUZOWPZeaLZeWGbeWEbuV/ceV+duV6eeV6f+Z5h+V3juZ1k+Z1leZzmeVymOVxk+Vvj+RrhuRnguNieeJfcuBdbeBdZd9aXd5ZVN1ZR91WQ91XQtxXUl3gUmPhUm7iVHrjVYjjVpPlWZ7lXKnlX7HlYLflYb3mYsPnYsnnZcznZdDoZNTnY9jmY9rlZd3lZeDkYuHhYOPgY+TdY+XZY+bWYubRZObNZOfIZ+bEY+a9Yea4ZOaxYeaqYOWkY+WdYuSYX+WSX+WPY+SKZOSHaeSEbOSBbeR9cuR8euR6f+R3guR2ieR0iuVyjeVxjeVviuVsh+RoguNnfeJjd+FgcOFebOBcZd9cXd9bVt1bT91aR91aQ91aTWDhT2XhT2/hTnvjUYfkVJPkWJ7lWqflX6/mXbXlX7rlXr3mYMHmYMTlYMjmYM3mXtDmYNTlX9nlXdzkW9/jXuHgYOPeYOPbYeXXYuXSX+bOYuXLYuXGYObBXea6X+W0YeSuX+SoYOOhXuSdXuOYZOKTXeSPY+SMZOOJZ+KEbOOBbeN/ceN7dON3eOR2fORzfeNxfuRvf+Rsf+Nre+NoeuNkd+JicuJfbuJebOFcZuBdX99dVt5fUd1eRN1fQt1fS2PhSmnhTHLiTXzjUInkVJTlVp/lWqblXK3lXLPlXbblXbnlXLrlXL3lW8DlWsTlWsrlWc7mWNPmW9jmWNvkWt7jW9/gWuLdXOLZXuPUXOTRXeTMXOTHXeTCW+S9XOO3XeSxWOOrW+OnXOKiX+OeXOKZXeKUW+KPXuKMYuKHYOKEYuKBZeJ9aON6a+J3buJ0buJxcOJucOJtb+Nqb+JnbuNkcOFhbuFgbOFea+FdZeBfX99eW95gTd1gR91iQtxkSWXhSW3hS3ThSn/iTYrjU5XkVJ/lWablW6zlXbDlXLLlWrXlW7blWrjlV7vlWb/lU8TlV8nlV83nVdLmVtblVdjlWNziWd3fWd/bWeHXVuHTVuHPUePLVuPGUuLAVeK6VeK2VuKxWOGqV+KnV+KhVuKdV+KZWuGUVeKQWOKLWeGIXeGEXeCAXOJ9XeF5X+F2XuFyYOJvYOJsYuFpZOJmY+FlZeFhZeFfY+FeZeFeYuFdX99gV99hVN5lR91nQt1nSGjhSG3hSnfhSn/iTYnkU5LjU53kVqPlV6fkWqnkWKzkWK/kV6/kVrHkVbXlVLjkU77lVMLmVMbmVcnnUs7mVdHlU9TjVdjhVdneV9vbU97XUN7UUODQTuDMU+HGUeLDUOK+T+K5UeK1TeKwTeKsUuCnUeOiTuKeUOGYUOGTUeGPUeGLUOCHUOGCTeF+TeB5UeF2UOBzUeFvU+FsUuFpV+FmXeFjW+JhXuFgYOFfXuJeXuBgW99iUt5nRt5pQ91sSGvgSW7hS3biS37iS4fjUY/jUZfjVZzjU6DkVKTkVabkVKbjU6rjUqvjUa7jUrDkUrXkT7rlTb/lTsLlUMbmUsrlUM3kTtDhUtPhT9XeT9jbTdrXTdzVTt3SS97PSuDLS+DGTeHDTOG/TOG7S+G4TOCyS+CtT+CoTOGkSeGfSeCaR+CVSOGRQeCNSeCJQ+CFQ+CARN9+QeF5R+B1SeFyUOFwUeBtU+BqVuBpWeBnW+BmV+BnVd5pTN1sS91tQ91vSG3hSXDhSnfhS33hS4XiTYziT5LjUJbjUJnjUZziUZ/iTqDjUKHiT6TjTqfjS6rjTK/kTLPkTbbkS7rlS7/lTcHkSsXkScnjTczhSs/gS9LeS9TcT9bZSdrXSdvUSN3RRt/PSt/MS+DITODGSt/CSOC/SOC6Q+C0R+CwQeGqRt+nR+CjR96eRt+aP+CWQ9+RPeCOOuCKPeCHPuCDR9+ASd98S996TN93UuB0UuBzVN9yVN9yTd5xSN5yQ91yQNxzSm/hSXLhTHbhS3vhTYPhTInhTY3iTpDhTpHiTpXhTpfhT5jiTJvhT57hTKDhS6ThTKfjS6viSK/jSbLjSbXjSbrkSbziRsDiTMPiR8fhSsrhRs3gSNDdRtPcRtbaPdnYRtvXRN3URt/SReDQSd/NQN/KRt/GPODAQt+8Qt+3Rd6yQ9+vQN+qRN+nQN6hQN6ePd6bPd+WOt6TRN+PQN6MP9+JR9+FSd+DSN+BTN5+Sd99St58Rt16Rt15QN54Qtx5SnDgSnLhS3fhS3vhSYHhS4XhS4jhS4rhTozhSo/hS5LhTJThTZbhSpjhSpzhSp7hS6HiSabiSqnhSavhR6/hSLPhQ7XhRrniRrzhScDhSMPhRcfgQ8rgQc7fQdDeQtTdRtfbRdrZRN3ZSN7XQuDXQt/UQ9/QQd/MQN/HQt7CQt+9Q965Rd61Q96wQ96sP9+oP96lQt6hQt6dO92ZQN6VQN6SQt2PR92ORt2JSt2IRt2FRt6CRNyAQt1+Q9x9Qtx8S3LhTHPhSnbgSnrhSn/hS4LgSYXgSojhSYrhSI3hSo/hS5HhSpPgSpfhSprhSpzhSJ7hR6PhQ6XhRKjhRavhRq/gR7HhQ7XhRLjhRrzhRr7hRcLhQsbhQsnhR8vhQc/fR9PfQ9fdQdrcQtzbQt7bRd7ZQ97YQ9/UPt/ORt/KQ97FRd3AQt27Rt24Q96yQt6vQ92qQt6mRdyjQ92eQ96dQt2XRN2TRN2RQtyPRt2MP92KQNyGQNyEQ9yBPdx/QNx9'
-local groundData: {number}?=nil
-local function groundSamples(): {number}
- if groundData then return groundData end
- local map={}
- for i=1,64 do map[string.byte(ALPHA,i)]=i-1 end
- local s=D.GROUND_MESH
- local out=table.create(#s//4*3)
- for i=1,#s-3,4 do
-  local a,b,c,d=string.byte(s,i,i+3)
-  local v=map[a]*262144+map[b]*4096+map[c]*64+map[d]
-  out[#out+1]=v//65536;out[#out+1]=(v//256)%256;out[#out+1]=v%256
+D.GROUND_DEEP=.24 -- how far the deeper layers lean toward the biome's colour
+D.BIOMES={
+ {name='Ruby',ore=2},{name='Amber',ore=1},{name='Sand'},{name='Moss'},{name='Quartz',ore=3},{name='Violet',ore=4},
+}
+-- lean: the share of an ore biome's gems that are its ore.
+D.BIOME_TIERS={{name='soft',tough=0,lean=.5},{name='firm',tough=.5,lean=.65},{name='hard',tough=1,lean=.8}}
+-- biomes BEGIN (tools/biome_map.py writes this block: do not edit by hand)
+D.BIOME_N=14
+-- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
+D.BIOME_SEEDS={
+ {-968.0,-960.4,4,3,92,163,97},{-854.5,-906.6,5,2,130,189,238},{-661.1,-993.9,6,3,130,98,202},{-567.8,-973.5,5,1,186,217,241},{-332.5,-981.1,6,2,179,150,235},{-203.7,-1002.4,5,3,72,139,205},{-46.4,-941.8,5,2,132,192,241},{114.8,-1005.3,1,3,206,87,109},{210.9,-954.6,6,1,225,207,249},{387.6,-950.4,6,2,176,148,232},{527.1,-978.6,5,3,74,144,211},{651.2,-909.5,6,3,128,97,199},{794.3,-917.6,6,1,220,202,244},{983.0,-928.6,6,3,127,96,197},
+ {-975.3,-755.4,5,3,72,141,207},{-790.4,-779.9,5,3,72,139,205},{-636.7,-754.9,5,2,128,185,233},{-470.0,-865.0,6,3,129,98,201},{-351.7,-863.1,5,2,126,183,230},{-170.3,-811.4,6,3,130,98,203},{-44.2,-793.8,5,3,71,138,202},{125.6,-774.3,6,3,131,98,203},{174.7,-810.7,6,2,173,146,228},{369.1,-806.2,6,3,127,96,197},{494.4,-818.7,6,1,226,207,250},{646.2,-833.7,6,2,175,148,231},{842.1,-760.3,6,3,130,98,202},{982.3,-832.8,6,2,174,146,229},
+ {-913.4,-713.8,6,3,129,97,200},{-753.8,-716.5,5,1,191,224,248},{-704.9,-642.7,5,3,73,142,209},{-545.4,-670.0,5,1,186,217,241},{-338.6,-635.7,5,3,73,142,209},{-204.1,-622.8,5,2,129,188,237},{-86.7,-637.5,6,1,220,202,244},{31.1,-621.5,5,1,190,222,246},{189.4,-694.1,1,3,207,88,110},{423.9,-619.6,1,2,232,137,149},{478.2,-663.9,6,2,177,149,234},{636.2,-695.3,6,3,127,95,197},{768.1,-656.3,1,3,210,89,111},{901.4,-608.1,1,1,239,189,194},
+ {-940.3,-518.5,5,2,131,191,240},{-763.9,-488.8,5,1,196,228,253},{-632.3,-456.0,4,2,145,200,127},{-563.7,-471.7,4,3,92,162,96},{-386.0,-527.7,5,2,126,182,230},{-232.4,-539.3,6,2,173,146,228},{-103.4,-454.5,5,2,126,184,231},{98.6,-556.1,6,1,226,208,250},{243.3,-478.3,6,3,133,100,206},{347.4,-551.7,6,2,171,144,226},{495.2,-528.1,6,3,127,96,198},{616.6,-519.1,6,1,217,199,240},{779.2,-451.6,1,2,239,142,154},{893.0,-475.9,2,3,218,124,55},
+ {-913.0,-412.0,5,3,73,141,208},{-845.2,-321.7,5,2,128,186,234},{-712.8,-405.1,5,3,70,136,201},{-566.4,-408.3,4,1,207,238,188},{-378.6,-373.1,5,1,191,223,247},{-235.1,-363.9,5,3,72,140,207},{-74.0,-372.0,5,1,192,224,248},{132.5,-381.2,6,2,176,148,232},{187.4,-367.7,6,1,226,208,250},{362.7,-398.0,1,1,241,190,196},{521.2,-379.6,6,2,179,150,235},{652.3,-406.6,6,3,128,97,199},{746.8,-328.4,1,3,208,88,110},{973.7,-306.9,6,3,132,99,205},
+ {-943.0,-190.4,4,3,92,162,96},{-776.7,-215.2,4,2,147,203,129},{-653.2,-262.9,4,3,92,162,96},{-514.6,-267.7,4,2,143,197,125},{-309.9,-229.7,5,2,124,181,227},{-253.1,-191.6,4,2,142,196,124},{-61.8,-242.8,5,2,124,181,227},{61.5,-269.1,5,3,73,142,209},{221.5,-241.0,6,2,177,148,233},{409.5,-181.5,1,2,243,144,156},{505.8,-273.7,6,1,225,207,250},{670.2,-167.6,1,2,235,140,152},{865.8,-246.5,1,1,244,192,198},{936.5,-222.9,1,3,214,90,113},
+ {-928.9,-84.2,4,1,204,234,186},{-755.4,-124.9,5,3,73,142,209},{-713.2,-100.0,4,1,203,234,185},{-463.9,-67.9,5,1,193,226,250},{-335.3,-45.7,4,1,200,230,182},{-222.2,-126.8,5,3,74,143,211},{-84.4,-118.7,5,1,186,217,241},{56.5,-34.0,1,1,244,192,198},{182.6,-94.9,2,1,251,213,167},{341.6,-98.5,6,1,221,203,244},{550.9,-127.0,6,2,178,150,235},{703.8,-106.5,1,3,203,86,107},{746.8,-27.0,1,2,230,137,148},{903.8,-22.6,6,3,132,99,204},
+ {-939.9,119.0,5,3,73,142,210},{-755.8,104.8,4,2,145,200,127},{-716.1,55.3,4,3,90,158,93},{-527.5,59.8,4,2,145,201,127},{-351.7,124.1,4,3,90,159,94},{-256.0,25.5,3,1,248,235,171},{-132.5,80.2,4,1,202,232,184},{110.8,120.5,2,1,245,208,162},{245.7,83.9,2,2,240,167,100},{323.8,133.0,1,1,242,190,196},{527.1,72.9,1,2,241,143,155},{666.4,51.3,1,1,245,193,199},{807.6,130.2,2,3,221,125,56},{893.3,41.3,1,3,206,87,109},
+ {-1001.3,268.7,4,2,147,203,129},{-863.5,246.5,4,3,93,164,97},{-617.2,223.1,3,2,239,212,107},{-508.2,221.6,5,2,127,184,232},{-320.6,243.0,4,1,204,235,186},{-260.5,183.3,4,2,143,197,125},{-56.0,164.8,6,1,228,210,253},{129.9,225.1,2,2,250,174,104},{231.6,225.7,1,2,229,136,148},{374.5,221.2,2,2,238,166,100},{545.3,268.6,1,1,241,190,196},{674.6,182.8,1,3,202,86,107},{746.2,253.8,1,2,234,139,151},{975.8,277.7,2,2,237,165,99},
+ {-988.9,354.0,4,1,203,233,185},{-836.8,388.2,4,2,142,196,124},{-611.4,360.3,3,3,200,165,55},{-475.2,418.5,3,2,225,200,101},{-413.2,360.6,3,1,248,236,171},{-197.6,330.5,3,2,229,204,103},{-85.4,404.3,3,3,201,166,55},{78.1,327.2,3,1,248,236,171},{274.7,330.8,1,1,248,196,202},{338.7,415.4,2,3,219,124,55},{452.9,330.2,2,1,254,215,169},{655.1,391.3,2,3,227,129,57},{858.8,316.1,1,3,202,86,107},{933.5,403.4,1,2,239,142,154},
+ {-924.2,494.8,4,3,90,159,94},{-848.3,482.3,3,3,198,163,54},{-672.5,516.3,4,3,93,163,97},{-517.7,568.8,3,1,245,233,169},{-362.3,485.7,3,3,210,173,58},{-163.2,522.4,2,1,244,207,162},{-92.5,513.4,2,2,242,169,101},{94.4,465.5,3,2,234,207,105},{245.7,496.6,2,2,240,167,100},{350.3,473.0,3,2,231,205,104},{549.2,546.4,2,3,220,125,55},{599.9,511.6,2,2,250,174,104},{761.9,548.4,2,1,245,207,162},{908.6,545.2,1,3,207,88,110},
+ {-940.6,656.7,4,2,143,198,126},{-745.4,631.2,3,2,237,211,106},{-676.1,614.9,4,2,147,203,129},{-489.1,625.3,4,3,90,158,93},{-310.3,611.6,3,2,231,205,104},{-223.0,719.5,2,3,223,127,56},{-78.7,664.2,3,3,199,164,55},{48.6,634.9,2,1,244,207,162},{270.5,707.9,2,3,229,130,58},{374.8,623.8,2,1,252,213,167},{479.2,677.3,2,2,248,173,104},{711.9,685.7,3,3,204,168,56},{841.3,714.7,1,2,239,142,154},{971.5,627.9,1,1,246,194,200},
+ {-943.3,812.6,4,3,90,158,93},{-796.7,848.9,4,1,207,237,188},{-648.6,800.0,4,3,92,162,96},{-519.1,768.7,3,3,208,171,57},{-403.5,807.7,2,1,253,215,168},{-265.9,835.9,2,2,240,167,100},{-106.0,838.7,2,1,255,217,170},{26.3,762.1,3,2,227,201,102},{257.9,822.8,2,1,248,210,165},{411.4,841.0,3,3,207,170,57},{503.3,758.1,2,3,225,128,57},{697.4,764.5,2,2,241,168,101},{788.7,818.7,2,3,225,128,57},{893.5,825.3,1,3,214,91,113},
+ {-907.3,920.8,4,2,150,207,131},{-750.5,913.7,3,3,208,171,57},{-704.4,894.8,4,2,147,204,129},{-505.2,1002.2,3,2,232,206,104},{-378.0,980.6,2,3,225,128,57},{-233.9,911.6,3,2,229,204,103},{-40.2,930.0,3,3,203,168,56},{36.6,961.1,4,3,90,158,94},{213.0,999.7,2,2,248,173,104},{395.3,926.0,2,3,220,125,55},{476.5,956.3,2,2,238,166,99},{636.4,951.1,1,3,211,89,112},{752.1,993.1,2,2,241,168,101},{941.2,965.4,1,2,242,144,156},
+}
+-- biomes END
+-- The biome at world x,z: its seed entry {x,z,kind,tier,r,g,b} and index.
+-- Seeds sit on a jittered grid (under half a cell), so the nearest is
+-- always within two cells of the point's own.
+function D.biomeAt(x: number,z: number): ({number},number)
+ local N=D.BIOME_N
+ local cs=2*D.GROUND_HALF/N
+ local gi=math.clamp(math.floor((x+D.GROUND_HALF)/cs),0,N-1)
+ local gj=math.clamp(math.floor((z+D.GROUND_HALF)/cs),0,N-1)
+ local seeds=D.BIOME_SEEDS
+ local best,bestD=gj*N+gi+1,math.huge
+ for j=math.max(0,gj-2),math.min(N-1,gj+2) do
+  for i=math.max(0,gi-2),math.min(N-1,gi+2) do
+   local k=j*N+i+1
+   local s=seeds[k]
+   local dx,dz=s[1]-x,s[2]-z
+   local d=dx*dx+dz*dz
+   if d<bestD then best,bestD=k,d end
+  end
  end
- groundData=out
- return out
+ return seeds[best],best
 end
--- The ground colour at world x,z (0..255 each). The texture's first pixel is
--- at the field's +x,+z corner (how Roblox lays a Texture on a Top face), so
--- the samples are read the same way.
+-- What a player reads off the ground: 'Ruby', 'hard', its colour.
+function D.biomeInfo(x: number,z: number): (string,string,Color3,number)
+ local s,k=D.biomeAt(x,z)
+ return D.BIOMES[s[3]].name,D.BIOME_TIERS[s[4]].name,Color3.fromRGB(s[5],s[6],s[7]),k
+end
+-- The ground colour at world x,z (0..255 each): its biome's.
 function D.groundAt(x: number,z: number): (number,number,number)
- local g=groundSamples()
- local N=D.GROUND_N
- local fx=math.clamp((D.GROUND_HALF-x)/(2*D.GROUND_HALF)*N-.5,0,N-1)
- local fz=math.clamp((D.GROUND_HALF-z)/(2*D.GROUND_HALF)*N-.5,0,N-1)
- local i0,j0=math.floor(fx),math.floor(fz)
- local i1,j1=math.min(N-1,i0+1),math.min(N-1,j0+1)
- local tx,tz=fx-i0,fz-j0
- local a,b,c,d=(j0*N+i0)*3,(j0*N+i1)*3,(j1*N+i0)*3,(j1*N+i1)*3
- local out={0,0,0}
- for k=1,3 do
-  local top=g[a+k]+(g[b+k]-g[a+k])*tx
-  local bottom=g[c+k]+(g[d+k]-g[c+k])*tx
-  out[k]=top+(bottom-top)*tz
- end
- return out[1],out[2],out[3]
+ local s=D.biomeAt(x,z)
+ return s[5],s[6],s[7]
 end
--- Toughness 0 (light pastel, by the hub) .. 1 (deep colour, the far field),
--- from the colour's lightness.
-local function toughOf(r: number,g: number,b: number): number
- local light=(math.max(r,g,b)+math.min(r,g,b))/510
- return math.clamp((.8-light)/.22,0,1)
-end
+-- Toughness 0 (soft) .. 1 (hard).
 function D.groundTough(x: number,z: number): number
- return toughOf(D.groundAt(x,z))
+ if not D.GROUND_GRADIENT then return 0 end
+ return D.BIOME_TIERS[D.biomeAt(x,z)[4]].tough
 end
 function D.groundHardMul(x: number,z: number): number
  if not D.GROUND_GRADIENT then return 1 end
@@ -243,28 +257,19 @@ function D.groundPriceMul(x: number,z: number): number
  if not D.GROUND_GRADIENT then return 1 end
  return .75+1.25*D.groundTough(x,z)
 end
--- The ore the ground leans to, and how strongly (0..1): its hue against the
--- ore colours, stronger the deeper the colour.
-D.GROUND_ORE_HUES={{tier=1,hue=35},{tier=2,hue=355},{tier=3,hue=205},{tier=4,hue=280}}
+-- The ore the ground holds and the share of gems that are it (nil, 0 on
+-- plain ground).
 function D.groundOre(x: number,z: number): (number?,number)
  if not D.GROUND_GRADIENT then return nil,0 end
- local r,g,b=D.groundAt(x,z)
- local hi,lo=math.max(r,g,b),math.min(r,g,b)
- if hi-lo<4 then return nil,0 end
- local h
- if hi==r then h=60*(((g-b)/(hi-lo))%6) elseif hi==g then h=60*((b-r)/(hi-lo)+2) else h=60*((r-g)/(hi-lo)+4) end
- local best,bestD=nil,math.huge
- for _,o in ipairs(D.GROUND_ORE_HUES) do
-  local d=math.abs(((h-o.hue+180)%360)-180)
-  if d<bestD then best,bestD=o.tier,d end
- end
- if bestD>40 then return nil,0 end
- return best,(1-bestD/40)*(.25+.75*toughOf(r,g,b))
+ local s=D.biomeAt(x,z)
+ local ore=D.BIOMES[s[3]].ore
+ if not ore then return nil,0 end
+ return ore,D.BIOME_TIERS[s[4]].lean
 end
--- A gem's ore after the ground's pull: `u` and `v` are two uniform rolls.
+-- A gem's ore after the biome's: `u` and `v` are two uniform rolls.
 function D.groundGemTier(x: number,z: number,tier: number,u: number,v: number): number
- local ore,strength=D.groundOre(x,z)
- if ore and u<.6*strength then tier=ore end
+ local ore,lean=D.groundOre(x,z)
+ if ore and u<lean then tier=ore end
  if D.GROUND_GRADIENT and v<.08 and D.groundTough(x,z)>.85 then tier=#D.ORES end
  return tier
 end

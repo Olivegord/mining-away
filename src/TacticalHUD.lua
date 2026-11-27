@@ -457,10 +457,54 @@ function HUD:stepIntro(now,reduced)
  end
  if all and self.introAt then self.introDone=true end
 end
+-- The biome you walk into (owner, Nov 26: "there should be BIOMES so you
+-- know what you are mining"): a square of its colour and its name, under
+-- the weather chip for three seconds, then gone. DigCubeView sets the
+-- MA_Biome* attributes from DigCube.biomeAt where you stand.
+local BIOME_IN,BIOME_HOLD,BIOME_OUT=.25,2.8,.5
+function HUD:stepBiome(now: number)
+ local lp=Players.LocalPlayer
+ local id=lp:GetAttribute('MA_BiomeId')
+ local title=self.biomeTitle
+ if id~=nil and id~=self.biomeShown and not self.refs.hidden() and lp:GetAttribute('MA_TitleUp')~=true then
+  self.biomeShown=id;self.biomeAt=now
+  if not title then
+   local ink,soft=Color3.fromRGB(78,62,70),Color3.fromRGB(150,128,136)
+   title={}
+   local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,64)
+   g.AutomaticSize=Enum.AutomaticSize.X;g.Size=UDim2.fromOffset(0,48);g.BackgroundTransparency=1;g.GroupTransparency=1;g.Parent=self.refs.root
+   local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=g
+   local swatch=frame(g,'Swatch',C.bone);swatch.Size=UDim2.fromOffset(48,48);swatch.LayoutOrder=1
+   if self.flat then self.flat.grain(swatch,.1) end
+   local plate=frame(g,'Plate',C.paper);plate.AutomaticSize=Enum.AutomaticSize.X;plate.Size=UDim2.fromOffset(0,48);plate.LayoutOrder=2
+   if self.flat then self.flat.mesh(plate,'paper') end
+   local row=Instance.new('UIListLayout');row.FillDirection=Enum.FillDirection.Horizontal;row.VerticalAlignment=Enum.VerticalAlignment.Center
+   row.SortOrder=Enum.SortOrder.LayoutOrder;row.Padding=UDim.new(0,10);row.Parent=plate
+   local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(0,16);pad.PaddingRight=UDim.new(0,16);pad.Parent=plate
+   local name=text(plate,'Name',0,0,0,48,22,ink);name.FontFace=HEAVY;name.AutomaticSize=Enum.AutomaticSize.X;name.TextTruncate=Enum.TextTruncate.None
+   name.ZIndex=plate.ZIndex+3;name.LayoutOrder=1
+   local tier=text(plate,'Tier',0,0,0,48,16,soft);tier.FontFace=MONO_BOLD;tier.AutomaticSize=Enum.AutomaticSize.X;tier.TextTruncate=Enum.TextTruncate.None
+   tier.ZIndex=plate.ZIndex+3;tier.LayoutOrder=2
+   title.gui=g;title.swatch=swatch;title.name=name;title.tier=tier
+   self.biomeTitle=title
+  end
+  title.name.Text=tostring(lp:GetAttribute('MA_Biome') or '')..' ground'
+  title.tier.Text=tostring(lp:GetAttribute('MA_BiomeTier') or '')
+  local color=lp:GetAttribute('MA_BiomeColor')
+  title.swatch.BackgroundColor3=typeof(color)=='Color3' and color or C.bone
+ end
+ if not title then return end
+ local age=now-(self.biomeAt or -100)
+ local alpha=age<BIOME_IN and age/BIOME_IN or age<BIOME_IN+BIOME_HOLD and 1 or math.max(0,1-(age-BIOME_IN-BIOME_HOLD)/BIOME_OUT)
+ title.gui.Visible=alpha>0
+ title.gui.GroupTransparency=1-alpha
+ title.gui.Position=UDim2.new(.5,0,0,64-8*(1-alpha))
+end
 function HUD:animate(dt)
  local reduced=Players.LocalPlayer:GetAttribute('ReducedMotion')==true
  local now=os.clock()
  self:stepIntro(now,reduced)
+ self:stepBiome(now)
  do
   local r=self.refs;local c=self.card
   if c then
