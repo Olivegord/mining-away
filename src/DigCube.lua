@@ -344,10 +344,13 @@ end
 -- Colour within a biome (owner, Nov 26: "now that the map colors are
 -- physical, you can add color variation within each area"): each region is
 -- cut into a few patches (the nearest of PATCHES points inside it), each a
--- shade lighter or darker, a hair warmer or cooler, than the biome.
+-- slight recolour of the biome ("they can also be slight recolors, spice it
+-- up"): its hue turned a little, a little more or less saturated, a shade
+-- lighter or darker.
 D.PATCHES=4
-D.PATCH_SHADE=.065 -- up to this lighter or darker
-D.PATCH_TINT=.025 -- up to this warmer or cooler
+D.PATCH_SHADE=.07 -- up to this lighter or darker
+D.PATCH_HUE=.033 -- up to this much of the colour wheel either way (12 degrees)
+D.PATCH_SAT=.14 -- up to this more or less saturated
 function D.biomePatches(k: number): {any}
  D.biomePoly(k)
  local cache=D.biomePolys[k]
@@ -369,10 +372,12 @@ function D.biomePatches(k: number): {any}
   for j,q in ipairs(pts) do
    if j~=i and #sub>=3 then sub=D.clipHalf(sub,q[1]-p[1],q[2]-p[2],(q[1]*q[1]+q[2]*q[2]-p[1]*p[1]-p[2]*p[2])*.5) end
   end
-  local shade=1+R(-D.PATCH_SHADE,D.PATCH_SHADE)
-  local tint=R(-D.PATCH_TINT,D.PATCH_TINT)
-  local function ch(v: number,t: number): number return math.clamp(math.floor(v*shade*(1+t)+.5),0,255) end
-  table.insert(out,{x=p[1],z=p[2],poly=sub,color={ch(s[5],tint),ch(s[6],0),ch(s[7],-tint)}})
+  local h,sat,v=Color3.fromRGB(s[5],s[6],s[7]):ToHSV()
+  h=(h+R(-D.PATCH_HUE,D.PATCH_HUE))%1
+  sat=math.clamp(sat*(1+R(-D.PATCH_SAT,D.PATCH_SAT)),0,1)
+  v=math.clamp(v*(1+R(-D.PATCH_SHADE,D.PATCH_SHADE)),0,1)
+  local c=Color3.fromHSV(h,sat,v)
+  table.insert(out,{x=p[1],z=p[2],poly=sub,color={math.floor(c.R*255+.5),math.floor(c.G*255+.5),math.floor(c.B*255+.5)}})
  end
  cache.patches=out
  return out
