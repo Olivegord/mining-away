@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 26 (latest, twelfth follow-up) — systems: things that recur; the vacuum drone's cube; the backpack holds the light drone
+
+"systems sytems systems. good games trhive on reoccuring THINGS." "the vacuumer should drop a mini vacuum out -- danglishing from a reused cord from pulling ores! and should it pipe into the backpack? no. instead, it should drop a cube made of a bunch of facets that you pick up, and lo and behold this cube fits ONE WHOLE CUBE in your backpack ui! wow. smart. one thing, make each cube store like 3x rock for now". "also start the player with grabbers too". "what is the light drone supposed to be. who knows? what about part of the exisitng backpack! smart, so it comes out leaving a small half circle hole in the top of the backpack when its dark, then flickers on! smart. while we are at it, the backpacks back should be visually showing the squares that are filling up. of course, only for aesthetics as the ui shows actual values". "while workign on these, look for other things in the game that can get the same treatment and tell me before".
+
+Read: reuse what the game already has instead of new one-off parts (the ore cord, the bag's squares, the backpack). The vacuum drone's tool is a mini vacuum on the tether's rope; it packs one bag square of rock into a faceted cube dropped beside you; walking over it puts it in the bag as one square holding 3x the rock's worth. "Grabbers" are the seller drones (they hook cells with a grappling hook): everyone starts with one. Everyone wears a backpack whose back shows the bag's twenty squares lighting up; the light drone lives in a socket on its top. Other candidates for the same treatment are to be proposed to the owner before they are built. Built in PROJECT_STATE.
+
 ## November 26 (latest, eleventh follow-up) — every piece the vacuum takes pays
 
 "vacuum system is still KILLING me. it is not working. you suck up rocks, and the ui reacts, but nothing in the numbers changes. stop being so STRICT with the server checking. just let them get money."

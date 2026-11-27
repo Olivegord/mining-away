@@ -4,19 +4,25 @@
 -- publishes each drone as a Configuration in ReplicatedStorage.MiningAway.
 -- Helpers. Drones stay plain grey cubes (Nov 26 identity); what they do is
 -- carried by their ropes (Rope, the gem tether's rope):
---  * Vacuum drone: a hose that dangles while it flies, drops onto a pile
---    while it sips (each piece flies up the nozzle, DigCubeView V.HOSES, and
---    a lump runs up the hose), then plugs into your backpack and pumps the
---    hopper in, a lump at a time.
+--  * Vacuum drone: a mini vacuum dangling on the ore cord (the gem tether's
+--    rope). It drops onto a pile while it sips (each piece flies into its
+--    nozzle, DigCubeView V.HOSES, and it swells a little), then the drone
+--    comes beside you, the mini vacuum shudders and a packed cube of facets
+--    falls out. Walk over it: it flies into your backpack (one square).
 --  * Seller drone: a grappling hook fired into your backpack; the cell is
 --    yanked out and reeled up, swings under the drone on its rope all the way
 --    to the counter, is lowered in and let go: a pop, a ding and "+$N".
 --  * Charger drone: a cable shot onto a sleeping drone, with pulses of charge
 --    running down it until the sleeper wakes, then reeled back in.
---  * Light drone: every player's little round lamp. It follows above and to
---    the side, slow but never lagging, and lights up as it gets dark (two
---    blinks and a beep, then a warm glow). Drawn here for every player; it
---    needs nothing from the server.
+--  * Backpack: every player wears one (drawn here). Its back is a grid of
+--    the bag's twenty squares that light up as the bag fills (only a picture:
+--    the HUD has the numbers), and its top holds the light drone.
+--  * Light drone: part of the backpack (owner, Nov 26: "it comes out leaving
+--    a small half circle hole in the top of the backpack when its dark, then
+--    flickers on"). By day it sits in its socket on top of the pack; as it
+--    gets dark it rises out, leaving the dark hole, flickers on with a beep
+--    and follows above and to the side; at day it drops back into the hole.
+--    Drawn for every player; it needs nothing from the server.
 local Players=game:GetService('Players')
 local Rope=require('./Rope')
 local HV={}
@@ -30,6 +36,10 @@ local CABLE=Color3.fromRGB(52,50,58)
 local SPARK=Color3.fromRGB(176,236,255)
 local WARM=Color3.fromRGB(255,214,158)
 local SIZE={Vacuum=1.7,Seller=1.45,Charger=1.45}
+local PACK=Color3.fromRGB(150,146,142)
+local UNLIT=Color3.fromRGB(64,61,64)
+local HOLE=Color3.fromRGB(22,20,24)
+local BAG_COLS,BAG_ROWS=4,5
 -- Server timings (Helpers.SELL / CHARGE), for the hook, reel and plug flights.
 local HOOK,REEL,DROP=.34,.6,.55
 local PLUG,UNPLUG=.42,.5
@@ -47,7 +57,8 @@ local function backOf(player: Player?): Vector3?
  local character=player and player.Character
  if not character then return nil end
  local torso=character:FindFirstChild('UpperTorso') or character:FindFirstChild('Torso')
- if torso and torso:IsA('BasePart') then return torso.CFrame:PointToWorldSpace(Vector3.new(0,.3,.75)) end
+ -- (The back face of the worn pack: stepLights.)
+ if torso and torso:IsA('BasePart') then return torso.CFrame:PointToWorldSpace(Vector3.new(0,.3,torso.Size.Z*.5+.72)) end
  local root=character:FindFirstChild('HumanoidRootPart')
  return root and root:IsA('BasePart') and root.Position or nil
 end
@@ -59,7 +70,7 @@ end
 local function ease(u: number): number u=math.clamp(u,0,1);return u*u*(3-2*u) end
 
 function HV.new(ctx: any)
- local self=setmetatable({ctx=ctx,views={},lights={},beads={},texts={},scanAt=0,me=Players.LocalPlayer},HV)
+ local self=setmetatable({ctx=ctx,views={},lights={},beads={},texts={},cubes={},scanAt=0,me=Players.LocalPlayer},HV)
  local fx=Instance.new('Folder');fx.Name='HelperDrones';fx.Parent=ctx.parent or workspace
  self.fx=fx
  -- The pieces of a pile fly to a vacuum drone's nozzle (DigCubeView).
@@ -99,9 +110,13 @@ function HV:build(conf: Configuration): any
  local v={conf=conf,kind=kind,key=conf.Name,owner=conf:GetAttribute('Owner'),model=model,body=body,size=size,
   yaw=0,lean=Vector3.zero,serial=conf:GetAttribute('Serial') or 0,sales=conf:GetAttribute('Sales') or 0,state='Follow',tipFree=true}
  if kind=='Vacuum' then
-  v.rope=Rope.new(model,{nodes=9,width=.3,color=HOSE,name='Hose',damp=.93})
-  v.tool=part(model,'Nozzle',Vector3.new(.62,.5,.62),SOOT,Enum.PartType.Cylinder)
-  v.free=1.7
+  -- The ore cord (the tether's rope) and a mini vacuum on its end: a grey
+  -- canister and a dark nozzle pointing down.
+  v.rope=Rope.new(model,{nodes=9,width=.11,color=ROPE,name='Cord',damp=.93})
+  v.tool=part(model,'MiniVacuum',Vector3.new(.72,.52,.52),GREY,Enum.PartType.Cylinder)
+  v.nozzle=part(model,'Nozzle',Vector3.new(.3,.3,.3),SOOT,Enum.PartType.Cylinder)
+  v.band=part(model,'Band',Vector3.new(.1,.56,.56),HOSE,Enum.PartType.Cylinder)
+  v.free=2.2
  elseif kind=='Seller' then
   v.rope=Rope.new(model,{nodes=10,width=.11,color=ROPE,name='Grapple'})
   v.tool=part(model,'Hook',Vector3.new(.34,.34,.52),SOOT)
@@ -166,7 +181,15 @@ function HV:hang(v: any,tip: Vector3?,length: number?,dt: number)
  local dir=v.rope:tipDir()
  local look=math.abs(dir.Y)>.99 and Vector3.new(0,0,-1) or Vector3.yAxis
  local cf=CFrame.lookAt(end_,end_+dir,look)
- if v.kind=='Vacuum' then v.tool.CFrame=cf*CFrame.Angles(0,math.pi/2,0)
+ if v.kind=='Vacuum' then
+  -- (+X of the canister points down the cord, away from the drone.)
+  local swell=1+.18*(v.gulp or 0)+(v.packSwell or 0)
+  local body=cf*CFrame.Angles(0,math.pi/2,0)*CFrame.new(.36,0,0)*(v.shake or CFrame.identity)
+  v.tool.Size=Vector3.new(.72,.52*swell,.52*swell)
+  v.tool.CFrame=body
+  v.band.CFrame=body*CFrame.new(-.12,0,0)
+  v.nozzle.CFrame=body*CFrame.new(.48,0,0)
+  v.mouth=body:PointToWorldSpace(Vector3.new(.66,0,0))
  else v.tool.CFrame=cf end
  return end_
 end
@@ -199,7 +222,6 @@ end
 function HV:onHose(key: string,color: Color3,at: Vector3)
  for _,v in pairs(self.views) do
   if v.key==key then
-   self:bead(v,color,1,0,.32,.36)
    local now=os.clock()
    if now>=(v.gulpAt or 0) then
     v.gulpAt=now+.09
@@ -216,59 +238,94 @@ end
 function HV:stepVacuum(v: any,serverNow: number,dt: number)
  local conf=v.conf
  local state=v.state
- local owner=Players:GetPlayerByUserId(v.owner)
+ local phase=serverNow-(conf:GetAttribute('PhaseAt') or serverNow)
  local tip,length=nil,nil
  local hoses=self.ctx.hoses
  v.gulp=math.max(0,(v.gulp or 0)-dt*5)
+ v.shake=nil;v.packSwell=0
  if state=='Suck' then
   local pile=conf:FindFirstChild('Pile')
   local at=pile and pile.Value and pile.Value:IsA('BasePart') and pile.Value.Position or conf:GetAttribute('Target')
   if typeof(at)=='Vector3' then
    local floor=pile and pile.Value and pile.Value:GetAttribute('FloorY')
-   local goal=Vector3.new(at.X,(type(floor)=='number' and floor or at.Y)+.9,at.Z)
-   -- The nozzle snuffles about over the pile.
+   local goal=Vector3.new(at.X,(type(floor)=='number' and floor or at.Y)+1.3,at.Z)
+   -- The mini vacuum snuffles about over the pile.
    local t=os.clock()
    goal+=Vector3.new(math.sin(t*2.3)*.5,math.sin(t*5.1)*.15,math.cos(t*1.9)*.5)
    v.tipGoal=v.tipGoal and v.tipGoal:Lerp(goal,math.min(1,dt*9)) or v.rope:tip():Lerp(goal,.2)
    tip=v.tipGoal;length=(tip-self:anchor(v)).Magnitude*1.1
   end
- elseif state=='Deposit' or state=='Wait' then
-  local back=backOf(owner)
-  if back then
-   v.tipGoal=v.tipGoal and v.tipGoal:Lerp(back,math.min(1,dt*10)) or v.rope:tip():Lerp(back,.2)
-   tip=v.tipGoal;length=(tip-self:anchor(v)).Magnitude*1.12
+ elseif state=='Pack' then
+  -- Lowered a little, it shudders harder and harder as it packs the cube.
+  local u=math.clamp(phase/.95,0,1)
+  length=v.free+.5*ease(u/.3)
+  if not self:reduced() then
+   local k=.04+.16*u*u
+   local t=os.clock()*40
+   v.shake=CFrame.Angles(math.sin(t)*k,math.sin(t*1.3)*k,math.cos(t*.9)*k)
   end
+  v.packSwell=.12*u
  end
  if not tip then v.tipGoal=nil end
- local end_=self:hang(v,tip,length,dt)
- -- The hose swells with each gulp.
- v.rope:style(nil,.3+.12*v.gulp)
+ self:hang(v,tip,length,dt)
+ local mouth=v.mouth or v.rope:tip()
  if hoses then
-  if state=='Suck' then hoses[v.key]={mouth=end_+Vector3.yAxis*.2};v.hoseUntil=os.clock()+1.5
-  elseif v.hoseUntil and os.clock()<v.hoseUntil then hoses[v.key]={mouth=end_}
+  if state=='Suck' then hoses[v.key]={mouth=mouth};v.hoseUntil=os.clock()+1.5
+  elseif v.hoseUntil and os.clock()<v.hoseUntil then hoses[v.key]={mouth=mouth}
   else hoses[v.key]=nil end
  end
- -- Each unit pumped into the backpack: a lump down the hose and a clack.
- local serial=conf:GetAttribute('Serial') or 0
- if serial~=v.serial then
-  local more=serial>v.serial
-  v.serial=serial
-  if more and state=='Deposit' then
-   local color=conf:GetAttribute('LoadColor') or GREY
-   local mine=self:mine(v)
-   self:bead(v,color,0,1,.26,.4,false,function()
-    if not v.model.Parent then return end
-    local at=v.rope:tip()
-    self:play('gravel_clink',at,{pitch=1.05+math.random()*.15,level=mine and .55 or .2})
-   end)
-  end
- end
  if state~=v.lastState then
-  if state=='Deposit' and v.lastState=='Return' then
-   self:play('jav_stick',end_,{level=self:mine(v) and .35 or .15,pitch=1.6})
+  if state=='Pack' then
+   self:play('rubble_in',mouth,{level=self:mine(v) and .45 or .15,pitch=.7})
   end
   v.lastState=state
  end
+end
+
+------------------------------------------------------------------ cubes
+-- Packed cubes (Helpers): a pop when one drops; when its owner picks it up
+-- it flies into their backpack and shrinks into it.
+function HV:stepCubes(now: number)
+ local folder=workspace:FindFirstChild('PackedCubes')
+ if not folder then return end
+ local seen={}
+ for _,model in ipairs(folder:GetChildren()) do
+  if not model:IsA('Model') or not model.PrimaryPart then continue end
+  seen[model]=true
+  local c=self.cubes[model]
+  if not c then
+   c={model=model,owner=model:GetAttribute('Owner')}
+   self.cubes[model]=c
+   local mine=self.me~=nil and c.owner==self.me.UserId
+   self:play('gem_pop',model.PrimaryPart.Position,{level=mine and .7 or .25,pitch=1.05})
+  end
+  local taken=model:GetAttribute('TakenAt')
+  if taken and not c.flyAt then
+   c.flyAt=now;c.from=model:GetPivot();c.scale=model:GetScale()
+   local owner=Players:GetPlayerByUserId(c.owner or 0)
+   c.player=owner
+   self:play('rubble_in',c.from.Position,{level=owner==self.me and .9 or .3,pitch=.8})
+  end
+  if c.flyAt then
+   local u=math.clamp((now-c.flyAt)/.38,0,1)
+   local back=backOf(c.player) or c.from.Position
+   local e=u*u*(3-2*u)
+   local at=c.from.Position:Lerp(back,e)+Vector3.yAxis*math.sin(u*math.pi)*1.6
+   local spin=CFrame.Angles(u*4,u*6,0)
+   pcall(function()
+    model:ScaleTo(math.max(.05,c.scale*(1-.85*e)))
+    model:PivotTo(CFrame.new(at)*c.from.Rotation*spin)
+   end)
+   if u>=1 and not c.landed then
+    c.landed=true
+    for _,d in ipairs(model:GetDescendants()) do if d:IsA('BasePart') then d.Transparency=1 end end
+    self:play('gravel_clink',back,{level=c.player==self.me and .8 or .25,pitch=.9})
+    local l=c.player and self.lights[c.player]
+    if l then l.cubeAt=now end
+   end
+  end
+ end
+ for model in pairs(self.cubes) do if not seen[model] then self.cubes[model]=nil end end
 end
 
 function HV:stepSeller(v: any,serverNow: number,dt: number)
@@ -458,55 +515,126 @@ function HV:stepCharger(v: any,serverNow: number,dt: number)
  if plugAt and state~='Unplug' then v.lastPlug=plugAt end
 end
 
------------------------------------------------------------------- light drones
--- Every player's little lamp: a tiny grey ball above and to the side.
+------------------------------------------------------------------ backpack and light drone
+-- Every player's backpack: a grey pack on the back, its back face a grid of
+-- the bag's squares, a round socket in its top for the light drone.
+function HV:buildPack(player: Player): any
+ local folder=Instance.new('Folder');folder.Name='Pack_'..player.UserId;folder.Parent=self.fx
+ local pack=part(folder,'Pack',Vector3.new(1.6,1.9,.7),PACK)
+ local hole=part(folder,'Socket',Vector3.new(.04,.7,.7),HOLE,Enum.PartType.Cylinder)
+ hole.CastShadow=false
+ local squares={}
+ for i=1,BAG_COLS*BAG_ROWS do
+  local sq=part(folder,'Square',Vector3.new(.27,.27,.05),UNLIT)
+  sq.CastShadow=false
+  squares[i]=sq
+ end
+ local ball=part(folder,'LightDrone',Vector3.one*.62,GREY,Enum.PartType.Ball)
+ ball.CastShadow=false
+ local light=Instance.new('PointLight');light.Color=WARM;light.Range=22;light.Brightness=0;light.Shadows=false;light.Parent=ball
+ return {folder=folder,pack=pack,hole=hole,squares=squares,ball=ball,light=light,docked=true,
+  pos=nil,vel=Vector3.zero,k=0,on=false,seed=player.UserId%97,lit={},fill=0}
+end
+-- How full a player's bag is, 0..1 (yours with the pieces the server has not
+-- counted yet, as the HUD shows it).
+function HV:bagFill(player: Player): number
+ local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
+ local capacity=tonumber(player:GetAttribute('BackpackCapacity')) or 0
+ if capacity<=0 or capacity>=1e8 then return 0 end
+ if player==self.me then
+  local server=tonumber(player:GetAttribute('MA_RubbleUnits')) or 0
+  local mine=tonumber(player:GetAttribute('MA_RubbleMine')) or server
+  units+=math.max(0,mine-server)
+ end
+ return math.clamp(units/capacity,0,1)
+end
 function HV:stepLights(now: number,dt: number)
  local dark=self.ctx.darkness and self.ctx.darkness() or 0
  local camera=workspace.CurrentCamera
+ local spectrum=self.ctx.spectrum
+ local reduced=self:reduced()
  local seen={}
  for _,player in ipairs(Players:GetPlayers()) do
+  local character=player.Character
+  local torso=character and (character:FindFirstChild('UpperTorso') or character:FindFirstChild('Torso'))
   local root=rootOf(player)
   local far=root and camera and player~=self.me and (root.Position-camera.CFrame.Position).Magnitude>260
-  if root and not far then
-   seen[player]=true
-   local l=self.lights[player]
-   if not l then
-    local ball=part(self.fx,'LightDrone',Vector3.one*.62,GREY,Enum.PartType.Ball)
-    ball.CastShadow=false
-    local light=Instance.new('PointLight');light.Color=WARM;light.Range=22;light.Brightness=0;light.Shadows=false;light.Parent=ball
-    l={ball=ball,light=light,pos=root.Position+Vector3.new(2,3,0),vel=Vector3.zero,k=0,on=false,seed=player.UserId%97}
-    self.lights[player]=l
+  if not (torso and torso:IsA('BasePart') and root) or far then continue end
+  seen[player]=true
+  local l=self.lights[player]
+  if not l then l=self:buildPack(player);self.lights[player]=l end
+  -- The pack rides on the back of the torso.
+  local depth=torso.Size.Z*.5+.35
+  local packCF=torso.CFrame*CFrame.new(0,-.05,depth)
+  -- (Hidden with your own character in first person.)
+  local hidden=torso.LocalTransparencyModifier>.9
+  l.pack.CFrame=packCF
+  l.pack.LocalTransparencyModifier=hidden and 1 or 0
+  local top=packCF*CFrame.new(0,.95+.01,.02)
+  l.hole.CFrame=top*CFrame.Angles(0,0,math.pi/2)
+  l.hole.LocalTransparencyModifier=hidden and 1 or 0
+  -- The squares: bottom row first, left to right, each lighting as the bag
+  -- passes it (the newest one flashes white as it lights).
+  local fill=self:bagFill(player)*#l.squares
+  l.fill+=(fill-l.fill)*math.min(1,dt*10)
+  local cubeFlash=l.cubeAt and math.clamp(1-(now-l.cubeAt)/.5,0,1) or 0
+  for i,sq in ipairs(l.squares) do
+   local col,row=(i-1)%BAG_COLS,math.floor((i-1)/BAG_COLS)
+   sq.CFrame=packCF*CFrame.new((col-(BAG_COLS-1)/2)*.34,-.72+row*.34,.35+.02)
+   local amount=math.clamp(l.fill-(i-1),0,1)
+   local lit=spectrum and spectrum((i-1)/(#l.squares-1)) or WARM
+   if amount>=.999 and not l.lit[i] then l.lit[i]=now elseif amount<.999 then l.lit[i]=nil end
+   local flash=l.lit[i] and math.clamp(1-(now-l.lit[i])/.35,0,1) or 0
+   local color=UNLIT:Lerp(lit,amount*.85):Lerp(Color3.new(1,1,1),math.max(flash,amount>.999 and cubeFlash or 0)*.7)
+   sq.Color=color
+   sq.Material=(amount>.999 and dark>.3) and Enum.Material.Neon or Enum.Material.SmoothPlastic
+   sq.LocalTransparencyModifier=hidden and 1 or 0
+  end
+  -- The light drone: in its socket by day; out and lit when it gets dark.
+  local socket=top.Position+top.UpVector*.0
+  local want=l.on and dark>.05 or (not l.on and dark>.12)
+  if want~=l.on then
+   l.on=want;l.switchAt=now
+   if want then l.docked=false;l.pos=socket;l.vel=top.UpVector*9 end
+   if want and player==self.me and self.ctx.audio and self.ctx.audio.beeps then
+    self.ctx.audio:beeps(socket,{{1.5,0},{2,.08},{2.5,.16}},.7,.4)
    end
-   -- Above and to the side, behind your shoulder: a slow, soft spring that
-   -- starts at once (never a lag-then-catch-up).
-   local goal=root.CFrame:PointToWorldSpace(Vector3.new(2.3,3.3,.7))+Vector3.yAxis*math.sin(now*1.6+l.seed)*.18
-   local w,z=3.6,.74
+  end
+  if l.docked then
+   l.pos=socket;l.vel=Vector3.zero
+  else
+   -- Out: above and to the side, behind your shoulder, on a slow soft spring
+   -- that starts at once; going home it heads for the socket and drops in.
+   local goal=l.on and (root.CFrame:PointToWorldSpace(Vector3.new(2.3,3.3,.7))+Vector3.yAxis*math.sin(now*1.6+l.seed)*.18) or socket
+   local w,z=l.on and 3.6 or 6,l.on and .74 or 1
    local acc=(goal-l.pos)*w*w-l.vel*2*z*w
    l.vel+=acc*dt;l.pos+=l.vel*dt
    if (goal-l.pos).Magnitude>30 then l.pos=goal;l.vel=Vector3.zero end
-   -- On when it gets dark, off at day (a little hysteresis).
-   local want=l.on and dark>.05 or (not l.on and dark>.12)
-   if want~=l.on then
-    l.on=want;l.switchAt=now
-    if want and player==self.me and self.ctx.audio and self.ctx.audio.beeps then
-     self.ctx.audio:beeps(l.pos,{{1.5,0},{2,.08},{2.5,.16}},.7,.4)
-    end
+   if not l.on and (socket-l.pos).Magnitude<.18 then
+    l.docked=true
+    if player==self.me then self:play('gravel_clink',socket,{level=.35,pitch=1.6}) end
    end
-   local target=l.on and 1 or 0
-   l.k+=(target-l.k)*math.min(1,dt*(l.on and 2.2 or 3))
-   local k=l.k
-   if l.on and l.switchAt and now-l.switchAt<.4 then
-    -- Two quick blinks as it wakes up.
-    k=(math.floor((now-l.switchAt)/.1)%2==0) and .8 or 0
-   end
-   l.ball.Material=k>.05 and Enum.Material.Neon or Enum.Material.SmoothPlastic
-   l.ball.Color=GREY:Lerp(WARM,k)
-   l.light.Brightness=1.7*k;l.light.Enabled=k>.02
-   l.ball.Position=l.pos
   end
+  local target=l.on and 1 or 0
+  l.k+=(target-l.k)*math.min(1,dt*(l.on and 2.2 or 3))
+  local k=l.k
+  if l.on and l.switchAt and now-l.switchAt<.9 and not reduced then
+   -- It rises dark, then flickers on: irregular blinks that settle.
+   local t=now-l.switchAt
+   if t<.3 then k=0
+   else
+    local blink=math.floor((t-.3)*22)
+    k=(blink%3==0 or blink%5==1) and .9 or .08
+   end
+  end
+  l.ball.Material=k>.05 and Enum.Material.Neon or Enum.Material.SmoothPlastic
+  l.ball.Color=GREY:Lerp(WARM,k)
+  l.light.Brightness=1.7*k;l.light.Enabled=k>.02
+  l.ball.Position=l.pos
+  l.ball.LocalTransparencyModifier=(hidden and l.docked) and 1 or 0
  end
  for player,l in pairs(self.lights) do
-  if not seen[player] then l.ball:Destroy();self.lights[player]=nil end
+  if not seen[player] then l.folder:Destroy();self.lights[player]=nil end
  end
 end
 
@@ -528,6 +656,7 @@ function HV:update()
  end
  self:stepBeads()
  self:stepTexts()
+ self:stepCubes(now)
  self:stepLights(now,dt)
 end
 

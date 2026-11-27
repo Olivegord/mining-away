@@ -6360,11 +6360,13 @@ function scene.digDustMark(dust,frac)
  return false
 end
 -- A vacuum drone's sip (Helpers): one more unit of the pile, into its
--- hopper rather than the bag (it brings the hopper to your backpack). The
--- pile's TookFrac and Count move as for your own vacuum, so every client
--- draws the pieces going up the hose (DigCubeView hose). Returns units,
--- the cargo key (streak and weather marks as digDustAdd) and the colour.
-function scene.helperTakeDust(p,dust)
+-- hopper rather than the bag (it packs the hopper into a cube you pick up).
+-- The pile's TookFrac and Count move as for your own vacuum, so every client
+-- draws the pieces going into its mini vacuum (DigCubeView hose). Returns
+-- units, the cargo key (streak and weather marks as digDustAdd), the colour
+-- and the packed key: the same rock at `pack` times the price (a packed cube
+-- holds that much more rock in one square of the bag).
+function scene.helperTakeDust(p,dust,pack)
  local total=dust.initial or dust.units
  dust.initial=total
  if total<=0 or (dust.units or 0)<=0 then return 0,nil,nil end
@@ -6386,7 +6388,11 @@ function scene.helperTakeDust(p,dust)
   for i=#list,1,-1 do if list[i]==dust then table.remove(list,i);break end end
  end
  if units>0 and p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(cargo).cash*units end
- return units,cargo,color
+ local packed=cargo
+ if (pack or 1)>1 then
+  packed=Workshop.saleCargo(dust.material,math.clamp(math.floor(dust.value*mult*pack+.5),1,300000),true,Workshop.PITY_PERCENT,150,marks,'Original')
+ end
+ return units,cargo,color,packed
 end
 -- `units` of a pile's rock into the bag (its streak and weather marks);
 -- how many fitted.
@@ -8520,7 +8526,10 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  ready=function(p) return p.characterReady==true and p.drones~=nil and p.session~=nil and p.session.data~=nil end,
  gearLevel=function(p,id) return Shops.gearLevel(data(p),id) end,
  dust=function() return scene.digField and scene.digField.dust or {} end,
- takeDust=function(p,dust) local units,key,color=scene.helperTakeDust(p,dust);if units>0 then p.dirty=true end;return units,key,color end,
+ takeDust=function(p,dust,pack) local units,key,color,packed=scene.helperTakeDust(p,dust,pack);if units>0 then p.dirty=true end;return units,key,color,packed end,
+ -- (Into the bag whatever its room: a leaving player's hopper and cubes.)
+ stowCargo=function(p,key,units) if Pro.addCargo(data(p),key,units,1e9)>0 then p.dirty=true;p.publishDirty=true end end,
+ notice=function(p,message) notice(p,message) end,
  addCargo=function(p,key,units)
   local accepted=Pro.addCargo(data(p),key,units,scene.bagCapacity(p))
   if accepted>0 then p.dirty=true;p.publishDirty=true

@@ -577,6 +577,11 @@ function HUD:animate(dt)
   self.bagJolt=now;self.bagJoltSize=.02
  end
  self.bagPieces=pieces
+ -- A packed cube from a vacuum drone lands in the bag: one whole square at
+ -- once, so a bigger jolt.
+ local cubes=tonumber(me:GetAttribute('MA_CubeIn')) or 0
+ if self.bagCubes and cubes>self.bagCubes then self.bagJolt=now;self.bagJoltSize=.09 end
+ self.bagCubes=cubes
  self.bagLive=live
  if not t.limitless then
   local text=string.format('%d/%d',math.floor(live+1e-6),t.capacity)

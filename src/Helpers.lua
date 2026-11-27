@@ -13,12 +13,19 @@
 --
 -- The machine:
 --  * Vacuum drones (everyone starts with one; the Crew shop sells more) look
---    for your rubble piles nobody is vacuuming, hover over one, drop a hose
---    and sip it one unit at a time (SIP seconds a unit, a hopper of HOPPER
---    units: slower and smaller than your own vacuum). Full, or with nothing
---    left near you, they fly to your back, plug the hose into your backpack
---    and empty the hopper into it a unit at a time.
---  * Seller drones (Crew shop) wait until your bag holds a full cell (one
+--    for your rubble piles nobody is vacuuming, hover over one, let a mini
+--    vacuum down on a cord (the gem tether's rope) and sip the pile one unit
+--    at a time (SIP seconds a unit: slower than your own vacuum). When the
+--    mini vacuum holds one square of your bag's rock (a cell), the drone
+--    flies beside you and packs it into a faceted cube that drops to the
+--    ground (owner, Nov 26: "it should drop a cube made of a bunch of facets
+--    that you pick up, and lo and behold this cube fits ONE WHOLE CUBE in
+--    your backpack ui ... make each cube store like 3x rock for now"). Walk
+--    over it and it goes into the bag: one square of space, PACK times the
+--    rock's price.
+--  * Seller drones (everyone starts with one, owner Nov 26: "start the
+--    player with grabbers too"; the Crew shop sells more) wait until your
+--    bag holds a full cell (one
 --    square of the HUD's 20) and fly in behind you, fire a grappling hook
 --    into your backpack, yank the cell out and reel it up, carry it swinging
 --    under them to the nearest sell counter and drop it in: the cell is sold
@@ -32,16 +39,20 @@
 local H={}
 H.__index=H
 
-H.VAC={HOPPER=8,SIP=1.15,RANGE=46,NEAR_YOU=10,HOVER=5.4,SPEED=20,DEPOSIT=.17,PLUG=.45,IDLE=2.5,WAIT=1.5,FOLLOW={-3.6,4.4,3.4},STEP=2.4}
+H.VAC={SIP=1.15,RANGE=46,NEAR_YOU=10,HOVER=5.4,SPEED=20,FOLLOW={-3.6,4.4,3.4},STEP=2.4,
+ PACK=3,PACK_TIME=.95,DROP_SIDE=3.4,DROP_AHEAD=2.2,DROP_HOVER=4.2,MAX_CUBES=4,PICK=4.2,PICK_AFTER=.7,CUBE=1.5}
 H.SELL={HOVER=7.5,BACK=4.5,SPEED=30,HOOK=.34,REEL=.6,DROP=.55,CELLS=20,MAX_CELL=200,FOLLOW={3.8,6.2,3.6},STEP=2.4,ABOVE=8}
 H.CHARGE={HOVER=5,SIDE=2.6,SPEED=22,PLUG=.42,UNPLUG=.5,BOOST=4,FOLLOW={0,7.6,5.4},STEP=2.6}
 H.PUBLISH=.1
 H.COUNT_EVERY=1
 
 function H.new(ctx: any)
- local self=setmetatable({ctx=ctx,players={},publishAt=0,countAt=0},H)
+ local self=setmetatable({ctx=ctx,players={},publishAt=0,countAt=0,cubeSerial=0},H)
  local folder=Instance.new('Folder');folder.Name='Helpers';folder.Parent=ctx.net
  self.folder=folder
+ -- The packed cubes lying about (real parts: they fall, tumble and settle).
+ local cubes=Instance.new('Folder');cubes.Name='PackedCubes';cubes.Parent=workspace
+ self.cubeFolder=cubes
  return self
 end
 
@@ -49,13 +60,13 @@ end
 -- rest from the Crew shop (Shops.GEAR vacbot, seller, charger).
 function H:counts(p: any): {[string]:number}
  local gear=self.ctx.gearLevel
- return {Vacuum=1+gear(p,'vacbot'),Seller=gear(p,'seller'),Charger=gear(p,'charger')}
+ return {Vacuum=1+gear(p,'vacbot'),Seller=1+gear(p,'seller'),Charger=gear(p,'charger')}
 end
 
 local ORDER={'Vacuum','Seller','Charger'}
 function H:sync(p: any)
  local rec=self.players[p]
- if not rec then rec={p=p,list={}};self.players[p]=rec end
+ if not rec then rec={p=p,list={},cubes={}};self.players[p]=rec end
  local want=self:counts(p)
  local have={Vacuum=0,Seller=0,Charger=0}
  for i=#rec.list,1,-1 do
@@ -83,9 +94,9 @@ end
 function H:retire(h: any)
  self:releasePile(h)
  if h.sleeper then h.sleeper.napBoost=nil;h.sleeper.chargerKey=nil;h.sleeper=nil end
- -- Units still in a vacuum drone's hopper go into the bag if they fit.
- if h.kind=='Vacuum' and h.load>0 and self.ctx.healthy(h.p) then
-  for _,slot in ipairs(h.hopper) do self.ctx.addCargo(h.p,slot.key,slot.units) end
+ -- Units still in a vacuum drone's mini vacuum go into the bag (never lost).
+ if h.kind=='Vacuum' and h.load>0 then
+  for _,slot in ipairs(h.hopper) do self.ctx.stowCargo(h.p,slot.key,slot.units) end
  end
  h.hopper={};h.load=0
  h.conf:Destroy()
@@ -95,6 +106,12 @@ function H:remove(p: any)
  local rec=self.players[p]
  if not rec then return end
  for _,h in ipairs(rec.list) do self:retire(h) end
+ -- Cubes still on the ground go into the bag as they are (never lost).
+ for _,cube in ipairs(rec.cubes) do
+  if not cube.taken then for _,slot in ipairs(cube.slots) do self.ctx.stowCargo(p,slot.key,slot.units) end end
+  cube.model:Destroy()
+ end
+ rec.cubes={}
  self.players[p]=nil
 end
 
@@ -166,26 +183,36 @@ function H:pickPile(h: any,root: BasePart?,now: number): any
  end
  return best
 end
+-- Where a packed cube is dropped: beside you and a little ahead, where you
+-- will see it land.
+function H:dropPoint(h: any,root: BasePart): Vector3
+ local look=root.CFrame.LookVector
+ local flat=Vector3.new(look.X,0,look.Z);flat=flat.Magnitude>.01 and flat.Unit or Vector3.new(0,0,-1)
+ local right=flat:Cross(Vector3.yAxis)
+ local side=-(H.VAC.DROP_SIDE+(h.index-1)*1.8)
+ return root.Position+right*side+flat*H.VAC.DROP_AHEAD+Vector3.yAxis*H.VAC.DROP_HOVER
+end
 function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
  local V=H.VAC
  local p=h.p
+ local rec=self.players[p]
  local state=h.state
+ local cell=self:cellUnits(p)
  if state=='Follow' or state=='Fly' or state=='Suck' then
   if h.dust and not self:pileOk(h,h.dust,root,now) then self:releasePile(h);state='Follow' end
   if (state=='Fly' or state=='Suck') and not h.dust then state='Follow' end
  end
  if state=='Follow' then
   if root then self:fly(h,self:followPoint(h,root,V,now),V.SPEED,dt) end
-  local full=h.load>=V.HOPPER
+  local full=h.load>=cell
   if not full and now>=h.lookAt then
    h.lookAt=now+.4
    local dust=self:pickPile(h,root,now)
-   if dust then h.dust=dust;h.pile.Value=dust.part;state='Fly';h.idleSince=nil end
+   if dust then h.dust=dust;h.pile.Value=dust.part;state='Fly' end
   end
-  if state=='Follow' then
-   if h.load>0 then h.idleSince=h.idleSince or now else h.idleSince=nil end
-   if full or (h.idleSince and now-h.idleSince>V.IDLE) then state='Return';h.idleSince=nil end
-  end
+  -- A full mini vacuum is packed beside you (unless too many cubes already
+  -- wait on the ground: then it holds on to it).
+  if state=='Follow' and full and root and #rec.cubes<V.MAX_CUBES then state='Return' end
  elseif state=='Fly' then
   local goal=h.dust.position+Vector3.yAxis*V.HOVER
   self:fly(h,goal,V.SPEED,dt)
@@ -198,44 +225,133 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
   self:fly(h,goal,V.SPEED,dt)
   if now>=h.sipAt and self.ctx.healthy(p) then
    h.sipAt=now+V.SIP
-   local units,key,color=self.ctx.takeDust(p,h.dust)
+   local units,key,color,packed=self.ctx.takeDust(p,h.dust,V.PACK)
    if units>0 and key then
     local slot=h.hopper[#h.hopper]
-    if not slot or slot.key~=key then slot={key=key,units=0,color=color};table.insert(h.hopper,slot) end
+    if not slot or slot.key~=key then slot={key=key,packed=packed or key,units=0,color=color};table.insert(h.hopper,slot) end
     slot.units+=units;h.load+=units;h.loadColor=color
     h.serial+=1
    end
-   if (h.dust.units or 0)<=0 or not h.dust.part.Parent or h.load>=V.HOPPER then
+   if (h.dust.units or 0)<=0 or not h.dust.part.Parent or h.load>=cell then
     self:releasePile(h);state='Follow';h.lookAt=0
    end
   end
- elseif state=='Return' or state=='Deposit' or state=='Wait' then
-  local back=self:backOf(p)
-  if not back or not root then state='Follow'
+ elseif state=='Return' or state=='Pack' then
+  if not root then state='Follow'
   else
-   local look=root.CFrame.LookVector
-   local flat=Vector3.new(look.X,0,look.Z);flat=flat.Magnitude>.01 and flat.Unit or Vector3.new(0,0,-1)
-   local right=flat:Cross(Vector3.yAxis)
-   local goal=back-flat*2.4+Vector3.yAxis*3.4-right*(1.1+(h.index-1)*1.6)
+   local goal=self:dropPoint(h,root)
+   if state=='Pack' then goal=h.packAt or goal end
    self:fly(h,goal,V.SPEED*1.3,dt)
-   if state=='Return' and (goal-h.pos).Magnitude<2.2 then state='Deposit';h.depositAt=now+V.PLUG end
-   if state=='Deposit' and now>=h.depositAt and self.ctx.healthy(p) then
-    h.depositAt=now+V.DEPOSIT
-    local slot=h.hopper[1]
-    if not slot then state='Follow';h.load=0
-    else
-     local took=self.ctx.addCargo(p,slot.key,1)
-     if took>0 then
-      slot.units-=1;h.load-=1;h.serial+=1;h.deposits=(h.deposits or 0)+1
-      if slot.units<=0 then table.remove(h.hopper,1) end
-      if h.load<=0 then h.load=0;h.hopper={};state='Follow';h.lookAt=0 end
-     else state='Wait';h.waitAt=now+V.WAIT end
-    end
-   elseif state=='Wait' and now>=(h.waitAt or 0) then state='Deposit';h.depositAt=now end
+   if state=='Return' and (goal-h.pos).Magnitude<2 then state='Pack';h.packAt=goal;h.packStart=now end
+   if state=='Pack' and now-(h.packStart or now)>=V.PACK_TIME then
+    self:dropCube(h,cell)
+    state='Follow';h.lookAt=0
+   end
   end
  end
  if state~=h.state then h.state=state;h.phaseAt=now end
  h.target=(state=='Suck' or state=='Fly') and h.dust and h.dust.position or nil
+end
+
+------------------------------------------------------------------ cubes
+-- One square of rock, packed: a cube of facets in the rock's colours. It
+-- comes out of the mini vacuum (2.6 under the drone) and falls for real.
+function H:dropCube(h: any,cell: number)
+ local p=h.p
+ local rec=self.players[p]
+ local take=math.min(cell,h.load)
+ if take<=0 then return end
+ -- Take `take` units off the front of the hopper, packed.
+ local slots,colors={},{}
+ local left=take
+ while left>0 and h.hopper[1] do
+  local slot=h.hopper[1]
+  local n=math.min(left,slot.units)
+  table.insert(slots,{key=slot.packed or slot.key,units=n})
+  table.insert(colors,slot.color or Color3.fromRGB(170,160,150))
+  slot.units-=n;left-=n;h.load-=n
+  if slot.units<=0 then table.remove(h.hopper,1) end
+ end
+ if h.load<=0 then h.load=0;h.hopper={} end
+ h.serial+=1;h.cubes=(h.cubes or 0)+1
+ self.cubeSerial+=1
+ local at=h.pos-Vector3.yAxis*2.6
+ local model=self:buildCube(colors,at,self.cubeSerial)
+ model:SetAttribute('Owner',p.player.UserId);model:SetAttribute('Units',take);model:SetAttribute('Drone',h.key)
+ model.Parent=self.cubeFolder
+ pcall(function() model.PrimaryPart:SetNetworkOwner(nil) end)
+ -- A little toss away from the drone, and a tumble.
+ local core=model.PrimaryPart
+ core.AssemblyLinearVelocity=Vector3.new(h.vel.X*.4,-2,h.vel.Z*.4)
+ core.AssemblyAngularVelocity=Vector3.new(math.random()-.5,math.random()-.5,math.random()-.5)*5
+ table.insert(rec.cubes,{model=model,core=core,slots=slots,units=take,born=self.ctx.now(),color=colors[1]})
+end
+function H:buildCube(colors: {Color3},at: Vector3,serial: number): Model
+ local size=H.VAC.CUBE
+ local model=Instance.new('Model');model.Name='PackedCube'
+ local core=Instance.new('Part');core.Name='Core';core.Size=Vector3.one*size*.92
+ local base=colors[1] or Color3.fromRGB(170,160,150)
+ core.Color=base:Lerp(Color3.new(0,0,0),.35);core.Material=Enum.Material.SmoothPlastic
+ core.CFrame=CFrame.new(at)*CFrame.Angles(math.random()*.6,math.random()*6.28,math.random()*.6)
+ core.CustomPhysicalProperties=PhysicalProperties.new(1.4,1.2,.15,1,1)
+ core.TopSurface=Enum.SurfaceType.Smooth;core.BottomSurface=Enum.SurfaceType.Smooth
+ core.Parent=model;model.PrimaryPart=core
+ -- Six faces of 2 x 2 facets, each tipped a little its own way, shaded by
+ -- which way it faces and coloured from the rock packed in.
+ local rng=Random.new(serial)
+ local faces={Vector3.xAxis,-Vector3.xAxis,Vector3.yAxis,-Vector3.yAxis,Vector3.zAxis,-Vector3.zAxis}
+ local n=0
+ for f,normal in ipairs(faces) do
+  local up=math.abs(normal.Y)>.5 and Vector3.zAxis or Vector3.yAxis
+  local right=up:Cross(normal)
+  for i=0,1 do
+   for j=0,1 do
+    n+=1
+    local color=colors[(n-1)%#colors+1] or base
+    local shade=.86+.14*normal.Y+rng:NextNumber(-.08,.08)
+    local facet=Instance.new('Part');facet.Name='Facet'
+    facet.Size=Vector3.new(size*.47,size*.47,.12)
+    local offset=right*((i-.5)*size*.48)+up*((j-.5)*size*.48)+normal*(size*.46)
+    local tilt=CFrame.Angles(rng:NextNumber(-.2,.2),rng:NextNumber(-.2,.2),rng:NextNumber(-.3,.3))
+    facet.CFrame=core.CFrame*CFrame.lookAt(offset,offset+normal,up)*tilt
+    facet.Color=Color3.new(math.clamp(color.R*shade,0,1),math.clamp(color.G*shade,0,1),math.clamp(color.B*shade,0,1)):Lerp(Color3.new(1,1,1),f==3 and .12 or 0)
+    facet.Material=Enum.Material.SmoothPlastic;facet.Reflectance=.06
+    facet.CanCollide=false;facet.CanQuery=false;facet.CanTouch=false;facet.Massless=true
+    facet.TopSurface=Enum.SurfaceType.Smooth;facet.BottomSurface=Enum.SurfaceType.Smooth
+    local weld=Instance.new('WeldConstraint');weld.Part0=core;weld.Part1=facet;weld.Parent=facet
+    facet.Parent=model
+   end
+  end
+ end
+ return model
+end
+-- Your cubes: walk over one and it goes into the bag, if a whole square is
+-- free; otherwise it waits on the ground.
+function H:stepCubes(p: any,rec: any,root: BasePart?,now: number)
+ local V=H.VAC
+ for i=#rec.cubes,1,-1 do
+  local cube=rec.cubes[i]
+  local core=cube.core
+  if not core.Parent then table.remove(rec.cubes,i);continue end
+  -- Fell out of the world: back beside you.
+  if core.Position.Y<-200 and root then core.CFrame=CFrame.new(root.Position+Vector3.new(2,4,0));core.AssemblyLinearVelocity=Vector3.zero end
+  if not root or now-cube.born<V.PICK_AFTER or not self.ctx.healthy(p) then continue end
+  if (core.Position-root.Position).Magnitude>V.PICK then continue end
+  if self.ctx.bagUnits(p)+cube.units>self.ctx.capacity(p) then
+   if now>=(rec.fullAt or 0) then rec.fullAt=now+4;self.ctx.notice(p,'Backpack full. Sell to fit the cube.') end
+   continue
+  end
+  for _,slot in ipairs(cube.slots) do self.ctx.addCargo(p,slot.key,slot.units) end
+  cube.taken=true
+  table.remove(rec.cubes,i)
+  -- Clients fly it into the backpack (HelperView); the part goes shortly.
+  core.Anchored=true
+  for _,d in ipairs(cube.model:GetDescendants()) do if d:IsA('BasePart') then d.CanCollide=false end end
+  cube.model:SetAttribute('TakenAt',now)
+  rec.taken=(rec.taken or 0)+1
+  p.player:SetAttribute('MA_CubeIn',rec.taken)
+  task.delay(.9,function() cube.model:Destroy() end)
+ end
 end
 
 ------------------------------------------------------------------ seller
@@ -376,6 +492,7 @@ function H:step(dt: number)
  if publish then self.publishAt=now+H.PUBLISH end
  for p,rec in pairs(self.players) do
   local root=ctx.root(p)
+  self:stepCubes(p,rec,root,now)
   for _,h in ipairs(rec.list) do
    if h.kind=='Vacuum' then self:stepVacuum(h,root,now,dt)
    elseif h.kind=='Seller' then self:stepSeller(h,root,now,dt)
@@ -394,7 +511,7 @@ function H:publish(h: any,now: number)
   LoadColor=h.loadColor or Color3.fromRGB(170,160,150),Target=h.target or false,
   Cell=h.cell or 0,CellColor=h.cellColor or Color3.fromRGB(170,160,150),Station=h.station or false,
   Sales=h.sales,SaleCash=h.saleCash or 0,SaleAt=h.saleAt or 0,Deposits=h.deposits or 0,
-  Charge=h.charge or 0,Sleeper=h.sleeperId or ''}
+  Charge=h.charge or 0,Sleeper=h.sleeperId or '',Cubes=h.cubes or 0}
  local published=h.published
  for k,v in pairs(values) do
   -- (Position and velocity always go out: they carry the time stamp.)

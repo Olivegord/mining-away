@@ -223,7 +223,7 @@ S.GEAR={
  -- Automation drones (owner, Nov 26; server Helpers). Everyone starts with
  -- one vacuum drone (value = 1 + level); sellers and chargers are bought.
  {id='vacbot',tab='Crew',title='Vacuum Drone',blurb='Another drone that vacuums rock for you',stat='Vacuum drones',unit='',icon='suction',color={124,214,96},max=2,cost=300,growth=3,value=function(l) return 1+l end},
- {id='seller',tab='Crew',title='Seller Drone',blurb='Hooks full cells out of your bag and sells them',stat='Sellers',unit='',icon='coin',color={255,196,64},max=3,cost=240,growth=3.2,value=function(l) return l end},
+ {id='seller',tab='Crew',title='Seller Drone',blurb='Another drone that hooks full cells out of your bag and sells them',stat='Sellers',unit='',icon='coin',color={255,196,64},max=3,cost=240,growth=3.2,value=function(l) return 1+l end},
  {id='charger',tab='Crew',title='Charger Drone',blurb='Cables sleeping drones and charges them fast',stat='Chargers',unit='',icon='rotors',color={90,200,255},max=2,cost=420,growth=3,value=function(l) return l end},
 }
 S.GEAR_BY_ID={};for _,entry in ipairs(S.GEAR) do S.GEAR_BY_ID[entry.id]=entry end
