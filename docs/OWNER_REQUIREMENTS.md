@@ -8,6 +8,8 @@
 
 "work on the map further. the main base is hideous. also each radial plot should be claimed by a player and have placeholders that say like somebodys plot. they should also just have the same ground as the middle"
 
+Then: "radial plots should be grey, as should the entire circular base" and "yeah well teh walkways should still be green". Read: the plots and the round base grey; the lanes between and round them green.
+
 Read: clear the hub's clutter into one calm layout; each joining player gets a plot whose sign shows their name (OPEN PLOT while free); the plot ring is the hub's plain lawn, not biome patches. Built in PROJECT_STATE.
 
 ## November 26 (latest, seventeenth follow-up) — buried gems: held by the cells round them, falling loose, broken with the pickaxe in three stages
