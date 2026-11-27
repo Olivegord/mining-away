@@ -51,12 +51,12 @@ HUB_SOFT = 230   # always soft this close to the hub
 
 # Rainbow order around the hub. (name, colour per tier: soft, firm, hard)
 KINDS = [
-    ('Ruby', [(246, 194, 200), (236, 140, 152), (208, 88, 110)]),
-    ('Amber', [(250, 212, 166), (244, 170, 102), (222, 126, 56)]),
-    ('Sand', [(244, 232, 168), (232, 206, 104), (204, 168, 56)]),
-    ('Moss', [(202, 232, 184), (146, 202, 128), (92, 162, 96)]),
-    ('Quartz', [(190, 222, 246), (128, 186, 234), (72, 140, 206)]),
-    ('Violet', [(222, 204, 246), (176, 148, 232), (130, 98, 202)]),
+    ('Ruby', [(246, 188, 198), (236, 140, 152), (208, 88, 110)]),
+    ('Amber', [(252, 200, 148), (244, 170, 102), (222, 126, 56)]),
+    ('Sand', [(238, 238, 156), (232, 206, 104), (204, 168, 56)]),
+    ('Moss', [(196, 232, 182), (146, 202, 128), (92, 162, 96)]),
+    ('Quartz', [(184, 220, 248), (128, 186, 234), (72, 140, 206)]),
+    ('Violet', [(226, 200, 248), (176, 148, 232), (130, 98, 202)]),
 ]
 
 
@@ -96,16 +96,23 @@ def generate():
     # Nearest the hub first; each takes the first look no placed neighbour shares.
     order = sorted(range(len(seeds)), key=lambda k: math.hypot(*seeds[k]))
     placed = {}
+    fallbacks = []
     for k in order:
         kind, tier, shade = want[k]
         near = [placed[n] for n in adj[k] if n in placed]
 
-        def clash(kd, t):
+        def gap(kd, t):
+            # How far this look is from its nearest placed neighbour (-1: the same).
             c = colour(kd, t, shade)
+            least = 1e9
             for (k2, t2, c2) in near:
-                if (k2, t2) == (kd, t) or sum((u - v) ** 2 for u, v in zip(c, c2)) < 36 ** 2:
-                    return True
-            return False
+                if (k2, t2) == (kd, t):
+                    return -1
+                least = min(least, sum((u - v) ** 2 for u, v in zip(c, c2)) ** .5)
+            return least
+
+        def clash(kd, t):
+            return gap(kd, t) < 40
 
         soft_only = math.hypot(*seeds[k]) <= HUB_SOFT
         tiers = [tier] if soft_only else sorted(range(3), key=lambda t: (abs(t - tier), t))
@@ -118,8 +125,12 @@ def generate():
                     break
             if choice:
                 break
-        choice = choice or (kind, tier)
+        if not choice:
+            fallbacks.append(k)
+            choice = max(((kd, t) for kd in kinds for t in range(3) if not soft_only or t == 0), key=lambda c: gap(*c))
         placed[k] = (choice[0], choice[1], colour(choice[0], choice[1], shade))
+    if fallbacks:
+        print(f'{len(fallbacks)} biomes took the most distinct look they could, not a clear one')
     return seeds, [placed[k] for k in range(len(seeds))]
 
 
