@@ -1,3 +1,14 @@
+## November 26 (eighteenth follow-up) — readable lighting, old looks kept as presets, studs on everything
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, eighteenth follow-up). Branch `codex/readable-lighting`.
+
+- **Cause (read in the owner's Play):** Pastel day ran `Brightness` 2.65 over a pale haze (Haze .99, Glare .2) with a yellow key and the authored grade's +.18 saturation, so the cream ground burned to white and went over `MiningEnergyBloom`'s 1.3 threshold (meant for glowing things only): the screen haloed whenever mining started.
+- **Clear day** (`FunFX.LIGHTS[6]`, `Fun.CLEAR_DAY`) is the new default and the day cycle's day slot (`Weather.DAY_ORDER`): sun x.66, a neutral key, fill x.8/x.74, crisper shadows (.22), exposure −.12, saturation −.08, thin clear air (haze x.45, density x.75, no glare), bloom .12 (`WeatherView.DAY_FX[6]`), plain clouds without rays.
+- **Old looks kept:** Pastel day, Sunset, Shadow day, Night and Dawn are unchanged and still on the lighting lamp (L); the lamp goes Clear day → day cycle → Pastel day → … → Dawn → Clear day.
+- **Studs** (`Fun.studs`, started from `Client.lua`): every block `Part`, `WedgePart` and `CornerWedgePart` in `workspace`, authored and made later, gets Roblox's `Studs` surface on all six faces, on the client only (attribute `NoStuds` opts a part out). Balls, cylinders, meshes and unions have no surfaces and are unchanged. Not stamped into the authored Edit map (runtime only).
+
+**Not verified:** how Clear day and the studs look in the owner's Play (see the handoff for what was checked in Edit).
+
 ## November 26 (latest, seventeenth follow-up) — buried gems in the rock; they fall loose and break with the pickaxe and the crew
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, seventeenth follow-up). Branch `codex/buried-gems` (worktree `../grq-buried-gems`).

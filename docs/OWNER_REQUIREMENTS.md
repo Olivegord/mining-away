@@ -10,6 +10,12 @@
 
 Read: gems are no longer secret per-cell finds; every gem is a crystal of random size set in the dig rock, deep or poking a little out of the ground. Three or more touching cells hold it fast; at one or none it drops as a very heavy physics object. Loose, it takes many pickaxe hits (the tool is now a pickaxe everywhere it is named and in hand); your crew joins in. The old 75/50/25% stages stay, shown as more cracks, brighter glow and more particles (not shrinking or darkening). The break throws out more gems the bigger it was, in the fountain arc, with shake, a flash and the break effects. The giant non-mineable ore spires were not mentioned and stay. Built in PROJECT_STATE.
 
+## November 26 (eighteenth follow-up) — readable lighting; keep the current looks as presets; studs
+
+"lets work on lighting. keep the current lighting as presets and make everythign mroe readible. i currently feel like getting flashbanged when i play. i want it to look good, but this is not it. also give everythign the stud texture"
+
+Read: the existing presets stay selectable; a new, calmer default with no burned-out whites or screen-wide glow; Roblox's stud texture on every block. Built in PROJECT_STATE.
+
 ## November 26 (sixteenth follow-up) — no flat seam walls, no first-dig flash, a round hub, radial plots that dig, test pieces in one plot
 
 "avoid the formation of flat walls like these. further, when the player first starts mining, there is a flash where the rocks load in and it looks ugly. it happens a few times and then never again in that area." "also lets work on the map while we are at it. so i want the central area to be a cricle. currnetly it is a square in a circle cutout?? it is also cluttered and ugly. make the plots around it radial, not a grid, and make it so you can mine in those plots." "also a lot of test studio stuff still exists in the base. effects testers and stuff that will obviously not be published cna stay in teh game, but just put it in a random plot so the center area is not cluttered."
