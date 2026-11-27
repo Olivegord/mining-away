@@ -4404,19 +4404,21 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
  local last,big=false,false
  if entry then
   entry.arrived=(entry.arrived or 0)+1;entry.arriveAt=os.clock()
-  -- Your piece is in the bag: an equal part of what is left of its pile,
-  -- so the last piece left finishes it (V.BAG, sent by Field:stepShares).
+  -- Your piece is in the bag: one unit of its pile's rock, every piece
+  -- (owner, Nov 26: "you suck up rocks, and the ui reacts, but nothing in
+  -- the numbers changes ... just let them get money"; a pile used to hold
+  -- 1-3 units for all its pieces). V.BAG, sent by Field:stepShares. The
+  -- pile itself still goes down by an equal part of what is left, so the
+  -- last piece left finishes it (for every client and the vacuum drone).
   if mine and not f.inBag then
    f.inBag=true
-   local total=entry.total or 0
+   V.BAG.mine=(V.BAG.mine or 0)+1
+   V.BAG.pieces+=1;V.BAG.changed=true
    local from=math.max(entry.frac or 0,tonumber(entry.part:GetAttribute('TookFrac')) or 0)
-   if total>0 and from<1 then
+   if from<1 then
     local left=1
     for _,g in ipairs(entry.frags) do if g~=f and not g.dead and not g.inBag and not g.vanishing then left+=1 end end
-    local to=left<=1 and 1 or from+(1-from)/left
-    entry.frac=to
-    V.BAG.mine=(V.BAG.mine or 0)+V.unitsUpTo(total,to)-V.unitsUpTo(total,from)
-    V.BAG.pieces+=1;V.BAG.changed=true
+    entry.frac=left<=1 and 1 or from+(1-from)/left
     entry.sendUntil=os.clock()+20
    end
   end
@@ -5620,6 +5622,14 @@ end
 -- the HUD shows bag units + mine - server and lands exactly on the server.
 -- Each pile ahead of the server is reported ({part,f}) until its TookFrac
 -- catches up (an autosave can hold it a few seconds), for up to 20 s.
+-- Then (owner, Nov 26, later: "you suck up rocks, and the ui reacts, but
+-- nothing in the numbers changes ... just let them get money"): every
+-- piece in is one unit (rubbleArrive), V.BAG.mine counts pieces, and every
+-- report carries it ({total=bag.mine,piles=}); the server pays whatever of
+-- the total it has not paid yet, so MA_RubbleUnits lands on it. It is sent
+-- while the server is behind, whether or not any pile still matches, so
+-- nothing the vacuum took is lost to a pile the server dropped or a report
+-- turned away. The piles' fractions now only move the piles.
 function V.unitsUpTo(units: number,frac: number): number return math.ceil(units*frac-1e-6) end
 V.BAG={mine=nil,changed=false,sendAt=0,heldAt=nil,pieces=0}
 function Field:stepShares(now: number)
@@ -5631,26 +5641,28 @@ function Field:stepShares(now: number)
  -- Start from the server (a new client, or the server ahead).
  if bag.mine==nil or bag.mine<server then bag.mine=server;bag.changed=true end
  local send={}
- local waiting=false
  for _,view in pairs(self.views) do
   for part,entry in pairs(view.dust or {}) do
    if entry.owner==me.UserId and (entry.frac or 0)>0 and part.Parent
     and (tonumber(part:GetAttribute('TookFrac')) or 0)<entry.frac and clock<(entry.sendUntil or 0) then
-    waiting=true
     if #send<24 then table.insert(send,{part=part,f=entry.frac}) end
    end
   end
  end
- if #send>0 and now>=bag.sendAt and self.ctx.command then
+ if (#send>0 or bag.mine>server) and now>=bag.sendAt and self.ctx.command then
   bag.sendAt=now+.12
-  pcall(function() self.ctx.command:FireServer('CollectRubble',send) end)
+  local report={total=bag.mine,piles=send}
+  pcall(function() self.ctx.command:FireServer('CollectRubble',report) end)
  end
- -- Nothing left to send and the server still behind for 3 s (refused: out
- -- of reach, or a pile it already dropped): line up with the server.
- if not waiting and bag.mine>server then
+ -- The server behind and not moving for 12 s while being told the total
+ -- (a save that never landed): line up with it rather than show rock it
+ -- never got. (A long run keeps the client a little ahead the whole time;
+ -- each step the server takes starts the wait again.)
+ if bag.mine>server and server<=(bag.server or -1) then
   bag.heldAt=bag.heldAt or now
-  if now-bag.heldAt>3 then bag.mine=server;bag.changed=true end
+  if now-bag.heldAt>12 then bag.mine=server;bag.changed=true;bag.heldAt=nil end
  else bag.heldAt=nil end
+ bag.server=server
  if bag.changed then
   bag.changed=false
   me:SetAttribute('MA_RubbleMine',bag.mine)

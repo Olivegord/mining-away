@@ -6093,7 +6093,6 @@ local DUST_RANGE=14
 -- behaviour (a plot's rock straight into the bag; dust collected within
 -- DUST_RANGE).
 scene.DIG_TOUCH_RUBBLE=true
-local DUST_TOUCH_CHECK=45 -- studs (Long Nozzle gear reaches up to 33): how far a reported touch may be from the pile's middle (the vacuum reaches 18 flat and 14 down)
 local DUST_STAND=3 -- studs: standing right on the pile's middle collects it too (no client report needed)
 local DUST_KEEP=900 -- seconds touch rubble waits before it crumbles
 function scene.digRock(p,owner,ids,count,position,collect,dig)
@@ -6130,8 +6129,12 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  part:SetAttribute('Owner',owner);part:SetAttribute('Count',count);part:SetAttribute('Units0',count);part:SetAttribute('FloorY',dig.origin.Y+first.y0)
  part:SetAttribute('Color',Color3.fromRGB(c[1],c[2],c[3]));part:SetAttribute('Born',now)
  part.Parent=dig.dustFolder
- table.insert(scene.digField.dust,{ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
-  cargo=cargo,material=ore.material,value=value,units=count,initial=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil})
+ local dust={ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
+  cargo=cargo,material=ore.material,value=value,units=count,initial=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil}
+ table.insert(scene.digField.dust,dust)
+ -- (What vacuumed rock no pile accounts for is worth: your newest pile's
+ -- rock, or the one your vacuum last matched; digCollectRubble.)
+ p.rubbleLast=dust
 end
 -- Rock dust flies into its owner's bag when they come within range.
 function scene.digDustStep()
@@ -6196,45 +6199,67 @@ end
 -- bag and a pile never pays more than it held. p.rubbleUnits counts every
 -- unit claimed this way, fitted or not (a full bag loses the rest), and is
 -- published with the bag (MA_RubbleUnits) so the client lines up with it.
+-- Then (owner, Nov 26, later: "you suck up rocks, and the ui reacts, but
+-- nothing in the numbers changes. stop being so STRICT with the server
+-- checking. just let them get money"). Seen in the owner's Play: 458
+-- pieces had gone into the vacuum for 54 units, since a pile held 1-3
+-- units however many pieces it broke into, so most pieces moved nothing.
+-- Now every piece of yours that goes in is one unit of its pile's rock,
+-- and the client's word is taken: it sends {total=,piles=}, total being
+-- the pieces its vacuum has taken this session (DigCubeView V.BAG.mine),
+-- and whatever of it the server has not paid yet is paid, at the rock of
+-- the piles in that report (else your newest pile, p.rubbleLast). The
+-- piles' fractions only move the piles (TookFrac, Count: other clients see
+-- them shrink, a vacuum drone leaves them). No reach, character or
+-- pile-size checks, and the command budget never turns it away
+-- (commandPlayer). The only wait is a save in progress (p.busy: the saved
+-- copy replaces the profile when it lands); the client keeps sending its
+-- total until MA_RubbleUnits reaches it. A full bag takes no more (the
+-- vacuum chokes on the client), and what did not fit is still counted.
 local function rubbleUnitsUpTo(units,frac) return math.ceil(units*frac-1e-6) end
 scene.rubbleUnitsUpTo=rubbleUnitsUpTo
+local RUBBLE_REPORT_MAX=150 -- units one report may add (a bad number never floods the bag at once)
 function scene.digCollectRubble(p,payload)
  if not scene.DIG_TOUCH_RUBBLE or type(payload)~='table' then return end
- local hr=characterRoot(p)
- -- (Not while a save holds p.busy: the saved copy replaces the profile
- -- when it lands. The client keeps reporting until the pile's TookFrac
- -- catches up, so nothing is lost.)
- if not hr or not healthy(p) then return end
+ if p.leaving or p.busy or not p.player.Parent then return end
+ -- (The older form, a bare list of piles, still works.)
+ local piles=type(payload.piles)=='table' and payload.piles or payload
  local wanted={}
- for k=1,math.min(#payload,24) do
-  local r=payload[k]
+ for k=1,math.min(#piles,48) do
+  local r=piles[k]
   if type(r)=='table' and typeof(r.part)=='Instance' and type(r.f)=='number' and r.f==r.f and r.f>0 then
    wanted[r.part]=math.min(1,r.f)
   end
  end
+ local uid=p.player.UserId
  local list=scene.digField.dust
  for i=#list,1,-1 do
   local dust=list[i]
   local frac=wanted[dust.part]
-  if frac and dust.p==p and dust.part.Parent and (hr.Position-dust.position).Magnitude<=DUST_TOUCH_CHECK then
+  if frac and (dust.p==p or dust.owner==uid) and dust.part.Parent then
    -- (Your vacuum's pile from now on: a vacuum drone lets go of it.)
    dust.playerAt=now;dust.playerTouched=true
-   if scene.digDustShare(p,dust,frac) then table.remove(list,i) end
+   p.rubbleLast=dust
+   if scene.digDustMark(dust,frac) then table.remove(list,i) end
+  end
+ end
+ local total=tonumber(payload.total)
+ if total and total==total and total<math.huge then
+  local owed=math.min(math.floor(total)-(p.rubbleUnits or 0),RUBBLE_REPORT_MAX)
+  if owed>0 then
+   p.rubbleUnits=(p.rubbleUnits or 0)+owed;p.publishDirty=true
+   local rock=p.rubbleLast
+   if rock then scene.digDustAdd(p,rock,owed) end
   end
  end
 end
--- Take a pile up to `frac` of it; true once it is used up.
-function scene.digDustShare(p,dust,frac)
+-- Move a pile up to `frac` taken (its Count and TookFrac for every client);
+-- true once it is used up.
+function scene.digDustMark(dust,frac)
  local total=dust.initial or dust.units
  dust.initial=total
- local old=dust.frac or 0
- if frac<=old then return false end
- local units=rubbleUnitsUpTo(total,frac)-rubbleUnitsUpTo(total,old)
+ if frac<=(dust.frac or 0) then return false end
  dust.frac=frac
- p.rubbleUnits=(p.rubbleUnits or 0)+units;p.publishDirty=true
- -- (A full bag takes no more: the rest of this rock is lost, the pieces
- -- are already in the vacuum.)
- if units>0 then scene.digDustAdd(p,dust,units) end
  dust.units=math.max(0,total-rubbleUnitsUpTo(total,frac))
  dust.part:SetAttribute('TookFrac',frac);dust.part:SetAttribute('Count',dust.units)
  if frac>=1 then
@@ -7961,6 +7986,10 @@ function scene.stepGeode(r)
 end
 local function commandPlayer(pl: any,action: any,payload: any)
  local p=profiles[pl.UserId];if not p or p.player~=pl then commandReply(pl,payload,'rejected','Fleet unavailable');if action=='ChooseCard' then offerReply(pl,payload,'rejected','Fleet unavailable') end;return end
+ -- The vacuum reports several times a second; it has its own way in, never
+ -- turned away by the command budget below or a busy fleet (owner, Nov 26:
+ -- "stop being so STRICT with the server checking").
+ if action=='CollectRubble' then scene.digCollectRubble(p,payload);return end
  if action=='ChooseCard' then
   local committed,conflict=committedOffer(p,payload)
   if committed then offerReply(pl,payload,'accepted','Card installed');return end
