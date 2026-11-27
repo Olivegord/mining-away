@@ -87,7 +87,7 @@ Decor.DENSITY=1.2 -- blades per square stud in a clump
 Decor.MAX_BLADES=300 -- per clump
 Decor.PIECE=4
 -- The carpet on grass biomes.
-Decor.SPACING=1.25 -- studs between blades (jittered)
+Decor.SPACING=1.2 -- studs between blades (jittered)
 Decor.CARPET_H={1,2.3} -- blade height, short..tall stretches
 Decor.CARPET_SCALE={dense=9,height=16,hue=34} -- studs: size of each noise's stretches
 -- Owner, Nov 27: "nice but that is LAGGY. make it only appear in small
@@ -95,8 +95,9 @@ Decor.CARPET_SCALE={dense=9,height=16,hue=34} -- studs: size of each noise's str
 -- PATCH_AT (about a seventh of the ground, patches a few studs across),
 -- thinning over PATCH_EDGE at the rim.
 -- Then "the grass is still super laggy" (about 5,200 cards): rarer,
--- smaller patches, blades a little farther apart, drawn less far.
-Decor.PATCH_AT=.75
+-- smaller patches, blades a little farther apart, drawn less far: about
+-- 1,200 cards round you on average (a fifth of before).
+Decor.PATCH_AT=.72 -- (about 8% of the grass ground; .66 was 15%)
 Decor.PATCH_EDGE=.07
 Decor.FLOWER_PATCHES={0,1} -- flower patches per cell
 local HUES={Color3.fromRGB(222,240,112),Color3.fromRGB(128,210,98),Color3.fromRGB(104,212,180),
