@@ -40,7 +40,7 @@ local TIPS={
  'Drones nap when their battery runs out, then wake and get back to work.',
  'Sit on a bench at dusk and watch the lamps come on.',
  'The ground is a map: dig the red for Ruby, the blue for Quartz. Deeper colour is tougher rock and pays more.',
- 'Your vacuum drone packs the rock you leave behind into a cube: walk over it. Seller drones fly full cells to the counter.',
+ 'The green rope brings a cell of rock into your pack; the red one pulls one out to sell. Walk away from a grabber to yank it faster.',
 }
 -- Screen guis the title hides while it holds the screen.
 local HIDE={MiningAwayHUD=true,WeatherHUD=true,TouchGui=true}

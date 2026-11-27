@@ -2167,7 +2167,7 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
  local helpers=pickupView.helpers
  if helpers==nil then
   local ok,made=pcall(Presentation.Helpers.new,{net=command.Parent,parent=localFX,audio=soundscape,reduced=CrystalImpactView.reducedMotion,
-   darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum})
+   darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells})
   if not ok then warn('[Helpers] '..tostring(made)) end
   helpers=ok and made or false;pickupView.helpers=helpers
  end

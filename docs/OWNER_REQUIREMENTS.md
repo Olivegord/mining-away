@@ -4,6 +4,14 @@
 
 # Owner requirements
 
+## November 26 (latest, fourteenth follow-up) — five big cells; drones move cells in and out on green and red ropes
+
+"lets work on the transfer system and look of teh backpack ui. to start, there should only be 5 squares. keep the same total backpack storage so the squares, or cells are much larger. it should be more visually apparent when a cell is going or leaving. for going, the grabber should fly somewhere above and behind you and shoot a rope to your backpack. then, the grabber will pull the little actual cell model out of your backpack slowly. after a few seconds of sliding and the tiny rectangle is fully out, it pops open to its full size to signify what happened, the drone then reels it in and lugs it back. for coming, instead of dropping cubes, the vacuumer should use the same rope (use green and red ropes to signify these) and just have it attatched (in boht cases walking around pulls the drones so make sure the drones feel hefty. this can be achieved by slowing wakling speed if the line is taut. also for a gameplay mechanic, if you pull the opposite was of a grabber, it comes out faster)"
+
+"while this is happenign in the world, the ui should mimic this fun! when coming, teh empty square shold be reserved and filled with a lined pattern then slowly gets vertically filled wiht white as it fills, and when done, the cell has a nice spring animation signicying the square is filled. going needs a bit more effort. so same diagonal line pattern as coming, except now the square is drained the other way. choose a random square from all the filled cells, and when it is taken, the other cells slide down with a nice jiggle physicsy animation as they fill the gap. finnlay, eahc drone needs a unique shape. vacuumer should be an upside down pyramid, and the grabber can be a tall skinny rectangle"
+
+Read: the bag is five cells of a fifth each (supersedes the twenty squares). The vacuumer no longer drops packed cubes: it feeds a whole packed cell into the pack along a green rope; the grabber pulls a random whole cell out along a red rope. Tied ropes tow the drone and slow your walk when taut; walking away from a grabber speeds its pull. The HUD squares mirror each transfer (lines, white fill in, drain out, spring, slide-and-jiggle). Vacuumer: upside-down pyramid; grabber: tall slab. Built in PROJECT_STATE.
+
 ## November 26 (latest, thirteenth follow-up) — lamp posts hold light drones; benches are drones that fly up
 
 Offered more things to give the recurring treatment (after the twelfth follow-up), the owner picked two: "2 is excellent" (the hub's lamp posts hold the same light drone in the same socket as the backpack, rising and flickering on at dusk) and "5 is good a little modified: when you sit on a bench it transforms a bit, revealing its a drones a flying up".

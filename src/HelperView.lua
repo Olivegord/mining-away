@@ -2,21 +2,31 @@
 -- well oiled machine to watch"). Client only (bundled as
 -- Presentation.Helpers); the server's Helpers module decides everything and
 -- publishes each drone as a Configuration in ReplicatedStorage.MiningAway.
--- Helpers. Drones stay plain grey cubes (Nov 26 identity); what they do is
+-- Helpers. Drones are plain grey, each its own shape (owner, Nov 26 later:
+-- "eahc drone needs a unique shape. vacuumer should be an upside down
+-- pyramid, and the grabber can be a tall skinny rectangle"); what they do is
 -- carried by their ropes (Rope, the gem tether's rope):
---  * Vacuum drone: a mini vacuum dangling on the ore cord (the gem tether's
---    rope). It drops onto a pile while it sips (each piece flies into its
---    nozzle, DigCubeView V.HOSES, and it swells a little), then the drone
---    comes beside you, the mini vacuum shudders and a packed cube of facets
---    falls out. Walk over it: it flies into your backpack (one square).
---  * Seller drone: a grappling hook fired into your backpack; the cell is
---    yanked out and reeled up, swings under the drone on its rope all the way
---    to the counter, is lowered in and let go: a pop, a ding and "+$N".
+--  * Vacuumer (vacuum drone, an upside-down pyramid): a mini vacuum dangling
+--    on its green cord sips rubble piles (each piece flies into its nozzle,
+--    DigCubeView V.HOSES, and it swells a little). With a whole cell it
+--    flies up behind you and ties the green rope to your backpack; the cell
+--    under it closes into a little slab, slides down the rope and into its
+--    drawer in the pack (owner: "use green and red ropes to signify these").
+--  * Grabber (seller drone, a tall slab): flies up behind you, shoots its
+--    red rope into your backpack and slowly pulls one cell, a little slab,
+--    out of its drawer; fully out it pops open to a full-size cell, is reeled
+--    up and swings under the drone all the way to the counter, is lowered in
+--    and let go: a pop, a ding and "+$N".
+--  * Tied to you, either one is towed when you walk (the server drags it at
+--    the rope's end) and your walk slows while the rope is taut (stepHeft):
+--    "make sure the drones feel hefty".
 --  * Charger drone: a cable shot onto a sleeping drone, with pulses of charge
 --    running down it until the sleeper wakes, then reeled back in.
---  * Backpack: every player wears one (drawn here). Its back is a grid of
---    the bag's twenty squares that light up as the bag fills (only a picture:
---    the HUD has the numbers), and its top holds the light drone.
+--  * Backpack: every player wears one (drawn here). Its back holds the bag's
+--    five cells as drawers, bottom up (the HUD's squares, the same BagCells
+--    tracker: ctx.cells), lit as they fill; a drawer slides out for a
+--    grabber, one slides in from a vacuumer, and the ones above drop into a
+--    gap with a jiggle. Its top holds the light drone.
 --  * Light drone: part of the backpack (owner, Nov 26: "it comes out leaving
 --    a small half circle hole in the top of the backpack when its dark, then
 --    flickers on"). By day it sits in its socket on top of the pack; as it
@@ -34,19 +44,32 @@ HV.__index=HV
 local GREY=Color3.fromRGB(174,170,165)
 local SOOT=Color3.fromRGB(70,66,66)
 local HOSE=Color3.fromRGB(96,98,110)
-local ROPE=Color3.fromRGB(214,190,140)
+-- Green brings a cell in, red takes one out.
+local GREEN=Color3.fromRGB(118,206,126)
+local RED=Color3.fromRGB(228,96,92)
 local CABLE=Color3.fromRGB(52,50,58)
 local SPARK=Color3.fromRGB(176,236,255)
 local WARM=Color3.fromRGB(255,214,158)
-local SIZE={Vacuum=1.7,Seller=1.45,Charger=1.45}
+-- The vacuumer's pyramid (base, height), the grabber's slab, the charger's cube.
+local PYRAMID_W,PYRAMID_H=1.9,1.45
+local SLAB=Vector3.new(.78,2.15,.78)
+local CUBE=1.45
 local PACK=Color3.fromRGB(150,146,142)
 local UNLIT=Color3.fromRGB(64,61,64)
 local HOLE=Color3.fromRGB(22,20,24)
-local BAG_COLS,BAG_ROWS=4,5
--- Server timings (Helpers.SELL / CHARGE), for the hook, reel and plug flights.
-local HOOK,REEL,DROP=.34,.6,.55
+-- The pack's five drawers (one per cell, bottom up): a little slab each,
+-- set into the back of the pack; one comes OUT studs out of it for a grabber.
+local DRAWERS=5
+local DRAWER=Vector3.new(1.18,.26,.5)
+local DRAWER_PITCH=.34
+local OUT=.52
+local CELL=1.05
+-- Server timings (Helpers.XFER / SELL / CHARGE), for the rope flights.
+local HOOK,RELEASE,POP,REEL,DROP=.34,.45,.55,.8,.55
 local PLUG,UNPLUG=.42,.5
 local CELL_HANG=3.2
+-- The most a taut rope takes off your walk speed.
+local HEFT=7
 
 local function part(parent: Instance,name: string,size: Vector3,color: Color3,shape: Enum.PartType?): BasePart
  local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
@@ -71,9 +94,41 @@ local function rootOf(player: Player): BasePart?
  return root and root:IsA('BasePart') and root or nil
 end
 local function ease(u: number): number u=math.clamp(u,0,1);return u*u*(3-2*u) end
+-- Which corner of a CornerWedgePart its peak stands over (found once by
+-- raycasting one, so the pyramid never depends on a guess).
+local PEAK: Vector3?=nil
+local function wedgePeak(): Vector3
+ if PEAK then return PEAK end
+ local peak=Vector3.new(1,0,-1)
+ local ok=pcall(function()
+  local w=Instance.new('CornerWedgePart');w.Anchored=true;w.CanCollide=false;w.Transparency=1;w.CastShadow=false
+  w.Size=Vector3.new(2,2,2);w.CFrame=CFrame.new(0,4000,0);w.Parent=workspace
+  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;params.FilterDescendantsInstances={w}
+  local bestY=-math.huge
+  for _,c in ipairs({Vector3.new(1,0,1),Vector3.new(1,0,-1),Vector3.new(-1,0,1),Vector3.new(-1,0,-1)}) do
+   local hit=workspace:Raycast(Vector3.new(c.X*.8,4003,c.Z*.8),Vector3.new(0,-6,0),params)
+   if hit and hit.Position.Y>bestY then peak,bestY=c,hit.Position.Y end
+  end
+  w:Destroy()
+ end)
+ if not ok then peak=Vector3.new(1,0,-1) end
+ PEAK=peak
+ return peak
+end
+-- The turn that puts a wedge's peak toward the pyramid's middle from the
+-- quadrant (qx, qz).
+local function wedgeTurn(qx: number,qz: number): CFrame
+ local peak=wedgePeak()
+ local want=Vector3.new(-qx,0,-qz)
+ for _,a in ipairs({0,math.pi/2,math.pi,math.pi*1.5}) do
+  local turn=CFrame.Angles(0,a,0)
+  if (turn:VectorToWorldSpace(peak)-want).Magnitude<.1 then return turn end
+ end
+ return CFrame.identity
+end
 
 function HV.new(ctx: any)
- local self=setmetatable({ctx=ctx,views={},lights={},beads={},texts={},cubes={},scanAt=0,me=Players.LocalPlayer},HV)
+ local self=setmetatable({ctx=ctx,views={},lights={},beads={},texts={},scanAt=0,me=Players.LocalPlayer},HV)
  local fx=Instance.new('Folder');fx.Name='HelperDrones';fx.Parent=ctx.parent or workspace
  self.fx=fx
  -- The pieces of a pile fly to a vacuum drone's nozzle (DigCubeView).
@@ -107,23 +162,42 @@ function HV:scan()
 end
 function HV:build(conf: Configuration): any
  local kind=conf:GetAttribute('Kind') or 'Vacuum'
- local size=SIZE[kind] or 1.5
  local model=Instance.new('Model');model.Name='Helper_'..conf.Name;model.Parent=self.fx
- local body=part(model,'Body',Vector3.one*size,GREY)
- local v={conf=conf,kind=kind,key=conf.Name,owner=conf:GetAttribute('Owner'),model=model,body=body,size=size,
-  yaw=0,lean=Vector3.zero,serial=conf:GetAttribute('Serial') or 0,sales=conf:GetAttribute('Sales') or 0,state='Follow',tipFree=true}
+ local body,height,size
  if kind=='Vacuum' then
-  -- The ore cord (the tether's rope) and a mini vacuum on its end: a grey
-  -- canister and a dark nozzle pointing down.
-  v.rope=Rope.new(model,{nodes=9,width=.11,color=ROPE,name='Cord',damp=.93})
+  -- An upside-down pyramid: four corner wedges around an unseen core.
+  body=part(model,'Body',Vector3.one*.2,GREY);body.Transparency=1;body.CastShadow=false
+  height,size=PYRAMID_H,PYRAMID_W
+ elseif kind=='Seller' then
+  body=part(model,'Body',SLAB,GREY)
+  height,size=SLAB.Y,SLAB.X
+ else
+  body=part(model,'Body',Vector3.one*CUBE,GREY)
+  height,size=CUBE,CUBE
+ end
+ local v={conf=conf,kind=kind,key=conf.Name,owner=conf:GetAttribute('Owner'),model=model,body=body,size=size,height=height,
+  yaw=0,lean=Vector3.zero,tug=Vector3.zero,taut=0,serial=conf:GetAttribute('Serial') or 0,sales=conf:GetAttribute('Sales') or 0,state='Follow',tipFree=true}
+ if kind=='Vacuum' then
+  v.wedges={}
+  for _,q in ipairs({{1,1},{1,-1},{-1,1},{-1,-1}}) do
+   local w=Instance.new('CornerWedgePart');w.Name='Face';w.Anchored=true;w.CanCollide=false;w.CanQuery=false;w.CanTouch=false
+   w.Size=Vector3.new(PYRAMID_W/2,PYRAMID_H,PYRAMID_W/2);w.Color=GREY;w.Material=Enum.Material.SmoothPlastic
+   w.TopSurface=Enum.SurfaceType.Smooth;w.BottomSurface=Enum.SurfaceType.Smooth;w.Parent=model
+   table.insert(v.wedges,{part=w,offset=CFrame.new(q[1]*PYRAMID_W/4,0,q[2]*PYRAMID_W/4)*wedgeTurn(q[1],q[2])})
+  end
+  -- The green cord and a mini vacuum on its end: a grey canister and a
+  -- dark nozzle pointing down. The cell it brings rides under the tip.
+  v.rope=Rope.new(model,{nodes=9,width=.13,color=GREEN,name='Cord',damp=.93})
   v.tool=part(model,'MiniVacuum',Vector3.new(.72,.52,.52),GREY,Enum.PartType.Cylinder)
   v.nozzle=part(model,'Nozzle',Vector3.new(.3,.3,.3),SOOT,Enum.PartType.Cylinder)
   v.band=part(model,'Band',Vector3.new(.1,.56,.56),HOSE,Enum.PartType.Cylinder)
+  v.cell=part(model,'Cell',Vector3.one*CELL,GREY)
+  v.cell.Transparency=1;v.cell.CastShadow=false
   v.free=2.2
  elseif kind=='Seller' then
-  v.rope=Rope.new(model,{nodes=10,width=.11,color=ROPE,name='Grapple'})
+  v.rope=Rope.new(model,{nodes=10,width=.13,color=RED,name='Grapple'})
   v.tool=part(model,'Hook',Vector3.new(.34,.34,.52),SOOT)
-  v.cell=part(model,'Cell',Vector3.one*1.05,GREY)
+  v.cell=part(model,'Cell',Vector3.one*CELL,GREY)
   v.cell.Transparency=1;v.cell.CastShadow=false
   v.free=1.3
  else
@@ -165,15 +239,46 @@ function HV:move(v: any,serverNow: number,dt: number)
  -- It leans into where it is going (a little bank), and bobs.
  local lean=Vector3.yAxis:Cross(flat)*.028
  if lean.Magnitude>.32 then lean=lean.Unit*.32 end
+ -- Towed on a taut rope it hangs back: its bottom (the rope) toward you.
+ lean-=Vector3.yAxis:Cross(v.tug)*.34
  v.lean=v.lean:Lerp(lean,math.min(1,dt*6))
  local t=os.clock()
  local cf=CFrame.new(v.pos+Vector3.yAxis*math.sin(t*2.1+#v.key)*.08)
  if v.lean.Magnitude>1e-3 then cf*=CFrame.fromAxisAngle(v.lean.Unit,v.lean.Magnitude) end
  v.body.CFrame=cf*CFrame.Angles(0,v.yaw,0)*CFrame.Angles(math.sin(t*1.7+v.size)*.04,0,math.sin(t*1.3)*.05)
+ if v.wedges then
+  local flip=v.body.CFrame*CFrame.Angles(math.pi,0,0)
+  for _,w in ipairs(v.wedges) do w.part.CFrame=flip*w.offset end
+ end
 end
--- The rope's top: under the cube.
+-- The rope's top: the drone's underside (the pyramid's point).
 function HV:anchor(v: any): Vector3
- return v.body.Position-Vector3.yAxis*(v.size*.5)
+ return v.body.CFrame:PointToWorldSpace(Vector3.new(0,-v.height*.5,0))
+end
+-- A rope tied to a backpack: how taut it is (0 slack .. 1 hauling), and the
+-- way it pulls the drone (flat), for the lean and your walk (stepHeft).
+function HV:tension(v: any,tip: Vector3?)
+ local len=tonumber(v.conf:GetAttribute('RopeLen')) or 6.5
+ if not tip then v.taut=0;v.tug=v.tug:Lerp(Vector3.zero,.2);return end
+ local d=tip-self:anchor(v)
+ v.taut=math.clamp((d.Magnitude-len*.9)/(len*.25),0,1)
+ local flat=Vector3.new(d.X,0,d.Z)
+ v.tug=v.tug:Lerp(flat.Magnitude>.05 and flat.Unit*v.taut or Vector3.zero,.2)
+end
+-- A drawer of a player's pack (BagCells place k): its frame and outer face.
+function HV:drawer(owner: Player?,slot: number): (CFrame?,Vector3?)
+ local l=owner and self.lights[owner]
+ local cf=l and l.drawerCF and l.drawerCF[math.clamp(slot,1,DRAWERS)]
+ if not cf then
+  local back=backOf(owner)
+  return back and CFrame.new(back) or nil,back
+ end
+ return cf,cf:PointToWorldSpace(Vector3.new(0,0,DRAWER.Z*.5))
+end
+function HV:slotOf(owner: Player?,conf: Configuration): number
+ local l=owner and self.lights[owner]
+ local rec=l and l.cells and l.cells.last[conf]
+ return rec and rec.slot or tonumber(conf:GetAttribute('XferSlot')) or 1
 end
 -- Rope with its end held at `tip` (or free with the given length), and the
 -- tool at its end, turned along it.
@@ -238,14 +343,30 @@ function HV:onHose(key: string,color: Color3,at: Vector3)
 end
 
 ------------------------------------------------------------------ kinds
+-- The rope flying out to a backpack drawer on a little arc (u 0..1).
+local function arc(top: Vector3,to: Vector3,u: number): Vector3
+ local d=(to-top).Magnitude
+ return top:Lerp(to,ease(u))+Vector3.yAxis*math.sin(u*math.pi)*math.min(2.5,d*.2)
+end
+-- The cell's size as it pops open from a drawer slab to a whole cell (k 0..1
+-- of the way, with a springy overshoot), or closes back (reversed).
+local function popSize(k: number): Vector3
+ local s=1-math.exp(-7*k)*math.cos(15*k)
+ return DRAWER:Lerp(Vector3.one*CELL,math.max(0,s))
+end
+
 function HV:stepVacuum(v: any,serverNow: number,dt: number)
  local conf=v.conf
  local state=v.state
  local phase=serverNow-(conf:GetAttribute('PhaseAt') or serverNow)
  local tip,length=nil,nil
  local hoses=self.ctx.hoses
+ local owner=Players:GetPlayerByUserId(v.owner)
+ local mine=self:mine(v)
+ local top=self:anchor(v)
  v.gulp=math.max(0,(v.gulp or 0)-dt*5)
  v.shake=nil;v.packSwell=0
+ local tied=nil
  if state=='Suck' then
   local pile=conf:FindFirstChild('Pile')
   local at=pile and pile.Value and pile.Value:IsA('BasePart') and pile.Value.Position or conf:GetAttribute('Target')
@@ -256,79 +377,84 @@ function HV:stepVacuum(v: any,serverNow: number,dt: number)
    local t=os.clock()
    goal+=Vector3.new(math.sin(t*2.3)*.5,math.sin(t*5.1)*.15,math.cos(t*1.9)*.5)
    v.tipGoal=v.tipGoal and v.tipGoal:Lerp(goal,math.min(1,dt*9)) or v.rope:tip():Lerp(goal,.2)
-   tip=v.tipGoal;length=(tip-self:anchor(v)).Magnitude*1.1
+   tip=v.tipGoal;length=(tip-top).Magnitude*1.1
   end
- elseif state=='Pack' then
-  -- Lowered a little, it shudders harder and harder as it packs the cube.
-  local u=math.clamp(phase/.95,0,1)
-  length=v.free+.5*ease(u/.3)
-  if not self:reduced() then
-   local k=.04+.16*u*u
-   local t=os.clock()*40
-   v.shake=CFrame.Angles(math.sin(t)*k,math.sin(t*1.3)*k,math.cos(t*.9)*k)
+ elseif state=='Hook' or state=='Feed' then
+  -- The green rope flies to the drawer the cell goes into, and holds.
+  local slot=self:slotOf(owner,conf)
+  local _,face=self:drawer(owner,slot)
+  if face then
+   local u=state=='Hook' and math.clamp(phase/HOOK,0,1) or 1
+   tip=arc(top,face,u)
+   local len=tonumber(conf:GetAttribute('RopeLen')) or 6.5
+   length=state=='Hook' and math.max(.5,(tip-top).Magnitude*1.06) or math.max(len,(tip-top).Magnitude)
+   tied=face;v.lastTip=face
+   if state=='Feed' and not v.tied then
+    v.tied=true
+    self:play('jav_stick',face,{level=mine and .55 or .2,pitch=1.6})
+   end
   end
-  v.packSwell=.12*u
+ elseif state=='Release' and v.lastTip then
+  -- Let go: the rope pulls back up.
+  local u=math.clamp(phase/RELEASE,0,1)
+  tip=v.lastTip:Lerp(top-Vector3.yAxis*v.free,ease(u))
+  length=math.max(v.free,(tip-top).Magnitude*1.05)
  end
- if not tip then v.tipGoal=nil end
+ if state~='Feed' and state~='Hook' then v.tied=nil end
+ if state~='Release' and state~='Hook' and state~='Feed' then v.lastTip=nil end
+ if not tip or state=='Hook' or state=='Feed' or state=='Release' then v.tipGoal=nil end
+ self:tension(v,tied)
  self:hang(v,tip,length,dt)
+ -- (The mini vacuum is put away while the rope is tied to you.)
+ local away=state=='Hook' or state=='Feed' or state=='Release'
+ v.tool.Transparency=away and 1 or 0;v.nozzle.Transparency=away and 1 or 0;v.band.Transparency=away and 1 or 0
  local mouth=v.mouth or v.rope:tip()
  if hoses then
   if state=='Suck' then hoses[v.key]={mouth=mouth};v.hoseUntil=os.clock()+1.5
   elseif v.hoseUntil and os.clock()<v.hoseUntil then hoses[v.key]={mouth=mouth}
   else hoses[v.key]=nil end
  end
+ -- The cell it brings: under its point while it waits and flies to you,
+ -- then it closes into a slab, slides down the rope and into its drawer.
+ local cell=v.cell
+ local capacity=owner and tonumber(owner:GetAttribute('BackpackCapacity')) or 0
+ local whole=capacity>0 and capacity<1e8 and (conf:GetAttribute('Load') or 0)>=math.ceil(capacity/DRAWERS)
+ local color=conf:GetAttribute('LoadColor') or GREY
+ local show=false
+ if state=='Feed' then
+  local u=self.ctx.cells and self.ctx.cells.progress(conf,serverNow) or math.clamp(phase/3.6,0,1)
+  local slot=self:slotOf(owner,conf)
+  local drawerCF=self:drawer(owner,slot)
+  local turn=drawerCF and drawerCF.Rotation or CFrame.identity
+  show=true
+  if u<.18 then
+   local k=u/.18
+   cell.Size=popSize(1-ease(k))
+   cell.CFrame=CFrame.new(top-Vector3.yAxis*(CELL*.6))*turn
+  elseif u<.82 or not drawerCF then
+   cell.Size=DRAWER
+   cell.CFrame=CFrame.new(v.rope:at(math.clamp((u-.18)/.64,0,1)))*turn
+  else
+   local k=ease((u-.82)/.18)
+   cell.Size=DRAWER
+   cell.CFrame=drawerCF*CFrame.new(0,0,OUT*(1-k))
+  end
+ elseif whole and (state=='Follow' or state=='Approach' or state=='Hook') then
+  show=true
+  cell.Size=Vector3.one*CELL
+  cell.CFrame=CFrame.new(top-Vector3.yAxis*(CELL*.6))*CFrame.Angles(0,v.yaw,0)
+ end
+ cell.Transparency=show and 0 or 1;cell.CastShadow=show
+ if show then cell.Color=color end
  if state~=v.lastState then
-  if state=='Pack' then
-   self:play('rubble_in',mouth,{level=self:mine(v) and .45 or .15,pitch=.7})
+  if state=='Release' and v.lastState=='Feed' then
+   -- In: a click as the drawer shuts.
+   local _,face=self:drawer(owner,self:slotOf(owner,conf))
+   self:play('gravel_clink',face or top,{level=mine and .8 or .25,pitch=.95})
+   self:play('rubble_in',face or top,{level=mine and .6 or .2,pitch=.8})
   end
   v.lastState=state
  end
-end
-
------------------------------------------------------------------- cubes
--- Packed cubes (Helpers): a pop when one drops; when its owner picks it up
--- it flies into their backpack and shrinks into it.
-function HV:stepCubes(now: number)
- local folder=workspace:FindFirstChild('PackedCubes')
- if not folder then return end
- local seen={}
- for _,model in ipairs(folder:GetChildren()) do
-  if not model:IsA('Model') or not model.PrimaryPart then continue end
-  seen[model]=true
-  local c=self.cubes[model]
-  if not c then
-   c={model=model,owner=model:GetAttribute('Owner')}
-   self.cubes[model]=c
-   local mine=self.me~=nil and c.owner==self.me.UserId
-   self:play('gem_pop',model.PrimaryPart.Position,{level=mine and .7 or .25,pitch=1.05})
-  end
-  local taken=model:GetAttribute('TakenAt')
-  if taken and not c.flyAt then
-   c.flyAt=now;c.from=model:GetPivot();c.scale=model:GetScale()
-   local owner=Players:GetPlayerByUserId(c.owner or 0)
-   c.player=owner
-   self:play('rubble_in',c.from.Position,{level=owner==self.me and .9 or .3,pitch=.8})
-  end
-  if c.flyAt then
-   local u=math.clamp((now-c.flyAt)/.38,0,1)
-   local back=backOf(c.player) or c.from.Position
-   local e=u*u*(3-2*u)
-   local at=c.from.Position:Lerp(back,e)+Vector3.yAxis*math.sin(u*math.pi)*1.6
-   local spin=CFrame.Angles(u*4,u*6,0)
-   pcall(function()
-    model:ScaleTo(math.max(.05,c.scale*(1-.85*e)))
-    model:PivotTo(CFrame.new(at)*c.from.Rotation*spin)
-   end)
-   if u>=1 and not c.landed then
-    c.landed=true
-    for _,d in ipairs(model:GetDescendants()) do if d:IsA('BasePart') then d.Transparency=1 end end
-    self:play('gravel_clink',back,{level=c.player==self.me and .8 or .25,pitch=.9})
-    local l=c.player and self.lights[c.player]
-    if l then l.cubeAt=now end
-   end
-  end
- end
- for model in pairs(self.cubes) do if not seen[model] then self.cubes[model]=nil end end
 end
 
 function HV:stepSeller(v: any,serverNow: number,dt: number)
@@ -340,39 +466,49 @@ function HV:stepSeller(v: any,serverNow: number,dt: number)
  local top=self:anchor(v)
  local cell=v.cell
  local hasCell=(conf:GetAttribute('Cell') or 0)>0
- if state=='Hook' then
-  -- The hook flies at your backpack on a little arc, paying the rope out.
-  local back=backOf(owner)
-  if back then
-   local u=math.clamp(phase/HOOK,0,1)
-   local d=(back-top).Magnitude
-   local tip=top:Lerp(back,ease(u))+Vector3.yAxis*math.sin(u*math.pi)*math.min(2.5,d*.2)
-   self:hang(v,tip,math.max(.5,(tip-top).Magnitude*1.08),dt)
+ local tied=nil
+ if state=='Hook' or state=='Pull' then
+  -- The red rope flies at the drawer and bites; the drawer (the pack draws
+  -- it, sliding out as the pull goes) drags the rope's end with it.
+  local slot=self:slotOf(owner,conf)
+  local drawerCF,face=self:drawer(owner,slot)
+  if face then
+   local u=state=='Hook' and math.clamp(phase/HOOK,0,1) or 1
+   local tip=arc(top,face,u)
+   local len=tonumber(conf:GetAttribute('RopeLen')) or 6.5
+   self:hang(v,tip,state=='Hook' and math.max(.5,(tip-top).Magnitude*1.08) or math.max(len,(tip-top).Magnitude),dt)
    if u>=1 and not v.bit then
     v.bit=true
-    self:play('jav_stick',back,{level=mine and .6 or .25,pitch=1.75})
+    self:play('jav_stick',face,{level=mine and .6 or .25,pitch=1.75})
     self:play('flag_swish',top,{level=mine and .5 or .2,pitch=1.6})
    end
+   if state=='Pull' then tied=face;v.lastDrawer=drawerCF;v.lastColor=self:drawerColor(owner,slot) end
+   v.lastTip=face
   else self:hang(v,nil,v.free,dt) end
+  -- A slow creak as it comes out.
+  if state=='Pull' and os.clock()>=(v.creakAt or 0) then
+   v.creakAt=os.clock()+.34
+   self:play('gravel_clink',face or top,{level=mine and .35 or .12,pitch=.7+(self.ctx.cells and self.ctx.cells.progress(conf,serverNow) or 0)*.5})
+  end
   cell.Transparency=1
- elseif state=='Reel' or state=='Carry' or state=='Drop' then
+ elseif state=='Pop' or state=='Reel' or state=='Carry' or state=='Drop' then
   if not v.cellPos then
-   -- Yanked out of the bag: it pops out of your backpack.
-   local back=backOf(owner) or top-Vector3.yAxis*4
-   v.cellPos=back;v.cellVel=(top-back).Unit*6+Vector3.yAxis*10;v.cellRot=CFrame.identity;v.cellLen=(top-back).Magnitude
-   v.cellBorn=os.clock()
-   cell.Color=conf:GetAttribute('CellColor') or GREY
-   self:play('gem_land',back,{level=mine and .8 or .3,pitch=1.15})
-   if mine then self:play('rubble_in',back,{level=.9,pitch=.85}) end
+   -- Fully out of the pack: it pops open to a whole cell on the rope.
+   local from=v.lastDrawer or CFrame.new(backOf(owner) or top-Vector3.yAxis*4)
+   v.cellPos=from.Position+from.LookVector*-.3;v.cellVel=Vector3.yAxis*2;v.cellRot=from.Rotation
+   v.cellLen=math.max(CELL_HANG,(top-v.cellPos).Magnitude);v.popAt=os.clock()
+   cell.Color=conf:GetAttribute('CellColor') or v.lastColor or GREY
+   self:play('gem_pop',v.cellPos,{level=mine and .9 or .3,pitch=1.15})
+   if mine then self:play('rubble_in',v.cellPos,{level=.8,pitch=.85}) end
   end
   local want=CELL_HANG
-  if state=='Reel' then
-   want=math.max(CELL_HANG,(v.cellLen or CELL_HANG)-(v.cellLen or CELL_HANG)*ease(phase/REEL))
+  if state=='Pop' then want=v.cellLen
+  elseif state=='Reel' then
+   want=CELL_HANG+(v.cellLen-CELL_HANG)*(1-ease(phase/REEL))
   elseif state=='Drop' then
    local station=conf:GetAttribute('Station')
    if typeof(station)=='Vector3' then want=CELL_HANG+math.max(0,(top.Y-station.Y)-CELL_HANG-.8)*ease(phase/DROP) end
   end
-  v.cellLen=state=='Reel' and v.cellLen or want
   -- The cell is a weight on an elastic rope (the towed gem's rope): it
   -- swings, lags behind on turns and settles under the drone.
   local p,vel=v.cellPos,v.cellVel+Vector3.yAxis*-60*dt
@@ -391,19 +527,27 @@ function HV:stepSeller(v: any,serverNow: number,dt: number)
   v.cellPos,v.cellVel=p,vel
   local flatV=Vector3.new(vel.X,0,vel.Z)
   if flatV.Magnitude>.3 then v.cellRot=CFrame.fromAxisAngle(Vector3.yAxis:Cross(flatV.Unit),flatV.Magnitude*dt*.35)*v.cellRot end
-  local grow=math.clamp((os.clock()-(v.cellBorn or 0))/.18,0,1)
-  cell.Size=Vector3.one*1.05*(.4+.6*ease(grow))
+  local k=math.clamp((os.clock()-(v.popAt or 0))/.5,0,1)
+  cell.Size=popSize(k)
   cell.CFrame=CFrame.new(p)*v.cellRot
   cell.Transparency=0;cell.CastShadow=true
-  self:hang(v,p+Vector3.yAxis*.5,want,dt)
+  self:hang(v,p+Vector3.yAxis*cell.Size.Y*.5,want,dt)
+ elseif state=='Release' and v.lastTip then
+  -- Let go (the bag was emptied under it): the rope pulls back up.
+  local u=math.clamp(phase/RELEASE,0,1)
+  local tip=v.lastTip:Lerp(top-Vector3.yAxis*v.free,ease(u))
+  self:hang(v,tip,math.max(v.free,(tip-top).Magnitude*1.05),dt)
+  cell.Transparency=1
  else
   -- Dangling hook; a cell let go at the counter falls in and pops.
   if v.cellPos and not hasCell then self:letGo(v,serverNow) end
   self:hang(v,nil,v.free,dt)
   if not v.falling then cell.Transparency=1 end
  end
- if state~='Hook' then v.bit=nil end
- if state~='Reel' and state~='Carry' and state~='Drop' and not v.falling then v.cellPos=nil end
+ self:tension(v,tied)
+ if state~='Hook' and state~='Pull' then v.bit=nil end
+ if state~='Hook' and state~='Pull' and state~='Release' then v.lastTip=nil end
+ if state~='Pop' and state~='Reel' and state~='Carry' and state~='Drop' and not v.falling then v.cellPos=nil end
  self:stepFall(v)
  -- A sale: "+$N" over the counter.
  local sales=conf:GetAttribute('Sales') or 0
@@ -519,16 +663,17 @@ function HV:stepCharger(v: any,serverNow: number,dt: number)
 end
 
 ------------------------------------------------------------------ backpack and light drone
--- Every player's backpack: a grey pack on the back, its back face a grid of
--- the bag's squares, a round socket in its top for the light drone.
+-- Every player's backpack: a grey pack on the back, the bag's five cells as
+-- drawers set into its back face, a round socket in its top for the light
+-- drone.
 function HV:buildPack(player: Player): any
  local folder=Instance.new('Folder');folder.Name='Pack_'..player.UserId;folder.Parent=self.fx
  local pack=part(folder,'Pack',Vector3.new(1.6,1.9,.7),PACK)
  local hole=part(folder,'Socket',Vector3.new(.04,.7,.7),HOLE,Enum.PartType.Cylinder)
  hole.CastShadow=false
  local squares={}
- for i=1,BAG_COLS*BAG_ROWS do
-  local sq=part(folder,'Square',Vector3.new(.27,.27,.05),UNLIT)
+ for i=1,DRAWERS do
+  local sq=part(folder,'Drawer',DRAWER,UNLIT)
   sq.CastShadow=false
   squares[i]=sq
  end
@@ -536,22 +681,28 @@ function HV:buildPack(player: Player): any
  ball.CastShadow=false
  local light=Instance.new('PointLight');light.Color=WARM;light.Range=22;light.Brightness=0;light.Shadows=false;light.Parent=ball
  return {folder=folder,pack=pack,hole=hole,squares=squares,ball=ball,light=light,docked=true,
-  pos=nil,vel=Vector3.zero,k=0,on=false,seed=player.UserId%97,lit={},fill=0}
+  pos=nil,vel=Vector3.zero,k=0,on=false,seed=player.UserId%97,lit={},drawerCF={},
+  cells=self.ctx.cells and self.ctx.cells.new() or nil}
 end
--- How full a player's bag is, 0..1 (yours with the pieces the server has not
--- counted yet, as the HUD shows it).
-function HV:bagFill(player: Player): number
+-- A player's bag: units and capacity (yours with the pieces the server has
+-- not counted yet, as the HUD shows it). Capacity 0: no squares to show.
+function HV:bagUnits(player: Player): (number,number)
  local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
  local capacity=tonumber(player:GetAttribute('BackpackCapacity')) or 0
- if capacity<=0 or capacity>=1e8 then return 0 end
+ if capacity<=0 or capacity>=1e8 then return 0,0 end
  if player==self.me then
   local server=tonumber(player:GetAttribute('MA_RubbleUnits')) or 0
   local mine=tonumber(player:GetAttribute('MA_RubbleMine')) or server
   units+=math.max(0,mine-server)
  end
- return math.clamp(units/capacity,0,1)
+ return math.clamp(units,0,capacity),capacity
 end
-function HV:stepLights(now: number,dt: number)
+-- A drawer's lit colour (the HUD's pastel spectrum, bottom to top).
+function HV:drawerColor(player: Player?,slot: number): Color3
+ local spectrum=self.ctx.spectrum
+ return spectrum and spectrum((math.clamp(slot,1,DRAWERS)-1)/(DRAWERS-1)) or WARM
+end
+function HV:stepLights(now: number,dt: number,serverNow: number)
  local dark=self.ctx.darkness and self.ctx.darkness() or 0
  local camera=workspace.CurrentCamera
  local spectrum=self.ctx.spectrum
@@ -576,22 +727,39 @@ function HV:stepLights(now: number,dt: number)
   local top=packCF*CFrame.new(0,.95+.01,.02)
   l.hole.CFrame=top*CFrame.Angles(0,0,math.pi/2)
   l.hole.LocalTransparencyModifier=hidden and 1 or 0
-  -- The squares: bottom row first, left to right, each lighting as the bag
-  -- passes it (the newest one flashes white as it lights).
-  local fill=self:bagFill(player)*#l.squares
-  l.fill+=(fill-l.fill)*math.min(1,dt*10)
-  local cubeFlash=l.cubeAt and math.clamp(1-(now-l.cubeAt)/.5,0,1) or 0
+  -- The drawers, bottom up (BagCells, as the HUD): whole cells lit, the
+  -- one filling lit as far as it is, a coming one a dark gap until it
+  -- slides in, a going one sliding out (the grabber's rope is on it); each
+  -- on the tracker's springs, so they drop into a gap with a jiggle.
+  local units,capacity=self:bagUnits(player)
+  local items=nil
+  if l.cells then
+   local confs={}
+   for _,v in pairs(self.views) do if v.owner==player.UserId then table.insert(confs,v.conf) end end
+   items=l.cells:step(units,math.max(1,capacity),confs,serverNow,now,dt,reduced)
+  end
   for i,sq in ipairs(l.squares) do
-   local col,row=(i-1)%BAG_COLS,math.floor((i-1)/BAG_COLS)
-   sq.CFrame=packCF*CFrame.new((col-(BAG_COLS-1)/2)*.34,-.72+row*.34,.35+.02)
-   local amount=math.clamp(l.fill-(i-1),0,1)
-   local lit=spectrum and spectrum((i-1)/(#l.squares-1)) or WARM
-   if amount>=.999 and not l.lit[i] then l.lit[i]=now elseif amount<.999 then l.lit[i]=nil end
+   local item=items and items[i] or {kind='empty',fill=0,cell=0}
+   local st=l.cells and l.cells.st[i] or {off=0,vel=0,scale=1}
+   local speed=math.clamp(st.vel,-6,6)
+   local squash=math.clamp(math.abs(speed)*.05,0,.22)
+   local slide=item.kind=='out' and OUT*(1-item.fill) or 0
+   local cf=packCF*CFrame.new(0,-.68+(i-1+st.off)*DRAWER_PITCH,.35-DRAWER.Z*.5+.02+slide)*CFrame.Angles(0,0,math.clamp(speed*.03,-.15,.15))
+   l.drawerCF[i]=cf
+   sq.CFrame=cf
+   local scale=math.max(.05,st.scale)
+   sq.Size=Vector3.new(DRAWER.X*(1+squash)*scale,DRAWER.Y*(1-squash*.7)*scale,DRAWER.Z)
+   local lit=self:drawerColor(player,item.cell>0 and item.cell or i)
+   local color
+   if item.kind=='full' or item.kind=='out' then color=lit
+   elseif item.kind=='part' then color=UNLIT:Lerp(lit,item.fill*.85)
+   elseif item.kind=='in' then color=HOLE
+   else color=UNLIT end
+   if item.kind=='full' and not l.lit[i] then l.lit[i]=now elseif item.kind~='full' then l.lit[i]=nil end
    local flash=l.lit[i] and math.clamp(1-(now-l.lit[i])/.35,0,1) or 0
-   local color=UNLIT:Lerp(lit,amount*.85):Lerp(Color3.new(1,1,1),math.max(flash,amount>.999 and cubeFlash or 0)*.7)
-   sq.Color=color
-   sq.Material=(amount>.999 and dark>.3) and Enum.Material.Neon or Enum.Material.SmoothPlastic
-   sq.LocalTransparencyModifier=hidden and 1 or 0
+   sq.Color=color:Lerp(Color3.new(1,1,1),flash*.7)
+   sq.Material=(item.kind=='full' and dark>.3) and Enum.Material.Neon or Enum.Material.SmoothPlastic
+   sq.LocalTransparencyModifier=(hidden or capacity<=0) and 1 or 0
   end
   -- The light drone: in its socket by day; out and lit when it gets dark.
   local socket=top.Position
@@ -739,6 +907,8 @@ function HV:update()
  local serverNow=workspace:GetServerTimeNow()
  local camera=workspace.CurrentCamera
  local eye=camera and camera.CFrame.Position
+ -- (The packs first: the ropes tie to their drawers.)
+ self:stepLights(now,dt,serverNow)
  for _,v in pairs(self.views) do
   self:move(v,serverNow,dt)
   if v.pos and eye and (v.pos-eye).Magnitude>420 then continue end
@@ -747,14 +917,36 @@ function HV:update()
   elseif v.kind=='Seller' then self:stepSeller(v,serverNow,dt)
   else self:stepCharger(v,serverNow,dt) end
  end
+ self:stepHeft(dt)
  self:stepBeads()
  self:stepTexts()
- self:stepCubes(now)
- self:stepLights(now,dt)
  self:stepLamps(now,dt)
+end
+-- A taut rope on your backpack slows your walk (owner, Nov 26: "walking
+-- around pulls the drones so make sure the drones feel hefty. this can be
+-- achieved by slowing wakling speed if the line is taut"). Eased, and taken
+-- off and given back as a difference, like the other walk changes.
+function HV:stepHeft(dt: number)
+ local taut=0
+ for _,v in pairs(self.views) do
+  if self:mine(v) and v.taut>taut then taut=v.taut end
+ end
+ self.heft=(self.heft or 0)+(taut-(self.heft or 0))*math.min(1,dt*6)
+ local character=self.me and self.me.Character
+ local humanoid=character and character:FindFirstChildOfClass('Humanoid')
+ if self.heftHumanoid and self.heftHumanoid~=humanoid then self.heftSlow=nil;self.heftHumanoid=nil end
+ local want=math.floor(self.heft*HEFT*2+.5)/2
+ local have=self.heftSlow or 0
+ if humanoid then want=math.min(want,math.max(0,humanoid.WalkSpeed+have-6)) end
+ if humanoid and want~=have then
+  humanoid.WalkSpeed=humanoid.WalkSpeed-want+have
+  self.heftSlow=want>0 and want or nil;self.heftHumanoid=want>0 and humanoid or nil
+ end
 end
 
 function HV:destroy()
+ local humanoid=self.heftHumanoid
+ if humanoid and self.heftSlow and humanoid.Parent then humanoid.WalkSpeed+=self.heftSlow end
  for _,v in pairs(self.views) do self:drop(v) end
  self.views={}
  self.fx:Destroy()
