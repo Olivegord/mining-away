@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 27 — a tidy hub; every plot claimed and named; plots on the hub's ground
+
+"work on the map further. the main base is hideous. also each radial plot should be claimed by a player and have placeholders that say like somebodys plot. they should also just have the same ground as the middle"
+
+Read: clear the hub's clutter into one calm layout; each joining player gets a plot whose sign shows their name (OPEN PLOT while free); the plot ring is the hub's plain lawn, not biome patches. Built in PROJECT_STATE.
+
 ## November 26 (latest, seventeenth follow-up) — buried gems: held by the cells round them, falling loose, broken with the pickaxe in three stages
 
 "rework gems/ores! these puppies should be buried in the ground at various sizes. they are connected to voronoi cells touching them. they are firmly anchored if at least 3 cells are touching them. when there is one or less cell overlapping, it becomes a physical object and falls. you can then start hitting it with pickaxe (no longer shovel please change it) and it has a lot of health. your drones can join in and this uses the OLD three stage breaking thing, except instead fo getting smaller and blacker it just gets more cracks and glows brigther more particles. it then drops a bunch of ores DEPENDING on its size with the arc and the screenshake and lightign and all that fun stuff. this size is of course random. also when they drop their mass is really big so even though they are physical, you can barely budge thme" "these can be buried, or sticking out a little like rn. so that is the new gem system"
