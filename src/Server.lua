@@ -3698,26 +3698,25 @@ do
  end
  local hub=scene.map and scene.map:FindFirstChild('SimpleFlatTestMap')
  local pad=scene.map and scene.map:FindFirstChild('HubPad',true)
- if hub and hub:IsA('Model') then
+ -- The hub is round (owner, Nov 26: "i want the central area to be a
+ -- circle"): a cylinder HubPad blocks a circle {x,z,r} two studs wider.
+ if pad and pad:IsA('Part') and pad.Shape==Enum.PartType.Cylinder then
+  table.insert(F.blocked,{pad.Position.X,pad.Position.Z,math.min(pad.Size.Y,pad.Size.Z)*.5+2})
+ elseif hub and hub:IsA('Model') then
   local ok,cf,size=pcall(function() return hub:GetBoundingBox() end)
   if ok then box(cf,size,2) else box(CFrame.new(),Vector3.new(FIELD.HUB*2,1,FIELD.HUB*2),0) end
  elseif pad and pad:IsA('BasePart') then box(pad.CFrame,pad.Size,2)
  else box(CFrame.new(),Vector3.new(FIELD.HUB*2,1,FIELD.HUB*2),0) end
- -- Spawn and the plots are never dug (owner, Nov 26: "there should be no
- -- areas to dig on spawn or near the plots"): the plot ring's footprint
- -- and 40 studs round it (it holds the hub too).
+ -- The plots round the hub dig (owner, Nov 26: "make it so you can mine
+ -- in those plots"; earlier the ring and 40 studs round it were never dug),
+ -- all but the test plot, the west one (AngleDegrees 180): it holds the
+ -- test pieces moved off the hub ("just put it in a random plot so the
+ -- center area is not cluttered": the mineral lineup, the Studio effects
+ -- showcase, the Edit showroom) and is never dug under them.
  local ring=scene.map and scene.map:FindFirstChild('PlotRing')
- if ring then
-  local lo,hi=Vector3.one*math.huge,-Vector3.one*math.huge
-  for _,part in ipairs(ring:GetDescendants()) do
-   if part:IsA('BasePart') then
-    local h=part.Size*.5;local c=part.CFrame
-    local e=Vector3.new(math.abs(c.XVector.X)*h.X+math.abs(c.YVector.X)*h.Y+math.abs(c.ZVector.X)*h.Z,0,
-     math.abs(c.XVector.Z)*h.X+math.abs(c.YVector.Z)*h.Y+math.abs(c.ZVector.Z)*h.Z)
-    lo=lo:Min(part.Position-e);hi=hi:Max(part.Position+e)
-   end
-  end
-  if lo.X<hi.X then box(CFrame.new((lo+hi)*.5),hi-lo,40) end
+ for _,plot in ipairs(ring and ring:GetChildren() or {}) do
+  local c=plot:GetAttribute('Center')
+  if plot:GetAttribute('AngleDegrees')==180 and typeof(c)=='Vector3' then table.insert(F.blocked,{c.X,c.Z,50}) end
  end
  for _,f in ipairs(scene.fields or {}) do
   if f.part and f.part:IsA('BasePart') then box(f.part.CFrame,f.part.Size,4) end
@@ -3745,7 +3744,9 @@ end
 -- Inside a never-dug area by more than `inset` studs (the hub, a bed).
 function scene.digInBlocked(x,z,inset)
  for _,r in ipairs(scene.digField.blocked) do
-  if x>r[1]+inset and x<r[3]-inset and z>r[2]+inset and z<r[4]-inset then return true end
+  if #r==3 then
+   if (x-r[1])^2+(z-r[2])^2<(r[3]-inset)^2 and r[3]>inset then return true end
+  elseif x>r[1]+inset and x<r[3]-inset and z>r[2]+inset and z<r[4]-inset then return true end
  end
  return false
 end
@@ -3756,8 +3757,13 @@ function scene.digFixedRects(ch)
  local W=DigCube.WIDTH
  for _,list in ipairs({scene.digField.blocked,scene.digField.spires or {}}) do
   for _,r in ipairs(list) do
-   local x0,z0,x1,z1=r[1]-ch.origin.X,r[2]-ch.origin.Z,r[3]-ch.origin.X,r[4]-ch.origin.Z
-   if x1>0 and x0<W and z1>0 and z0<W then table.insert(out,{x0,z0,x1,z1}) end
+   if #r==3 then
+    local cx,cz=r[1]-ch.origin.X,r[2]-ch.origin.Z
+    if cx+r[3]>0 and cx-r[3]<W and cz+r[3]>0 and cz-r[3]<W then table.insert(out,{cx,cz,r[3]}) end
+   else
+    local x0,z0,x1,z1=r[1]-ch.origin.X,r[2]-ch.origin.Z,r[3]-ch.origin.X,r[4]-ch.origin.Z
+    if x1>0 and x0<W and z1>0 and z0<W then table.insert(out,{x0,z0,x1,z1}) end
+   end
   end
  end
  return out
@@ -3991,9 +3997,12 @@ function scene.biomeGround(squares)
   if not region or region.key~=key then
    if region then for _,p in ipairs(region.parts) do p:Destroy() end end
    region={key=key,parts={}};skin.regions[k]=region
-   local color=Color3.fromRGB(seed[5],seed[6],seed[7])
+   -- (Each region in its shaded patches: DigCube.biomePatches.)
+   local patches=DigCube.biomePatches(k)
    if key=='' then
-    skinSlab(poly,color,skin.folder,region.parts)
+    for _,pt in ipairs(patches) do
+     skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts)
+    end
    else
     -- Chunk-grid pieces, leaving out the rendered chunks.
     local skip={}
@@ -4004,7 +4013,9 @@ function scene.biomeGround(squares)
      for j=j0,j1 do
       local x0,z0=DigCube.chunkCorner(i,j)
       if not skip[string.format('%d_%d',math.floor(x0+.5),math.floor(z0+.5))] then
-       skinSlab(DigCube.clipRect(poly,x0,z0,x0+W,z0+W),color,skin.folder,region.parts)
+       for _,pt in ipairs(patches) do
+        skinSlab(DigCube.clipRect(pt.poly,x0,z0,x0+W,z0+W),Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts)
+       end
       end
      end
     end
@@ -4178,7 +4189,11 @@ function scene.digReset(ch)
   -- (under the hub or an old bed) so no vein shows there.
   if #rects>0 then
    local list={}
-   for _,r in ipairs(rects) do table.insert(list,string.format('%.2f,%.2f,%.2f,%.2f',r[1],r[2],r[3],r[4])) end
+   for _,r in ipairs(rects) do
+    -- (Clients read rects; a circle goes as its box, for the veins only.)
+    if #r==3 then table.insert(list,string.format('%.2f,%.2f,%.2f,%.2f',r[1]-r[3],r[2]-r[3],r[1]+r[3],r[2]+r[3]))
+    else table.insert(list,string.format('%.2f,%.2f,%.2f,%.2f',r[1],r[2],r[3],r[4])) end
+   end
    holder:SetAttribute('Fixed',table.concat(list,';'))
   else holder:SetAttribute('Fixed',nil) end
   -- Secret gems per cell, from the server's own Random (never the public seed).
@@ -4276,10 +4291,36 @@ function scene.digDropChunk(ch)
 end
 -- Load chunks near players and digging drones; drop untouched chunks nobody
 -- is near, and let dug ones nobody came back to grow back (HEAL_AFTER).
+-- Plot outlines (Map.PlotRing) lie on the ground, and the plots now dig:
+-- a piece of outline over rock dug below the ground hides (and shows
+-- again when the chunk grows back), so no line floats over a pit.
+function scene.digPlotLines()
+ local F=scene.digField
+ if now<(F.plotLineAt or 0) then return end
+ F.plotLineAt=now+.5
+ if not F.plotLines then
+  F.plotLines={}
+  local ring=scene.map and scene.map:FindFirstChild('PlotRing')
+  for _,part in ipairs(ring and ring:GetDescendants() or {}) do
+   if part:IsA('BasePart') then table.insert(F.plotLines,{part=part,shown=part.Transparency}) end
+  end
+ end
+ for _,l in ipairs(F.plotLines) do
+  local part=l.part
+  if part.Parent then
+   local at=part.Position
+   local top=scene.digSurface(at.X,at.Z)
+   local dug=top~=nil and top<DigCube.GROUND-.5
+   local want=dug and 1 or l.shown
+   if part.Transparency~=want then part.Transparency=want end
+  end
+ end
+end
 function scene.digFieldStep()
  local F=scene.digField
  if now<F.loadAt then return end
  F.loadAt=now+.25
+ scene.digPlotLines()
  -- Players load and keep chunks; a drone at work keeps its own chunk.
  local points={}
  for _,p in pairs(profiles) do
@@ -4385,12 +4426,11 @@ function scene.digBuildRock(ch)
    -- when the column is split for digging).
    if DigCube.GROUND_GRADIENT then
     local o=ch.origin
-    local pieces=DigCube.biomePieces(o.X+x0,o.Z+z0,o.X+x1,o.Z+z1)
+    local pieces=DigCube.groundPieces(o.X+x0,o.Z+z0,o.X+x1,o.Z+z1)
     if #pieces>1 then
      block.skin={}
      for _,piece in ipairs(pieces) do
-      local s=DigCube.BIOME_SEEDS[piece.k]
-      scene.biomeSlab(piece.poly,Color3.fromRGB(s[5],s[6],s[7]),rock,block.skin)
+      scene.biomeSlab(piece.poly,Color3.fromRGB(piece.color[1],piece.color[2],piece.color[3]),rock,block.skin)
      end
     end
    end

@@ -341,9 +341,83 @@ function D.biomeInfo(x: number,z: number): (string,string,Color3,number)
  return D.BIOMES[s[3]].name,D.BIOME_TIERS[s[4]].name,Color3.fromRGB(s[5],s[6],s[7]),k
 end
 -- The ground colour at world x,z (0..255 each): its biome's.
+-- Colour within a biome (owner, Nov 26: "add color variation within each
+-- area", "slight recolors", "not like super noisy, there should be larger
+-- but unique gradient patterns across each biome, not just random colors",
+-- "make sure these colors dont line up with cells"). One slow colour wave
+-- runs over the whole map, through the biome borders: each place's biome
+-- colour is turned a little in hue, saturation and value by it. It is laid
+-- as broad stripes (STRIPE studs, one direction for the whole server, cut
+-- where they meet a biome: convex pieces, so they build as wedges), each
+-- piece the wave's colour at its middle.
+D.STRIPE=40
+D.WAVE=280 -- studs: the size of the wave's swells
+D.WAVE_HUE=.035 -- up to this much of the colour wheel either way (13 degrees)
+D.WAVE_SAT=.12
+D.WAVE_VAL=.07
+local function wave(): (number,number,number)
+ local R=D.rng(math.floor(math.abs(D.biomeSeed or 1))%2147000*11+17)
+ local a=R(0,math.pi)
+ return math.cos(a),math.sin(a),math.floor(R(1,99999))
+end
+-- The wave's recolour of base colour {r,g,b} at x,z.
+local function recolour(r: number,g: number,b: number,x: number,z: number): {number}
+ local _,_,seed=wave()
+ local function at(o: number): number
+  return math.clamp((D.noise3(x/D.WAVE,o,z/D.WAVE,seed)-.5)*2.4,-1,1)
+ end
+ local h,sat,val=Color3.fromRGB(r,g,b):ToHSV()
+ local c=Color3.fromHSV((h+at(1.3)*D.WAVE_HUE)%1,math.clamp(sat*(1+at(5.1)*D.WAVE_SAT),0,1),math.clamp(val*(1+at(9.7)*D.WAVE_VAL),0,1))
+ return {math.floor(c.R*255+.5),math.floor(c.G*255+.5),math.floor(c.B*255+.5)}
+end
+local function stripes(k: number): any
+ D.biomePoly(k)
+ local cache=D.biomePolys[k]
+ if cache.grad then return cache.grad end
+ local poly=cache.poly
+ local s=(D.BIOME_SEEDS :: {{number}})[k]
+ local dx,dz=wave()
+ local W=D.STRIPE
+ local lo,hi=math.huge,-math.huge
+ for _,v in ipairs(poly) do local t=v[1]*dx+v[2]*dz;lo=math.min(lo,t);hi=math.max(hi,t) end
+ local bands={}
+ for i=math.floor(lo/W),math.floor(hi/W) do
+  local piece=D.clipHalf(poly,dx,dz,(i+1)*W)
+  if #piece>=3 then piece=D.clipHalf(piece,-dx,-dz,-i*W) end
+  if #piece>=3 then
+   local cx,cz=0,0
+   for _,v in ipairs(piece) do cx+=v[1];cz+=v[2] end
+   cx/=#piece;cz/=#piece
+   bands[i]={poly=piece,color=recolour(s[5],s[6],s[7],cx,cz)}
+  end
+ end
+ local list={}
+ for _,band in pairs(bands) do table.insert(list,band) end
+ cache.grad={dx=dx,dz=dz,bands=bands,list=list}
+ return cache.grad
+end
+-- Biome k's stripe pieces: {poly, color} each.
+function D.biomePatches(k: number): {any}
+ return stripes(k).list
+end
 function D.groundAt(x: number,z: number): (number,number,number)
- local s=D.biomeAt(x,z)
- return s[5],s[6],s[7]
+ local s,k=D.biomeAt(x,z)
+ if k==0 then return s[5],s[6],s[7] end
+ local g=stripes(k)
+ local band=g.bands[math.floor((x*g.dx+z*g.dz)/D.STRIPE)]
+ local c=band and band.color or {s[5],s[6],s[7]}
+ return c[1],c[2],c[3]
+end
+-- The ground's patches inside a rectangle: {poly, color} each.
+function D.groundPieces(x0: number,z0: number,x1: number,z1: number): {any}
+ local out={}
+ for _,b in ipairs(D.biomePieces(x0,z0,x1,z1)) do
+  for _,p in ipairs(D.biomePatches(b.k)) do
+   local piece=D.clipRect(p.poly,x0,z0,x1,z1)
+   if #piece>=3 then table.insert(out,{poly=piece,color=p.color}) end
+  end
+ end
+ return out
 end
 -- Toughness 0 (soft) .. 1 (hard).
 function D.groundTough(x: number,z: number): number
@@ -2216,12 +2290,44 @@ end
 -- Cells under what must never be dug (the hub, old field beds): every cell
 -- whose footprint reaches one of the cube-local rects {x0,z0,x1,z1} is
 -- fixed: never cut, never falls, and holds up whatever rests on it.
+-- Horizontal distance from x,z to a convex polygon (0 inside it).
+function D.polyDistance(poly: {{number}},x: number,z: number): number
+ local n=#poly
+ local inside=true
+ local best=math.huge
+ for k=1,n do
+  local a,b=poly[k],poly[k%n+1]
+  local ex,ez=b[1]-a[1],b[2]-a[2]
+  if ex*(z-a[2])-ez*(x-a[1])<0 then inside=false end
+  local len=ex*ex+ez*ez
+  local t=len>1e-12 and math.clamp(((x-a[1])*ex+(z-a[2])*ez)/len,0,1) or 0
+  local dx,dz=a[1]+ex*t-x,a[2]+ez*t-z
+  best=math.min(best,dx*dx+dz*dz)
+ end
+ -- Cells wind counter-clockwise in x,z; test both windings.
+ if inside then return 0 end
+ local inside2=true
+ for k=1,n do
+  local a,b=poly[k],poly[k%n+1]
+  if (b[1]-a[1])*(z-a[2])-(b[2]-a[2])*(x-a[1])>0 then inside2=false;break end
+ end
+ if inside2 then return 0 end
+ return math.sqrt(best)
+end
+-- An entry of three numbers {cx,cz,r} is a circle (the round hub): every
+-- cell whose footprint comes within r of its middle is fixed.
 function D.markFixed(cube: any,rects: {{number}}): number
  local fixed: {[number]:boolean}=cube.fixed or {}
  local n=0
  for id,c in ipairs(cube.cells) do
   for _,r in ipairs(rects) do
-   if c.maxX>r[1] and c.minX<r[3] and c.maxZ>r[2] and c.minZ<r[4] then
+   local hit
+   if #r==3 then
+    hit=c.maxX>r[1]-r[3] and c.minX<r[1]+r[3] and c.maxZ>r[2]-r[3] and c.minZ<r[2]+r[3] and D.polyDistance(c.poly,r[1],r[2])<r[3]
+   else
+    hit=c.maxX>r[1] and c.minX<r[3] and c.maxZ>r[2] and c.minZ<r[4]
+   end
+   if hit then
     if not fixed[id] then fixed[id]=true;n+=1 end
     cube.frontier[id]=nil
     break
