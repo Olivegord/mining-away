@@ -65,9 +65,17 @@ function Showcase.new(world,parent,config)
   local home=world:GetAttribute('DepotHome')
   if not drone or typeof(home)~='Vector3' then return false end
   local root=Instance.new('Folder');root.Name='HomeEffectsPreview';root.Parent=parent;self.root=root
-  -- On the open ground west of the hub plate (the plaza stays clear), a
-  -- four-wide grid; the sign faces the hub.
+  -- In the test plot (the west plot of Map.PlotRing, never dug; owner,
+  -- Nov 26: "put it in a random plot so the center area is not cluttered"),
+  -- its outer half, a four-wide grid; the sign faces the hub. Without the
+  -- ring, on the open ground west of the hub as before.
   self.center=home+Vector3.new(-84,0,-12)
+  local map=workspace:FindFirstChild('MiningAway') and workspace.MiningAway:FindFirstChild('Map')
+  local ring=map and map:FindFirstChild('PlotRing')
+  for _,plot in ipairs(ring and ring:GetChildren() or {}) do
+   local c=plot:GetAttribute('Center')
+   if plot:GetAttribute('AngleDegrees')==180 and typeof(c)=='Vector3' then self.center=Vector3.new(c.X-28,home.Y,c.Z) end
+  end
   local params=RaycastParams.new()
   params.FilterDescendantsInstances={parent}
   params.RespectCanCollide=true

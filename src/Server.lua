@@ -3708,7 +3708,16 @@ do
  elseif pad and pad:IsA('BasePart') then box(pad.CFrame,pad.Size,2)
  else box(CFrame.new(),Vector3.new(FIELD.HUB*2,1,FIELD.HUB*2),0) end
  -- The plots round the hub dig (owner, Nov 26: "make it so you can mine
- -- in those plots"; earlier the ring and 40 studs round it were never dug).
+ -- in those plots"; earlier the ring and 40 studs round it were never dug),
+ -- all but the test plot, the west one (AngleDegrees 180): it holds the
+ -- test pieces moved off the hub ("just put it in a random plot so the
+ -- center area is not cluttered": the mineral lineup, the Studio effects
+ -- showcase, the Edit showroom) and is never dug under them.
+ local ring=scene.map and scene.map:FindFirstChild('PlotRing')
+ for _,plot in ipairs(ring and ring:GetChildren() or {}) do
+  local c=plot:GetAttribute('Center')
+  if plot:GetAttribute('AngleDegrees')==180 and typeof(c)=='Vector3' then table.insert(F.blocked,{c.X,c.Z,50}) end
+ end
  for _,f in ipairs(scene.fields or {}) do
   if f.part and f.part:IsA('BasePart') then box(f.part.CFrame,f.part.Size,4) end
  end

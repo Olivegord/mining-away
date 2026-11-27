@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 26 (sixteenth follow-up) — no flat seam walls, no first-dig flash, a round hub, radial plots that dig, test pieces in one plot
+
+"avoid the formation of flat walls like these. further, when the player first starts mining, there is a flash where the rocks load in and it looks ugly. it happens a few times and then never again in that area." "also lets work on the map while we are at it. so i want the central area to be a cricle. currnetly it is a square in a circle cutout?? it is also cluttered and ugly. make the plots around it radial, not a grid, and make it so you can mine in those plots." "also a lot of test studio stuff still exists in the base. effects testers and stuff that will obviously not be published cna stay in teh game, but just put it in a random plot so the center area is not cluttered."
+
 ## November 26 (latest, fifteenth follow-up) — heftier, larger drones; heavy sleep landings; ropes only while working; mini vacuum; calm day
 
 "ok ok. make all the drones heftier and larger. when the drones go to sleep, their bodies should have a LOT of weight when they hit the ground. the drone should actually pull with its body etc. also remove those nasty ahh dangly bits from the new drones, the ropes should only appear when they are active" "also, for the vacuum drone, remove its dongle completely and replace it with just a mini version of the player vacuum but simplified. moreover, it should fly overall higher" "also disable all weather events for now and just make it day"
