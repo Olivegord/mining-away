@@ -1,3 +1,14 @@
+## November 26 (latest, tenth follow-up) — larger biomes, calmer weather, no dark rim on round particles (`d6db847`)
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, tenth follow-up). Branch `codex/automation-drones`, merged with `main` (which now has another chat's ore spires, `src/OreSpires.lua`, reading the same biome table) and installed by `tools/studio_apply.py`. **Not published.**
+
+- **Biomes larger:** `tools/biome_map.py` now uses 9 × 9 seeds: 81 regions about 228 studs across (were 196 at 146), soft to 380 studs from the hub (always within 260), firm to 760. New texture `rbxassetid://98468731109575`. Ore spires follow (one per ore biome, so fewer, each in a larger region).
+- **No black outline:** every round weather particle used `rbxasset://textures/ui/VR/circleWhite.png`, whose see-through pixels are black, so an unlit particle's edge blended to black. `tools/soft_dot.py` writes `assets/particles/soft_dot.png` (white in every pixel, alpha fading from 45% of the radius), uploaded as `rbxassetid://76952181097321` (`WeatherView` `DOT`; `assets/particles/ids.json`) and used by all of WeatherView's round particles (ash, embers, grit, pebbles, ions, motes, fireflies, rock chips, strike sparks). Other modules still use circleWhite for glowing effects (LightEmission 1, where the rim does not show).
+- **Ashfall:** emitted through a 240 × 44 × 240 box round the player (ground to 40 up) instead of a 120-stud sheet 30 up; flecks 0.11 → 0.09 (were 0.3 → 0.22), transparency about 0.55–0.62 (was 0.15–0.25), speed 0.7–1.5 (was 2.5–4.5), lifetime 14–20 s, wind push 0.3 (was 1.2), no spin; rate 260 (about 4,500 flecks alive). Embers smaller and slower in the same box.
+- **Rock storm calmer:** grit 44–60 studs/s (was 70–96), finer and fainter, rate 360 (480); pebbles slower, smaller, rate 14 (22).
+
+**Checked / not verified:** see the install line below for the compile check and Play look; phones (particle count) and two players were not tested; sound muted.
+
 ## November 26 (latest, tenth follow-up) — ore spires: giant ore crystals standing out of every ore biome, never mined (`89827c4`, `48760e2`)
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, tenth follow-up). Committed on `main` and installed by `tools/studio_apply.py` in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335): `89827c4` (Team Create save 697), then `48760e2` (save 698; canonical `build/DRONE_GAME.rbxl` sha256 `50466825…`). **Not published.** Studio was already open and was left open in Edit.
@@ -12,7 +23,7 @@ Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, tenth foll
 
 **Not verified:** digging right up to a cluster until it stands on a pillar (the fixed-cell rule is the hub's, unchanged; reasoned from the code); the shovel aimed at a fixed cell under one; crew drones and server-side rubble do not know the spires (they are client-only) and can pass through a crystal; frame cost of the 1,348 extra parts on phones and low-end PCs (Studio in the background runs at 15 fps, so it cannot be read here); night look; two players; sound (muted); how the owner likes their size and number.
 
-## November 26 (latest, ninth follow-up) — biomes instead of the mesh-gradient wash (`b6ba431` … `7748b1d`)
+## November 26 (ninth follow-up) — biomes instead of the mesh-gradient wash (`b6ba431` … `7748b1d`)
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, ninth follow-up). Branch `codex/automation-drones` (worktree `../grq-automation-drones`), fast-forwarded into `main` and installed by `tools/studio_apply.py` in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create saves 694–696; the last code install is `7748b1d` (canonical `build/DRONE_GAME.rbxl` sha256 `a5c3896d…`). **Not published.** Studio was already open and was left open in Edit.
 

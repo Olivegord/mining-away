@@ -4,13 +4,17 @@
 
 # Owner requirements
 
+## November 26 (latest, tenth follow-up) — larger biomes; weather that fits; no black rim on ash
+
+"biomes should overall be larger. furthermore make weather effects fit the game bettter. ashfall should use a bigger particle system with smaller particles that are more transparent, slower, and less windy. the circle ash particles have a black outline. FIX THAT". Built in PROJECT_STATE.
+
 ## November 26 (latest, tenth follow-up) — giant shiny ores standing out of the ore biomes, not mineable
 
 "add large, shiny version of all the ores in the newly created ore biomes sticking out, and not mineable". Asked which biomes, while the biomes were still being built in another chat: "Another chat is making them" (the ninth follow-up's ground regions).
 
 Read: every ore biome shows its own ore as giant crystals standing out of the ground, the real gem you dig, many times its size; scenery only: nothing about them is dug, sold or picked up, and the rock under them stays. Built in PROJECT_STATE.
 
-## November 26 (latest, ninth follow-up) — biomes, not a wash
+## November 26 (ninth follow-up) — biomes, not a wash
 
 "not quite..... the map should not be an image wash mesh gradient???? there should be BIOMES so you know what you are mining. so there should still be distinct cells" and, while that was being built, "biomes should NOT line up with the plots."
 
