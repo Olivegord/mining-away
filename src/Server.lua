@@ -3707,6 +3707,11 @@ do
  local run=scene.map and scene.map:FindFirstChild('CrystalRun')
  local flat=run and run:FindFirstChild('FlatGround')
  if flat and flat:IsA('BasePart') then box(flat.CFrame,flat.Size,0) end
+ -- Ore spires (OreSpires: a cluster of giant ore crystals in each ore
+ -- biome, drawn by the clients): the rock under each is never dug, so it
+ -- stands on its own pillar as pits open round it. Kept apart from
+ -- `blocked`: standing beside one is still being on the field.
+ F.spires=Config.OreSpires.rects(DigCube)
 end
 function scene.digPinned(i,j)
  for _,p in ipairs(FIELD.PINNED) do if p[1]==i and p[2]==j then return true end end
@@ -3726,13 +3731,16 @@ function scene.digInBlocked(x,z,inset)
  end
  return false
 end
--- The never-dug rects reaching a chunk, in its local coordinates.
+-- The never-dug rects reaching a chunk, in its local coordinates (the hub,
+-- old beds and the ore spires' footprints).
 function scene.digFixedRects(ch)
  local out={}
  local W=DigCube.WIDTH
- for _,r in ipairs(scene.digField.blocked) do
-  local x0,z0,x1,z1=r[1]-ch.origin.X,r[2]-ch.origin.Z,r[3]-ch.origin.X,r[4]-ch.origin.Z
-  if x1>0 and x0<W and z1>0 and z0<W then table.insert(out,{x0,z0,x1,z1}) end
+ for _,list in ipairs({scene.digField.blocked,scene.digField.spires or {}}) do
+  for _,r in ipairs(list) do
+   local x0,z0,x1,z1=r[1]-ch.origin.X,r[2]-ch.origin.Z,r[3]-ch.origin.X,r[4]-ch.origin.Z
+   if x1>0 and x0<W and z1>0 and z0<W then table.insert(out,{x0,z0,x1,z1}) end
+  end
  end
  return out
 end

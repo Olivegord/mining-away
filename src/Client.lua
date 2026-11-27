@@ -2145,6 +2145,12 @@ pickupView.dig=DigCubeView.new({world=world,player=player,command=command,audio=
 -- (Handed over as data: a closure that captures DigCubeView pushes the
 -- client script past Luau's 200-local limit.)
 pickupView.digModule=DigCubeView
+-- The ore spires: a cluster of giant ore crystals in every ore biome
+-- (Presentation.Spires; scenery, the rock under them is never dug).
+task.spawn(function()
+ local ok,err=pcall(Presentation.Spires.start,{dig=pickupView.digModule.DigCube,gems=RockFinish.Gems})
+ if not ok then warn('[Spires] '..tostring(err)) end
+end)
 RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value+3,function()
  if hitStop.frozen() then return end
  pickupView.sales:update();pickupView.crew:update();pickupView.dig:update()

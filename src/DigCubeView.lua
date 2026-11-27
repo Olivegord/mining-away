@@ -37,6 +37,7 @@ local UIS=game:GetService('UserInputService')
 local Players=game:GetService('Players')
 local V={}
 V.__index=V
+V.DigCube=DigCube -- for views built beside the field (the ore spires)
 local BEAM_CORE=Color3.fromRGB(255,250,235)
 local HOT=Color3.fromRGB(222,128,62)
 local GRAVITY=70
