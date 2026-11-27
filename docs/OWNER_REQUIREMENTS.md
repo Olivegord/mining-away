@@ -4,7 +4,13 @@
 
 # Owner requirements
 
-## November 26 (latest, eighth follow-up) — automation drones; a rainbow mesh-gradient ground; mesh gradients across the UI
+## November 26 (latest, ninth follow-up) — biomes, not a wash
+
+"not quite..... the map should not be an image wash mesh gradient???? there should be BIOMES so you know what you are mining. so there should still be distinct cells" and, while that was being built, "biomes should NOT line up with the plots."
+
+Read: the ground is cut into distinct regions, each one flat colour, so you can see where one ends and the next begins and what each holds; their borders run at any angle through plots, never along the chunk or plot grid. Hue still says the ore and depth of colour the toughness (eighth follow-up), and the whole field still reads as a rainbow around the hub. This replaces the eighth follow-up's mesh-gradient ground (its UI mesh gradients stay). Built in PROJECT_STATE.
+
+## November 26 (eighth follow-up) — automation drones; a rainbow mesh-gradient ground; mesh gradients across the UI
 
 "work on automation drones! add a vacuum drones that does exactl ythat, albiet slower and less than the player, and add to starting stuff. add seller drones that go take out the "cells" from your backpack and fly off and sell it. add a mini light drone you strat with that is just a tiny circle that follows you slowly and responsively and turns on when its getting dark, hovering above and to the side". "add a recharger drone that charges sleeping drones. most of these drones should use the amazing rope system in place for dragging ores. os the charger should shoot out a cable to attatch. the seller should use like a grappling hook to grab your cells". "overall it should be a fun well oiled machine to watch". "lets get some gradients going too! so the ground itslef should be a MASSIVE gradient of colors that is basically impossible to see in a single plot, but looking everywhere it is a huge rainbow of ground signifying different ores and toughness of ground! moreover, start addign gradients to the ui everyewhere! ui that needs to change can use linear gradients sparingly. howover, most gradients shoudl be mesh gradients from either free images or made using online tools. NO FAKE MESH GRADIENTS WIHT CIRCLES> ONLY REAL MESH GRADIENTS> this will overhaul the desing language of the game".
 
