@@ -196,6 +196,7 @@ D.GROUND_DEEP=.24 -- how far the deeper layers lean toward the biome's colour
 D.BIOMES={
  {name='Ruby',ore=2},{name='Amber',ore=1},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3},{name='Violet',ore=4},
  {name='Stone'}, -- 7: the hub ground only (HUB_K)
+ {name='Diamond',ore=5}, -- 8: the field's far corners, past Violet (owner, Nov 27: a Diamond area)
 }
 -- Grass over dirt (owner, Nov 26: "the start area should be grass, not
 -- stone, with dirt underneath"): a grass biome's top layer is its green,
@@ -209,8 +210,11 @@ D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
 -- Rings ("somewhat circular, so the better ores are GENERALLY further
 -- out"): grass over dirt at the hub, then Amber, Ruby, Quartz,
 -- Violet from these distances out, the edges wobbling round the hub.
-D.BIOME_RINGS={270,500,730,960}
-D.BIOME_RING_KINDS={2,1,5,6}
+-- Past Violet, the far corners are Diamond: dark slate ground, mostly
+-- Diamond (owner, Nov 27: "this is the diamond area one", the star-spire
+-- landmark).
+D.BIOME_RINGS={270,500,730,960,1180}
+D.BIOME_RING_KINDS={2,1,5,6,8}
 D.BIOME_PLAIN={3,4}
 D.BIOME_SOFT,D.BIOME_FIRM=380,760 -- toughness by distance: firm, then hard
 -- Colour per kind and tier (soft, firm, hard). The plain ground round the
@@ -227,6 +231,7 @@ D.BIOME_COLORS={
  {{118,190,246},{76,150,228},{44,106,196}},
  {{184,148,246},{144,102,230},{106,64,196}},
  {{174,176,178},{150,152,156},{124,126,130}},
+ {{96,102,124},{66,72,96},{44,50,72}}, -- Diamond: night slate
 }
 D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
 D.biomeSeed=nil :: number?
@@ -287,6 +292,7 @@ end
 --  toward the hub and away (local -Z and +Z).
 D.LANDMARKS={
  {name='Colonnade',kind=1,at={-700,120},w=140,front=84,back=38}, -- the ruined arches, a Ruby biome (tools/studio_colonnade.lua)
+ {name='StarSpires',kind=8,at={850,-850},w=90,front=90,back=90}, -- black spires and glowing stars, a Diamond biome (tools/studio_star_spires.lua)
 }
 D.LANDMARK_SALT=27112026
 local landmarkCache: {any}?=nil
