@@ -19,7 +19,7 @@
 -- away hides (a short ray down finds no ground at the surface).
 local Decor={}
 Decor.CELL=28 -- studs per scatter cell
-Decor.RADIUS=72 -- drawn within this of you (170 before the grass became a carpet)
+Decor.RADIUS=100 -- drawn within this of you
 Decor.BUILD_PER_STEP=2 -- cells built per step (a carpet cell is several hundred blades)
 Decor.STEP=.2 -- seconds between steps
 Decor.CHECKS=200 -- bits checked for ground per step
@@ -86,8 +86,14 @@ Decor.PIECE=4
 -- The carpet on grass biomes.
 Decor.SPACING=1 -- studs between blades (jittered)
 Decor.CARPET_H={1,2.3} -- blade height, short..tall stretches
-Decor.CARPET_SCALE={dense=20,height=16,hue=34} -- studs: size of each noise's stretches
-Decor.FLOWER_PATCHES={1,3} -- flower patches per cell
+Decor.CARPET_SCALE={dense=9,height=16,hue=34} -- studs: size of each noise's stretches
+-- Owner, Nov 27: "nice but that is LAGGY. make it only appear in small
+-- patches here and there". Grass grows only where the patch noise is over
+-- PATCH_AT (about a seventh of the ground, patches a few studs across),
+-- thinning over PATCH_EDGE at the rim.
+Decor.PATCH_AT=.66
+Decor.PATCH_EDGE=.07
+Decor.FLOWER_PATCHES={0,2} -- flower patches per cell
 local HUES={Color3.fromRGB(222,240,112),Color3.fromRGB(128,210,98),Color3.fromRGB(104,212,180),
  Color3.fromRGB(188,234,84),Color3.fromRGB(150,222,128)}
 
@@ -269,8 +275,8 @@ function Decor.start(ctx: any)
    for b=0,steps-1 do
     local x=(i*C)+(a+r:NextNumber(.1,.9))*S
     local z=(j*C)+(b+r:NextNumber(.1,.9))*S
-    local dense=math.clamp((D.noise3(x/sc.dense,7.7,z/sc.dense,seed)-.18)/.32,0,1)
-    if r:NextNumber()<.3+.7*dense and x*x+z*z>=Decor.HUB*Decor.HUB
+    local dense=math.clamp((D.noise3(x/sc.dense,7.7,z/sc.dense,seed)-Decor.PATCH_AT)/Decor.PATCH_EDGE,0,1)
+    if dense>0 and r:NextNumber()<dense and x*x+z*z>=Decor.HUB*Decor.HUB
      and math.abs(x)<D.GROUND_HALF-4 and math.abs(z)<D.GROUND_HALF-4
      and D.BIOMES[D.biomeAt(x,z)[3]].grass then
      local hn=math.clamp((D.noise3(x/sc.height,3.1,z/sc.height,seed)-.2)/.6,0,1)
