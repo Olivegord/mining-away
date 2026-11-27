@@ -18,7 +18,9 @@ Read: every piece of rock that goes into your vacuum must visibly add to the bag
 
 "add large, shiny version of all the ores in the newly created ore biomes sticking out, and not mineable". Asked which biomes, while the biomes were still being built in another chat: "Another chat is making them" (the ninth follow-up's ground regions).
 
-Read: every ore biome shows its own ore as giant crystals standing out of the ground, the real gem you dig, many times its size; scenery only: nothing about them is dug, sold or picked up, and the rock under them stays. Built in PROJECT_STATE.
+Read: every ore biome shows its own ore as giant crystals standing out of the ground, the real gem you dig, many times its size; scenery only: nothing about them is dug, sold or picked up, and the rock under them stays. Then, while that was built: "this is not it. this is a rainbow. it should be somewhat circular, so the better ores are GENERALLY further out, and also biggerish cells"; "also same cells can have similar colors, but right now there is too much variation between each of the plot colors"; "ok more cells than that. ALSO NO VORONOI GIANT TEXTURE PLEASE. IT SHOULD BE COLORED IN GAME WITH PARTS ... like each server should be unique"; "ALSO, there should be no areas to dig on spawn or near the plots. bring the starter plots closer to spawn"; "why is everything yellow?" and, offered a choice for the plain ground by the hub, "Pale stone, neutral".
+
+Read: biomes in rough rings, better ore farther out; neighbours of a kind may look alike; the map made in game from parts and different on every server (no ground image); the plots pulled in near spawn and never dug, nor the ground round them; the plain hub ground a neutral stone. Built in PROJECT_STATE.
 
 ## November 26 (ninth follow-up) — biomes, not a wash
 
