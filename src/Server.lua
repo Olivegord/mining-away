@@ -3642,6 +3642,8 @@ do
  local random=Random.new()
  local worldSeed=random:NextInteger(1,2000000000)
  folder:SetAttribute('WorldSeed',worldSeed);folder:SetAttribute('ChunkSize',DigCube.WIDTH)
+ -- This server's biomes (every server its own; clients make the same from WorldSeed).
+ DigCube.useBiomes(worldSeed)
  folder:SetAttribute('FieldX0',FIELD.X0);folder:SetAttribute('FieldZ0',FIELD.Z0)
  folder.Parent=root
  local template=Instance.new('Part');template.Name='DigGem';template.Size=Vector3.new(1,1,1)
@@ -3701,6 +3703,22 @@ do
   if ok then box(cf,size,2) else box(CFrame.new(),Vector3.new(FIELD.HUB*2,1,FIELD.HUB*2),0) end
  elseif pad and pad:IsA('BasePart') then box(pad.CFrame,pad.Size,2)
  else box(CFrame.new(),Vector3.new(FIELD.HUB*2,1,FIELD.HUB*2),0) end
+ -- Spawn and the plots are never dug (owner, Nov 26: "there should be no
+ -- areas to dig on spawn or near the plots"): the plot ring's footprint
+ -- and 40 studs round it (it holds the hub too).
+ local ring=scene.map and scene.map:FindFirstChild('PlotRing')
+ if ring then
+  local lo,hi=Vector3.one*math.huge,-Vector3.one*math.huge
+  for _,part in ipairs(ring:GetDescendants()) do
+   if part:IsA('BasePart') then
+    local h=part.Size*.5;local c=part.CFrame
+    local e=Vector3.new(math.abs(c.XVector.X)*h.X+math.abs(c.YVector.X)*h.Y+math.abs(c.ZVector.X)*h.Z,0,
+     math.abs(c.XVector.Z)*h.X+math.abs(c.YVector.Z)*h.Y+math.abs(c.ZVector.Z)*h.Z)
+    lo=lo:Min(part.Position-e);hi=hi:Max(part.Position+e)
+   end
+  end
+  if lo.X<hi.X then box(CFrame.new((lo+hi)*.5),hi-lo,40) end
+ end
  for _,f in ipairs(scene.fields or {}) do
   if f.part and f.part:IsA('BasePart') then box(f.part.CFrame,f.part.Size,4) end
  end
@@ -3784,29 +3802,16 @@ do
  end
  ground.plateTop=DigCube.GROUND
  ground.plateThick=ground.plates[1] and ground.plates[1].thick or 1
- -- The ground's biomes (owner, Nov 26: "there should be BIOMES so you know
- -- what you are mining"): one map of flat-coloured regions over the whole
- -- field (DigCube.GROUND_IMAGE), laid in world position on every plate,
- -- every piece cut from one and the rock's top (alignTextures), so a border
- -- runs on unbroken under the chunks. The rock takes the same colours from
- -- DigCube.groundAt.
+ -- The ground's biomes are parts laid on the plates (scene.biomeGround,
+ -- below); the plates themselves are plain, a soft sand under them.
  if DigCube.GROUND_GRADIENT then
   for _,pl in ipairs(ground.plates) do
    local part=pl.template
-   if not part:FindFirstChild('GroundMesh') then
-    local t=Instance.new('Texture');t.Name='GroundMesh';t.Face=Enum.NormalId.Top;t.Texture=DigCube.GROUND_IMAGE
-    t.StudsPerTileU=DigCube.GROUND_HALF*2;t.StudsPerTileV=DigCube.GROUND_HALF*2
-    t.Parent=part
-   end
-   -- (alignTextures does the same for every piece cut from it.)
-   local t=part:FindFirstChild('GroundMesh')
-   t.Texture=DigCube.GROUND_IMAGE
-   local hi=part.Position+part.Size*.5
-   t.OffsetStudsU=(DigCube.GROUND_HALF-hi.X)%(DigCube.GROUND_HALF*2)
-   t.OffsetStudsV=(DigCube.GROUND_HALF-hi.Z)%(DigCube.GROUND_HALF*2)
+   local old=part:FindFirstChild('GroundMesh')
+   if old then old:Destroy() end
    part.Material=Enum.Material.SmoothPlastic
-   local r,g,b=DigCube.groundAt(part.Position.X,part.Position.Z)
-   part.Color=Color3.fromRGB(r,g,b)
+   local c=DigCube.BIOME_COLORS[3][1]
+   part.Color=Color3.fromRGB(c[1],c[2],c[3])
   end
  end
  -- The top layer looks like this ground (owner, Nov 23: loaded chunks must
@@ -3940,7 +3945,75 @@ function scene.digGroundUpdate()
   end
   pl.pieces=made
  end
+ scene.biomeGround(squares)
 end
+-- The biome ground (owner, Nov 26: "NO VORONOI GIANT TEXTURE PLEASE. IT
+-- SHOULD BE COLORED IN GAME WITH PARTS"): each biome region (DigCube
+-- biomePoly) is a thin slab of wedges in its colour lying on the plates,
+-- its top just above theirs. Where rendered chunks are (squares), a
+-- region is laid in chunk-grid pieces around them instead, so the rock
+-- shows; rebuilt only when the chunks it touches change.
+local SKIN_TOP,SKIN_THICK=DigCube.GROUND+.03,.2
+local function skinSlab(poly,color,parent,list)
+ if #poly<3 then return end
+ for _,w in ipairs(DigCube.polyWedges(poly,SKIN_TOP-SKIN_THICK,SKIN_TOP)) do
+  local p=Instance.new('WedgePart');p.Name='BiomeGround';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+  p.CastShadow=false;p.Material=Enum.Material.SmoothPlastic;p.Color=color
+  p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
+  p.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
+   Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
+  p.Parent=parent
+  table.insert(list,p)
+ end
+end
+scene.biomeSlab=skinSlab
+function scene.biomeGround(squares)
+ if not DigCube.GROUND_GRADIENT or not DigCube.BIOME_SEEDS then return end
+ local F=scene.digField
+ local skin=F.biomeSkin
+ if not skin then
+  local folder=Instance.new('Folder');folder.Name='BiomeGround';folder.Parent=F.folder.Parent
+  skin={folder=folder,regions={}};F.biomeSkin=skin
+ end
+ local W=DigCube.WIDTH
+ for k,seed in ipairs(DigCube.BIOME_SEEDS) do
+  local poly,box=DigCube.biomePoly(k)
+  local touched={}
+  for _,s in ipairs(squares) do
+   if s[1]<box[3] and s[3]>box[1] and s[2]<box[4] and s[4]>box[2] and #DigCube.clipRect(poly,s[1],s[2],s[3],s[4])>=3 then
+    table.insert(touched,string.format('%d_%d',math.floor(s[1]+.5),math.floor(s[2]+.5)))
+   end
+  end
+  table.sort(touched)
+  local key=table.concat(touched,',')
+  local region=skin.regions[k]
+  if not region or region.key~=key then
+   if region then for _,p in ipairs(region.parts) do p:Destroy() end end
+   region={key=key,parts={}};skin.regions[k]=region
+   local color=Color3.fromRGB(seed[5],seed[6],seed[7])
+   if key=='' then
+    skinSlab(poly,color,skin.folder,region.parts)
+   else
+    -- Chunk-grid pieces, leaving out the rendered chunks.
+    local skip={}
+    for _,s in ipairs(touched) do skip[s]=true end
+    local i0,j0=DigCube.chunkAt(box[1],box[2])
+    local i1,j1=DigCube.chunkAt(box[3],box[4])
+    for i=i0,i1 do
+     for j=j0,j1 do
+      local x0,z0=DigCube.chunkCorner(i,j)
+      if not skip[string.format('%d_%d',math.floor(x0+.5),math.floor(z0+.5))] then
+       skinSlab(DigCube.clipRect(poly,x0,z0,x0+W,z0+W),color,skin.folder,region.parts)
+      end
+     end
+    end
+   end
+  end
+ end
+end
+-- The whole map at once at startup (before any chunk renders).
+task.defer(function() if not scene.digField.biomeSkin then scene.biomeGround({}) end end)
 -- Walls where a rendered chunk meets ground with no rock under it (a
 -- neighbor not rendered), and a floor under every rendered chunk: the old
 -- pit's shaft walls and floor, per chunk.
@@ -4302,7 +4375,22 @@ function scene.digBuildRock(ch)
    local z0,z1=gz*T,math.min(cube.width,(gz+1)*T)
    local part=rockBlock(ch,x0,x1,0,cube.height,z0,z1,1)
    part.Parent=rock
-   table.insert(ch.blocks,{part=part,lo=Vector3.new(x0,0,z0),hi=Vector3.new(x1,cube.height,z1),column=true})
+   local block={part=part,lo=Vector3.new(x0,0,z0),hi=Vector3.new(x1,cube.height,z1),column=true}
+   -- A biome border across this column: its pieces in their colours on
+   -- top, so the border runs on exactly as on the ground around (gone
+   -- when the column is split for digging).
+   if DigCube.GROUND_GRADIENT then
+    local o=ch.origin
+    local pieces=DigCube.biomePieces(o.X+x0,o.Z+z0,o.X+x1,o.Z+z1)
+    if #pieces>1 then
+     block.skin={}
+     for _,piece in ipairs(pieces) do
+      local s=DigCube.BIOME_SEEDS[piece.k]
+      scene.biomeSlab(piece.poly,Color3.fromRGB(s[5],s[6],s[7]),rock,block.skin)
+     end
+    end
+   end
+   table.insert(ch.blocks,block)
   end
  end
  rock.Parent=ch.holder;ch.rock=rock
@@ -4328,6 +4416,7 @@ function scene.digSplitColumns(ch,lo,hi)
   local b=ch.blocks[i]
   if b.column and b.hi.X>lo.X and b.lo.X<hi.X and b.hi.Z>lo.Z and b.lo.Z<hi.Z then
    table.remove(ch.blocks,i);scene.retireRockPart(b.part);split+=1
+   if b.skin then for _,p in ipairs(b.skin) do p:Destroy() end;b.skin=nil end
    for _,layer in ipairs(cube.layers) do
     local part=rockBlock(ch,b.lo.X,b.hi.X,layer.y0,layer.y1,b.lo.Z,b.hi.Z,layer.index)
     part.Parent=ch.rock

@@ -2148,6 +2148,10 @@ pickupView.digModule=DigCubeView
 -- The ore spires: a cluster of giant ore crystals in every ore biome
 -- (Presentation.Spires; scenery, the rock under them is never dug).
 task.spawn(function()
+ -- (The spires stand in this server's biomes: made from its WorldSeed first.)
+ local field=world:WaitForChild('DigField',60)
+ while field and type(field:GetAttribute('WorldSeed'))~='number' do task.wait(.2) end
+ if field then pickupView.digModule.DigCube.useBiomes(field:GetAttribute('WorldSeed')) end
  local ok,err=pcall(Presentation.Spires.start,{dig=pickupView.digModule.DigCube,gems=RockFinish.Gems})
  if not ok then warn('[Spires] '..tostring(err)) end
 end)

@@ -61,8 +61,10 @@ D.GROUND=3.8 -- top of the ground plate around the cube
 D.HEIGHT=44*D.LAYERS/9 -- every cube is this deep; its layers vary in thickness inside it
 -- Bottom center in world space. The cube is sunk into a pit in the ground
 -- east of the hub, its top flush with the ground, so drones mine down into it.
--- It fills Plot 1 of the plot ring (Map.PlotRing, centers 160 studs from the hub;
--- tools/studio_flat_plots.lua builds the matching Map.PlotPit around it).
+-- It filled Plot 1 of the old plot ring (160 studs out; Map.PlotPit is the
+-- plates round it). Since Nov 26 the plots are a grid 104 studs out and
+-- never dug (Server: the plot ring's footprint is blocked), so this chunk
+-- only anchors the field's grid.
 D.CENTER={160,D.GROUND-D.HEIGHT,0}
 -- Owner, Nov 22: "the first layer should be a lot hardier, and the others
 -- too. it should not melt through them super fast": 2.5x the old first layer
@@ -183,11 +185,12 @@ D.TOP_LOOK=nil :: {color:{number}}?
 --    (deep, the far field). Tough ground has more HP and more shovel scoops
 --    (groundHardMul, shovelHits) and its rock pays more (groundPriceMul);
 --    hard ground can hold Diamond.
--- tools/biome_map.py makes the seed table below and the ground texture
--- (GROUND_IMAGE: on the plates and the rock's top, in world position) from
--- one generation, so the rock's colours and the texture agree.
+-- Owner, Nov 26: "NO VORONOI GIANT TEXTURE PLEASE. IT SHOULD BE COLORED IN
+-- GAME WITH PARTS", "each server should be unique". The biomes are made
+-- here from the server's WorldSeed (DigField attribute), so the server and
+-- every client make the same map with nothing sent; the server lays the
+-- ground in parts (Server.lua, biome ground).
 D.GROUND_GRADIENT=true -- (the name stays: false turns the biomes off)
-D.GROUND_IMAGE='rbxassetid://128981902088540' -- assets/biomes/ground.png
 D.GROUND_HALF=1024 -- the field's plates run -1024..1024 in x and z
 D.GROUND_DEEP=.24 -- how far the deeper layers lean toward the biome's colour
 D.BIOMES={
@@ -195,29 +198,127 @@ D.BIOMES={
 }
 -- lean: the share of an ore biome's gems that are its ore.
 D.BIOME_TIERS={{name='soft',tough=0,lean=.5},{name='firm',tough=.5,lean=.65},{name='hard',tough=1,lean=.8}}
--- biomes BEGIN (tools/biome_map.py writes this block: do not edit by hand)
-D.BIOME_N=8
--- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
-D.BIOME_SEEDS={
- {-926.0,-912.7,6,3,109,74,189},{-727.3,-818.5,6,3,110,74,190},{-388.9,-971.4,6,3,110,74,191},{-225.7,-935.6,6,3,110,74,190},{186.1,-948.9,5,3,52,112,189},{411.6,-986.2,5,3,53,113,192},{686.7,-880.2,6,3,109,73,189},{968.9,-991.2,6,3,111,75,192},
- {-910.8,-646.5,6,3,109,73,188},{-601.7,-639.2,5,3,52,111,189},{-357.6,-688.6,5,3,51,111,188},{-140.4,-567.6,1,2,224,105,125},{110.0,-581.8,1,2,226,106,126},{440.2,-601.1,1,2,219,102,122},{597.2,-553.9,5,3,52,112,190},{920.9,-596.8,6,3,112,75,193},
- {-858.2,-297.1,5,3,52,112,191},{-566.6,-489.8,5,2,86,152,217},{-359.6,-486.4,1,2,225,105,126},{-42.0,-395.9,2,2,233,139,64},{178.7,-365.2,2,2,236,141,65},{475.8,-330.9,1,2,219,103,122},{561.7,-394.8,1,2,220,103,123},{902.0,-386.9,6,3,113,76,195},
- {-926.8,-152.8,5,3,51,109,185},{-661.1,-178.9,1,2,222,104,124},{-318.4,-50.4,3,1,237,227,102},{-73.1,-177.3,3,1,237,226,102},{193.5,-225.1,3,1,234,224,101},{472.9,-229.8,1,2,217,102,121},{558.5,-100.7,1,2,225,106,126},{837.5,-148.4,5,3,51,110,187},
- {-848.5,167.6,5,3,53,114,193},{-613.1,190.0,1,2,219,103,122},{-407.8,164.4,2,2,231,137,64},{-201.5,192.4,2,1,251,180,114},{75.5,65.4,4,1,162,216,142},{485.8,195.7,1,2,219,103,122},{580.9,118.2,1,2,227,106,127},{857.4,63.2,5,3,52,112,191},
- {-959.9,387.4,6,3,112,75,193},{-726.5,471.8,5,3,51,110,187},{-365.6,372.7,1,2,223,105,125},{-56.8,424.7,2,2,228,136,63},{173.5,482.1,2,2,235,139,65},{293.5,454.5,2,2,235,140,65},{604.5,356.6,5,2,86,153,218},{873.2,336.2,6,3,110,74,190},
- {-949.0,740.6,6,3,112,76,194},{-595.4,562.9,5,3,52,111,189},{-342.2,698.9,5,3,53,113,192},{-160.0,570.6,1,2,220,103,123},{98.7,611.9,1,2,223,104,124},{311.1,627.6,1,2,218,102,122},{595.6,745.6,5,3,51,110,187},{794.7,703.2,6,3,112,75,193},
- {-829.8,815.0,6,3,110,74,189},{-711.0,972.9,6,3,108,73,187},{-479.3,827.2,6,3,112,75,193},{-223.2,821.5,5,3,52,112,190},{105.5,883.1,5,3,53,114,194},{356.5,899.2,5,3,53,114,193},{638.5,885.0,6,3,112,76,194},{999.8,868.8,6,3,111,75,192},
+D.BIOME_N=11 -- seeds per side: regions about 186 studs across ("more cells than that")
+D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
+-- Rings ("somewhat circular, so the better ores are GENERALLY further
+-- out"): plain ground (Sand or Moss) at the hub, then Amber, Ruby, Quartz,
+-- Violet from these distances out, the edges wobbling round the hub.
+D.BIOME_RINGS={270,500,730,960}
+D.BIOME_RING_KINDS={2,1,5,6}
+D.BIOME_PLAIN={3,4}
+D.BIOME_SOFT,D.BIOME_FIRM=380,760 -- toughness by distance: firm, then hard
+-- Colour per kind and tier (soft, firm, hard). Even soft is a clear colour:
+-- paler tints read white under the day light and haze.
+D.BIOME_COLORS={
+ {{238,150,164},{222,104,124},{188,64,90}},
+ {{246,176,112},{232,138,64},{204,104,40}},
+ {{232,222,100},{218,188,58},{186,150,36}},
+ {{160,214,140},{110,184,104},{70,146,80}},
+ {{140,196,240},{88,156,222},{52,112,190}},
+ {{190,160,240},{148,112,222},{110,74,190}},
 }
--- biomes END
+D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
+D.biomeSeed=nil :: number?
+-- Make this server's biomes from its world seed (again only if it changed).
+function D.useBiomes(seed: number)
+ if D.biomeSeed==seed and D.BIOME_SEEDS then return end
+ local R=D.rng(math.floor(math.abs(seed))%2147483000*3+911)
+ local N,H,J=D.BIOME_N,D.GROUND_HALF,D.BIOME_JITTER
+ local cs=2*H/N
+ local phase=R(0,math.pi*2)
+ local out={}
+ for j=0,N-1 do
+  for i=0,N-1 do
+   local x=-H+(i+.5+R(-J,J))*cs
+   local z=-H+(j+.5+R(-J,J))*cs
+   local d=math.sqrt(x*x+z*z)
+   local r=d+70*math.sin(3*math.atan2(z,x)+phase)+R(-60,60)
+   local ring=0
+   for _,edge in ipairs(D.BIOME_RINGS) do if r>=edge then ring+=1 end end
+   local plain=R()<.5 and 1 or 2
+   local kind=ring>0 and D.BIOME_RING_KINDS[ring] or D.BIOME_PLAIN[plain]
+   local tier=d<D.BIOME_SOFT and 1 or d<D.BIOME_FIRM and 2 or 3
+   -- A faint shade apart, so two of one kind side by side still read as two.
+   local shade=1+R(-.025,.025)
+   local c=D.BIOME_COLORS[kind][tier]
+   local function ch(v: number): number return math.clamp(math.floor(v*shade+.5),0,255) end
+   table.insert(out,{x,z,kind,tier,ch(c[1]),ch(c[2]),ch(c[3])})
+  end
+ end
+ D.BIOME_SEEDS=out;D.biomeSeed=seed;D.biomePolys={}
+end
+-- Keep the side of the line nx*x+nz*z=c where the value is <= c.
+function D.clipHalf(poly: {{number}},nx: number,nz: number,c: number): {{number}}
+ local out={}
+ local n=#poly
+ for i=1,n do
+  local a,b=poly[i],poly[i%n+1]
+  local da,db=nx*a[1]+nz*a[2]-c,nx*b[1]+nz*b[2]-c
+  if da<=0 then table.insert(out,a) end
+  if (da<0 and db>0) or (da>0 and db<0) then
+   local t=da/(da-db)
+   table.insert(out,{a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t})
+  end
+ end
+ return out
+end
+-- A convex polygon cut to the rectangle x0..x1, z0..z1.
+function D.clipRect(poly: {{number}},x0: number,z0: number,x1: number,z1: number): {{number}}
+ poly=D.clipHalf(poly,-1,0,-x0);if #poly<3 then return poly end
+ poly=D.clipHalf(poly,1,0,x1);if #poly<3 then return poly end
+ poly=D.clipHalf(poly,0,-1,-z0);if #poly<3 then return poly end
+ return D.clipHalf(poly,0,1,z1)
+end
+-- Biome k's region (its Voronoi cell inside the field), with its box.
+function D.biomePoly(k: number): ({{number}},{number})
+ local cache=D.biomePolys and D.biomePolys[k]
+ if cache then return cache.poly,cache.box end
+ local seeds=D.BIOME_SEEDS :: {{number}}
+ local N,H=D.BIOME_N,D.GROUND_HALF
+ local s=seeds[k]
+ local i,j=(k-1)%N,(k-1)//N
+ local poly={{-H,-H},{H,-H},{H,H},{-H,H}}
+ for jj=math.max(0,j-2),math.min(N-1,j+2) do
+  for ii=math.max(0,i-2),math.min(N-1,i+2) do
+   local o=seeds[jj*N+ii+1]
+   if o~=s and #poly>=3 then
+    local nx,nz=o[1]-s[1],o[2]-s[2]
+    poly=D.clipHalf(poly,nx,nz,(o[1]*o[1]+o[2]*o[2]-s[1]*s[1]-s[2]*s[2])*.5)
+   end
+  end
+ end
+ local box={math.huge,math.huge,-math.huge,-math.huge}
+ for _,v in ipairs(poly) do
+  box[1]=math.min(box[1],v[1]);box[2]=math.min(box[2],v[2]);box[3]=math.max(box[3],v[1]);box[4]=math.max(box[4],v[2])
+ end
+ D.biomePolys=D.biomePolys or {}
+ D.biomePolys[k]={poly=poly,box=box}
+ return poly,box
+end
+-- The pieces of the biome map inside a rectangle: {poly, k} each.
+function D.biomePieces(x0: number,z0: number,x1: number,z1: number): {any}
+ local out={}
+ if not D.BIOME_SEEDS then return out end
+ for k=1,#(D.BIOME_SEEDS :: {{number}}) do
+  local poly,box=D.biomePoly(k)
+  if box[1]<x1 and box[3]>x0 and box[2]<z1 and box[4]>z0 then
+   local piece=D.clipRect(poly,x0,z0,x1,z1)
+   if #piece>=3 then table.insert(out,{poly=piece,k=k}) end
+  end
+ end
+ return out
+end
 -- The biome at world x,z: its seed entry {x,z,kind,tier,r,g,b} and index.
 -- Seeds sit on a jittered grid (under half a cell), so the nearest is
 -- always within two cells of the point's own.
+local NO_BIOME={0,0,3,1,232,222,100}
 function D.biomeAt(x: number,z: number): ({number},number)
+ if not D.BIOME_SEEDS then return NO_BIOME,0 end
  local N=D.BIOME_N
  local cs=2*D.GROUND_HALF/N
  local gi=math.clamp(math.floor((x+D.GROUND_HALF)/cs),0,N-1)
  local gj=math.clamp(math.floor((z+D.GROUND_HALF)/cs),0,N-1)
- local seeds=D.BIOME_SEEDS
+ local seeds=D.BIOME_SEEDS :: {{number}}
  local best,bestD=gj*N+gi+1,math.huge
  for j=math.max(0,gj-2),math.min(N-1,gj+2) do
   for i=math.max(0,gi-2),math.min(N-1,gi+2) do

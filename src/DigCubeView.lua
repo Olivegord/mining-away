@@ -296,6 +296,7 @@ function V:sync()
   local chunk=holder:GetAttribute('Chunk')
   local fieldFolder=holder.Parent
   local worldSeed=fieldFolder and fieldFolder:GetAttribute('WorldSeed')
+  if type(worldSeed)=='number' then DigCube.useBiomes(worldSeed) end
   local built=nil
   if type(chunk)=='string' and type(worldSeed)=='number' then
    if self.ready and self.ready.generation==generation then
@@ -5913,6 +5914,10 @@ end
 function Field:stepBiome(root: BasePart?,now: number)
  if not DigCube.GROUND_GRADIENT or not root or now<(self.biomeCheck or 0) then return end
  self.biomeCheck=now+.2
+ local folder=self.ctx.world:FindFirstChild('DigField')
+ local seed=folder and folder:GetAttribute('WorldSeed')
+ if type(seed)~='number' then return end
+ DigCube.useBiomes(seed)
  local p=root.Position
  local E=DigCube.FIELD.EXTENT
  if math.abs(p.X)>E or math.abs(p.Z)>E then return end
