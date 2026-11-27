@@ -3727,8 +3727,18 @@ do
  for _,f in ipairs(scene.fields or {}) do
   if f.part and f.part:IsA('BasePart') then box(f.part.CFrame,f.part.Size,4) end
  end
- -- Landmarks (Map.Landmarks, DigCube.LANDMARKS) stand on solid ground.
- for _,l in ipairs(DigCube.LANDMARKS or {}) do table.insert(F.blocked,{l.x0,l.z0,l.x1,l.z1}) end
+ -- Landmarks (Map.Landmarks, DigCube.LANDMARKS): each moves from its
+ -- authored spot to this server's site in a biome of its kind and stands
+ -- on solid ground. One with no site this server is put away.
+ local marks=scene.map and scene.map:FindFirstChild('Landmarks')
+ for _,s in ipairs(DigCube.landmarkSites()) do table.insert(F.blocked,s.rect) end
+ for _,l in ipairs(DigCube.LANDMARKS or {}) do
+  local m=marks and marks:FindFirstChild(l.name)
+  if m and m:IsA('Model') then
+   local move=DigCube.landmarkMove(l.name)
+   if move then m:PivotTo(move*m:GetPivot()) else m.Parent=game:GetService('ServerStorage') end
+  end
+ end
  local run=scene.map and scene.map:FindFirstChild('CrystalRun')
  local flat=run and run:FindFirstChild('FlatGround')
  if flat and flat:IsA('BasePart') then box(flat.CFrame,flat.Size,0) end

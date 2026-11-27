@@ -274,17 +274,86 @@ function D.hubPlotPieces(): {{{number}}}
  return out
 end
 -- Landmarks (owner, Nov 27: "the map is super duper flat rn. lets add some
--- structures ... in a far out field"): authored scenery in Map.Landmarks
--- (tools/studio_colonnade.lua). Each footprint, world x0,z0,x1,z1, is never
--- dug (Server), and no ore spire (OreSpires) or grass bit (BiomeDecor)
--- lands on it.
+-- structures ... in a far out field"; then "that arch woudl look cool in
+-- ruby. so that is now the ruby area decoration and it spawns on a random
+-- ruby" area). Each is authored once in Map.Landmarks (Edit shows it at its
+-- authored spot, `at`); every server picks one biome of its `kind` from the
+-- world seed and the server moves the model to that biome's middle, turned
+-- to the nearest quarter facing the hub. Server and clients get the same
+-- site with nothing sent. The footprint is never dug (Server), and no ore
+-- spire (OreSpires) or grass bit (BiomeDecor) lands on it.
+--  at: the authored base point (x, z); local frame -Z faces the hub.
+--  w: half the footprint across (local X); front, back: how far it reaches
+--  toward the hub and away (local -Z and +Z).
 D.LANDMARKS={
- {name='Colonnade',x0=-745,z0=-20,x1=-605,z1=260}, -- the ruined arches, 700 studs west, facing the hub
+ {name='Colonnade',kind=1,at={-700,120},w=140,front=84,back=38}, -- the ruined arches, a Ruby biome (tools/studio_colonnade.lua)
 }
+D.LANDMARK_SALT=27112026
+local landmarkCache: {any}?=nil
+local landmarkFor: number?=nil
+-- This server's landmark sites: {name, x, z, face {x, z} (unit, toward the
+-- hub), rect {x0, z0, x1, z1}}. Empty until the biomes are made.
+function D.landmarkSites(): {any}
+ if not D.BIOME_SEEDS then return {} end
+ if landmarkCache and landmarkFor==D.biomeSeed then return landmarkCache end
+ local out={}
+ local half=D.GROUND_HALF-12
+ local clear=D.HUB_GROUND_R+40
+ for li,l in ipairs(D.LANDMARKS) do
+  local R=D.rng(math.floor(math.abs(D.biomeSeed or 0))%2147483000+D.LANDMARK_SALT+li*7919)
+  local picks={}
+  for k,seed in ipairs(D.BIOME_SEEDS) do if seed[3]==l.kind and k~=D.HUB_K then table.insert(picks,k) end end
+  -- shuffle, then take the first that fits
+  for i=#picks,2,-1 do local j=math.floor(R(1,i+.999));picks[i],picks[j]=picks[j],picks[i] end
+  for _,k in ipairs(picks) do
+   local x,z=D.BIOME_SEEDS[k][1],D.BIOME_SEEDS[k][2]
+   local fx,fz
+   if math.abs(x)>=math.abs(z) then fx,fz=(x>0 and -1 or 1),0 else fx,fz=0,(z>0 and -1 or 1) end
+   -- local -Z is the face; local X is face x up = (-fz, fx)
+   local rx,rz=-fz,fx
+   local xs,zs={},{}
+   for _,c in ipairs({{-l.w,-l.front},{l.w,-l.front},{-l.w,l.back},{l.w,l.back}}) do
+    -- local (a, b) -> world: a along local X, -b along the face
+    table.insert(xs,x+rx*c[1]-fx*c[2]);table.insert(zs,z+rz*c[1]-fz*c[2])
+   end
+   local x0,x1,z0,z1=math.min(table.unpack(xs)),math.max(table.unpack(xs)),math.min(table.unpack(zs)),math.max(table.unpack(zs))
+   local nx,nz=math.clamp(0,x0,x1),math.clamp(0,z0,z1)
+   local overlaps=false
+   for _,s in ipairs(out) do
+    if x0<s.rect[3] and x1>s.rect[1] and z0<s.rect[4] and z1>s.rect[2] then overlaps=true end
+   end
+   if x0>-half and x1<half and z0>-half and z1<half and nx*nx+nz*nz>clear*clear and not overlaps then
+    table.insert(out,{name=l.name,x=x,z=z,face={fx,fz},rect={x0,z0,x1,z1},biome=k})
+    break
+   end
+  end
+ end
+ landmarkCache,landmarkFor=out,D.biomeSeed
+ return out
+end
+-- The frame a landmark's authored model moves by: authored base -> site.
+function D.landmarkMove(name: string): CFrame?
+ for _,l in ipairs(D.LANDMARKS) do
+  if l.name==name then
+   for _,s in ipairs(D.landmarkSites()) do
+    if s.name==name then
+     local from=Vector3.new(l.at[1],D.GROUND,l.at[2])
+     local to=Vector3.new(s.x,D.GROUND,s.z)
+     -- authored: facing +X (the hub was east of the authored spot)
+     local a=CFrame.lookAt(from,from+Vector3.xAxis)
+     local b=CFrame.lookAt(to,to+Vector3.new(s.face[1],0,s.face[2]))
+     return b*a:Inverse()
+    end
+   end
+  end
+ end
+ return nil
+end
 function D.inLandmark(x: number,z: number,margin: number?): boolean
  local m=margin or 0
- for _,l in ipairs(D.LANDMARKS) do
-  if x>l.x0-m and x<l.x1+m and z>l.z0-m and z<l.z1+m then return true end
+ for _,s in ipairs(D.landmarkSites()) do
+  local r=s.rect
+  if x>r[1]-m and x<r[3]+m and z>r[2]-m and z<r[4]+m then return true end
  end
  return false
 end

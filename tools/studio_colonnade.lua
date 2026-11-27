@@ -11,10 +11,12 @@
 -- walkable); stubs about 55 studs.
 --
 -- Stages, in shared Edit of DRONEREVOLUTION, one new folder and nothing else:
---   Map.Landmarks.Colonnade, 700 studs west of the hub and facing it (its pool on the hub
---   side), inside DigCube.LANDMARKS' Colonnade footprint, which is never dug. Plain parts
---   in the Flat greys, SmoothPlastic, anchored. The Model streams Persistent so it can be
---   seen from the hub.
+--   Map.Landmarks.Colonnade, authored 700 studs west of the hub and facing it (its pool on
+--   the hub side). Owner, later: "that arch woudl look cool in ruby. so that is now the ruby
+--   area decoration": at server start it moves to a Ruby biome picked from the world seed
+--   (DigCube.LANDMARKS, landmarkSites, landmarkMove), whose footprint is never dug. Plain
+--   parts in the Flat greys, SmoothPlastic, anchored. The Model streams Persistent so it
+--   can be seen from afar.
 -- shared.Colonnade = {snapshot, apply, undo}; export snapshot.scenery to scenery.b64 and
 -- mirror it with tools/refresh_colonnade.py.
 
@@ -26,7 +28,7 @@ assert(not map:FindFirstChild("Landmarks"), "Landmarks already exists")
 
 local GROUND = 3.8 -- DigCube.GROUND: the runtime ground's top
 local BASE = Vector3.new(-700, GROUND, 120)
--- Footprint in DigCube.LANDMARKS (keep in step): x -745..-605, z -20..260.
+-- The authored footprint (DigCube.LANDMARKS: at -700,120, w 140, front 84, back 38).
 local FOOT = {x0 = -745, z0 = -20, x1 = -605, z1 = 260}
 
 local C = {
