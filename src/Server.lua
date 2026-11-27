@@ -3988,9 +3988,12 @@ function scene.biomeGround(squares)
   if not region or region.key~=key then
    if region then for _,p in ipairs(region.parts) do p:Destroy() end end
    region={key=key,parts={}};skin.regions[k]=region
-   local color=Color3.fromRGB(seed[5],seed[6],seed[7])
+   -- (Each region in its shaded patches: DigCube.biomePatches.)
+   local patches=DigCube.biomePatches(k)
    if key=='' then
-    skinSlab(poly,color,skin.folder,region.parts)
+    for _,pt in ipairs(patches) do
+     skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts)
+    end
    else
     -- Chunk-grid pieces, leaving out the rendered chunks.
     local skip={}
@@ -4001,7 +4004,9 @@ function scene.biomeGround(squares)
      for j=j0,j1 do
       local x0,z0=DigCube.chunkCorner(i,j)
       if not skip[string.format('%d_%d',math.floor(x0+.5),math.floor(z0+.5))] then
-       skinSlab(DigCube.clipRect(poly,x0,z0,x0+W,z0+W),color,skin.folder,region.parts)
+       for _,pt in ipairs(patches) do
+        skinSlab(DigCube.clipRect(pt.poly,x0,z0,x0+W,z0+W),Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts)
+       end
       end
      end
     end
@@ -4408,12 +4413,11 @@ function scene.digBuildRock(ch)
    -- when the column is split for digging).
    if DigCube.GROUND_GRADIENT then
     local o=ch.origin
-    local pieces=DigCube.biomePieces(o.X+x0,o.Z+z0,o.X+x1,o.Z+z1)
+    local pieces=DigCube.groundPieces(o.X+x0,o.Z+z0,o.X+x1,o.Z+z1)
     if #pieces>1 then
      block.skin={}
      for _,piece in ipairs(pieces) do
-      local s=DigCube.BIOME_SEEDS[piece.k]
-      scene.biomeSlab(piece.poly,Color3.fromRGB(s[5],s[6],s[7]),rock,block.skin)
+      scene.biomeSlab(piece.poly,Color3.fromRGB(piece.color[1],piece.color[2],piece.color[3]),rock,block.skin)
      end
     end
    end

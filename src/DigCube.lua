@@ -341,9 +341,62 @@ function D.biomeInfo(x: number,z: number): (string,string,Color3,number)
  return D.BIOMES[s[3]].name,D.BIOME_TIERS[s[4]].name,Color3.fromRGB(s[5],s[6],s[7]),k
 end
 -- The ground colour at world x,z (0..255 each): its biome's.
+-- Colour within a biome (owner, Nov 26: "now that the map colors are
+-- physical, you can add color variation within each area"): each region is
+-- cut into a few patches (the nearest of PATCHES points inside it), each a
+-- shade lighter or darker, a hair warmer or cooler, than the biome.
+D.PATCHES=4
+D.PATCH_SHADE=.065 -- up to this lighter or darker
+D.PATCH_TINT=.025 -- up to this warmer or cooler
+function D.biomePatches(k: number): {any}
+ D.biomePoly(k)
+ local cache=D.biomePolys[k]
+ if cache.patches then return cache.patches end
+ local poly,box=cache.poly,cache.box
+ local s=(D.BIOME_SEEDS :: {{number}})[k]
+ local R=D.rng(math.floor(math.abs(D.biomeSeed or 1))%2147000*5+k*7919+3)
+ local pts={}
+ for _=1,40 do
+  if #pts>=D.PATCHES then break end
+  local x,z=R(box[1],box[3]),R(box[2],box[4])
+  local _,at=D.biomeAt(x,z)
+  if at==k then table.insert(pts,{x,z}) end
+ end
+ if #pts==0 then pts={{s[1],s[2]}} end
+ local out={}
+ for i,p in ipairs(pts) do
+  local sub=poly
+  for j,q in ipairs(pts) do
+   if j~=i and #sub>=3 then sub=D.clipHalf(sub,q[1]-p[1],q[2]-p[2],(q[1]*q[1]+q[2]*q[2]-p[1]*p[1]-p[2]*p[2])*.5) end
+  end
+  local shade=1+R(-D.PATCH_SHADE,D.PATCH_SHADE)
+  local tint=R(-D.PATCH_TINT,D.PATCH_TINT)
+  local function ch(v: number,t: number): number return math.clamp(math.floor(v*shade*(1+t)+.5),0,255) end
+  table.insert(out,{x=p[1],z=p[2],poly=sub,color={ch(s[5],tint),ch(s[6],0),ch(s[7],-tint)}})
+ end
+ cache.patches=out
+ return out
+end
 function D.groundAt(x: number,z: number): (number,number,number)
- local s=D.biomeAt(x,z)
- return s[5],s[6],s[7]
+ local s,k=D.biomeAt(x,z)
+ if k==0 then return s[5],s[6],s[7] end
+ local best,bestD=nil,math.huge
+ for _,p in ipairs(D.biomePatches(k)) do
+  local d=(p.x-x)^2+(p.z-z)^2
+  if d<bestD then best,bestD=p,d end
+ end
+ return best.color[1],best.color[2],best.color[3]
+end
+-- The ground's patches inside a rectangle: {poly, color} each.
+function D.groundPieces(x0: number,z0: number,x1: number,z1: number): {any}
+ local out={}
+ for _,b in ipairs(D.biomePieces(x0,z0,x1,z1)) do
+  for _,p in ipairs(D.biomePatches(b.k)) do
+   local piece=D.clipRect(p.poly,x0,z0,x1,z1)
+   if #piece>=3 then table.insert(out,{poly=piece,color=p.color}) end
+  end
+ end
+ return out
 end
 -- Toughness 0 (soft) .. 1 (hard).
 function D.groundTough(x: number,z: number): number
