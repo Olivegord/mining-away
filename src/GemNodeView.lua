@@ -12,9 +12,10 @@
 --    on its facets, a brighter inner light and more sparkles. Each stage
 --    jolts it (the old stages turned the rock up to 40 degrees) with the
 --    crack sound.
---  * The break (BrokenAt): a short hit-stop and camera shake, a flash that
---    lights the pit, a burst of sparks and glass shards; the server sends
---    its gems out in the fountain arc (more the bigger it was).
+--  * The break (BrokenAt): the client freeze while the crystal shakes and
+--    blazes (Nodes.breakHold), then a camera shake, a flash that lights the
+--    pit, a burst of sparks and glass shards, as the server sends all its
+--    gems out at once in the fountain arc (more the bigger it was).
 --  * Drones the server sent at a gem (GemTarget) beam it.
 local Nodes=require('./GemNodes')
 local GV={};GV.__index=GV
@@ -214,7 +215,50 @@ function GV:stageUp(rec,stage)
   pcall(self.ctx.beat,'Split',at,workspace:GetServerTimeNow(),.45+.15*stage)
  end
 end
--- The break: the crystal is gone at once, in a burst.
+-- The break (owner, Nov 27: "use the client freeze not just a regular
+-- pause"): for Nodes.breakHold the whole game freezes for the one who broke
+-- it and anyone beside it (the client hit-stop: world, drones, particles,
+-- you and the camera), with the crystal shaking hard, its cracks blazing
+-- and its light swelling; then it bursts, as the server sends every gem
+-- out at once. Farther away there is no freeze, only the same shake.
+function GV:breaking(rec)
+ if rec.broken then return end
+ local clock=os.clock()
+ if not rec.breakAt then
+  rec.breakAt=clock;rec.holdFor=Nodes.breakHold(rec.r)
+  local ctx=self.ctx
+  local share=Nodes.share(rec.r)
+  local at=rec.gem and rec.gem.Position or rec.part.Position
+  local player=Players.LocalPlayer
+  local mine=player~=nil and rec.part:GetAttribute('BreakBy')==player.UserId
+  local camera=workspace.CurrentCamera
+  if ctx.audio then
+   ctx.audio:play('crystal_split',at,{level=.6+.5*share,rockSize=9})
+   ctx.audio:play('geode_crack',at,{level=1,pitch=.8})
+  end
+  if ctx.freeze and not self:reduced() and (mine or (camera and (camera.CFrame.Position-at).Magnitude<30)) then
+   pcall(ctx.freeze,rec.holdFor,{tint=rec.color,shake=.12+.1*share,punch=2.5+3*share,onFrame=function(u) self:tense(rec,u) end})
+  end
+ end
+ local u=(clock-rec.breakAt)/rec.holdFor
+ if u>=1 then self:shatter(rec);return end
+ self:tense(rec,u)
+end
+-- The crystal through the break's hold (u 0..1): a hard shake settling a
+-- little, cracks white-hot, light and glow swelling.
+function GV:tense(rec,u)
+ if rec.broken or not rec.gem then return end
+ local t=os.clock()*60+rec.seed
+ local amp=(.09+.05*(1-u))*(self:reduced() and .3 or 1)
+ local shake=CFrame.new(math.noise(t,.5)*amp*rec.r*.4,math.noise(.9,t)*amp*rec.r*.3,math.noise(t,2.3)*amp*rec.r*.4)
+  *CFrame.Angles(math.noise(t,1.3)*amp,math.noise(2.7,t)*amp,math.noise(t,4.1)*amp)
+ local cf=rec.part.CFrame*shake
+ rec.gem.CFrame=cf
+ if rec.core then rec.core.CFrame=cf;rec.core.Transparency=math.clamp(.3-.3*u,0,1) end
+ if rec.pl then rec.pl.Enabled=true;rec.pl.Brightness=5+6*u end
+ for _,c in ipairs(rec.cracks) do c.part.CFrame=cf*c.rel;c.part.Transparency=0;c.part.Color=rec.light:Lerp(WHITE,.95) end
+end
+-- The burst, right after the freeze (GV:breaking): the crystal is gone at once.
 function GV:shatter(rec)
  if rec.broken then return end
  rec.broken=true
@@ -227,18 +271,12 @@ function GV:shatter(rec)
  local reduced=self:reduced()
  local serverNow=workspace:GetServerTimeNow()
  local ctx=self.ctx
- local player=Players.LocalPlayer
- local mine=player~=nil and rec.part:GetAttribute('BreakBy')==player.UserId
  local camera=workspace.CurrentCamera
  local near=camera~=nil and (camera.CFrame.Position-at).Magnitude<GV.NEAR_BREAK
  -- Sound first, on the frame of the break.
  if ctx.audio then
   ctx.audio:play('geode_break',at,{level=.85+.25*share,pitch=1.08-.22*share})
   ctx.audio:play('gem_reveal',at,{level=.55+.2*share,pitch=1.1-.15*share})
- end
- -- A short hold for the one who broke it (or anyone right beside it).
- if ctx.freeze and not reduced and (mine or (camera and (camera.CFrame.Position-at).Magnitude<30)) then
-  pcall(ctx.freeze,.07+.09*share,{tint=rec.color,shake=.1+.1*share,punch=2+3*share,light=true})
  end
  if ctx.beat and near and not reduced then pcall(ctx.beat,'HeavySplit',at,serverNow,.8+.7*share) end
  -- The pit lights up.
@@ -345,7 +383,7 @@ function GV:update()
   elseif (part.Position-eye).Magnitude>GV.FAR and not rec.gem then -- (built when someone comes near)
   elseif not rec.gem then
    if self.ready and clock>=rec.retry then rec.retry=clock+.5;self:build(rec) end
-  elseif (part:GetAttribute('BrokenAt') or 0)>0 then self:shatter(rec)
+  elseif (part:GetAttribute('BrokenAt') or 0)>0 then self:breaking(rec)
   elseif (part.Position-eye).Magnitude<=GV.FAR then
    local stage=part:GetAttribute('Stage') or 0
    while rec.stage<stage do rec.stage+=1;self:stageUp(rec,rec.stage) end

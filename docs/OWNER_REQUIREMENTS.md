@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 27 — dig bugs: crew leaving gems, the first-dig hole to the sky, the crew stopping, the gem burst
+
+"when mining the 3 stages of a gem, drones give up randomly"; "when doing the first hit, an old issue where rocks would flicker and sometimes reveal teh skybox belwo is STILL happening"; "when drones are done mining, they should not stop, they should just continue to widen teh whole on all layers"; "when opening a gem ALL the ores should come out at the same time. furthermore it shoudl use the client freeze not just a regular pause".
+
+Read: once the crew is on a loose gem it stays until the gem breaks; no frame where the ground is missing at a first dig; a dug-out plot keeps widening (every layer, from the middle out) instead of the crew going idle; a gem's break freezes the game (the client hit-stop) and then all its gems fly out together. Built in PROJECT_STATE.
+
 ## November 27 — fog over ground you cannot mine yet; only up to Ruby shown for testing
 
 "we want a way to make sure that players dont stumble into areas early or get confused by large structures they cant even mine yet. i think fog is teh best solution, but roblox has no way to do distant fog in select spots. so we have to sort of fake it, find a solution and make it so that only up to ruby is shown first for testing"

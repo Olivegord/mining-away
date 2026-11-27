@@ -2125,6 +2125,9 @@ pickupView.dig=DigCubeView.new({world=world,player=player,command=command,audio=
 -- (Handed over as data: a closure that captures DigCubeView pushes the
 -- client script past Luau's 200-local limit.)
 pickupView.digModule=DigCubeView
+-- Retired rock stays drawn here until its replacement has streamed in, so
+-- no hole to the sky opens at a first dig (Presentation.RockGhost).
+do local okGhost,whyGhost=pcall(Presentation.RockGhost.start);if not okGhost then warn('[RockGhost] '..tostring(whyGhost)) end end
 -- Buried gems (Presentation.GemNodes): the crystal on each server gem, its
 -- cracks and glow by stage, its break and drone beams onto it.
 pickupView.gemNodes=Presentation.GemNodes.new({gems=RockFinish.Gems,dig=DigCubeView.DigCube,audio=soundscape,freeze=hitStop.freeze,beat=cameraBeat,

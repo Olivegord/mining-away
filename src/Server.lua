@@ -3930,8 +3930,11 @@ local function alignTextures(part,lo,origin)
 end
 -- Re-cut every plate around the rendered chunks. New pieces are placed
 -- before old ones go, and unchanged pieces stay, so nobody drops through.
-function scene.digGroundUpdate()
+function scene.digGroundUpdate(extra)
  local F=scene.digField;local ground=F.ground
+ -- Everything retired here waits on every client for everything made here
+ -- (and `extra`, a chunk's new rock) to arrive (scene.rockSwap).
+ local old,new={},table.clone(extra or {})
  local squares={}
  for _,ch in pairs(F.chunks) do
   if ch.rendered then
@@ -3951,6 +3954,7 @@ function scene.digGroundUpdate()
    elseif same({lo=pl.lo,hi=pl.hi},r) then
     -- Nothing cut out of this plate any more: the authored plate itself comes back.
     pl.template.Parent=pl.parent
+    table.insert(new,pl.template)
     table.insert(made,{part=pl.template,lo=pl.lo,hi=pl.hi,original=true})
    else
     local lo,hi=Vector2.new(r[1],r[2]),Vector2.new(r[3],r[4])
@@ -3961,6 +3965,7 @@ function scene.digGroundUpdate()
     alignTextures(part,lo,pl.tiling)
     part:SetAttribute('DigFieldPiece',true)
     part.Parent=pl.parent
+    table.insert(new,part)
     table.insert(made,{part=part,lo=lo,hi=hi})
    end
   end
@@ -3977,13 +3982,14 @@ function scene.digGroundUpdate()
      for _,child in ipairs(ghost:GetChildren()) do if not child:IsA('Texture') then child:Destroy() end end
      ghost.Parent=piece.part.Parent
      piece.part.Parent=ground.archive
-     scene.retireRockPart(ghost)
-    else scene.retireRockPart(piece.part) end
+     table.insert(old,ghost)
+    else table.insert(old,piece.part) end
    end
   end
   pl.pieces=made
  end
- scene.biomeGround(squares)
+ scene.biomeGround(squares,old,new)
+ scene.rockSwap(old,new)
 end
 -- The biome ground (owner, Nov 26: "NO VORONOI GIANT TEXTURE PLEASE. IT
 -- SHOULD BE COLORED IN GAME WITH PARTS"): each biome region (DigCube
@@ -4007,7 +4013,7 @@ local function skinSlab(poly,color,parent,list,lift,reflect)
  end
 end
 scene.biomeSlab=skinSlab
-function scene.biomeGround(squares)
+function scene.biomeGround(squares,old,new)
  if not DigCube.GROUND_GRADIENT or not DigCube.BIOME_SEEDS then return end
  local F=scene.digField
  local skin=F.biomeSkin
@@ -4030,7 +4036,7 @@ function scene.biomeGround(squares)
   if not region or region.key~=key then
    -- (The old slabs stay drawn a moment too, so no hole opens while the
    -- new pieces reach the client.)
-   if region then for _,p in ipairs(region.parts) do scene.retireRockPart(p) end end
+   local was=region
    region={key=key,parts={}};skin.regions[k]=region
    -- (Each region in its shaded patches: DigCube.biomePatches.)
    local patches=DigCube.biomePatches(k)
@@ -4055,6 +4061,13 @@ function scene.biomeGround(squares)
       end
      end
     end
+   end
+   -- The old slabs stay drawn until the new pieces reach each client.
+   if was then
+    if old and new then
+     for _,p in ipairs(was.parts) do table.insert(old,p) end
+     for _,p in ipairs(region.parts) do table.insert(new,p) end
+    else scene.rockSwap(was.parts,region.parts) end
    end
   end
  end
@@ -4289,7 +4302,10 @@ function scene.digRender(ch,rebuild)
  scene.digBuildRock(ch)
  if not was then
   F.perf.renders+=1
-  scene.digGroundUpdate()
+  -- The ground over this chunk waits on every client for its new rock.
+  local rock={}
+  for _,v in ipairs(ch.rock:GetDescendants()) do if v:IsA('BasePart') then table.insert(rock,v) end end
+  scene.digGroundUpdate(rock)
   scene.digSkirts(ch)
   for _,side in ipairs(SIDES) do
    local other=F.chunks[DigCube.chunkKey(ch.i+side[1],ch.j+side[2])]
@@ -4512,7 +4528,8 @@ end
 function scene.digBuildRock(ch)
  ch=ch or scene.dig
  local cube=ch.cube
- if ch.rock then ch.rock:Destroy() end
+ -- A rebuilt chunk's old rock stays drawn until its new rock arrives.
+ local was=ch.rock
  local rock=Instance.new('Model');rock.Name='Rock'
  ch.blocks={}
  local T=DigCube.TILE;local n=math.ceil(cube.width/T)
@@ -4540,6 +4557,13 @@ function scene.digBuildRock(ch)
   end
  end
  rock.Parent=ch.holder;ch.rock=rock
+ if was then
+  local old,new={},{}
+  for _,v in ipairs(was:GetDescendants()) do if v:IsA('BasePart') then table.insert(old,v) end end
+  for _,v in ipairs(rock:GetDescendants()) do if v:IsA('BasePart') then table.insert(new,v) end end
+  scene.rockSwap(old,new)
+  task.delay(.3,function() was:Destroy() end) -- (ROCK_RETIRE .25, declared below)
+ end
 end
 -- Split every column reaching the local x/z box [lo,hi] into its layer blocks.
 -- A rock block that has been replaced (split into layers, or carved into a
@@ -4559,7 +4583,25 @@ local ROCK_RETIRE=.25 -- seconds a replaced block stays drawn
 -- faces sit just behind the replacement's and only fill a gap until the
 -- new part has drawn.
 local ROCK_RETIRE_INSET=.1
-function scene.retireRockPart(part)
+-- Owner, Nov 27: "when doing the first hit, an old issue where rocks would
+-- flicker and sometimes reveal the skybox below is STILL happening". The
+-- place streams instances (StreamingEnabled), so a chunk's new rock, its
+-- layer blocks or a fresh cut can reach a client well after the .25 s the
+-- old picture stays: for that gap nothing is drawn there and the sky shows
+-- through the ground. Now a retired part moves to workspace.RockRetired
+-- with RetireKey/RetireNeed, and each part replacing it carries the key in
+-- Replaces; every client keeps its own copy of the old part until all
+-- RetireNeed replacements have arrived there (Presentation.RockGhost).
+local retireSerial=0
+function scene.retireFolder()
+ local folder=scene.rockRetired
+ if folder and folder.Parent then return folder end
+ folder=workspace:FindFirstChild('RockRetired')
+ if not folder then folder=Instance.new('Folder');folder.Name='RockRetired';folder.Parent=workspace end
+ scene.rockRetired=folder
+ return folder
+end
+function scene.retireRockPart(part,key,need)
  if not part or not part.Parent then return end
  part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.Name='RockRetired'
  local size=part.Size
@@ -4567,7 +4609,25 @@ function scene.retireRockPart(part)
   local cf=part.CFrame
   pcall(function() part.Size=size-Vector3.one*ROCK_RETIRE_INSET;part.CFrame=cf end)
  end
+ if key and need and need>0 then
+  part:SetAttribute('RetireKey',key);part:SetAttribute('RetireNeed',need)
+  part.Parent=scene.retireFolder()
+ end
  Debris:AddItem(part,ROCK_RETIRE)
+end
+-- Retire `old` parts in favour of `new` ones (see above).
+function scene.rockSwap(old,new)
+ retireSerial+=1
+ local key=tostring(retireSerial)
+ local need=0
+ for _,part in ipairs(new) do
+  if typeof(part)=='Instance' and part:IsA('BasePart') and part.Parent then
+   need+=1
+   local had=part:GetAttribute('Replaces')
+   part:SetAttribute('Replaces',type(had)=='string' and had~='' and had..','..key or key)
+  end
+ end
+ for _,part in ipairs(old) do scene.retireRockPart(part,key,need) end
 end
 function scene.digSplitColumns(ch,lo,hi)
  local cube=ch.cube
@@ -4576,13 +4636,16 @@ function scene.digSplitColumns(ch,lo,hi)
  for i=#ch.blocks,1,-1 do
   local b=ch.blocks[i]
   if b.column and b.hi.X>lo.X and b.lo.X<hi.X and b.hi.Z>lo.Z and b.lo.Z<hi.Z then
-   table.remove(ch.blocks,i);scene.retireRockPart(b.part);split+=1
-   if b.skin then for _,p in ipairs(b.skin) do scene.retireRockPart(p) end;b.skin=nil end
+   table.remove(ch.blocks,i);split+=1
+   local old,new={b.part},{}
+   if b.skin then for _,p in ipairs(b.skin) do table.insert(old,p) end;b.skin=nil end
    for _,layer in ipairs(cube.layers) do
     local part=rockBlock(ch,b.lo.X,b.hi.X,layer.y0,layer.y1,b.lo.Z,b.hi.Z,layer.index)
     part.Parent=ch.rock
+    table.insert(new,part)
     table.insert(ch.blocks,{part=part,lo=Vector3.new(b.lo.X,layer.y0,b.lo.Z),hi=Vector3.new(b.hi.X,layer.y1,b.hi.Z)})
    end
+   scene.rockSwap(old,new)
   end
  end
  return split
@@ -4689,7 +4752,7 @@ function scene.digCarve(job)
     -- A cut can shrink the block's box: pin the biome map to the world again.
     alignTextures(result,Vector2.zero,nil)
     result.Parent=dig.rock
-    scene.retireRockPart(block.part);block.part=result
+    scene.rockSwap({block.part},{result});block.part=result
    elseif (ok and not result) or (not ok and string.find(tostring(result),'empty')) then
     -- Nothing left of the block. SubtractAsync now returns nil with no error
     -- for an empty result; that used to count as a failed cut, and the
@@ -5180,6 +5243,10 @@ function scene.digWork(d,p,dt)
   elseif plot.reached and out>12 then plot.away=true end
   away=plot.away or Vector2.new(x-plot.cx,z-plot.cz).Magnitude>(plot.x1-plot.x0)*.71+24
  end
+ -- You are hitting a loose gem: the crew leaves the rock and joins in, and
+ -- stays on it until it breaks (owner, Nov 27: "drones give up randomly"),
+ -- even a step off the plot.
+ if not (p.vacuuming and p.digging) and DroneRoles.isWorker(d.role) and d.hp>0 and scene.gemDrone(d,p,dt) then return end
  if (p.vacuuming and p.digging) or away then
   scene.digDrop(d);d.state='Follow';d.mining=false;d.digPickAt=0;d.digging=false
   if hr then move(d,scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt),dt) end
@@ -5189,8 +5256,6 @@ function scene.digWork(d,p,dt)
   scene.digDrop(d);d.state='Follow';d.mining=false
   move(d,scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt),dt);return
  end
- -- You are hitting a loose gem: the crew leaves the rock and joins in.
- if scene.gemDrone(d,p,dt) then return end
  local job=d.digJob
  local jc=job and (job.ch or scene.dig)
  -- Its chunk started over or was dropped (nobody near): let it go.
@@ -5325,10 +5390,13 @@ function scene.gemBreak(node)
  if p then
   F.gemDrops=F.gemDrops or {}
   local n=G.drops(node.r)
+  -- Every gem at once, as the clients' freeze ends (G.breakHold; owner,
+  -- Nov 27: "ALL the ores should come out at the same time").
+  local burst=now+G.breakHold(node.r)
   for k=1,n do
    local a=k/n*math.pi*2+node.seed
-   table.insert(F.gemDrops,{at=now+.14+(k-1)*.06,giveUp=now+12,p=p,owner=best,tier=node.tier,
-    position=at+Vector3.new(math.cos(a)*node.r*.35,node.r*.3+.6,math.sin(a)*node.r*.35)})
+   table.insert(F.gemDrops,{at=burst,giveUp=now+12,p=p,owner=best,tier=node.tier,
+    position=at+Vector3.new(math.cos(a)*node.r*.35,node.r*.3+.6+(k%3)*.25,math.sin(a)*node.r*.35)})
   end
  end
  for _,d in pairs(drones) do if d.gemTarget==node.id then d.gemTarget=nil;d.gemWarm=nil;d.digDirty=true end end
@@ -5476,11 +5544,16 @@ end
 -- (published as GemTarget; the beam is drawn by Presentation.GemNodes).
 function scene.gemDrone(d,p,dt)
  local F=scene.digField;local G=Config.GemNodes
+ -- A bite focuses the crew on that gem until it breaks (it used to be only
+ -- FOCUS seconds after your last bite, so the crew walked off a gem you
+ -- stopped swinging at: owner, Nov 27, "drones give up randomly"). Only
+ -- walking well away from it calls them off.
  local f=p.gemFocus
- local node=f and now<f.untilAt and F.gemNodes and F.gemNodes[f.id]
+ local node=f and F.gemNodes and F.gemNodes[f.id]
  local hr=characterRoot(p)
- if node and hr and (node.part.Position-hr.Position).Magnitude>DigCube.MINE_RADIUS+node.r+8 then node=nil end
+ if node and hr and (node.part.Position-hr.Position).Magnitude>DigCube.MINE_RADIUS+node.r+G.LEAVE then node=nil end
  if not node or node.broken or not node.loose or not node.part.Parent then
+  if f and (not node or node.broken) then p.gemFocus=nil end
   if d.gemTarget then d.gemTarget=nil;d.gemWarm=nil;d.digDirty=true;d.mining=false;d.state='Follow' end
   return false
  end
@@ -5494,7 +5567,10 @@ function scene.gemDrone(d,p,dt)
  local goal=at+Vector3.new(math.cos(a)*ring,node.r+4,math.sin(a)*ring)
  move(d,goal,dt)
  d.digPoint=at
- if (d.pos-goal).Magnitude>3.5 then
+ -- (A gem rocking under the hits moves its ring: a drone already on it
+ -- keeps beaming within 9 studs instead of starting over.)
+ local working=d.gemTarget==node.id and (d.state=='Mine' or d.state=='Warmup') and d.gemWarm
+ if (d.pos-goal).Magnitude>(working and 9 or 3.5) then
   if d.state~='Travel' then d.digDirty=true end
   d.state='Travel';d.mining=false;d.gemWarm=nil;return true
  end
@@ -6545,7 +6621,28 @@ function scene.digPlotClear(p,done)
  end
  if not p.digging then scene.digRelease(p) end
 end
+-- Owner, Nov 27: "when drones are done mining, they should not stop, they
+-- should just continue to widen the hole on all layers". A plot with no
+-- cell left to pick grows a ring (PLOT_WIDEN studs a side, at most every
+-- half second): DigCube.plotCells keeps every layer's cells under open
+-- rock, so the whole pit widens, top to bottom, from the middle out. It
+-- stops growing at PLOT_WIDE_MAX across; only then (nothing left, nobody
+-- busy) is the plot done.
+local PLOT_WIDEN,PLOT_WIDE_MAX=6,240
+function scene.digPlotWiden(p,plot)
+ if now<(plot.widenAt or 0) then return true end
+ local half=(plot.x1-plot.x0)*.5
+ if half*2+PLOT_WIDEN*2>PLOT_WIDE_MAX then return false end
+ plot.widenAt=now+.5
+ half+=PLOT_WIDEN
+ plot.x0,plot.z0,plot.x1,plot.z1=plot.cx-half,plot.cz-half,plot.cx+half,plot.cz+half
+ plot.cells={};plot.busyAt=now
+ p.player:SetAttribute('MA_DigPlot',string.format('%d,%d,%d,%d,%d',math.floor(plot.x0),math.floor(plot.z0),math.ceil(plot.x1),math.ceil(plot.z1),p.digPlotSerial or 0))
+ for _,d in ipairs(p.drones) do if not d.digJob then d.digPickAt=math.min(d.digPickAt or 0,now+.1) end end
+ return true
+end
 function scene.digPlotIdle(p,plot,building)
+ if not building and scene.digPlotWiden(p,plot) then return end
  local busy=building
  for _,o in ipairs(p.drones) do if o.digJob then busy=true;break end end
  if busy then plot.busyAt=now

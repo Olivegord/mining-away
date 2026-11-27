@@ -42,12 +42,18 @@ N.TRIES=120
 N.HP={base=90,k=55,pow=1.5,tier=.08}
 N.BITE=20
 N.DRONE_SHARE=.5
-N.FOCUS=5 -- seconds the crew keeps at a gem after your last bite
+N.FOCUS=5 -- seconds a bite holds the crew's focus; once on it they stay until it breaks (Server gemDrone)
+N.LEAVE=40 -- studs past mine reach: walking this far from the gem calls the crew off
 -- The OLD three stages (docs/ORIGINAL_FEEL_PARITY.md): a change at 75%,
 -- 50% and 25% health left, then the break.
 N.STAGES={.75,.5,.25}
 -- Gems out on the break: from the smallest node to the biggest.
 N.DROPS={min=2,max=10,pow=1.1}
+-- The break (owner, Nov 27: "ALL the ores should come out at the same time
+-- ... use the client freeze"): the whole game freezes this long (the
+-- client hit-stop) with the crystal shaking, then it bursts and every gem
+-- flies out together (the server launches them all at this delay).
+N.BREAK_HOLD={min=.3,max=.5}
 -- The physics part (a block inside the ball, the crystal drawn round it):
 -- half its sides as shares of r. Density 100 (Roblox's most): a big one
 -- weighs thousands, a player cannot shove it.
@@ -82,6 +88,10 @@ function N.stage(hp: number,maxHp: number): number
  local s=0
  for _,at in ipairs(N.STAGES) do if left<=at then s+=1 end end
  return s
+end
+function N.breakHold(r: number): number
+ local H=N.BREAK_HOLD
+ return H.min+(H.max-H.min)*N.share(r)
 end
 function N.colliderSize(r: number): Vector3
  return N.COLLIDER*2*r
