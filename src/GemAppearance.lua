@@ -2,6 +2,7 @@
 local Gem={}
 local templates,meshes,textures,attempted={},{},{},false
 local supports={}
+local surfaces={} -- [kind] = the shell's triangles, each corner as a share of its size (cracks on buried gems)
 local Geometry=require('./GemGeometry')
 Gem.geometry=Geometry
 Gem.key=Geometry.key
@@ -142,6 +143,11 @@ local function build(key,compact)
   end
  end
  supports[key..(compact and 'Compact' or '')]=points
+ local tris={}
+ for _,face in ipairs(data.faces) do
+  tris[#tris+1]={(face[1]-data.center)/data.extents,(face[2]-data.center)/data.extents,(face[3]-data.center)/data.extents}
+ end
+ surfaces[key..(compact and 'Compact' or '')]=tris
  return shell
 end
 function Gem.prepare()
@@ -200,6 +206,12 @@ function Gem.support(part,rotation)
  local height=-math.huge
  for _,point in ipairs(points) do height=math.max(height,-up:Dot(point)) end
  return height
+end
+-- The shell's surface triangles in its own space (multiply by its Size),
+-- for marks that sit on the facets (GemNodeView's cracks); nil if unknown.
+function Gem.faces(part)
+ local key=part:GetAttribute('GemKind')
+ return key and surfaces[key..(part:GetAttribute('GemCut')=='Compact' and 'Compact' or '')] or nil
 end
 function Gem.update(part,opacity,cameraPosition)
  for _,name in ipairs({'FixedInclusions','MineralClouds','PrismaticEdges'}) do

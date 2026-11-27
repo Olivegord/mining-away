@@ -218,7 +218,7 @@ S.GEAR={
  -- upgrade for javelin shovel where you throw it and have to pick it up to
  -- start mining again, but it lets your drones get a head start". value is
  -- how far it can be thrown (CrewView; the server allows DigCube.PLOT.throw).
- {id='javelin',tab='Crew',title='Javelin Shovel',blurb='Throw it, the crew starts first',stat='Throw',unit=' studs',icon='plot',color={255,0,0},max=1,cost=450,growth=1,value=function(l) return l>0 and 46 or 0 end},
+ {id='javelin',tab='Crew',title='Javelin Pickaxe',blurb='Throw it, the crew starts first',stat='Throw',unit=' studs',icon='plot',color={255,0,0},max=1,cost=450,growth=1,value=function(l) return l>0 and 46 or 0 end},
  {id='appraise',tab='Crew',title='Appraiser',blurb='Every sale pays more',stat='Sale bonus',unit='%',icon='coin',color={255,196,64},max=5,cost=150,growth=2.3,value=function(l) return 10*l end},
  -- Automation drones (owner, Nov 26; server Helpers). Everyone starts with
  -- one vacuum drone (value = 1 + level); sellers and chargers are bought.

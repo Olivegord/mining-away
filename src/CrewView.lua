@@ -80,7 +80,7 @@ local VACUUM_COLOR=Color3.fromRGB(120,226,214)
 -- dig again (MA_ShovelOut).
 local TOOLS={
  {id='vacuum',name='VACUUM',color=VACUUM_COLOR,keys={Enum.KeyCode.One,Enum.KeyCode.V,Enum.KeyCode.DPadLeft},hint='1'},
- {id='shovel',name='SHOVEL',color=PLOT_COLOR,keys={Enum.KeyCode.Two,Enum.KeyCode.E,Enum.KeyCode.DPadDown},hint='2'},
+ {id='shovel',name='PICKAXE',color=PLOT_COLOR,keys={Enum.KeyCode.Two,Enum.KeyCode.E,Enum.KeyCode.DPadDown},hint='2'},
 }
 local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
@@ -235,16 +235,22 @@ local function stake(parent,trail,bare)
   p.Size=size;table.insert(s.parts,{part=p,size=size,off=off,kind=kind,y=off.Y})
   return p
  end
- -- The blade: a flat steel spade, narrowing to its tip.
- local w=.62*STAKE
- add(stakePart(parent,'Part','MarkerBlade',STEEL,Enum.Material.Metal),Vector3.new(w,POINT*.7,.07*STAKE),CFrame.new(0,-POINT*.35,0),'point')
- add(stakePart(parent,'Part','MarkerPoint',STEEL,Enum.Material.Metal),Vector3.new(w*.55,POINT*.3,.07*STAKE),CFrame.new(0,-POINT*.85,0),'point')
- add(stakePart(parent,'Part','MarkerCollar',STEEL,Enum.Material.Metal),Vector3.new(.25,.14,.25)*STAKE,CFrame.new(0,.07*STAKE,0),'fixed')
- s.post=add(stakePart(parent,'Part','MarkerPost',WOOD,Enum.Material.Wood),Vector3.new(.16*STAKE,SHAFT,.16*STAKE),CFrame.new(0,SHAFT/2,0),'post')
+ -- The head: a steel pick across the foot (owner, Nov 26: "pickaxe (no
+ -- longer shovel please change it)"), its two arms in the swing's plane
+ -- (local Z), curving back toward the hands, each narrowing to a point.
+ add(stakePart(parent,'Part','MarkerEye',STEEL,Enum.Material.Metal),Vector3.new(.26,.36,.32)*STAKE,CFrame.new(0,.02*STAKE,0),'point')
+ for side=-1,1,2 do
+  add(stakePart(parent,'Part','MarkerArm',STEEL,Enum.Material.Metal),Vector3.new(.15,.17,.5)*STAKE,CFrame.new(0,.05*STAKE,side*.38*STAKE)*CFrame.Angles(-side*.16,0,0),'point')
+  add(stakePart(parent,'Part','MarkerPoint',STEEL,Enum.Material.Metal),Vector3.new(.09,.1,.34)*STAKE,CFrame.new(0,.15*STAKE,side*.74*STAKE)*CFrame.Angles(-side*.38,0,0),'point')
+ end
+ -- In hand the handle is a pick's (shorter, held near its end); the thrown
+ -- Javelin Pickaxe keeps its long shaft and flag.
+ local shaft=bare and SHAFT*.62 or SHAFT
+ s.post=add(stakePart(parent,'Part','MarkerPost',WOOD,Enum.Material.Wood),Vector3.new(.16*STAKE,shaft,.16*STAKE),CFrame.new(0,shaft/2,0),'post')
  add(stakePart(parent,'Part','MarkerGrip',WRAP,Enum.Material.Fabric),Vector3.new(.2,.5,.2)*STAKE,CFrame.new(0,GRIP_AT,0),'fixed')
  if not bare then s.flag=add(stakePart(parent,'Part','MarkerFlag',FLAG_COLOR,Enum.Material.Fabric),Vector3.new(.05,.62,.95)*STAKE,CFrame.new(0,SHAFT-.36*STAKE,0),'flag') end
- -- The handle: a T grip (the thrown one also glows at the top).
- s.tip=add(stakePart(parent,'Part','MarkerTip',bare and WRAP or FLAG_COLOR,bare and Enum.Material.Fabric or Enum.Material.Neon),Vector3.new(.62,.16,.16)*STAKE,CFrame.new(0,SHAFT,0),'fixed')
+ -- The handle's end: a knob (the thrown one glows at the top).
+ s.tip=add(stakePart(parent,'Part','MarkerTip',bare and WRAP or FLAG_COLOR,bare and Enum.Material.Fabric or Enum.Material.Neon),bare and Vector3.new(.22,.16,.22)*STAKE or Vector3.new(.62,.16,.16)*STAKE,CFrame.new(0,shaft,0),'fixed')
  if trail then
   -- A ribbon of light off the cap in flight.
   local a0=Instance.new('Attachment');a0.Position=Vector3.new(.3,0,0);a0.Parent=s.tip
@@ -583,6 +589,44 @@ function View:click()
 end
 -- Where a scoop goes: the rock under the cursor (or the touch) when it is
 -- within DIG_REACH, else the rock just in front of you.
+-- A loose buried gem (workspace.GemNodes, Loose) in pickaxe reach: the one
+-- under the aim, else the nearest one in front of you. Its id and a point
+-- on it, or nil.
+function View:gemTarget(root,ray)
+ local folder=workspace:FindFirstChild('GemNodes')
+ if not folder then return nil end
+ local loose={}
+ for _,part in ipairs(folder:GetChildren()) do
+  if part:GetAttribute('Loose')==true and (part:GetAttribute('BrokenAt') or 0)==0 then table.insert(loose,part) end
+ end
+ if #loose==0 then return nil end
+ local function inReach(part)
+  local d=part.Position-root.Position
+  return Vector3.new(d.X,0,d.Z).Magnitude-(part:GetAttribute('Radius') or 2)<=DIG_REACH and math.abs(d.Y)<10
+ end
+ if ray then
+  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;params.FilterDescendantsInstances=loose
+  local hit=workspace:Raycast(ray.Origin,ray.Direction*200,params)
+  if hit and inReach(hit.Instance) then return hit.Instance:GetAttribute('GemNode'),hit.Position end
+ end
+ -- Else the nearest in reach, if it is roughly ahead (or under the aim).
+ local ahead=self:heading(root)
+ local best,score=nil,math.huge
+ for _,part in ipairs(loose) do
+  if inReach(part) then
+   local d=part.Position-root.Position
+   local flat=Vector3.new(d.X,0,d.Z)
+   local facing=flat.Magnitude<.5 and 1 or flat.Unit:Dot(ahead)
+   if facing>-.2 and flat.Magnitude<score then best,score=part,flat.Magnitude end
+  end
+ end
+ if best then
+  local d=root.Position-best.Position
+  local r=best:GetAttribute('Radius') or 2
+  return best:GetAttribute('GemNode'),best.Position+Vector3.new(d.X,0,d.Z).Unit*r*.6
+ end
+ return nil
+end
 function View:digTarget(root,screen)
  local camera=workspace.CurrentCamera
  local ray
@@ -590,6 +634,8 @@ function View:digTarget(root,screen)
   if screen then ray=camera:ScreenPointToRay(screen.X,screen.Y)
   elseif UIS.MouseEnabled then local m=UIS:GetMouseLocation();ray=camera:ViewportPointToRay(m.X,m.Y) end
  end
+ local gem,at=self:gemTarget(root,ray)
+ if gem then return at,gem end
  local world=self.refs.world
  local folder=world and world:FindFirstChild('DigField')
  if ray and folder and workspace.Raycast then
@@ -613,19 +659,26 @@ function View:swingShovel(screen)
  local root=self.root
  local clock=os.clock()
  if not root or clock<(self.swingAt or -10)+SWING*.95 then return end
- local point=self:digTarget(root,screen)
+ local point,gem=self:digTarget(root,screen)
  -- Stay on the spot you were digging while you aim near it (the server
  -- keeps the same cell too): no more scoops lost to a twitch of the mouse.
  local last=self.swing
  local sticky=false
- if last and clock-last.at<2 and Vector3.new(point.X-last.point.X,0,point.Z-last.point.Z).Magnitude<4.5 then point=last.point;sticky=true end
+ if not gem and last and not last.gem and clock-last.at<2 and Vector3.new(point.X-last.point.X,0,point.Z-last.point.Z).Magnitude<4.5 then point=last.point;sticky=true end
  local d=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z)
- self.swing={at=clock,point=point,sticky=sticky,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
+ self.swing={at=clock,point=point,gem=gem,sticky=sticky,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
  self.swingAt=clock
 end
 -- The bite: the server breaks the rock there (DigShovel); here, a thunk,
 -- a spray of dirt and a small camera beat.
 function View:biteShovel(s)
+ -- A loose gem: the pickaxe rings on it (its chips, flash and clink come
+ -- from Presentation.GemNodes when the server counts the hit).
+ if s.gem then
+  self.refs.command:FireServer('DigShovel',{point=s.point,gem=s.gem})
+  self.cam.kick-=.7
+  return
+ end
  self.refs.command:FireServer('DigShovel',{point=s.point})
  -- How far into this cell (MA_ShovelDig 'chunk|cell|progress|need'): each
  -- bite sounds a little deeper into the rock and throws a little more dirt;
@@ -890,7 +943,7 @@ function View:stepPlot(now,root)
  local point
  if root and (holding or (a and not a.fired)) then point=self:stepHeld(root,now,clock,power) else self:hideHeld() end
  -- The toss: a few clods leave the blade at the top of the flick.
- if sw and sw.bit and not sw.tossed and clock-sw.at>=TOSS and point and holding and not self.charging then
+ if sw and sw.bit and not sw.tossed and not sw.gem and clock-sw.at>=TOSS and point and holding and not self.charging then
   sw.tossed=true
   local dig=self.refs.dig and self.refs.dig()
   if dig and dig.shovelToss and root then

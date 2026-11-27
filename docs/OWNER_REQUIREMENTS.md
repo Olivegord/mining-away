@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 26 (latest, sixteenth follow-up) — buried gems: held by the cells round them, falling loose, broken with the pickaxe in three stages
+
+"rework gems/ores! these puppies should be buried in the ground at various sizes. they are connected to voronoi cells touching them. they are firmly anchored if at least 3 cells are touching them. when there is one or less cell overlapping, it becomes a physical object and falls. you can then start hitting it with pickaxe (no longer shovel please change it) and it has a lot of health. your drones can join in and this uses the OLD three stage breaking thing, except instead fo getting smaller and blacker it just gets more cracks and glows brigther more particles. it then drops a bunch of ores DEPENDING on its size with the arc and the screenshake and lightign and all that fun stuff. this size is of course random. also when they drop their mass is really big so even though they are physical, you can barely budge thme" "these can be buried, or sticking out a little like rn. so that is the new gem system"
+
+Read: gems are no longer secret per-cell finds; every gem is a crystal of random size set in the dig rock, deep or poking a little out of the ground. Three or more touching cells hold it fast; at one or none it drops as a very heavy physics object. Loose, it takes many pickaxe hits (the tool is now a pickaxe everywhere it is named and in hand); your crew joins in. The old 75/50/25% stages stay, shown as more cracks, brighter glow and more particles (not shrinking or darkening). The break throws out more gems the bigger it was, in the fountain arc, with shake, a flash and the break effects. The giant non-mineable ore spires were not mentioned and stay. Built in PROJECT_STATE.
+
 ## November 26 (latest, fifteenth follow-up) — heftier, larger drones; heavy sleep landings; ropes only while working; mini vacuum; calm day
 
 "ok ok. make all the drones heftier and larger. when the drones go to sleep, their bodies should have a LOT of weight when they hit the ground. the drone should actually pull with its body etc. also remove those nasty ahh dangly bits from the new drones, the ropes should only appear when they are active" "also, for the vacuum drone, remove its dongle completely and replace it with just a mini version of the player vacuum but simplified. moreover, it should fly overall higher" "also disable all weather events for now and just make it day"

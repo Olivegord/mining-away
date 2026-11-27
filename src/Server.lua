@@ -4143,6 +4143,7 @@ end
 function scene.digReset(ch)
  ch=ch or scene.dig
  local F=scene.digField
+ scene.gemClear(ch)
  for _,g in pairs(ch.geodes) do
   local p=g.p
   if p and profiles[g.owner]==p and healthy(p) then
@@ -4181,7 +4182,9 @@ function scene.digReset(ch)
    holder:SetAttribute('Fixed',table.concat(list,';'))
   else holder:SetAttribute('Fixed',nil) end
   -- Secret gems per cell, from the server's own Random (never the public seed).
-  ch.gems=DigCube.placeGems(cube,function() return ch.random:NextNumber() end)
+  -- (Off since the buried gems, GemNodes: every gem is a crystal in the rock.)
+  ch.gems=Config.GemNodes.CELL_GEMS and DigCube.placeGems(cube,function() return ch.random:NextNumber() end) or {}
+  scene.gemPlace(ch)
   holder:SetAttribute('OpCount',0)
   holder:SetAttribute('Origin',ch.origin);holder:SetAttribute('Width',DigCube.WIDTH);holder:SetAttribute('Height',cube.height)
   holder:SetAttribute('Chunk',ch.key);holder:SetAttribute('Seed',cube.seed);holder:SetAttribute('Generation',generation)
@@ -4242,6 +4245,7 @@ function scene.digDropChunk(ch)
  local F=scene.digField
  if ch.pinned then return end
  ch.dropped=true
+ scene.gemClear(ch)
  for _,g in pairs(ch.geodes) do
   local p=g.p
   if p and profiles[g.owner]==p and healthy(p) then
@@ -5043,6 +5047,8 @@ function scene.digWork(d,p,dt)
   scene.digDrop(d);d.state='Follow';d.mining=false
   move(d,scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt),dt);return
  end
+ -- You are hitting a loose gem: the crew leaves the rock and joins in.
+ if scene.gemDrone(d,p,dt) then return end
  local job=d.digJob
  local jc=job and (job.ch or scene.dig)
  -- Its chunk started over or was dropped (nobody near): let it go.
@@ -5088,6 +5094,195 @@ function scene.digWork(d,p,dt)
  elseif kernel=='volley' then scene.digVolleyStep(d,p,job,dt)
  elseif kernel=='pulse' then scene.digPulseStep(d,p,job,dt)
  else scene.digBeamStep(d,p,job,dt) end
+end
+-- Buried gems (Config.GemNodes; owner, Nov 26). Each chunk's cube holds a
+-- few crystals of random size, buried or sticking out a little. A gem is a
+-- server part in workspace.GemNodes (an invisible block: the crystal is
+-- drawn round it on every client, Presentation.GemNodes), anchored while
+-- HOLD of the cells touching it are still there (Grip shivers it at two),
+-- let go at FALL or fewer as a very heavy physics part the server owns.
+-- Loose, the pickaxe and the crew hit it: three stages of cracks and glow
+-- at 75/50/25% (Stage), then it bursts into gems by its size (Drops), each
+-- in the fountain arc, to whoever did the most work on it.
+function scene.gemFolder()
+ local F=scene.digField
+ F.gemNodes=F.gemNodes or {}
+ if F.gemFolder and F.gemFolder.Parent then return F.gemFolder end
+ local folder=workspace:FindFirstChild('GemNodes')
+ if not folder then folder=Instance.new('Folder');folder.Name='GemNodes';folder.Parent=workspace end
+ F.gemFolder=folder
+ return folder
+end
+function scene.gemPlace(ch)
+ local F=scene.digField;local G=Config.GemNodes
+ scene.gemClear(ch)
+ local folder=scene.gemFolder()
+ local ok,nodes=pcall(G.place,DigCube,ch.cube,function() return ch.random:NextNumber() end,ch.origin.X,ch.origin.Z)
+ if not ok then warn('[GemNodes] '..tostring(nodes));return end
+ for _,n in ipairs(nodes) do
+  F.gemNodeSerial=(F.gemNodeSerial or 0)+1
+  local id='g'..F.gemNodeSerial
+  local ore=DigCube.ORES[n.tier]
+  local maxHp=G.hp(n.r,n.tier)
+  local part=Instance.new('Part')
+  part.Name='GemNode';part.Size=G.colliderSize(n.r);part.CFrame=G.frame(n,ch.origin)
+  part.Anchored=true;part.CanCollide=true;part.CanTouch=false;part.CanQuery=true;part.CastShadow=false
+  part.Transparency=1;part.Material=Enum.Material.Glass
+  part.CustomPhysicalProperties=PhysicalProperties.new(G.DENSITY,G.FRICTION,0,100,100)
+  for k,v in pairs({GemNode=id,Ore=ore.name,Tier=n.tier,Radius=n.r,Seed=n.seed,Grip=math.min(#n.cells,G.HOLD),Loose=false,LooseAt=0,
+   HP=maxHp,MaxHP=maxHp,Stage=0,StageAt=0,HitSerial=0,HitAt=0,BrokenAt=0,BreakBy=0,Drops=G.drops(n.r)}) do part:SetAttribute(k,v) end
+  part.Parent=folder
+  F.gemNodes[id]={id=id,ch=ch,generation=ch.generation,part=part,r=n.r,tier=n.tier,cells=n.cells,seed=n.seed,
+   hp=maxHp,maxHp=maxHp,stage=0,credit={},checkAt=0,grip=#n.cells,hits=0}
+ end
+end
+-- A chunk starts over or is dropped: its gems go with its rock (a loose one
+-- somebody was working breaks open for them instead of vanishing).
+function scene.gemClear(ch)
+ local F=scene.digField
+ for id,node in pairs(F.gemNodes or {}) do
+  if node.ch==ch and not node.broken then
+   if node.loose and next(node.credit) then scene.gemBreak(node)
+   else node.part:Destroy();F.gemNodes[id]=nil end
+  end
+ end
+end
+function scene.gemRelease(node)
+ local part=node.part
+ node.loose=true;node.looseAt=now
+ part.Anchored=false
+ pcall(function() part:SetNetworkOwner(nil) end)
+ part.AssemblyLinearVelocity=Vector3.new(0,-3,0)
+ part:SetAttribute('Grip',math.min(node.grip,Config.GemNodes.HOLD));part:SetAttribute('Loose',true);part:SetAttribute('LooseAt',now)
+end
+function scene.gemDamage(node,amount,owner,bite)
+ local G=Config.GemNodes
+ if node.broken or not node.loose or amount<=0 then return end
+ node.hp-=amount
+ if owner then node.credit[owner]=(node.credit[owner] or 0)+amount end
+ local part=node.part
+ if bite then node.hits+=1;part:SetAttribute('HitSerial',node.hits);part:SetAttribute('HitAt',now) end
+ local stage=G.stage(math.max(0,node.hp),node.maxHp)
+ if stage~=node.stage then node.stage=stage;part:SetAttribute('Stage',stage);part:SetAttribute('StageAt',now) end
+ node.hpDirty=true
+ if node.hp<=0 then scene.gemBreak(node) end
+end
+function scene.gemBreak(node)
+ local F=scene.digField;local G=Config.GemNodes
+ if node.broken then return end
+ node.broken=true;node.goneAt=now+1
+ local part=node.part
+ local best,most=nil,-1
+ for owner,v in pairs(node.credit) do if v>most then best,most=owner,v end end
+ local at=part.Position
+ part.Anchored=true;part.CanCollide=false;part.CanQuery=false
+ part:SetAttribute('HP',0);part:SetAttribute('Stage',#G.STAGES);part:SetAttribute('BreakBy',best or 0);part:SetAttribute('BrokenAt',now)
+ local p=best and profiles[best]
+ if p then
+  F.gemDrops=F.gemDrops or {}
+  local n=G.drops(node.r)
+  for k=1,n do
+   local a=k/n*math.pi*2+node.seed
+   table.insert(F.gemDrops,{at=now+.14+(k-1)*.06,giveUp=now+12,p=p,owner=best,tier=node.tier,
+    position=at+Vector3.new(math.cos(a)*node.r*.35,node.r*.3+.6,math.sin(a)*node.r*.35)})
+  end
+ end
+ for _,d in pairs(drones) do if d.gemTarget==node.id then d.gemTarget=nil;d.gemWarm=nil;d.digDirty=true end end
+end
+function scene.gemStep()
+ local F=scene.digField;local G=Config.GemNodes
+ local nodes=F.gemNodes
+ if not nodes then return end
+ local floor=DigCube.CENTER[2]-60
+ for id,node in pairs(nodes) do
+  local part=node.part
+  local ch=node.ch
+  if not part.Parent then nodes[id]=nil
+  elseif node.broken then
+   if now>=node.goneAt then part:Destroy();nodes[id]=nil end
+  elseif ch.dropped or ch.generation~=node.generation or not ch.cube then part:Destroy();nodes[id]=nil
+  elseif not node.loose then
+   if now>=node.checkAt then
+    node.checkAt=now+.2
+    local grip=G.grip(ch.cube,node.cells)
+    if grip~=node.grip then node.grip=grip;part:SetAttribute('Grip',math.min(grip,G.HOLD)) end
+    if grip<=G.FALL then scene.gemRelease(node) end
+   end
+  elseif part.Position.Y<floor then part:Destroy();nodes[id]=nil
+  else
+   -- Just let go, it may sit a little in the rock that held it: the push
+   -- out of it never throws it (a heavy thing drops, it does not fly).
+   if now-node.looseAt<1.5 then
+    local v=part.AssemblyLinearVelocity
+    local flat=Vector3.new(v.X,0,v.Z)
+    if flat.Magnitude>6 or v.Y>4 then part.AssemblyLinearVelocity=(flat.Magnitude>6 and flat.Unit*6 or flat)+Vector3.new(0,math.min(v.Y,4),0) end
+    local w=part.AssemblyAngularVelocity
+    if w.Magnitude>3 then part.AssemblyAngularVelocity=w.Unit*3 end
+   end
+   if node.hpDirty and now>=(node.hpAt or 0) then
+    node.hpDirty=false;node.hpAt=now+.1
+    part:SetAttribute('HP',math.max(0,math.floor(node.hp)))
+   end
+  end
+ end
+ local drops=F.gemDrops
+ if drops then
+  for i=#drops,1,-1 do
+   local g=drops[i]
+   if now>=g.at then
+    if profiles[g.owner]~=g.p or now>g.giveUp then table.remove(drops,i)
+    elseif not healthy(g.p) then g.at=now+.5 -- (an autosave holds the player a moment)
+    else table.remove(drops,i);scene.digGem(g.p,g.owner,g.tier,DigCube.GEM_VOL,g.position,true,true) end
+   end
+  end
+ end
+end
+-- A pickaxe swing at gem `id` (CrewView aims at loose gems first).
+function scene.gemBite(p,hr,id)
+ local F=scene.digField;local G=Config.GemNodes
+ local node=F.gemNodes and F.gemNodes[id]
+ if not node or node.broken or not node.loose or not node.part.Parent then return end
+ local cfg=DigCube.SHOVEL
+ local at=node.part.Position
+ local flat=Vector3.new(at.X-hr.Position.X,0,at.Z-hr.Position.Z).Magnitude-node.r
+ if flat~=flat or flat>cfg.reach or math.abs(at.Y-hr.Position.Y)>cfg.drop+node.r then return end
+ p.shovelAt=now+cfg.cooldown
+ p.gemFocus={id=id,untilAt=now+G.FOCUS}
+ scene.gemDamage(node,G.BITE,p.player.UserId,true)
+end
+-- A worker drone of a player hitting a loose gem: it lets go of its rock,
+-- takes a place on a ring over the gem (one per fleet slot) and beams it
+-- (published as GemTarget; the beam is drawn by Presentation.GemNodes).
+function scene.gemDrone(d,p,dt)
+ local F=scene.digField;local G=Config.GemNodes
+ local f=p.gemFocus
+ local node=f and now<f.untilAt and F.gemNodes and F.gemNodes[f.id]
+ local hr=characterRoot(p)
+ if node and hr and (node.part.Position-hr.Position).Magnitude>DigCube.MINE_RADIUS+node.r+8 then node=nil end
+ if not node or node.broken or not node.loose or not node.part.Parent then
+  if d.gemTarget then d.gemTarget=nil;d.gemWarm=nil;d.digDirty=true;d.mining=false;d.state='Follow' end
+  return false
+ end
+ if d.digJob then scene.digDrop(d) end
+ d.slamRecover=nil;d.digHoldUntil=nil
+ if d.gemTarget~=node.id then d.gemTarget=node.id;d.gemWarm=nil;d.digDirty=true end
+ local at=node.part.Position
+ local count=math.max(1,#p.drones)
+ local a=(d.slot or 1)/count*math.pi*2+node.seed
+ local ring=node.r+4.5
+ local goal=at+Vector3.new(math.cos(a)*ring,node.r+4,math.sin(a)*ring)
+ move(d,goal,dt)
+ d.digPoint=at
+ if (d.pos-goal).Magnitude>3.5 then
+  if d.state~='Travel' then d.digDirty=true end
+  d.state='Travel';d.mining=false;d.gemWarm=nil;return true
+ end
+ if not d.gemWarm then d.gemWarm=now;d.warmAt=now;d.digWarmFor=.6;d.digDirty=true end
+ if now-d.gemWarm<.6 then d.state='Warmup';d.mining=false;return true end
+ if not d.mining then d.beamSince=now;d.digDirty=true end
+ d.state='Mine';d.mining=true;d.lastBeamAt=now
+ scene.gemDamage(node,d.stats.miningDPS*G.DRONE_SHARE*dt,d.owner,false)
+ return true
 end
 -- A yielding save freezes dig work: shift the job's clocks so no charge,
 -- shot or pulse skips ahead (the slam's phase clock is d.breaker's).
@@ -6025,6 +6220,8 @@ end
 function scene.digShovel(p,payload)
  local hr=characterRoot(p)
  if not hr or not healthy(p) or p.busy or p.shovelOut or now<(p.shovelAt or 0) then return end
+ -- A swing at a loose buried gem (GemNodes) hits the gem, not the rock.
+ if type(payload)=='table' and type(payload.gem)=='string' then scene.gemBite(p,hr,payload.gem);return end
  if not scene.digActive(p) then return end
  local point=type(payload)=='table' and payload.point
  if typeof(point)~='Vector3' then return end
@@ -6527,11 +6724,12 @@ function scene.digGemCargo(tier,volume,mult,marks,roll)
  return Workshop.saleCargo(ore.material,value,false,100,0,mask,'Original'),ore
 end
 scene.gemRandom=Random.new()
-function scene.digGem(p,owner,tier,volume,position,high)
+function scene.digGem(p,owner,tier,volume,position,high,fixed)
  if not healthy(p) then return end
  -- The ground's colour leans the gem's ore (red Ruby, orange Amber, blue
- -- Quartz, purple Violet; the deepest ground can hold Diamond).
- tier=DigCube.groundGemTier(position.X,position.Z,tier,scene.gemRandom:NextNumber(),scene.gemRandom:NextNumber())
+ -- Quartz, purple Violet; the deepest ground can hold Diamond). A buried
+ -- gem's ore was leaned when it was placed (`fixed`): all its gems match it.
+ if not fixed then tier=DigCube.groundGemTier(position.X,position.Z,tier,scene.gemRandom:NextNumber(),scene.gemRandom:NextNumber()) end
  local roll=DigCube.rollGem(tier,function() return scene.gemRandom:NextNumber() end)
  local cargo,ore=scene.digGemCargo(tier,volume,1,0,roll)
  if not cargo then return end
@@ -6592,6 +6790,7 @@ end
 function scene.digStep()
  local F=scene.digField
  local t0=os.clock()
+ scene.gemStep()
  scene.digFieldStep()
  scene.digDustStep()
  scene.digCarveReport()
@@ -6934,6 +7133,7 @@ local function snapshotDrone(d)
   BatteryPowered=scene.chargingStation~=nil and d.stats.batteryCapacity>0,
   HideBattery=scene.insideSquareField(d.pos) or profiles[d.owner].digging==true,
   DigCell=d.digCell or 0,DigChunk=d.digJob and (d.digJob.ch or scene.dig).key or '',DigOp=d.digJob and ('c'..d.digJob.key..'~'..d.digJob.code) or '',DigChunkSize=d.digJob and d.digJob.size or '',DigPoint=d.digPoint or d.pos,DigProgress=d.digProgress or 0,
+  GemTarget=(d.gemTarget and (d.state=='Mine' or d.state=='Warmup' or d.state=='Travel')) and d.gemTarget or '',
   DigMining=d.digJob~=nil and d.digJob.kernel=='beam' and d.mining==true and not profiles[d.owner].busy,
   InMiningPlot=profiles[d.owner].miningSquare~=nil and Mining.selectorContains(profiles[d.owner].miningSquare.center,profiles[d.owner].miningSquare.half,d.pos),
   BatteryWorking=(d.role=='Compactor' and d.state=='Press') or scene.committedWork(d) or combatId~='',

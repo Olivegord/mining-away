@@ -1834,6 +1834,7 @@ local function renderDrone(d,dt,now)
  local digBeam=false
  if pickupView and pickupView.dig then
   pickupView.dig:droneBeam(s,d.emitter.Position,now,d.cubeLook and (d.cubeLook.accent or d.cubeLook.color))
+  if pickupView.gemNodes then pickupView.gemNodes:droneBeam(s,d.emitter.Position) end
   -- Digging drones use this same mining beam (charge-up, startup, contact)
   -- aimed at a hidden plate on their cut in the Dig Cube.
   local plate=pickupView.dig:beamTarget(s)
@@ -2119,6 +2120,10 @@ pickupView.dig=DigCubeView.new({world=world,player=player,command=command,audio=
 -- (Handed over as data: a closure that captures DigCubeView pushes the
 -- client script past Luau's 200-local limit.)
 pickupView.digModule=DigCubeView
+-- Buried gems (Presentation.GemNodes): the crystal on each server gem, its
+-- cracks and glow by stage, its break and drone beams onto it.
+pickupView.gemNodes=Presentation.GemNodes.new({gems=RockFinish.Gems,dig=DigCubeView.DigCube,audio=soundscape,freeze=hitStop.freeze,beat=cameraBeat,
+ effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX})
 -- The ore spires: a cluster of giant ore crystals in every ore biome
 -- (Presentation.Spires; scenery, the rock under them is never dug).
 task.spawn(function()
@@ -2136,7 +2141,7 @@ task.spawn(function()
 end)
 RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value+3,function()
  if hitStop.frozen() then return end
- pickupView.sales:update();pickupView.crew:update();pickupView.dig:update()
+ pickupView.sales:update();pickupView.crew:update();pickupView.dig:update();pickupView.gemNodes:update()
  -- The automation drones and every player's light drone (Presentation.Helpers).
  local helpers=pickupView.helpers
  if helpers==nil then
