@@ -160,14 +160,14 @@ local function spike(g, frame, b, h, color, opts)
 end
 -- Stars sit low, as in the reference (owner: "why tf are teh stars on teh tops?????? look at
 -- the ref"): a third sunk in the ground at the foot of the tetrapods, wedged into the gaps
--- between them. Each starts in the ground between the great tetrapod and pod `pod`, `at` of
--- the way toward that pod, and slides toward the great one until it touches a leg (tested
--- against the parts' real shapes, briefly parented so the query can see them).
--- {pod, at, s: tip to tip across}
+-- and in view. Each starts outside the pile at angle `a` round the great tetrapod (degrees in
+-- the local x,z plane; 180..360 is the side facing the hub) and moves in only until its
+-- points first touch a leg (tested against the parts' real shapes, briefly parented so the
+-- query can see them).
+-- {a, s: tip to tip across}
 local STARS = {
-    {pod = 2, at = .45, s = 46}, {pod = 3, at = .45, s = 50}, {pod = 4, at = .5, s = 40},
-    {pod = 5, at = .5, s = 42}, {pod = 6, at = .55, s = 32}, {pod = 7, at = .5, s = 30},
-    {pod = 8, at = .5, s = 34}, {pod = 9, at = .55, s = 28},
+    {a = 205, s = 44}, {a = 240, s = 50}, {a = 272, s = 40}, {a = 300, s = 46},
+    {a = 332, s = 34}, {a = 355, s = 30}, {a = 60, s = 34}, {a = 140, s = 30},
 }
 model.Parent = marks
 local overlap = OverlapParams.new()
@@ -180,20 +180,18 @@ probe.Shape = Enum.PartType.Ball
 probe.Anchored = true
 probe.CanCollide = false
 local function touches(at, r)
-    probe.Size = Vector3.one * r * 1.1
+    probe.Size = Vector3.one * r * 1.7 -- about where its points reach
     probe.CFrame = F * CFrame.new(at)
     return #workspace:GetPartsInPart(probe, overlap) > 0
 end
 local function nestle(st)
-    local a, b = PODS[1], PODS[st.pod]
+    local c = PODS[1]
     local r = st.s / 2
-    local x = a.x + (b.x - a.x) * st.at
-    local z = a.z + (b.z - a.z) * st.at
-    local toward = Vector3.new(a.x - x, 0, a.z - z).Unit
-    local at = Vector3.new(x, r * .3, z) -- a third of it under the ground
-    for _ = 1, 40 do
+    local dir = Vector3.new(math.cos(math.rad(st.a)), 0, math.sin(math.rad(st.a)))
+    local at = Vector3.new(c.x, r * .3, c.z) + dir * (HALF - r) -- a third of it under the ground
+    for _ = 1, 80 do
         if touches(at, r) then return at, true end
-        at += toward * 1.5
+        at -= dir * 1.5
     end
     return at, false
 end
