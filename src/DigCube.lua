@@ -209,14 +209,15 @@ D.BIOME_PLAIN={3,4}
 D.BIOME_SOFT,D.BIOME_FIRM=380,760 -- toughness by distance: firm, then hard
 -- Colour per kind and tier (soft, firm, hard). The plain ground round the
 -- hub is pale neutral stone, warm or cool (owner, Nov 26: everything by
--- spawn read yellow when it was Sand; "Pale stone, neutral"). The ores'
+-- spawn read yellow when it was Sand; "Pale stone, neutral"; paler than
+-- this reads white in daylight, seen in a muted Play). The ores'
 -- soft is a clear colour:
 -- paler tints read white under the day light and haze.
 D.BIOME_COLORS={
  {{238,150,164},{222,104,124},{188,64,90}},
  {{246,176,112},{232,138,64},{204,104,40}},
- {{222,216,206},{200,192,180},{170,162,150}},
- {{214,212,206},{192,188,180},{162,158,150}},
+ {{196,188,176},{178,170,158},{152,144,132}},
+ {{186,184,178},{168,166,160},{142,140,134}},
  {{140,196,240},{88,156,222},{52,112,190}},
  {{190,160,240},{148,112,222},{110,74,190}},
 }
