@@ -5694,6 +5694,9 @@ function Field:stepShovels(now: number)
  end
 end
 V.TREASURE_SPARKLES=false
+-- (Unused since Nov 26: the old 'Backpack_' pack it decorated is no longer
+-- drawn, so this finds no pack and draws nothing; the bag shows as the grey
+-- pack's five drawers, Presentation.Helpers.)
 -- The backpack on every player's back fills with rock as their bag fills
 -- (owner, Nov 25: "you should get full of rock and have to sell"). Client's
 -- renderBackpacks draws the pack ('Backpack_<UserId>' in the presentation

@@ -1908,36 +1908,10 @@ local function renderHealing(now)
  end
 end
 
--- The carried inventory belongs to the character. These local, non-colliding
--- props are drawn for every player and follow their torso, including late joins.
-local backpacks={}
-local function renderBackpacks()
- local present={}
- for _,owner in ipairs(Players:GetPlayers()) do
-  present[owner]=true
-  local character=owner.Character
-  local torso=character and (character:FindFirstChild('UpperTorso') or character:FindFirstChild('Torso'))
-  local record=backpacks[owner]
-  if record and (not torso or record.character~=character) then record.model:Destroy();backpacks[owner]=nil;record=nil end
-  if torso and torso:IsA('BasePart') then
-   if not record then
-    local model=Instance.new('Model');model.Name='Backpack_'..owner.UserId;model.Parent=localFX
-    local function piece(name,size,offset,color,material)
-     local part=localPart(model,name,torso.Position);part.Size=size;part.Color=color;part.Material=material
-     part.Reflectance=0;part.Transparency=0;part.CastShadow=true;part.CFrame=torso.CFrame*offset
-     return {part=part,offset=offset}
-    end
-    record={model=model,character=character,parts={}}
-    table.insert(record.parts,piece('Pack',Vector3.new(1.4,1.6,.65),CFrame.new(0,0,.8),Color3.fromRGB(88,97,76),Enum.Material.Fabric))
-    table.insert(record.parts,piece('Flap',Vector3.new(1.46,.25,.71),CFrame.new(0,.65,.8),Color3.fromRGB(69,77,62),Enum.Material.Fabric))
-    for _,side in ipairs({-1,1}) do table.insert(record.parts,piece('Strap',Vector3.new(.14,1.65,.08),CFrame.new(side*.46,0,1.16),Color3.fromRGB(52,56,48),Enum.Material.Fabric)) end
-    backpacks[owner]=record
-   end
-   for _,item in ipairs(record.parts) do item.part.CFrame=torso.CFrame*item.offset end
-  end
- end
- for owner,record in pairs(backpacks) do if not present[owner] then record.model:Destroy();backpacks[owner]=nil end end
-end
+-- (The old green fabric pack drawn here, renderBackpacks, is gone: it sat
+-- over the grey pack with the bag's five drawers (Presentation.Helpers) and
+-- hid them. Owner, Nov 26: "make sure that the visual backpack is working.
+-- it seems pretty obscured".)
 
 local specialMiningFX=DroneFX.new(world,{resolve=function(source) local record=resources[source];return record and record.view end,
  onImpact=function(source,at,kind,depleted,now)
@@ -2074,7 +2048,7 @@ RunService:BindToRenderStep('MiningAwayWorldPresentation',Enum.RenderPriority.Ca
  end
  pickupView:update(dt,now)
  roleEffectView:step(now,droneIndex,resourceIndex)
- renderHealing(now);renderBackpacks()
+ renderHealing(now)
  presentation:flushMiningBeams()
  rockDamage.feedback:applyTints(now)
  do

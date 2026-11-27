@@ -10,6 +10,8 @@ Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, fifteenth 
 - **Vacuumer tool:** the cord and dangling mini vacuum are gone. A small simplified copy of the player vacuum (canister, neck, three teal rings, yellow lip; `MINI`) is fixed under the pyramid's point. It looks down, turns toward the pile while sucking (shaking, swelling on each gulp), and its mouth is where pieces fly in and where the green rope leaves. It hovers at 9 (was 5.4) and follows at 7.6 up (was 4.4).
 - **Calm day** (`src/Weather.lua` `W.CALM`): no weather fronts start, and `W.phase` returns `CALM_PHASE` (11:00, Pastel day) on server and clients. Set `W.CALM=false` to bring both back.
 
+- **One backpack** (owner: "make sure that the visual backpack is working. it seems pretty obscured"): the old green fabric pack (`Client.lua` `renderBackpacks`) and the rock heap and bulge `DigCubeView` `Field:stepPacks` drew on it are gone. Its straps and swelling bulge sat over the grey pack and hid the five drawers. The drawers now stand .07 proud of the pack's back (was .02).
+
 **Not verified:** nothing seen in Play (the owner tests). Not yet checked: whether the bigger crew cubes clip into rock while mining, the thud's loudness with several drones napping at once, and how the mini vacuum reads from 9 studs up.
 
 ## November 26 (latest, fourteenth follow-up) — five big cells; cells in and out on green and red ropes; pyramid vacuumer, slab grabber

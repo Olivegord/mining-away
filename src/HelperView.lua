@@ -782,7 +782,7 @@ function HV:stepLights(now: number,dt: number,serverNow: number)
    local speed=math.clamp(st.vel,-6,6)
    local squash=math.clamp(math.abs(speed)*.05,0,.22)
    local slide=item.kind=='out' and OUT*(1-item.fill) or 0
-   local cf=packCF*CFrame.new(0,-.68+(i-1+st.off)*DRAWER_PITCH,.35-DRAWER.Z*.5+.02+slide)*CFrame.Angles(0,0,math.clamp(speed*.03,-.15,.15))
+   local cf=packCF*CFrame.new(0,-.68+(i-1+st.off)*DRAWER_PITCH,.35-DRAWER.Z*.5+.07+slide)*CFrame.Angles(0,0,math.clamp(speed*.03,-.15,.15))
    l.drawerCF[i]=cf
    sq.CFrame=cf
    local scale=math.max(.05,st.scale)
