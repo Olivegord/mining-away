@@ -51,9 +51,18 @@ local CABLE=Color3.fromRGB(52,50,58)
 local SPARK=Color3.fromRGB(176,236,255)
 local WARM=Color3.fromRGB(255,214,158)
 -- The vacuumer's pyramid (base, height), the grabber's slab, the charger's cube.
-local PYRAMID_W,PYRAMID_H=1.9,1.45
-local SLAB=Vector3.new(.78,2.15,.78)
-local CUBE=1.45
+-- (Owner, Nov 26: "make all the drones heftier and larger".)
+local PYRAMID_W,PYRAMID_H=2.7,2.05
+local SLAB=Vector3.new(1.1,3,1.1)
+local CUBE=2.1
+-- The vacuumer's tool: the player's vacuum, small and simplified (owner:
+-- "remove its dongle completely and replace it with just a mini version of
+-- the player vacuum"), fixed under its point. Along +X: canister, neck,
+-- three widening rings, lip (DigVacuum's FUNNEL colours).
+local MINI={{x=-.5,len=.62,d=.6,c=Color3.fromRGB(58,66,92)},{x=-.12,len=.16,d=.38,c=Color3.fromRGB(255,214,120)},
+ {x=.06,len=.2,d=.56,c=Color3.fromRGB(120,226,214)},{x=.24,len=.18,d=.82,c=Color3.fromRGB(120,226,214)},
+ {x=.4,len=.16,d=1.08,c=Color3.fromRGB(120,226,214)},{x=.52,len=.09,d=1.22,c=Color3.fromRGB(255,214,120)}}
+local MINI_MOUTH=.58
 local PACK=Color3.fromRGB(150,146,142)
 local UNLIT=Color3.fromRGB(64,61,64)
 local HOLE=Color3.fromRGB(22,20,24)
@@ -185,24 +194,32 @@ function HV:build(conf: Configuration): any
    w.TopSurface=Enum.SurfaceType.Smooth;w.BottomSurface=Enum.SurfaceType.Smooth;w.Parent=model
    table.insert(v.wedges,{part=w,offset=CFrame.new(q[1]*PYRAMID_W/4,0,q[2]*PYRAMID_W/4)*wedgeTurn(q[1],q[2])})
   end
-  -- The green cord and a mini vacuum on its end: a grey canister and a
-  -- dark nozzle pointing down. The cell it brings rides under the tip.
-  v.rope=Rope.new(model,{nodes=9,width=.13,color=GREEN,name='Cord',damp=.93})
-  v.tool=part(model,'MiniVacuum',Vector3.new(.72,.52,.52),GREY,Enum.PartType.Cylinder)
-  v.nozzle=part(model,'Nozzle',Vector3.new(.3,.3,.3),SOOT,Enum.PartType.Cylinder)
-  v.band=part(model,'Band',Vector3.new(.1,.56,.56),HOSE,Enum.PartType.Cylinder)
+  -- The mini vacuum, and the green rope (only while it feeds you a cell).
+  v.mini={}
+  for _,m in ipairs(MINI) do
+   local p=part(model,'MiniVacuum',Vector3.new(m.len,m.d,m.d),m.c,Enum.PartType.Cylinder)
+   p.CastShadow=false
+   table.insert(v.mini,{part=p,x=m.x,len=m.len,d=m.d})
+  end
+  v.aim=-Vector3.yAxis
+  v.rope=Rope.new(model,{nodes=9,width=.15,color=GREEN,name='Cord',damp=.93})
+  v.rope:show(false)
   v.cell=part(model,'Cell',Vector3.one*CELL,GREY)
   v.cell.Transparency=1;v.cell.CastShadow=false
   v.free=2.2
  elseif kind=='Seller' then
-  v.rope=Rope.new(model,{nodes=10,width=.13,color=RED,name='Grapple'})
-  v.tool=part(model,'Hook',Vector3.new(.34,.34,.52),SOOT)
+  v.rope=Rope.new(model,{nodes=10,width=.15,color=RED,name='Grapple'})
+  v.rope:show(false)
+  v.tool=part(model,'Hook',Vector3.new(.4,.4,.6),SOOT)
+  v.tool.Transparency=1
   v.cell=part(model,'Cell',Vector3.one*CELL,GREY)
   v.cell.Transparency=1;v.cell.CastShadow=false
   v.free=1.3
  else
-  v.rope=Rope.new(model,{nodes=10,width=.16,color=CABLE,name='Cable',damp=.94})
-  v.tool=part(model,'Plug',Vector3.new(.42,.42,.42),SOOT)
+  v.rope=Rope.new(model,{nodes=10,width=.18,color=CABLE,name='Cable',damp=.94})
+  v.rope:show(false)
+  v.tool=part(model,'Plug',Vector3.new(.5,.5,.5),SOOT)
+  v.tool.Transparency=1
   local glow=Instance.new('PointLight');glow.Color=SPARK;glow.Range=7;glow.Brightness=0;glow.Shadows=false;glow.Parent=v.tool
   v.glow=glow
   v.free=1.6
@@ -227,7 +244,8 @@ function HV:move(v: any,serverNow: number,dt: number)
  local at=conf:GetAttribute('At') or serverNow
  local target=pos+vel*math.clamp(serverNow-at,0,.25)
  if not v.pos or (target-v.pos).Magnitude>40 then v.pos=target;v.vel=vel end
- local w,z=8,.9
+ -- Heavy: a soft spring that lags and carries a little past (hefty).
+ local w,z=5,.72
  local acc=(target-v.pos)*w*w-(v.vel-vel)*2*z*w
  v.vel+=acc*dt
  v.pos+=v.vel*dt
@@ -239,13 +257,22 @@ function HV:move(v: any,serverNow: number,dt: number)
  -- It leans into where it is going (a little bank), and bobs.
  local lean=Vector3.yAxis:Cross(flat)*.028
  if lean.Magnitude>.32 then lean=lean.Unit*.32 end
- -- Towed on a taut rope it hangs back: its bottom (the rope) toward you.
- lean-=Vector3.yAxis:Cross(v.tug)*.34
+ -- On a taut rope it pulls with its whole body: leant hard away from you,
+ -- heaving in beats, shaking with the strain.
+ local t0=os.clock()
+ local heave=.5+.14*math.max(0,math.sin(t0*7+#v.key))
+ lean-=Vector3.yAxis:Cross(v.tug)*heave
+
  v.lean=v.lean:Lerp(lean,math.min(1,dt*6))
+ local strain=CFrame.identity
+ if v.tug.Magnitude>.05 and not self:reduced() then
+  local k=v.tug.Magnitude*.04
+  strain=CFrame.Angles(math.sin(t0*31)*k,0,math.cos(t0*27)*k)
+ end
  local t=os.clock()
  local cf=CFrame.new(v.pos+Vector3.yAxis*math.sin(t*2.1+#v.key)*.08)
  if v.lean.Magnitude>1e-3 then cf*=CFrame.fromAxisAngle(v.lean.Unit,v.lean.Magnitude) end
- v.body.CFrame=cf*CFrame.Angles(0,v.yaw,0)*CFrame.Angles(math.sin(t*1.7+v.size)*.04,0,math.sin(t*1.3)*.05)
+ v.body.CFrame=cf*strain*CFrame.Angles(0,v.yaw,0)*CFrame.Angles(math.sin(t*1.7+v.size)*.03,0,math.sin(t*1.3)*.035)
  if v.wedges then
   local flip=v.body.CFrame*CFrame.Angles(math.pi,0,0)
   for _,w in ipairs(v.wedges) do w.part.CFrame=flip*w.offset end
@@ -253,6 +280,7 @@ function HV:move(v: any,serverNow: number,dt: number)
 end
 -- The rope's top: the drone's underside (the pyramid's point).
 function HV:anchor(v: any): Vector3
+ if v.mouth then return v.mouth end
  return v.body.CFrame:PointToWorldSpace(Vector3.new(0,-v.height*.5,0))
 end
 -- A rope tied to a backpack: how taut it is (0 slack .. 1 hauling), and the
@@ -283,23 +311,26 @@ end
 -- Rope with its end held at `tip` (or free with the given length), and the
 -- tool at its end, turned along it.
 function HV:hang(v: any,tip: Vector3?,length: number?,dt: number)
+ self:ropeOn(v,true)
  local top=self:anchor(v)
  if not v.ropeReset then v.ropeReset=true;v.rope:reset(top) end
  local end_=v.rope:step(top,tip,length or v.free,dt)
  local dir=v.rope:tipDir()
  local look=math.abs(dir.Y)>.99 and Vector3.new(0,0,-1) or Vector3.yAxis
  local cf=CFrame.lookAt(end_,end_+dir,look)
- if v.kind=='Vacuum' then
-  -- (+X of the canister points down the cord, away from the drone.)
-  local swell=1+.18*(v.gulp or 0)+(v.packSwell or 0)
-  local body=cf*CFrame.Angles(0,math.pi/2,0)*CFrame.new(.36,0,0)*(v.shake or CFrame.identity)
-  v.tool.Size=Vector3.new(.72,.52*swell,.52*swell)
-  v.tool.CFrame=body
-  v.band.CFrame=body*CFrame.new(-.12,0,0)
-  v.nozzle.CFrame=body*CFrame.new(.48,0,0)
-  v.mouth=body:PointToWorldSpace(Vector3.new(.66,0,0))
- else v.tool.CFrame=cf end
+ if v.tool then v.tool.CFrame=cf end
  return end_
+end
+-- A rope (and what is on its end) only while it works (owner, Nov 26:
+-- "remove those nasty ahh dangly bits ... the ropes should only appear when
+-- they are active"). Hidden, it is pulled back to the drone, so it pays out
+-- fresh the next time.
+function HV:ropeOn(v: any,on: boolean)
+ if on==(v.ropeShown==true) then return end
+ v.ropeShown=on
+ v.rope:show(on)
+ if v.tool then v.tool.Transparency=on and 0 or 1 end
+ if not on then v.ropeReset=nil end
 end
 
 ------------------------------------------------------------------ beads
@@ -363,24 +394,36 @@ function HV:stepVacuum(v: any,serverNow: number,dt: number)
  local hoses=self.ctx.hoses
  local owner=Players:GetPlayerByUserId(v.owner)
  local mine=self:mine(v)
- local top=self:anchor(v)
  v.gulp=math.max(0,(v.gulp or 0)-dt*5)
- v.shake=nil;v.packSwell=0
- local tied=nil
+ -- The mini vacuum, fixed under the pyramid's point: it looks down, and at
+ -- the pile while it sucks (shaking a little, swelling with each gulp).
+ local point=v.body.CFrame:PointToWorldSpace(Vector3.new(0,-v.height*.5,0))
+ local aim=-Vector3.yAxis
  if state=='Suck' then
   local pile=conf:FindFirstChild('Pile')
   local at=pile and pile.Value and pile.Value:IsA('BasePart') and pile.Value.Position or conf:GetAttribute('Target')
-  if typeof(at)=='Vector3' then
-   local floor=pile and pile.Value and pile.Value:GetAttribute('FloorY')
-   local goal=Vector3.new(at.X,(type(floor)=='number' and floor or at.Y)+1.3,at.Z)
-   -- The mini vacuum snuffles about over the pile.
-   local t=os.clock()
-   goal+=Vector3.new(math.sin(t*2.3)*.5,math.sin(t*5.1)*.15,math.cos(t*1.9)*.5)
-   v.tipGoal=v.tipGoal and v.tipGoal:Lerp(goal,math.min(1,dt*9)) or v.rope:tip():Lerp(goal,.2)
-   tip=v.tipGoal;length=(tip-top).Magnitude*1.1
-  end
- elseif state=='Hook' or state=='Feed' then
-  -- The green rope flies to the drawer the cell goes into, and holds.
+  if typeof(at)=='Vector3' and (at-point).Magnitude>.5 then aim=((at-point).Unit-Vector3.yAxis*.6).Unit end
+ end
+ v.aim=v.aim:Lerp(aim,math.min(1,dt*5));if v.aim.Magnitude<.1 then v.aim=-Vector3.yAxis end
+ local dir=v.aim.Unit
+ local up=math.abs(dir.Y)>.99 and Vector3.new(0,0,-1) or Vector3.yAxis
+ local shake=CFrame.identity
+ if state=='Suck' and not self:reduced() then
+  local t=os.clock()*38
+  shake=CFrame.Angles(math.sin(t)*.03,math.sin(t*1.3)*.03,0)
+ end
+ local base=CFrame.lookAt(point,point+dir,up)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(.55,0,0)*shake
+ local swell=1+.2*v.gulp
+ for _,m in ipairs(v.mini) do
+  local fat=m.x>0 and swell or 1
+  m.part.Size=Vector3.new(m.len,m.d*fat,m.d*fat)
+  m.part.CFrame=base*CFrame.new(m.x,0,0)
+ end
+ v.mouth=base:PointToWorldSpace(Vector3.new(MINI_MOUTH,0,0))
+ local top=self:anchor(v)
+ local tied=nil
+ if state=='Hook' or state=='Feed' then
+  -- The green rope flies from its mouth to the drawer the cell goes into.
   local slot=self:slotOf(owner,conf)
   local _,face=self:drawer(owner,slot)
   if face then
@@ -395,32 +438,29 @@ function HV:stepVacuum(v: any,serverNow: number,dt: number)
    end
   end
  elseif state=='Release' and v.lastTip then
-  -- Let go: the rope pulls back up.
+  -- Let go: the rope pulls back up into the mouth.
   local u=math.clamp(phase/RELEASE,0,1)
-  tip=v.lastTip:Lerp(top-Vector3.yAxis*v.free,ease(u))
-  length=math.max(v.free,(tip-top).Magnitude*1.05)
+  tip=v.lastTip:Lerp(top,ease(u))
+  length=math.max(.3,(tip-top).Magnitude*1.05)
  end
  if state~='Feed' and state~='Hook' then v.tied=nil end
  if state~='Release' and state~='Hook' and state~='Feed' then v.lastTip=nil end
- if not tip or state=='Hook' or state=='Feed' or state=='Release' then v.tipGoal=nil end
+ self:ropeOn(v,tip~=nil)
  self:tension(v,tied)
- self:hang(v,tip,length,dt)
- -- (The mini vacuum is put away while the rope is tied to you.)
- local away=state=='Hook' or state=='Feed' or state=='Release'
- v.tool.Transparency=away and 1 or 0;v.nozzle.Transparency=away and 1 or 0;v.band.Transparency=away and 1 or 0
- local mouth=v.mouth or v.rope:tip()
+ if tip then self:hang(v,tip,length,dt) end
  if hoses then
-  if state=='Suck' then hoses[v.key]={mouth=mouth};v.hoseUntil=os.clock()+1.5
-  elseif v.hoseUntil and os.clock()<v.hoseUntil then hoses[v.key]={mouth=mouth}
+  if state=='Suck' then hoses[v.key]={mouth=v.mouth};v.hoseUntil=os.clock()+1.5
+  elseif v.hoseUntil and os.clock()<v.hoseUntil then hoses[v.key]={mouth=v.mouth}
   else hoses[v.key]=nil end
  end
- -- The cell it brings: under its point while it waits and flies to you,
+ -- The cell it brings: under its mouth while it waits and flies to you,
  -- then it closes into a slab, slides down the rope and into its drawer.
  local cell=v.cell
  local capacity=owner and tonumber(owner:GetAttribute('BackpackCapacity')) or 0
  local whole=capacity>0 and capacity<1e8 and (conf:GetAttribute('Load') or 0)>=math.ceil(capacity/DRAWERS)
  local color=conf:GetAttribute('LoadColor') or GREY
  local show=false
+ local under=top-Vector3.yAxis*(CELL*.6)
  if state=='Feed' then
   local u=self.ctx.cells and self.ctx.cells.progress(conf,serverNow) or math.clamp(phase/3.6,0,1)
   local slot=self:slotOf(owner,conf)
@@ -428,21 +468,19 @@ function HV:stepVacuum(v: any,serverNow: number,dt: number)
   local turn=drawerCF and drawerCF.Rotation or CFrame.identity
   show=true
   if u<.18 then
-   local k=u/.18
-   cell.Size=popSize(1-ease(k))
-   cell.CFrame=CFrame.new(top-Vector3.yAxis*(CELL*.6))*turn
+   cell.Size=popSize(1-ease(u/.18))
+   cell.CFrame=CFrame.new(under)*turn
   elseif u<.82 or not drawerCF then
    cell.Size=DRAWER
    cell.CFrame=CFrame.new(v.rope:at(math.clamp((u-.18)/.64,0,1)))*turn
   else
-   local k=ease((u-.82)/.18)
    cell.Size=DRAWER
-   cell.CFrame=drawerCF*CFrame.new(0,0,OUT*(1-k))
+   cell.CFrame=drawerCF*CFrame.new(0,0,OUT*(1-ease((u-.82)/.18)))
   end
  elseif whole and (state=='Follow' or state=='Approach' or state=='Hook') then
   show=true
   cell.Size=Vector3.one*CELL
-  cell.CFrame=CFrame.new(top-Vector3.yAxis*(CELL*.6))*CFrame.Angles(0,v.yaw,0)
+  cell.CFrame=CFrame.new(under)*CFrame.Angles(0,v.yaw,0)
  end
  cell.Transparency=show and 0 or 1;cell.CastShadow=show
  if show then cell.Color=color end
@@ -484,7 +522,7 @@ function HV:stepSeller(v: any,serverNow: number,dt: number)
    end
    if state=='Pull' then tied=face;v.lastDrawer=drawerCF;v.lastColor=self:drawerColor(owner,slot) end
    v.lastTip=face
-  else self:hang(v,nil,v.free,dt) end
+  else self:ropeOn(v,false) end
   -- A slow creak as it comes out.
   if state=='Pull' and os.clock()>=(v.creakAt or 0) then
    v.creakAt=os.clock()+.34
@@ -535,13 +573,13 @@ function HV:stepSeller(v: any,serverNow: number,dt: number)
  elseif state=='Release' and v.lastTip then
   -- Let go (the bag was emptied under it): the rope pulls back up.
   local u=math.clamp(phase/RELEASE,0,1)
-  local tip=v.lastTip:Lerp(top-Vector3.yAxis*v.free,ease(u))
-  self:hang(v,tip,math.max(v.free,(tip-top).Magnitude*1.05),dt)
+  local tip=v.lastTip:Lerp(top,ease(u))
+  self:hang(v,tip,math.max(.3,(tip-top).Magnitude*1.05),dt)
   cell.Transparency=1
  else
-  -- Dangling hook; a cell let go at the counter falls in and pops.
+  -- Rope away; a cell let go at the counter falls in and pops.
   if v.cellPos and not hasCell then self:letGo(v,serverNow) end
-  self:hang(v,nil,v.free,dt)
+  self:ropeOn(v,false)
   if not v.falling then cell.Transparency=1 end
  end
  self:tension(v,tied)
@@ -649,14 +687,14 @@ function HV:stepCharger(v: any,serverNow: number,dt: number)
  elseif state=='Unplug' then
   local u=math.clamp(phase/UNPLUG,0,1)
   local from=v.lastPlug or top
-  local tip=from:Lerp(top-Vector3.yAxis*v.free,ease(u))
-  self:hang(v,tip,math.max(v.free,(tip-top).Magnitude*1.05),dt)
+  local tip=from:Lerp(top,ease(u))
+  self:hang(v,tip,math.max(.3,(tip-top).Magnitude*1.05),dt)
   if v.plugged then
    v.plugged=nil
    self:play('flag_swish',from,{level=mine and .45 or .2,pitch=1.8})
   end
  else
-  self:hang(v,nil,v.free,dt)
+  self:ropeOn(v,false)
   v.plugged=nil
  end
  if plugAt and state~='Unplug' then v.lastPlug=plugAt end

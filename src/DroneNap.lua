@@ -19,7 +19,13 @@ local Nap={}
 
 -- A warm grey: the sky's cool fill tints a neutral grey blue.
 Nap.GREY=Color3.fromRGB(174,170,165)
-Nap.SIZE=2.2
+-- (Owner, Nov 26: "make all the drones heftier and larger".)
+Nap.SIZE=2.8
+-- Asleep it drops like a weight (owner: "their bodies should have a LOT of
+-- weight when they hit the ground"): dense and dead (no bounce), pulled
+-- down HEAVY times harder than gravity, thrown down at DROP studs/s.
+Nap.HEAVY=1.6
+Nap.DROP=18
 -- Each drone's own pitch, picked by its id: the same drone always sounds the same.
 Nap.VOICES={.62,.7,.56,.76,.66,.52,.8,.59}
 -- {pitch ratio, seconds after the first note, level}
@@ -95,7 +101,44 @@ local function release(d,hull)
   end
  end
  hull.CanCollide=true;hull.CanTouch=false;hull.Anchored=false
+ hull.CustomPhysicalProperties=PhysicalProperties.new(9,.9,0,1,100)
+ -- Extra weight: a steady push down on top of gravity.
+ local a=Instance.new('Attachment');a.Name='NapWeight';a.Parent=hull
+ local force=Instance.new('VectorForce');force.Name='NapWeight';force.Attachment0=a
+ force.RelativeTo=Enum.ActuatorRelativeTo.World;force.ApplyAtCenterOfMass=true
+ force.Force=Vector3.new(0,-hull.AssemblyMass*workspace.Gravity*Nap.HEAVY,0);force.Parent=hull
+ table.insert(welds,a);table.insert(welds,force)
  return welds
+end
+-- It lands: a deep thud, a puff of dust thrown out low along the ground and
+-- a ring of it spreading, all bigger the harder it came down.
+local function thud(hull,speed,audio)
+ local k=math.clamp(speed/30,.4,1.3)
+ local at=hull.Position-Vector3.yAxis*Nap.SIZE*.5
+ if audio and audio.play then
+  audio:play('stone_land',at,{level=1.1+.5*k,pitch=.5+.05*k})
+  audio:play('gravel_step',at,{level=.9+.4*k,pitch=.55})
+  audio:play('gravel_clink',at,{level=.5*k,pitch=.6})
+ end
+ local folder=(hull.Parent and hull.Parent.Parent) or workspace
+ for i=1,10 do
+  local a=i/10*math.pi*2+math.random()*.4
+  local out=Vector3.new(math.cos(a),0,math.sin(a))
+  local p=Instance.new('Part');p.Name='NapDust';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+  p.CastShadow=false;p.Material=Enum.Material.SmoothPlastic;p.Color=Color3.fromRGB(196,186,172)
+  p.Size=Vector3.one*(.35+math.random()*.35)*k;p.CFrame=CFrame.new(at+out*Nap.SIZE*.45+Vector3.yAxis*.2)
+  p.Transparency=.15;p.Parent=folder
+  TweenService:Create(p,TweenInfo.new(.55+math.random()*.25,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),
+   {CFrame=CFrame.new(at+out*(Nap.SIZE*.6+3.2*k)+Vector3.yAxis*(.5+math.random()*.8*k))*CFrame.Angles(math.random()*3,math.random()*3,0),
+    Size=Vector3.one*.08,Transparency=1}):Play()
+  task.delay(1,function() p:Destroy() end)
+ end
+ local ring=Instance.new('Part');ring.Name='NapRing';ring.Shape=Enum.PartType.Cylinder;ring.Anchored=true;ring.CanCollide=false
+ ring.CanQuery=false;ring.CanTouch=false;ring.CastShadow=false;ring.Color=Color3.fromRGB(214,204,190);ring.Transparency=.35
+ ring.Size=Vector3.new(.06,Nap.SIZE,Nap.SIZE);ring.CFrame=CFrame.new(at+Vector3.yAxis*.05)*CFrame.Angles(0,0,math.pi/2);ring.Parent=folder
+ TweenService:Create(ring,TweenInfo.new(.5,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),
+  {Size=Vector3.new(.06,Nap.SIZE+7*k,Nap.SIZE+7*k),Transparency=1}):Play()
+ task.delay(.6,function() ring:Destroy() end)
 end
 local function pin(d,nap)
  local hull=d.view.PrimaryPart
@@ -157,11 +200,19 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
    d.view:PivotTo(visiblePose)
    nap.welds=release(d,hull)
    local h=hash(tostring(source:GetAttribute('DroneId') or ''))
-   local spin=Vector3.new((h%7-3)*.7,(h%5-2)*.5,(h%3-1)*1.1+.6)
-   hull.AssemblyLinearVelocity=Vector3.new(0,-3,0)+(d.velocity or Vector3.zero)*.25
+   local spin=Vector3.new((h%7-3)*.7,(h%5-2)*.5,(h%3-1)*1.1+.6)*.45
+   local carry=(d.velocity or Vector3.zero)*.2
+   hull.AssemblyLinearVelocity=Vector3.new(carry.X,-Nap.DROP,carry.Z)
    hull.AssemblyAngularVelocity=spin
   end
   if nap.phase=='fall' then
+   -- The first hard stop is the landing.
+   local vy=hull.AssemblyLinearVelocity.Y
+   if not nap.landed and (nap.vy or 0)<-8 and vy>(nap.vy or 0)*.35 then
+    nap.landed=true
+    thud(hull,-(nap.vy or 0),audio)
+   end
+   nap.vy=vy
    local calm=hull.AssemblyLinearVelocity.Magnitude<.5 and hull.AssemblyAngularVelocity.Magnitude<.6
    nap.still=calm and nap.still+dt or 0
    local lost=hull.Position.Y<logical.Y-25

@@ -1,3 +1,17 @@
+## November 26 (latest, fifteenth follow-up) — heftier, larger drones; heavy nap landings; ropes only while working; mini vacuum; calm day
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, fifteenth follow-up). Branch `codex/backpack-transfer`, merged into `main` and installed by `tools/studio_apply.py`.
+
+- **Larger:** crew cubes `Nap.SIZE` 2.2 → 2.8. Vacuumer pyramid 2.7 × 2.05, grabber slab 1.1 × 3, charger cube 2.1. Follow spacing, heights and rope length (`XFER.ROPE` 7) widened to match.
+- **Heftier:** server `H:fly` eases velocity at rate 3 (was 5.5). Client draw spring is softer (w 5, ζ .72), so drones lag and carry a little past. Top speeds are a little lower.
+- **Pulling with the body** (`HV:move`): on a taut rope a drone leans hard away from you (about 0.5–0.64 rad, heaving at about 1.1 Hz), with a fast strain shake.
+- **Heavy nap landings** (`src/DroneNap.lua`): a sleeping cube is dense with no bounce (`PhysicalProperties` 9/.9/0), gets an extra downward `VectorForce` of 1.6 × gravity, and is thrown down at 18 studs/s with less tumble. The first hard stop plays a deep `stone_land` + `gravel_step` thud, throws 10 dust bits out low and sends a ground ring outward. All of it scales with impact speed.
+- **Ropes only while active** (`HV:ropeOn`): the grabber's red rope and hook, the vacuumer's green rope and the charger's cable and plug are hidden unless hooking, pulling, carrying, feeding, plugging or letting go. They pay out fresh each time and retract into the drone.
+- **Vacuumer tool:** the cord and dangling mini vacuum are gone. A small simplified copy of the player vacuum (canister, neck, three teal rings, yellow lip; `MINI`) is fixed under the pyramid's point. It looks down, turns toward the pile while sucking (shaking, swelling on each gulp), and its mouth is where pieces fly in and where the green rope leaves. It hovers at 9 (was 5.4) and follows at 7.6 up (was 4.4).
+- **Calm day** (`src/Weather.lua` `W.CALM`): no weather fronts start, and `W.phase` returns `CALM_PHASE` (11:00, Pastel day) on server and clients. Set `W.CALM=false` to bring both back.
+
+**Not verified:** nothing seen in Play (the owner tests). Not yet checked: whether the bigger crew cubes clip into rock while mining, the thud's loudness with several drones napping at once, and how the mini vacuum reads from 9 studs up.
+
 ## November 26 (latest, fourteenth follow-up) — five big cells; cells in and out on green and red ropes; pyramid vacuumer, slab grabber
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, fourteenth follow-up). Branch `codex/backpack-transfer` (worktree `../GRQ-backpack-transfer`), merged into `main` and installed by `tools/studio_apply.py`.

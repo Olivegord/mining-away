@@ -74,6 +74,11 @@ W.STRIKE={ARM=1.7,RADIUS=7,DAMAGE=34,INTERVAL={9,4.5},LEAD=1.1,SCATTER=5}
 -- 3 Shadow day, 4 Night, 5 Dawn) are windows of that clock, each blending
 -- into the next over the last BLEND seconds of its window.
 W.DAY_LENGTH=450
+-- Calm (owner, Nov 26: "disable all weather events for now and just make it
+-- day"): no fronts start, and the clock stands still at CALM_PHASE (11:00,
+-- inside Pastel day). Set false to bring the weather and the day back.
+W.CALM=true
+W.CALM_PHASE=(11-5)/24
 W.CLOCK0=5
 -- {light, from clock, to clock, blend hours (optional)}. (Owner, Nov 25:
 -- "somehow dusk is the darkest, then night hits, and it suddenly becomes
@@ -106,6 +111,7 @@ end
 W.smooth=smooth
 
 function W.phase(now: number,start: number,length: number): number
+ if W.CALM then return W.CALM_PHASE end
  if length<=0 then return W.START_PHASE end
  return ((now-start)/length)%1
 end
@@ -320,6 +326,7 @@ end
 -- either way only the fronts allowed for the time of day once it has built
 -- up. nil: none fits (stays clear).
 function Server:nextKind(now: number): string?
+ if W.CALM then return nil end
  local night=self:nightAt(now+W.RAMP)
  -- Too close to dusk or dawn for a front to build and hold a while (HOLD
  -- seconds at full strength): the sky stays clear until the turn.

@@ -51,14 +51,16 @@ local H={}
 H.__index=H
 
 H.CELLS=5
-H.VAC={SIP=.6,RANGE=46,NEAR_YOU=10,HOVER=5.4,SPEED=20,FOLLOW={-3.6,4.4,3.4},STEP=2.4,PACK=3}
-H.SELL={SPEED=30,POP=.55,REEL=.8,DROP=.55,MAX_CELL=100000,FOLLOW={3.8,6.2,3.6},STEP=2.4,ABOVE=8}
+-- (Owner, Nov 26: the vacuumer "should fly overall higher"; every drone
+-- larger and heftier: wider spacing, slower to get going.)
+H.VAC={SIP=.6,RANGE=46,NEAR_YOU=10,HOVER=9,SPEED=18,FOLLOW={-4.4,7.6,3.8},STEP=3.2,PACK=3}
+H.SELL={SPEED=26,POP=.55,REEL=.8,DROP=.55,MAX_CELL=100000,FOLLOW={4.6,6.6,4},STEP=3.2,ABOVE=9}
 -- A rope tied to your backpack: where the drone hangs (above and behind
 -- you, a side each), the rope's length, the hook's flight, the pull (PULL
 -- seconds standing still, up to 1+FAST times as fast walking away), the
 -- feed, letting go, and how heavy the drone is on the rope.
-H.XFER={ROPE=6.5,BEHIND=3.4,ABOVE=5.2,SIDE=2.2,HOOK=.34,PULL=4.6,FAST=2.2,AWAY=12,FEED=3.6,RELEASE=.45,DRAG=7,LIMIT=1.3}
-H.CHARGE={HOVER=5,SIDE=2.6,SPEED=22,PLUG=.42,UNPLUG=.5,BOOST=4,FOLLOW={0,7.6,5.4},STEP=2.6}
+H.XFER={ROPE=7,BEHIND=3.6,ABOVE=5,SIDE=2.6,HOOK=.34,PULL=4.6,FAST=2.2,AWAY=12,FEED=3.6,RELEASE=.45,DRAG=7,LIMIT=1.3}
+H.CHARGE={HOVER=5.6,SIDE=3,SPEED=20,PLUG=.42,UNPLUG=.5,BOOST=4,FOLLOW={0,8.2,5.8},STEP=3.2}
 H.PUBLISH=.1
 H.COUNT_EVERY=1
 
@@ -152,7 +154,8 @@ function H:fly(h: any,goal: Vector3,speed: number,dt: number)
  local to=goal-h.pos
  local want=to*3.2
  if want.Magnitude>speed then want=want.Unit*speed end
- h.vel=h.vel:Lerp(want,1-math.exp(-dt*5.5))
+ -- (Heavy: it takes a moment to get going and to stop.)
+ h.vel=h.vel:Lerp(want,1-math.exp(-dt*3))
  h.pos+=h.vel*dt
  h.goal=goal
 end

@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 26 (latest, fifteenth follow-up) — heftier, larger drones; heavy sleep landings; ropes only while working; mini vacuum; calm day
+
+"ok ok. make all the drones heftier and larger. when the drones go to sleep, their bodies should have a LOT of weight when they hit the ground. the drone should actually pull with its body etc. also remove those nasty ahh dangly bits from the new drones, the ropes should only appear when they are active" "also, for the vacuum drone, remove its dongle completely and replace it with just a mini version of the player vacuum but simplified. moreover, it should fly overall higher" "also disable all weather events for now and just make it day"
+
+Read: crew drone cubes and the automation drones are bigger and move with more inertia. A napping drone slams down hard and lands with a thud. A drone towing on a taut rope leans and heaves away from you. Ropes, hooks and plugs are hidden unless in use. The vacuumer's cord and dangling vacuum are replaced by a small fixed copy of the player vacuum, and it flies higher. Weather is off and the clock holds at a pastel 11:00 (temporary: "for now"). Built in PROJECT_STATE.
+
 ## November 26 (latest, fourteenth follow-up) — five big cells; drones move cells in and out on green and red ropes
 
 "lets work on the transfer system and look of teh backpack ui. to start, there should only be 5 squares. keep the same total backpack storage so the squares, or cells are much larger. it should be more visually apparent when a cell is going or leaving. for going, the grabber should fly somewhere above and behind you and shoot a rope to your backpack. then, the grabber will pull the little actual cell model out of your backpack slowly. after a few seconds of sliding and the tiny rectangle is fully out, it pops open to its full size to signify what happened, the drone then reels it in and lugs it back. for coming, instead of dropping cubes, the vacuumer should use the same rope (use green and red ropes to signify these) and just have it attatched (in boht cases walking around pulls the drones so make sure the drones feel hefty. this can be achieved by slowing wakling speed if the line is taut. also for a gameplay mechanic, if you pull the opposite was of a grabber, it comes out faster)"
