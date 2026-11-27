@@ -30,7 +30,7 @@ V.STEPS=12 -- shell blocks round a row
 V.DARK=Color3.fromRGB(44,44,54)
 V.RAY=Color3.fromRGB(226,226,255)
 V.RAY_CHANCE=.6 -- share of shell gaps a shaft of light comes out of
-V.LINE=Color3.fromRGB(92,94,128)
+V.LINE=Color3.fromRGB(74,75,98) -- a quiet carved line, a step lighter than the stone
 V.GLOW=Color3.fromRGB(206,206,255)
 V.FAR=320 -- studs: farther ones are not animated
 
@@ -52,7 +52,7 @@ local function engrave(part,left,right)
  local gui=Instance.new('SurfaceGui');gui.Name='Engraving';gui.Face=Enum.NormalId.Front
  gui.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud;gui.PixelsPerStud=60;gui.LightInfluence=1
  gui.MaxDistance=160;gui.Parent=part
- local inset,thick=8,3
+ local inset,thick=8,2
  local function line(pos,size)
   local f=Instance.new('Frame');f.BorderSizePixel=0;f.BackgroundColor3=V.LINE;f.Position=pos;f.Size=size;f.Parent=gui
  end
