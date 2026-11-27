@@ -12,12 +12,18 @@
 --   start it moves to a Diamond biome picked from the world seed (DigCube.LANDMARKS,
 --   landmarkSites, landmarkMove), whose footprint is never dug.
 --   * tetrapods: night-slate legs, each one unbroken hexagonal prism (three boxes turned 60
---     degrees apart) from the centre to a pale flat end; a great one and a ring of smaller
---     ones. (Owner, on a stepped taper: "current tetrapod approach is horrible. it should not
---     be segnment.")
---   * stars: Neon stellated stars, a core and fourteen square-pyramid points (four
---     CornerWedgeParts each): eight long ones on a cube's diagonals, six short on its axes;
---     a soft PointLight in each.
+--     degrees apart) from the centre to a flat end in the same slate, bulky (a leg about half
+--     as thick as it is long); a great one and smaller ones packed against it so they touch,
+--     every one sunk into the ground (its lowest leg about half buried). (Owner: "it should
+--     not be segnment"; "make sure they are burried in the ground, and all the peices are
+--     touching"; "why tf are the ends of the tetra pods a different color"; "the ref
+--     tetrapods are much bulkier and thicker, and larger".)
+--   * stars: stellated stars, a core and fourteen square-pyramid points (four
+--     CornerWedgeParts each): eight long ones on a cube's diagonals, six short on its axes.
+--     Each sits low, a third sunk in the ground, wedged against the tetrapods' feet ("why tf
+--     are teh stars on teh tops?????? look at the ref"). Smooth pale points that take light
+--     and shadow ("stars arent stark white ... shadow"; "should not be textured"; "they should
+--     still be neon ish") around a Neon core, with a PointLight.
 --   * clouds: invisible boxes whose ParticleEmitters drift small pale flecks.
 --   * still dark puddles.
 -- shared.StarSpires = {snapshot, apply, undo}; export snapshot.scenery to scenery.b64 and
@@ -32,14 +38,13 @@ assert(not marks:FindFirstChild("StarSpires"), "StarSpires already exists")
 
 local GROUND = 3.8 -- DigCube.GROUND
 local BASE = Vector3.new(850, GROUND, -850)
-local HALF = 90 -- DigCube.LANDMARKS StarSpires: w, front, back
+local HALF = 110 -- DigCube.LANDMARKS StarSpires: w, front, back
 local F = CFrame.lookAt(BASE, BASE + Vector3.new(1, 0, 0))
 local R = Random.new(271130)
 
 local C = {
     slab = Color3.fromRGB(16, 18, 30), slab2 = Color3.fromRGB(24, 28, 44),
-    cap = Color3.fromRGB(120, 136, 176),
-    star = Color3.fromRGB(242, 246, 255), glow = Color3.fromRGB(196, 212, 255),
+    star = Color3.fromRGB(236, 242, 255), core = Color3.fromRGB(214, 228, 255), glow = Color3.fromRGB(196, 212, 255),
     puddle = Color3.fromRGB(44, 54, 84),
 }
 
@@ -104,24 +109,28 @@ end
 local TETRA = {
     Vector3.new(1, 1, 1), Vector3.new(1, -1, -1), Vector3.new(-1, 1, -1), Vector3.new(-1, -1, 1),
 }
--- {x, z, leg: centre to end, w: a leg's width at the centre, y: the centre's height, turn}
+-- {x, z, leg: centre to end, w: a leg's width, turn}. The centre's height is set so the
+-- lowest leg is about half buried. Packed close: neighbours' legs meet or cross.
 local PODS = {
-    {x = -6, z = 4, leg = 72, w = 30, y = 26, turn = CFrame.Angles(.35, .5, .9)}, -- the great one
-    {x = 50, z = 30, leg = 30, w = 13, y = 8},
-    {x = -54, z = 22, leg = 32, w = 14, y = 9},
-    {x = 44, z = -40, leg = 24, w = 11, y = 6},
-    {x = -42, z = -46, leg = 26, w = 12, y = 7},
-    {x = 8, z = 62, leg = 22, w = 10, y = 6},
-    {x = -66, z = -6, leg = 18, w = 8, y = 4},
-    {x = 66, z = -4, leg = 20, w = 9, y = 5},
-    {x = 22, z = -64, leg = 16, w = 8, y = 4},
-    {x = -24, z = 64, leg = 18, w = 8, y = 4},
+    {x = -4, z = 2, leg = 74, w = 44, turn = CFrame.Angles(.35, .5, .9)}, -- the great one
+    {x = 50, z = 30, leg = 38, w = 21},
+    {x = -52, z = 24, leg = 40, w = 22},
+    {x = 44, z = -38, leg = 32, w = 18},
+    {x = -42, z = -42, leg = 34, w = 19},
+    {x = 6, z = 60, leg = 30, w = 16},
+    {x = -72, z = -8, leg = 26, w = 14},
+    {x = 74, z = -4, leg = 28, w = 15},
+    {x = 18, z = -66, leg = 24, w = 13},
+    {x = -26, z = 64, leg = 26, w = 14},
 }
-local STEPS = {{at = 0, to = 1, w = .9}} -- one piece per leg: no steps
+local BURY = .5 -- share of the lowest leg's drop that goes under the ground
+local STEPS = {{at = 0, to = 1, w = 1}} -- one piece per leg: no steps
 for i, pod in ipairs(PODS) do
     local g = "Tetrapod" .. i
     local turn = pod.turn or randomTurn()
-    local centre = Vector3.new(pod.x, pod.y, pod.z)
+    local low = 0
+    for _, d in ipairs(TETRA) do low = math.min(low, turn:VectorToWorldSpace(d.Unit).Y) end
+    local centre = Vector3.new(pod.x, -low * pod.leg * (1 - BURY), pod.z)
     local color = i % 3 == 0 and C.slab2 or C.slab
     for _, d in ipairs(TETRA) do
         local dir = turn:VectorToWorldSpace(d.Unit)
@@ -130,9 +139,6 @@ for i, pod in ipairs(PODS) do
             local a, b = s.at * pod.leg, s.to * pod.leg
             hex(g, "Leg", frame * CFrame.new(0, (a + b) / 2, 0), pod.w * s.w, b - a + .4, color)
         end
-        -- the flat end, pale where it catches the light
-        local tip = pod.w * STEPS[#STEPS].w
-        hex(g, "End", frame * CFrame.new(0, pod.leg + .15, 0), tip * .92, .5, C.cap)
     end
 end
 
@@ -152,25 +158,60 @@ local function spike(g, frame, b, h, color, opts)
             * CFrame.Angles(0, best * math.pi / 2, 0), Vector3.new(b / 2, h, b / 2), color, opts)
     end
 end
--- {x, y, z, s: tip to tip across}
+-- Stars sit low, as in the reference (owner: "why tf are teh stars on teh tops?????? look at
+-- the ref"): a third sunk in the ground at the foot of the tetrapods, wedged into the gaps
+-- between them. Each starts in the ground between the great tetrapod and pod `pod`, `at` of
+-- the way toward that pod, and slides toward the great one until it touches a leg (tested
+-- against the parts' real shapes, briefly parented so the query can see them).
+-- {pod, at, s: tip to tip across}
 local STARS = {
-    {x = -34, y = 15, z = -26, s = 36}, {x = 26, y = 13, z = -24, s = 30}, {x = 34, y = 40, z = 10, s = 22},
-    {x = -42, y = 11, z = 44, s = 22}, {x = 64, y = 11, z = 10, s = 24}, {x = 4, y = 10, z = 46, s = 18},
-    {x = -66, y = 8, z = -36, s = 16}, {x = 48, y = 8, z = -64, s = 15},
+    {pod = 2, at = .45, s = 46}, {pod = 3, at = .45, s = 50}, {pod = 4, at = .5, s = 40},
+    {pod = 5, at = .5, s = 42}, {pod = 6, at = .55, s = 32}, {pod = 7, at = .5, s = 30},
+    {pod = 8, at = .5, s = 34}, {pod = 9, at = .55, s = 28},
 }
+model.Parent = marks
+local overlap = OverlapParams.new()
+overlap.FilterType = Enum.RaycastFilterType.Include
+local podModels = {}
+for name, m in pairs(groups) do if name:match("^Tetrapod") then table.insert(podModels, m) end end
+overlap.FilterDescendantsInstances = podModels
+local probe = Instance.new("Part")
+probe.Shape = Enum.PartType.Ball
+probe.Anchored = true
+probe.CanCollide = false
+local function touches(at, r)
+    probe.Size = Vector3.one * r * 1.1
+    probe.CFrame = F * CFrame.new(at)
+    return #workspace:GetPartsInPart(probe, overlap) > 0
+end
+local function nestle(st)
+    local a, b = PODS[1], PODS[st.pod]
+    local r = st.s / 2
+    local x = a.x + (b.x - a.x) * st.at
+    local z = a.z + (b.z - a.z) * st.at
+    local toward = Vector3.new(a.x - x, 0, a.z - z).Unit
+    local at = Vector3.new(x, r * .3, z) -- a third of it under the ground
+    for _ = 1, 40 do
+        if touches(at, r) then return at, true end
+        at += toward * 1.5
+    end
+    return at, false
+end
 local DIAG = {
     Vector3.new(1, 1, 1), Vector3.new(1, 1, -1), Vector3.new(1, -1, 1), Vector3.new(1, -1, -1),
     Vector3.new(-1, 1, 1), Vector3.new(-1, 1, -1), Vector3.new(-1, -1, 1), Vector3.new(-1, -1, -1),
 }
 local AXES = {Vector3.xAxis, -Vector3.xAxis, Vector3.yAxis, -Vector3.yAxis, Vector3.zAxis, -Vector3.zAxis}
+local rested = 0
 for i, st in ipairs(STARS) do
     local g = "Star" .. i
-    local at = Vector3.new(st.x, st.y, st.z)
-    local turn = randomTurn()
-    local opts = {material = Enum.Material.Neon, shadow = false}
     local r = st.s / 2
+    local at, onPod = nestle(st)
+    if onPod then rested += 1 end
+    local turn = randomTurn()
+    local opts = {material = Enum.Material.SmoothPlastic, shadow = true} -- untextured, shaded points
     local core = part("Part", g, "Core", CFrame.new(at) * turn * CFrame.Angles(math.pi / 4, 0, math.pi / 4),
-        Vector3.one * r * .62, C.star, opts)
+        Vector3.one * r * .66, C.core, {material = Enum.Material.Neon, shadow = false}) -- the glow inside
     for _, d in ipairs(DIAG) do
         spike(g, along(at, turn:VectorToWorldSpace(d.Unit)) * CFrame.new(0, r * .18, 0), r * .5, r * .82, C.star, opts)
     end
@@ -179,11 +220,13 @@ for i, st in ipairs(STARS) do
     end
     local light = Instance.new("PointLight")
     light.Color = C.glow
-    light.Brightness = 1.8
-    light.Range = math.clamp(st.s * 2.4, 16, 44)
+    light.Brightness = 3
+    light.Range = math.clamp(st.s * 1.8, 20, 56)
     light.Shadows = false
     light.Parent = core
 end
+model.Parent = nil
+probe:Destroy()
 
 ------------------------------------------------------------------ particle clouds
 local CLOUDS = {
@@ -258,4 +301,4 @@ local function undo()
     model.Parent = nil
 end
 shared.StarSpires = {snapshot = snapshot, apply = apply, undo = undo, model = model}
-return {parts = count, bytes = #snapshot.scenery, reach = worst}
+return {parts = count, bytes = #snapshot.scenery, reach = worst, starsOnPods = rested}

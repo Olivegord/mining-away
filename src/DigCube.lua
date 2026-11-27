@@ -293,7 +293,7 @@ end
 D.LANDMARKS={
  {name='Colonnade',kind=1,at={-700,120},w=140,front=84,back=38}, -- the ruined arches, a Ruby biome (tools/studio_colonnade.lua)
  {name='Aqueduct',kind=1,at={-700,-300},w=180,front=34,back=34}, -- a broken arcade of banded columns, another Ruby biome (tools/studio_aqueduct.lua)
- {name='StarSpires',kind=8,at={850,-850},w=90,front=90,back=90}, -- black spires and glowing stars, a Diamond biome (tools/studio_star_spires.lua)
+ {name='StarSpires',kind=8,at={850,-850},w=110,front=110,back=110}, -- black spires and glowing stars, a Diamond biome (tools/studio_star_spires.lua)
 }
 D.LANDMARK_SALT=27112026
 local landmarkCache: {any}?=nil
@@ -312,8 +312,13 @@ function D.landmarkSites(): {any}
   for k,seed in ipairs(D.BIOME_SEEDS) do if seed[3]==l.kind and k~=D.HUB_K then table.insert(picks,k) end end
   -- shuffle, then take the first that fits
   for i=#picks,2,-1 do local j=math.floor(R(1,i+.999));picks[i],picks[j]=picks[j],picks[i] end
+  local placed=false
   for _,k in ipairs(picks) do
-   local x,z=D.BIOME_SEEDS[k][1],D.BIOME_SEEDS[k][2]
+   -- from the biome's seed, slid toward the hub (staying in the biome) until it fits
+   local sx,sz=D.BIOME_SEEDS[k][1],D.BIOME_SEEDS[k][2]
+   local sd=math.sqrt(sx*sx+sz*sz)
+   for slide=0,240,20 do
+   local x,z=sx-sx/sd*slide,sz-sz/sd*slide
    local fx,fz
    if math.abs(x)>=math.abs(z) then fx,fz=(x>0 and -1 or 1),0 else fx,fz=0,(z>0 and -1 or 1) end
    -- local -Z is the face; local X is face x up = (-fz, fx)
@@ -330,10 +335,14 @@ function D.landmarkSites(): {any}
     if x0<s.rect[3] and x1>s.rect[1] and z0<s.rect[4] and z1>s.rect[2] then overlaps=true end
    end
    for _,s in ipairs(out) do if s.biome==k then overlaps=true end end -- one landmark per biome
-   if x0>-half and x1<half and z0>-half and z1<half and nx*nx+nz*nz>clear*clear and not overlaps then
+   if x0>-half and x1<half and z0>-half and z1<half and nx*nx+nz*nz>clear*clear and not overlaps
+    and D.biomeAt(x,z)[3]==l.kind then
     table.insert(out,{name=l.name,x=x,z=z,face={fx,fz},rect={x0,z0,x1,z1},biome=k})
+    placed=true
     break
    end
+   end
+   if placed then break end
   end
  end
  landmarkCache,landmarkFor=out,D.biomeSeed
