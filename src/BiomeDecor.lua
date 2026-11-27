@@ -19,7 +19,7 @@
 -- away hides (a short ray down finds no ground at the surface).
 local Decor={}
 Decor.CELL=28 -- studs per scatter cell
-Decor.RADIUS=100 -- drawn within this of you
+Decor.RADIUS=80 -- drawn within this of you
 Decor.BUILD_PER_STEP=2 -- cells built per step (a carpet cell is several hundred blades)
 Decor.STEP=.2 -- seconds between steps
 Decor.CHECKS=200 -- bits checked for ground per step
@@ -87,16 +87,18 @@ Decor.DENSITY=1.2 -- blades per square stud in a clump
 Decor.MAX_BLADES=300 -- per clump
 Decor.PIECE=4
 -- The carpet on grass biomes.
-Decor.SPACING=1 -- studs between blades (jittered)
+Decor.SPACING=1.25 -- studs between blades (jittered)
 Decor.CARPET_H={1,2.3} -- blade height, short..tall stretches
 Decor.CARPET_SCALE={dense=9,height=16,hue=34} -- studs: size of each noise's stretches
 -- Owner, Nov 27: "nice but that is LAGGY. make it only appear in small
 -- patches here and there". Grass grows only where the patch noise is over
 -- PATCH_AT (about a seventh of the ground, patches a few studs across),
 -- thinning over PATCH_EDGE at the rim.
-Decor.PATCH_AT=.66
+-- Then "the grass is still super laggy" (about 5,200 cards): rarer,
+-- smaller patches, blades a little farther apart, drawn less far.
+Decor.PATCH_AT=.75
 Decor.PATCH_EDGE=.07
-Decor.FLOWER_PATCHES={0,2} -- flower patches per cell
+Decor.FLOWER_PATCHES={0,1} -- flower patches per cell
 local HUES={Color3.fromRGB(222,240,112),Color3.fromRGB(128,210,98),Color3.fromRGB(104,212,180),
  Color3.fromRGB(188,234,84),Color3.fromRGB(150,222,128)}
 
