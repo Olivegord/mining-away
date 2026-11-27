@@ -1,7 +1,11 @@
 {
-  "note": "Billboard grass tufts (tools/grass_tufts.py), uploaded Nov 27 2026 through Studio's asset upload. Used by BiomeDecor.TUFTS.",
-  "tuft_1": "rbxassetid://95127640060501",
-  "tuft_2": "rbxassetid://94116453816744",
-  "tuft_3": "rbxassetid://140182017854059",
-  "tuft_4": "rbxassetid://106231765303986"
+  "note": "Grass blade and flower cards (tools/grass_cards.py), uploaded Nov 27 2026 through Studio's asset upload. Used by BiomeDecor.BLADES and BiomeDecor.FLOWERS.",
+  "blade_1": "rbxassetid://100859509862548",
+  "blade_2": "rbxassetid://102470296712158",
+  "blade_3": "rbxassetid://138337132235016",
+  "blade_4": "rbxassetid://82095733168681",
+  "flower_1": "rbxassetid://74764079560959",
+  "flower_2": "rbxassetid://118139739603828",
+  "flower_3": "rbxassetid://71880976189816",
+  "flower_4": "rbxassetid://112960699988235"
 }

@@ -19,7 +19,7 @@
 -- away hides (a short ray down finds no ground at the surface).
 local Decor={}
 Decor.CELL=28 -- studs per scatter cell
-Decor.RADIUS=150 -- drawn within this of you (170 before the grass got thick)
+Decor.RADIUS=120 -- drawn within this of you (170 before the grass got thick)
 Decor.BUILD_PER_STEP=6 -- cells built per step (fewer since the grass got thick)
 Decor.STEP=.4 -- seconds between steps
 Decor.CHECKS=160 -- bits checked for ground per step
@@ -28,8 +28,8 @@ Decor.NEAR=230 -- within this of the hub the grass is thicker (welcoming)
 Decor.LUSH=110 -- studs: the size of the lush and bare stretches of grass
 Decor.PATCH=.16 -- share of bits in an ore biome that are a flower patch
 
-type Bit={model:Model,at:Vector3,shown:boolean,tufts:{any}?}
-type Piece={model:Model,at:Vector3,tufts:{any}?}
+type Bit={model:Model,at:Vector3,shown:boolean}
+type Piece={model:Model,at:Vector3}
 
 local function part(parent: Instance,size: Vector3,cf: CFrame,color: Color3): Part
  local p=Instance.new('Part')
@@ -49,8 +49,6 @@ local PEBBLE=Color3.fromRGB(164,158,150)
 local PATCH=Color3.fromRGB(122,192,92)
 local STEM=Color3.fromRGB(86,150,70)
 local BUSH={Color3.fromRGB(96,168,82),Color3.fromRGB(112,184,90)}
-local PETALS={Color3.fromRGB(255,214,74),Color3.fromRGB(255,138,170),Color3.fromRGB(255,250,240),
- Color3.fromRGB(176,140,255),Color3.fromRGB(255,150,92),Color3.fromRGB(120,196,255)}
 
 -- Owner, Nov 27: "the cute little enviromental decorations are far too
 -- small and predictable. like the grass and flowers. grass should overall
@@ -61,103 +59,104 @@ local PETALS={Color3.fromRGB(255,214,74),Color3.fromRGB(255,138,170),Color3.from
 -- stretches and bare ones). A big clump is cut into pieces about PIECE
 -- studs across, each hiding on its own over dug ground.
 -- Same day, after tall plastic blades: "no that looks ugly. maybe try
--- billboard grass? where each blade is a gradient like the attatched ref".
--- Each tuft is now a billboard: an invisible card carrying one of the
--- TUFTS images (tools/grass_tufts.py: a few wide blades, dark green at the
--- foot, pale yellow-green at the tip), tinted a little per clump and per
--- tuft. Every card turns to face the camera (yaw), leaning back part of
--- the camera's pitch so the grass still reads from above (Decor.start,
--- one BulkMoveTo when the camera turns).
-Decor.TUFTS={'rbxassetid://95127640060501','rbxassetid://94116453816744','rbxassetid://140182017854059','rbxassetid://106231765303986'}
-Decor.TUFT_H={1.5,3.3} -- tuft height at a clump's middle, min..max
-Decor.DENSITY=.7 -- tufts per square stud
-Decor.MAX_TUFTS=90 -- per clump
+-- billboard grass? where each blade is a gradient like the attatched ref";
+-- then, at camera-facing tufts: "no those look ASS ... the ref has a bunch
+-- of them facing in different directions, and they have liek gradient
+-- colors and flowers". So every blade is its own flat card fixed in the
+-- world at its own angle (random turn, a little lean), drawn both sides,
+-- carrying one of the BLADES images (tools/grass_cards.py: a wide blade,
+-- dark and cool at the foot, pale and warm at the tip) tinted per blade:
+-- a clump leans to one hue (yellow-green, green, teal, lime) with the
+-- others mixed in. Flowers are flat star flowers on thin stems
+-- (FLOWERS, their own colours), turned up toward the sky.
+Decor.BLADES={'rbxassetid://100859509862548','rbxassetid://102470296712158','rbxassetid://138337132235016','rbxassetid://82095733168681'}
+Decor.FLOWERS={'rbxassetid://74764079560959','rbxassetid://118139739603828','rbxassetid://71880976189816','rbxassetid://112960699988235'}
+Decor.BLADE_H={1.2,2.8} -- blade height at a clump's middle, min..max
+Decor.BLADE_W={.45,.85} -- blade width
+Decor.DENSITY=2.2 -- blades per square stud
+Decor.MAX_BLADES=260 -- per clump
 Decor.PIECE=2.6
-Decor.LEAN=.5 -- share of the camera's downward pitch the cards lean back
-Decor.TURN_DEG=2 -- the cards turn again once the camera has turned this much
--- Tints (a Decal multiplies the image): near white, leaning teal, green,
--- yellow or a little darker, so a field is not one green.
-local TINTS={Color3.fromRGB(255,255,255),Color3.fromRGB(214,246,236),Color3.fromRGB(232,255,214),
- Color3.fromRGB(255,246,196),Color3.fromRGB(206,228,204),Color3.fromRGB(196,240,250)}
+local HUES={Color3.fromRGB(222,240,112),Color3.fromRGB(128,210,98),Color3.fromRGB(104,212,180),
+ Color3.fromRGB(188,234,84),Color3.fromRGB(150,222,128)}
 
-type Tuft={part:Part,base:Vector3,h:number}
--- The cards' current turn (shared by every card), so new ones start facing you.
-local face=CFrame.identity
-local lean=0
-local function tuftCFrame(t: Tuft): CFrame
- return CFrame.new(t.base)*face*CFrame.Angles(lean,0,0)*CFrame.new(0,t.h*.5,0)
+-- A flat card at `cf` (centre), size w x h, image on both faces.
+local function card(parent: Instance,w: number,h: number,cf: CFrame,image: string,tint: Color3?): Part
+ local p=Instance.new('Part')
+ p.Name='Card';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
+ p.Transparency=1;p.Size=Vector3.new(w,h,.02);p.CFrame=cf
+ for _,face in ipairs({Enum.NormalId.Front,Enum.NormalId.Back}) do
+  local d=Instance.new('Decal');d.Texture=image;d.Face=face
+  if tint then d.Color3=tint end
+  d.Parent=p
+ end
+ p.Parent=parent
+ return p
 end
 
 -- A clump's radius: mostly small, sometimes medium, now and then big.
 local function clumpRadius(r: Random,lush: number): number
  local u=r:NextNumber()
- if u<.5-lush*.25 then return r:NextNumber(.5,1.3) end
- if u<.86-lush*.2 then return r:NextNumber(1.5,3.2) end
+ if u<.45-lush*.25 then return r:NextNumber(.5,1.3) end
+ if u<.82-lush*.2 then return r:NextNumber(1.5,3.2) end
  return r:NextNumber(3.6,6.5)
 end
 
 -- A clump of grass round `at`, radius `rad` (elliptical, turned), as one or
 -- more pieces.
 local function clump(r: Random,at: Vector3,rad: number,out: {Piece},flowerChance: number)
- local tall=r:NextNumber(Decor.TUFT_H[1],Decor.TUFT_H[2])
- local base=TINTS[r:NextInteger(1,#TINTS)]
+ local tall=r:NextNumber(Decor.BLADE_H[1],Decor.BLADE_H[2])
+ local hue=HUES[r:NextInteger(1,#HUES)]
  local ex,ez=rad*r:NextNumber(.75,1.25),rad*r:NextNumber(.65,1.1)
  local turn=r:NextNumber(0,math.pi)
  local c,s=math.cos(turn),math.sin(turn)
- local n=math.clamp(math.floor(math.pi*ex*ez*Decor.DENSITY+.5),2,Decor.MAX_TUFTS)
+ local n=math.clamp(math.floor(math.pi*ex*ez*Decor.DENSITY+.5),3,Decor.MAX_BLADES)
  local pieces: {[string]:Piece}={}
- local function pieceAt(p: Vector3): Piece
+ local function pieceAt(p: Vector3): Model
   local key=math.floor(p.X/Decor.PIECE)..'_'..math.floor(p.Z/Decor.PIECE)
   local pc=pieces[key]
   if not pc then
-   pc={model=model(),at=Vector3.new((math.floor(p.X/Decor.PIECE)+.5)*Decor.PIECE,at.Y,(math.floor(p.Z/Decor.PIECE)+.5)*Decor.PIECE),tufts={}}
+   pc={model=model(),at=Vector3.new((math.floor(p.X/Decor.PIECE)+.5)*Decor.PIECE,at.Y,(math.floor(p.Z/Decor.PIECE)+.5)*Decor.PIECE)}
    pieces[key]=pc;table.insert(out,pc)
   end
-  return pc
+  return pc.model
  end
  for _=1,n do
   -- A point in the ellipse (sqrt for an even spread).
   local a,d=r:NextNumber(0,math.pi*2),math.sqrt(r:NextNumber())
   local lx,lz=math.cos(a)*d*ex,math.sin(a)*d*ez
   local p=at+Vector3.new(lx*c-lz*s,0,lx*s+lz*c)
-  local h=tall*(1-.45*d*d)*r:NextNumber(.75,1.15)
-  local w=h*r:NextNumber(.85,1.2)
-  local card=Instance.new('Part')
-  card.Name='Tuft';card.Anchored=true;card.CanCollide=false;card.CanQuery=false;card.CanTouch=false;card.CastShadow=false
-  card.Transparency=1;card.Size=Vector3.new(w,h,.05)
-  local decal=Instance.new('Decal')
-  decal.Texture=Decor.TUFTS[r:NextInteger(1,#Decor.TUFTS)];decal.Face=Enum.NormalId.Front
-  decal.Color3=base:Lerp(TINTS[r:NextInteger(1,#TINTS)],r:NextNumber(0,.35))
-  decal.Parent=card
-  local pc=pieceAt(p)
-  local t: Tuft={part=card,base=p,h=h}
-  card.CFrame=tuftCFrame(t)
-  card.Parent=pc.model
-  table.insert(pc.tufts::{Tuft},t)
+  local h=tall*(1-.4*d*d)*r:NextNumber(.7,1.15)
+  local w=r:NextNumber(Decor.BLADE_W[1],Decor.BLADE_W[2])
+  local tint=r:NextNumber()<.65 and hue or HUES[r:NextInteger(1,#HUES)]
+  tint=tint:Lerp(Color3.new(1,1,1),r:NextNumber(0,.15))
+  local cf=CFrame.new(p)*CFrame.Angles(0,r:NextNumber(0,math.pi*2),0)*CFrame.Angles(math.rad(r:NextNumber(-16,16)),0,math.rad(r:NextNumber(-10,10)))*CFrame.new(0,h*.5,0)
+  card(pieceAt(p),w,h,cf,Decor.BLADES[r:NextInteger(1,#Decor.BLADES)],tint)
  end
  -- Flowers poke up through a bigger clump now and then.
  if rad>1.4 and r:NextNumber()<flowerChance then
   local m=model()
-  Decor.flowers(m,r,at,r:NextInteger(3,math.floor(4+rad*2)),rad*.7,tall*.6)
+  Decor.flowers(m,r,at,r:NextInteger(3,math.floor(4+rad*2)),rad*.7,tall*.55)
   table.insert(out,{model=m,at=at})
  end
 end
 
--- Flowers round `at`: a thin stem and a square head, one or two colours per
--- cluster so it reads as a patch, not confetti. Sizes vary a lot cluster to
--- cluster (Nov 27: "too small and predictable").
+-- Flowers round `at`: a thin stem and a flat star flower turned up toward
+-- the sky, mostly one kind per cluster so it reads as a patch, not
+-- confetti. Sizes vary cluster to cluster.
 function Decor.flowers(m: Model,r: Random,at: Vector3,count: number,spread: number,lift: number?)
- local a=PETALS[r:NextInteger(1,#PETALS)]
- local b=r:NextNumber()<.5 and a or PETALS[r:NextInteger(1,#PETALS)]
- local scale=r:NextNumber(.8,1.7)
+ local a=Decor.FLOWERS[r:NextInteger(1,#Decor.FLOWERS)]
+ local b=r:NextNumber()<.6 and a or Decor.FLOWERS[r:NextInteger(1,#Decor.FLOWERS)]
+ local scale=r:NextNumber(.8,1.5)
  local top=lift or 0
  for _=1,count do
-  local h=(top+r:NextNumber(.5,1.1))*scale
+  local h=top+r:NextNumber(.4,1)*scale
   local ang,d=r:NextNumber(0,math.pi*2),math.sqrt(r:NextNumber())*spread
   local base=at+Vector3.new(math.cos(ang)*d,0,math.sin(ang)*d)
-  part(m,Vector3.new(.1,h,.1),CFrame.new(base+Vector3.new(0,h*.5,0))*tilt(r,8),STEM)
-  local sz=r:NextNumber(.3,.5)*scale
-  part(m,Vector3.new(sz,sz*.55,sz),CFrame.new(base+Vector3.new(0,h,0))*CFrame.Angles(0,r:NextNumber(0,math.pi/2),0),r:NextNumber()<.5 and a or b)
+  part(m,Vector3.new(.08,h,.08),CFrame.new(base+Vector3.new(0,h*.5,0))*tilt(r,6),STEM)
+  local sz=r:NextNumber(.7,1.1)*scale
+  -- Face up (a card's front is -Z; turned back 50-80 degrees), any way round.
+  local cf=CFrame.new(base+Vector3.new(0,h,0))*CFrame.Angles(0,r:NextNumber(0,math.pi*2),0)*CFrame.Angles(math.rad(r:NextNumber(50,80)),0,0)
+  card(m,sz,sz,cf,r:NextNumber()<.6 and a or b)
  end
 end
 
@@ -266,7 +265,7 @@ function Decor.start(ctx: any)
       pc.model:Destroy()
      else
       pc.model.Parent=folder
-      local bit={model=pc.model,at=Vector3.new(px,top,pz),shown=true,tufts=pc.tufts}
+      local bit={model=pc.model,at=Vector3.new(px,top,pz),shown=true}
       table.insert(out,bit);table.insert(bits,bit)
      end
     end
@@ -319,39 +318,10 @@ function Decor.start(ctx: any)
     if ground~=b.shown then
      b.shown=ground
      b.model.Parent=ground and folder or nil
-     if ground and b.tufts then for _,t in ipairs(b.tufts) do t.part.CFrame=tuftCFrame(t) end end
     end
    end
   end
  end
- -- Turn every shown card to face the camera when the camera has turned.
- local lastYaw,lastLean=math.huge,math.huge
- local parts: {BasePart}={}
- local frames: {CFrame}={}
- game:GetService('RunService').RenderStepped:Connect(function()
-  local cam=workspace.CurrentCamera
-  if not cam then return end
-  local look=cam.CFrame.LookVector
-  local flat=Vector3.new(look.X,0,look.Z)
-  if flat.Magnitude<1e-3 then flat=Vector3.new(cam.CFrame.UpVector.X,0,cam.CFrame.UpVector.Z) end
-  if flat.Magnitude<1e-3 then return end
-  flat=flat.Unit
-  local yaw=math.atan2(flat.X,flat.Z)
-  local want=math.max(0,-math.asin(math.clamp(look.Y,-1,1)))*Decor.LEAN
-  local step=math.rad(Decor.TURN_DEG)
-  local dy=math.abs((yaw-lastYaw+math.pi)%(math.pi*2)-math.pi)
-  if dy<step and math.abs(want-lastLean)<step then return end
-  lastYaw,lastLean=yaw,want
-  -- A card's front (-Z) points back at the camera.
-  face=CFrame.lookAt(Vector3.zero,-flat);lean=want
-  table.clear(parts);table.clear(frames)
-  for _,b in ipairs(bits) do
-   if b.model and b.shown and b.tufts then
-    for _,t in ipairs(b.tufts) do table.insert(parts,t.part);table.insert(frames,tuftCFrame(t)) end
-   end
-  end
-  if #parts>0 then workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged) end
- end)
  task.spawn(function()
   while folder.Parent do
    local ok,err=pcall(step)
