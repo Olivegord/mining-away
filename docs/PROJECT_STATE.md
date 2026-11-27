@@ -1,3 +1,14 @@
+## November 27 — fog frontier: mist past Ruby (`e0b8dc6`)
+
+- **Why** (owner): players should not stumble into far areas early or be confused by big structures they cannot mine yet; Roblox fog is global, so fake it; show only up to Ruby for testing.
+- [src/FogFrontier.lua](../src/FogFrontier.lua), client only, bound as `Presentation.Fog`, started in `Client.lua` once the biomes are made from `WorldSeed`. Nothing is sent; server and dig unchanged.
+  - **Frontier:** for 384 angles round the hub, the first ground whose biome ore is past `Fog.SHOWN_ORE` (2 = Ruby; Quartz, Violet, Diamond fogged). It follows the real biome cells and their wobble.
+  - **Curtains:** five rings of 96 flat panels (`Fog.LAYERS`, 14 studs before the frontier to 190 past it, 140–420 tall), each a SurfaceGui gradient in the Atmosphere's colour lifted toward white: thick at the ground, clear at the top. Drawn only on the hub-facing side, so walking back out you see home.
+  - **Camera shell:** past the frontier, 14 even panels 26 studs round the camera fade in with depth (full 110 studs in, 94% opaque).
+  - **Hidden scenery:** landmarks (`Map.Landmarks`) and ore spires (`workspace.OreSpires`) standing in a fogged biome get `LocalTransparencyModifier` 1 and their lights, particles, beams and guis off on this client (re-checked every 2 s; undone if the frontier moves). The Diamond star spires are hidden; the Ruby colonnade and aqueduct stay.
+  - `Fog.setShown(ore)` retraces and rebuilds, ready to tie to progress later. `Fog.ENABLED=false` turns it off.
+- **Not blocked:** you can still walk and dig in fogged ground (hidden landmarks still collide). **Checked:** the seven Sources compile in Studio. **Not verified:** the look in Play (owner tests), how the panels' edges read up close, cost of the ~480 SurfaceGuis on low-end devices.
+
 ## November 27 — a hover bike beside spawn
 
 - **Why** (owner): "create a hover bike near spawn so that i can get around the map super duper fast"; "it can just be a flat rock with a square chair".

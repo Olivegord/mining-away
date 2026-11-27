@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 27 — fog over ground you cannot mine yet; only up to Ruby shown for testing
+
+"we want a way to make sure that players dont stumble into areas early or get confused by large structures they cant even mine yet. i think fog is teh best solution, but roblox has no way to do distant fog in select spots. so we have to sort of fake it, find a solution and make it so that only up to ruby is shown first for testing"
+
+Read: the ground past the shown ore (Quartz, Violet, Diamond for now) sits behind faked local fog, and its tall structures do not show over it. Built in PROJECT_STATE.
+
 ## November 27 — artifacts: collectibles with a painted core
 
 "add this as an artifact in the game. these will be collectibles. it is important that you TEXTURE it yourself ok. you can model the outside bits, but make sure that the inside part is a texture" (with a picture: a white glowing pillar engraved with a pale periwinkle labyrinth, inside a loose shell of dark charcoal segmented blocks with engraved lines).
