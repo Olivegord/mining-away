@@ -21,7 +21,7 @@ from refresh_toy_world import MAP, append
 
 PARENT = MAP + ".Landmarks"
 ROOT = "StarSpires"
-CLASSES = {"Model", "Part", "WedgePart", "PointLight", "ParticleEmitter"}
+CLASSES = {"Model", "Part", "CornerWedgePart", "PointLight", "ParticleEmitter"}
 
 
 def merge(data, directory):
@@ -30,7 +30,7 @@ def merge(data, directory):
     counts = {}
     for cls, ids in export.classes.values():
         counts[cls] = counts.get(cls, 0) + len(ids)
-    assert counts.get("PointLight") == 9 and counts.get("ParticleEmitter") == 4, counts
+    assert counts.get("PointLight") == 8 and counts.get("ParticleEmitter") == 4, counts
     result, added = append(data, directory, "scenery", PARENT, ROOT, CLASSES)
     final = Native(result)
     # Append only: every original instance, parent and property is unchanged; Sources too.
