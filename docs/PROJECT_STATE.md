@@ -1,3 +1,18 @@
+## November 26 (latest, eleventh follow-up) — every piece the vacuum takes pays; the client's total is taken (`48aca9d`)
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, eleventh follow-up). Committed on `main`, installed by `tools/studio_apply.py` in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 700, canonical `build/DRONE_GAME.rbxl` sha256 `811eac0e…` (`9b8fcb3`). **Not published.**
+
+**What was wrong** (read live from the owner's own Play, nothing changed in it): 458 pieces had gone into the vacuum (`MA_BagPieces`) for 54 units (`MA_RubbleUnits`). Client and server agreed, so the reports were landing. But a pile held 1–3 units however many pieces it broke into, so most pieces moved nothing: the bag jolted on every piece and its number barely moved. The server was also strict: a 45-stud reach check, a character and `healthy()` check, and a shared budget of 3 commands a second against reports sent about 8 times a second.
+
+Now:
+- **Client** (`DigCubeView:rubbleArrive`, `Field:stepShares`): every piece of yours that goes in adds +1 to `V.BAG.mine` at once. Each report is `{total=V.BAG.mine,piles={{part,f}...}}`, sent every 0.12 s while the server is behind, whether or not any pile still matches. The client lines up with the server only after 12 s with the server not moving.
+- **Server** (`scene.digCollectRubble`): pays `total − p.rubbleUnits` (at most 150 per report) at the rock of the pile in that report, else the newest pile (`p.rubbleLast`). There are no reach, character or pile-size checks. `CollectRubble` is handled before the command budget and the busy-fleet gate (`commandPlayer`). The only wait is `p.busy` (a save in progress), and the client resends. Pile fractions now only move the piles (`scene.digDustMark`: `TookFrac`, `Count`), for other clients and the vacuum drone. `digDustShare` and `DUST_TOUCH_CHECK` are gone.
+- Rock income per pile is roughly 8× what it was (one unit per piece, not per pile). The bag (300) fills that much faster.
+- A modified client could fill its own bag with rock (up to 150 units a report). This was accepted per the owner's request.
+
+**Checked:** all seven Sources compile in Studio (`tools/studio_compile_check.py`). A Python model of the report protocol, with a 3 s save every 30 s, counted all 722 pieces exactly once. `tools/test_dig_flow.py` was updated to the new rule; it was not run (no Luau CLI on this Mac).
+**Not verified in Play:** the owner tests gameplay (new AGENTS rule). One agent Play broke rock and found a pile; it was then ended before the vacuum ran (the owner had started their own Play).
+
 ## November 26 (latest, tenth follow-up) — larger biomes, calmer weather, no dark rim on round particles (`d6db847`)
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 26, tenth follow-up). Branch `codex/automation-drones`, merged with `main` (which now has another chat's ore spires, `src/OreSpires.lua`, reading the same biome table) and installed by `tools/studio_apply.py`. **Not published.**

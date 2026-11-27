@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 26 (latest, eleventh follow-up) — every piece the vacuum takes pays
+
+"vacuum system is still KILLING me. it is not working. you suck up rocks, and the ui reacts, but nothing in the numbers changes. stop being so STRICT with the server checking. just let them get money."
+
+Read: every piece of rock that goes into your vacuum must visibly add to the bag, and the server takes the client's count instead of second-guessing it. Supersedes the sixth follow-up's per-pile whole units (a pile was worth 1–3 units however many pieces it broke into). Built in PROJECT_STATE.
+
 ## November 26 (latest, tenth follow-up) — larger biomes; weather that fits; no black rim on ash
 
 "biomes should overall be larger. furthermore make weather effects fit the game bettter. ashfall should use a bigger particle system with smaller particles that are more transparent, slower, and less windy. the circle ash particles have a black outline. FIX THAT". Built in PROJECT_STATE.
