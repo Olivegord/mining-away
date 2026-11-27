@@ -11,7 +11,7 @@
 local Spires=require('./OreSpires')
 local SV={}
 SV.Spires=Spires
-SV.COLLIDER=Vector3.new(.62,.86,.62) -- the bump block, as a share of the gem's size
+SV.COLLIDER=Vector3.new(.78,.86,.78) -- the bump block, as a share of the gem's size
 SV.PER_FRAME=3 -- clusters built per frame
 SV.WAIT_TEMPLATES=30 -- seconds to wait for the gem meshes before giving up
 
