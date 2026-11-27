@@ -2216,12 +2216,44 @@ end
 -- Cells under what must never be dug (the hub, old field beds): every cell
 -- whose footprint reaches one of the cube-local rects {x0,z0,x1,z1} is
 -- fixed: never cut, never falls, and holds up whatever rests on it.
+-- Horizontal distance from x,z to a convex polygon (0 inside it).
+function D.polyDistance(poly: {{number}},x: number,z: number): number
+ local n=#poly
+ local inside=true
+ local best=math.huge
+ for k=1,n do
+  local a,b=poly[k],poly[k%n+1]
+  local ex,ez=b[1]-a[1],b[2]-a[2]
+  if ex*(z-a[2])-ez*(x-a[1])<0 then inside=false end
+  local len=ex*ex+ez*ez
+  local t=len>1e-12 and math.clamp(((x-a[1])*ex+(z-a[2])*ez)/len,0,1) or 0
+  local dx,dz=a[1]+ex*t-x,a[2]+ez*t-z
+  best=math.min(best,dx*dx+dz*dz)
+ end
+ -- Cells wind counter-clockwise in x,z; test both windings.
+ if inside then return 0 end
+ local inside2=true
+ for k=1,n do
+  local a,b=poly[k],poly[k%n+1]
+  if (b[1]-a[1])*(z-a[2])-(b[2]-a[2])*(x-a[1])>0 then inside2=false;break end
+ end
+ if inside2 then return 0 end
+ return math.sqrt(best)
+end
+-- An entry of three numbers {cx,cz,r} is a circle (the round hub): every
+-- cell whose footprint comes within r of its middle is fixed.
 function D.markFixed(cube: any,rects: {{number}}): number
  local fixed: {[number]:boolean}=cube.fixed or {}
  local n=0
  for id,c in ipairs(cube.cells) do
   for _,r in ipairs(rects) do
-   if c.maxX>r[1] and c.minX<r[3] and c.maxZ>r[2] and c.minZ<r[4] then
+   local hit
+   if #r==3 then
+    hit=c.maxX>r[1]-r[3] and c.minX<r[1]+r[3] and c.maxZ>r[2]-r[3] and c.minZ<r[2]+r[3] and D.polyDistance(c.poly,r[1],r[2])<r[3]
+   else
+    hit=c.maxX>r[1] and c.minX<r[3] and c.maxZ>r[2] and c.minZ<r[4]
+   end
+   if hit then
     if not fixed[id] then fixed[id]=true;n+=1 end
     cube.frontier[id]=nil
     break
