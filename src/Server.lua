@@ -3944,9 +3944,21 @@ function scene.digGroundUpdate()
     table.insert(made,{part=part,lo=lo,hi=hi})
    end
   end
+  -- Old pieces stay drawn a moment (owner, Nov 26: "the flashign is still
+  -- there"; seen in a muted Play: when a chunk first rendered, the plate
+  -- under the next biome went before its new pieces drew on the client,
+  -- and the sky showed through the ground for a frame or more). They stop
+  -- colliding at once and sink a hair under the new ground
+  -- (scene.retireRockPart); the authored plate leaves a stand-in copy.
   for _,piece in ipairs(pl.pieces) do
    if not keep[piece] and not (piece.original and made[1] and made[1].original) then
-    if piece.original then piece.part.Parent=ground.archive else piece.part:Destroy() end
+    if piece.original then
+     local ghost=piece.part:Clone()
+     for _,child in ipairs(ghost:GetChildren()) do if not child:IsA('Texture') then child:Destroy() end end
+     ghost.Parent=piece.part.Parent
+     piece.part.Parent=ground.archive
+     scene.retireRockPart(ghost)
+    else scene.retireRockPart(piece.part) end
    end
   end
   pl.pieces=made
@@ -3995,7 +4007,9 @@ function scene.biomeGround(squares)
   local key=table.concat(touched,',')
   local region=skin.regions[k]
   if not region or region.key~=key then
-   if region then for _,p in ipairs(region.parts) do p:Destroy() end end
+   -- (The old slabs stay drawn a moment too, so no hole opens while the
+   -- new pieces reach the client.)
+   if region then for _,p in ipairs(region.parts) do scene.retireRockPart(p) end end
    region={key=key,parts={}};skin.regions[k]=region
    -- (Each region in its shaded patches: DigCube.biomePatches.)
    local patches=DigCube.biomePatches(k)
