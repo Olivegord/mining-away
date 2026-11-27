@@ -553,7 +553,7 @@ function HUD:animate(dt)
  -- Each piece in jolts the bag a little; a unit in lights the newest square
  -- and jolts it more.
  -- Client driven (DigCubeView Field:stepShares): the bag's units, plus the
- -- whole units of your piles the vacuum has taken that the server has not
+ -- pieces the vacuum has taken (one unit each) that the server has not
  -- counted yet (MA_RubbleMine - MA_RubbleUnits, both whole). It only climbs
  -- while you vacuum and lands exactly on the server's count.
  local me=Players.LocalPlayer

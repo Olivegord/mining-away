@@ -117,8 +117,12 @@ do
  -- (One-cell Striker cuts, Nov 23, reach ten breaks sooner: give the last
  -- dust a moment to fly in.)
  -- Touch rubble (owner, Nov 23 night): the rock stays as rubble until its
- -- owner touches a piece (the client reports it: CollectRubble). A report
- -- from far away or for someone else's pile is ignored.
+ -- owner's vacuum takes it (the client reports it: CollectRubble).
+ -- Then (owner, Nov 26 later: "stop being so STRICT with the server
+ -- checking. just let them get money"): every piece in is one unit and the
+ -- client's running total is taken ({total=,piles=}); the piles' shares
+ -- only move the piles. No reach check, no pile-size cap; a save in
+ -- progress (p.busy) waits for the next report.
  assert(scene.DIG_TOUCH_RUBBLE,'touch rubble is on')
  local mine={}
  for _,d in ipairs(scene.digField.dust) do if d.p==p then table.insert(mine,d) end end
@@ -126,25 +130,28 @@ do
  for _=1,20 do tick(10) end -- every pile is ready
  local here=pl.Character.HumanoidRootPart.CFrame
  pl.Character:PivotTo(CFrame.new(dig.origin+Vector3.new(W*.3,dig.cube.height+3,W*.3)+Vector3.new(200,0,200)))
- local before=p.collectTotal or 0
- scene.digCollectRubble(p,{{part=mine[1].part,f=1}})
- assert((p.collectTotal or 0)==before,'a touch reported far from the pile collects nothing')
- scene.digCollectRubble(p,{{part=Instance.new('Part'),f=1}})
- assert((p.collectTotal or 0)==before,'a part that is not a pile collects nothing')
- pl.Character:PivotTo(CFrame.new(mine[1].position+Vector3.new(0,3,0)))
  data(p).run.cargo={} -- (room in the bag)
- -- The vacuum reports the share of a pile taken ({part,f}); whole units
- -- per pile, rounded up, so the first piece in already counts.
- local total=mine[1].units
- scene.digCollectRubble(p,{{part=mine[1].part,f=.25}})
- assert((p.collectTotal or 0)-before==math.ceil(total*.25-1e-6),'a quarter of a pile pays its rounded-up units')
+ local before=p.collectTotal or 0
+ local base=p.rubbleUnits or 0
+ local held=mine[1].units
+ scene.digCollectRubble(p,{total=base+3,piles={{part=mine[1].part,f=.25}}})
+ assert((p.collectTotal or 0)-before==3,'the client total pays, even far from the pile: '..((p.collectTotal or 0)-before))
  assert(mine[1].part.Parent and mine[1].part:GetAttribute('TookFrac')==.25,'a part-taken pile stays, its share published')
- scene.digCollectRubble(p,{{part=mine[1].part,f=.25}})
- assert((p.collectTotal or 0)-before==math.ceil(total*.25-1e-6),'a repeated report pays nothing more')
+ assert(mine[1].units==held-math.ceil(held*.25-1e-6),'the pile goes down by its share')
+ scene.digCollectRubble(p,{total=base+3,piles={{part=mine[1].part,f=.25}}})
+ assert((p.collectTotal or 0)-before==3,'a repeated total pays nothing more')
+ scene.digCollectRubble(p,{total=base+5,piles={{part=Instance.new('Part'),f=1}}})
+ assert((p.collectTotal or 0)-before==5,'a total no pile matches still pays')
+ p.busy=true
+ scene.digCollectRubble(p,{total=base+8,piles={{part=mine[1].part,f=1}}})
+ assert((p.collectTotal or 0)-before==5 and mine[1].part:GetAttribute('TookFrac')==.25,'a save in progress waits')
+ p.busy=false
+ scene.digCollectRubble(p,{total=base+8+held,piles={{part=mine[1].part,f=1}}})
+ assert((p.collectTotal or 0)-before==8+held,'every piece pays, past what the pile held')
+ assert(p.rubbleUnits==base+8+held,'the server counts the units it took (MA_RubbleUnits)')
+ assert(mine[1].units==0 and mine[1].part:GetAttribute('CollectedAt'),'the taken pile is emptied and marked collected')
  scene.digCollectRubble(p,{{part=mine[1].part,f=1}})
- assert((p.collectTotal or 0)-before==total,'the whole pile pays exactly what it held')
- assert(p.rubbleUnits==total,'the server counts the units it took (MA_RubbleUnits)')
- assert(mine[1].units==0 and mine[1].part:GetAttribute('CollectedAt'),'the touched pile is emptied and marked collected')
+ assert(p.rubbleUnits==base+8+held,'the older bare list of piles is still read, and pays nothing by itself')
  pl.Character:PivotTo(here)
 end
 tick(10)
