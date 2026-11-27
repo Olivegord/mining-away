@@ -177,8 +177,8 @@ D.TOP_LOOK=nil :: {color:{number}}?
 -- borders running through plots at any angle; the earlier smooth
 -- mesh-gradient wash (same day) is gone.
 --  * kind (hue) = what the ground holds, in rings round the hub ("somewhat
---    circular, so the better ores are GENERALLY further out"): plain Sand
---    (yellow) and Moss (green) at the hub, then Amber (orange), Ruby (red),
+--    circular, so the better ores are GENERALLY further out"): plain pale
+--    stone (warm or cool) at the hub, then Amber (orange), Ruby (red),
 --    Quartz (blue) and Violet (purple) farthest out. In an ore biome most
 --    gems are its ore (groundGemTier); plain ground gives any ore.
 --  * tier (depth of colour) = toughness: soft (pale, by the hub), firm, hard
@@ -194,7 +194,7 @@ D.GROUND_GRADIENT=true -- (the name stays: false turns the biomes off)
 D.GROUND_HALF=1024 -- the field's plates run -1024..1024 in x and z
 D.GROUND_DEEP=.24 -- how far the deeper layers lean toward the biome's colour
 D.BIOMES={
- {name='Ruby',ore=2},{name='Amber',ore=1},{name='Sand'},{name='Moss'},{name='Quartz',ore=3},{name='Violet',ore=4},
+ {name='Ruby',ore=2},{name='Amber',ore=1},{name='Stone'},{name='Stone'},{name='Quartz',ore=3},{name='Violet',ore=4},
 }
 -- lean: the share of an ore biome's gems that are its ore.
 D.BIOME_TIERS={{name='soft',tough=0,lean=.5},{name='firm',tough=.5,lean=.65},{name='hard',tough=1,lean=.8}}
@@ -207,13 +207,16 @@ D.BIOME_RINGS={270,500,730,960}
 D.BIOME_RING_KINDS={2,1,5,6}
 D.BIOME_PLAIN={3,4}
 D.BIOME_SOFT,D.BIOME_FIRM=380,760 -- toughness by distance: firm, then hard
--- Colour per kind and tier (soft, firm, hard). Even soft is a clear colour:
+-- Colour per kind and tier (soft, firm, hard). The plain ground round the
+-- hub is pale neutral stone, warm or cool (owner, Nov 26: everything by
+-- spawn read yellow when it was Sand; "Pale stone, neutral"). The ores'
+-- soft is a clear colour:
 -- paler tints read white under the day light and haze.
 D.BIOME_COLORS={
  {{238,150,164},{222,104,124},{188,64,90}},
  {{246,176,112},{232,138,64},{204,104,40}},
- {{232,222,100},{218,188,58},{186,150,36}},
- {{160,214,140},{110,184,104},{70,146,80}},
+ {{222,216,206},{200,192,180},{170,162,150}},
+ {{214,212,206},{192,188,180},{162,158,150}},
  {{140,196,240},{88,156,222},{52,112,190}},
  {{190,160,240},{148,112,222},{110,74,190}},
 }
