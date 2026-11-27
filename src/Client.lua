@@ -2151,7 +2151,12 @@ task.spawn(function()
  -- (The spires stand in this server's biomes: made from its WorldSeed first.)
  local field=world:WaitForChild('DigField',60)
  while field and type(field:GetAttribute('WorldSeed'))~='number' do task.wait(.2) end
- if field then pickupView.digModule.DigCube.useBiomes(field:GetAttribute('WorldSeed')) end
+ if field then
+  pickupView.digModule.DigCube.useBiomes(field:GetAttribute('WorldSeed'))
+  -- Little bits on each biome (grass tufts, boulders, chips, slivers).
+  local fine,why=pcall(Presentation.Decor.start,{dig=pickupView.digModule.DigCube,seed=field:GetAttribute('WorldSeed')})
+  if not fine then warn('[Decor] '..tostring(why)) end
+ end
  local ok,err=pcall(Presentation.Spires.start,{dig=pickupView.digModule.DigCube,gems=RockFinish.Gems})
  if not ok then warn('[Spires] '..tostring(err)) end
 end)
