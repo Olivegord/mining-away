@@ -1,13 +1,14 @@
-## November 27 — fog frontier: mist past Ruby (`e0b8dc6`)
+## November 27 — fog frontier: mist past Ruby (`e0b8dc6`, thickened after "a LOT more foggy")
 
-- **Why** (owner): players should not stumble into far areas early or be confused by big structures they cannot mine yet; Roblox fog is global, so fake it; show only up to Ruby for testing.
+- **Why** (owner): players should not stumble into far areas early or be confused by big structures they cannot mine yet; Roblox fog is global, so fake it; show only up to Ruby for testing. Then: "it should be a LOT more foggy dude, you can still see too much. also large structures should be a little visible, raising intrigue".
 - [src/FogFrontier.lua](../src/FogFrontier.lua), client only, bound as `Presentation.Fog`, started in `Client.lua` once the biomes are made from `WorldSeed`. Nothing is sent; server and dig unchanged.
-  - **Frontier:** for 384 angles round the hub, the first ground whose biome ore is past `Fog.SHOWN_ORE` (2 = Ruby; Quartz, Violet, Diamond fogged). It follows the real biome cells and their wobble.
-  - **Curtains:** five rings of 96 flat panels (`Fog.LAYERS`, 14 studs before the frontier to 190 past it, 140–420 tall), each a SurfaceGui gradient in the Atmosphere's colour lifted toward white: thick at the ground, clear at the top. Drawn only on the hub-facing side, so walking back out you see home.
-  - **Camera shell:** past the frontier, 14 even panels 26 studs round the camera fade in with depth (full 110 studs in, 94% opaque).
-  - **Hidden scenery:** landmarks (`Map.Landmarks`) and ore spires (`workspace.OreSpires`) standing in a fogged biome get `LocalTransparencyModifier` 1 and their lights, particles, beams and guis off on this client (re-checked every 2 s; undone if the frontier moves). The Diamond star spires are hidden; the Ruby colonnade and aqueduct stay.
+  - **Frontier:** for 320 angles round the hub, the first ground whose biome ore is past `Fog.SHOWN_ORE` (2 = Ruby; Quartz, Violet, Diamond fogged). It follows the real biome cells and their wobble.
+  - **Curtains:** eight rings of 64 flat panels (`Fog.RINGS`, 70 studs before the frontier to 240 past it, about 520 tall), each a SurfaceGui gradient in the Atmosphere's colour lifted toward white. Together they follow `Fog.PROFILE`: solid up to about 22 studs, 90% at 55, 66% at 200, 48% at 340, clear at the top, so the ground and anything low is gone and tall landmarks show as pale ghosts. `Fog.WEIGHTS` split it thin in front, thick behind (a soft edge, not a wall). Drawn only on the hub-facing side, so walking back out you see home.
+  - **Sheets:** flat radial strips 1.5 studs over the fogged ground, fading in from 70 before the frontier to solid 60 past it, out to 1500: looking down from high up shows only mist.
+  - **Camera shell:** past the frontier, 14 panels 26 studs round the camera fade in with depth (full 90 studs in, 97% opaque).
+  - Nothing is hidden any more: landmarks and ore spires keep their lights and particles and are seen, or not, through the mist.
   - `Fog.setShown(ore)` retraces and rebuilds, ready to tie to progress later. `Fog.ENABLED=false` turns it off.
-- **Not blocked:** you can still walk and dig in fogged ground (hidden landmarks still collide). **Checked:** the seven Sources compile in Studio. **Not verified:** the look in Play (owner tests), how the panels' edges read up close, cost of the ~480 SurfaceGuis on low-end devices.
+- **Checked:** a preview of the module in Edit under the Edit camera (seed 777, 822 panels, frontier 628–916 studs out): from the hub at eye level the far field is a solid bank of mist; from 200 studs up the Diamond landmark reads as a pale ghost in it. **Not blocked:** you can still walk and dig in fogged ground. **Not verified:** the look in Play over the real biome ground (owner tests), cost of the ~820 SurfaceGuis on low-end devices, the shell when walking in.
 
 ## November 27 — a hover bike beside spawn
 

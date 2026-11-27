@@ -3,25 +3,26 @@
 -- to make sure that players dont stumble into areas early or get confused by
 -- large structures they cant even mine yet. i think fog is teh best solution,
 -- but roblox has no way to do distant fog in select spots. so we have to sort
--- of fake it ... make it so that only up to ruby is shown first for testing").
+-- of fake it ... make it so that only up to ruby is shown first for testing";
+-- then "it should be a LOT more foggy dude, you can still see too much. also
+-- large structures should be a little visible, raising intrigue").
 --
 -- Roblox fog (Lighting.Fog*, Atmosphere) is one setting for the whole world,
 -- so the fog here is faked on this client with three pieces:
 --  1. Curtains. The frontier is where the first biome past SHOWN_ORE starts,
 --     traced round the hub (one radius per angle, following the real biome
---     cells and their wobble). Along it stand LAYERS rings of tall flat
---     panels, each a SurfaceGui gradient in the sky's haze colour: thick at
---     the ground, fading to nothing at the top, so from the open ground the
---     far field reads as a bank of mist on the horizon, not a wall. The
---     panels only draw on the side facing the hub: walking back out you see
---     your way home through them.
---  2. A shell round the camera. Past the frontier (walked in anyway) a ring
---     of the same panels follows the camera and thickens with depth: deep in
---     you see only mist.
---  3. Hidden scenery. Landmarks (Map.Landmarks) and ore spires (OreSpires)
---     standing past the frontier are made invisible on this client (parts
---     LocalTransparencyModifier 1; lights, particles, beams and guis off), so
---     no tall structure shows over the mist.
+--     cells and their wobble). Along it stand rings of tall flat panels, each
+--     a SurfaceGui gradient in the sky's haze colour. Together they are solid
+--     at the ground and thin with height (PROFILE: the opacity of all the
+--     rings together at each height), so the far ground and anything low is
+--     gone, while the upper part of a tall landmark shows through as a pale
+--     ghost. The panels only draw on the side facing the hub: walking back
+--     out you see your way home through them.
+--  2. Sheets. Flat mist strips lie over the fogged ground (radial, fading
+--     in from the frontier), so looking down from high up or across from
+--     close by still shows only mist.
+--  3. A shell round the camera. Past the frontier (walked in anyway) a ring
+--     of panels follows the camera and thickens with depth.
 -- Client only; nothing is sent, the server and the dig are unchanged.
 -- Fog.setShown(ore) moves the frontier (for unlocking by progress later).
 local RunService=game:GetService('RunService')
@@ -32,32 +33,29 @@ Fog.ENABLED=true
 -- The last ore whose ground is shown: 1 Amber, 2 Ruby, 3 Quartz, 4 Violet,
 -- 5 Diamond (DigCube.BIOMES ore). Plain ground (grass, the hub) is never fogged.
 Fog.SHOWN_ORE=2 -- for testing: up to Ruby (Quartz, Violet and Diamond fogged)
-Fog.SEGMENTS=96 -- panels per ring
-Fog.FINE=4 -- frontier samples per panel (the panel sits at the nearest of them)
+Fog.SEGMENTS=64 -- panels per ring
+Fog.FINE=5 -- frontier samples per panel (the panel sits at the nearest of them)
 Fog.STEP=6 -- studs between samples outward when tracing the frontier
--- off: studs past the frontier; height; bottom: opacity at the ground.
-Fog.LAYERS={
- {off=-14,height=140,bottom=.42},
- {off=16,height=200,bottom=.5},
- {off=55,height=260,bottom=.6},
- {off=110,height=330,bottom=.75},
- {off=190,height=420,bottom=.95},
-}
-Fog.FADE_AT=.4 -- share of the height (from the ground) that stays near full
-Fog.SHELL={radius=26,count=14,height=140,start=-10,full=110,most=.94}
-Fog.TINT=.25 -- how far the haze colour is lifted toward white
-Fog.SCAN=2 -- seconds between scenery checks and colour updates
+Fog.RINGS={-70,-40,-12,20,60,110,170,240} -- studs past the frontier
+-- each ring's share of the fog: thin in front, thick behind (a soft edge, not a wall)
+Fog.WEIGHTS={.12,.25,.45,.7,1,1,1,1}
+Fog.HEIGHT=520 -- every curtain panel (with a little wobble)
+-- {height above the ground, opacity of all the rings together}: solid low,
+-- a ghost of whatever stands taller.
+Fog.PROFILE={{0,.9995},{22,.997},{55,.9},{110,.78},{200,.66},{340,.48},{520,0}}
+Fog.SHEET={segments=64,lift=1.5,most=1,from=-70,full=60,band=220,reach=1500}
+Fog.SHELL={radius=26,count=14,height=160,start=-10,full=90,most=.97}
+Fog.TINT=.3 -- how far the haze colour is lifted toward white
+Fog.RECOLOR=2 -- seconds between colour checks
 Fog.PPS=.25 -- SurfaceGui pixels per stud (the gradient is smooth anyway)
 
-type Panel={part:Part,frame:Frame}
+type Panel={part:Part,frame:Frame,gradient:UIGradient}
 
 local D: any=nil
-local root: Folder?=nil
-local curtains: {Panel}={}
+local root: Instance?=nil
+local panels: {Panel}={} -- curtains and sheets
 local shell: {Panel}={}
 local frontier: {number}={} -- radius per fine sample
-local hidden: {[Instance]:{[Instance]:any}}={}
-local scanned: {Instance}={}
 local color=Color3.fromRGB(214,232,242)
 local conn: RBXScriptConnection?=nil
 local last=0
@@ -111,76 +109,121 @@ function Fog.depth(x: number,z: number): number
  return math.sqrt(x*x+z*z)-Fog.radiusAt(math.atan2(z,x))
 end
 
-local function panel(parent: Instance,bottom: number,even: boolean?): Panel
+local function panel(parent: Instance,seq: NumberSequence,rotation: number): Panel
  local p=Instance.new('Part')
  p.Name='Fog';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
  p.Transparency=1;p.Size=Vector3.new(1,1,.2)
  local gui=Instance.new('SurfaceGui')
  gui.Face=Enum.NormalId.Front;gui.LightInfluence=0;gui.Brightness=1
  gui.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud;gui.PixelsPerStud=Fog.PPS
- gui.ClipsDescendants=true;gui.ZOffset=0
  local f=Instance.new('Frame')
  f.Size=UDim2.fromScale(1,1);f.BorderSizePixel=0;f.BackgroundColor3=color;f.BackgroundTransparency=0
  local g=Instance.new('UIGradient')
- g.Rotation=90 -- keypoint 0 at the top
- local mid=bottom+(1-bottom)*.25
- g.Transparency=even and NumberSequence.new({ -- the shell: even, only its top and bottom edges soft
-  NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.2,bottom),NumberSequenceKeypoint.new(.85,bottom),NumberSequenceKeypoint.new(1,.6),
- }) or NumberSequence.new({
-  NumberSequenceKeypoint.new(0,1),
-  NumberSequenceKeypoint.new(.3,1-(1-bottom)*.35),
-  NumberSequenceKeypoint.new(1-Fog.FADE_AT,mid),
-  NumberSequenceKeypoint.new(1,bottom),
- })
+ g.Rotation=rotation;g.Transparency=seq
  g.Parent=f;f.Parent=gui;gui.Adornee=p;gui.Parent=p
  p.Parent=parent
- return {part=p,frame=f}
+ return {part=p,frame=f,gradient=g}
 end
 
--- Stand a panel between two ground points, its drawn face toward `toward`.
-local function place(pn: Panel,a: Vector3,b: Vector3,height: number,toward: Vector3)
- local mid=(a+b)/2
- local along=b-a
- local len=along.Magnitude+1
- local center=Vector3.new(mid.X,D.GROUND-4+height/2,mid.Z)
- local flat=Vector3.new(toward.X-mid.X,0,toward.Z-mid.Z)
- local side=Vector3.new(along.Z,0,-along.X).Unit
- if side:Dot(flat)<0 then side=-side end
- pn.part.Size=Vector3.new(len,height,.2)
- pn.part.CFrame=CFrame.lookAt(center,center+side) -- Front (the drawn face) toward the hub
+-- One ring's transparency at each height, so all the rings together give
+-- PROFILE (ring k lets through t^(w_k/sum w) of what the whole should).
+-- Keypoint 0 is the panel's top (Rotation 90).
+local function curtainSequence(height: number,ring: number): NumberSequence
+ local total=0
+ for _,w in ipairs(Fog.WEIGHTS) do total+=w end
+ local n=total/(Fog.WEIGHTS[ring] or 1)
+ local keys={}
+ local P=Fog.PROFILE
+ for k=#P,1,-1 do
+  local h,o=P[k][1],P[k][2]
+  local t=math.clamp(1-math.min(h,height)/height,0,1)
+  local through=(1-o)^(1/n)
+  if #keys==0 or t>keys[#keys].Time+.001 then
+   table.insert(keys,NumberSequenceKeypoint.new(#keys==0 and 0 or t,math.clamp(through,0,1)))
+  end
+ end
+ keys[#keys]=NumberSequenceKeypoint.new(1,keys[#keys].Value)
+ return NumberSequence.new(keys)
+end
+
+local function clearPanels()
+ for _,pn in ipairs(panels) do pn.part:Destroy() end
+ panels={}
 end
 
 local function buildCurtains()
- for _,pn in ipairs(curtains) do pn.part:Destroy() end
- curtains={}
- if not root then return end
  local n=Fog.SEGMENTS
- for li,layer in ipairs(Fog.LAYERS) do
+ for li,off in ipairs(Fog.RINGS) do
   local pts: {Vector3}={}
   for i=0,n-1 do
-   -- the nearest frontier over this panel's own stretch, so no locked
+   -- the nearest frontier over this panel's own stretch, so no fogged
    -- ground pokes out in front of it
    local r=math.huge
    for k=-Fog.FINE,Fog.FINE do r=math.min(r,frontier[((i*Fog.FINE+k)%#frontier)+1]) end
-   r+=layer.off
+   r=math.max(r+off,(D.HUB_GROUND_R or 0)+20)
    local a=i/n*math.pi*2
    pts[i+1]=Vector3.new(math.cos(a)*r,0,math.sin(a)*r)
   end
   for i=1,n do
    local a,b=pts[i],pts[i%n+1]
-   local wob=1+.14*math.noise(i*.37,li*3.1,.5)
-   local pn=panel(root :: Folder,layer.bottom)
-   place(pn,a,b,layer.height*wob,Vector3.zero)
-   table.insert(curtains,pn)
+   local height=Fog.HEIGHT*(1+.12*math.noise(i*.37,li*3.1,.5))
+   local mid=(a+b)/2
+   local along=b-a
+   local side=Vector3.new(along.Z,0,-along.X).Unit
+   if side:Dot(-mid)<0 then side=-side end -- the drawn face toward the hub
+   local center=Vector3.new(mid.X,D.GROUND-4+height/2,mid.Z)
+   local pn=panel(root :: Instance,curtainSequence(height,li),90)
+   pn.part.Size=Vector3.new(along.Magnitude,height,.2)
+   pn.part.CFrame=CFrame.lookAt(center,center+side)
+   table.insert(panels,pn)
   end
   task.wait()
  end
 end
 
+-- Flat mist over the fogged ground, drawn face up: per angle, strips running
+-- out from the frontier (the first fades in, the rest solid) to past the
+-- field's corners. Each strip is a part looking up whose up vector points
+-- away from the hub, so its canvas top is the outer end (Rotation 90:
+-- keypoint 0 there). Neighbours are cut wide enough for their outer ends to
+-- meet; the overlap toward the hub is where the mist is thinnest or solid.
+local function buildSheets()
+ local S=Fog.SHEET
+ local n=S.segments
+ local stepA=math.pi*2/n
+ local function alpha(depth: number): number
+  return math.clamp((depth-S.from)/(S.full-S.from),0,1)*S.most
+ end
+ for i=0,n-1 do
+  local a=i*stepA
+  local u=Vector3.new(math.cos(a),0,math.sin(a))
+  local r=math.huge
+  for k=-1,1 do r=math.min(r,Fog.radiusAt(a+k*stepA*.5)) end
+  local edges={r+S.from,r+S.full}
+  while edges[#edges]<S.reach do table.insert(edges,edges[#edges]+S.band) end
+  for k=1,#edges-1 do
+   local ra,rb=edges[k],edges[k+1]
+   local seq=NumberSequence.new({NumberSequenceKeypoint.new(0,1-alpha(rb-r)),NumberSequenceKeypoint.new(1,1-alpha(ra-r))})
+   local pn=panel(root :: Instance,seq,90)
+   local center=u*((ra+rb)/2)+Vector3.new(0,D.GROUND+S.lift,0)
+   pn.part.Size=Vector3.new(2*rb*math.tan(stepA/2)+1,rb-ra,.2)
+   pn.part.CFrame=CFrame.lookAt(center,center+Vector3.yAxis,u)
+   table.insert(panels,pn)
+  end
+  if i%8==7 then task.wait() end
+ end
+end
+
 local function buildShell()
- if not root then return end
  local S=Fog.SHELL
- for _=1,S.count do table.insert(shell,panel(root :: Folder,0,true)) end
+ local seq=NumberSequence.new({ -- even, only the top and bottom edges soft
+  NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.2,0),NumberSequenceKeypoint.new(.85,0),NumberSequenceKeypoint.new(1,.6),
+ })
+ for _=1,S.count do
+  local pn=panel(root :: Instance,seq,90)
+  pn.part.Parent=nil
+  table.insert(shell,pn)
+ end
 end
 
 local function placeShell(cam: Vector3,amount: number)
@@ -202,90 +245,52 @@ local function placeShell(cam: Vector3,amount: number)
  end
 end
 
--- Scenery past the frontier: invisible here (and back when shown again).
-local function hide(m: Instance)
- if hidden[m] then return end
- local saved={}
- for _,d in ipairs(m:GetDescendants()) do
-  if d:IsA('BasePart') then saved[d]=d.LocalTransparencyModifier;d.LocalTransparencyModifier=1
-  elseif d:IsA('Light') or d:IsA('ParticleEmitter') or d:IsA('Beam') or d:IsA('Trail')
-   or d:IsA('SurfaceGui') or d:IsA('BillboardGui') or d:IsA('Decal') then
-   if d:IsA('Decal') then saved[d]=d.LocalTransparencyModifier;d.LocalTransparencyModifier=1
-   else saved[d]=(d :: any).Enabled;(d :: any).Enabled=false end
-  end
- end
- hidden[m]=saved
-end
-local function unhide(m: Instance)
- local saved=hidden[m]
- if not saved then return end
- for d,v in pairs(saved) do
-  if d.Parent then
-   if d:IsA('BasePart') or d:IsA('Decal') then (d :: any).LocalTransparencyModifier=v else (d :: any).Enabled=v end
-  end
- end
- hidden[m]=nil
-end
-local function scan()
- for _,folder in ipairs(scanned) do
-  if not folder.Parent then continue end
-  for _,m in ipairs(folder:GetChildren()) do
-   if not m:IsA('Model') then continue end
-   -- by the biome it stands in (a landmark or spire sits in its biome's middle)
-   local p=m:GetPivot().Position
-   if Fog.locked(p.X,p.Z) then hide(m) else unhide(m) end
-  end
- end
-end
-
 local function step()
  local cam=workspace.CurrentCamera
  if not cam then return end
  local p=cam.CFrame.Position
  local S=Fog.SHELL
- local d=Fog.depth(p.X,p.Z)
- placeShell(p,math.clamp((d-S.start)/(S.full-S.start),0,1)*S.most)
- if os.clock()-last>Fog.SCAN then
+ placeShell(p,math.clamp((Fog.depth(p.X,p.Z)-S.start)/(S.full-S.start),0,1)*S.most)
+ if os.clock()-last>Fog.RECOLOR then
   last=os.clock()
   local c=fogColor()
   if c~=color then
    color=c
-   for _,pn in ipairs(curtains) do pn.frame.BackgroundColor3=c end
+   for _,pn in ipairs(panels) do pn.frame.BackgroundColor3=c end
    for _,pn in ipairs(shell) do pn.frame.BackgroundColor3=c end
   end
-  scan()
  end
 end
 
--- Show ground up to `ore` (re-traces the frontier and the curtains).
-function Fog.setShown(ore: number)
- Fog.SHOWN_ORE=ore
- if not D then return end
+local function build()
+ clearPanels()
  trace()
  buildCurtains()
- last=0
+ buildSheets()
 end
 
--- ctx: dig (DigCube, its biomes already made), map (MiningAway.Map).
--- Yields while building; run it in its own thread.
+-- Show ground up to `ore` (re-traces the frontier and rebuilds).
+function Fog.setShown(ore: number)
+ Fog.SHOWN_ORE=ore
+ if not D or not root then return end
+ build()
+end
+
+-- ctx: dig (DigCube, its biomes already made); parent (optional, default a
+-- FogFrontier folder in workspace); preview (true: build only, no camera
+-- shell or per-frame step, for a look in Edit). Yields while building.
 function Fog.start(ctx: any)
  if not Fog.ENABLED then return end
  D=ctx.dig
  if not D or not D.BIOME_SEEDS then return end
- if root then root:Destroy() end
- local folder=Instance.new('Folder');folder.Name='FogFrontier';folder.Parent=workspace
+ if root then (root :: Instance):Destroy() end
+ local folder=Instance.new('Folder');folder.Name='FogFrontier';folder.Parent=ctx.parent or workspace
  root=folder
  color=fogColor()
- trace()
- buildCurtains()
+ panels={};shell={}
+ build()
+ if ctx.preview then return end
  buildShell()
- scanned={}
- local marks=ctx.map and ctx.map:FindFirstChild('Landmarks')
- if marks then table.insert(scanned,marks) end
- task.spawn(function()
-  local spires=workspace:WaitForChild('OreSpires',120)
-  if spires then table.insert(scanned,spires) end
- end)
  if conn then conn:Disconnect() end
  conn=RunService.RenderStepped:Connect(step)
 end
