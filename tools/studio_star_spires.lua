@@ -158,24 +158,37 @@ local function spike(g, frame, b, h, color, opts)
             * CFrame.Angles(0, best * math.pi / 2, 0), Vector3.new(b / 2, h, b / 2), color, opts)
     end
 end
--- Where the stars sit (owner: "why tf are teh stars on teh tops?????? look at the ref";
--- then "this new version has them too far on the edges. do a mix between the one when they
--- were in crevices, versus this new one, with a few evne on top, in between angles"):
---   foot: starts outside the pile at angle `a` round the great tetrapod (degrees in the local
---     x,z plane; 180..360 faces the hub), a third sunk in the ground, and moves in until its
---     points first touch a leg;
---   crevice: the same from angle `a`, but keeps going until its core meets a leg, so it ends
---     wedged in the gap between legs;
---   top: dropped from above at `d` studs from the great tetrapod's centre at angle `a`, onto
---     whatever leg it meets, sitting in the angle between legs.
--- Tested against the parts' real shapes (the model is briefly parented so queries see it).
--- {mode, a, d, s: tip to tip across}
+-- Where the stars sit, after the reference (owner: "why tf are teh stars on teh tops??????
+-- look at the ref"; "do a mix ... crevices ... a few evne on top, in between angles"; "no
+-- stars should be sitting at the far edges ... when there are litteral holes they can fil";
+-- "some shoujld still be on top and a little out. BY JOVE JUST LOOK AT THE REF IMAGE"). In
+-- the reference a big star is wedged at mid height between the great tetrapod and its
+-- neighbour, in plain view; a small one sits high in the angle between the great one's legs;
+-- two or three rest at the foot in front, half out, leaning on a leg; a couple lean on the
+-- tetrapods behind. So each star has a role and a target enclosure: how many of thirteen
+-- rays (eight round, four slanting up, one straight up) meet a leg within 1.6 star radii.
+--   wedge: in a gap at mid height, enclosed but still seen (target 7);
+--   top: high on the great tetrapod, in the angle between legs (target 6);
+--   foot: on the ground at the pile's foot, half out, touching a leg (target 4); `front`
+--     keeps it on the hub-facing side.
+-- And every star is seen, as in the reference: a clear line from it to `view` (front: the
+-- hub side; left, right, back: the other sides), to its middle or its upper half.
+-- Among grid points over the pile (core clear of every leg, touching one, apart from other
+-- stars, within `near` of the great tetrapod so none sit out at the far edges, seen from its
+-- view) the one closest to the target wins, the nearer the centre the better. Tested against
+-- the parts' real shapes.
+-- {s: tip to tip across, role, target, view}
 local STARS = {
-    {mode = "foot", a = 210, s = 44}, {mode = "crevice", a = 245, s = 46}, {mode = "foot", a = 285, s = 40},
-    {mode = "crevice", a = 318, s = 42}, {mode = "foot", a = 350, s = 30}, {mode = "crevice", a = 150, s = 34},
-    {mode = "top", a = 250, d = 14, s = 30}, {mode = "top", a = 20, d = 20, s = 26},
-    {mode = "foot", a = 70, s = 32},
+    {s = 48, role = "wedge", target = 7, view = "front"}, {s = 44, role = "foot", target = 4, view = "front"},
+    {s = 34, role = "top", target = 6, view = "front"}, {s = 40, role = "wedge", target = 7, view = "front"},
+    {s = 32, role = "foot", target = 4, view = "front"}, {s = 26, role = "top", target = 5, view = "left"},
+    {s = 30, role = "wedge", target = 6, view = "right"}, {s = 30, role = "foot", target = 4, view = "back"},
+    {s = 26, role = "wedge", target = 7, view = "front"},
 }
+local VIEWS = {front = Vector3.new(0, 40, -320), back = Vector3.new(0, 40, 320),
+    left = Vector3.new(-320, 40, 0), right = Vector3.new(320, 40, 0)}
+local LIFTS = {wedge = {8, 16, 24}, top = {30, 40, 50, 60}, foot = {0}}
+local NEAR = {wedge = 70, top = 40, foot = 72}
 model.Parent = marks
 local overlap = OverlapParams.new()
 overlap.FilterType = Enum.RaycastFilterType.Include
@@ -194,26 +207,54 @@ end
 local cast = RaycastParams.new()
 cast.FilterType = Enum.RaycastFilterType.Include
 cast.FilterDescendantsInstances = podModels
+local RAYS = {}
+for k = 0, 7 do
+    local t = k * math.pi / 4
+    table.insert(RAYS, Vector3.new(math.cos(t), 0, math.sin(t)))
+    if k % 2 == 0 then table.insert(RAYS, Vector3.new(math.cos(t), 1, math.sin(t)).Unit) end
+end
+table.insert(RAYS, Vector3.yAxis)
+-- A clear line from the star (its middle or upper half) to the viewpoint.
+local function seen(at, r, view)
+    for _, p in ipairs({at, at + Vector3.new(0, r * .45, 0)}) do
+        local dir = (view - p).Unit
+        local from = F * (p + dir * r * .35)
+        if not workspace:Raycast(from, F:VectorToWorldSpace(view - p), cast) then return true end
+    end
+    return false
+end
+local placed = {}
 local function nestle(st)
-    local c = PODS[1]
     local r = st.s / 2
-    local dir = Vector3.new(math.cos(math.rad(st.a)), 0, math.sin(math.rad(st.a)))
-    if st.mode == "top" then
-        local x, z = c.x + dir.X * st.d, c.z + dir.Z * st.d
-        local hit = workspace:Raycast(F * Vector3.new(x, 400, z), F:VectorToWorldSpace(Vector3.new(0, -500, 0)), cast)
-        if hit then
-            local at = F:PointToObjectSpace(hit.Position)
-            return at + F:VectorToObjectSpace(hit.Normal) * r * .25, true
+    local best, bestCost = nil, math.huge
+    local bestScore = 0
+    local c = PODS[1]
+    for gx = -84, 84, 6 do
+        for gz = -84, 84, 6 do
+            local dist = math.sqrt(gx * gx + gz * gz)
+            if dist <= NEAR[st.role] then
+                for _, lift in ipairs(LIFTS[st.role]) do
+                    local at = Vector3.new(c.x + gx, r * .3 + lift, c.z + gz)
+                    local free = true
+                    for _, q in ipairs(placed) do
+                        if (q.at - at).Magnitude < (q.r + r) * .8 then free = false break end
+                    end
+                    if free and not touches(at, r * .4) and touches(at, r) and seen(at, r, VIEWS[st.view]) then
+                        local score = 0
+                        local origin = F * at
+                        for _, d in ipairs(RAYS) do
+                            if workspace:Raycast(origin, F:VectorToWorldSpace(d) * r * 1.6, cast) then score += 1 end
+                        end
+                        local cost = math.abs(score - st.target) * 100 + dist
+                        if cost < bestCost then best, bestCost, bestScore = at, cost, score end
+                    end
+                end
+            end
         end
     end
-    -- foot: the points' reach touches; crevice: the core touches
-    local reach = st.mode == "crevice" and .8 or 1.7
-    local at = Vector3.new(c.x, r * .3, c.z) + dir * (HALF - r) -- a third of it under the ground
-    for _ = 1, 120 do
-        if touches(at, r * reach / 1.7) then return at, true end
-        at -= dir * 1.5
-    end
-    return at, false
+    task.wait()
+    if best then table.insert(placed, {at = best, r = r}) end
+    return best or Vector3.new(c.x, r * .3, c.z), bestScore
 end
 local DIAG = {
     Vector3.new(1, 1, 1), Vector3.new(1, 1, -1), Vector3.new(1, -1, 1), Vector3.new(1, -1, -1),
@@ -224,8 +265,8 @@ local rested = 0
 for i, st in ipairs(STARS) do
     local g = "Star" .. i
     local r = st.s / 2
-    local at, onPod = nestle(st)
-    if onPod then rested += 1 end
+    local at, score = nestle(st)
+    rested += score -- (sum of enclosure scores, for the report)
     local turn = randomTurn()
     local opts = {material = Enum.Material.SmoothPlastic, shadow = true} -- untextured, shaded points
     local core = part("Part", g, "Core", CFrame.new(at) * turn * CFrame.Angles(math.pi / 4, 0, math.pi / 4),
