@@ -19,7 +19,7 @@
 -- away hides (a short ray down finds no ground at the surface).
 local Decor={}
 Decor.CELL=28 -- studs per scatter cell
-Decor.RADIUS=120 -- drawn within this of you (170 before the grass got thick)
+Decor.RADIUS=100 -- drawn within this of you (170 before the grass got thick)
 Decor.BUILD_PER_STEP=6 -- cells built per step (fewer since the grass got thick)
 Decor.STEP=.4 -- seconds between steps
 Decor.CHECKS=160 -- bits checked for ground per step
@@ -70,11 +70,14 @@ local BUSH={Color3.fromRGB(96,168,82),Color3.fromRGB(112,184,90)}
 -- others mixed in. Flowers are flat star flowers on thin stems
 -- (FLOWERS, their own colours), turned up toward the sky.
 Decor.BLADES={'rbxassetid://100859509862548','rbxassetid://102470296712158','rbxassetid://138337132235016','rbxassetid://82095733168681'}
+-- Cards of two or three blades side by side: a meadow in fewer cards.
+Decor.CLUSTERS={'rbxassetid://73894507586761','rbxassetid://105340816840455','rbxassetid://78057075159148'}
+Decor.CLUSTER_SHARE=.55 -- share of cards that are clusters
 Decor.FLOWERS={'rbxassetid://74764079560959','rbxassetid://118139739603828','rbxassetid://71880976189816','rbxassetid://112960699988235'}
 Decor.BLADE_H={1.2,2.8} -- blade height at a clump's middle, min..max
 Decor.BLADE_W={.45,.85} -- blade width
-Decor.DENSITY=2.2 -- blades per square stud
-Decor.MAX_BLADES=260 -- per clump
+Decor.DENSITY=1.1 -- cards per square stud (about 2 blades)
+Decor.MAX_BLADES=360 -- cards per clump
 Decor.PIECE=2.6
 local HUES={Color3.fromRGB(222,240,112),Color3.fromRGB(128,210,98),Color3.fromRGB(104,212,180),
  Color3.fromRGB(188,234,84),Color3.fromRGB(150,222,128)}
@@ -96,9 +99,9 @@ end
 -- A clump's radius: mostly small, sometimes medium, now and then big.
 local function clumpRadius(r: Random,lush: number): number
  local u=r:NextNumber()
- if u<.45-lush*.25 then return r:NextNumber(.5,1.3) end
- if u<.82-lush*.2 then return r:NextNumber(1.5,3.2) end
- return r:NextNumber(3.6,6.5)
+ if u<.35-lush*.2 then return r:NextNumber(.6,1.4) end
+ if u<.72-lush*.2 then return r:NextNumber(1.8,3.8) end
+ return r:NextNumber(4.5,9)
 end
 
 -- A clump of grass round `at`, radius `rad` (elliptical, turned), as one or
@@ -130,7 +133,11 @@ local function clump(r: Random,at: Vector3,rad: number,out: {Piece},flowerChance
   local tint=r:NextNumber()<.65 and hue or HUES[r:NextInteger(1,#HUES)]
   tint=tint:Lerp(Color3.new(1,1,1),r:NextNumber(0,.15))
   local cf=CFrame.new(p)*CFrame.Angles(0,r:NextNumber(0,math.pi*2),0)*CFrame.Angles(math.rad(r:NextNumber(-16,16)),0,math.rad(r:NextNumber(-10,10)))*CFrame.new(0,h*.5,0)
-  card(pieceAt(p),w,h,cf,Decor.BLADES[r:NextInteger(1,#Decor.BLADES)],tint)
+  if r:NextNumber()<Decor.CLUSTER_SHARE then
+   card(pieceAt(p),w*2.1,h,cf,Decor.CLUSTERS[r:NextInteger(1,#Decor.CLUSTERS)],tint)
+  else
+   card(pieceAt(p),w,h,cf,Decor.BLADES[r:NextInteger(1,#Decor.BLADES)],tint)
+  end
  end
  -- Flowers poke up through a bigger clump now and then.
  if rad>1.4 and r:NextNumber()<flowerChance then
