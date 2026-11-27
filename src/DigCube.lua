@@ -195,6 +195,7 @@ D.GROUND_HALF=1024 -- the field's plates run -1024..1024 in x and z
 D.GROUND_DEEP=.24 -- how far the deeper layers lean toward the biome's colour
 D.BIOMES={
  {name='Ruby',ore=2},{name='Amber',ore=1},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3},{name='Violet',ore=4},
+ {name='Stone'}, -- 7: the hub ground only (HUB_K)
 }
 -- Grass over dirt (owner, Nov 26: "the start area should be grass, not
 -- stone, with dirt underneath"): a grass biome's top layer is its green,
@@ -225,16 +226,17 @@ D.BIOME_COLORS={
  {{112,196,112},{92,174,98},{74,148,84}},
  {{118,190,246},{76,150,228},{44,106,196}},
  {{184,148,246},{144,102,230},{106,64,196}},
+ {{174,176,178},{150,152,156},{124,126,130}},
 }
 D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
 D.biomeSeed=nil :: number?
 -- The hub ground (owner, Nov 27: the plots "should also just have the same
--- ground as the middle"): one round region over the hub and the plot ring,
--- the hub lawn's own green, flat (no wave or patches), grass over dirt like
--- any grass biome. It is the last entry of BIOME_SEEDS (index HUB_K, flag 1
+-- ground as the middle"; then "radial plots should be grey, as should the
+-- entire circular base"): one round region over the hub and the plot ring,
+-- plain grey stone (kind 7), flat (no wave or patches), stone strata under. It is the last entry of BIOME_SEEDS (index HUB_K, flag 1
 -- in slot 8); every other region is cut round it.
 D.HUB_GROUND_R=184 -- the plots end 176 out (Map.PlotRing PlotOuter)
-D.HUB_GREEN={126,196,96} -- the hub lawn (Server HubLawn uses this too)
+D.HUB_COLOR={174,176,178} -- grey; the hub pad's top (Server HubLawn) uses it too
 D.HUB_SIDES=64
 D.HUB_K=nil :: number?
 -- Make this server's biomes from its world seed (again only if it changed).
@@ -263,8 +265,8 @@ function D.useBiomes(seed: number)
    table.insert(out,{x,z,kind,tier,ch(c[1]),ch(c[2]),ch(c[3])})
   end
  end
- local g=D.HUB_GREEN
- table.insert(out,{0,0,D.BIOME_PLAIN[1],1,g[1],g[2],g[3],1})
+ local g=D.HUB_COLOR
+ table.insert(out,{0,0,7,1,g[1],g[2],g[3],1})
  D.HUB_K=#out
  D.BIOME_SEEDS=out;D.biomeSeed=seed;D.biomePolys={}
 end
@@ -475,7 +477,7 @@ local function stripes(k: number): any
  local poly=cache.poly
  local s=(D.BIOME_SEEDS :: {{number}})[k]
  if k==D.HUB_K then
-  -- The hub ground: one flat piece in the lawn's green.
+  -- The hub ground: one flat grey piece.
   cache.grad={dx=1,dz=0,px=0,pz=1,bands={},list={{poly=poly,color={s[5],s[6],s[7]}}}}
   return cache.grad
  end

@@ -24,7 +24,7 @@ Decor.BUILD_PER_STEP=2 -- cells built per step (a carpet cell is several hundred
 Decor.STEP=.2 -- seconds between steps
 Decor.CHECKS=200 -- bits checked for ground per step
 -- Never on the hub ground: the round pad and the plot ring round it are one
--- plain lawn (owner, Nov 27: the plots "should also just have the same
+-- plain grey stone (owner, Nov 27: the plots "should also just have the same
 -- ground as the middle"; DigCube.HUB_GROUND_R).
 Decor.HUB=184
 Decor.NEAR=230 -- within this of the hub the grass is thicker (welcoming)
