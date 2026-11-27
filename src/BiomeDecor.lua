@@ -28,8 +28,8 @@ Decor.NEAR=230 -- within this of the hub the grass is thicker (welcoming)
 Decor.LUSH=110 -- studs: the size of the lush and bare stretches of grass
 Decor.PATCH=.16 -- share of bits in an ore biome that are a flower patch
 
-type Bit={model:Model,at:Vector3,shown:boolean}
-type Piece={model:Model,at:Vector3}
+type Bit={model:Model,at:Vector3,shown:boolean,tufts:{any}?}
+type Piece={model:Model,at:Vector3,tufts:{any}?}
 
 local function part(parent: Instance,size: Vector3,cf: CFrame,color: Color3): Part
  local p=Instance.new('Part')
@@ -45,9 +45,6 @@ local function model(): Model
  local m=Instance.new('Model');m.Name='Decor'
  return m
 end
-local GRASS={Color3.fromRGB(128,190,104),Color3.fromRGB(150,206,118),Color3.fromRGB(108,172,96),
- Color3.fromRGB(96,160,84),Color3.fromRGB(166,204,112),Color3.fromRGB(118,184,120)}
-local LIGHT,DARK=Color3.fromRGB(226,240,170),Color3.fromRGB(52,96,52)
 local PEBBLE=Color3.fromRGB(164,158,150)
 local PATCH=Color3.fromRGB(122,192,92)
 local STEM=Color3.fromRGB(86,150,70)
@@ -58,16 +55,38 @@ local PETALS={Color3.fromRGB(255,214,74),Color3.fromRGB(255,138,170),Color3.from
 -- Owner, Nov 27: "the cute little enviromental decorations are far too
 -- small and predictable. like the grass and flowers. grass should overall
 -- be a LOT higher and dense, and have clumps randing from just a few to a
--- decently big area". Grass is now clumps of tall blades (BLADE_H studs,
--- tallest in the middle, shorter at the rim, so a clump is a soft mound),
--- from a handful of blades to a meadow several studs across (clumpRadius).
--- How much grass a cell has follows a slow noise (lush stretches and bare
--- ones), so it does not come out evenly spread. A big clump is cut into
--- pieces about PIECE studs across, each hiding on its own over dug ground.
-Decor.BLADE_H={1.3,3.4} -- blade height at a clump's middle, min..max
-Decor.DENSITY=1 -- blades per square stud
-Decor.MAX_BLADES=170 -- per clump
+-- decently big area". Grass comes in clumps, from a tuft or two to a
+-- meadow several studs across (clumpRadius), taller in the middle than at
+-- the rim, and how much grass a cell has follows a slow noise (lush
+-- stretches and bare ones). A big clump is cut into pieces about PIECE
+-- studs across, each hiding on its own over dug ground.
+-- Same day, after tall plastic blades: "no that looks ugly. maybe try
+-- billboard grass? where each blade is a gradient like the attatched ref".
+-- Each tuft is now a billboard: an invisible card carrying one of the
+-- TUFTS images (tools/grass_tufts.py: a few wide blades, dark green at the
+-- foot, pale yellow-green at the tip), tinted a little per clump and per
+-- tuft. Every card turns to face the camera (yaw), leaning back part of
+-- the camera's pitch so the grass still reads from above (Decor.start,
+-- one BulkMoveTo when the camera turns).
+Decor.TUFTS={'rbxassetid://95127640060501','rbxassetid://94116453816744','rbxassetid://140182017854059','rbxassetid://106231765303986'}
+Decor.TUFT_H={1.5,3.3} -- tuft height at a clump's middle, min..max
+Decor.DENSITY=.7 -- tufts per square stud
+Decor.MAX_TUFTS=90 -- per clump
 Decor.PIECE=2.6
+Decor.LEAN=.5 -- share of the camera's downward pitch the cards lean back
+Decor.TURN_DEG=2 -- the cards turn again once the camera has turned this much
+-- Tints (a Decal multiplies the image): near white, leaning teal, green,
+-- yellow or a little darker, so a field is not one green.
+local TINTS={Color3.fromRGB(255,255,255),Color3.fromRGB(214,246,236),Color3.fromRGB(232,255,214),
+ Color3.fromRGB(255,246,196),Color3.fromRGB(206,228,204),Color3.fromRGB(196,240,250)}
+
+type Tuft={part:Part,base:Vector3,h:number}
+-- The cards' current turn (shared by every card), so new ones start facing you.
+local face=CFrame.identity
+local lean=0
+local function tuftCFrame(t: Tuft): CFrame
+ return CFrame.new(t.base)*face*CFrame.Angles(lean,0,0)*CFrame.new(0,t.h*.5,0)
+end
 
 -- A clump's radius: mostly small, sometimes medium, now and then big.
 local function clumpRadius(r: Random,lush: number): number
@@ -80,36 +99,46 @@ end
 -- A clump of grass round `at`, radius `rad` (elliptical, turned), as one or
 -- more pieces.
 local function clump(r: Random,at: Vector3,rad: number,out: {Piece},flowerChance: number)
- local tall=r:NextNumber(Decor.BLADE_H[1],Decor.BLADE_H[2])
- local base=GRASS[r:NextInteger(1,#GRASS)]
+ local tall=r:NextNumber(Decor.TUFT_H[1],Decor.TUFT_H[2])
+ local base=TINTS[r:NextInteger(1,#TINTS)]
  local ex,ez=rad*r:NextNumber(.75,1.25),rad*r:NextNumber(.65,1.1)
  local turn=r:NextNumber(0,math.pi)
  local c,s=math.cos(turn),math.sin(turn)
- local n=math.clamp(math.floor(math.pi*ex*ez*Decor.DENSITY+.5),3,Decor.MAX_BLADES)
+ local n=math.clamp(math.floor(math.pi*ex*ez*Decor.DENSITY+.5),2,Decor.MAX_TUFTS)
  local pieces: {[string]:Piece}={}
- local function pieceAt(p: Vector3): Model
+ local function pieceAt(p: Vector3): Piece
   local key=math.floor(p.X/Decor.PIECE)..'_'..math.floor(p.Z/Decor.PIECE)
   local pc=pieces[key]
   if not pc then
-   pc={model=model(),at=Vector3.new((math.floor(p.X/Decor.PIECE)+.5)*Decor.PIECE,at.Y,(math.floor(p.Z/Decor.PIECE)+.5)*Decor.PIECE)}
+   pc={model=model(),at=Vector3.new((math.floor(p.X/Decor.PIECE)+.5)*Decor.PIECE,at.Y,(math.floor(p.Z/Decor.PIECE)+.5)*Decor.PIECE),tufts={}}
    pieces[key]=pc;table.insert(out,pc)
   end
-  return pc.model
+  return pc
  end
  for _=1,n do
   -- A point in the ellipse (sqrt for an even spread).
   local a,d=r:NextNumber(0,math.pi*2),math.sqrt(r:NextNumber())
   local lx,lz=math.cos(a)*d*ex,math.sin(a)*d*ez
   local p=at+Vector3.new(lx*c-lz*s,0,lx*s+lz*c)
-  local h=tall*(1-.55*d*d)*r:NextNumber(.7,1.15)
-  local w=r:NextNumber(.18,.32)
-  local col=base:Lerp(r:NextNumber()<.5 and LIGHT or DARK,r:NextNumber(0,.22))
-  part(pieceAt(p),Vector3.new(w,h,.07),CFrame.new(p+Vector3.new(0,h*.5,0))*tilt(r,16),col)
+  local h=tall*(1-.45*d*d)*r:NextNumber(.75,1.15)
+  local w=h*r:NextNumber(.85,1.2)
+  local card=Instance.new('Part')
+  card.Name='Tuft';card.Anchored=true;card.CanCollide=false;card.CanQuery=false;card.CanTouch=false;card.CastShadow=false
+  card.Transparency=1;card.Size=Vector3.new(w,h,.05)
+  local decal=Instance.new('Decal')
+  decal.Texture=Decor.TUFTS[r:NextInteger(1,#Decor.TUFTS)];decal.Face=Enum.NormalId.Front
+  decal.Color3=base:Lerp(TINTS[r:NextInteger(1,#TINTS)],r:NextNumber(0,.35))
+  decal.Parent=card
+  local pc=pieceAt(p)
+  local t: Tuft={part=card,base=p,h=h}
+  card.CFrame=tuftCFrame(t)
+  card.Parent=pc.model
+  table.insert(pc.tufts::{Tuft},t)
  end
  -- Flowers poke up through a bigger clump now and then.
  if rad>1.4 and r:NextNumber()<flowerChance then
   local m=model()
-  Decor.flowers(m,r,at,r:NextInteger(3,math.floor(4+rad*2)),rad*.7,tall*.85)
+  Decor.flowers(m,r,at,r:NextInteger(3,math.floor(4+rad*2)),rad*.7,tall*.6)
   table.insert(out,{model=m,at=at})
  end
 end
@@ -237,7 +266,7 @@ function Decor.start(ctx: any)
       pc.model:Destroy()
      else
       pc.model.Parent=folder
-      local bit={model=pc.model,at=Vector3.new(px,top,pz),shown=true}
+      local bit={model=pc.model,at=Vector3.new(px,top,pz),shown=true,tufts=pc.tufts}
       table.insert(out,bit);table.insert(bits,bit)
      end
     end
@@ -290,10 +319,39 @@ function Decor.start(ctx: any)
     if ground~=b.shown then
      b.shown=ground
      b.model.Parent=ground and folder or nil
+     if ground and b.tufts then for _,t in ipairs(b.tufts) do t.part.CFrame=tuftCFrame(t) end end
     end
    end
   end
  end
+ -- Turn every shown card to face the camera when the camera has turned.
+ local lastYaw,lastLean=math.huge,math.huge
+ local parts: {BasePart}={}
+ local frames: {CFrame}={}
+ game:GetService('RunService').RenderStepped:Connect(function()
+  local cam=workspace.CurrentCamera
+  if not cam then return end
+  local look=cam.CFrame.LookVector
+  local flat=Vector3.new(look.X,0,look.Z)
+  if flat.Magnitude<1e-3 then flat=Vector3.new(cam.CFrame.UpVector.X,0,cam.CFrame.UpVector.Z) end
+  if flat.Magnitude<1e-3 then return end
+  flat=flat.Unit
+  local yaw=math.atan2(flat.X,flat.Z)
+  local want=math.max(0,-math.asin(math.clamp(look.Y,-1,1)))*Decor.LEAN
+  local step=math.rad(Decor.TURN_DEG)
+  local dy=math.abs((yaw-lastYaw+math.pi)%(math.pi*2)-math.pi)
+  if dy<step and math.abs(want-lastLean)<step then return end
+  lastYaw,lastLean=yaw,want
+  -- A card's front (-Z) points back at the camera.
+  face=CFrame.lookAt(Vector3.zero,-flat);lean=want
+  table.clear(parts);table.clear(frames)
+  for _,b in ipairs(bits) do
+   if b.model and b.shown and b.tufts then
+    for _,t in ipairs(b.tufts) do table.insert(parts,t.part);table.insert(frames,tuftCFrame(t)) end
+   end
+  end
+  if #parts>0 then workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged) end
+ end)
  task.spawn(function()
   while folder.Parent do
    local ok,err=pcall(step)
