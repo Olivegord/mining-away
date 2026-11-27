@@ -273,6 +273,21 @@ function D.hubPlotPieces(): {{{number}}}
  end
  return out
 end
+-- Landmarks (owner, Nov 27: "the map is super duper flat rn. lets add some
+-- structures ... in a far out field"): authored scenery in Map.Landmarks
+-- (tools/studio_colonnade.lua). Each footprint, world x0,z0,x1,z1, is never
+-- dug (Server), and no ore spire (OreSpires) or grass bit (BiomeDecor)
+-- lands on it.
+D.LANDMARKS={
+ {name='Colonnade',x0=-745,z0=-20,x1=-605,z1=260}, -- the ruined arches, 700 studs west, facing the hub
+}
+function D.inLandmark(x: number,z: number,margin: number?): boolean
+ local m=margin or 0
+ for _,l in ipairs(D.LANDMARKS) do
+  if x>l.x0-m and x<l.x1+m and z>l.z0-m and z<l.z1+m then return true end
+ end
+ return false
+end
 D.HUB_SIDES=64
 D.HUB_K=nil :: number?
 -- Make this server's biomes from its world seed (again only if it changed).

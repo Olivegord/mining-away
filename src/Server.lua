@@ -3727,6 +3727,8 @@ do
  for _,f in ipairs(scene.fields or {}) do
   if f.part and f.part:IsA('BasePart') then box(f.part.CFrame,f.part.Size,4) end
  end
+ -- Landmarks (Map.Landmarks, DigCube.LANDMARKS) stand on solid ground.
+ for _,l in ipairs(DigCube.LANDMARKS or {}) do table.insert(F.blocked,{l.x0,l.z0,l.x1,l.z1}) end
  local run=scene.map and scene.map:FindFirstChild('CrystalRun')
  local flat=run and run:FindFirstChild('FlatGround')
  if flat and flat:IsA('BasePart') then box(flat.CFrame,flat.Size,0) end

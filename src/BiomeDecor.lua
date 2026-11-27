@@ -263,7 +263,7 @@ function Decor.start(ctx: any)
  local seed=ctx.seed%100000
  local function keep(pc: Piece,out: {Bit})
   local px,pz=pc.at.X,pc.at.Z
-  if px*px+pz*pz<Decor.HUB*Decor.HUB then pc.model:Destroy();return end
+  if px*px+pz*pz<Decor.HUB*Decor.HUB or D.inLandmark(px,pz,4) then pc.model:Destroy();return end
   pc.model.Parent=folder
   local bit={model=pc.model,at=Vector3.new(px,top,pz),shown=true}
   table.insert(out,bit);table.insert(bits,bit)
@@ -282,7 +282,7 @@ function Decor.start(ctx: any)
     local x=(i*C)+(a+r:NextNumber(.1,.9))*S
     local z=(j*C)+(b+r:NextNumber(.1,.9))*S
     local dense=math.clamp((D.noise3(x/sc.dense,7.7,z/sc.dense,seed)-Decor.PATCH_AT)/Decor.PATCH_EDGE,0,1)
-    if dense>0 and r:NextNumber()<dense and x*x+z*z>=Decor.HUB*Decor.HUB
+    if dense>0 and r:NextNumber()<dense and x*x+z*z>=Decor.HUB*Decor.HUB and not D.inLandmark(x,z,2)
      and math.abs(x)<D.GROUND_HALF-4 and math.abs(z)<D.GROUND_HALF-4
      and D.BIOMES[D.biomeAt(x,z)[3]].grass then
      local hn=math.clamp((D.noise3(x/sc.height,3.1,z/sc.height,seed)-.2)/.6,0,1)
@@ -340,7 +340,7 @@ function Decor.start(ctx: any)
   for _=1,n do
    local x,z=(i+r:NextNumber())*C,(j+r:NextNumber())*C
    local inField=math.abs(x)<D.GROUND_HALF-4 and math.abs(z)<D.GROUND_HALF-4
-   local onHub=x*x+z*z<Decor.HUB*Decor.HUB
+   local onHub=x*x+z*z<Decor.HUB*Decor.HUB or D.inLandmark(x,z,4)
    if inField and not onHub then
     local s=D.biomeAt(x,z)
     local pieces: {Piece}={}

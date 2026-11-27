@@ -84,6 +84,7 @@ local function place(D: any,seed: {number},k: number,r: number): (number?,number
  local function fits(x: number,z: number): boolean
   if x*x+z*z<(S.HUB_CLEAR+r)^2 then return false end
   if math.abs(x)>half-r or math.abs(z)>half-r then return false end
+  if D.inLandmark and D.inLandmark(x,z,r+24) then return false end -- clear of the landmarks
   local _,at=D.biomeAt(x,z)
   if at~=k then return false end
   for i=0,7 do
