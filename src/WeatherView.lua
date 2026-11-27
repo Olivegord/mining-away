@@ -24,7 +24,12 @@ local function rgb(r,g,b) return Color3.fromRGB(r,g,b) end
 local function mul(a,b) return Color3.new(a.R*b.R,a.G*b.G,a.B*b.B) end
 local function scale(c,k) return Color3.new(math.min(1,c.R*k),math.min(1,c.G*k),math.min(1,c.B*k)) end
 local function lum(c) return .3*c.R+.59*c.G+.11*c.B end
-local function ns(...) local t={} for i,v in ipairs({...}) do t[i]=NumberSequenceKeypoint.new(v[1],v[2]) end return NumberSequence.new(t) end
+local function ns(...) local t={} for i,v in ipairs({...}) do t[i]=NumberSequenceKeypoint.new(v[1],v[2],v[3] or 0) end return NumberSequence.new(t) end
+-- Every round weather particle. Owner, Nov 26: "the circle ash particles
+-- have a black outline. FIX THAT": Roblox's circleWhite.png keeps black in
+-- its see-through pixels, so a particle that does not glow blends its edge
+-- toward black. This soft dot (tools/soft_dot.py) is white in every pixel.
+local DOT='rbxassetid://76952181097321'
 
 -- Each front at full strength, laid over the day's light. air/decay are
 -- daylight colors, darkened with the sky at night. Owner, Nov 25: "most of
@@ -662,36 +667,46 @@ end
 -- Particles ride with the player: one holder per layer.
 function V:buildParticles()
  local f=self.folder
- local CIRCLE='rbxasset://textures/ui/VR/circleWhite.png'
+ local CIRCLE=DOT
  local SMOKE='rbxasset://textures/particles/smoke_main.dds'
  local SPARK='rbxasset://textures/particles/sparkles_main.dds'
  self.wind=holder('WeatherWind',f);self.wind.Size=Vector3.new(130,24,50)
  self.above=holder('WeatherAbove',f);self.above.Size=Vector3.new(120,2,120)
  self.around=holder('WeatherAround',f);self.around.Size=Vector3.new(90,36,90)
  self.ground=holder('WeatherGround',f);self.ground.Size=Vector3.new(100,2,100)
+ -- Ashfall fills a tall wide box round you, ground to 40 studs up, so the
+ -- whole view is falling softly (not a sheet dropped from one height).
+ self.ashfall=holder('WeatherAsh',f);self.ashfall.Size=Vector3.new(240,44,240)
  self.layers={
   -- Rock storm: thin grit streaks along the wind, slow veils of dust.
-  grit=emitter(self.wind,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(70,96),Lifetime=NumberRange.new(1.2,1.9),
-   Size=ns({0,.3},{1,.22}),Squash=ns({0,3},{1,3}),Orientation=Enum.ParticleOrientation.VelocityParallel,
-   Transparency=ns({0,1},{.12,.45},{.8,.6},{1,1}),Color=ColorSequence.new(rgb(206,170,134),rgb(150,112,82)),SpreadAngle=Vector2.new(4,7),
+  -- (Nov 26, with the ashfall rework: "make weather effects fit the game
+  -- better": finer, slower grit and fewer, smaller pebbles, so the storm
+  -- reads as weather, not an assault.)
+  grit=emitter(self.wind,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(44,60),Lifetime=NumberRange.new(1.8,2.8),
+   Size=ns({0,.2},{1,.15}),Squash=ns({0,3},{1,3}),Orientation=Enum.ParticleOrientation.VelocityParallel,
+   Transparency=ns({0,1},{.12,.55},{.8,.7},{1,1}),Color=ColorSequence.new(rgb(206,170,134),rgb(150,112,82)),SpreadAngle=Vector2.new(4,7),
    Acceleration=Vector3.new(0,-6,0)}),
   veil=emitter(self.wind,{Texture=SMOKE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(38,52),Lifetime=NumberRange.new(2.6,3.6),
    Size=ns({0,16},{1,30}),Transparency=ns({0,1},{.25,.7},{.75,.8},{1,1}),Color=ColorSequence.new(rgb(172,132,98)),
    Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-12,12),SpreadAngle=Vector2.new(6,4)}),
-  pebble=emitter(self.wind,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(48,64),Lifetime=NumberRange.new(1.4,2),
-   Size=ns({0,.32},{1,.26}),Transparency=ns({0,1},{.1,.1},{.9,.2},{1,1}),Color=ColorSequence.new(rgb(84,66,54)),
+  pebble=emitter(self.wind,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Front,Speed=NumberRange.new(34,46),Lifetime=NumberRange.new(2,2.8),
+   Size=ns({0,.22},{1,.18}),Transparency=ns({0,1},{.1,.1},{.9,.2},{1,1}),Color=ColorSequence.new(rgb(84,66,54)),
    Acceleration=Vector3.new(0,-30,0),SpreadAngle=Vector2.new(8,10)}),
   -- Ion front: ionised specks rising slowly, flickering.
   ions=emitter(self.around,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Top,Speed=NumberRange.new(.6,2.4),Lifetime=NumberRange.new(3,5),
    Size=ns({0,.07},{.5,.1},{1,0}),Transparency=ns({0,1},{.2,.2},{.3,.7},{.45,.15},{.6,.75},{.8,.25},{1,1}),
    Color=ColorSequence.new(rgb(196,214,255),rgb(168,150,255)),LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(25,25)}),
-  -- Ashfall: flakes drifting down, a few embers.
-  ash=emitter(self.above,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(2.5,4.5),Lifetime=NumberRange.new(8,11),
-   Size=ns({0,.3},{1,.22}),Transparency=ns({0,1},{.1,.15},{.85,.25},{1,1}),Color=ColorSequence.new(rgb(206,200,194),rgb(120,114,110)),
-   Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-60,60),SpreadAngle=Vector2.new(20,20)}),
-  ember=emitter(self.above,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(2,3.5),Lifetime=NumberRange.new(7,10),
-   Size=ns({0,.09},{1,.03}),Transparency=ns({0,1},{.1,.2},{.6,.4},{1,1}),Color=ColorSequence.new(rgb(255,150,84),rgb(255,96,60)),
-   LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(20,20)}),
+  -- Ashfall (owner, Nov 26: "a bigger particle system with smaller
+  -- particles that are more transparent, slower, and less windy"): fine
+  -- pale flecks all through the air round you, sinking slowly and barely
+  -- pushed by the wind (stepParticles), each fading in and out; a few
+  -- tiny embers among them.
+  ash=emitter(self.ashfall,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(.7,1.5),Lifetime=NumberRange.new(14,20),
+   Size=ns({0,.11,.04},{1,.09,.03}),Transparency=ns({0,1},{.15,.55},{.8,.62},{1,1}),Color=ColorSequence.new(rgb(222,216,210),rgb(178,172,168)),
+   SpreadAngle=Vector2.new(12,12),Drag=.15}),
+  ember=emitter(self.ashfall,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(.5,1.1),Lifetime=NumberRange.new(10,14),
+   Size=ns({0,.05},{1,.02}),Transparency=ns({0,1},{.15,.35},{.6,.5},{1,1}),Color=ColorSequence.new(rgb(255,170,110),rgb(255,120,84)),
+   LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(12,12)}),
   -- Rime haze: ice glinting in the air, mist along the ground.
   glint=emitter(self.around,{Texture=SPARK,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(.3,1.2),Lifetime=NumberRange.new(4,6),
    Size=ns({0,.12},{.5,.2},{1,0}),Transparency=ns({0,1},{.2,.3},{.35,.85},{.5,.2},{.7,.8},{1,1}),Color=ColorSequence.new(rgb(232,244,255)),
@@ -708,7 +723,7 @@ function V:buildParticles()
  self.layers.fireflies=emitter(self.around,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Top,Speed=NumberRange.new(.3,1.2),Lifetime=NumberRange.new(5,8),
   Size=ns({0,.12},{.5,.2},{1,.1}),Transparency=ns({0,1},{.15,.15},{.3,.7},{.45,.1},{.65,.6},{.8,.15},{1,1}),
   Color=ColorSequence.new(rgb(255,232,140),rgb(208,255,150)),LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(180,180),Drag=.6})
- self.RATES={dust={grit=480,veil=12,pebble=22},ion={ions=70},ash={ash=180,ember=8},rime={glint=70,mist=6},aurora={glint=12}}
+ self.RATES={dust={grit=360,veil=12,pebble=14},ion={ions=70},ash={ash=260,ember=10},rime={glint=70,mist=6},aurora={glint=12}}
  -- Each layer's own look, so the music can swell it and give it back.
  -- k: how much of the swell a layer takes (the big smoke veils barely).
  local K={motes=1,fireflies=1,glint=.6,ions=.6,ember=.6,ash=.4,grit=.25,pebble=.25,veil=.15,mist=.15}
@@ -828,10 +843,11 @@ function V:stepParticles(now,kind,L,look,m)
  local up=at+Vector3.new(0,8,0)-dir*48
  self.wind.CFrame=CFrame.lookAt(up,up+dir)
  self.above.CFrame=CFrame.new(at+Vector3.new(0,30,0))
+ self.ashfall.CFrame=CFrame.new(at+Vector3.new(0,20,0))
  self.around.CFrame=CFrame.new(at+Vector3.new(0,10,0))
  local foot=at.Y-2.5
  self.ground.CFrame=CFrame.lookAt(Vector3.new(at.X,foot,at.Z)-dir*20,Vector3.new(at.X,foot,at.Z)-dir*20+dir)
- self.layers.ash.Acceleration=dir*1.2;self.layers.glint.Acceleration=dir*.4
+ self.layers.ash.Acceleration=dir*.3;self.layers.ember.Acceleration=dir*.25;self.layers.glint.Acceleration=dir*.4
  local rates=kind and self.RATES[kind] or {}
  local WIND={grit=true,veil=true,pebble=true}
  local shelterMist=(self.state and m>0) and 2.5*m or 0
@@ -1031,7 +1047,7 @@ function V:finishRock(entry,kind,position)
 end
 function V:chips(position,r)
  local burst=holder('RockBurst',self.folder);burst.Position=position
- local e=emitter(burst,{Texture='rbxasset://textures/ui/VR/circleWhite.png',Shape=Enum.ParticleEmitterShape.Sphere,Speed=NumberRange.new(8,22),
+ local e=emitter(burst,{Texture=DOT,Shape=Enum.ParticleEmitterShape.Sphere,Speed=NumberRange.new(8,22),
   Lifetime=NumberRange.new(.4,.9),Drag=3,Acceleration=Vector3.new(0,-40,0),Size=ns({0,r*.25},{1,r*.12}),Transparency=ns({0,0},{.8,.2},{1,1}),
   Color=ColorSequence.new(rgb(110,92,78)),SpreadAngle=Vector2.new(180,180)})
  e:Emit(math.floor(8+r*5))
@@ -1516,7 +1532,7 @@ function V:land(position)
  local flash=holder('StrikeFlash',folder);flash.Position=position+Vector3.new(0,3,0)
  local light=Instance.new('PointLight');light.Range=46;light.Brightness=7;light.Color=rgb(190,212,255);light.Shadows=true;light.Parent=flash
  TweenService:Create(light,TweenInfo.new(.7,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Brightness=0}):Play()
- local sparks=emitter(flash,{Texture='rbxasset://textures/ui/VR/circleWhite.png',Shape=Enum.ParticleEmitterShape.Sphere,
+ local sparks=emitter(flash,{Texture=DOT,Shape=Enum.ParticleEmitterShape.Sphere,
   Speed=NumberRange.new(10,26),Lifetime=NumberRange.new(.3,.7),Drag=5,Acceleration=Vector3.new(0,-40,0),
   Size=ns({0,.12},{1,0}),Color=ColorSequence.new(rgb(232,240,255),rgb(160,180,255)),LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(180,180)})
  sparks:Emit(22)

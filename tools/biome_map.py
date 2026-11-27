@@ -8,8 +8,9 @@ should be BIOMES so you know what you are mining. so there should still be
 distinct cells" and "biomes should NOT line up with the plots".
 
 The 2048-stud field is cut into Voronoi regions around jittered seeds (about
-146 studs apart, so a border runs through plots at any angle, never along
-the 88-stud chunk grid). Each region is one flat colour:
+228 studs apart, a biome two or three plots across; "biomes should overall
+be larger": they were 146 at first; a border runs through plots at any
+angle, never along the 88-stud chunk grid). Each region is one flat colour:
 
   * kind (hue) = what it holds, in rainbow order around the hub: Ruby (red),
     Amber (orange), Sand (yellow, plain), Moss (green, plain), Quartz (blue),
@@ -41,13 +42,13 @@ DIGCUBE = ROOT / 'src' / 'DigCube.lua'
 OUT = ROOT / 'assets' / 'biomes'
 
 HALF = 1024      # the field runs -1024..1024 in x and z (DigCube.GROUND_HALF)
-N = 14           # seeds per side: 146-stud cells
+N = 9            # seeds per side: 228-stud cells (owner, Nov 26: "biomes should overall be larger"; 14 was 146)
 JITTER = .42     # seed jitter, a share of a cell (D.biomeAt searches 5 x 5)
 SEED = 2611262
 RES = 1024       # texture pixels per side (2 studs a pixel)
 SS = 4           # supersamples per axis: smooth, crisp borders
-SOFT, FIRM = 300, 700  # studs from the hub where firm and hard ground begin
-HUB_SOFT = 230   # always soft this close to the hub
+SOFT, FIRM = 380, 760  # studs from the hub where firm and hard ground begin
+HUB_SOFT = 260   # always soft this close to the hub
 
 # Rainbow order around the hub. (name, colour per tier: soft, firm, hard.)
 # Even the soft tier is a clear colour: paler tints read white under the
