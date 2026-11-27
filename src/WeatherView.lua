@@ -90,13 +90,16 @@ V.MOON_SIZE=28
 -- situations"): a little glow at dawn and dusk, more at night.
 -- Cozy (Nov 26): softer glow everywhere, and night no longer the brightest
 -- bloom (it lifted the whole screen into a wash).
-V.DAY_FX={[1]={bloom=.35,dof=.06},[2]={bloom=.55,dof=.1},[3]={bloom=.3,dof=.06},[4]={bloom=.42,dof=.08},[5]={bloom=.5,dof=.1}}
+V.DAY_FX={[1]={bloom=.35,dof=.06},[2]={bloom=.55,dof=.1},[3]={bloom=.3,dof=.06},[4]={bloom=.42,dof=.08},[5]={bloom=.5,dof=.1},
+ -- Clear day (Nov 26, readable): barely any glow, so only lit things shine.
+ [6]={bloom=.12,dof=.05}}
 V.DAY_CLOUDS={
  [1]={cover=.36,density=.5,color=rgb(255,255,255),rays=.05},
  [2]={cover=.44,density=.55,color=rgb(255,196,170),rays=.18},
  [3]={cover=.3,density=.48,color=rgb(255,244,226),rays=.09},
  [4]={cover=.26,density=.5,color=rgb(112,122,160),rays=0},
  [5]={cover=.42,density=.55,color=rgb(255,214,214),rays=.14},
+ [6]={cover=.34,density=.5,color=rgb(244,246,250),rays=0},
 }
 
 local function shield(e)

@@ -609,11 +609,25 @@ table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.72,ambient=.62,
 -- peach horizon fading to lavender, lilac shadows, no over-exposed haze.
 table.insert(Fun.LIGHTS,{name='Dawn',lamp=rgb(255,186,176),sun=.78,ambient=.76,outdoor=.78,ambientTint=rgb(230,210,248),outdoorTint=rgb(226,212,252),exposure=.1,haze=1,density=1.4,diffuse=.6,clock=6.4,shadow=.26,
  saturation=.03,contrast=.06,airColor=rgb(255,206,196),airDecay=rgb(170,150,214),glare=.35,minHaze=1.8,sunTint=rgb(255,204,184),tint=rgb(255,238,234),bottomTint=rgb(62,46,92),offset=.2})
+-- Owner, Nov 26 (seventeenth follow-up): "keep the current lighting as
+-- presets and make everything more readable. i currently feel like getting
+-- flashbanged when i play". Seen in Play: the pastel day ran the sun at 2.65
+-- over a pale haze with glare, so the cream ground burned out to white and
+-- went past the mining bloom's threshold (1.3, meant for glowing things
+-- only), and the whole screen haloed. The five presets above stay exactly
+-- as they were on the lamp. Clear day is the new default: about two-thirds
+-- of the sun, a neutral (not yellow) key so pale ground stays a colour, a
+-- slightly lower fill so faces and pits have form, crisper shadows, thin
+-- clear air without glare, and the authored +.18 saturation pulled back.
+table.insert(Fun.LIGHTS,{name='Clear day',lamp=rgb(196,226,255),sun=.66,ambient=.8,outdoor=.74,ambientTint=rgb(222,230,246),outdoorTint=rgb(216,226,248),
+ diffuse=.75,specular=.6,shadow=.22,exposure=-.12,sunTint=rgb(255,247,234),saturation=-.08,contrast=.08,tint=rgb(255,254,250),bottomTint=rgb(30,36,50),
+ haze=.45,density=.75,glare=0,airColor=rgb(188,210,236),airDecay=rgb(104,142,198)})
+Fun.CLEAR_DAY=#Fun.LIGHTS
 -- Owner, Nov 23 (night): "keep the current lighting as a preset, but bring
--- back the pastel lighting for the default". Pastel day stays the preset a
--- fresh start shows; since Nov 24 the lamp's first setting is the day
--- cycle, then each preset held fixed.
-Fun.DEFAULT_LIGHT=1
+-- back the pastel lighting for the default". Since Nov 26 (above) the
+-- default is Clear day; Pastel day is still on the lamp. Since Nov 24 the
+-- lamp's first setting is the day cycle, then each preset held fixed.
+Fun.DEFAULT_LIGHT=Fun.CLEAR_DAY
 local lightState={index=Fun.DEFAULT_LIGHT,lock=Fun.DEFAULT_LIGHT,pitFill=1,pitExposure=0}
 Fun.lightState=lightState
 -- The authored Lighting, snapshotted once; every preset is relative to it.
@@ -795,6 +809,36 @@ function Fun.lightSwitch(parent,at,beforeCycle)
  end
  table.insert(lightState.switches,{lamp=lamp,glow=glow,prompt=prompt})
  return model
+end
+-- The stud texture on everything (owner, Nov 26: "also give everything the
+-- stud texture"). Roblox's own Studs surface on every face of every block
+-- and wedge in the world, the authored map and anything made later (rock,
+-- ground, drones, props), set on this client only: no instance per face,
+-- nothing replicated, and surfaces no longer join parts at run time. Balls,
+-- cylinders, meshes and unions have no surfaces and keep their look.
+local STUDS=Enum.SurfaceType.Studs
+local FACES={'TopSurface','BottomSurface','FrontSurface','BackSurface','LeftSurface','RightSurface'}
+local function stud(part)
+ if not (part:IsA('Part') or part:IsA('WedgePart') or part:IsA('CornerWedgePart')) then return end
+ if part:IsA('Part') and part.Shape~=Enum.PartType.Block then return end
+ if part:GetAttribute('NoStuds') then return end
+ for _,face in ipairs(FACES) do
+  if part[face]~=STUDS then part[face]=STUDS end
+ end
+end
+function Fun.studs(root)
+ root=root or workspace
+ if lightState.studsOn then return end
+ lightState.studsOn=true
+ root.DescendantAdded:Connect(function(child)
+  if child:IsA('BasePart') then pcall(stud,child) end
+ end)
+ task.spawn(function()
+  for i,child in ipairs(root:GetDescendants()) do
+   if child:IsA('BasePart') then pcall(stud,child) end
+   if i%4000==0 then task.wait() end
+  end
+ end)
 end
 -- Depth of field for play: sharp from the camera out well past the player,
 -- so the whole dig and the crew stay crisp, with only the far walls and

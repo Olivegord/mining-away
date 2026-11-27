@@ -87,7 +87,9 @@ W.CLOCK0=5
 -- lit more than the day. Sunset now hands over to Night across the sunset
 -- itself, 17.3 to 18.3, so the fill rises as the sun goes and the total
 -- keeps falling; Night is lit below dusk, Dawn above Night.)
-W.DAY_ORDER={{5,5,7.5},{1,7.5,13.5},{3,13.5,16.5},{2,16.5,18.3,1},{4,18.3,29}}
+-- The day's own slot is Clear day (6, Nov 26: readable, not a flashbang);
+-- the Pastel day (1) is still on the lamp.
+W.DAY_ORDER={{5,5,7.5},{6,7.5,13.5},{3,13.5,16.5},{2,16.5,18.3,1},{4,18.3,29}}
 W.DAY={}
 do
  for _,entry in ipairs(W.DAY_ORDER) do

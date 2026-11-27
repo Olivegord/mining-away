@@ -110,7 +110,7 @@ end)
 return {frozen=frozen,freeze=freezeGame}
 end)()
 local presentation=Presentation.new({parent=localFX,audio=soundscape})
-Presentation.Fun.colorPop();Presentation.Fun.applyLight(Presentation.Fun.DEFAULT_LIGHT);Presentation.Fun.particles() -- start on Pastel day (owner, Nov 23 night); the lamp switches
+Presentation.Fun.colorPop();Presentation.Fun.applyLight(Presentation.Fun.DEFAULT_LIGHT);Presentation.Fun.particles();Presentation.Fun.studs() -- start on Clear day (owner, Nov 26: readable; the old presets stay on the lamp) with studs on every block
 -- The day-night cycle and the weather (owner, Nov 24) take the light over
 -- from here; the lamp can still hold a preset.
 do
