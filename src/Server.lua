@@ -9129,17 +9129,13 @@ addPlayer=function(pl)
   local firstField=scene.runStart or scene.fields[1].center
   if scene.fieldTools then scene.fieldTools:clear(p) end
   p.hazardAt={}
-  -- Cozy (owner, Nov 26: "no dying"): nothing takes health, and health is
-  -- endless so no hit of any size can bring it to zero (seen in Play: a
-  -- 150 hit on 100 health killed in one step, before any restore could run).
-  -- Anything that lowers it is undone at once; a body never falls apart.
+  -- Health is only lost on locked ground (owner, Nov 27; scene.zoneStep),
+  -- and never reaches zero: run dry and you are sent home whole (still no
+  -- dying, owner Nov 26). Hits elsewhere only ragdoll (PlayerHazards).
   local humanoid=ch:FindFirstChildOfClass('Humanoid') or ch:WaitForChild('Humanoid',5)
   if humanoid then
    humanoid.BreakJointsOnDeath=false
-   humanoid.MaxHealth=math.huge;humanoid.Health=math.huge
-   humanoid.HealthChanged:Connect(function(health)
-    if health>0 and health<humanoid.MaxHealth then humanoid.Health=humanoid.MaxHealth end
-   end)
+   humanoid.MaxHealth=100;humanoid.Health=100
   end
   if p.characterReady then leaveField(p,nil,nil,true) end
   p.characterReady=true
@@ -9228,8 +9224,44 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
   end
   return out
  end})
+-- Locked ground hurts (owner, Nov 27: "have it damage the player when you
+-- are in the biome you have not unlocked yet ... the field does not stop you
+-- but you take damage"). DigCube.lockedAt is the rule; the client draws the
+-- borders (BorderField). About 8 s inside empties you; then you are sent
+-- home with full health instead of dying. Health comes back outside.
+scene.zone={dps=12,regen=25,regenAfter=2}
+function scene.zoneStep(dt: number)
+ local Z=scene.zone
+ for _,p in pairs(profiles) do
+  local hr=characterRoot(p)
+  local humanoid=hr and p.player.Character:FindFirstChildOfClass('Humanoid')
+  if humanoid then
+   local pos=hr.Position
+   local inside=DigCube.lockedAt(pos.X,pos.Z)
+   if p.player:GetAttribute('MA_LockedGround')~=(inside or nil) then p.player:SetAttribute('MA_LockedGround',inside or nil) end
+   if inside then
+    p.zoneHurtAt=now
+    local health=humanoid.Health-Z.dps*dt
+    if health<=1 then
+     local seat=humanoid.SeatPart
+     local weld=seat and seat:FindFirstChild('SeatWeld')
+     if weld then weld:Destroy() end
+     humanoid.Sit=false
+     humanoid.Health=humanoid.MaxHealth
+     p.player.Character:PivotTo(CFrame.new((scene.spawnPosition or home)+Vector3.new(0,4,0)))
+     p.player:SetAttribute('MA_SentHomeAt',now)
+    else
+     humanoid.Health=health
+    end
+   elseif humanoid.Health<humanoid.MaxHealth and now-(p.zoneHurtAt or 0)>Z.regenAfter then
+    humanoid.Health=math.min(humanoid.MaxHealth,humanoid.Health+Z.regen*dt)
+   end
+  end
+ end
+end
 RunService.Heartbeat:Connect(function(dt: number)
  now=workspace:GetServerTimeNow()
+ scene.zoneStep(math.min(dt,.1))
  scene.helpers:step(math.min(dt,.1))
  scene.stepClusterShots()
  discoveries:Step()

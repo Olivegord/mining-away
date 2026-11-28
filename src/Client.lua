@@ -2153,12 +2153,10 @@ task.spawn(function()
   -- Little bits on each biome (grass tufts, boulders, chips, slivers).
   local fine,why=pcall(Presentation.Decor.start,{dig=pickupView.digModule.DigCube,seed=field:GetAttribute('WorldSeed')})
   if not fine then warn('[Decor] '..tostring(why)) end
-  -- Mist over the ground past Ruby (Presentation.Fog): curtains on the
-  -- frontier, a shell round the camera past it, far landmarks hidden.
-  task.spawn(function()
-   local okFog,whyFog=pcall(Presentation.Fog.start,{dig=pickupView.digModule.DigCube,map=world:FindFirstChild('Map')})
-   if not okFog then warn('[Fog] '..tostring(whyFog)) end
-  end)
+  -- Forcefield walls on the borders of locked ground, only near you
+  -- (Presentation.Border; the server drains health past them).
+  local okBorder,whyBorder=pcall(Presentation.Border.start,{dig=pickupView.digModule.DigCube})
+  if not okBorder then warn('[Border] '..tostring(whyBorder)) end
  end
  local ok,err=pcall(Presentation.Spires.start,{dig=pickupView.digModule.DigCube,gems=RockFinish.Gems})
  if not ok then warn('[Spires] '..tostring(err)) end

@@ -538,6 +538,52 @@ function D.biomeAt(x: number,z: number): ({number},number)
  end
  return seeds[best],best
 end
+-- Locked ground (owner, Nov 27: "there is no solution for fog. instead,
+-- just have it damage the player when you are in the biome you have not
+-- unlocked yet ... render forcefield walls at each of the borders"): an ore
+-- biome whose ore is past UNLOCKED_ORE (1 Amber, 2 Ruby, 3 Quartz, 4 Violet,
+-- 5 Diamond). Grass and the hub are never locked. The server drains health
+-- there (Server.lua, scene.zoneStep); clients draw the borders
+-- (BorderField.lua). One number for everyone for now (testing: up to Ruby).
+D.UNLOCKED_ORE=2
+function D.lockedAt(x: number,z: number): boolean
+ if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return false end
+ local b=D.BIOMES[D.biomeAt(x,z)[3]]
+ return b~=nil and b.ore~=nil and b.ore>D.UNLOCKED_ORE
+end
+-- The straight edges between locked and open ground: {x1,z1,x2,z2,k} with
+-- k the locked biome behind the edge. Each Voronoi edge belongs to one
+-- locked cell; the field's own rim is left out.
+function D.lockedBorders(): {{number}}
+ local out={}
+ if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return out end
+ local seeds=D.BIOME_SEEDS :: {{number}}
+ local H=D.GROUND_HALF-1
+ for k=1,#seeds do
+  if k~=D.HUB_K then
+   local s=seeds[k]
+   local b=D.BIOMES[s[3]]
+   if b and b.ore and b.ore>D.UNLOCKED_ORE then
+    local poly=D.biomePoly(k)
+    for i=1,#poly do
+     local a,c=poly[i],poly[i%#poly+1]
+     local mx,mz=(a[1]+c[1])/2,(a[2]+c[2])/2
+     local ex,ez=c[1]-a[1],c[2]-a[2]
+     local len=math.sqrt(ex*ex+ez*ez)
+     if len>.5 then
+      local nx,nz=ez/len,-ex/len
+      if nx*(mx-s[1])+nz*(mz-s[2])<0 then nx,nz=-nx,-nz end
+      local ox,oz=mx+nx*3,mz+nz*3
+      if math.abs(ox)<H and math.abs(oz)<H and not D.lockedAt(ox,oz) then
+       table.insert(out,{a[1],a[2],c[1],c[2],k})
+      end
+     end
+    end
+   end
+  end
+ end
+ return out
+end
 -- What a player reads off the ground: 'Ruby', 'hard', its colour.
 function D.biomeInfo(x: number,z: number): (string,string,Color3,number)
  local s,k=D.biomeAt(x,z)
