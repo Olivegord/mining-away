@@ -83,7 +83,7 @@ return function(GV,Nodes,Mods,ModFX)
   -- The reel panel.
   local W=528
   local panel=Instance.new('Frame');panel.Name='Reel';panel.BorderSizePixel=0;panel.BackgroundColor3=SOOT;panel.AnchorPoint=Vector2.new(.5,1)
-  panel.Position=UDim2.new(.5,0,1,-148);panel.Size=UDim2.fromOffset(W,136);panel.Visible=false;panel.Parent=gui
+  panel.Position=UDim2.new(.5,0,1,-92);panel.Size=UDim2.fromOffset(W,136);panel.Visible=false;panel.Parent=gui
   surface(panel,'dusk')
   local mods=Instance.new('Frame');mods.Name='Mods';mods.BackgroundTransparency=1;mods.Position=UDim2.fromOffset(8,8);mods.Size=UDim2.fromOffset(340,24);mods.ZIndex=2;mods.Parent=panel
   local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.Padding=UDim.new(0,4);list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=mods
@@ -125,10 +125,12 @@ return function(GV,Nodes,Mods,ModFX)
   local odds=text(oddsBlock,'Text','',18,BOLD,SOOT);odds.Size=UDim2.fromScale(1,1);odds.ZIndex=4
   local luck=block(carousel,'Luck',MINT,CW/2+136,124,64,36);luck.ZIndex=3;luck.Visible=false
   local luckText=text(luck,'Text','x2',22,HEAVY,SOOT);luckText.Size=UDim2.fromScale(1,1);luckText.ZIndex=4
+  -- (Sized to the window: a small one gets a smaller panel.)
+  local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
   self.gameGui={gui=gui,prompt=prompt,panel=panel,mods=mods,breaks=breaks,track=track,zone=zone,marker=marker,core=core,hint=hint,
    fill=fill,strain=strain,flash=flash,carousel=carousel,window=window,strip=strip,nameBlock=nameBlock,name=name,oddsBlock=oddsBlock,
-   odds=odds,luck=luck,luckText=luckText,cardW=80,CW=CW}
+   odds=odds,luck=luck,luckText=luckText,cardW=80,CW=CW,scale=scale}
   return self.gameGui
  end
 
@@ -165,8 +167,8 @@ return function(GV,Nodes,Mods,ModFX)
   ui.prompt.Visible=false
   for _,c in ipairs(ui.mods:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
   for _,b in ipairs(ui.breaks) do b.BackgroundColor3=DEEP end
-  ui.panel.Visible=true;ui.panel.Position=UDim2.new(.5,0,1,-100)
-  TweenService:Create(ui.panel,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,1,-148)}):Play()
+  ui.panel.Visible=true;ui.panel.Position=UDim2.new(.5,0,1,-40)
+  TweenService:Create(ui.panel,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,1,-92)}):Play()
   if self.ctx.audio then self.ctx.audio:play('geode_windup',rec.part.Position,{level=.6,pitch=.9}) end
  end
  function GV:gameEnd()
@@ -279,8 +281,10 @@ return function(GV,Nodes,Mods,ModFX)
   local away=flat(P-rock)
   local d=away.Magnitude>1 and away.Unit or -flat(root.CFrame.LookVector).Unit
   local span=math.clamp(away.Magnitude,6,40)
-  local eye=P+d*(10+span*.25)+Vector3.yAxis*(7+span*.2)
-  local look=P:Lerp(Vector3.new(rock.X,math.max(rock.Y,P.Y-6),rock.Z),.55)+Vector3.yAxis
+  -- (Low and close enough that you stand just above the reel panel, the
+  -- geode further up the screen beyond you.)
+  local eye=P+d*(8+span*.18)+Vector3.yAxis*(4.5+span*.1)
+  local look=P:Lerp(Vector3.new(rock.X,math.max(rock.Y,P.Y-6),rock.Z),.3)+Vector3.yAxis*1.2
   local cf=CFrame.lookAt(eye,look)
   -- A kick on every break and the landing.
   g.shake=math.max(0,(g.shake or 0)-clock+(g.shakeClock or clock));g.shakeClock=clock
@@ -323,6 +327,8 @@ return function(GV,Nodes,Mods,ModFX)
    return
   end
   local ui=self.gameGui
+  local cam=workspace.CurrentCamera
+  if cam then ui.scale.Scale=math.clamp(cam.ViewportSize.Y/860,.62,1.1) end
   local rec=g.rec;local part=rec.part
   -- The rope went (it snapped, the chunk went) before it flew: just stop.
   local flyAt=part.Parent and (part:GetAttribute('FlyAt') or 0) or 0
@@ -347,9 +353,9 @@ return function(GV,Nodes,Mods,ModFX)
   if g.phase=='play' then
    -- The grip zone and the geode on the bar.
    local width=math.max(T.ZONE_MIN,T.ZONE+T.ZONE_CREW*crew-T.ZONE_ROUND*(g.round-1))
-   -- (Studio test hook: shared.GeodeAutoPlay = breaks to play cleanly
+   -- (Studio test hook: the LocalPlayer attribute GeodeAutoPlay = breaks to play cleanly
    -- before letting go, so a recording runs the whole pull.)
-   local auto=RunService:IsStudio() and tonumber(shared.GeodeAutoPlay)
+   local auto=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoPlay'))
    if auto then g.holding=g.breaksSeen<auto and g.marker>g.zone+width*.5 end
    g.zoneV+=(g.holding and T.PUSH or -T.FALL)*dt
    g.zone+=g.zoneV*dt
