@@ -2,10 +2,20 @@
 -- game, such as loading screen etc"). Bundled as Interface.Boot (the client
 -- bundle has no room for another top-level local).
 --
--- 1. Loading: a dark card with the wordmark and a bar that follows real
---    steps (world, assets, character, save, client ready), never a timer.
--- 2. Title: the card lifts off the live world, the camera slowly circles the
---    hub, PLAY waits (click, tap, Enter, Space or gamepad A).
+-- Reworked (owner, Nov 27: "rework the loading screen. after it is done, i
+-- still see stuff going on in the bg??? also remove the tv static loader.
+-- instead the text should be bigger and have mesh gradient elements in
+-- rectangles"):
+-- 1. Loading: flat bone, no grain, nothing moving behind it. The name is
+--    set large in two mesh-gradient rectangles (Flat.mesh); under it six
+--    rectangles, one per real step (world, assets, character, save, ground,
+--    client ready), fill with mesh gradients as the steps finish, never a
+--    timer. The ground step waits until the world has stopped building: the
+--    area round you and the hub streamed in, the dig field's chunks round
+--    you built (DigCubeView sets MA_GroundPending) and no burst of new parts
+--    for a second. Only then does the screen lift.
+-- 2. Title: the screen lifts off the live world, the camera slowly circles
+--    the hub, the name rises, PLAY waits (click, tap, Enter, Space or A).
 -- 3. Play: the camera flies down behind your character into the normal
 --    game view, the HUD comes back and the controls are handed over.
 --
@@ -20,16 +30,26 @@ local ContentProvider=game:GetService('ContentProvider')
 local StarterGui=game:GetService('StarterGui')
 
 local B={}
--- Flat (owner, Nov 25 UI overhaul, after the reference cube film): warm
--- taupe under live grain, Builder Mono, square blocks.
-local INK=Color3.fromRGB(46,43,43)
-local PAPER=Color3.fromRGB(246,244,243)
-local MUTED=Color3.fromRGB(232,227,226)
-local ACCENT=Color3.fromRGB(246,244,243)
-local MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
-local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
-local STEPS={'world','assets','character','profile','ready'}
-local STATUS={world='Finding the hub',assets='Polishing crystals',character='Waking your drones',profile='Reading your save',ready='Charging up'}
+-- Drawn on a 1920x1080 canvas on the 8 px grid, scaled to fit the screen.
+local W,H=1920,1080
+local BONE=Color3.fromRGB(246,244,243)
+local STONE=Color3.fromRGB(226,220,219)
+local SOOT=Color3.fromRGB(78,73,72)
+local ASH=Color3.fromRGB(128,121,119)
+local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
+local BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+local MEDIUM=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
+local STEPS={'world','assets','character','profile','ground','ready'}
+local STATUS={world='Finding the hub',assets='Polishing crystals',character='Waking your drones',profile='Reading your save',ground='Laying the ground',ready='Charging up'}
+-- The mesh each step's rectangle fills with, left to right.
+local CELL_MESH={'ore','mint','gold','ember','aurora','dusk'}
+-- The column everything lines up in, and the step rectangles in it.
+local X0,COL=392,1136
+local CELL_W,CELL_H,GAP=176,72,16
+local LOADER_Y,PLAY_Y=640,672
+local BRAND_Y=396 -- the name's middle while loading; it rises on the title
+local QUIET=40 -- new parts in half a second that still count as a quiet world
+local MAX_WAIT=25 -- seconds: lift anyway, whatever is still missing
 local TIPS={
  'Weather fronts mark the ore you gather in them. Marked ore sells for more.',
  'Tow gems home on your tether (E) and drop them at the counter.',
@@ -50,12 +70,43 @@ local state=nil
 
 local function ease(t) t=math.clamp(t,0,1);return 1-(1-t)^3 end
 local function easeInOut(t) t=math.clamp(t,0,1);return t<.5 and 4*t*t*t or 1-(-2*t+2)^3/2 end
-local function text(parent,name,font,size,color)
- local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.FontFace=(font==Enum.Font.Michroma or font==Enum.Font.BuilderSansExtraBold) and MONO_BOLD or MONO;t.TextSize=size
- t.TextColor3=color;t.Text='';t.AnchorPoint=Vector2.new(.5,.5);t.Size=UDim2.fromOffset(600,size+8);t.Parent=parent
+-- A label over its parent's mesh. Roblox draws text at most 100 px, so a
+-- bigger word is drawn at 100 and scaled up (UIScale) about its middle.
+local function text(parent,name,font,size,color,props)
+ local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.FontFace=font;t.TextColor3=color;t.Text=''
+ t.Size=UDim2.fromScale(1,1);t.ZIndex=(parent:IsA('GuiObject') and parent.ZIndex or 1)+2
+ for k,v in pairs(props or {}) do t[k]=v end
+ if size>100 then
+  local k=size/100
+  t.TextSize=100;t.Size=UDim2.fromOffset(t.Size.X.Offset/k,t.Size.Y.Offset/k)
+  local up=Instance.new('UIScale');up.Scale=k;up.Parent=t
+ else t.TextSize=size end
+ t.Parent=parent
  return t
 end
-local function corner(parent,_radius) local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,0);c.Parent=parent;return c end
+-- A square rectangle filled with a real mesh gradient. The image keeps the
+-- rectangle's full size, so growing the rectangle reveals it, never squashes it.
+local function rect(flat,parent,name,mesh,x,y,w,h)
+ local f=Instance.new('Frame');f.Name=name;f.Position=UDim2.fromOffset(x,y);f.Size=UDim2.fromOffset(w,h);f.BorderSizePixel=0
+ f.BackgroundColor3=flat and flat.MESH_BASE[mesh] or STONE;f.ClipsDescendants=true
+ f.ZIndex=(parent:IsA('GuiObject') and parent.ZIndex or 1)+1;f.Parent=parent
+ local img=flat and flat.mesh(f,mesh,{Size=UDim2.fromOffset(w,h)}) or nil
+ return f,img
+end
+local function onMesh(flat,mesh,fallback) return flat and flat.ON_MESH[mesh] or fallback end
+local function list(...)
+ local out={}
+ for i=1,select('#',...) do local o=select(i,...);if o then table.insert(out,o) end end
+ return out
+end
+-- 0 shown, 1 gone: each object's own transparency.
+local function fade(objects,a)
+ for _,o in ipairs(objects) do
+  if o:IsA('ImageLabel') then o.ImageTransparency=a
+  elseif o:IsA('TextLabel') then o.TextTransparency=a
+  else o.BackgroundTransparency=a end
+ end
+end
 
 -- The first gameplay view for a character at `position` facing `lookAt`:
 -- high and steep, so the hub and the field sit below it. Built the way
@@ -86,62 +137,59 @@ local function play(name,level)
 end
 
 local function build(pg)
+ local flat=Shops and Shops.Flat
  local gui=Instance.new('ScreenGui');gui.Name='MiningAwayBoot';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false
  gui.DisplayOrder=60;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+ -- Flat bone over everything while loading: no grain, nothing moving.
  local cover=Instance.new('Frame');cover.Name='Cover';cover.Size=UDim2.fromScale(1,1);cover.BorderSizePixel=0
- cover.BackgroundColor3=Color3.fromRGB(168,160,159);cover.Parent=gui
- local flat=Shops and Shops.Flat
- -- (Owner, Nov 26: gradients everywhere, real mesh gradients.) The loading
- -- cover is the aurora mesh gradient, drifting, under the faint grain.
- local coverMesh=flat and flat.mesh(cover,'aurora') or nil
- local grain=flat and select(2,flat.grain(cover,.12)) or nil
- -- Over the live world on the title: dark at the top and bottom edges, clear
- -- in the middle, so the wordmark and PLAY read on any sky.
- local vignette=Instance.new('Frame');vignette.Name='Vignette';vignette.Size=UDim2.fromScale(1,1);vignette.BorderSizePixel=0
- vignette.BackgroundColor3=INK;vignette.BackgroundTransparency=1;vignette.Parent=gui
-
- local brand=Instance.new('Frame');brand.Name='Brand';brand.AnchorPoint=Vector2.new(.5,.5);brand.Position=UDim2.fromScale(.5,.42)
- brand.Size=UDim2.fromOffset(600,170);brand.BackgroundTransparency=1;brand.Parent=gui
+ cover.BackgroundColor3=BONE;cover.Parent=gui
+ local canvas=Instance.new('Frame');canvas.Name='Canvas';canvas.AnchorPoint=Vector2.new(.5,.5);canvas.Position=UDim2.fromScale(.5,.5)
+ canvas.Size=UDim2.fromOffset(W,H);canvas.BackgroundTransparency=1;canvas.ZIndex=2;canvas.Parent=gui
+ local fit=Instance.new('UIScale');fit.Parent=canvas
+ -- The name, large, in two mesh rectangles: DRONE on the ore pastels,
+ -- REVOLUTION on dusk under it.
+ local brand=Instance.new('Frame');brand.Name='Brand';brand.AnchorPoint=Vector2.new(.5,.5);brand.Position=UDim2.fromOffset(W/2,BRAND_Y)
+ brand.Size=UDim2.fromOffset(COL,360);brand.BackgroundTransparency=1;brand.ZIndex=2;brand.Parent=canvas
  local brandScale=Instance.new('UIScale');brandScale.Parent=brand
- local glyph=Instance.new('Frame');glyph.Name='Crystal';glyph.AnchorPoint=Vector2.new(.5,.5);glyph.Position=UDim2.fromOffset(300,14)
- glyph.Size=UDim2.fromOffset(16,16);glyph.Rotation=45;glyph.BackgroundColor3=ACCENT;glyph.BorderSizePixel=0;glyph.Parent=brand
- local ring=Instance.new('Frame');ring.Name='Facet';ring.AnchorPoint=Vector2.new(.5,.5);ring.Position=UDim2.fromOffset(300,14)
- ring.Size=UDim2.fromOffset(28,28);ring.Rotation=45;ring.BackgroundTransparency=1;ring.Parent=brand
- local ringEdge=Instance.new('UIStroke');ringEdge.Color=ACCENT;ringEdge.Thickness=1.5;ringEdge.Transparency=.35;ringEdge.Parent=ring
- local drone=text(brand,'Drone',Enum.Font.Michroma,64,PAPER);drone.Position=UDim2.fromOffset(300,78);drone.Text='DRONE'
- drone.TextStrokeTransparency=1
- local revolution=text(brand,'Revolution',Enum.Font.BuilderSansMedium,16,MUTED);revolution.Position=UDim2.fromOffset(300,128);revolution.Text='R E V O L U T I O N'
- revolution.TextStrokeTransparency=1
- local loader=Instance.new('Frame');loader.Name='Loader';loader.AnchorPoint=Vector2.new(.5,.5);loader.Position=UDim2.fromScale(.5,.64)
- loader.Size=UDim2.fromOffset(280,40);loader.BackgroundTransparency=1;loader.Parent=gui
- local track=Instance.new('Frame');track.Name='Track';track.Size=UDim2.fromOffset(280,4);track.BorderSizePixel=0
- track.BackgroundColor3=PAPER;track.BackgroundTransparency=.86;track.Parent=loader;corner(track,2)
- local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromScale(0,1);fill.BorderSizePixel=0;fill.BackgroundColor3=ACCENT;fill.Parent=track;corner(fill,2)
- -- The bar fills along the ground's spectrum (a linear gradient: it changes).
- if flat then fill.BackgroundColor3=Color3.new(1,1,1);flat.linear(fill,flat.SPECTRUM) end
- local status=text(loader,'Status',Enum.Font.BuilderSansMedium,12,MUTED);status.Position=UDim2.fromOffset(140,24)
- local tip=text(gui,'Tip',Enum.Font.BuilderSansMedium,13,MUTED);tip.AnchorPoint=Vector2.new(.5,1);tip.Position=UDim2.new(.5,0,1,-34)
- tip.Size=UDim2.new(1,-48,0,22);tip.TextWrapped=true;tip.RichText=true;tip.TextStrokeTransparency=1
- local lip=Instance.new('Frame');lip.Name='PlayLip';lip.AnchorPoint=Vector2.new(.5,.5);lip.Position=UDim2.new(.5,0,.66,6)
- lip.Size=UDim2.fromOffset(200,48);lip.BackgroundColor3=INK;lip.BorderSizePixel=0;lip.Visible=false;lip.Parent=gui;corner(lip,14)
- local button=Instance.new('TextButton');button.Name='Play';button.AnchorPoint=Vector2.new(.5,.5);button.Position=UDim2.fromScale(.5,.66)
- button.Size=UDim2.fromOffset(200,48);button.BackgroundColor3=ACCENT;button.AutoButtonColor=false;button.Text='PLAY'
- button.FontFace=MONO_BOLD;button.TextSize=18;button.TextColor3=INK;button.Visible=false;button.Parent=gui;corner(button,14)
- local buttonEdge=Instance.new('UIStroke');buttonEdge.Color=PAPER;buttonEdge.Thickness=0;buttonEdge.Transparency=1
- buttonEdge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;buttonEdge.Parent=button
- local press=Instance.new('UIScale');press.Parent=button
- -- (A child draws over the button's own text, so the word is its own label above the mesh.)
- local buttonMesh=flat and flat.mesh(button,'mint',{ZIndex=button.ZIndex}) or nil
- local playLabel=nil
- if buttonMesh then
-  button.TextTransparency=1
-  playLabel=Instance.new('TextLabel');playLabel.Name='Word';playLabel.BackgroundTransparency=1;playLabel.Size=UDim2.fromScale(1,1)
-  playLabel.FontFace=MONO_BOLD;playLabel.TextSize=18;playLabel.TextColor3=INK;playLabel.Text='PLAY';playLabel.ZIndex=button.ZIndex+2;playLabel.Parent=button
+ local name,nameMesh=rect(flat,brand,'Drone','ore',0,0,COL,264)
+ local nameText=text(name,'Word',HEAVY,232,onMesh(flat,'ore',SOOT),{Text='DRONE',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(COL/2,136),Size=UDim2.fromOffset(COL,264)})
+ local sub,subMesh=rect(flat,brand,'Revolution','dusk',0,264,COL,96)
+ local subText=text(sub,'Word',BOLD,48,onMesh(flat,'dusk',BONE),{Text='R E V O L U T I O N',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(COL/2,48),Size=UDim2.fromOffset(COL,96)})
+ -- The loader: one rectangle per step, filling with its mesh gradient.
+ local loader=Instance.new('Frame');loader.Name='Loader';loader.Position=UDim2.fromOffset(X0,LOADER_Y);loader.Size=UDim2.fromOffset(COL,CELL_H+80)
+ loader.BackgroundTransparency=1;loader.ZIndex=2;loader.Parent=canvas
+ local cells,loading={},{}
+ for i,mesh in ipairs(CELL_MESH) do
+  local cell=Instance.new('Frame');cell.Name='Step'..i;cell.AnchorPoint=Vector2.new(.5,.5)
+  cell.Position=UDim2.fromOffset((i-1)*(CELL_W+GAP)+CELL_W/2,CELL_H/2);cell.Size=UDim2.fromOffset(CELL_W,CELL_H)
+  cell.BackgroundColor3=STONE;cell.BorderSizePixel=0;cell.ClipsDescendants=true;cell.ZIndex=3;cell.Parent=loader
+  local pop=Instance.new('UIScale');pop.Parent=cell
+  local fill,img=rect(flat,cell,'Fill',mesh,0,0,CELL_W,CELL_H)
+  fill.Size=UDim2.fromOffset(0,CELL_H)
+  cells[i]={frame=cell,fill=fill,pop=pop}
+  for _,o in ipairs(list(cell,fill,img)) do table.insert(loading,o) end
  end
- local hint=text(gui,'Hint',Enum.Font.BuilderSansMedium,12,MUTED);hint.Position=UDim2.fromScale(.5,.66);hint.Visible=false
+ local status=text(loader,'Status',BOLD,40,SOOT,{Position=UDim2.fromOffset(0,CELL_H+24),Size=UDim2.fromOffset(COL,48),TextXAlignment=Enum.TextXAlignment.Left})
+ local tip=text(canvas,'Tip',MEDIUM,30,ASH,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.fromOffset(W/2,H-64),Size=UDim2.fromOffset(COL,80),
+  TextWrapped=true,RichText=true,TextYAlignment=Enum.TextYAlignment.Bottom})
+ table.insert(loading,status);table.insert(loading,tip)
+ -- PLAY: a mint mesh rectangle, the key to press under the word.
+ local button=Instance.new('TextButton');button.Name='Play';button.AnchorPoint=Vector2.new(.5,.5);button.Position=UDim2.fromOffset(W/2,PLAY_Y)
+ button.Size=UDim2.fromOffset(352,128);button.BackgroundColor3=flat and flat.MESH_BASE.mint or BONE;button.BorderSizePixel=0
+ button.AutoButtonColor=false;button.Text='';button.Visible=false;button.ZIndex=4;button.Parent=canvas
+ local press=Instance.new('UIScale');press.Parent=button
+ local buttonMesh=flat and flat.mesh(button,'mint',{ZIndex=button.ZIndex}) or nil
+ local playLabel=text(button,'Word',HEAVY,72,onMesh(flat,'mint',SOOT),{Text='PLAY',Position=UDim2.fromOffset(0,12),Size=UDim2.new(1,0,0,80)})
+ local hint=text(button,'Hint',BOLD,24,onMesh(flat,'mint',SOOT),{Position=UDim2.new(0,0,1,-44),Size=UDim2.new(1,0,0,32)})
  gui.Parent=pg
- return {gui=gui,cover=cover,coverMesh=coverMesh,buttonMesh=buttonMesh,playLabel=playLabel,grain=grain,vignette=vignette,brand=brand,brandScale=brandScale,glyph=glyph,ring=ring,ringEdge=ringEdge,drone=drone,revolution=revolution,
-  loader=loader,fill=fill,track=track,status=status,tip=tip,button=button,buttonEdge=buttonEdge,press=press,hint=hint,lip=lip}
+ -- In on the film's curve: the name's rectangles draw out from the left,
+ -- the step rectangles rise from their baseline one after another.
+ if flat then
+  flat.extend(name,'x',0,.8,.05);flat.extend(sub,'x',0,.8,.15)
+  for i,cell in ipairs(cells) do flat.extend(cell.frame,'y',1,.5,.25+.05*i) end
+ end
+ return {gui=gui,cover=cover,fit=fit,brand=brand,brandScale=brandScale,brandParts=list(name,nameMesh,nameText,sub,subMesh,subText),
+  loader=loader,cells=cells,loading=loading,status=status,tip=tip,button=button,press=press,hint=hint,play=list(button,buttonMesh,playLabel,hint)}
 end
 
 -- Hide (true) or restore (false) the game's own screens while the title is up.
@@ -184,6 +232,34 @@ local function orbitCenter(world)
  return Vector3.zero
 end
 
+-- The ground step (owner, Nov 27: "after it is done, i still see stuff going
+-- on in the bg"): the world round you and round the hub the title circles
+-- has streamed in, the dig field has built its chunks round you, and no
+-- burst of new parts has come in for a second. Ten seconds after the
+-- stream request it counts as done anyway (a busy server never goes quiet).
+local function ground(s,now,player,world,root)
+ if root and not s.streamAsked then
+  s.streamAsked=true
+  local at,center=root.Position,orbitCenter(world)
+  task.spawn(function()
+   pcall(player.RequestStreamAroundAsync,player,at,10)
+   pcall(player.RequestStreamAroundAsync,player,center,10)
+   if state==s then s.streamed=os.clock();s.quiet=0 end
+  end)
+ end
+ if now>=(s.windowAt or 0) then
+  s.windowAt=now+.5
+  s.quiet=s.added<=QUIET and s.quiet+.5 or 0
+  s.added=0
+ end
+ local pending=player:GetAttribute('MA_GroundPending')
+ local field=(type(pending)=='number' and pending<=0) or (s.done.ready~=nil and now-s.done.ready>4)
+ if s.streamed and ((s.quiet>=1 and field) or now-s.streamed>10) then
+  B.mark('ground')
+  if s.addedWatch then s.addedWatch:Disconnect();s.addedWatch=nil end
+ end
+end
+
 local function startPlay()
  if not state or state.phase~='title' then return end
  state.phase='flying';state.flyAt=os.clock()
@@ -218,6 +294,7 @@ local function release()
  end
  RunService:UnbindFromRenderStep('MiningAwayBoot')
  if s.input then s.input:Disconnect() end
+ if s.addedWatch then s.addedWatch:Disconnect();s.addedWatch=nil end
  holdGuis(nil,false)
  controls(true)
  player:SetAttribute('MA_TitleUp',false)
@@ -239,48 +316,56 @@ local function step(dt)
  local raw=player:GetAttribute('MA_Profile')
  if type(raw)=='string' and raw~='' then B.mark('profile') end
  if world then B.mark('world') end
+ if not s.done.ground then ground(s,now,player,world,root) end
+ local size=ui.gui.AbsoluteSize
+ if size.X>0 and size.Y>0 then ui.fit.Scale=math.min(size.X/W,size.Y/H) end
  local done,pending=0,nil
  for _,name in ipairs(STEPS) do if s.done[name] then done+=1 elseif not pending then pending=name end end
  local camera=workspace.CurrentCamera
  if s.phase=='loading' then
+  -- The shown fill eases toward the steps done and creeps a little into the
+  -- next rectangle, so the current step is always visibly moving.
   local target=done/#STEPS
   s.shown+=(target-s.shown)*math.min(1,dt*5)+dt*.02
-  s.shown=math.min(s.shown,target<1 and target-.01+.06 or 1)
-  ui.fill.Size=UDim2.fromScale(math.clamp(s.shown,0,1),1)
+  s.shown=math.min(s.shown,target<1 and target+.05 or 1)
+  local v=s.shown*#STEPS
+  for i,cell in ipairs(ui.cells) do
+   local k=math.clamp(v-(i-1),0,1)
+   cell.fill.Size=UDim2.fromOffset(math.floor(CELL_W*k+.5),CELL_H)
+   -- A filled rectangle swells once and settles.
+   if k>=1 and not cell.fullAt then cell.fullAt=now end
+   cell.pop.Scale=cell.fullAt and 1+.06*math.sin(math.pi*math.clamp((now-cell.fullAt)/.35,0,1)) or 1
+  end
   ui.status.Text=pending and STATUS[pending] or 'Ready'
-  -- Every step done (or 18 s, whatever is still missing) and at least a
-  -- beat on screen: lift the card.
-  if (done==#STEPS and age>1.1 and s.shown>.97) or age>18 then
+  -- Every step done (or MAX_WAIT, whatever is still missing) and at least
+  -- a beat on screen: lift the screen.
+  if (done==#STEPS and age>1.1 and s.shown>.97) or age>MAX_WAIT then
    s.phase='title';s.titleAt=now
    local skip=player:GetAttribute('MA_SkipTitle')==true or (world and world:GetAttribute('SkipTitle')==true)
    s.orbitStart=now
-   if skip then s.phase='title';startPlay() end
+   if skip then startPlay() end
   end
  end
  if s.phase=='title' or s.phase=='flying' then
   local t=now-(s.titleAt or now)
   local lift=ease(t/.9)
   ui.cover.BackgroundTransparency=lift
-  if ui.coverMesh then ui.coverMesh.ImageTransparency=lift end
-  if ui.grain then ui.grain.ImageTransparency=.88+.12*lift end
-  ui.vignette.BackgroundTransparency=1-lift*.3
-  ui.loader.Visible=t<.5;ui.fill.BackgroundTransparency=lift;ui.track.BackgroundTransparency=.86+.14*lift;ui.status.TextTransparency=lift
-  ui.brand.Position=UDim2.fromScale(.5,.42-.12*lift);ui.brandScale.Scale=1-.18*lift
+  fade(ui.loading,lift)
+  ui.loader.Visible=lift<1;ui.tip.Visible=lift<1
+  -- The name rises and settles a little smaller over the live world.
+  ui.brand.Position=UDim2.fromOffset(W/2,BRAND_Y-80*lift);ui.brandScale.Scale=1-.16*lift
   if s.phase=='title' then
    if player:GetAttribute('MA_SkipTitle')==true then startPlay() end
    local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
    local gamepad=UIS:GetLastInputType().Name:match('^Gamepad')~=nil
-   ui.button.Visible=true;ui.hint.Visible=true;ui.lip.Visible=true
+   ui.button.Visible=true
    local pop=ease((t-.45)/.5)
-   ui.button.BackgroundTransparency=1-pop;ui.button.TextTransparency=1-pop;ui.buttonEdge.Transparency=1-pop*.6
-   if ui.buttonMesh then ui.buttonMesh.ImageTransparency=1-pop;ui.button.TextTransparency=1;ui.playLabel.TextTransparency=1-pop end
-   ui.lip.BackgroundTransparency=1-pop
-   -- Hover lifts the key off its lip; it settles a little with the music.
-   local lift=s.hover and 3 or 0
-   ui.button.Position=UDim2.new(.5,0,.66,-lift)
+   fade(ui.play,1-pop)
+   ui.hint.TextTransparency=1-pop*.7
+   -- Hover lifts it a little; it breathes with the music.
+   ui.button.Position=UDim2.fromOffset(W/2,PLAY_Y-(s.hover and 4 or 0))
    ui.press.Scale=(.9+.1*pop)*(1+.012*math.sin(now*2.4)*pop)
-   ui.hint.Position=UDim2.new(.5,0,.66,48);ui.hint.TextTransparency=1-pop*.65
-   ui.hint.Text=touch and 'TAP' or gamepad and 'A' or 'ENTER'
+   ui.hint.Text=touch and 'TAP' or gamepad and 'PRESS A' or 'ENTER'
   end
   -- The camera circles the hub, slowly, high enough to see the field.
   if camera then
@@ -311,15 +396,11 @@ local function step(dt)
      camera.CFrame=from:Lerp(goal,k)
      if k>=1 then s.landAt=now;handOff(camera,player,character and character:FindFirstChildOfClass('Humanoid')) end
     end
+    -- The name and PLAY go as the camera leaves; PLAY stays pressed down.
     local out=ease((now-s.flyAt)/.6)
-    ui.brand.Position=UDim2.fromScale(.5,.3-.06*out);ui.brandScale.Scale=.82+.1*out
-    for _,label in ipairs({ui.drone,ui.revolution}) do label.TextTransparency=out;label.TextStrokeTransparency=1 end
-    ui.glyph.BackgroundTransparency=out;ui.ringEdge.Transparency=.35+.65*out
-    ui.button.BackgroundTransparency=out;ui.button.TextTransparency=out;ui.buttonEdge.Transparency=1;ui.lip.BackgroundTransparency=1
-    if ui.buttonMesh then ui.buttonMesh.ImageTransparency=out;ui.button.TextTransparency=1;ui.playLabel.TextTransparency=out end
-    ui.button.Position=UDim2.new(.5,0,.66,5) -- pressed down onto its lip
-    ui.hint.TextTransparency=1;ui.tip.TextTransparency=out
-    ui.vignette.BackgroundTransparency=1-.3*(1-k)
+    ui.brand.Position=UDim2.fromOffset(W/2,BRAND_Y-80-48*out);ui.brandScale.Scale=.84+.08*out
+    fade(ui.brandParts,out);fade(ui.play,out)
+    ui.button.Position=UDim2.fromOffset(W/2,PLAY_Y+6)
    end
   end
  end
@@ -328,8 +409,6 @@ local function step(dt)
   s.tipAt=now+5.5;s.tip=(s.tip or math.random(#TIPS))%#TIPS+1
   ui.tip.Text='<b>TIP</b>   '..TIPS[s.tip]
  end
- local glow=.5+.5*math.sin(now*1.7)
- if s.phase~='flying' then ui.ringEdge.Transparency=.2+.35*glow;ui.ring.Rotation=45+math.sin(now*.6)*6 end
 end
 
 -- Start the boot screen now (before anything else on the client).
@@ -337,11 +416,17 @@ function B.begin()
  if state then return end
  local player=Players.LocalPlayer
  local pg=player:WaitForChild('PlayerGui')
- state={phase='loading',at=os.clock(),done={},shown=0}
+ state={phase='loading',at=os.clock(),done={},shown=0,added=0,quiet=0}
  state.ui=build(pg)
  player:SetAttribute('MA_TitleUp',true)
  holdGuis(pg,true)
  controls(false)
+ -- New parts arriving (streaming, chunks building): the ground step waits
+ -- for a quiet second.
+ state.addedWatch=workspace.DescendantAdded:Connect(function(o)
+  local s=state
+  if s and o:IsA('BasePart') then s.added+=1 end
+ end)
  local ui=state.ui
  ui.button.Activated:Connect(startPlay)
  ui.button.MouseButton1Down:Connect(function() if state then state.hover=false end end)
@@ -361,17 +446,17 @@ function B.begin()
   local ok,err=pcall(step,math.min(dt,.1))
   if not ok then warn('[Boot] '..tostring(err));release() end
  end)
- -- A small set the first minute leans on: the wordmark's fonts, the crystal
- -- and the sounds of selling.
+ -- A small set the first minute leans on: this screen's fonts and mesh
+ -- images, the crystal and the sounds of selling.
  task.spawn(function()
-  local list={ui.gui}
-  local crystal=workspace:FindFirstChild('Crystal');if crystal then table.insert(list,crystal) end
+  local preload={ui.gui}
+  local crystal=workspace:FindFirstChild('Crystal');if crystal then table.insert(preload,crystal) end
   for _,id in ipairs({'9126066421','91735091370012','9125869138','9125869495'}) do
-   local sound=Instance.new('Sound');sound.SoundId='rbxassetid://'..id;table.insert(list,sound)
+   local sound=Instance.new('Sound');sound.SoundId='rbxassetid://'..id;table.insert(preload,sound)
   end
   local finished=false
   task.delay(5,function() if not finished then B.mark('assets') end end)
-  pcall(ContentProvider.PreloadAsync,ContentProvider,list)
+  pcall(ContentProvider.PreloadAsync,ContentProvider,preload)
   finished=true;B.mark('assets')
  end)
 end

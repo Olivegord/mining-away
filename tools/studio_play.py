@@ -75,7 +75,7 @@ def muted_play(title=False):
             raise sa.Stop('Could not mute the game (MA_AllMuted never set); stopping Play.')
         if not title:
             lua('Client', "local p=game.Players.LocalPlayer;p:SetAttribute('MA_SkipTitle',true);"
-                          "local t=os.clock();while p:GetAttribute('MA_TitleUp')==true and os.clock()-t<25 do task.wait(.2) end;"
+                          "local t=os.clock();while p:GetAttribute('MA_TitleUp')==true and os.clock()-t<40 do task.wait(.2) end;"
                           "return tostring(p:GetAttribute('MA_TitleUp'))")
         yield studio, lua
     finally:

@@ -5607,6 +5607,12 @@ function Field:scan()
    self.views[key]=V.chunkView(ctx)
   end
  end
+ -- Chunks round you still building (Interface.Boot keeps the loading
+ -- screen up until there are none).
+ local pending=0
+ for _,view in pairs(self.views) do if view.building~=nil or view.ready~=nil then pending+=1 end end
+ local lp=Players.LocalPlayer
+ if lp and lp:GetAttribute('MA_GroundPending')~=pending then lp:SetAttribute('MA_GroundPending',pending) end
 end
 function Field:update()
  local now=os.clock()
