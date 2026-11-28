@@ -1,3 +1,13 @@
+## November 27 — geode rope gate: plain stone until half dug out, its side open (`e1d2523`)
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 27, geode rope gate). On `codex/rope-geodes`, fast-forwarded into `main` and installed by `tools/studio_apply.py` in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 785, install commit `0fd795c`; all seven Sources match `e1d2523`; canonical `build/DRONE_GAME.rbxl` sha256 `6864e969…`. Studio left open (owner: "dont close studio when done"). **Not published.**
+
+- **Gate** (`GemNodes.uncovered`, `ROPE.UNCOVER` .5). A geode turns `Ready` (can be roped; the server refuses `GeodeRope` before) once half the cells round its shell are dug and at least one of them reaches below its middle, so clearing only its top never opens it. A geode that falls loose is Ready at once. `Exposed` (any cell round it dug) now only decides that it is drawn.
+- **Plain stone until Ready** (`GemNodeView`). No cracks, point light, glow core, sparkles, glint or chime: only the shell and its stone core (a two-cell shiver still shows). At Ready about five blocks (`SHELL.CRACKS`, none facing down into the rock; was about half of them) open their small cracks of the ore's light over 0.35 s with a glint and a chime, as the `E Rope` chip appears (the chip now waits for `Ready`).
+- **Checked:** all seven Sources compile in Studio. A read-only Edit run of the real `DigCube` and `GemNodes` on the same 7 chunks (36 geodes, 3–18 cells round each): digging every cell wholly above a geode's middle opened none; one cell opened none; digging top-down, each opened after 50–100% of its cells (median 56%).
+
+**Not verified:** nothing in Play (the owner tests gameplay): whether half is the right amount, whether players read the plain stone as something worth digging round, and the crack reveal itself.
+
 ## November 27 — geodes on a rope: no ores sticking out; rope, back out taut, hold to pull, fly out (`e7a485b`, `b61584b`)
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 27, geodes on a rope). Branch `codex/rope-geodes` (worktree `../grq-rope-geodes`). Fast-forwarded into `main` and installed by `tools/studio_apply.py` in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 784, install commit `45edd2f`; all seven Sources match `b61584b`; canonical `build/DRONE_GAME.rbxl` sha256 `7f9fcbaa…`. Studio was closed when this work needed it; it was opened for the checks and the install and closed again. **Not published.**

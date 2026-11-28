@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 27 — geode rope gate: dig it mostly out first; plain stone until then
+
+Asked how to make players dig more of a geode out before roping it ("because you dont want to be able to rope it when you jsut see the stop"), offered a gate, a heavier pull per gripping cell and dust from the gripping rock: "ok do gate. and have the geode FULLY covered in stone so now particles or glowing beams until that threshold, then a few cracks appear with the prompt".
+
+Read: a geode can be roped only once it is dug out far enough (about half the rock round it, its side open, not just its top). Until then it shows as plain stone with no cracks, light or particles; at that moment a few cracks open together with the rope prompt. The heavier pull and the dust were not picked. Also: "dont close studio when done". Built in PROJECT_STATE.
+
 ## November 27 — geodes on a rope: no ores sticking out; rope, back out taut, hold to pull, three stages, fly out, fall on your behind
 
 "remove the large ores stickign out of fields and rework buried ores. they are currently super frustrating because you see most of it and hitting it does nothing. new idea, as soon as you uncover one, you can attath a rope to it (all your drones throw ropes too (same rope for pulling ores) you can then make the line taut by walking away from your field (behing the scenes this means at least a few studs away from the nearest hole. then you hold a button to pull (when you do your drones start pulling and shaking and your character starts slowly walking away and the rock starts shaking and it has the three stages with a pause and then finnaly it flys out with an arc landing right where the player's position is. luckily, because the player was pulling and the tension is gone there is an animation where the player falls on their behind and the drones also fly back a bit before settling. when the rock lands, it should have screenshake and stuff, and disloge some fake effect rocks where it lands. overall super satisfying." "one more thing, the buried ores should have a shell around them made of rock, like a geode with small cracks, this shell falls away with the three stages and particles. overall this should be one of the most fun parts of the game"
