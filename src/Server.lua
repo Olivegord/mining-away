@@ -4635,6 +4635,16 @@ function scene.digBuildRock(ch)
    if DigCube.GROUND_GRADIENT then
     local o=ch.origin
     local pieces=DigCube.groundPieces(o.X+x0,o.Z+z0,o.X+x1,o.Z+z1)
+    -- A lifted piece (a plot) over the whole column hides the rest, and the
+    -- rock is already its colour: no skin (blind playtest: the hub green
+    -- showed as thin lines through the seams between plot pieces).
+    for _,piece in ipairs(pieces) do
+     if (piece.lift or 0)>0 then
+      local a,poly=0,piece.poly
+      for k=1,#poly do local u,v=poly[k],poly[k%#poly+1];a+=u[1]*v[2]-v[1]*u[2] end
+      if math.abs(a)*.5>=(x1-x0)*(z1-z0)*.999 then pieces={piece};break end
+     end
+    end
     if #pieces>1 then
      block.skin={}
      for _,piece in ipairs(pieces) do

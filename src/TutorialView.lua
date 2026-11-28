@@ -124,7 +124,9 @@ function T.new(o: any)
   step=player:GetAttribute('MA_Tutorial')
   local info=type(step)=='number' and T.STEPS[step]
   -- not over the title screen (it showed on top of PLAY)
-  gui.Enabled=info~=nil and player:GetAttribute('MA_TitleUp')~=true
+  -- (info is false, not nil, once the tutorial is done: `info~=nil` kept
+  -- the last step's strip on screen for good.)
+  gui.Enabled=info and player:GetAttribute('MA_TitleUp')~=true or false
   if not info then setArrow(false);return end
   num.Text=tostring(step)
   if step==2 then label.Text=string.format(info.text,cells(),T.CELLS)
