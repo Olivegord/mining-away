@@ -262,27 +262,32 @@ end
 function HV:build(conf: Configuration): any
  local kind=conf:GetAttribute('Kind') or 'Vacuum'
  local model=Instance.new('Model');model.Name='Helper_'..conf.Name;model.Parent=self.fx
+ -- The drone itself (its body and everything fixed to it) is its own Model,
+ -- the `view` a nap drops with physics (DroneNap.pose, as for a mining drone);
+ -- its ropes, hook, plug and the cell it carries stay outside it.
+ local hull=Instance.new('Model');hull.Name='Hull';hull.Parent=model
  local body,height,size
  if kind=='Vacuum' then
   -- A tetrahedron around an unseen core (its base TETRA_DROP below it).
-  body=part(model,'Body',Vector3.one*.2,GREY);body.Transparency=1;body.CastShadow=false
   height,size=TETRA_DROP*2,TETRA_R*2
+  body=part(hull,'Body',Vector3.new(size,height,size),GREY);body.Transparency=1;body.CastShadow=false
  elseif kind=='Seller' then
-  body=part(model,'Body',Vector3.one*.2,GREY);body.Transparency=1;body.CastShadow=false
   height,size=PULL_H,PULL_W
+  body=part(hull,'Body',Vector3.new(size,height,size),GREY);body.Transparency=1;body.CastShadow=false
  else
-  body=part(model,'Body',Vector3.one*CUBE,GREY)
+  body=part(hull,'Body',Vector3.one*CUBE,GREY)
   height,size=CUBE,CUBE
  end
- local v={conf=conf,kind=kind,key=conf.Name,owner=conf:GetAttribute('Owner'),model=model,body=body,size=size,height=height,
-  yaw=0,lean=Vector3.zero,tug=Vector3.zero,taut=0,serial=conf:GetAttribute('Serial') or 0,sales=conf:GetAttribute('Sales') or 0,state='Follow',tipFree=true}
+ hull.PrimaryPart=body
+ local v={conf=conf,kind=kind,key=conf.Name,owner=conf:GetAttribute('Owner'),model=model,view=hull,body=body,size=size,height=height,
+  yaw=0,bank=0,pitch=0,lean=Vector3.zero,tug=Vector3.zero,taut=0,serial=conf:GetAttribute('Serial') or 0,sales=conf:GetAttribute('Sales') or 0,state='Follow',tipFree=true}
  if kind=='Vacuum' then
   v.wedges={}
-  if not buildMesh(model,v.wedges,'Vacuum') then buildTetra(model,v.wedges) end
+  if not buildMesh(hull,v.wedges,'Vacuum') then buildTetra(hull,v.wedges) end
   -- The mini vacuum, and the green rope (only while it feeds you a cell).
   v.mini={}
   for _,m in ipairs(MINI) do
-   local p=part(model,'MiniVacuum',Vector3.new(m.len,m.d,m.d),m.c,Enum.PartType.Cylinder)
+   local p=part(hull,'MiniVacuum',Vector3.new(m.len,m.d,m.d),m.c,Enum.PartType.Cylinder)
    p.CastShadow=false
    table.insert(v.mini,{part=p,x=m.x,len=m.len,d=m.d})
   end
@@ -294,7 +299,7 @@ function HV:build(conf: Configuration): any
   v.free=2.2
  elseif kind=='Seller' then
   v.wedges={}
-  local named=buildMesh(model,v.wedges,'Seller')
+  local named=buildMesh(hull,v.wedges,'Seller')
   if named then
    -- The rope goes into the end of the cylinder on its side under the
    -- frame (HV:anchor); the flat rectangle in the frame spins (HV:move).
@@ -302,7 +307,7 @@ function HV:build(conf: Configuration): any
    v.spinner=named.Puller_Spinner
    if v.spinner then v.spinner.spin=true end
   else
-   buildPuller(model,v.wedges)
+   buildPuller(hull,v.wedges)
   end
   v.rope=Rope.new(model,{nodes=10,width=.15,color=RED,name='Grapple'})
   v.rope:show(false)
@@ -330,45 +335,92 @@ function HV:drop(v: any)
 end
 
 ------------------------------------------------------------------ motion
--- Where the server has it now (its last snapshot carried forward a little),
--- reached by a soft spring so 10 Hz snapshots never read as steps.
+-- Flown the way a mining drone is drawn (Client: the crew renderer), so
+-- every drone has the same weight (owner, Nov 27: "the mining drones have
+-- the correct weight and feel. the other drones are far too floaty and never
+-- sleep. standardize this."): the server's own flight (Feel.inertialApproach
+-- toward its published Goal, Step, Response, Mass and Steer) run here every
+-- frame, pulled gently onto where the server has it; it leans a few degrees
+-- into sustained thrust and hovers on the miners' slow bob (FunFX.MOTION's
+-- Striker) while it keeps you company; asleep, DroneNap drops it.
+local TIED={Hook=true,Pull=true,Feed=true}
+local CALM={Follow=true,Back=true,Release=true,Unplug=true}
+local STEADY={Suck=true,Hook=true,Pull=true,Feed=true,Plug=true,Charge=true,Drop=true,Drowsy=true,Sleep=true,Wake=true}
+local BOB,BOB_HZ=.12,.14
+local ROPE_LIMIT=1.3 -- Helpers.XFER.LIMIT: a towed drone hangs at most this many rope lengths off you.
 function HV:move(v: any,serverNow: number,dt: number)
+ local F,Nap=self.ctx.feel,self.ctx.nap
  local conf=v.conf
  local pos=conf:GetAttribute('Pos')
  if typeof(pos)~='Vector3' then return end
  local vel=conf:GetAttribute('Vel');vel=typeof(vel)=='Vector3' and vel or Vector3.zero
  local at=conf:GetAttribute('At') or serverNow
- local target=pos+vel*math.clamp(serverNow-at,0,.25)
- if not v.pos or (target-v.pos).Magnitude>40 then v.pos=target;v.vel=vel end
- -- Heavy: a soft spring that lags and carries a little past (hefty).
- local w,z=5,.72
- local acc=(target-v.pos)*w*w-(v.vel-vel)*2*z*w
- v.vel+=acc*dt
- v.pos+=v.vel*dt
- local flat=Vector3.new(v.vel.X,0,v.vel.Z)
- if flat.Magnitude>1.2 then
-  local want=math.atan2(-flat.X,-flat.Z)
-  v.yaw+=math.atan2(math.sin(want-v.yaw),math.cos(want-v.yaw))*math.min(1,dt*5)
+ local logical=pos+vel*math.clamp(serverNow-at,0,.13)
+ local state=conf:GetAttribute('State') or 'Follow'
+ if not v.pos or (logical-v.pos).Magnitude>40 then v.pos=logical;v.velocity=vel end
+ local previous=v.velocity or Vector3.zero
+ local goal=conf:GetAttribute('Goal');goal=typeof(goal)=='Vector3' and goal or logical
+ local step=tonumber(conf:GetAttribute('Step')) or .2
+ if F then
+  local offset=logical-v.pos;local drift=offset.Magnitude
+  local reconcile=drift>.32 and offset.Unit*math.min((drift-.32)*2.4,math.max(step,.1)*60*.34) or nil
+  local steer=conf:GetAttribute('Steer')
+  v.pos,v.velocity=F.inertialApproach(v.pos,goal,previous,step,dt,conf:GetAttribute('Work')==true,reconcile,
+   tonumber(conf:GetAttribute('Response')) or 1,tonumber(conf:GetAttribute('Mass')) or 1.4,typeof(steer)=='Vector3' and steer or nil)
+ else
+  v.pos=logical;v.velocity=vel
  end
- -- It leans into where it is going (a little bank), and bobs.
- local lean=Vector3.yAxis:Cross(flat)*.028
- if lean.Magnitude>.32 then lean=lean.Unit*.32 end
+ -- Tied to a backpack, it hangs at the rope's end as the server drags it.
+ if TIED[state] then
+  local back=backOf(Players:GetPlayerByUserId(v.owner))
+  local limit=(tonumber(conf:GetAttribute('RopeLen')) or 7)*ROPE_LIMIT
+  local d=back and v.pos-back
+  if d and d.Magnitude>limit then
+   local out=d.Unit
+   v.pos=back+out*limit
+   local o=v.velocity:Dot(out)
+   if o>0 then v.velocity-=out*o end
+  end
+ end
+ local velocity=v.velocity
+ if F then v.yaw=F.approachYaw(v.yaw,F.flightYaw(v.pos,goal,velocity,v.yaw),dt) end
+ -- The miners' lean: their thrust, low-passed, small thrust ignored, a few
+ -- degrees at most; level while it works on a station or naps.
+ local bank,pitch=0,0
+ if not STEADY[state] and not self:reduced() then
+  local thrust=CFrame.Angles(0,v.yaw,0):VectorToObjectSpace((velocity-previous)/math.max(dt,1/144))
+  v.leanThrust=(v.leanThrust or Vector3.zero):Lerp(thrust,1-math.exp(-math.min(dt,.1)*2.5))
+  local lx,lz=v.leanThrust.X,v.leanThrust.Z
+  lx=math.abs(lx)<6 and 0 or lx-math.sign(lx)*6
+  lz=math.abs(lz)<6 and 0 or lz-math.sign(lz)*6
+  bank=math.clamp(-lx*.0045,-math.rad(6),math.rad(6))
+  pitch=math.clamp(-lz*.0055,-math.rad(5),math.rad(5))
+ else v.leanThrust=nil end
+ local settle=1-math.exp(-math.min(dt,.1)*3.5)
+ v.bank+=(bank-v.bank)*settle;v.pitch+=(pitch-v.pitch)*settle
  -- On a taut rope it pulls with its whole body: leant hard away from you,
  -- heaving in beats, shaking with the strain.
  local t0=os.clock()
  local heave=.5+.14*math.max(0,math.sin(t0*7+#v.key))
- lean-=Vector3.yAxis:Cross(v.tug)*heave
-
- v.lean=v.lean:Lerp(lean,math.min(1,dt*6))
+ v.lean=v.lean:Lerp(-Vector3.yAxis:Cross(v.tug)*heave,math.min(1,dt*6))
  local strain=CFrame.identity
  if v.tug.Magnitude>.05 and not self:reduced() then
   local k=v.tug.Magnitude*.04
   strain=CFrame.Angles(math.sin(t0*31)*k,0,math.cos(t0*27)*k)
  end
- local t=os.clock()
- local cf=CFrame.new(v.pos+Vector3.yAxis*math.sin(t*2.1+#v.key)*.08)
+ local hover=CALM[state] and not self:reduced() and math.sin(t0*math.pi*2*BOB_HZ+#v.key*1.7)*BOB or 0
+ local cf=CFrame.new(v.pos+Vector3.yAxis*hover)
  if v.lean.Magnitude>1e-3 then cf*=CFrame.fromAxisAngle(v.lean.Unit,v.lean.Magnitude) end
- v.body.CFrame=cf*strain*CFrame.Angles(0,v.yaw,0)*CFrame.Angles(math.sin(t*1.7+v.size)*.03,0,math.sin(t*1.3)*.035)
+ local pose=cf*strain*CFrame.Angles(0,v.yaw,0)*CFrame.Angles(v.pitch,0,v.bank)
+ -- Naps: a sleepy sway, a physics drop and z's asleep, a hop awake; only
+ -- the nap's beeps (not every errand's).
+ v.held=false
+ if Nap then
+  Nap.observe(v,conf,Nap.ASLEEP[state] and state or 'Follow',t0,self.ctx.audio)
+  if Nap.ASLEEP[state] or v.napView then pose,v.held=Nap.pose(v,conf,state,pose,logical,t0,dt,self.ctx.audio) end
+ end
+ if v.held then return end
+ v.body.CFrame=pose
  if v.wedges then
   local frame=v.body.CFrame
   -- The puller's rectangle turns steadily, faster while it hauls.
@@ -1056,7 +1108,12 @@ function HV:update()
   self:move(v,serverNow,dt)
   if v.pos and eye and (v.pos-eye).Magnitude>420 then continue end
   v.state=v.conf:GetAttribute('State') or 'Follow'
-  if v.kind=='Vacuum' then self:stepVacuum(v,serverNow,dt)
+  if v.held then
+   -- Asleep on the ground under physics: nothing of it moves but the cube.
+   self:ropeOn(v,false)
+   if v.cell and not v.falling then v.cell.Transparency=1 end
+   if self.ctx.hoses then self.ctx.hoses[v.key]=nil end
+  elseif v.kind=='Vacuum' then self:stepVacuum(v,serverNow,dt)
   elseif v.kind=='Seller' then self:stepSeller(v,serverNow,dt)
   else self:stepCharger(v,serverNow,dt) end
  end

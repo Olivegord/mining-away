@@ -1,7 +1,12 @@
 -- Original 2023 motion and crystal timing, with explicit elapsed-time correction.
 -- Scalar helpers stay engine-independent so the original equations are testable.
+-- Swarm spacing (owner, Nov 27: "make drones fly a little further apart, and
+-- better boid behavior"): neighbours push apart inside SwarmNear (was 7, a
+-- 3.3-stud hull only felt it nearly touching), predicted crossings inside
+-- SwarmPass, and flockmates only pull together past SwarmCohere, so cohesion
+-- never undoes the flock's own spacing (Feel.flockHome).
 local F = {FollowHeight=3.2,ReferenceFollowHeight=7,ReferenceCrystalPivot=3,WorkHeight=10,WorkClearance=5,
- SwarmSpacing=5,SwarmRadius=22,SwarmNear=7,SwarmMaxOffset=2.2,SwarmForce=36}
+ SwarmSpacing=5,SwarmRadius=22,SwarmNear=9,SwarmPass=6.5,SwarmCohere=14,SwarmMaxOffset=2.2,SwarmForce=36}
 function F.alpha(a, dt)
  if type(dt)~='number' or dt~=dt or dt<=0 then return 0 end
  return 1-(1-a)^(60*dt)
@@ -190,20 +195,37 @@ function F.wander(traits,now)
  local z=math.cos(now*.27*r+a*1.3)+.55*math.sin(now*.71*r+a*.6)
  return Vector3.new(x,0,z)*(amp/1.55)
 end
-function F.boidFollow(center,velocity,traits,now)
+-- Where a drone keeps station in its flock (owner, Nov 27: "make drones fly a
+-- little further apart, and better boid behavior"). Bearings used to come
+-- from each drone's hash and drift both ways round, so with four drones the
+-- two nearest homes were 4 studs apart half the time (1.6 one time in ten)
+-- and drones crossed: separation and goal fought all the way. Homes now sit
+-- on a sunflower spiral by slot (golden angle, radius growing with its
+-- square root): every pair is 10 studs or more apart for up to eight drones,
+-- the whole cloud turns slowly one way so no two paths cross, and each drone
+-- keeps a little of its own bearing and distance. `scale` shrinks the spiral
+-- (the automation drones fly closer in, Helpers).
+F.FlockInner=5;F.FlockStep=5;F.FlockTurn=.04;F.FlockWander=.5
+local GOLDEN=math.pi*(3-math.sqrt(5))
+function F.flockHome(slot,traits,now,scale)
+ local k=math.clamp(math.floor(slot or 1),1,64)
+ local s=scale or 1
+ local bearing=k*GOLDEN+now*F.FlockTurn+traits.lane*.12
+ local radius=(F.FlockInner+F.FlockStep*math.sqrt(k-.5)+traits.height*.8)*s
+ return Vector3.new(math.cos(bearing),0,math.sin(bearing))*radius
+end
+function F.boidFollow(center,velocity,traits,now,slot,scale)
  local motion=Vector3.new(velocity.X,0,velocity.Z)
  local speed=motion.Magnitude
  local direction=speed>.05 and motion/speed or Vector3.zero
- -- A slowly drifting bearing around the player: the cloud reshapes itself.
- local bearing=traits.phase+now*.045*(traits.lane>=0 and 1 or -1)
- local distance=6.5+3.2*(traits.height+1)
- local home=Vector3.new(math.cos(bearing),0,math.sin(bearing))*distance
+ local home=F.flockHome(slot,traits,now,scale)
  -- Trail behind a walking player instead of keeping pace beside them.
  -- The offset grows in over the first few studs/s instead of appearing at once.
  local trail=-direction*(4+math.min(speed,16)*.45)*math.clamp(speed/4,0,1)
- -- Tighten the formation gradually with walking speed. A hard switch at
- -- 0.5 studs/s yanked every drone's goal each time the player started or stopped.
- return center+home*(1-.4*math.clamp((speed-.5)/8,0,1))+trail+F.wander(traits,now)
+ -- Tighten the formation gradually with walking speed (a quarter at most, so
+ -- a walking flock keeps its spacing). A hard switch at 0.5 studs/s yanked
+ -- every drone's goal each time the player started or stopped.
+ return center+home*(1-.25*math.clamp((speed-.5)/8,0,1))+trail+F.wander(traits,now)*F.FlockWander
 end
 function F.ringRadius(count) return math.max(12,count*7.5/(2*math.pi)) end
 function F.descentGoal(origin,position,destination)
@@ -346,7 +368,7 @@ function F.swarmOffset(position,id,grid,weight,flocking)
       local future=delta+relative*closest
       local futureSquare=future:Dot(future)
       local flockmate=flocking and owner~=nil and owner==other.owner
-      if not flockmate and square>=F.SwarmNear^2 and (closest==0 or futureSquare>=5.5^2) then continue end
+      if not flockmate and square>=F.SwarmNear^2 and (closest==0 or futureSquare>=F.SwarmPass^2) then continue end
       local candidate={id=other.id,delta=delta,square=square,futureSquare=futureSquare,closest=closest,velocity=other.velocity,flockmate=flockmate}
       if #neighbors<12 then table.insert(neighbors,candidate)
       else
@@ -380,7 +402,7 @@ function F.swarmOffset(position,id,grid,weight,flocking)
   local currentPressure=math.max(0,1-distance/F.SwarmNear)^2
   local futureDistance=math.sqrt(other.futureSquare or other.square)
   local closing=(velocity-other.velocity).Magnitude
-  local anticipation=(other.closest or 0)>0 and math.max(0,1-futureDistance/5.5)^2*.8*math.clamp((closing-2)/8,0,1) or 0
+  local anticipation=(other.closest or 0)>0 and math.max(0,1-futureDistance/F.SwarmPass)^2*.8*math.clamp((closing-2)/8,0,1) or 0
   local pressure=math.max(currentPressure,anticipation)
   local tangent=Vector3.new(-normal.Z,0,normal.X)*(pair%2==0 and 1 or -1)
   local lane=distance>.001 and math.clamp(delta.Y/distance,-1,1)*.95 or side*.35
@@ -389,7 +411,7 @@ function F.swarmOffset(position,id,grid,weight,flocking)
   if other.flockmate then
    local blend=math.max(0,1-distance/F.SwarmRadius)
    alignment+=(other.velocity-velocity)*blend
-   cohesion-=flat*(blend*math.max(0,1-F.SwarmNear/math.max(.01,distance)))
+   cohesion-=flat*(blend*math.max(0,1-F.SwarmCohere/math.max(.01,distance)))
    nearby+=blend
   end
  end

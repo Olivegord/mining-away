@@ -52,17 +52,39 @@ H.__index=H
 
 H.CELLS=5
 -- (Owner, Nov 26: the vacuumer "should fly overall higher"; every drone
--- larger and heftier: wider spacing, slower to get going.)
-H.VAC={SIP=.6,RANGE=46,NEAR_YOU=10,HOVER=9,SPEED=18,FOLLOW={-4.4,7.6,3.8},STEP=3.2,PACK=3}
-H.SELL={SPEED=26,POP=.55,REEL=.8,DROP=.55,MAX_CELL=100000,FOLLOW={4.6,6.6,4},STEP=3.2,ABOVE=9}
+-- larger and heftier.) HEIGHT: how high over you each kind follows.
+H.VAC={SIP=.6,RANGE=46,NEAR_YOU=10,HOVER=9,HEIGHT=7.6,PACK=3}
+H.SELL={POP=.55,REEL=.8,DROP=.55,MAX_CELL=100000,HEIGHT=6.6,ABOVE=9}
+-- Flight (owner, Nov 27: "the mining drones have the correct weight and
+-- feel. the other drones are far too floaty and never sleep. standardize
+-- this."). These drones used to ease their velocity toward a target three
+-- times faster than their position (an underdamped spring that overshot),
+-- bob on their goal and swing round with your facing. They now fly exactly
+-- like a mining drone (Server move): Feel.inertialApproach with the miners'
+-- MASS, cruise (Feel.droneCruiseStep) and response, steering round the crew
+-- and each other in the same swarm grid, in the miners' flock round you
+-- (Feel.boidFollow, scaled FLOCK). Errands (catching you up for a rope, a
+-- seller's haul to the counter and back) go ERRAND times the cruise, with
+-- the same weight: the miners' cruise is slower than you walk.
+H.MASS=1.4
+H.ERRAND=1.35
+H.FLOCK=.8
 -- A rope tied to your backpack: where the drone hangs (above and behind
 -- you, a side each), the rope's length, the hook's flight, the pull (PULL
 -- seconds standing still, up to 1+FAST times as fast walking away), the
 -- feed, letting go, and how heavy the drone is on the rope.
 H.XFER={ROPE=7,BEHIND=3.6,ABOVE=5,SIDE=2.6,HOOK=.34,PULL=4.6,FAST=2.2,AWAY=12,FEED=3.6,RELEASE=.45,DRAG=7,LIMIT=1.3}
-H.CHARGE={HOVER=5.6,SIDE=3,SPEED=20,PLUG=.42,UNPLUG=.5,BOOST=4,FOLLOW={0,8.2,5.8},STEP=3.2}
+H.CHARGE={HOVER=5.6,SIDE=3,PLUG=.42,UNPLUG=.5,BOOST=4,HEIGHT=8.2}
 H.PUBLISH=.1
 H.COUNT_EVERY=1
+-- Batteries and naps, the miners' own (Server scene.napStep, scene.NAP, via
+-- ctx.nap): a battery drains only while the drone works (NAP.WORK seconds
+-- of work times its own stamina); empty, it finishes what it holds, drifts
+-- down to a quiet spot (Drowsy), sleeps (the client drops it with physics
+-- and z's float up; a Charger drone can cable it) and wakes with a hop.
+H.WORKING={Vacuum={Fly=true,Suck=true,Approach=true,Hook=true,Feed=true},
+ Seller={Approach=true,Hook=true,Pull=true,Pop=true,Reel=true,Carry=true,Drop=true,Back=true},
+ Charger={Fly=true,Plug=true,Charge=true}}
 
 function H.new(ctx: any)
  local self=setmetatable({ctx=ctx,players={},publishAt=0,countAt=0},H)
@@ -102,11 +124,19 @@ function H:spawn(p: any,kind: string,index: number): any
  local key=tostring(p.player.UserId)..':'..kind..':'..index
  local conf=Instance.new('Configuration');conf.Name=key
  conf:SetAttribute('Owner',p.player.UserId);conf:SetAttribute('Kind',kind);conf:SetAttribute('Index',index)
+ -- (Its nap voice and the hull a Charger's cable finds: DroneNap, by DroneId.)
+ conf:SetAttribute('DroneId',key)
  local pile=Instance.new('ObjectValue');pile.Name='Pile';pile.Parent=conf
  conf.Parent=self.folder
- return {p=p,kind=kind,index=index,key=key,conf=conf,pile=pile,pos=at,vel=Vector3.zero,state='Follow',phaseAt=0,
+ -- Its own stamina, picked by its key as a miner's is by its slot.
+ local stamina=self.ctx.nap and self.ctx.nap.STAMINA or {1}
+ local n=0
+ for i=1,#key do n=(n*31+string.byte(key,i))%1000003 end
+ return {p=p,kind=kind,index=index,rank=index,key=key,conf=conf,pile=pile,pos=at,vel=Vector3.zero,state='Follow',phaseAt=0,
   hopper={},load=0,published={},target=nil,lookAt=0,idleSince=nil,serial=0,sales=0,
-  xferSerial=0,xfer='',xferKind='',xferSlot=0,progress=0,rate=0,progAt=0,xferResult=''}
+  xferSerial=0,xfer='',xferKind='',xferSlot=0,progress=0,rate=0,progAt=0,xferResult='',
+  traits=self.ctx.feel.swarmTraits(key),steer=Vector3.zero,battery=1,stamina=stamina[n%#stamina+1],
+  swarm={id=key,pos=at,velocity=Vector3.zero,owner='helpers:'..tostring(p.player.UserId)}}
 end
 
 function H:retire(h: any)
@@ -130,17 +160,13 @@ function H:remove(p: any)
 end
 
 ------------------------------------------------------------------ motion
--- A follow point beside its owner: offset in the character's yaw frame,
--- spread by index, with a slow bob of its own.
+-- Its place in your flock: the miners' boid follow (a slowly turning
+-- spiral round you, trailing as you walk; Feel.boidFollow), drawn in a
+-- little (FLOCK), at its kind's height over you. No bob on the goal and no
+-- turning with your facing: the client adds the miners' slow hover.
 function H:followPoint(h: any,root: BasePart,spec: any,now: number): Vector3
- local look=root.CFrame.LookVector
- local flat=Vector3.new(look.X,0,look.Z)
- flat=flat.Magnitude>.01 and flat.Unit or Vector3.new(0,0,-1)
- local right=flat:Cross(Vector3.yAxis)
- local o=spec.FOLLOW
- local side=o[1]+(o[1]>=0 and 1 or -1)*(h.index-1)*spec.STEP
- local bob=math.sin(now*1.3+h.index*1.9+#h.kind)*.35
- return root.Position+right*side+Vector3.yAxis*(o[2]+bob)-flat*(o[3]+(h.index-1)*.8)
+ local at=self.ctx.feel.boidFollow(root.Position,root.AssemblyLinearVelocity,h.traits,now,h.rank,H.FLOCK)
+ return Vector3.new(at.X,root.Position.Y+spec.HEIGHT,at.Z)
 end
 -- Its owner's backpack (the back of the torso), the same spot the gem rope
 -- leaves from (GemTether handOf).
@@ -151,15 +177,23 @@ function H:backOf(p: any): Vector3?
  local root=self.ctx.root(p)
  return root and root.Position+Vector3.yAxis*.8 or nil
 end
--- Eases toward goal: a soft start and a soft landing, never faster than speed.
-function H:fly(h: any,goal: Vector3,speed: number,dt: number)
- local to=goal-h.pos
- local want=to*3.2
- if want.Magnitude>speed then want=want.Unit*speed end
- -- (Heavy: it takes a moment to get going and to stop.)
- h.vel=h.vel:Lerp(want,1-math.exp(-dt*3))
- h.pos+=h.vel*dt
- h.goal=goal
+-- Flies to goal the way a mining drone does (Server move): `escort` while it
+-- keeps you company (soft thrust at its own pace, calm flocking), otherwise
+-- a job (full thrust; `work` eases it onto a station). `pace` scales the
+-- miners' cruise; `fixed` (studs/s) replaces it, with no steering (towed).
+function H:fly(h: any,goal: Vector3,dt: number,pace: number?,work: boolean?,escort: boolean?,fixed: number?)
+ local F=self.ctx.feel
+ local gap=(goal-h.pos).Magnitude
+ local step=fixed and fixed/60 or F.droneCruiseStep(h.traits,gap)*(pace or 1)
+ local response=escort and .45+.35*(h.traits.rate-.68)/.64 or 1
+ -- Steering round the crew and the other helpers (one swarm grid, Server);
+ -- it fades out over the last studs to a station, so it settles exactly.
+ local weight=fixed and 0 or escort and 1 or math.clamp((gap-1)/5,0,1)
+ local desired=weight>0 and self.ctx.swarm(h.pos,h.key,weight,escort and 1 or .45)*F.SwarmForce*(escort and 1.1 or 1.27) or Vector3.zero
+ desired=Vector3.new(desired.X,0,desired.Z)
+ h.steer=weight==0 and Vector3.zero or F.smoothSwarm(h.steer,desired,dt)
+ h.pos,h.vel=F.inertialApproach(h.pos,goal,h.vel,step,dt,work==true,nil,response,H.MASS,h.steer)
+ h.goal=goal;h.step=step;h.response=response;h.work=work==true
 end
 
 ------------------------------------------------------------------ vacuum
@@ -213,7 +247,7 @@ end
 -- walking tows it (the client slows your walk while the rope is taut).
 function H:tow(h: any,goal: Vector3,dt: number)
  local X=H.XFER
- self:fly(h,goal,X.DRAG,dt)
+ self:fly(h,goal,dt,nil,true,false,X.DRAG)
  local back=self:backOf(h.p)
  if not back then return end
  local d=h.pos-back
@@ -259,7 +293,7 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
   if (state=='Fly' or state=='Suck') and not h.dust then state='Follow' end
  end
  if state=='Follow' then
-  if root then self:fly(h,self:followPoint(h,root,V,now),V.SPEED,dt) end
+  if root then self:fly(h,self:followPoint(h,root,V,now),dt,1,false,true) end
   local full=h.load>=cell
   if not full and now>=h.lookAt then
    h.lookAt=now+.4
@@ -273,14 +307,14 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
   if state=='Follow' and full and now>=h.lookAt then h.lookAt=now+.5 end
  elseif state=='Fly' then
   local goal=h.dust.position+Vector3.yAxis*V.HOVER
-  self:fly(h,goal,V.SPEED,dt)
+  self:fly(h,goal,dt,1,true)
   if (goal-h.pos).Magnitude<1.6 then
    h.dust.helper=h.key;h.dust.part:SetAttribute('HelperVac',h.key)
    state='Suck';h.sipAt=now+V.SIP*.7
   end
  elseif state=='Suck' then
-  local goal=h.dust.position+Vector3.yAxis*V.HOVER+Vector3.new(math.sin(now*1.7)*.4,math.sin(now*2.3)*.25,math.cos(now*1.3)*.4)
-  self:fly(h,goal,V.SPEED,dt)
+  -- Held steady over the pile, like a miner over its rock (no wobble).
+  self:fly(h,h.dust.position+Vector3.yAxis*V.HOVER,dt,1,true)
   if now>=h.sipAt and healthy then
    h.sipAt=now+V.SIP
    local units,key,color,packed=self.ctx.takeDust(p,h.dust,V.PACK)
@@ -299,8 +333,9 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
   if not root or not healthy then
    self:endXfer(h,'cancel');self:unclaim(h);state='Release'
   elseif state=='Approach' then
+   -- (An errand's pace, so it can catch you while you walk.)
    local goal=self:xferPoint(h,root)
-   self:fly(h,goal,V.SPEED*1.2,dt)
+   self:fly(h,goal,dt,H.ERRAND,true)
    if not room then self:unclaim(h);state='Follow';h.lookAt=now+1
    elseif (goal-h.pos).Magnitude<2.4 then
     state='Hook'
@@ -328,7 +363,7 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
    end
   end
  elseif state=='Release' then
-  if root then self:fly(h,self:followPoint(h,root,V,now),V.SPEED*.6,dt) end
+  if root then self:fly(h,self:followPoint(h,root,V,now),dt,1,false,true) end
   if now-h.phaseAt>=X.RELEASE then state='Follow' end
  end
  if state~=h.state then h.state=state;h.phaseAt=now end
@@ -362,7 +397,7 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
  local cell=self:cellUnits(p)
  local healthy=self.ctx.healthy(p)
  if state=='Follow' then
-  if root then self:fly(h,self:followPoint(h,root,S,now),S.SPEED,dt) end
+  if root then self:fly(h,self:followPoint(h,root,S,now),dt,1,false,true) end
   if root and healthy and now>=(h.lookAt or 0) then
    h.lookAt=now+.5
    if self.ctx.bagUnits(p)>=cell and self:claim(h) then state='Approach' end
@@ -374,7 +409,7 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
    self:endXfer(h,'cancel');self:unclaim(h);state='Release'
   elseif state=='Approach' then
    local goal=self:xferPoint(h,root)
-   self:fly(h,goal,S.SPEED,dt)
+   self:fly(h,goal,dt,H.ERRAND,true)
    if (goal-h.pos).Magnitude<2.4 then
     state='Hook'
     -- Which square comes out: any whole one, at random.
@@ -407,10 +442,10 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
   end
  elseif state=='Pop' then
   -- It pops to full size on the end of the rope.
-  if root then self:fly(h,self:xferPoint(h,root)+Vector3.yAxis*.6,S.SPEED*.5,dt) end
+  if root then self:fly(h,self:xferPoint(h,root)+Vector3.yAxis*.6,dt,.5,true) end
   if now-h.phaseAt>=S.POP then state='Reel' end
  elseif state=='Reel' then
-  if root then self:fly(h,self:xferPoint(h,root)+Vector3.yAxis*2,S.SPEED*.6,dt) end
+  if root then self:fly(h,self:xferPoint(h,root)+Vector3.yAxis*2,dt,.6,true) end
   if now-h.phaseAt>=S.REEL then
    local best,bestD=nil,math.huge
    for _,at in ipairs(self.ctx.stations()) do
@@ -422,10 +457,10 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
   end
  elseif state=='Carry' then
   local goal=h.station+Vector3.yAxis*S.ABOVE+Vector3.new((h.index-1)*2.2,0,0)
-  self:fly(h,goal,S.SPEED,dt)
+  self:fly(h,goal,dt,H.ERRAND,true)
   if (goal-h.pos).Magnitude<2.2 then state='Drop' end
  elseif state=='Drop' then
-  self:fly(h,h.station+Vector3.yAxis*S.ABOVE+Vector3.new((h.index-1)*2.2,0,0),S.SPEED,dt)
+  self:fly(h,h.station+Vector3.yAxis*S.ABOVE+Vector3.new((h.index-1)*2.2,0,0),dt,1,true)
   if now-h.phaseAt>=S.DROP and healthy then
    local ok,cash=self.ctx.sellCell(p,h)
    if ok then h.sales+=1;h.saleCash=cash;h.saleAt=now end
@@ -435,11 +470,11 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
  elseif state=='Back' then
   if root then
    local goal=self:followPoint(h,root,S,now)
-   self:fly(h,goal,S.SPEED,dt)
-   if (goal-h.pos).Magnitude<4 then state='Follow' end
+   self:fly(h,goal,dt,H.ERRAND)
+   if (goal-h.pos).Magnitude<4 then state='Follow';h.station=nil end
   else state='Follow' end
  elseif state=='Release' then
-  if root then self:fly(h,self:followPoint(h,root,S,now),S.SPEED*.5,dt) end
+  if root then self:fly(h,self:followPoint(h,root,S,now),dt,1,false,true) end
   if now-h.phaseAt>=X.RELEASE then state='Follow';h.lookAt=now+1 end
  end
  if state~=h.state then h.state=state;h.phaseAt=now end
@@ -452,43 +487,114 @@ function H:stepCharger(h: any,root: BasePart?,now: number,dt: number)
  local p=h.p
  local state=h.state
  local d=h.sleeper
- if d and (not d.nap or d.hp<=0 or not d.model.Parent) then
+ if d and (not d.nap or not H.napper(d)) then
   if state~='Unplug' then state=(state=='Charge' or state=='Plug') and 'Unplug' or 'Follow' end
   if d.chargerKey==h.key then d.chargerKey=nil;d.napBoost=nil end
   h.sleeper=nil;d=nil
  end
  if state=='Follow' then
-  if root then self:fly(h,self:followPoint(h,root,C,now),C.SPEED,dt) end
+  if root then self:fly(h,self:followPoint(h,root,C,now),dt,1,false,true) end
   if now>=(h.lookAt or 0) then
    h.lookAt=now+.5
+   -- The longest asleep of your crew and your other helpers (they nap too).
    local best,bestAt=nil,math.huge
-   for _,o in ipairs(p.drones) do
+   local function consider(o)
     local nap=o.nap
-    if nap and (nap.phase=='Sleep' or nap.phase=='Drowsy') and not o.chargerKey and o.hp>0 then
+    if o~=h and nap and (nap.phase=='Sleep' or nap.phase=='Drowsy') and not o.chargerKey and H.napper(o) then
      local at=nap.sleepAt or nap.at or now
      if at<bestAt then best,bestAt=o,at end
     end
    end
+   for _,o in ipairs(p.drones) do consider(o) end
+   local rec=self.players[p]
+   for _,o in ipairs(rec and rec.list or {}) do consider(o) end
    if best then best.chargerKey=h.key;h.sleeper=best;state='Fly' end
   end
  elseif d then
   local spot=d.nap.spot
   local side=Vector3.new(math.cos(h.index*2.1),0,math.sin(h.index*2.1))*C.SIDE
-  local goal=spot+Vector3.yAxis*C.HOVER+side+Vector3.yAxis*math.sin(now*1.6)*.25
-  self:fly(h,goal,C.SPEED,dt)
+  local goal=spot+Vector3.yAxis*C.HOVER+side
+  self:fly(h,goal,dt,1,true)
   if state=='Fly' and (goal-h.pos).Magnitude<1.8 and d.nap.phase=='Sleep' then state='Plug' end
   if state=='Plug' and now-h.phaseAt>=C.PLUG then state='Charge';d.napBoost=C.BOOST end
   if state=='Charge' and d.nap.phase~='Sleep' then state='Unplug';d.napBoost=nil;d.chargerKey=nil;h.sleeper=nil end
  end
  if state=='Unplug' then
-  if root then self:fly(h,self:followPoint(h,root,C,now),C.SPEED*.5,dt) end
+  if root then self:fly(h,self:followPoint(h,root,C,now),dt,1,false,true) end
   if now-h.phaseAt>=C.UNPLUG then state='Follow' end
  end
  if state~=h.state then h.state=state;h.phaseAt=now end
  local s=h.sleeper
  h.target=s and s.nap and s.nap.spot or nil
- h.charge=s and s.stats and (s.battery or 0)/math.max(1,s.stats.batteryCapacity or 1) or nil
- h.sleeperId=s and s.id or ''
+ -- (A crew drone's battery is in charge units; a helper's is 0..1.)
+ h.charge=s and (s.stats and (s.battery or 0)/math.max(1,s.stats.batteryCapacity or 1) or s.battery) or nil
+ h.sleeperId=s and (s.id or s.key) or ''
+end
+-- Still there to charge: a crew drone alive with its model, or a helper
+-- still in the game.
+function H.napper(o: any): boolean
+ if o.conf then return o.conf.Parent~=nil end
+ return (o.hp or 0)>0 and o.model~=nil and o.model.Parent~=nil
+end
+
+------------------------------------------------------------------ naps
+-- The miners' nap (Server scene.napStep), for a helper. True while it naps:
+-- its own step waits.
+function H:napStep(h: any,root: BasePart?,now: number,dt: number): boolean
+ local N=self.ctx.nap
+ local nap=h.nap
+ if not N then return false end
+ if not nap then
+  if H.WORKING[h.kind][h.state] then h.battery=math.max(0,h.battery-dt/(N.WORK*h.stamina)) end
+  if h.battery>0 or not root then return false end
+  -- Empty: off a pile at once (the hopper keeps what it holds); a rope, a
+  -- cell or a cable is seen through first, and it naps from Follow.
+  if h.kind=='Vacuum' and (h.state=='Fly' or h.state=='Suck') then
+   self:releasePile(h);h.state='Follow';h.phaseAt=now;h.target=nil
+  end
+  if h.state~='Follow' then return false end
+  nap={phase='Drowsy',spot=self.ctx.napSpot(h),at=now};h.nap=nap
+  h.state='Drowsy';h.phaseAt=now
+ end
+ h.target=nil;h.steer=Vector3.zero;h.work=true;h.response=1
+ if nap.phase=='Drowsy' then
+  -- A slow, sleepy drift down to just above the spot.
+  local goal=nap.spot+Vector3.yAxis*N.HOVER
+  local offset=goal-h.pos;local distance=offset.Magnitude
+  local step=math.min(distance,N.SPEED*dt)
+  h.vel=distance>.01 and offset.Unit*(step/math.max(dt,1e-3)) or Vector3.zero
+  h.pos+=distance>.01 and offset.Unit*step or Vector3.zero
+  h.goal=goal;h.step=N.SPEED/60
+  if distance<.35 or now-nap.at>14 then
+   nap.phase='Sleep';nap.sleepAt=now;h.state='Sleep';h.phaseAt=now
+   h.pos=nap.spot+Vector3.yAxis*N.REST;h.goal=h.pos;h.vel=Vector3.zero
+  end
+ elseif nap.phase=='Sleep' then
+  -- (A Charger drone's cable on it charges it napBoost times as fast.)
+  h.battery=math.min(1,h.battery+dt/N.SLEEP*(h.napBoost or 1));h.vel=Vector3.zero
+  if h.battery>=1 then nap.phase='Wake';nap.wakeAt=now;h.state='Wake';h.phaseAt=now end
+ else
+  h.vel=Vector3.zero
+  if now-nap.wakeAt>=N.WAKE then
+   h.nap=nil;h.state='Follow';h.phaseAt=now;h.lookAt=now+.3
+   h.pos+=Vector3.yAxis*2;h.goal=h.pos
+   return false
+  end
+ end
+ return true
+end
+-- Its pose in the shared swarm grid (Server builds it with the crew's), so
+-- miners and helpers steer round each other. Helpers flock only with their
+-- own kind of company ('helpers:<owner>'), never pulling on the crew.
+function H:swarmRecords(into: {any}): {any}
+ for _,rec in pairs(self.players) do
+  for _,h in ipairs(rec.list) do
+   local r=h.swarm
+   r.pos=h.pos;r.velocity=h.vel
+   table.insert(into,r)
+  end
+ end
+ return into
 end
 
 ------------------------------------------------------------------ step
@@ -508,13 +614,16 @@ function H:step(dt: number)
  if publish then self.publishAt=now+H.PUBLISH end
  for p,rec in pairs(self.players) do
   local root=ctx.root(p)
-  for _,h in ipairs(rec.list) do
-   if h.kind=='Vacuum' then self:stepVacuum(h,root,now,dt)
+  for rank,h in ipairs(rec.list) do
+   h.rank=rank
+   if self:napStep(h,root,now,dt) then
+   elseif h.kind=='Vacuum' then self:stepVacuum(h,root,now,dt)
    elseif h.kind=='Seller' then self:stepSeller(h,root,now,dt)
    else self:stepCharger(h,root,now,dt) end
-   -- Never left far behind (a respawn, a teleport).
+   -- Never left far behind (a respawn, a teleport); a nap there is cut short.
    if root and (h.pos-root.Position).Magnitude>400 and not h.station then
     h.pos=root.Position+Vector3.new(0,8,0);h.vel=Vector3.zero
+    if h.nap then h.nap=nil;h.state='Follow';h.phaseAt=now end
    end
    if publish then self:publish(h,now) end
   end
@@ -528,7 +637,11 @@ function H:publish(h: any,now: number)
   Sales=h.sales,SaleCash=h.saleCash or 0,SaleAt=h.saleAt or 0,Deposits=h.deposits or 0,
   Charge=h.charge or 0,Sleeper=h.sleeperId or '',
   Xfer=h.xfer,XferKind=h.xferKind,XferSlot=h.xferSlot,Progress=h.progress,Rate=h.rate,ProgAt=h.progAt,XferResult=h.xferResult,
-  RopeLen=H.XFER.ROPE}
+  RopeLen=H.XFER.ROPE,
+  -- Its flight, for the client to fly it the miners' way between snapshots
+  -- (HelperView:move, as Client does a crew drone's).
+  Goal=h.goal or h.pos,Step=h.step or 0,Response=h.response or 1,Mass=H.MASS,Work=h.work==true,Steer=h.steer or Vector3.zero,
+  Battery=math.floor(h.battery*100+.5)/100}
  local published=h.published
  for k,v in pairs(values) do
   -- (Position and velocity always go out: they carry the time stamp.)

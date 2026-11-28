@@ -2894,7 +2894,7 @@ function scene.followGoal(d,position,count,velocity,dt)
  local goal
  d.swarmTraits=d.swarmTraits or Feel.swarmTraits(d.id)
  if scene.flatFields then
-  goal=Feel.boidFollow(position,velocity or Vector3.zero,d.swarmTraits,now)
+  goal=Feel.boidFollow(position,velocity or Vector3.zero,d.swarmTraits,now,d.slot)
   return Vector3.new(goal.X,home.Y+scene.cubeCruiseHeight,goal.Z)
  end
  local p=profiles[d.owner]
@@ -9244,6 +9244,12 @@ for _,pl in ipairs(Players:GetPlayers()) do task.spawn(addPlayer,pl) end
 -- The automation drones (Config.Helpers: vacuum, seller and charger drones).
 scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  now=function() return now end,home=function() return home end,
+ -- They fly, steer and nap the miners' way (owner, Nov 27: "standardize
+ -- this"): the same Feel flight, the swarm grid the crew steers in, and the
+ -- crew's nap (a quiet spot just off your plot, else beside you).
+ feel=Feel,nap=scene.NAP,
+ swarm=function(pos,id,weight,flock) return Feel.swarmOffset(pos,id,swarmGrid,weight,flock) end,
+ napSpot=function(h) return scene.napSpot({pos=h.pos,slot=#(h.p.drones or {})+(h.rank or h.index)},h.p,characterRoot(h.p)) end,
  root=characterRoot,healthy=healthy,
  ready=function(p) return p.characterReady==true and p.drones~=nil and p.session~=nil and p.session.data~=nil end,
  gearLevel=function(p,id) return Shops.gearLevel(data(p),id) end,
@@ -9357,7 +9363,10 @@ RunService.Heartbeat:Connect(function(dt: number)
   scene.digStep()
   if scene.runStart then for _,p in pairs(profiles) do scene.assignEmptierPickups(p) end end
   for _,field in ipairs(patches) do if field.junk then scene.dispatchJunk(field) end end
-  swarmGrid=Feel.swarmGrid(drones)
+  -- One grid for the crew and the automation drones: they steer round each other.
+  local flock={}
+  for _,d in pairs(drones) do table.insert(flock,d) end
+  swarmGrid=Feel.swarmGrid(scene.helpers and scene.helpers:swarmRecords(flock) or flock)
   for _,p in pairs(profiles) do
    local hr=characterRoot(p)
    local origin=hr and hr.Position
