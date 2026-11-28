@@ -21,8 +21,7 @@ return function(Mods)
  local SPARKLE='rbxasset://textures/particles/sparkles_main.dds'
  local SMOKE='rbxasset://textures/particles/smoke_main.dds'
  local WHITE=Color3.new(1,1,1)
- local SOOT=Color3.fromRGB(78,73,72)
- local BONE=Color3.fromRGB(246,244,243)
+ local INK=Color3.fromRGB(34,24,44) -- Flat.INK
  FX.AURAS=4
  local function seq(points)
   local k={}
@@ -133,33 +132,48 @@ return function(Mods)
   h.set(mask or 0)
   return h
  end
- -- A flat square tile: the modifier's colour, its two letters.
+ -- Words on the world: heavy, outlined in ink, no box (Nov 28, vivid; the
+ -- same as Flat.label, kept here so the pickup's label needs nothing else).
+ local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
+ function FX.word(parent,text,size,color)
+  local label=Instance.new('TextLabel');label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1);label.FontFace=HEAVY
+  label.TextSize=size;label.TextColor3=color or WHITE;label.Text=text
+  local ink=Instance.new('UIStroke');ink.Name='Ink';ink.Color=INK;ink.Thickness=math.max(2,math.floor(size/11+.5))
+  ink.LineJoinMode=Enum.LineJoinMode.Miter;ink.Parent=label
+  label.Parent=parent
+  return label
+ end
+ -- A square tile: the modifier's strong colour (a still mesh gradient in it
+ -- when FX.flat is set), its two letters in white, outlined.
  function FX.tile(parent,m,px)
   local tile=Instance.new('Frame');tile.Name='ModTile'..m.name;tile.BorderSizePixel=0;tile.BackgroundColor3=Mods.color(m)
   tile.Size=UDim2.fromOffset(px,px)
-  local label=Instance.new('TextLabel');label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1)
-  label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy);label.TextColor3=SOOT
-  label.TextSize=math.floor(px*.46);label.Text=m.short;label.Parent=tile
+  if FX.flat and px>=28 then pcall(FX.flat.vivid,tile,Mods.color(m),true) end
+  local label=FX.word(tile,m.short,math.floor(px*.46),WHITE);label.ZIndex=tile.ZIndex+2
   tile.Parent=parent
   return tile
+ end
+ -- "1 in N" as a word in its rarity tier's colour (OreMods.tier).
+ function FX.odds(parent,n,size)
+  local label=FX.word(parent,Mods.oddsText(n),size,WHITE)
+  local color,rainbow=Mods.tierColor(n)
+  label.TextColor3=color
+  if rainbow and FX.flat then FX.flat.rainbow(label) end
+  return label
  end
  -- Over an ore: its modifiers' tiles in a row and its odds under them.
  function FX.label(adornee,mask,odds)
   local mods=Mods.ofMask(mask)
   if #mods==0 then return nil end
   local gui=Instance.new('BillboardGui');gui.Name='OreModLabel';gui.Adornee=adornee;gui.AlwaysOnTop=true;gui.LightInfluence=0
-  gui.Size=UDim2.fromOffset(math.max(96,#mods*28+8),56);gui.StudsOffsetWorldSpace=Vector3.new(0,adornee.Size.Y*.5+1.8,0);gui.MaxDistance=90
-  local row=Instance.new('Frame');row.BackgroundTransparency=1;row.Size=UDim2.new(1,0,0,24);row.Parent=gui
+  gui.Size=UDim2.fromOffset(math.max(140,#mods*32+8),64);gui.StudsOffsetWorldSpace=Vector3.new(0,adornee.Size.Y*.5+1.8,0);gui.MaxDistance=90
+  local row=Instance.new('Frame');row.BackgroundTransparency=1;row.Size=UDim2.new(1,0,0,28);row.Parent=gui
   local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.HorizontalAlignment=Enum.HorizontalAlignment.Center
   list.Padding=UDim.new(0,4);list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=row
-  for i,m in ipairs(mods) do FX.tile(row,m,24).LayoutOrder=#mods-i end
+  for i,m in ipairs(mods) do FX.tile(row,m,28).LayoutOrder=#mods-i end
   if odds and odds>1 then
-   local block=Instance.new('Frame');block.BackgroundColor3=SOOT;block.BorderSizePixel=0;block.AnchorPoint=Vector2.new(.5,0)
-   block.Position=UDim2.new(.5,0,0,28);block.Size=UDim2.fromOffset(0,24);block.AutomaticSize=Enum.AutomaticSize.X;block.Parent=gui
-   local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(0,8);pad.PaddingRight=UDim.new(0,8);pad.Parent=block
-   local text=Instance.new('TextLabel');text.BackgroundTransparency=1;text.Size=UDim2.fromScale(0,1);text.AutomaticSize=Enum.AutomaticSize.X
-   text.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold);text.TextSize=16;text.TextColor3=BONE
-   text.Text=Mods.oddsText(odds);text.Parent=block
+   local holder=Instance.new('Frame');holder.BackgroundTransparency=1;holder.Position=UDim2.fromOffset(0,32);holder.Size=UDim2.new(1,0,0,30);holder.Parent=gui
+   FX.odds(holder,odds,24)
   end
   gui.Parent=adornee
   return gui

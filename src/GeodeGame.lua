@@ -30,12 +30,18 @@ return function(GV,Nodes,Mods,ModFX)
  local RunService=game:GetService('RunService')
  local TweenService=game:GetService('TweenService')
  local R=Nodes.ROPE
- local SOOT=Color3.fromRGB(78,73,72)
- local DEEP=Color3.fromRGB(52,48,47)
- local BONE=Color3.fromRGB(246,244,243)
- local MINT=Color3.fromRGB(122,226,168)
- local EMBER=Color3.fromRGB(255,128,88)
- local BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+ -- The look (owner, Nov 28: "the pulling ui is really bad. it looks bland,
+ -- ugly, and uses most space on containers ... research fisch, fish it, steal
+ -- an egg, throw food for animals ... notice how colorful everything is";
+ -- docs/LUCK_UI_RESEARCH.md). No panel: the bar is the game (Fish It's one
+ -- green bar), the words float outlined in ink, each its own colour: green
+ -- is go and progress, gold is luck, red is strain, the odds are their tier.
+ local INK=Color3.fromRGB(34,24,44) -- Flat.INK
+ local WHITE=Color3.new(1,1,1)
+ local GO=Color3.fromRGB(64,226,120) -- Flat.VIVID.go
+ local GO_DEEP=Color3.fromRGB(20,184,112)
+ local LUCK=Color3.fromRGB(255,184,40) -- Flat.VIVID.luck
+ local STRAIN=Color3.fromRGB(255,84,92) -- Flat.VIVID.strain
  local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
  local KEYS={[Enum.KeyCode.E]=true,[Enum.KeyCode.DPadUp]=true,[Enum.KeyCode.ButtonR2]=true,[Enum.KeyCode.Space]=false}
  -- Tuning, in track lengths (the bar is 1 long) and seconds.
@@ -48,7 +54,10 @@ return function(GV,Nodes,Mods,ModFX)
   JOIN={1.2,3,5,7.5,10,13,16,20}, -- seconds held in the zone before each drone joins
   PERFECT=.95, -- a round this clean rolls with luck x2
   CAMERA_IN=.7,CAMERA_OUT=.75,
+  TYPE=.03, -- seconds a letter of the landed name takes to type in
  }
+ local W,H=600,44 -- the bar (px at UIScale 1)
+ local CARD,TILE=100,88 -- the carousel's step and tile
  local function ease(u) u=math.clamp(u,0,1);return u*u*(3-2*u) end
  local function flat(v) return Vector3.new(v.X,0,v.Z) end
  local function block(parent,name,color,x,y,w,h)
@@ -56,81 +65,116 @@ return function(GV,Nodes,Mods,ModFX)
   f.Position=UDim2.fromOffset(x,y);f.Size=UDim2.fromOffset(w,h);f.Parent=parent
   return f
  end
- local function text(parent,name,str,size,font,color)
-  local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.FontFace=font or BOLD;t.TextSize=size
-  t.TextColor3=color or BONE;t.Text=str;t.Parent=parent
+ -- A floating word: heavy, outlined in ink, no box (Flat.label).
+ local function word(F,parent,name,str,size,color)
+  local t
+  if F then t=F.label(parent,str,size,color)
+  else
+   t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Size=UDim2.fromScale(1,1);t.FontFace=HEAVY;t.TextSize=size
+   t.TextColor3=color or WHITE;t.Text=str;t.TextStrokeTransparency=0;t.TextStrokeColor3=INK;t.Parent=parent
+  end
+  t.Name=name
   return t
  end
+ -- A word pops in: it lands from a little bigger.
+ local function pop(o,from,t)
+  local s=o:FindFirstChild('Pop')
+  if not s then s=Instance.new('UIScale');s.Name='Pop';s.Parent=o end
+  s.Scale=from or 1.5
+  TweenService:Create(s,TweenInfo.new(t or .35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+ end
+ -- The key on screen for the input you are using.
+ local function keyName(grip)
+  local last=UIS:GetLastInputType()
+  if last==Enum.UserInputType.Touch then return grip and '' or 'TAP' end
+  if string.find(last.Name,'Gamepad') then return grip and 'R2' or '▲' end
+  return 'E'
+ end
 
- -- The screen: the PULL prompt, the reel panel, the carousel. Flat squares,
- -- mesh gradients on the surfaces (Flat.mesh), few words.
+ -- The screen: the PULL prompt, the bar, the carousel.
  function GV:gameUI()
   if self.gameGui then return self.gameGui end
   local me=Players.LocalPlayer
+  local F=self.ctx.flat
   local gui=Instance.new('ScreenGui');gui.Name='GeodePull';gui.ResetOnSpawn=false;gui.DisplayOrder=20;gui.IgnoreGuiInset=false
   gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
-  local mesh=self.ctx.mesh
-  local function surface(frame,kind) if mesh then pcall(mesh,frame,kind,{ZIndex=0}) end end
-  -- PULL: a mint block with the key under the word.
+  local function vivid(frame,color) if F then pcall(F.vivid,frame,color,true) end end
+  -- PULL: a green key and the word beside it, outlined; it breathes.
   local prompt=Instance.new('TextButton');prompt.Name='PullPrompt';prompt.AutoButtonColor=false;prompt.Text='';prompt.BorderSizePixel=0
-  prompt.BackgroundColor3=MINT;prompt.AnchorPoint=Vector2.new(.5,1);prompt.Position=UDim2.new(.5,0,1,-176);prompt.Size=UDim2.fromOffset(200,64)
+  prompt.BackgroundTransparency=1;prompt.AnchorPoint=Vector2.new(.5,1);prompt.Position=UDim2.new(.5,0,1,-176);prompt.Size=UDim2.fromOffset(236,72)
   prompt.Visible=false;prompt.Parent=gui
-  surface(prompt,'mint')
-  local key=block(prompt,'Key',BONE,12,12,40,40);key.ZIndex=2
-  local k=text(key,'E','E',22,HEAVY,SOOT);k.Size=UDim2.fromScale(1,1);k.ZIndex=3
-  local word=text(prompt,'Word','PULL',32,HEAVY,SOOT);word.Position=UDim2.fromOffset(60,0);word.Size=UDim2.new(1,-68,1,0);word.ZIndex=2
+  local promptScale=Instance.new('UIScale');promptScale.Name='Breathe';promptScale.Parent=prompt
+  local key=block(prompt,'Key',GO,0,0,72,72);key.ZIndex=2
+  vivid(key,GO)
+  local keyLetter=word(F,key,'Letter','E',32,WHITE);keyLetter.ZIndex=4
+  local pull=word(F,prompt,'Word','PULL',52,WHITE);pull.Position=UDim2.fromOffset(86,0);pull.Size=UDim2.new(1,-86,1,0)
+  pull.TextXAlignment=Enum.TextXAlignment.Left;pull.ZIndex=4
   prompt.Activated:Connect(function() if self.promptRec then self:gameStart(self.promptRec) end end)
-  -- The reel panel.
-  local W=528
-  local panel=Instance.new('Frame');panel.Name='Reel';panel.BorderSizePixel=0;panel.BackgroundColor3=SOOT;panel.AnchorPoint=Vector2.new(.5,1)
-  panel.Position=UDim2.new(.5,0,1,-92);panel.Size=UDim2.fromOffset(W,136);panel.Visible=false;panel.Parent=gui
-  surface(panel,'dusk')
-  local mods=Instance.new('Frame');mods.Name='Mods';mods.BackgroundTransparency=1;mods.Position=UDim2.fromOffset(8,8);mods.Size=UDim2.fromOffset(340,24);mods.ZIndex=2;mods.Parent=panel
-  local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.Padding=UDim.new(0,4);list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=mods
-  local breaks={}
-  for i=1,Mods.MAX_BREAKS do
-   local b=block(panel,'Break'..i,DEEP,W-8-(Mods.MAX_BREAKS-i+1)*20+4,12,16,16);b.ZIndex=2;breaks[i]=b
-  end
-  local track=block(panel,'Track',DEEP,8,40,512,40);track.ZIndex=2;track.ClipsDescendants=true
-  local zone=block(track,'Zone',BONE,0,0,150,40);zone.BackgroundTransparency=.18;zone.ZIndex=3
-  local marker=block(track,'Geode',Color3.fromRGB(112,101,94),0,4,32,32);marker.ZIndex=4
-  local core=block(marker,'Core',BONE,8,8,16,16);core.ZIndex=5
-  local hint=text(track,'Hint','HOLD',18,HEAVY,BONE);hint.Size=UDim2.fromScale(1,1);hint.TextTransparency=.35;hint.ZIndex=6
-  local bar=block(panel,'Bar',DEEP,8,90,512,14);bar.ZIndex=2
-  local fill=block(bar,'Fill',MINT,0,0,0,14);fill.ZIndex=3
-  surface(fill,'mint')
-  local strainBar=block(panel,'Strain',DEEP,8,112,512,8);strainBar.ZIndex=2
-  local strain=block(strainBar,'Fill',EMBER,0,0,0,8);strain.ZIndex=3
-  surface(strain,'ember')
-  local flash=block(panel,'Flash',BONE,0,0,W,136);flash.BackgroundTransparency=1;flash.ZIndex=8
-  -- The carousel: a clipped window of modifier tiles, a pointer above and
-  -- below the middle, the landed name and its odds beneath.
-  local CW=440
+  -- The reel: no panel. Above the bar "HOLD E" until you grip, then the
+  -- ore's rolled tiles; the bar; under it the strain, only while it slips.
+  local reel=Instance.new('Frame');reel.Name='Reel';reel.BackgroundTransparency=1;reel.AnchorPoint=Vector2.new(.5,1)
+  reel.Position=UDim2.new(.5,0,1,-96);reel.Size=UDim2.fromOffset(W,112);reel.Visible=false;reel.Parent=gui
+  local hint=word(F,reel,'Hint','HOLD  E',28,WHITE);hint.Size=UDim2.new(1,0,0,40)
+  local mods=Instance.new('Frame');mods.Name='Mods';mods.BackgroundTransparency=1;mods.Size=UDim2.new(1,0,0,40);mods.Parent=reel
+  local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.HorizontalAlignment=Enum.HorizontalAlignment.Center
+  list.VerticalAlignment=Enum.VerticalAlignment.Center;list.Padding=UDim.new(0,6);list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=mods
+  -- The bar: a see-through track, green filling it as the break comes,
+  -- your white grip zone, and the geode riding it as an ink diamond with
+  -- its ore's colour in the middle.
+  local track=block(reel,'Track',INK,0,52,W,H);track.BackgroundTransparency=.42;track.ZIndex=2
+  local fill=block(track,'Fill',WHITE,0,0,0,H);fill.ZIndex=3
+  if F then F.linear(fill,{GO_DEEP,GO}) else fill.BackgroundColor3=GO end
+  for i=1,9 do local tick=block(track,'Tick',WHITE,i*W/10-1,10,2,H-20);tick.BackgroundTransparency=.75;tick.ZIndex=4 end
+  local zone=block(track,'Zone',WHITE,0,0,150,H);zone.BackgroundTransparency=.06;zone.ZIndex=5
+  local marker=block(track,'Geode',INK,0,7,30,30);marker.Rotation=45;marker.ZIndex=6
+  local core=block(marker,'Core',WHITE,7,7,16,16);core.ZIndex=7
+  local flash=block(track,'Flash',WHITE,0,0,W,H);flash.BackgroundTransparency=1;flash.ZIndex=8
+  local strain=block(reel,'Strain',STRAIN,0,102,0,8);strain.AnchorPoint=Vector2.new(.5,0);strain.Position=UDim2.new(.5,0,0,102)
+  strain.ZIndex=2;strain.Visible=false
+  -- "+ DRONE" over the bar's end as one joins.
+  local crewPop=word(F,reel,'CrewPop','+ DRONE',26,GO);crewPop.AnchorPoint=Vector2.new(1,1);crewPop.Position=UDim2.new(1,0,0,48)
+  crewPop.Size=UDim2.fromOffset(180,30);crewPop.TextXAlignment=Enum.TextXAlignment.Right;crewPop.Visible=false
+  -- The carousel: tiles running through a window with no frame (its edges
+  -- fade), a white pointer above and below the middle; under it, once it
+  -- lands, a gold LUCKY tag, the name huge and lit in its colour (typing
+  -- in), and "1 in N" in its tier's colour.
+  local CW=640
   local carousel=Instance.new('Frame');carousel.Name='Carousel';carousel.BackgroundTransparency=1;carousel.AnchorPoint=Vector2.new(.5,0)
-  carousel.Position=UDim2.new(.5,0,.16,0);carousel.Size=UDim2.fromOffset(CW,184);carousel.Visible=false;carousel.Parent=gui
-  local window=block(carousel,'Window',SOOT,0,12,CW,96);window.ClipsDescendants=true;window.ZIndex=1
-  surface(window,'dusk')
-  local strip=Instance.new('Frame');strip.Name='Strip';strip.BackgroundTransparency=1;strip.Size=UDim2.fromOffset(0,96);strip.ZIndex=2;strip.Parent=window
-  -- (The edges fade the tiles out.)
-  for side=0,1 do
-   local fade=block(window,'Fade'..side,SOOT,side==0 and 0 or CW-96,0,96,96);fade.ZIndex=6
-   local g=Instance.new('UIGradient');g.Rotation=side==0 and 0 or 180
-   g.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(1,1)});g.Parent=fade
+  carousel.Position=UDim2.new(.5,0,.1,0);carousel.Size=UDim2.fromOffset(CW,300);carousel.Visible=false;carousel.Parent=gui
+  local window=Instance.new('CanvasGroup');window.Name='Window';window.BackgroundTransparency=1;window.BorderSizePixel=0
+  window.Position=UDim2.fromOffset(0,18);window.Size=UDim2.fromOffset(CW,112);window.ZIndex=2;window.Parent=carousel
+  local fade=Instance.new('UIGradient')
+  fade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.22,0),NumberSequenceKeypoint.new(.78,0),NumberSequenceKeypoint.new(1,1)})
+  fade.Parent=window
+  -- (Nine tiles are enough: they are re-dealt as they run past.)
+  local slots={}
+  for j=1,9 do
+   local card=Instance.new('Frame');card.Name='Card';card.BackgroundTransparency=1;card.AnchorPoint=Vector2.new(.5,.5);card.Size=UDim2.fromOffset(TILE,TILE)
+   card.ZIndex=3;card.Parent=window
+   local smear=block(card,'Smear',WHITE,0,0,TILE,math.floor(TILE*.66));smear.AnchorPoint=Vector2.new(.5,.5);smear.Position=UDim2.fromScale(.5,.5)
+   smear.BackgroundTransparency=1;smear.ZIndex=3
+   local tile=block(card,'Tile',WHITE,0,0,TILE,TILE);tile.AnchorPoint=Vector2.new(.5,.5);tile.Position=UDim2.fromScale(.5,.5);tile.ZIndex=4
+   local face=F and select(2,pcall(F.vivid,tile,WHITE,true)) or nil
+   if typeof(face)~='Instance' then face=nil end
+   if face then face.ZIndex=4 end
+   local letters=word(F,tile,'Short','',40,WHITE);letters.ZIndex=6
+   slots[j]={card=card,smear=smear,tile=tile,face=face,letters=letters,idx=nil}
   end
-  local top=block(carousel,'PointerTop',BONE,CW/2-6,0,12,16);top.ZIndex=7
-  local bottom=block(carousel,'PointerBottom',BONE,CW/2-6,104,12,16);bottom.ZIndex=7
-  local nameBlock=block(carousel,'Name',SOOT,CW/2-130,124,260,36);nameBlock.ZIndex=3;nameBlock.Visible=false
-  local name=text(nameBlock,'Text','',28,HEAVY,BONE);name.Size=UDim2.fromScale(1,1);name.ZIndex=4
-  local oddsBlock=block(carousel,'Odds',BONE,CW/2-90,160,180,24);oddsBlock.ZIndex=3;oddsBlock.Visible=false
-  local odds=text(oddsBlock,'Text','',18,BOLD,SOOT);odds.Size=UDim2.fromScale(1,1);odds.ZIndex=4
-  local luck=block(carousel,'Luck',MINT,CW/2+136,124,64,36);luck.ZIndex=3;luck.Visible=false
-  local luckText=text(luck,'Text','x2',22,HEAVY,SOOT);luckText.Size=UDim2.fromScale(1,1);luckText.ZIndex=4
-  -- (Sized to the window: a small one gets a smaller panel.)
+  local top=block(carousel,'PointerTop',WHITE,CW/2-4,0,8,22);top.ZIndex=6
+  local bottom=block(carousel,'PointerBottom',WHITE,CW/2-4,126,8,22);bottom.ZIndex=6
+  if F then F.outline(top,2);F.outline(bottom,2) end
+  local tag=word(F,carousel,'Tag','LUCKY  x2',26,LUCK);tag.AnchorPoint=Vector2.new(.5,.5);tag.Position=UDim2.new(.5,0,0,168)
+  tag.Size=UDim2.new(1,0,0,30);tag.Visible=false
+  local name=word(F,carousel,'Title','',60,WHITE);name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.new(.5,0,0,214)
+  name.Size=UDim2.new(1,0,0,64);name.Visible=false
+  local odds=word(F,carousel,'Odds','',36,WHITE);odds.AnchorPoint=Vector2.new(.5,.5);odds.Position=UDim2.new(.5,0,0,268)
+  odds.Size=UDim2.new(1,0,0,42);odds.Visible=false
+  -- (Sized to the window: a small one gets a smaller UI.)
   local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
-  self.gameGui={gui=gui,prompt=prompt,panel=panel,mods=mods,breaks=breaks,track=track,zone=zone,marker=marker,core=core,hint=hint,
-   fill=fill,strain=strain,flash=flash,carousel=carousel,window=window,strip=strip,nameBlock=nameBlock,name=name,oddsBlock=oddsBlock,
-   odds=odds,luck=luck,luckText=luckText,cardW=80,CW=CW,scale=scale}
+  self.gameGui={gui=gui,prompt=prompt,promptScale=promptScale,keyLetter=keyLetter,reel=reel,hint=hint,mods=mods,track=track,fill=fill,
+   zone=zone,marker=marker,core=core,flash=flash,strain=strain,crewPop=crewPop,carousel=carousel,window=window,slots=slots,
+   tag=tag,name=name,odds=odds,CW=CW,scale=scale}
   return self.gameGui
  end
 
@@ -166,9 +210,11 @@ return function(GV,Nodes,Mods,ModFX)
   local ui=self.gameGui
   ui.prompt.Visible=false
   for _,c in ipairs(ui.mods:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
-  for _,b in ipairs(ui.breaks) do b.BackgroundColor3=DEEP end
-  ui.panel.Visible=true;ui.panel.Position=UDim2.new(.5,0,1,-40)
-  TweenService:Create(ui.panel,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,1,-92)}):Play()
+  local grip=keyName(true)
+  ui.hint.Text=grip=='' and 'HOLD' or ('HOLD  '..grip)
+  ui.fill.Size=UDim2.fromOffset(0,H);ui.strain.Visible=false;ui.crewPop.Visible=false;ui.popAt=nil
+  ui.reel.Visible=true;ui.reel.Position=UDim2.new(.5,0,1,-40)
+  TweenService:Create(ui.reel,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,1,-96)}):Play()
   if self.ctx.audio then self.ctx.audio:play('geode_windup',rec.part.Position,{level=.6,pitch=.9}) end
  end
  function GV:gameEnd()
@@ -178,80 +224,130 @@ return function(GV,Nodes,Mods,ModFX)
   if cam and self.game and self.game.cam then cam.CameraType=Enum.CameraType.Custom end
   self.game=nil
   local ui=self.gameGui
-  if ui then ui.panel.Visible=false;ui.carousel.Visible=false end
+  if ui then ui.reel.Visible=false;ui.carousel.Visible=false end
+ end
+
+ -- A rare roll tints the whole screen in its colour for a moment (Throw Food
+ -- For Animals washes the screen; Fish It lights the sky).
+ function GV:gameWash(color,strength)
+  local cam=workspace.CurrentCamera
+  local me=Players.LocalPlayer
+  if not cam or self:reduced() or (me and me:GetAttribute('ReducedFlashing')==true) then return end
+  local cc=cam:FindFirstChild('PullWash')
+  if not cc then cc=Instance.new('ColorCorrectionEffect');cc.Name='PullWash';cc.Parent=cam end
+  cc.Enabled=true;cc.TintColor=WHITE:Lerp(color,strength);cc.Saturation=.3*strength;cc.Brightness=.06*strength
+  TweenService:Create(cc,TweenInfo.new(1.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{TintColor=WHITE,Saturation=0,Brightness=0}):Play()
  end
 
  -- The carousel for break `k`: every modifier, round and round, a fast
  -- spin that drags to a stop on `bit`; ticks as tiles pass the pointer, a
- -- thump when it lands, then its name and "1 in N" under it.
+ -- thump when it lands, the tile pops, the name types in and "1 in N".
  function GV:gameSpin(k,bit,oneIn,luck)
   local ui=self.gameGui
   local g=self.game
   local m=Mods.BY_BIT[bit]
   if not ui or not g or not m then return end
-  for _,c in ipairs(ui.strip:GetChildren()) do c:Destroy() end
   local n=#Mods.LIST
   local cycles=3+k
-  local cards={}
-  for i=0,(cycles+1)*n-1 do
-   local mod=Mods.LIST[i%n+1]
-   local card=Instance.new('Frame');card.Name='Card';card.BackgroundTransparency=1;card.Size=UDim2.fromOffset(72,72)
-   card.Position=UDim2.fromOffset(i*ui.cardW,12);card.ZIndex=2;card.Parent=ui.strip
-   local smear=Instance.new('Frame');smear.Name='Smear';smear.BorderSizePixel=0;smear.BackgroundColor3=Mods.color(mod);smear.BackgroundTransparency=1
-   smear.AnchorPoint=Vector2.new(.5,.5);smear.Position=UDim2.fromScale(.5,.5);smear.Size=UDim2.fromOffset(72,56);smear.ZIndex=2;smear.Parent=card
-   local tile=ModFX.tile(card,mod,72);tile.ZIndex=3;tile.Position=UDim2.fromOffset(0,0)
-   for _,d in ipairs(tile:GetDescendants()) do if d:IsA('GuiObject') then d.ZIndex=4 end end
-   cards[i+1]={card=card,smear=smear,tile=tile,label=tile:FindFirstChildOfClass('TextLabel')}
-  end
   local target=cycles*n+(m.index-1)
-  g.spin={at=os.clock(),T=Mods.spinTime(k),D=target*ui.cardW,cards=cards,last=0,lastTick=0,bit=bit,oneIn=oneIn,luck=luck,k=k,target=target}
-  ui.nameBlock.Visible=false;ui.oddsBlock.Visible=false;ui.luck.Visible=false
-  ui.carousel.Visible=true;ui.carousel.Position=UDim2.new(.5,0,.16,-24)
-  TweenService:Create(ui.carousel,TweenInfo.new(.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,.16,0)}):Play()
+  g.spin={at=os.clock(),T=Mods.spinTime(k),D=target*CARD,last=0,lastTick=0,bit=bit,oneIn=oneIn,luck=luck,k=k,target=target}
+  for _,slot in ipairs(ui.slots) do
+   slot.idx=nil;slot.tile.Size=UDim2.fromOffset(TILE,TILE);slot.tile.BackgroundTransparency=0
+   slot.letters.TextTransparency=0;if slot.face then slot.face.ImageTransparency=0 end
+  end
+  ui.tag.Visible=false;ui.name.Visible=false;ui.odds.Visible=false
+  ui.carousel.Visible=true;ui.carousel.Position=UDim2.new(.5,0,.1,-24)
+  TweenService:Create(ui.carousel,TweenInfo.new(.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,.1,0)}):Play()
  end
  function GV:gameSpinStep(clock)
   local ui=self.gameGui;local g=self.game;local s=g and g.spin
   if not s then return true end
+  local F=self.ctx.flat
   local u=math.clamp((clock-s.at)/s.T,0,1)
   local x=s.D*(1-(1-u)^4)
   local speed=s.D*4*(1-u)^3/s.T -- pixels a second
-  ui.strip.Position=UDim2.fromOffset(ui.CW/2-36-x,0)
   -- Motion blur: a smear of each tile's colour, wider and the tile fainter
   -- the faster it runs.
-  local smear=math.min(240,speed*.022)
+  local smear=math.min(260,speed*.022)
   local fade=math.clamp(speed/9000,0,.7)
-  local first=math.max(1,math.floor(x/ui.cardW)-3)
-  for i=first,math.min(#s.cards,first+8) do
-   local c=s.cards[i]
-   c.smear.Size=UDim2.fromOffset(72+smear,56);c.smear.BackgroundTransparency=smear>4 and .55+.3*fade or 1
-   c.tile.BackgroundTransparency=fade
-   if c.label then c.label.TextTransparency=math.clamp(fade*1.3,0,1) end
+  local centre=math.floor(x/CARD+.5)
+  local n=#Mods.LIST
+  for j,slot in ipairs(ui.slots) do
+   local idx=centre+j-5
+   if slot.idx~=idx then
+    slot.idx=idx
+    local mod=Mods.LIST[idx%n+1]
+    local color=Mods.color(mod)
+    slot.tile.BackgroundColor3=color;slot.smear.BackgroundColor3=color
+    if slot.face then slot.face.ImageColor3=color end
+    slot.letters.Text=mod.short
+   end
+   slot.card.Position=UDim2.fromOffset(math.floor(ui.CW/2+idx*CARD-x+.5),56)
+   if not s.landed then
+    slot.smear.Size=UDim2.fromOffset(TILE+smear,math.floor(TILE*.66));slot.smear.BackgroundTransparency=smear>4 and .5+.3*fade or 1
+    slot.tile.BackgroundTransparency=fade;slot.letters.TextTransparency=math.clamp(fade*1.3,0,1)
+    if slot.face then slot.face.ImageTransparency=fade end
+   end
   end
   -- Ticks as each tile passes the pointer (the cue has its own cooldown).
-  local idx=math.floor((x+ui.cardW*.5)/ui.cardW)
-  if idx~=s.last then
-   s.last=idx
+  if centre~=s.last then
+   s.last=centre
    if self.ctx.audio and clock-s.lastTick>.03 then s.lastTick=clock;self.ctx.audio:play('click',nil,{level=.55+.4*(1-u),pitch=1.15+.5*(1-u)}) end
   end
+  local m=Mods.BY_BIT[s.bit]
   if u>=1 and not s.landed then
-   s.landed=true
-   local m=Mods.BY_BIT[s.bit]
-   local landed=s.cards[s.target+1]
-   if landed then
-    landed.tile.Size=UDim2.fromOffset(84,84);landed.tile.Position=UDim2.fromOffset(-6,-6)
-    TweenService:Create(landed.tile,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(72,72),Position=UDim2.fromOffset(0,0)}):Play()
+   s.landed=true;s.landAt=clock
+   -- The tile it landed on pops; the rest dim.
+   for _,slot in ipairs(ui.slots) do
+    slot.smear.BackgroundTransparency=1
+    local on=slot.idx==s.target
+    slot.tile.BackgroundTransparency=on and 0 or .7;slot.letters.TextTransparency=on and 0 or .7
+    if slot.face then slot.face.ImageTransparency=on and 0 or .7 end
+    local ink=slot.letters:FindFirstChild('Ink');if ink then ink.Transparency=on and 0 or .7 end
+    if on then
+     slot.tile.Size=UDim2.fromOffset(TILE+20,TILE+20)
+     TweenService:Create(slot.tile,TweenInfo.new(.4,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(TILE,TILE)}):Play()
+    end
    end
-   ui.name.Text=string.upper(m.name);ui.nameBlock.BackgroundColor3=Mods.color(m):Lerp(SOOT,.55);ui.nameBlock.Visible=true
-   ui.odds.Text=Mods.oddsText(s.oneIn);ui.oddsBlock.Visible=true
-   ui.luck.Visible=(s.luck or 1)>=1.95
-   ui.nameBlock.Position=UDim2.fromOffset(ui.CW/2-130,132)
-   TweenService:Create(ui.nameBlock,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.fromOffset(ui.CW/2-130,124)}):Play()
+   -- The name types in, huge, lit from the top in its colour.
+   local title=string.upper(m.name)
+   ui.name.Text=title;ui.name.MaxVisibleGraphemes=0;ui.name.Visible=true
+   if F then
+    if m.fx=='prism' then F.rainbow(ui.name) else F.shine(ui.name,Mods.color(m)) end
+   end
+   pop(ui.name,1.25,.3)
+   s.typed=0
+   -- The odds wait for the name; a lucky roll's tag shows at once.
+   local tierColor,rainbow=Mods.tierColor(s.oneIn)
+   ui.odds.Text=Mods.oddsText(s.oneIn);ui.odds.TextColor3=tierColor;ui.odds.Visible=false
+   if F then
+    if rainbow then F.rainbow(ui.odds)
+    elseif ui.odds:FindFirstChild('Shine') then F.rainbow(ui.odds,false).Enabled=false end
+   end
+   ui.tag.Visible=(s.luck or 1)>=1.95
+   if ui.tag.Visible then pop(ui.tag,1.6,.35) end
    if self.ctx.audio then
     self.ctx.audio:play('pack_land',nil,{level=.9,pitch=1.1})
     self.ctx.audio:play('gem_reveal',nil,{level=.6+math.min(.4,s.oneIn/200),pitch=1.15-math.min(.3,s.oneIn/400)})
    end
-   -- The tile joins the row of what this ore has.
-   local tile=ModFX.tile(ui.mods,m,24);tile.LayoutOrder=s.k
+   -- Rare and up washes the screen in its colour.
+   if s.oneIn>=25 then self:gameWash(Mods.color(m),math.clamp(.12+.07*math.log10(s.oneIn),.18,.42)) end
+   -- The tile joins the row over the bar.
+   local tile=ModFX.tile(ui.mods,m,36);tile.LayoutOrder=s.k
+   pop(tile,1.8,.4)
+  end
+  if s.landed then
+   -- Typing: a letter every T.TYPE, a soft tick each; then the odds pop.
+   local typed=math.min(#ui.name.Text,math.floor((clock-s.landAt)/T.TYPE)+1)
+   if typed~=s.typed then
+    s.typed=typed
+    ui.name.MaxVisibleGraphemes=typed>=#ui.name.Text and -1 or typed
+    if self.ctx.audio and typed<#ui.name.Text then self.ctx.audio:play('click',nil,{level=.35,pitch=1.6}) end
+    if typed>=#ui.name.Text and not ui.odds.Visible then
+     ui.odds.Visible=true;pop(ui.odds,1.7,.4)
+     if self.ctx.audio then self.ctx.audio:play('parcel_latch',nil,{level=.55,pitch=1.3}) end
+    end
+   end
   end
   if clock-s.at>=s.T+Mods.HOLD then
    ui.carousel.Visible=false
@@ -318,10 +414,17 @@ return function(GV,Nodes,Mods,ModFX)
     if ui.prompt.Visible~=ready then
      ui.prompt.Visible=ready
      if ready then
-      ui.prompt.Size=UDim2.fromOffset(168,52)
-      TweenService:Create(ui.prompt,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(200,64)}):Play()
+      ui.keyLetter.Text=keyName(false);ui.promptAt=clock
       if self.ctx.audio then self.ctx.audio:play('parcel_latch',nil,{level=.5,pitch=1.2}) end
      end
+    end
+    -- It springs up (an ease-out-back from 60%), then breathes while it waits.
+    if ready then
+     local cam=workspace.CurrentCamera
+     if cam then ui.scale.Scale=math.clamp(cam.ViewportSize.Y/860,.62,1.1) end
+     local a=math.clamp((clock-(ui.promptAt or clock))/.35,0,1)-1
+     local spring=.6+.4*(1+2.70158*a^3+1.70158*a^2)
+     ui.promptScale.Scale=self:reduced() and 1 or spring*(1+.045*math.sin(clock*6))
     end
    end
    return
@@ -340,10 +443,11 @@ return function(GV,Nodes,Mods,ModFX)
   if stage>g.breaksSeen then
    g.breaksSeen=stage
    local bits=Mods.parse(part:GetAttribute('Mods'));local odds=Mods.parse(part:GetAttribute('ModOdds'))
-   local b=ui.breaks[stage];if b then b.BackgroundColor3=MINT end
    g.shake=1.1;g.shakeClock=clock
-   ui.flash.BackgroundTransparency=.4
-   TweenService:Create(ui.flash,TweenInfo.new(.35),{BackgroundTransparency=1}):Play()
+   -- The full bar flashes white and settles back.
+   ui.fill.Size=UDim2.fromOffset(W,H)
+   ui.flash.BackgroundTransparency=.1
+   TweenService:Create(ui.flash,TweenInfo.new(.45),{BackgroundTransparency=1}):Play()
    if bits[stage] then self:gameSpin(stage,bits[stage],odds[stage] or 1,part:GetAttribute('Luck') or 1) end
    if g.phase=='wait' or g.phase=='play' then g.phase='pause' end
   end
@@ -382,15 +486,26 @@ return function(GV,Nodes,Mods,ModFX)
    -- Drones join the longer you keep it in the zone.
    local want=0
    for _,t in ipairs(T.JOIN) do if g.joinTime>=t then want+=1 end end
-   if want>g.crewSent and self.ctx.net then g.crewSent=want;self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='crew',n=want}) end
-   -- The bar.
-   ui.zone.Size=UDim2.fromOffset(width*512,40);ui.zone.Position=UDim2.fromOffset(g.zone*512,0)
-   ui.zone.BackgroundColor3=inZone and BONE or Color3.fromRGB(214,200,196)
-   ui.marker.Position=UDim2.fromOffset(g.marker*512-16,4)
+   if want>g.crewSent and self.ctx.net then
+    g.crewSent=want;self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='crew',n=want})
+    -- "+ DRONE" rises off the bar's end.
+    ui.popAt=clock;ui.crewPop.Visible=true;pop(ui.crewPop,1.6,.3)
+   end
+   -- The bar: green fills the track as the break comes; your zone is white
+   -- (fainter while the geode is out of it); slipping reddens the track and
+   -- shakes it, and the red line under it grows from the middle.
+   ui.zone.Size=UDim2.fromOffset(math.floor(width*W+.5),H);ui.zone.Position=UDim2.fromOffset(math.floor(g.zone*W+.5),0)
+   ui.zone.BackgroundTransparency=inZone and .06 or .45
+   ui.marker.Position=UDim2.fromOffset(math.floor(g.marker*W-15+.5),7)
    ui.core.BackgroundColor3=inZone and rec.light or rec.color
-   ui.fill.Size=UDim2.fromOffset(g.progress*512,14)
-   ui.strain.Size=UDim2.fromOffset(g.strain*512,8)
+   ui.fill.Size=UDim2.fromOffset(math.floor(g.progress*W+.5),H)
+   ui.strain.Visible=g.strain>.01
+   ui.strain.Size=UDim2.fromOffset(math.floor(g.strain*W+.5),8)
+   local slip=self:reduced() and 0 or math.max(0,g.strain-.35)*7
+   ui.track.Position=UDim2.fromOffset(math.floor(math.noise(clock*31,.5)*slip+.5),52+math.floor(math.noise(.5,clock*29)*slip*.5+.5))
+   ui.track.BackgroundColor3=INK:Lerp(STRAIN,math.clamp((g.strain-.3)*.9,0,.55))
    ui.hint.Visible=not g.held and g.round==1
+   ui.mods.Visible=not ui.hint.Visible
    if g.progress>=1 then
     -- A break: the server rolls; wait for it (or carry on if it says no).
     local q=g.roundTime>0 and g.roundIn/g.roundTime or 0
@@ -412,11 +527,20 @@ return function(GV,Nodes,Mods,ModFX)
     end
    end
   end
+  -- "+ DRONE" rises and fades.
+  if ui.popAt then
+   local age=clock-ui.popAt
+   local fade=math.clamp((age-.6)/.4,0,1)
+   ui.crewPop.Position=UDim2.new(1,0,0,48-math.floor(22*ease(age/.9)+.5))
+   ui.crewPop.TextTransparency=fade
+   local ink=ui.crewPop:FindFirstChild('Ink');if ink then ink.Transparency=fade end
+   if age>1 then ui.popAt=nil;ui.crewPop.Visible=false end
+  end
   -- How hard the geode is fighting, for its shake (GemNodeView).
   rec.localTension=g.phase=='play' and g.progress or (g.phase=='finale' and 1 or .25)
   if g.phase=='finale' then
    rec.localTension=nil
-   if ui.panel.Visible and clock-g.finaleAt>.25 then ui.panel.Visible=false end
+   if ui.reel.Visible and clock-g.finaleAt>.25 then ui.reel.Visible=false end
    if g.spin then self:gameSpinStep(clock) end
    -- Back to the usual camera once you are back on your feet.
    flyAt=part.Parent and (part:GetAttribute('FlyAt') or 0) or 0

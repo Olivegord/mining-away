@@ -17,21 +17,42 @@
 -- carousel, the icons and the effects (GemNodeView, PickupView).
 local M={}
 -- bit, name, short (the icon's two letters), colour, weight, fx (the look
--- OreModFX gives it).
+-- OreModFX gives it). (Nov 28, vivid: twelve strong colours round the wheel,
+-- no two alike; they were pastels that blurred together on the carousel.)
 M.LIST={
- {bit=2,name='Charged',short='Ch',color={255,214,74},weight=30,fx='spark'},
- {bit=8,name='Big',short='Bg',color={214,196,168},weight=26,fx='heavy'},
- {bit=4,name='Frosted',short='Fr',color={170,226,255},weight=22,fx='frost'},
- {bit=128,name='Ashen',short='As',color={196,180,170},weight=14,fx='ash'},
- {bit=256,name='Rimed',short='Ri',color={150,214,255},weight=13,fx='rime'},
- {bit=1,name='Massive',short='Ms',color={226,170,110},weight=11,fx='heavy'},
- {bit=64,name='Ionized',short='Io',color={176,164,255},weight=8,fx='ion'},
- {bit=512,name='Aurora',short='Au',color={118,248,196},weight=6,fx='aurora'},
- {bit=16,name='Titan',short='Ti',color={255,140,96},weight=5,fx='heavy'},
- {bit=32,name='Windswept',short='Wi',color={238,168,104},weight=4,fx='wind'},
- {bit=1024,name='Flawless',short='Fl',color={240,250,255},weight=2,fx='flawless'},
- {bit=2048,name='Prismatic',short='Pr',color={255,120,220},weight=.6,fx='prism'},
+ {bit=2,name='Charged',short='Ch',color={255,214,0},weight=30,fx='spark'},
+ {bit=8,name='Big',short='Bg',color={255,156,40},weight=26,fx='heavy'},
+ {bit=4,name='Frosted',short='Fr',color={110,200,255},weight=22,fx='frost'},
+ {bit=128,name='Ashen',short='As',color={112,104,128},weight=14,fx='ash'},
+ {bit=256,name='Rimed',short='Ri',color={0,222,214},weight=13,fx='rime'},
+ {bit=1,name='Massive',short='Ms',color={255,100,44},weight=11,fx='heavy'},
+ {bit=64,name='Ionized',short='Io',color={140,96,255},weight=8,fx='ion'},
+ {bit=512,name='Aurora',short='Au',color={40,230,140},weight=6,fx='aurora'},
+ {bit=16,name='Titan',short='Ti',color={240,48,88},weight=5,fx='heavy'},
+ {bit=32,name='Windswept',short='Wi',color={170,236,60},weight=4,fx='wind'},
+ {bit=1024,name='Flawless',short='Fl',color={246,250,255},weight=2,fx='flawless'},
+ {bit=2048,name='Prismatic',short='Pr',color={255,80,200},weight=.6,fx='prism'},
 }
+-- Rarity tiers for "1 in N" (the chart games colour the odds by tier: Fish
+-- It's "1 in 100" green, "1 in 300" blue; the rarest a rainbow). The same
+-- colours wherever odds show: the carousel, the ore's label.
+M.TIERS={
+ {below=8,name='Common',color={255,255,255}},
+ {below=25,name='Uncommon',color={96,232,110}},
+ {below=80,name='Rare',color={76,182,255}},
+ {below=250,name='Epic',color={184,110,255}},
+ {below=1000,name='Legendary',color={255,196,56}},
+ {below=10000,name='Mythic',color={255,92,196}},
+ {below=math.huge,name='Secret',color={255,255,255},rainbow=true},
+}
+function M.tier(n: number): any
+ for _,t in ipairs(M.TIERS) do if n<t.below then return t end end
+ return M.TIERS[#M.TIERS]
+end
+function M.tierColor(n: number): (Color3,boolean)
+ local t=M.tier(n)
+ return Color3.fromRGB(t.color[1],t.color[2],t.color[3]),t.rainbow==true
+end
 M.BY_BIT={}
 for i,m in ipairs(M.LIST) do m.index=i;M.BY_BIT[m.bit]=m end
 -- How many breaks a pull can have at most, and how long each break's

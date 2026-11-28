@@ -253,6 +253,67 @@ function F.spectrum(t)
  local i=math.min(n-1,math.floor(f))
  return F.SPECTRUM[i]:Lerp(F.SPECTRUM[i+1],f-i)
 end
+------------------------------------------------------------------ vivid
+-- Vivid (owner, Nov 28: "research fisch, fish it, steal an egg, throw food
+-- for animals ... notice how colorful everything is ... there are too many
+-- redundant colors and containers. it needs to be more vibrant, and less
+-- slop"; docs/LUCK_UI_RESEARCH.md). What the chart games do: no box behind a
+-- moment. Words float on the world in a heavy face with a dark outline, each
+-- line its own colour meaning one thing; a block is only something you press
+-- or a cell that holds something, and then it is one strong colour.
+F.INK=Color3.fromRGB(34,24,44) -- the outline under floating words
+F.VIVID={
+ go=Color3.fromRGB(64,226,120), -- ready, pull, progress
+ cash=Color3.fromRGB(255,204,51), -- money
+ luck=Color3.fromRGB(255,184,40), -- a lucky roll, guidance
+ strain=Color3.fromRGB(255,84,92), -- slipping, full
+ sky=Color3.fromRGB(76,182,255),
+ white=Color3.new(1,1,1),
+}
+-- The outline under a floating word (square joins: the language is square).
+function F.outline(o,thick,color)
+ local s=o:FindFirstChild('Ink') or new('UIStroke',o,{Name='Ink'})
+ s.Color=color or F.INK;s.Thickness=thick or 2;s.LineJoinMode=Enum.LineJoinMode.Miter
+ s.ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual
+ return s
+end
+-- A floating word: heavy, centred, outlined, no box.
+function F.label(parent,text,size,color,props)
+ size=size or 20
+ local t=new('TextLabel',parent,{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),Text=text or '',TextSize=size,FontFace=F.HEAVY,
+  TextColor3=color or C.white,TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Center,ZIndex=z(parent)})
+ for k,v in pairs(props or {}) do t[k]=v end
+ F.outline(t,math.max(2,math.floor(size/11+.5)))
+ return t
+end
+local rainbows=setmetatable({},{__mode='k'})
+-- A big word lit from above: white at the top into `color` (a linear
+-- gradient on words that come and go).
+function F.shine(label,color)
+ local g=label:FindFirstChild('Shine') or new('UIGradient',label,{Name='Shine'})
+ rainbows[g]=nil;g.Rotation=90;g.Enabled=true
+ g.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.new(1,1,1):Lerp(color,.2)),ColorSequenceKeypoint.new(.45,color:Lerp(Color3.new(1,1,1),.12)),
+  ColorSequenceKeypoint.new(1,color)})
+ return g
+end
+-- The rarest words run a rainbow that turns slowly.
+F.RAINBOW=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,92,120)),ColorSequenceKeypoint.new(.2,Color3.fromRGB(255,190,64)),
+ ColorSequenceKeypoint.new(.4,Color3.fromRGB(250,246,96)),ColorSequenceKeypoint.new(.6,Color3.fromRGB(96,236,140)),
+ ColorSequenceKeypoint.new(.8,Color3.fromRGB(96,170,255)),ColorSequenceKeypoint.new(1,Color3.fromRGB(206,112,255))})
+function F.rainbow(label,on)
+ local g=label:FindFirstChild('Shine') or new('UIGradient',label,{Name='Shine'})
+ if on==false then rainbows[g]=nil;return g end
+ g.Color=F.RAINBOW;g.Enabled=true;rainbows[g]=true
+ return g
+end
+-- A vivid surface: the paper mesh gradient multiplied into `color`, so a
+-- strong colour still has the mesh's soft shifts in it.
+function F.vivid(parent,color,still)
+ local img=F.mesh(parent,'paper',{ImageColor3=color},still)
+ img:SetAttribute('Vivid',true)
+ if parent:IsA('GuiObject') then parent.BackgroundColor3=color end
+ return img
+end
 local driftAcc=0
 RunService.RenderStepped:Connect(function(dt)
  driftAcc+=dt
@@ -263,6 +324,9 @@ RunService.RenderStepped:Connect(function(dt)
   if img.Parent then
    img.ImageRectOffset=Vector2.new(86+80*math.sin(t*.045+seed),86+80*math.cos(t*.037+seed*1.3))
   end
+ end
+ for g in pairs(rainbows) do
+  if g.Parent then g.Rotation=(t*90)%360 end
  end
 end)
 
@@ -367,25 +431,33 @@ function F.prompts(player)
   local key=input==Enum.ProximityPromptInputType.Gamepad and ((p.GamepadKeyCode.Name:gsub('^Button','')))
    or (p.KeyboardKeyCode.Name)
   word=word:sub(1,1)..word:sub(2):lower()
-  local w=(touch and 0 or 36)+16+#word*9+12
+  -- (Nov 28, vivid: no dusk block. A green key square and the word floating
+  -- beside it, outlined; on touch the word sits on the green, to tap.)
+  local w=(touch and 0 or 40)+12+#word*11+12
   local gui=new('BillboardGui',player:FindFirstChildOfClass('PlayerGui'),{Name='FlatPrompt',Adornee=anchor,AlwaysOnTop=true,LightInfluence=0,
-   Size=UDim2.fromOffset(w,36),StudsOffsetWorldSpace=Vector3.new(0,2.4,0),ResetOnSpawn=false,Active=true,ClipsDescendants=false})
-  local b=new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=C.soot,Text='',AutoButtonColor=false})
-  F.mesh(b,'dusk')
-  F.grain(b,.06,b.ZIndex)
-  if not touch then
-   local k=new('Frame',b,{Size=UDim2.fromOffset(36,36),BackgroundColor3=C.bone,ZIndex=b.ZIndex+2})
-   F.mesh(k,'paper',nil,true)
-   F.text(k,key,17,C.soot,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
-  end
-  F.text(b,word,16,C.bone,{FontFace=F.SANS_BOLD,Position=UDim2.fromOffset(touch and 12 or 48,0),Size=UDim2.new(1,touch and -24 or -56,1,0),ZIndex=b.ZIndex+2})
+   Size=UDim2.fromOffset(w,40),StudsOffsetWorldSpace=Vector3.new(0,2.4,0),ResetOnSpawn=false,Active=true,ClipsDescendants=false})
+  local b=new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text='',AutoButtonColor=false})
+  local face=touch and b or new('Frame',b,{Name='Key',Size=UDim2.fromOffset(40,40),ZIndex=b.ZIndex+1})
+  if touch then b.BackgroundTransparency=0 end
+  F.vivid(face,F.VIVID.go,true)
+  if not touch then F.label(face,key,20,C.white,{ZIndex=face.ZIndex+2}) end
+  F.label(b,word,20,C.white,{TextXAlignment=Enum.TextXAlignment.Left,Position=UDim2.fromOffset(touch and 12 or 50,0),
+   Size=UDim2.new(1,touch and -24 or -50,1,0),ZIndex=b.ZIndex+3})
   b.Activated:Connect(function() p:InputHoldBegin();task.defer(function() p:InputHoldEnd() end) end)
   shown[p]=gui
  end)
  PPS.PromptHidden:Connect(function(p) local g=shown[p];shown[p]=nil;if g then g:Destroy() end end)
  PPS.PromptTriggered:Connect(function(p)
   local g=shown[p];if not g then return end
-  local b=g:FindFirstChildOfClass('TextButton');if b then b.BackgroundColor3=C.coal;task.delay(.12,function() if b.Parent then b.BackgroundColor3=C.soot end end) end
+  -- The key goes down: a dark flash.
+  local b=g:FindFirstChildOfClass('TextButton');local face=b and (b:FindFirstChild('Key') or b)
+  if face then
+   face.BackgroundColor3=F.VIVID.go:Lerp(C.coal,.45)
+   local img=face:FindFirstChild('Mesh');if img then img.ImageColor3=face.BackgroundColor3 end
+   task.delay(.12,function()
+    if face.Parent then face.BackgroundColor3=F.VIVID.go;if img then img.ImageColor3=F.VIVID.go end end
+   end)
+  end
  end)
 end
 function F.money(n)

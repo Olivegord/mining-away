@@ -62,9 +62,11 @@ local R_CHARGE=Nodes.ROPE.CHARGE
 
 -- ctx: gems (GemAppearance), dig (DigCube), audio, freeze, beat, effects
 -- (RoleVisuals), reduced (fn), primary (role -> Color3), parent, net (the
--- Command remote), mesh (Flat.mesh, the chip's gradient).
+-- Command remote), mesh (Flat.mesh, the chip's gradient), flat (Flat: the
+-- vivid words, tiles and keys of the rope, the pull and the ore's label).
 function GV.new(ctx)
  local folder=Instance.new('Folder');folder.Name='GemNodeFX';folder.Parent=ctx.parent or workspace
+ if ctx.flat then ModFX.flat=ctx.flat end
  local self=setmetatable({ctx=ctx,folder=folder,records={},byId={},shards={},debris={},slabs={},flashes={},connections={},
   moveParts={},moveFrames={}},GV)
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.IgnoreWater=true

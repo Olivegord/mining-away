@@ -19,6 +19,25 @@ local C = {
  card=Color3.fromRGB(78,73,72), coin=Color3.fromRGB(78,73,72), coinEdge=Color3.fromRGB(78,73,72), caption=Color3.fromRGB(168,160,159),
  bone=Color3.fromRGB(246,244,243), paper=Color3.fromRGB(232,227,226), stone=Color3.fromRGB(208,201,200), ash=Color3.fromRGB(128,121,119),
 }
+-- Vivid (owner, Nov 28: "too many redundant colors and containers. it needs
+-- to be more vibrant, and less slop"; docs/LUCK_UI_RESEARCH.md): the card's
+-- dusk block and gold strip are gone. Its words float on the world outlined
+-- in ink, cash a big gold number, guidance gold, and the bag's five cells
+-- are the only blocks (see-through ink slots filling in strong colour).
+local V={ink=Color3.fromRGB(34,24,44),cash=Color3.fromRGB(255,204,51),luck=Color3.fromRGB(255,184,40),go=Color3.fromRGB(64,226,120),
+ white=Color3.new(1,1,1)}
+local function ink(o: GuiObject, thick: number?)
+ local s=o:FindFirstChild('Ink') :: UIStroke?
+ if not s then local made=Instance.new('UIStroke');made.Name='Ink';made.Parent=o;s=made end
+ local stroke=s :: UIStroke
+ stroke.Color=V.ink;stroke.Thickness=thick or 2;stroke.LineJoinMode=Enum.LineJoinMode.Miter
+ return stroke
+end
+-- The ground's pastels, made strong for the bag's cells.
+local function strong(c: Color3): Color3
+ local h,sat,v=c:ToHSV()
+ return Color3.fromHSV(h,math.min(1,sat*1.7+.08),math.min(1,v))
+end
 local MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
 local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
@@ -264,10 +283,12 @@ function HUD.new(refs: any)
    name.Visible=false
    local coin=frame(row,'Coin',C.coin);coin.Size=UDim2.fromOffset(10,10);coin.Position=UDim2.fromOffset(0,22)
    local mark=text(coin,'Mark',0,0,8,8,1,C.coin);mark.Text='';mark.Visible=false
-   value.Position=UDim2.fromOffset(22,0);value.Size=UDim2.fromOffset(150,52);value.TextSize=36;value.FontFace=HEAVY
-   value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=C.money;value.Text='0'
-   value.TextStrokeTransparency=1
-   local gain=text(row,'Gain',WIDTH-100,0,100,52,16,C.ash);gain.TextXAlignment=Enum.TextXAlignment.Right;gain.FontFace=MONO_BOLD;gain.TextTransparency=1
+   value.Position=UDim2.fromOffset(22,0);value.Size=UDim2.fromOffset(170,52);value.TextSize=42;value.FontFace=HEAVY
+   value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=V.cash;value.Text='0'
+   value.TextStrokeTransparency=1;ink(value,3)
+   coin.BackgroundColor3=V.cash;ink(coin,2)
+   local gain=text(row,'Gain',WIDTH-100,0,100,52,20,V.go);gain.TextXAlignment=Enum.TextXAlignment.Right;gain.FontFace=HEAVY;gain.TextTransparency=1
+   ink(gain,2)
    entry.coin=coin;entry.gain=gain;entry.shown=0;entry.gainAmount=0;entry.gainAt=-10
   end
   self.wallets[i]=entry
@@ -281,10 +302,11 @@ function HUD.new(refs: any)
  self.goalFill=frame(self.goalTrack,'Fill',C.stone);self.goalFill.Size=UDim2.fromScale(0,1)
  self.goalGrain=self.flat and select(2,self.flat.grain(self.goalFill,.5)) or nil
  self.cargo=frame(refs.resources,'CargoCounter',C.panel);plain(self.cargo)
- local name=text(self.cargo,'Caption',0,0,40,24,16,C.caption);name.Text='Bag'
+ local name=text(self.cargo,'Caption',0,0,40,24,18,V.white);name.Text='Bag';name.FontFace=HEAVY;ink(name)
  -- What the bag would sell for now (marks included): the reason to go sell.
- self.worth=text(self.cargo,'Worth',44,0,90,24,16,C.muted);self.worth.FontFace=MONO_BOLD
- refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=MONO_BOLD
+ self.worth=text(self.cargo,'Worth',46,0,90,24,18,V.cash);self.worth.FontFace=HEAVY;ink(self.worth)
+ refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=HEAVY
+ refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText)
  refs.cargoText.TextXAlignment=Enum.TextXAlignment.Right;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
@@ -294,11 +316,11 @@ function HUD.new(refs: any)
  -- diagonal lines of a cell on its way, the white of a cell coming in,
  -- and live grain when the bag is full.
  for i=1,BAG_CELLS do
-  local slot=Instance.new('CanvasGroup');slot.Name='Capacity'..i;slot.BackgroundColor3=C.track;slot.BorderSizePixel=0
+  local slot=Instance.new('CanvasGroup');slot.Name='Capacity'..i;slot.BackgroundColor3=V.ink;slot.BackgroundTransparency=.45;slot.BorderSizePixel=0
   slot.AnchorPoint=Vector2.new(.5,.5);slot.ZIndex=self.cargo.ZIndex+1;slot.Parent=self.cargo
   local fill=frame(slot,'Filled',C.blue)
   fill.Size=UDim2.fromScale(0,1)
-  local lines=frame(slot,'Lines',C.track);lines.BackgroundTransparency=1;lines.Size=UDim2.fromScale(1,1);lines.Visible=false
+  local lines=frame(slot,'Lines',V.ink);lines.BackgroundTransparency=1;lines.Size=UDim2.fromScale(1,1);lines.Visible=false
   for j=1,LINES do
    local line=frame(lines,'Line',C.ash);line.AnchorPoint=Vector2.new(.5,.5);line.Rotation=45
    line.Size=UDim2.new(0,3,1.6,0)
@@ -311,16 +333,18 @@ function HUD.new(refs: any)
   local scale=Instance.new('UIScale');scale.Parent=slot
   self.cargoSlots[i]={track=slot,fill=fill,lines=lines,white=white,grain=grain,scale=scale}
  end
- self.sellGuide=text(self.cargo,'SellGuide',22,34,158,22,15,C.gold);self.sellGuide.FontFace=MONO_BOLD
- self.sellArrow=text(self.cargo,'SellDirection',0,34,18,22,16,C.gold)
+ self.sellGuide=text(self.cargo,'SellGuide',22,34,158,22,18,V.luck);self.sellGuide.FontFace=HEAVY;ink(self.sellGuide)
+ self.sellArrow=text(self.cargo,'SellDirection',0,34,18,22,18,V.luck);ink(self.sellArrow)
  self.sellArrow.Text='▲';self.sellArrow.TextXAlignment=Enum.TextXAlignment.Center
  self.battery=frame(refs.resources,'BatteryCounter',C.panel);plain(self.battery);self.battery.Visible=false
- text(self.battery,'Caption',0,0,90,28,16,C.caption).Text='Power'
- self.batteryValue=text(self.battery,'Charge',WIDTH-110,0,110,28,16,C.text);self.batteryValue.TextXAlignment=Enum.TextXAlignment.Right;self.batteryValue.FontFace=MONO_BOLD
+ do local cap=text(self.battery,'Caption',0,0,90,28,18,V.white);cap.Text='Power';cap.FontFace=HEAVY;ink(cap) end
+ self.batteryValue=text(self.battery,'Charge',WIDTH-110,0,110,28,18,C.text);self.batteryValue.TextXAlignment=Enum.TextXAlignment.Right;self.batteryValue.FontFace=HEAVY
+ ink(self.batteryValue)
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
- text(self.growth,'Caption',0,0,98,24,16,C.caption).Text='Next drone'
- self.growthValue=text(self.growth,'Progress',WIDTH-90,0,90,24,16,C.text);self.growthValue.TextXAlignment=Enum.TextXAlignment.Right;self.growthValue.FontFace=MONO_BOLD
- self.growthTrack=frame(self.growth,'Track',C.track);self.growthTrack.Position=UDim2.fromOffset(0,26)
+ do local cap=text(self.growth,'Caption',0,0,98,24,18,V.white);cap.Text='Next drone';cap.FontFace=HEAVY;ink(cap) end
+ self.growthValue=text(self.growth,'Progress',WIDTH-90,0,90,24,18,C.text);self.growthValue.TextXAlignment=Enum.TextXAlignment.Right;self.growthValue.FontFace=HEAVY
+ ink(self.growthValue)
+ self.growthTrack=frame(self.growth,'Track',V.ink);self.growthTrack.BackgroundTransparency=.45;self.growthTrack.Position=UDim2.fromOffset(0,26)
  self.growthFill=frame(self.growthTrack,'Fill',C.stone);self.growthFill.Size=UDim2.fromScale(0,1)
  -- Dig Cube: how deep you are and which ore that layer holds (deeper pays more).
  self.depth=frame(refs.resources,'DigDepth',C.panel);plain(self.depth);self.depth.Visible=false
@@ -328,10 +352,11 @@ function HUD.new(refs: any)
  self.depthValue=text(self.depth,'Layer',WIDTH-150,0,150,28,16,C.text);self.depthValue.TextXAlignment=Enum.TextXAlignment.Right;self.depthValue.FontFace=MONO_BOLD
  self.dock=frame(refs.root,'CommandDock',C.panel);plain(self.dock)
  self.selectorStatus=text(self.dock,'SelectorStatus',0,0,0,0,17,C.muted)
- self.selectorStatus.Visible=false;self.selectorStatus.TextStrokeTransparency=1;self.selectorStatus.FontFace=MONO_BOLD
+ self.selectorStatus.Visible=false;self.selectorStatus.TextStrokeTransparency=1;self.selectorStatus.FontFace=HEAVY;self.selectorStatus.TextSize=19
  for _,button in {refs.recall,refs.evade} do
   button.Parent=self.dock;plain(button);button.Active=true;button.TextSize=16;button.FontFace=MONO_BOLD
   button.TextXAlignment=Enum.TextXAlignment.Left;button.TextStrokeTransparency=1
+  button.FontFace=HEAVY;button.TextSize=18;button.TextColor3=V.white;ink(button)
  end
  refs.unload.Visible=false;refs.test.Visible=false;refs.context.Visible=false
  self.connection=UIS.LastInputTypeChanged:Connect(function(input) self.input=input end)
@@ -523,7 +548,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   colors[i]=color or base
  end
  self.bagTarget={ratio=ratio,colors=colors,limitless=limitless,width=width,capacity=capacity,amount=amount}
- self.refs.cargoText.TextColor3=full and C.gold or C.text
+ self.refs.cargoText.TextColor3=full and V.luck or V.white
  local target=world:GetAttribute('PackCounterPosition')
  local character=player.Character
  local root=character and character:FindFirstChild('HumanoidRootPart')
@@ -541,7 +566,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   local delta=target-root.Position
   local distance=math.floor(delta.Magnitude+.5)
   self.sellGuide.Text=distance<=18 and 'Sell here' or (full and 'Full · sell ' or 'Sell ')..distance..'m'
-  self.sellGuide.TextColor3=full and C.gold or C.muted
+  self.sellGuide.TextColor3=full and V.luck or V.white
   local camera=workspace.CurrentCamera
   if camera and distance>18 then
    local forward=Vector3.new(camera.CFrame.LookVector.X,0,camera.CFrame.LookVector.Z)
@@ -616,28 +641,30 @@ function HUD:stepBiome(now: number)
  if id~=nil and id~=self.biomeShown and not self.refs.hidden() and lp:GetAttribute('MA_TitleUp')~=true then
   self.biomeShown=id;self.biomeAt=now
   if not title then
-   local ink,soft=Color3.fromRGB(78,62,70),Color3.fromRGB(150,128,136)
    title={}
    local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,64)
    g.Size=UDim2.fromOffset(200,48);g.BackgroundTransparency=1;g.GroupTransparency=1;g.Parent=self.refs.root
    local swatch=frame(g,'Swatch',C.bone);swatch.Size=UDim2.fromOffset(48,48)
    if self.flat then self.flat.grain(swatch,.1) end
-   local plate=frame(g,'Plate',C.paper);plate.Position=UDim2.fromOffset(48,0);plate.Size=UDim2.fromOffset(152,48)
-   if self.flat then self.flat.mesh(plate,'paper') end
+   -- (Nov 28, vivid: no plate; the words float beside the swatch, outlined.)
+   local plate=frame(g,'Plate',C.paper);plate.Position=UDim2.fromOffset(48,0);plate.Size=UDim2.fromOffset(152,48);plate.BackgroundTransparency=1
    -- The words sit on a row of their own (the mesh image must not join the list).
    local row=frame(plate,'Row',C.paper);row.BackgroundTransparency=1;row.Position=UDim2.fromOffset(16,0)
    row.AutomaticSize=Enum.AutomaticSize.X;row.Size=UDim2.fromOffset(0,48);row.ZIndex=plate.ZIndex+2
    local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.VerticalAlignment=Enum.VerticalAlignment.Center
    list.SortOrder=Enum.SortOrder.LayoutOrder;list.Padding=UDim.new(0,10);list.Parent=row
-   local name=text(row,'Name',0,0,0,48,22,ink);name.FontFace=HEAVY;name.AutomaticSize=Enum.AutomaticSize.X;name.TextTruncate=Enum.TextTruncate.None;name.LayoutOrder=1
-   local tier=text(row,'Tier',0,0,0,48,16,soft);tier.FontFace=MONO_BOLD;tier.AutomaticSize=Enum.AutomaticSize.X;tier.TextTruncate=Enum.TextTruncate.None;tier.LayoutOrder=2
+   local name=text(row,'Name',0,0,0,48,26,V.white);name.FontFace=HEAVY;name.AutomaticSize=Enum.AutomaticSize.X;name.TextTruncate=Enum.TextTruncate.None;name.LayoutOrder=1
+   ink(name,3)
+   local tier=text(row,'Tier',0,0,0,48,18,V.white);tier.FontFace=HEAVY;tier.AutomaticSize=Enum.AutomaticSize.X;tier.TextTruncate=Enum.TextTruncate.None;tier.LayoutOrder=2
+   ink(tier,2)
    title.gui=g;title.swatch=swatch;title.plate=plate;title.row=row;title.name=name;title.tier=tier
    self.biomeTitle=title
   end
   title.name.Text=tostring(lp:GetAttribute('MA_Biome') or '')..' ground'
   title.tier.Text=tostring(lp:GetAttribute('MA_BiomeTier') or '')
   local color=lp:GetAttribute('MA_BiomeColor')
-  title.swatch.BackgroundColor3=typeof(color)=='Color3' and color or C.bone
+  title.swatch.BackgroundColor3=typeof(color)=='Color3' and strong(color) or C.bone
+  title.tier.TextColor3=typeof(color)=='Color3' and strong(color):Lerp(V.white,.15) or V.white
  end
  if not title then return end
  local age=now-(self.biomeAt or -100)
@@ -797,7 +824,7 @@ function HUD:animate(dt)
   slot.fill.AnchorPoint=Vector2.new(0,1);slot.fill.Position=UDim2.fromScale(0,1)
   slot.fill.Size=UDim2.fromScale(1,kind=='empty' and 0 or kind=='in' and 0 or math.clamp(item.fill,0,1))
   local newFill=kind=='part' or (kind=='full' and i>math.floor((self.bagBefore or t.amount)/Cells.size(t.capacity)))
-  slot.fill.BackgroundColor3=base:Lerp(C.text,newFill and glow*.8 or 0)
+  slot.fill.BackgroundColor3=strong(base):Lerp(C.text,newFill and glow*.8 or 0)
   -- The lines crawl: up while a cell comes in, down while one goes.
   slot.lines.Visible=moving
   if moving then
@@ -857,7 +884,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
     if not entry.started and p then entry.started=true;entry.shown=balance end
     entry.target=balance
     entry.tile.Size=UDim2.fromOffset(width,moneyHeight);entry.tile.Position=UDim2.fromOffset(0,0);shown+=1
-    entry.value.TextColor3=C.money:Lerp(C.ash,pulse*.8)
+    entry.value.TextColor3=V.cash:Lerp(V.white,pulse*.7)
    else
     entry.tile.Size=UDim2.fromOffset(width,rowHeight);table.insert(extra,entry)
     local value=balance/100
@@ -917,23 +944,18 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local pad=8
  if not self.cardStyled then
   self.cardStyled=true
-  if r.skin then r.skin(r.resources,0,0);r.skin(self.selectorStatus,0,0) end
-  r.resources.BackgroundColor3=C.card;r.resources.BackgroundTransparency=0;r.resources.BorderSizePixel=0
+  -- (Nov 28, vivid: no card. The words float, the cells are the blocks.)
+  r.resources.BackgroundTransparency=1;r.resources.BorderSizePixel=0
   for _,v in r.resources:GetChildren() do if v:IsA('UICorner') or v:IsA('UIStroke') or v:IsA('UIGradient') then v:Destroy() end end
   local padding=Instance.new('UIPadding');padding.PaddingLeft=UDim.new(0,pad);padding.PaddingRight=UDim.new(0,pad)
   padding.PaddingTop=UDim.new(0,pad);padding.PaddingBottom=UDim.new(0,pad);padding.Parent=r.resources
-  -- The card is a dusk mesh gradient (owner, Nov 26: gradients everywhere,
-  -- real mesh gradients: Flat.mesh), with the faint static over it.
-  if self.flat then
-   self.flat.mesh(r.resources,'dusk',{Position=UDim2.fromOffset(-pad,-pad),Size=UDim2.new(1,pad*2,1,pad*2)})
-   local clip=self.flat.grain(r.resources,.06,r.resources.ZIndex)
-   clip.Position=UDim2.fromOffset(-pad,-pad);clip.Size=UDim2.new(1,pad*2,1,pad*2)
-  end
+  -- (The dusk card and the gold strip under the cash are gone, Nov 28.)
   self.moneyStrip=frame(r.resources,'CashStrip',C.bone);self.moneyStrip.ZIndex=r.resources.ZIndex
-  self.moneyStrip.Position=UDim2.fromOffset(-pad,-pad)
-  -- Cash sits on gold.
-  if self.flat then self.flat.mesh(self.moneyStrip,'gold') end
-  self.selectorStatus.BackgroundColor3=C.card;self.selectorStatus.BackgroundTransparency=0
+  self.moneyStrip.Position=UDim2.fromOffset(-pad,-pad);self.moneyStrip.BackgroundTransparency=1
+  -- The guidance line floats in gold, outlined.
+  for _,v in self.selectorStatus:GetChildren() do if v:IsA('UIGradient') or v:IsA('UICorner') then v:Destroy() end end
+  self.selectorStatus.BackgroundTransparency=1
+  ink(self.selectorStatus,2)
   local statusPad=Instance.new('UIPadding');statusPad.PaddingLeft=UDim.new(0,10);statusPad.Parent=self.selectorStatus
  end
  self.moneyStrip.Visible=shown>0
@@ -960,7 +982,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  if growthVisible then
   local fraction=math.clamp((growth.earnings or 0)/math.max(1,growth.saleRequired),0,1)
   self.growthValue.Text=growth.eligible and 'Ready' or tostring(math.floor(fraction*100))..'%'
-  self.growthValue.TextColor3=growth.eligible and C.gold or C.text
+  self.growthValue.TextColor3=growth.eligible and V.luck or V.white
   self.growthTrack.Size=UDim2.fromOffset(width,4)
   self.growthFill.Size=UDim2.fromScale(growth.eligible and 1 or fraction,1)
   if self.flat and not self.growthLinear then
@@ -970,7 +992,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  end
  local charge=math.floor(100*activity.battery/math.max(1,activity.maxBattery)+.5)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'
- self.batteryValue.TextColor3=activity.charging>0 and C.green or charge<25 and C.gold or C.text
+ self.batteryValue.TextColor3=activity.charging>0 and V.go or charge<25 and V.luck or V.white
  r.cargoText.Position=UDim2.fromOffset(130,0);r.cargoText.Size=UDim2.fromOffset(width-130,24);r.cargoText.TextSize=16
  local working=activity.assigned;local delivering=activity.delivering
  local pin=Players.LocalPlayer:GetAttribute('MA_Selector')
@@ -1026,7 +1048,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  r.evade.Visible=fighting;r.evade.Position=UDim2.fromOffset(0,showStatusRow and buttonHeight or 0);r.evade.Size=UDim2.fromOffset(width,buttonHeight)
  self.selectorStatus.Visible=statusText~=nil
  self.selectorStatus.Text=statusText or ''
- self.selectorStatus.TextColor3=(guidance or status=='Working' or status=='SharedCut' or status=='BagFull' or status=='Surge' or status=='SurgeReady') and C.gold or C.text
+ self.selectorStatus.TextColor3=(guidance or status=='Working' or status=='SharedCut' or status=='BagFull' or status=='Surge' or status=='SurgeReady') and V.luck or V.white
  local statusX=showRecall and recallWidth+4 or 0
  self.selectorStatus.Position=UDim2.fromOffset(statusX,0)
  self.selectorStatus.Size=UDim2.fromOffset(math.max(0,dockWidth-statusX),buttonHeight)

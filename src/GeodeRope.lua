@@ -33,8 +33,9 @@ local Rope=require('./Rope')
 local ROPE=Color3.fromRGB(214,190,140) -- the tether's rope
 local ROPE_TAUT=Color3.fromRGB(255,236,190)
 local HOOK=Color3.fromRGB(70,66,64)
-local SOOT=Color3.fromRGB(78,73,72)
-local BONE=Color3.fromRGB(246,244,243)
+local BONE=Color3.new(1,1,1)
+local GO=Color3.fromRGB(64,226,120) -- Flat.VIVID.go
+local INK=Color3.fromRGB(34,24,44) -- Flat.INK
 local THROW=.32 -- seconds a rope takes to fly out to the geode
 local LET_GO=.9 -- seconds a rope let go of hangs before it is gone
 local KEYS={[Enum.KeyCode.E]=true,[Enum.KeyCode.DPadUp]=true}
@@ -82,29 +83,30 @@ return function(GV,Nodes)
   local anchor=Instance.new('Part');anchor.Name='GeodeChipAnchor';anchor.Anchored=true;anchor.CanCollide=false
   anchor.CanQuery=false;anchor.CanTouch=false;anchor.Transparency=1;anchor.Size=Vector3.one*.2;anchor.Parent=folder
   self.chipAnchor=anchor
-  local gui=Instance.new('BillboardGui');gui.Name='GeodeChip';gui.Size=UDim2.fromOffset(128,44)
+  local gui=Instance.new('BillboardGui');gui.Name='GeodeChip';gui.Size=UDim2.fromOffset(160,40)
   gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.Active=true;gui.ResetOnSpawn=false;gui.Enabled=false;gui.Adornee=anchor
-  -- Flat: a bone key square on a soot block, three squares under it.
-  local mono=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
-  local button=Instance.new('TextButton');button.BackgroundColor3=SOOT;button.BorderSizePixel=0
-  button.Size=UDim2.new(1,0,0,32);button.AutoButtonColor=false;button.Text='';button.Parent=gui
-  if self.ctx.mesh then pcall(self.ctx.mesh,button,'dusk',{ZIndex=1}) end
-  local key=Instance.new('TextLabel');key.BackgroundColor3=BONE;key.BorderSizePixel=0;key.Size=UDim2.fromOffset(32,32);key.ZIndex=3
-  key.FontFace=mono;key.TextSize=17;key.TextColor3=SOOT;key.Text='E';key.Parent=button
-  local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-42,1,0);word.Position=UDim2.fromOffset(42,0)
-  word.FontFace=mono;word.TextSize=16;word.TextColor3=BONE;word.TextXAlignment=Enum.TextXAlignment.Left;word.Text='Rope';word.ZIndex=3;word.Parent=button
-  local bar=Instance.new('Frame');bar.BackgroundTransparency=1;bar.Size=UDim2.new(1,0,0,8);bar.Position=UDim2.fromOffset(0,36);bar.Parent=gui
-  local fills={}
-  for i=1,3 do
-   local cell=Instance.new('Frame');cell.BackgroundColor3=SOOT;cell.BackgroundTransparency=.25;cell.BorderSizePixel=0
-   cell.Size=UDim2.fromOffset(40,8);cell.Position=UDim2.fromOffset((i-1)*44,0);cell.Parent=bar
-   local fill=Instance.new('Frame');fill.BackgroundColor3=BONE;fill.BorderSizePixel=0;fill.Size=UDim2.fromScale(0,1);fill.Parent=cell
-   fills[i]=fill
+  -- (Nov 28, vivid, like every key prompt: a green key square and the word
+  -- beside it, outlined; no dusk block. "Back up" is an instruction, not a
+  -- key: the word alone.)
+  local flat=self.ctx.flat
+  local heavy=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
+  local function outline(label)
+   if flat then flat.outline(label,2) else label.TextStrokeTransparency=0;label.TextStrokeColor3=INK end
   end
+  local button=Instance.new('TextButton');button.BackgroundTransparency=1;button.BorderSizePixel=0
+  button.Size=UDim2.fromScale(1,1);button.AutoButtonColor=false;button.Text='';button.Parent=gui
+  local key=Instance.new('Frame');key.Name='Key';key.BackgroundColor3=GO;key.BorderSizePixel=0;key.Size=UDim2.fromOffset(40,40);key.ZIndex=2;key.Parent=button
+  if flat then pcall(flat.vivid,key,GO,true) end
+  local letter=Instance.new('TextLabel');letter.BackgroundTransparency=1;letter.Size=UDim2.fromScale(1,1);letter.ZIndex=4
+  letter.FontFace=heavy;letter.TextSize=20;letter.TextColor3=BONE;letter.Text='E';letter.Parent=key
+  outline(letter)
+  local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-50,1,0);word.Position=UDim2.fromOffset(50,0)
+  word.FontFace=heavy;word.TextSize=20;word.TextColor3=BONE;word.TextXAlignment=Enum.TextXAlignment.Left;word.Text='Rope';word.ZIndex=4;word.Parent=button
+  outline(word)
   local me=Players.LocalPlayer
   local holder=me and me:FindFirstChildOfClass('PlayerGui')
   gui.Parent=holder or folder
-  self.chip=gui;self.chipKey=key;self.chipWord=word;self.chipBar=bar;self.chipFills=fills
+  self.chip=gui;self.chipKey=key;self.chipWord=word
   local function pointer(input)
    return input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch
   end
@@ -462,8 +464,12 @@ return function(GV,Nodes)
   local word='Rope'
   if state.kind=='back' then word='Back up' end
   if self.chipWord.Text~=word then self.chipWord.Text=word end
-  self.chipKey.BackgroundTransparency=state.kind=='back' and .55 or 0
-  self.chipBar.Visible=false
+  local keyed=state.kind~='back'
+  if self.chipKey.Visible~=keyed then
+   self.chipKey.Visible=keyed
+   self.chipWord.Position=UDim2.fromOffset(keyed and 50 or 0,0);self.chipWord.Size=UDim2.new(1,keyed and -50 or 0,1,0)
+   self.chipWord.TextXAlignment=keyed and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
+  end
   gui.Enabled=true
  end
 
