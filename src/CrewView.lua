@@ -84,8 +84,11 @@ local TOOLS={
 }
 local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
-local DIG_REACH=10 -- studs to a clicked rock (the server allows DigCube.SHOVEL.reach)
-local SWING=.4 -- seconds a scoop takes; it bites BITE in
+local DIG_REACH=14 -- studs to a clicked rock (the server allows DigCube.SHOVEL.reach)
+local SWING=.34 -- seconds a scoop takes; it bites BITE in
+local QUEUE=.25 -- a click this close to the end of a swing is kept for the next one
+-- Rhythm: the server's DigCube.SHOVEL.combo (window, step, max), mirrored.
+local COMBO={window=.8,step=.25,max=4}
 local BITE=SWING*.44 -- (the blade lands at the bottom of the drive: digPhase)
 local TOSS=SWING*.7 -- the clods leave the blade at the top of the toss
 local HOLD_DRAW=.3 -- seconds held before a Javelin Shovel starts to draw back
@@ -609,7 +612,9 @@ function View:gemTarget(root,ray)
   local hit=workspace:Raycast(ray.Origin,ray.Direction*200,params)
   if hit and inReach(hit.Instance) then return hit.Instance:GetAttribute('GemNode'),hit.Position end
  end
- -- Else the nearest in reach, if it is roughly ahead (or under the aim).
+ -- With a pointer the click decides: a miss on the gems is a rock blow.
+ if ray then return nil end
+ -- (No pointer, the gamepad: the nearest in reach, if roughly ahead.)
  local ahead=self:heading(root)
  local best,score=nil,math.huge
  for _,part in ipairs(loose) do
@@ -638,6 +643,7 @@ function View:digTarget(root,screen)
  if gem then return at,gem end
  local world=self.refs.world
  local folder=world and world:FindFirstChild('DigField')
+ local toward=nil
  if ray and folder and workspace.Raycast then
   local rocks={}
   for _,holder in ipairs(folder:GetChildren()) do
@@ -645,28 +651,51 @@ function View:digTarget(root,screen)
    if rock then table.insert(rocks,rock) end
   end
   local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;params.FilterDescendantsInstances=rocks
-  local hit=#rocks>0 and workspace:Raycast(ray.Origin,ray.Direction*200,params)
+  local hit=#rocks>0 and workspace:Raycast(ray.Origin,ray.Direction*300,params)
   if hit then
    local d=hit.Position-root.Position
-   if Vector3.new(d.X,0,d.Z).Magnitude<=DIG_REACH and math.abs(d.Y)<8 then return hit.Position-hit.Normal*.3 end
+   local flat=Vector3.new(d.X,0,d.Z)
+   -- In reach: exactly there, a little inside the face you clicked.
+   if flat.Magnitude<=DIG_REACH and math.abs(d.Y)<12 then return hit.Position-hit.Normal*.35 end
+   toward=flat.Magnitude>.5 and flat.Unit or nil
+  else
+   -- Aimed at the sky: the way the cursor points.
+   local f=Vector3.new(ray.Direction.X,0,ray.Direction.Z)
+   toward=f.Magnitude>1e-3 and f.Unit or nil
   end
  end
- local at=root.Position+self:heading(root)*3.5
+ -- Out of reach: the rock in front of you on the way to where you clicked
+ -- (never somewhere else), at the farthest point you can reach.
+ if toward then
+  for _,dist in ipairs({DIG_REACH-2,DIG_REACH*.6,3.5}) do
+   local at=root.Position+toward*dist
+   local y=self:rockY(at)
+   if y and math.abs(y-root.Position.Y)<12 then return Vector3.new(at.X,y-.35,at.Z) end
+  end
+ end
+ local at=root.Position+(toward or self:heading(root))*3.5
  local y=self:rockY(at) or self.ground or (root.Position.Y-3)
  return Vector3.new(at.X,y-.3,at.Z)
 end
 function View:swingShovel(screen)
  local root=self.root
  local clock=os.clock()
- if not root or clock<(self.swingAt or -10)+SWING*.95 then return end
+ if not root then return end
+ -- A click during a swing is not lost: it is the next swing.
+ if clock<(self.swingAt or -10)+SWING*.95 then
+  if clock>(self.swingAt or -10)+SWING-QUEUE then self.queued={screen=screen} end
+  return
+ end
+ self.queued=nil
  local point,gem=self:digTarget(root,screen)
- -- Stay on the spot you were digging while you aim near it (the server
- -- keeps the same cell too): no more scoops lost to a twitch of the mouse.
  local last=self.swing
- local sticky=false
- if not gem and last and not last.gem and clock-last.at<2 and Vector3.new(point.X-last.point.X,0,point.Z-last.point.Z).Magnitude<4.5 then point=last.point;sticky=true end
+ -- Same spot as the last blow (the server keeps that cell's progress).
+ local sticky=not gem and last~=nil and not last.gem and (point-last.point).Magnitude<2.5
+ -- Rhythm (COMBO, counted the same on the server).
+ local combo=COMBO
+ self.combo=(clock-(self.swingAt or -10)<=combo.window+SWING*.2) and math.min(combo.max,(self.combo or 0)+1) or 0
  local d=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z)
- self.swing={at=clock,point=point,gem=gem,sticky=sticky,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
+ self.swing={at=clock,point=point,gem=gem,sticky=sticky,combo=self.combo,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
  self.swingAt=clock
 end
 -- The bite: the server breaks the rock there (DigShovel); here, a thunk,
@@ -692,7 +721,7 @@ function View:biteShovel(s)
  -- The bite that finishes the cell (the one the server is waiting on, on
  -- the same spot): its break plays now (DigCubeView Field:shovelBite),
  -- not a round trip later.
- local final=need~=nil and s.sticky==true and raw~=self.lastDigRaw and pr*need>=need-1-1e-3
+ local final=need~=nil and s.sticky==true and raw~=self.lastDigRaw and pr*need+1+COMBO.step*(s.combo or 0)>=need-1e-3
  self.lastDigRaw=raw
  local dig=self.refs.dig and self.refs.dig()
  if dig and dig.shovelBite then
@@ -701,9 +730,11 @@ function View:biteShovel(s)
   pcall(function() dig:shovelBite(s.point,pr,final,toward) end)
  end
  local audio=self.refs.audio
- audio:play('shovel_bite',s.point,{level=.75+.25*pr,pitch=1.08-.16*pr+math.random()*.06})
- audio:play('gravel_clink',s.point,{level=.3+.2*pr,pitch=.9+math.random()*.15})
- self.cam.kick-=.5+.6*pr
+ local combo=(s.combo or 0)/COMBO.max
+ -- Each blow in a run rings a step higher and lands a little heavier.
+ audio:play('shovel_bite',s.point,{level=.75+.25*pr,pitch=1.02-.14*pr+.12*combo+math.random()*.05})
+ audio:play('gravel_clink',s.point,{level=.3+.2*pr+.2*combo,pitch=.9+.25*combo+math.random()*.12})
+ self.cam.kick-=.5+.6*pr+.5*combo
  if self.refs.reduced and self.refs.reduced() then return end
  local puff=fxPart(self.plot.folder,'ShovelDirt',PLOT_COLOR);puff.Size=Vector3.one*.2;puff.CFrame=CFrame.new(s.point+Vector3.yAxis*.4)
  local dirt=Instance.new('ParticleEmitter');dirt.Rate=0;dirt.Speed=NumberRange.new(7,13);dirt.SpreadAngle=Vector2.new(35,35)
@@ -717,7 +748,7 @@ function View:biteShovel(s)
  dust.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.8),NumberSequenceKeypoint.new(1,2.4)})
  dust.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(1,1)})
  dust.EmissionDirection=Enum.NormalId.Top;dust.Parent=puff
- if dirt.Emit then dirt:Emit(math.floor(10+10*pr));dust:Emit(math.floor(3+4*pr)) end
+ if dirt.Emit then dirt:Emit(math.floor(10+10*pr+8*combo));dust:Emit(math.floor(3+4*pr+3*combo)) end
  game:GetService('Debris'):AddItem(puff,1.6)
 end
 -- Let go: the whip starts; the javelin leaves the hand RELEASE_AT later
@@ -909,7 +940,11 @@ function View:stepPlot(now,root)
   self.charging=clock;self.fullAt=nil
   self.refs.audio:play('flag_charge',nil,{level=.8})
  end
- if holding and self.down and not self.charging and clock>=(self.swingAt or -10)+SWING then self:swingShovel(self.downScreen) end
+ if holding and not self.charging and clock>=(self.swingAt or -10)+SWING then
+  if self.down then self:swingShovel(self.downScreen)
+  elseif self.queued then self:swingShovel(self.queued.screen) end
+ end
+ if not holding then self.queued=nil end
  local sw=self.swing
  if sw and not sw.bit and clock-sw.at>=BITE then
   sw.bit=true

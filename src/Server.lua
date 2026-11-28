@@ -6614,28 +6614,29 @@ function scene.digShovel(p,payload)
  if typeof(point)~='Vector3' then return end
  local cfg=DigCube.SHOVEL
  local flat=Vector3.new(point.X-hr.Position.X,0,point.Z-hr.Position.Z).Magnitude
- if flat~=flat or flat>cfg.reach or math.abs(point.Y-hr.Position.Y)>cfg.drop then return end
+ if flat~=flat or flat>cfg.reach+1 or math.abs(point.Y-hr.Position.Y)>cfg.drop then return end
  p.shovelAt=now+cfg.cooldown
+ -- Rhythm: a blow soon after the last one hits harder (DigCube.SHOVEL.combo).
+ local combo=cfg.combo
+ p.shovelCombo=(now-(p.shovelLastHit or -10)<=combo.window) and math.min(combo.max,(p.shovelCombo or 0)+1) or 0
+ p.shovelLastHit=now
+ local power=1+combo.step*p.shovelCombo
  local i,j=DigCube.chunkAt(point.X,point.Z)
  local dig=scene.digField.chunks[DigCube.chunkKey(i,j)]
  if not dig or not dig.ready or not dig.cube or scene.digBlocked(i,j) then return end
  local cube=dig.cube
  local lx,lz=point.X-dig.origin.X,point.Z-dig.origin.Z
- local id
- -- Keep digging the cell you were on while you aim near it (an aim a
- -- little off used to start a fresh cell and throw the scoops away).
- local sd=p.shovelDig
- if sd and sd.key==DigCube.chunkKey(i,j) and sd.generation==dig.generation and now-sd.at<=cfg.forget and not cube.removed[sd.id] then
-  local c=cube.cells[sd.id]
-  if c and (Vector2.new(c.cx,c.cz)-Vector2.new(lx,lz)).Magnitude<=cfg.stick then id=sd.id end
- end
- -- Else the top cell under the point, then whatever still lies over it.
+ -- The cell the point is in (the client aims a little inside the face it
+ -- hit), else the top cell under it; then whatever still lies over that.
+ local id=DigCube.cellAtPoint(cube,lx,point.Y-dig.origin.Y,lz)
  for L=1,(id and 0 or #cube.layers) do
   local c=DigCube.cellAt(cube,L,lx,lz)
   if c and not cube.removed[c] then id=c;break end
  end
+ local sd
  if not id then return end
- for _=1,4 do
+ -- (Only when the clicked cell is held down by rock over it: then that rock.)
+ for _=1,(DigCube.diggable(cube,id) and 0 or 4) do
   local over
   for _,o in ipairs(DigCube.above(cube,id)) do if not cube.removed[o] then over=o;break end end
   if not over then break end
@@ -6661,8 +6662,8 @@ function scene.digShovel(p,payload)
  end
  for k,v in pairs(p.shovelCells) do if now-v.at>cfg.forget then p.shovelCells[k]=nil end end
  p.shovelDig=sd
- sd.hits+=1;sd.at=now
- if sd.hits<sd.need then
+ sd.hits+=power;sd.at=now
+ if sd.hits<sd.need-1e-6 then
   p.player:SetAttribute('MA_ShovelDig',string.format('%s|%d|%.3f|%d',key,id,sd.hits/sd.need,sd.need))
   return
  end

@@ -1044,12 +1044,30 @@ D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5,throw=48} -- cen
 -- currently it is a horrible grating experience": 7 scoops a cell became 4,
 -- the cooldown sits well under the swing so no scoop is dropped, and the
 -- cell you are digging stays yours while you aim near it: stick studs.)
-D.SHOVEL={reach=11,drop=12,cooldown=.22,pickup=8,hits=4,maxHits=7,forget=8,stick=4.5}
+-- The pickaxe (owner, Nov 27: "completely rework the pickaxe ... does not
+-- attack where you click ... more fun"). It hits the cell you clicked, in
+-- reach (studs from you to the point); a cell takes `hits` blows plus a
+-- little for depth and hard ground; blows landed in rhythm (each within
+-- combo.window of the last) grow by combo.step, up to combo.max steps.
+D.SHOVEL={reach=15,drop=14,cooldown=.2,pickup=8,hits=2,maxHits=5,forget=8,stick=0,
+ combo={window=.8,step=.25,max=4}}
 function D.shovelHits(cube: any,id: number): number
  local c=cube.cells[id]
- -- Deep-coloured ground takes up to 3 more scoops (D.groundTough).
- local tough=D.GROUND_GRADIENT and math.floor(D.groundTough(c.cx+(cube.offsetX or 0),c.cz+(cube.offsetZ or 0))*3+.5) or 0
- return math.min(D.SHOVEL.maxHits+3,D.SHOVEL.hits+(c.layer-1)+tough)
+ -- Deep-coloured ground takes up to 2 more blows (D.groundTough).
+ local tough=D.GROUND_GRADIENT and math.floor(D.groundTough(c.cx+(cube.offsetX or 0),c.cz+(cube.offsetZ or 0))*2+.5) or 0
+ return math.min(D.SHOVEL.maxHits,D.SHOVEL.hits+math.floor((c.layer-1)/2)+tough)
+end
+-- The cell holding a cube-local point: the layer whose slab the point is in
+-- (a little slack at its faces), else nil.
+function D.cellAtPoint(cube: any,x: number,y: number,z: number): number?
+ for L=1,#cube.layers do
+  local id=D.cellAt(cube,L,x,z)
+  if id and not cube.removed[id] then
+   local c=cube.cells[id]
+   if y>=c.y0-.8 and y<=c.y1+.8 then return id end
+  end
+ end
+ return nil
 end
 -- A test (same request): "make different drones do MUCH more damage. better
 -- drones should not just be cosmetic". Dig power per type, on top of each
