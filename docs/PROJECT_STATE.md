@@ -1,3 +1,13 @@
+## November 27 — plots are never dug; you mine out on the field; pickaxe hitstop (`6258b72`)
+
+Owner: "revert the mouse aiming and make digging more satisfying. no more digging in plots, plots just hold player stuff like vehicles and deco later. make it so you have to mine elsewhere". **Not published.**
+
+- **Plots.** The whole hub ground (pad, the eight plots and the green walkways between them; `DigCube.HUB_GROUND_R` = 184 round the origin) is one never-dug circle in `scene.digField.blocked`. It replaces the Nov 26 rule that let plots dig (and the test plot, sign and storage spots that rule had to exempt). Every cell touching the circle is fixed (`DigCube.markFixed`). Dig mode (`scene.digActive`) switches on within 4 studs of its edge, so the pickaxe reaches the first field cells from there. `scene.digShovel` now also refuses a fixed cell; before, a click on fixed rock with no rock above it could still be dug. `scene.digPlotLines`, which hid plot outlines over pits, is gone. The plot-ground seam and lift fixes from part 2 stay but no longer matter.
+- **Tutorial.** Steps 1–2 ("Walk out to the field and dig", then the vacuum step) point the beam arrow at the field straight out past your plot (`TutorialView` `fieldSpot`: 20 studs past the hub ground's edge). The arrow hides while `MA_Digging` is on and comes back if you walk home.
+- **Feel.** Pickaxe hitstop (`CrewView` `HITSTOP`, `swingTime`): the swing holds at contact for 0.05 s, 0.06 s on a gem, 0.1 s on the blow predicted to break the cell. The rest of the scoop then plays faster, so a scoop still takes `SWING` (0.34 s): the combo rhythm and the server's pace are unchanged. While rock holds, the pick trembles; the breaking blow sinks in and comes back.
+- **Reverted.** `7b314ee`'s mouse aiming: the vacuum points the camera's way again.
+- **Not checked:** how it feels (owner tests gameplay); the walk from spawn to the field edge (about 100–180 studs) in Play; whether anything authored sits on the field just past 184.
+
 ## November 27 — blind playtest, part 2: the whole tutorial, start to finish
 
 Owner: "fix fix fix ... continue the tutorial and find more things to fix". Played the join tutorial through all four steps several times (muted), fixing as it went. Installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), last `36c6b58`. **Not published.**
