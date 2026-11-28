@@ -1129,6 +1129,7 @@ for _,f in ipairs(scene.fields) do
 end
 -- Visible depot counters, shared with edit-time and in-session repair tooling.
 local shopStations=ShopStands.mount(scene.map,home,scene.packStation)
+if scene.converter then task.spawn(ShopStands.sellKiosk,scene.map,scene.converter) end
 -- The hover bike beside spawn (owner, Nov 27): a flat rock with a square chair.
 do local ok,err=pcall(function() local sp=workspace:FindFirstChildWhichIsA('SpawnLocation',true);Shops.HoverBike.mount(scene.map,scene.spawnPosition or home,sp and sp.CFrame.LookVector or Vector3.new(0,0,-1)) end);if not ok then warn('[HoverBike] '..tostring(err)) end end
 local prices={};for _,field in ipairs(patches) do prices[field.cfg.Material or field.cfg.Key or field.cfg.Name]=field.cfg.Value end

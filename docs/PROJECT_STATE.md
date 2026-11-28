@@ -1,3 +1,11 @@
+## November 27 — the sell station is a red Blender kiosk
+
+Owner request (Nov 27): "add this guy as the sell station. so its similar to the other one, but also different" (a photo of a red two-module kiosk). **Not published.**
+
+- **Model** (`tools/blender_sell_kiosk.py`, `assets/shops/sell_kiosk.blend`, `assets/shops/export/SellKiosk.fbx`; Roblox model **111229099027603**, approved), modelled live in Blender over the MCP: two cubes rounded with real bevels (0.85–1 stud), the front one with a service bay (rim softened, window over a black counter, dark lower half) under the Gear kiosk's thin black hood with a cream underside; the back one, set back and to the side, with a tall black-framed window; two black stripes; one pedestal on a black plate; the rectangle sign on an arm off the far side. Red where the Gear kiosk is yellow. Known flaw: faint diagonal shading lines in the bay corners.
+- **In game.** `ShopStands.lua` now has one loader for both kiosks (`loadKiosk`: scale from the FBX's 100x, paint by colour suffix, sign image) and `Stands.sellKiosk` (called from `Server.lua` after the shop stands): 1.8x the modelled size (about 17 studs tall), its whole footprint centred on `HubSquare.SellSlab`, the bay facing the hub; `Map.SellStations.Sell` (the blocky decor) is destroyed and `Workspace.Converter` (the sell station, already invisible) moves in front of the counter. A failed load leaves the old station.
+- **Checked:** compiles; an Edit preview at that spot showed no overlaps. Play check: see below.
+
 ## November 27 — pickaxe rework (`bf101bc`)
 
 Owner: "completely rework the pickaxe. it is a buggy mess and unsatisfying, and does not attack where you click. it should also be just better overall and more fun". Installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 767. **Not published.**

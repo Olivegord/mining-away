@@ -32,31 +32,26 @@ local function quartzWorkshop(stations)
   if sign then for _,node in ipairs(sign:GetDescendants()) do if node:IsA('TextLabel') then node.Text=title=='Future field' and key:upper()..' · LATER' or title:upper() end end end
  end
 end
--- The Gear Shop kiosk (owner, Nov 27: the hub's old shops are being replaced one by
--- one). Modelled in Blender (assets/shops/kiosk.blend, tools/blender_kiosk.py) and
--- uploaded as one model; the FBX arrives 100x too big and grey, so it is scaled and
--- painted here by each piece's colour suffix. Twice the modelled size (owner: "a lot
--- bigger"), centred on the Vacuum slab facing the hub. The old placeholder shop goes:
--- the stand part stays the station (its prompt and attributes) but turns invisible and
--- moves to the kiosk counter, and the blocky Vacuum decor (Map.SellStations.Vacuum) is
--- removed. If the model cannot load, the old shop is left as it was.
-local KIOSK_ASSET=87719447397925
-local KIOSK_SCALE=2
+-- The new hub kiosks (owner, Nov 27: the hub's old shops are being replaced one by
+-- one), modelled in Blender (assets/shops, tools/blender_kiosk.py, tools/blender_sell_kiosk.py)
+-- and uploaded as models. The FBX arrives 100x too big and grey, so each is scaled and
+-- painted here by its pieces' colour suffix. Each old station part keeps its prompt and
+-- attributes but turns invisible and moves to the kiosk counter, and the blocky decor
+-- that stood for it (Map.SellStations.<name>) is removed. If a model cannot load, the
+-- old station is left as it was.
 local KIOSK_SIGN='rbxassetid://79960975963589' -- the 'gold' mesh gradient; swap for any image
-local KIOSK_PAINT={Yellow=Color3.fromRGB(226,170,36),Black=Color3.fromRGB(36,36,40),Glass=Color3.fromRGB(52,62,70),
- Inside=Color3.fromRGB(132,116,96),Lemon=Color3.fromRGB(250,214,58),Teal=Color3.fromRGB(54,140,146),SignFace=Color3.fromRGB(246,246,240)}
-local function gearKiosk(map,station)
+local function loadKiosk(name,id,scale,paint)
  local insert=game:GetService('InsertService')
- local ok,asset=pcall(insert.LoadAsset,insert,KIOSK_ASSET)
+ local ok,asset=pcall(insert.LoadAsset,insert,id)
  local root=ok and asset and asset:FindFirstChildWhichIsA('Model')
- if not root then warn('Gear kiosk: could not load '..KIOSK_ASSET..': '..tostring(asset));return end
- root:ScaleTo(root:GetScale()*.01*KIOSK_SCALE)
- local kiosk=Instance.new('Model');kiosk.Name='GearKiosk';kiosk:SetAttribute('SignImage',KIOSK_SIGN)
+ if not root then warn(name..': could not load '..id..': '..tostring(asset));return nil end
+ root:ScaleTo(root:GetScale()*.01*scale)
+ local kiosk=Instance.new('Model');kiosk.Name=name;kiosk:SetAttribute('SignImage',KIOSK_SIGN)
  local face
  for _,p in ipairs(root:GetDescendants()) do
   if p:IsA('MeshPart') then
    local key=p.Name:match('_(%w+)$')
-   p.Anchored=true;p.Material=Enum.Material.SmoothPlastic;p.Color=KIOSK_PAINT[key] or KIOSK_PAINT.Yellow
+   p.Anchored=true;p.Material=Enum.Material.SmoothPlastic;p.Color=paint[key] or paint.Black
    p.CanTouch=false;p.CastShadow=true
    if key=='Inside' or key=='Glass' or p.Name:match('^Pack') then p.CanCollide=false end
    if p.Name=='SignFace_SignFace' then face=p end
@@ -71,19 +66,49 @@ local function gearKiosk(map,station)
    image.ScaleType=Enum.ScaleType.Crop;image.Parent=gui
   end
  end
- -- centred on the slab (kiosk and sign), facing the hub; feet on the ground under the old stand
- local frame=station.CFrame*CFrame.Angles(0,math.pi,0)*CFrame.new(5.95,0,3.1)
+ return kiosk
+end
+local function groundUnder(station)
  local params=RaycastParams.new();params.FilterDescendantsInstances={station};params.FilterType=Enum.RaycastFilterType.Exclude
- local hit=workspace:Raycast(station.Position,Vector3.new(0,-20,0),params)
- local ground=hit and hit.Position.Y or station.Position.Y-station.Size.Y/2
- kiosk:PivotTo(CFrame.new(frame.Position.X,ground,frame.Position.Z)*frame.Rotation)
- kiosk.Parent=map
- -- the old stand becomes an invisible station at the counter
+ local hit=workspace:Raycast(station.Position,Vector3.new(0,-30,0),params)
+ return hit and hit.Position.Y or station.Position.Y-station.Size.Y/2,hit and hit.Instance
+end
+local function retire(map,station,decorName)
+ local decor=map:FindFirstChild('SellStations');decor=decor and decor:FindFirstChild(decorName);if decor then decor:Destroy() end
  local sign=station:FindFirstChild('ShopSign');if sign then sign:Destroy() end
- local decor=map:FindFirstChild('SellStations');decor=decor and decor:FindFirstChild('Vacuum');if decor then decor:Destroy() end
  local lights=map:FindFirstChild('QuarryLights');local glow=lights and lights:FindFirstChild(station.Name..'Glow');if glow then glow:Destroy() end
  station.Transparency=1;station.CanCollide=false;station.CanTouch=false;station.CastShadow=false
- station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*KIOSK_SCALE,station.Size.Y/2+.2,-6.9*KIOSK_SCALE)
+end
+-- Gear Shop: the yellow kiosk, twice its modelled size (owner: "a lot bigger"), centred
+-- on the Vacuum slab facing the hub.
+local GEAR_SCALE=2
+local function gearKiosk(map,station)
+ local kiosk=loadKiosk('GearKiosk',87719447397925,GEAR_SCALE,{Yellow=Color3.fromRGB(226,170,36),Black=Color3.fromRGB(36,36,40),
+  Glass=Color3.fromRGB(52,62,70),Inside=Color3.fromRGB(132,116,96),Lemon=Color3.fromRGB(250,214,58),Teal=Color3.fromRGB(54,140,146),SignFace=Color3.fromRGB(246,246,240)})
+ if not kiosk then return end
+ local frame=station.CFrame*CFrame.Angles(0,math.pi,0)*CFrame.new(5.95,0,3.1)
+ local ground=groundUnder(station)
+ kiosk:PivotTo(CFrame.new(frame.Position.X,ground,frame.Position.Z)*frame.Rotation)
+ kiosk.Parent=map
+ retire(map,station,'Vacuum')
+ station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
+end
+-- Sell station: the red two-module kiosk (owner, Nov 27: "similar to the other one, but
+-- also different"), its whole footprint centred on the Sell slab, the service bay facing
+-- the hub; the Converter (the sell station part) stands in front of the bay's counter.
+local SELL_SCALE=1.8
+function Stands.sellKiosk(map,converter)
+ local kiosk=loadKiosk('SellKiosk',111229099027603,SELL_SCALE,{Red=Color3.fromRGB(214,48,40),Black=Color3.fromRGB(30,28,30),
+  Glass=Color3.fromRGB(52,62,70),Inside=Color3.fromRGB(92,58,46),Cream=Color3.fromRGB(240,232,214),SignFace=Color3.fromRGB(246,246,240)})
+ if not kiosk then return end
+ local box=kiosk:GetBoundingBox().Position
+ local ground,slab=groundUnder(converter)
+ local centre=slab and slab.Name:match('Slab$') and slab.Position or converter.Position
+ local frame=CFrame.new(centre.X,ground,centre.Z)*converter.CFrame.Rotation
+ kiosk:PivotTo(frame*CFrame.new(-box.X,0,-box.Z))
+ kiosk.Parent=map
+ retire(map,converter,'Sell')
+ converter.CFrame=kiosk:GetPivot()*CFrame.new(0,converter.Size.Y/2,-4.4*SELL_SCALE)
 end
 function Stands.mount(map,home,template)
  local stations={}
