@@ -23,6 +23,13 @@
 --     close by still shows only mist.
 --  3. A shell round the camera. Past the frontier (walked in anyway) a ring
 --     of panels follows the camera and thickens with depth.
+-- Cost (owner, Nov 27: "fog system is laggy"): every panel is a see-through
+-- SurfaceGui, and looking out from the hub each ring is another full-screen
+-- layer of transparency to sort and blend. The first build stood eight rings
+-- of 64 and ~6 bands of sheets (~900 panels, 8+ layers deep); now two rings
+-- (a thin front for the soft edge, a thick back) and two sheet bands (the
+-- fade, then one solid strip out to the field's edge): ~260 panels, 2-3 deep.
+-- The camera shell only moves when the camera does.
 -- Client only; nothing is sent, the server and the dig are unchanged.
 -- Fog.setShown(ore) moves the frontier (for unlocking by progress later).
 local RunService=game:GetService('RunService')
@@ -36,14 +43,14 @@ Fog.SHOWN_ORE=2 -- for testing: up to Ruby (Quartz, Violet and Diamond fogged)
 Fog.SEGMENTS=64 -- panels per ring
 Fog.FINE=5 -- frontier samples per panel (the panel sits at the nearest of them)
 Fog.STEP=6 -- studs between samples outward when tracing the frontier
-Fog.RINGS={-70,-40,-12,20,60,110,170,240} -- studs past the frontier
+Fog.RINGS={-30,90} -- studs past the frontier
 -- each ring's share of the fog: thin in front, thick behind (a soft edge, not a wall)
-Fog.WEIGHTS={.12,.25,.45,.7,1,1,1,1}
+Fog.WEIGHTS={.4,1}
 Fog.HEIGHT=520 -- every curtain panel (with a little wobble)
 -- {height above the ground, opacity of all the rings together}: solid low,
 -- a ghost of whatever stands taller.
 Fog.PROFILE={{0,.9995},{22,.997},{55,.9},{110,.78},{200,.66},{340,.48},{520,0}}
-Fog.SHEET={segments=64,lift=1.5,most=1,from=-70,full=60,band=220,reach=1500}
+Fog.SHEET={segments=64,lift=1.5,most=1,from=-50,full=70,reach=1500}
 Fog.SHELL={radius=26,count=14,height=160,start=-10,full=90,most=.97}
 Fog.TINT=.3 -- how far the haze colour is lifted toward white
 Fog.RECOLOR=2 -- seconds between colour checks
@@ -199,8 +206,7 @@ local function buildSheets()
   local u=Vector3.new(math.cos(a),0,math.sin(a))
   local r=math.huge
   for k=-1,1 do r=math.min(r,Fog.radiusAt(a+k*stepA*.5)) end
-  local edges={r+S.from,r+S.full}
-  while edges[#edges]<S.reach do table.insert(edges,edges[#edges]+S.band) end
+  local edges={r+S.from,r+S.full,math.max(S.reach,r+S.full+1)}
   for k=1,#edges-1 do
    local ra,rb=edges[k],edges[k+1]
    local seq=NumberSequence.new({NumberSequenceKeypoint.new(0,1-alpha(rb-r)),NumberSequenceKeypoint.new(1,1-alpha(ra-r))})
@@ -226,8 +232,13 @@ local function buildShell()
  end
 end
 
+local shellAt: Vector3?=nil
+local shellAmount=-1
 local function placeShell(cam: Vector3,amount: number)
  local S=Fog.SHELL
+ if amount<=.01 and shellAmount<=.01 then return end
+ if shellAt and (cam-shellAt).Magnitude<.25 and math.abs(amount-shellAmount)<.01 then return end
+ shellAt=cam;shellAmount=amount
  for i,pn in ipairs(shell) do
   if amount<=.01 then pn.part.Parent=nil;continue end
   local a0,a1=(i-1)/S.count*math.pi*2,i/S.count*math.pi*2
@@ -241,7 +252,7 @@ local function placeShell(cam: Vector3,amount: number)
   pn.part.Size=Vector3.new(along.Magnitude+1,S.height,.2)
   pn.part.CFrame=CFrame.lookAt(center,center+side)
   pn.frame.BackgroundTransparency=1-amount
-  pn.part.Parent=root
+  if pn.part.Parent~=root then pn.part.Parent=root end
  end
 end
 

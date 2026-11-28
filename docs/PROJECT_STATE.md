@@ -8,6 +8,11 @@ Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 27, dig bugs).
 - **Gem burst.** `GemNodes.BREAK_HOLD` (0.3–0.5 s by size): on the break the whole game freezes (the client hit-stop, not the light pause) for the breaker and anyone within 30 studs, with the crystal shaking hard, cracks white-hot and its light swelling (`GemNodeView:breaking/tense`, crack and split sounds on the first frame); then it bursts (`shatter`). The server launches **every** gem at that same moment (`scene.gemBreak`; they used to come 0.06 s apart).
 - **Checked:** the seven Sources compile in Studio. **Not verified:** any of it in Play (the owner tests gameplay): whether streaming was the whole first-dig flicker, the widening's pace and its 240 cap, the freeze length.
 
+## November 27 — fog frontier made cheap ("fog system is laggy")
+
+- The lag was the ~820 see-through SurfaceGui panels: eight curtain rings plus ~6 sheet bands meant 8+ full-screen layers of transparency to sort and blend looking out from the hub. Now **two curtain rings** (`Fog.RINGS={-30,90}`, `Fog.WEIGHTS={.4,1}`: thin front for the soft edge, thick back), **two sheet bands** per angle (the fade from 50 before the frontier to solid 70 past it, then one solid strip to 1500): about 256 panels, 2-3 layers deep. Same `Fog.PROFILE` (solid low, tall landmarks ghost through). The camera shell now only moves when the camera does.
+- **Not verified:** frame rate and the look in Play (owner tests); the edge is a little harder with two rings than eight.
+
 ## November 27 — fog frontier: mist past Ruby (`e0b8dc6`, thickened after "a LOT more foggy")
 
 - **Why** (owner): players should not stumble into far areas early or be confused by big structures they cannot mine yet; Roblox fog is global, so fake it; show only up to Ruby for testing. Then: "it should be a LOT more foggy dude, you can still see too much. also large structures should be a little visible, raising intrigue".
