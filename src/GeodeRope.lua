@@ -261,15 +261,23 @@ return function(GV,Nodes)
   for name,options in pairs(JOINTS) do
    for _,o in ipairs(options) do
     local holder=character:FindFirstChild(o[1])
-    local motor=holder and holder:FindFirstChild(o[2])
-    if motor and motor:IsA('Motor6D') then st.joints[name]={motor=motor,base=motor.C0};break end
+    local joint=holder and holder:FindFirstChild(o[2])
+    -- A classic joint (Motor6D: its C0) or an upgraded one (AnimationConstraint,
+    -- Roblox's avatar joint upgrade: the attachment on its first part).
+    if joint and joint:IsA('Motor6D') then st.joints[name]={motor=joint,base=joint.C0};break end
+    if joint and joint:IsA('AnimationConstraint') and joint.Attachment0 then
+     st.joints[name]={motor=joint,attachment=joint.Attachment0,base=joint.Attachment0.CFrame};break
+    end
    end
   end
   self.poses[character]=st
   return st
  end
  function GV:poseRestore(st)
-  for _,j in pairs(st.joints) do if j.motor.Parent then j.motor.C0=j.base end end
+  for _,j in pairs(st.joints) do
+   if j.attachment then if j.attachment.Parent then j.attachment.CFrame=j.base end
+   elseif j.motor.Parent then j.motor.C0=j.base end
+  end
   self.poses[st.character]=nil
  end
  -- The fall onto your behind, from `at` (server time): down in .2 s, a
@@ -334,7 +342,8 @@ return function(GV,Nodes)
         drop=pw*PULL.drop+(st.fall and fw*st.fall.drop or 0)-bounce
        end
        local base=j.base
-       j.motor.C0=CFrame.new(base.Position-Vector3.yAxis*drop)*CFrame.Angles(angle,0,0)*base.Rotation
+       local posed=CFrame.new(base.Position-Vector3.yAxis*drop)*CFrame.Angles(angle,0,0)*base.Rotation
+       if j.attachment then j.attachment.CFrame=posed else j.motor.C0=posed end
       end
      end
     end
@@ -376,7 +385,7 @@ return function(GV,Nodes)
    if t<1.5 then
     self:takeControl(humanoid,0)
     humanoid:Move(Vector3.zero,false);humanoid.Jump=false
-    if t<.22 then root.CFrame+=fall.away*(FALL_SLIDE/.11)*(1-t/.22)*dt end
+    if t<.22 then root.CFrame+=fall.away*((fall.slide or FALL_SLIDE)/.11)*(1-t/.22)*dt end
     face(root,-fall.away,dt)
     return
    end
@@ -481,7 +490,7 @@ return function(GV,Nodes)
       if player==me and root then
        local from=part:GetAttribute('FlyFrom')
        local away=typeof(from)=='Vector3' and flat(root.Position-from) or Vector3.zero
-       self.myFall={at=flyAt,away=away.Magnitude>.1 and away.Unit or -root.CFrame.LookVector}
+       self.myFall={at=flyAt,away=away.Magnitude>.1 and away.Unit or -root.CFrame.LookVector,slide=FALL_SLIDE+rec.r*.7}
       end
      end
      for id,c in pairs(self.crew) do

@@ -75,7 +75,7 @@ N.ROPE={
  WALK=2.6, -- studs a second you back away while pulling
  FLY={min=.9,max=1.4,per=.012}, -- seconds in the air, by distance
  APEX={base=7,per=.3}, -- studs over the straight line at the top of the arc
- AHEAD=1.6, -- it lands this far short of your feet (toward where it came from)
+ AHEAD=.4, -- it lands this far short of where your feet were (toward where it came from), plus half its radius: you slide back out of its way
  REST=.55, -- landed, its middle is this many radii over the ground
  SETTLE=.95, -- it lies there this long, then becomes the ore
  -- The pull minigame (GeodeGame; Server scene.geodeCommand).

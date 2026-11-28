@@ -1221,6 +1221,8 @@ function scene.spawnOrePickup(template,drop,position,velocity,color)
  if drop.modifiers and drop.modifiers~=0 then chip:SetAttribute('RockModifiers',drop.modifiers) end
  -- A dig gem is taken by the vacuum only (DigVacuum; 'VacuumGem').
  if drop.digTier then chip:SetAttribute('DigGem',true) end
+ -- (A pulled geode's ore: its odds and modifiers for its label, PickupView.)
+ if drop.oreOdds then chip:SetAttribute('OreOdds',drop.oreOdds);chip:SetAttribute('OreMods',drop.oreMods or '');chip:SetAttribute('GeodeOre',true) end
  chip:SetAttribute('SpawnAt',launchAt);chip:SetAttribute('ExpiresAt',scene.oreTimedMods(drop)==0 and OreDrops.deadline(launchAt,drop.returnUntil) or nil);chip:SetAttribute('FloorY',drop.floor);chip:SetAttribute('Homing',false)
  chip:SetAttribute('PickupId',pickupSerial);chip:SetAttribute('Position',position);chip:SetAttribute('Velocity',velocity);chip:SetAttribute('SnapshotAt',launchAt)
  if drop.oreArc then
@@ -5767,7 +5769,8 @@ function scene.geodeFly(node,hr)
  local feet=hr.Position
  local toward=Vector3.new(from.X-feet.X,0,from.Z-feet.Z)
  toward=toward.Magnitude>.5 and toward.Unit or Vector3.xAxis
- local x,z=feet.X+toward.X*R.AHEAD,feet.Z+toward.Z*R.AHEAD
+ local ahead=R.AHEAD+node.r*.5
+ local x,z=feet.X+toward.X*ahead,feet.Z+toward.Z*ahead
  local floor=scene.digSurface(x,z) or (feet.Y-3)
  local to=Vector3.new(x,floor+node.r*R.REST,z)
  local distance=(to-from).Magnitude
@@ -5812,11 +5815,8 @@ function scene.geodeOre(node)
  scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId='dig:gem:'..scene.digNextGem(),
   material=cargo,tierMaterial=ore.material,value=Workshop.saleItem(cargo).cash,stone=false,rareGem=true,units=1,raw=true,oreArc=false,
   floor=floor+.22,reachBonus=0,modifiers=roll.mask,digTier=tier,digVolume=DigCube.GEM_VOL,digRoll=roll,
-  chipSize=G.oreSize(node.r),returnUntil=now+DigCube.PLOT.gemWait},
+  chipSize=G.oreSize(node.r),oreOdds=node.odds or 1,oreMods=part:GetAttribute('Mods') or '',returnUntil=now+DigCube.PLOT.gemWait},
   at,Vector3.zero,color)
- local drop=pickups[pickupSerial]
- local chip=drop and drop.part
- if chip then chip:SetAttribute('OreOdds',node.odds or 1);chip:SetAttribute('OreMods',part:GetAttribute('Mods') or '');chip:SetAttribute('GeodeOre',true) end
  p.dirty=true;p.publishDirty=true
 end
 -- A worker of a player with a geode on a rope holds a rope too: it drops
@@ -5846,8 +5846,10 @@ function scene.geodeDrone(d,p,hr,dt)
  local side=Vector3.new(-away.Z,0,away.X)
  local count=#p.drones
  local s=count>1 and ((d.slot or 1)-1)/(count-1)*2-1 or 0
- local goal=hr.Position+side*(s*(3+1.4*count))+away*(1-math.abs(s)*2.5)+Vector3.yAxis*(5+math.abs(s)*1.5)
- if rope.pulling then goal+=away*1.8 end
+ -- (Out in front of you, toward the geode and up: the pull's camera sits
+ -- behind you, and they lean back on their ropes.)
+ local goal=hr.Position+side*(s*(3+1.4*count))-away*(5+math.abs(s)*1.5)+Vector3.yAxis*(6.5+math.abs(s)*1.5)
+ if rope.pulling then goal+=away*1.2 end
  move(d,goal,dt)
  d.digPoint=at
  rope.crewSeen[d.id]=now
