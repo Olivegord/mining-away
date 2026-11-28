@@ -391,6 +391,10 @@ local cargoFill=frame(cargoTrack,UDim2.fromScale(0,0),UDim2.fromScale(0,1),palet
 local toast=U.panel(safeRoot,UDim2.fromOffset(0,170),UDim2.fromOffset(420,50),palette.panel,12);toast.Name='Feedback';toast.ZIndex=80;toast.Visible=false
 local notice=label(toast,UDim2.fromOffset(14,6),UDim2.new(1,-28,1,-12),'',13,palette.text,true);notice.TextXAlignment=Enum.TextXAlignment.Center
 ShopView.skin(toast,0,0);notice.FontFace=U.flat.SANS_BOLD;notice.TextSize=17;notice.TextColor3=U.flat.C.bone
+-- Grow with the text: a two-line notice lost its second line in the fixed 50 px.
+notice:GetPropertyChangedSignal('TextBounds'):Connect(function()
+ toast.Size=UDim2.fromOffset(420,math.max(50,math.ceil(notice.TextBounds.Y)+16))
+end)
 local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),palette.panel,14);context.Name='ContextAction';context.Active=true;context.Visible=false
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
@@ -2411,7 +2415,8 @@ connect(UIS.InputBegan,function(input,processed)
  if (key==Enum.KeyCode.E or key==Enum.KeyCode.ButtonX) and selectorView.performFieldAction() then return end
  if (key==Enum.KeyCode.E or key==Enum.KeyCode.ButtonR1) and selectorView.crackGeode and selectorView.crackGeode() then return end
  if key==Enum.KeyCode.Escape and modal.Visible then modal.Visible=false
- elseif not modal.Visible and (key==Enum.KeyCode.R or key==Enum.KeyCode.F or key==Enum.KeyCode.ButtonB) then
+ -- (Not F: F is a crew ability key in CrewView, and a stray F cleared orders.)
+ elseif not modal.Visible and (key==Enum.KeyCode.R or key==Enum.KeyCode.ButtonB) then
   local cancelled=selectorView:cancelPreview()
   if (not cancelled or key~=Enum.KeyCode.ButtonB) and not logisticsView:recall() then command:FireServer('Recall') end
  elseif not modal.Visible and key==Enum.KeyCode.U then cargoAction()

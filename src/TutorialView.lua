@@ -69,18 +69,19 @@ function T.new(o: any)
  local gui=Instance.new('ScreenGui');gui.Name='Tutorial';gui.ResetOnSpawn=false;gui.DisplayOrder=4
  gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Enabled=false;gui.Parent=player:WaitForChild('PlayerGui')
  local U=Flat.U
+ -- Sized from the text's bounds: an AutomaticSize box with a list layout took
+ -- the full-size mesh image as a list item and grew across the whole screen.
  local box=Flat.block(gui,Flat.MESH_BASE.paper,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,U*8),
-  Size=UDim2.fromOffset(U*40,U*6),AutomaticSize=Enum.AutomaticSize.X})
+  Size=UDim2.fromOffset(U*40,U*6)})
  Flat.mesh(box,'paper')
  local badge=Flat.block(box,Flat.MESH_BASE.gold,{Size=UDim2.fromOffset(U*6,U*6),ZIndex=3})
  Flat.mesh(badge,'gold',{ZIndex=3},true)
  local num=Flat.text(badge,'1',22,Flat.ON_MESH.gold,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4})
- local label=Flat.text(box,'',20,Flat.ON_MESH.paper,{FontFace=Flat.SANS_BOLD,AutomaticSize=Enum.AutomaticSize.X,
-  Size=UDim2.new(0,0,1,0),Position=UDim2.fromOffset(U*8,0),ZIndex=3})
- Flat.new('UIPadding',box,{PaddingRight=UDim.new(0,U*2)})
- Flat.new('UIListLayout',box,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,
-  Padding=UDim.new(0,U*2),SortOrder=Enum.SortOrder.LayoutOrder})
- badge.LayoutOrder=1;label.LayoutOrder=2
+ local label=Flat.text(box,'',20,Flat.ON_MESH.paper,{FontFace=Flat.SANS_BOLD,
+  Size=UDim2.new(1,-U*10,1,0),Position=UDim2.fromOffset(U*8,0),ZIndex=3})
+ label:GetPropertyChangedSignal('TextBounds'):Connect(function()
+  box.Size=UDim2.fromOffset(U*10+math.ceil(label.TextBounds.X),U*6)
+ end)
 
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
  local function ground(at: Vector3): Vector3
@@ -122,7 +123,8 @@ function T.new(o: any)
  local function refresh()
   step=player:GetAttribute('MA_Tutorial')
   local info=type(step)=='number' and T.STEPS[step]
-  gui.Enabled=info~=nil
+  -- not over the title screen (it showed on top of PLAY)
+  gui.Enabled=info~=nil and player:GetAttribute('MA_TitleUp')~=true
   if not info then setArrow(false);return end
   num.Text=tostring(step)
   if step==2 then label.Text=string.format(info.text,cells(),T.CELLS)
@@ -133,6 +135,7 @@ function T.new(o: any)
  end
  player:GetAttributeChangedSignal('MA_Tutorial'):Connect(refresh)
  player:GetAttributeChangedSignal('BackpackUnits'):Connect(function() if step==2 then refresh() end end)
+ player:GetAttributeChangedSignal('MA_TitleUp'):Connect(refresh)
  refresh()
 
  RunService.RenderStepped:Connect(function(dt)

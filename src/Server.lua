@@ -9298,6 +9298,9 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
 -- open ground, or at spawn. Checked a few times a second; nothing is hurt.
 scene.zone={every=.25,at=0}
 function scene.zoneStep(_dt: number)
+ -- DigCube is only a local inside the dig-field block above; out here it was
+ -- a nil global and this, the Heartbeat's first call, stopped every tick.
+ local DigCube=Config.DigCube
  local Z=scene.zone
  if now<Z.at then return end
  Z.at=now+Z.every
