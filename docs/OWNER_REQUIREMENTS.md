@@ -10,6 +10,12 @@
 
 Read: the giant ore spires and the gems poking out of the ground are gone; every gem is buried in a rock shell (a geode with small glowing cracks). The pickaxe no longer works on a gem. Once you dig to one, a key ropes it and your drones throw ropes too (the tether's rope). The line goes taut once you stand a few studs from the nearest hole; holding the key then pulls: the drones strain and shake, you back away slowly, the geode shakes, and through three stages with a pause each its shell falls away in thirds with particles. Then it flies in an arc to land where you stand, you fall on your behind, the drones are thrown back and settle, and the landing shakes the screen and knocks fake rocks out of the ground. The fun centre of the game. Built in PROJECT_STATE.
 
+## November 27 — loading screen: no static, big name in mesh-gradient rectangles, nothing still building behind it
+
+"rework teh loading screen. after it is done, i still see stuff going on in the bg??? alos remvoe the tv static loader. instead the text should be bigger and have mehs gradient elements in rectangles"
+
+Read: no live grain ("tv static") on the loading screen; the name and status are much larger; the screen is built from square rectangles filled with real mesh gradients (the name's plates and the step loader). The screen must not lift while the world is still streaming or building in behind it, and the title over the live world shows no gameplay pointers. Built in PROJECT_STATE.
+
 ## November 27 — one drone feel: helpers fly and nap like the miners; a wider, calmer flock
 
 "restore drone feel. the mining drones have the correct weight and feel. the other drones are far too floaty and never sleep. standardize this. also make drones fly a little further apart, and better boid behavior"
