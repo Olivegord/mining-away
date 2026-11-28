@@ -35,11 +35,13 @@ end
 -- The Gear Shop kiosk (owner, Nov 27: the hub's old shops are being replaced one by
 -- one). Modelled in Blender (assets/shops/kiosk.blend, tools/blender_kiosk.py) and
 -- uploaded as one model; the FBX arrives 100x too big and grey, so it is scaled and
--- painted here by each piece's colour suffix. It stands at the back of the Vacuum slab
--- facing the hub, behind the sell station. The old stand part stays the station (its
--- prompt and attributes) but turns invisible and moves to the kiosk counter. If the
--- model cannot load, the old stand is left as it was.
+-- painted here by each piece's colour suffix. Twice the modelled size (owner: "a lot
+-- bigger"), centred on the Vacuum slab facing the hub. The old placeholder shop goes:
+-- the stand part stays the station (its prompt and attributes) but turns invisible and
+-- moves to the kiosk counter, and the blocky Vacuum decor (Map.SellStations.Vacuum) is
+-- removed. If the model cannot load, the old shop is left as it was.
 local KIOSK_ASSET=87719447397925
+local KIOSK_SCALE=2
 local KIOSK_SIGN='rbxassetid://79960975963589' -- the 'gold' mesh gradient; swap for any image
 local KIOSK_PAINT={Yellow=Color3.fromRGB(226,170,36),Black=Color3.fromRGB(36,36,40),Glass=Color3.fromRGB(52,62,70),
  Inside=Color3.fromRGB(132,116,96),Lemon=Color3.fromRGB(250,214,58),Teal=Color3.fromRGB(54,140,146),SignFace=Color3.fromRGB(246,246,240)}
@@ -48,7 +50,7 @@ local function gearKiosk(map,station)
  local ok,asset=pcall(insert.LoadAsset,insert,KIOSK_ASSET)
  local root=ok and asset and asset:FindFirstChildWhichIsA('Model')
  if not root then warn('Gear kiosk: could not load '..KIOSK_ASSET..': '..tostring(asset));return end
- root:ScaleTo(root:GetScale()*.01)
+ root:ScaleTo(root:GetScale()*.01*KIOSK_SCALE)
  local kiosk=Instance.new('Model');kiosk.Name='GearKiosk';kiosk:SetAttribute('SignImage',KIOSK_SIGN)
  local face
  for _,p in ipairs(root:GetDescendants()) do
@@ -69,8 +71,8 @@ local function gearKiosk(map,station)
    image.ScaleType=Enum.ScaleType.Crop;image.Parent=gui
   end
  end
- -- back of the slab, facing the hub; feet on the ground under the old stand
- local frame=station.CFrame*CFrame.Angles(0,math.pi,0)*CFrame.new(2.45,0,8)
+ -- centred on the slab (kiosk and sign), facing the hub; feet on the ground under the old stand
+ local frame=station.CFrame*CFrame.Angles(0,math.pi,0)*CFrame.new(5.95,0,3.1)
  local params=RaycastParams.new();params.FilterDescendantsInstances={station};params.FilterType=Enum.RaycastFilterType.Exclude
  local hit=workspace:Raycast(station.Position,Vector3.new(0,-20,0),params)
  local ground=hit and hit.Position.Y or station.Position.Y-station.Size.Y/2
@@ -78,9 +80,10 @@ local function gearKiosk(map,station)
  kiosk.Parent=map
  -- the old stand becomes an invisible station at the counter
  local sign=station:FindFirstChild('ShopSign');if sign then sign:Destroy() end
+ local decor=map:FindFirstChild('SellStations');decor=decor and decor:FindFirstChild('Vacuum');if decor then decor:Destroy() end
  local lights=map:FindFirstChild('QuarryLights');local glow=lights and lights:FindFirstChild(station.Name..'Glow');if glow then glow:Destroy() end
  station.Transparency=1;station.CanCollide=false;station.CanTouch=false;station.CastShadow=false
- station.CFrame=kiosk:GetPivot()*CFrame.new(-.7,station.Size.Y/2+.2,-7.2)
+ station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*KIOSK_SCALE,station.Size.Y/2+.2,-6.9*KIOSK_SCALE)
 end
 function Stands.mount(map,home,template)
  local stations={}
