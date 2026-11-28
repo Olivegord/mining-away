@@ -3514,7 +3514,9 @@ function scene.tutorialTick(p)
  -- (Not the bag: a new bag already holds a few starter rocks.)
  if step==1 and p.tutorialDug then step=2 end
  if step==2 and Pro.cargoUnits(profile)>=math.ceil(scene.bagCapacity(p)*scene.TUTORIAL_CELLS/5) then step=3;p.tutorialSold=nil end
- if step==3 and (p.tutorialSold or Shops.balance(profile,'Quartz')>=Shops.gearPrice(Shops.GEAR_BY_ID.miner,0)) then step=4 end
+ -- (A sale, not money in hand: the starter rocks sell on the way out, so a
+ -- balance check skipped "sell your bag" in the blind playtest.)
+ if step==3 and p.tutorialSold then step=4 end
  if Shops.gearLevel(profile,'miner')>=1 then step=Pro.TUTORIAL_DONE end
  if step~=start then profile.tutorial=step;p.dirty=true;p.publishDirty=true end
  local shown=step<Pro.TUTORIAL_DONE and step or nil
@@ -7801,7 +7803,8 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  for _,e in ipairs(Shops.GEAR) do
   local level=Shops.gearLevel(profile,e.id)
   local cost=level<e.max and Shops.gearShown(e,profile) and Shops.gearPrice(e,level)
-  if cost and balance>=cost and balance-saleQuartz<cost then return e.title..' ready at the Gear Shop' end
+  -- (Named as its stand is: Vacuum Shop or Crew Shop; there is no "Gear Shop" sign.)
+  if cost and balance>=cost and balance-saleQuartz<cost then return e.title..' ready at the '..(e.tab=='Crew' and 'Crew' or 'Vacuum')..' Shop' end
  end
 end
 function scene.sendSaleReceipt(p,id,result,full,target,auto)

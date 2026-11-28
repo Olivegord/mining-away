@@ -271,7 +271,9 @@ function D.hubPlotPieces(): {{{number}}}
   local i0,i1=th-step/2+math.asin(P.lane/2/P.inner),th+step/2-math.asin(P.lane/2/P.inner)
   local o0,o1=th-step/2+math.asin(P.lane/2/P.outer),th+step/2-math.asin(P.lane/2/P.outer)
   for s=0,n-1 do
-   local t0,t1=s/n,(s+1)/n
+   -- Neighbouring slices overlap a hair (same grey): butted exactly, the
+   -- hub green under them showed through the seams as thin radial lines.
+   local t0,t1=math.max(0,s/n-.003),math.min(1,(s+1)/n+.003)
    local function at(r: number,a: number): {number} return {math.cos(a)*r,math.sin(a)*r} end
    table.insert(out,{at(P.inner,i0+(i1-i0)*t0),at(P.outer,o0+(o1-o0)*t0),at(P.outer,o0+(o1-o0)*t1),at(P.inner,i0+(i1-i0)*t1)})
   end

@@ -1005,6 +1005,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
  end
+ -- Prestige ready and nothing else to say, off the field: say so (blind
+ -- playtest: the bar read "Next drone · Ready" with no word of where to go;
+ -- the hint above only runs in the old crystal run).
+ if not guidance and not fighting and growthVisible and growth.eligible and Players.LocalPlayer:GetAttribute('MA_Digging')~=true then
+  guidance='Prestige ready  ·  PRESTIGE stand'
+ end
  local statusText=guidance or (pinned and type(status)=='string' and selectorText[status]) or nil
  local showRecall=working>0 or delivering>0 or pinned
  local showStatusRow=showRecall or statusText~=nil
