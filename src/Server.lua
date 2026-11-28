@@ -7243,6 +7243,27 @@ for _,pin in ipairs(FIELD.PINNED) do
  if not scene.dig then scene.dig=ch end
 end
 end
+-- Walking onto / off the dig field: MA_Digging (the toolbar and pickaxe),
+-- the plot size, and letting the crew go when you leave. Run for every
+-- player each tick, not only from droneStep: a pickaxe-only start has no
+-- flying drones, so it never entered dig mode and never got the pickaxe.
+function scene.digPresence(p)
+ if scene.digActive(p) then
+  -- (Owner, Nov 25: "remove the camera can see through ground gimmick":
+  -- digging no longer switches the camera to Invisicam; it keeps the normal
+  -- Zoom occlusion everywhere.)
+  if not p.digging then p.digging=true;p.player:SetAttribute('MA_Digging',true);leaveField(p)
+   p.player:SetAttribute('MA_DigPlotSize',Config.DigCube.PLOT.only and Shops.gearValue(data(p),'plot') or nil);p.player:SetAttribute('MA_DigGround',Config.DigCube.GROUND)
+  end
+  return true
+ elseif p.digging then p.digging=false;p.digLeftAt=now;p.player:SetAttribute('MA_Digging',false)
+  -- Owner, Nov 25: "your drones should stop mining after you leave". The
+  -- crew lets go and follows you; a marked plot waits for you to come back.
+  scene.digRelease(p)
+  scene.digShovelBack(p)
+ end
+ return false
+end
 local function droneStep(d: any,dt: number)
  local p=profiles[d.owner];if not p then return end
  if d.specialRecovery and not d.specialPausedAt and (not d.specialRecovery.part.Parent or now>=d.specialRecovery.startedAt+d.specialRecovery.duration+1.15) then d.specialRecovery=nil end
@@ -7305,20 +7326,7 @@ local function droneStep(d: any,dt: number)
   return
  end
  if scene.napStep(d,p,hr,dt) then return end
- if scene.digActive(p) then
-  -- (Owner, Nov 25: "remove the camera can see through ground gimmick":
-  -- digging no longer switches the camera to Invisicam; it keeps the normal
-  -- Zoom occlusion everywhere.)
-  if not p.digging then p.digging=true;p.player:SetAttribute('MA_Digging',true);leaveField(p)
-   p.player:SetAttribute('MA_DigPlotSize',Config.DigCube.PLOT.only and Shops.gearValue(data(p),'plot') or nil);p.player:SetAttribute('MA_DigGround',Config.DigCube.GROUND)
-  end
-  scene.digDrone(d,p,dt);return
- elseif p.digging then p.digging=false;p.digLeftAt=now;p.player:SetAttribute('MA_Digging',false)
-  -- Owner, Nov 25: "your drones should stop mining after you leave". The
-  -- crew lets go and follows you; a marked plot waits for you to come back.
-  scene.digRelease(p)
-  scene.digShovelBack(p)
- end
+ if scene.digPresence(p) then scene.digDrone(d,p,dt);return end
  if scene.chargingStation and not d.carrierId and d.stats.batteryCapacity>0 then
   local committed=scene.committedWork(d)
   if d.chargedPin and (d.chargedPin~=p.miningSquare or committed) then d.chargedPin=nil end
@@ -9339,6 +9347,7 @@ RunService.Heartbeat:Connect(function(dt: number)
   logistics:tick(C.Tick)
   for _,p in pairs(profiles) do
    packDelivery:step(p,now)
+   scene.digPresence(p)
    scene.autoField(p)
    recallFromField(p)
    dispatchOreQueue(p)
