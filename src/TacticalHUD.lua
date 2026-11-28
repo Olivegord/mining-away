@@ -877,7 +877,9 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- Barebones to start (owner, Nov 25): the drone goal shows once you have
  -- sold something; before that the card is only cash and the backpack.
  local sold=p and p.run and ((p.run.quartzEarnings or 0)>0 or (growth and (growth.earnings or 0)>0))
- local growthVisible=growth~=nil and type(growth.saleRequired)=='number' and sold==true
+ -- (Not during the join tutorial: its "Next drone" is prestige progress, and
+ -- beside "Buy your first Mining Drone · $10" it read as the same drone.)
+ local growthVisible=growth~=nil and type(growth.saleRequired)=='number' and sold==true and Players.LocalPlayer:GetAttribute('MA_Tutorial')==nil
  local cargoHeight=self:updateBackpack(p,Players.LocalPlayer,world,now,width,fighting)
  local top=shown>0 and moneyHeight+8 or 0
  -- (Owner, Nov 26: "the main UI ... should not include depth, or the next
@@ -996,6 +998,10 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    local plotted=Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil
    guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and (plotted and (type(deposit)=='string' and (deposit..' below')
     or 'Vacuum rock, then sell') or 'Dig with the pickaxe')
+    -- Off the field with a cell or more in the bag: sell it (it said "Walk
+    -- out to dig" while the tutorial said to sell).
+    or ((tonumber(Players.LocalPlayer:GetAttribute('BackpackUnits')) or 0)*5>=math.max(1,tonumber(Players.LocalPlayer:GetAttribute('BackpackCapacity')) or 0)
+     and 'Sell at the shop')
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
  end

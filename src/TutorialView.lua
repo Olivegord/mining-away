@@ -23,7 +23,7 @@ T.CELLS=2             -- Server scene.TUTORIAL_CELLS (of the bag's five)
 T.STEPS={
  {text='Dig the ground with your pickaxe',target='plot'},
  {text='Vacuum the rock · fill %d of %d cells',target='plotFar'},
- {text='Sell your bag at the Gear Shop',target='shop'},
+ {text='Sell your bag at the Vacuum Shop',target='shop'},
  {text='Buy your first Mining Drone · %s',target='shop'},
 }
 
