@@ -2089,6 +2089,12 @@ end)
 local evade=button(safeRoot,UDim2.new(1,-136,1,-108),UDim2.fromOffset(118,38),'Evade  [Q]',function() command:FireServer('Evade') end,palette.accent);evade.Visible=false
 local testLoadout=button(safeRoot,UDim2.new(1,-252,0,80),UDim2.fromOffset(236,44),'Random loadout · 2–5 [T]',function() if world:FindFirstChild('DigField') then command:FireServer('RoleLoadout',{dig=true}) else command:FireServer('TestLoadout') end end,Color3.fromRGB(139,83,224))
 testLoadout.Name='RandomLoadoutTester';testLoadout.Visible=false
+-- Testing only, under it: start the join tutorial over, or leave it with
+-- every drone back (Server scene.tutorialToggle; owner, Nov 27: "disable the
+-- tutorial ... add ui button to enter tutorial to test"). Kept on pickupView
+-- (the client script is at Luau's 200-local limit).
+pickupView.tutorialTest=button(safeRoot,UDim2.new(1,-252,0,132),UDim2.fromOffset(236,44),'Tutorial',function() command:FireServer('Tutorial') end,Color3.fromRGB(139,83,224))
+pickupView.tutorialTest.Name='TutorialTester';pickupView.tutorialTest.Visible=false
 local function cargoAction()
  command:FireServer('Sell')
 end
@@ -2475,6 +2481,9 @@ connect(RunService.Heartbeat,function(dt)
  testLoadout.Size=UDim2.fromOffset(testWidth,44);testLoadout.Position=UDim2.fromOffset(view.X-testWidth-(view.X<680 and 80 or 16),(view.X<680 or l.short) and 72 or 80)
  testLoadout.Text=world:FindFirstChild('DigField') and (touch and 'Random dig crew' or 'Random dig crew [T]') or (touch and 'Random loadout · 2–5' or 'Random loadout · 2–5 [T]')
  testLoadout.Visible=player:GetAttribute('MA_TestingEnabled')==true and not menusVisible()
+ pickupView.tutorialTest.Size=testLoadout.Size;pickupView.tutorialTest.Position=testLoadout.Position+UDim2.fromOffset(0,52)
+ pickupView.tutorialTest.Text=player:GetAttribute('MA_TutorialTest')==true and 'Leave tutorial' or 'Tutorial'
+ pickupView.tutorialTest.Visible=testLoadout.Visible
  if modal.Visible and (not modalSize or (modalSize-view).Magnitude>1) then refreshModal() end
  if modal.Visible and (modalMode=='offer' or modalMode=='prestige' or modalMode=='shop' or modalMode=='stars') then
   local action=modalMode=='offer' and 'ChooseCard' or modalMode=='shop' and 'BuyUpgrade' or modalMode=='stars' and 'BuyStarUpgrade' or 'Prestige'

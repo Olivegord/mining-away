@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 27 — tutorial off, drones back, a button to try the tutorial
+
+"game is broken. rocks dont break. and disable the tutorial and give back drones .add ui button to enter tutorial to test"
+
+Read: new players start with their whole fleet and no tutorial; a button (testing only) starts the join tutorial for you and leaves it again. "Rocks dont break": no cause found yet in the code or the Studio log (no errors and no cuts in the Play at 06:52 UTC); see PROJECT_STATE. Built in PROJECT_STATE.
+
 ## November 27 — geode rope gate: dig it mostly out first; plain stone until then
 
 Asked how to make players dig more of a geode out before roping it ("because you dont want to be able to rope it when you jsut see the stop"), offered a gate, a heavier pull per gripping cell and dust from the gripping rock: "ok do gate. and have the geode FULLY covered in stone so now particles or glowing beams until that threshold, then a few cracks appear with the prompt".

@@ -377,7 +377,7 @@ function scene.runtimeFleet(p: any)
  local fleet=table.clone(base)
  -- A new start (Profile newStart) flies only the starter miners bought at
  -- the Gear Shop (Shops.GEAR 'miner'); prestige and bought drones always fly.
- if not p.testFleet and profile.newStart then
+ if not p.testFleet and scene.tutorialActive(p) then
   local out=Shops.gearLevel(profile,'miner');fleet={}
   for i,owned in ipairs(base) do if i>(profile.starterDrones or 0) or i<=out then table.insert(fleet,owned) end end
  end
@@ -3503,10 +3503,39 @@ end
 -- the first Mining Drone there, 5 done. MA_Tutorial carries it to
 -- TutorialView, which draws the beam arrow and the line of text.
 scene.TUTORIAL_CELLS=2
+-- Off for everyone since Nov 27 (Pro.TUTORIAL; owner: "disable the tutorial
+-- and give back drones. add ui button to enter tutorial to test"): a new
+-- start's drones fly and nothing is shown. With testing on, the Tutorial
+-- button (Client, 'Tutorial') starts it over for you (p.tutorialTest,
+-- MA_TutorialTest: pickaxe only, step 1, the Mining Drone back in the shop)
+-- and pressing it again leaves it with every drone back.
+function scene.tutorialActive(p)
+ return data(p).newStart==true and (Pro.TUTORIAL or p.tutorialTest==true)
+end
+function scene.tutorialToggle(p)
+ if p.player:GetAttribute('MA_TestingEnabled')~=true then return end
+ local profile=data(p)
+ if p.tutorialTest then
+  p.tutorialTest=nil
+  if not Pro.TUTORIAL then profile.newStart=nil;profile.tutorial=nil end
+ else
+  p.tutorialTest=true
+  profile.newStart=true;profile.tutorial=1
+  if type(profile.gear)=='table' then profile.gear.miner=nil end
+  p.tutorialDug=nil;p.tutorialSold=nil
+ end
+ p.dirty=true;p.publishDirty=true
+ p.player:SetAttribute('MA_TutorialTest',p.tutorialTest or nil)
+ rebuildFleet(p)
+ scene.tutorialTick(p)
+end
 function scene.tutorialTick(p)
  local profile=data(p)
+ -- (A save started while the tutorial was on: its parked drones fly and the
+ -- tutorial's Mining Drone leaves the shop.)
+ if profile.newStart and not scene.tutorialActive(p) then profile.newStart=nil;profile.tutorial=nil;p.dirty=true;p.publishDirty=true end
  local step=profile.tutorial
- if not step or step>=Pro.TUTORIAL_DONE then
+ if not step or step>=Pro.TUTORIAL_DONE or not scene.tutorialActive(p) then
   if p.player:GetAttribute('MA_Tutorial')~=nil then p.player:SetAttribute('MA_Tutorial',nil) end
   return
  end
@@ -8967,6 +8996,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.digMarkPlot(p,payload)
  elseif action=='DigShovel' then
   scene.digShovel(p,payload)
+ elseif action=='Tutorial' then
+  scene.tutorialToggle(p)
  elseif action=='ShovelPickup' then
   scene.digShovelPickup(p)
  elseif action=='CollectRubble' then
@@ -9360,7 +9391,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  ready=function(p) return p.characterReady==true and p.drones~=nil and p.session~=nil and p.session.data~=nil end,
  gearLevel=function(p,id) return Shops.gearLevel(data(p),id) end,
  -- (No automation drones before a new player's first miner: pickaxe and vacuum only.)
- starting=function(p) local d=data(p);return d.newStart==true and Shops.gearLevel(d,'miner')<1 end,
+ starting=function(p) return scene.tutorialActive(p) and Shops.gearLevel(data(p),'miner')<1 end,
  dust=function() return scene.digField and scene.digField.dust or {} end,
  takeDust=function(p,dust,pack) local units,key,color,packed=scene.helperTakeDust(p,dust,pack);if units>0 then p.dirty=true end;return units,key,color,packed end,
  -- (Into the bag whatever its room: a leaving player's hopper and cubes.)

@@ -145,10 +145,16 @@ function P.new(uid,seed,roleConfig,flatFields)
   -- New players (owner, Nov 27) start with the pickaxe and vacuum only: the
   -- starter miners stay parked until bought (Shops.GEAR 'miner'), and the
   -- join tutorial (Server scene.tutorialTick) walks them there. Saves made
-  -- before this have neither field and keep their whole fleet.
-  newStart=true,tutorial=1}
+  -- before this have neither field and keep their whole fleet. Only while
+  -- the tutorial is on (P.TUTORIAL).
+  newStart=P.TUTORIAL and true or nil,tutorial=P.TUTORIAL and 1 or nil}
 end
 P.TUTORIAL_DONE=5
+-- The join tutorial (owner, Nov 27: "disable the tutorial and give back
+-- drones. add ui button to enter tutorial to test"). Off: new players start
+-- with their whole fleet and no tutorial; with testing on, the Tutorial
+-- button starts it for you (Server scene.tutorialToggle).
+P.TUTORIAL=false
 function P.validate(p,uid)
  if type(p)~='table' or p.schemaVersion~=P.SCHEMA or p.userId~=uid then return false,'Unsupported profile schema or owner' end
  local toolsOK,toolsError=Consumables.validate(p.consumables);if not toolsOK then return false,toolsError end
