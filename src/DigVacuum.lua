@@ -342,6 +342,22 @@ end
 -- Aim: the camera's heading only (never its pitch), tipped down by TILT.
 local function headingFrom(root: BasePart): Vector3
  local camera=workspace.CurrentCamera
+ -- With a mouse it points at the cursor's spot on the ground (blind
+ -- playtest: it followed the camera, so holding the cursor on rubble beside
+ -- or behind you did nothing). Gamepad and touch keep the camera's heading;
+ -- a locked, centred mouse gives the same.
+ local UIS=game:GetService('UserInputService')
+ local last=UIS:GetLastInputType()
+ if camera and UIS.MouseEnabled and last~=Enum.UserInputType.Touch and not last.Name:match('^Gamepad') then
+  local m=UIS:GetMouseLocation()
+  local ray=camera:ViewportPointToRay(m.X,m.Y)
+  local feet=root.Position.Y-2.5
+  if ray.Direction.Y<-.03 then
+   local hit=ray.Origin+ray.Direction*((feet-ray.Origin.Y)/ray.Direction.Y)
+   local flat=Vector3.new(hit.X-root.Position.X,0,hit.Z-root.Position.Z)
+   if flat.Magnitude>2 then return flat.Unit end
+  end
+ end
  local look=camera and camera.CFrame.LookVector or root.CFrame.LookVector
  local flat=Vector3.new(look.X,0,look.Z)
  if flat.Magnitude<.05 then flat=Vector3.new(root.CFrame.LookVector.X,0,root.CFrame.LookVector.Z) end

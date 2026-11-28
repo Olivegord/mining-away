@@ -5282,6 +5282,17 @@ local function showProgress(code: string,t: number): number
 end
 function V:stepShowcase(now: number)
  if not self.cube then return end
+ -- A dev gallery, shown only with the MiningAway attribute HubShowcases=true
+ -- (blind playtest: it stood in the first player's plot, Studio and live,
+ -- with no word of what it was).
+ local world=workspace:FindFirstChild('MiningAway')
+ if not (world and world:GetAttribute('HubShowcases')==true) then
+  if self.showcase then
+   for _,st in ipairs(self.showcase.stations) do if st.rec then RockChunks.destroy(st.rec) end end
+   self.showcase.root:Destroy();self.showcase=nil
+  end
+  return
+ end
  if not self.showcase or self.showcase.generation~=self.generation then
   if self.showcase then
    for _,st in ipairs(self.showcase.stations) do if st.rec then RockChunks.destroy(st.rec) end end
