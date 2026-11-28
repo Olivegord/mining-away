@@ -1,3 +1,12 @@
+## November 27 — pickaxe rework (`bf101bc`)
+
+Owner: "completely rework the pickaxe. it is a buggy mess and unsatisfying, and does not attack where you click. it should also be just better overall and more fun". Installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 767. **Not published.**
+
+- **Aim (CrewView `digTarget`).** Causes found: clicks past 10 studs fell back to "in front of you"; the nearest loose gem took clicks meant for rock; clicks within 4.5 studs snapped to the last spot; clicks during a swing were dropped; the server took the top cell of the column (and kept a "sticky" cell) rather than the cell clicked. Now: in reach (14 studs) the blow lands 0.35 inside the face clicked; out of reach it digs the farthest reachable rock on the line toward the click; gems win only when the ray hits one (nearest-gem only without a pointer); a click in the last 0.25 s of a swing queues the next.
+- **Server (`scene.digShovel`).** `DigCube.cellAtPoint` finds the 3D cell holding the point; it climbs to rock above only when that cell is not `diggable`. Reach 15, drop 14.
+- **Feel.** Cells take 2–5 blows (`SHOVEL.hits=2`, +1 per two layers, +up to 2 for hard ground; was 4–10). Rhythm combo (`SHOVEL.combo`): a blow within 0.8 s of the last is +25% per step, up to +100%; the client mirrors it (rising pitch, bigger camera kick, more dirt). Swing 0.34 s (was 0.4).
+- **Limits.** Compiled in Studio; not played.
+
 ## November 27 — join tutorial, pickaxe-only start, cheap first drone, leaderstats, rubble fix (`f964d50`)
 
 Owner: "add a tutorial when you join, with beam arrows. start the player off with a test basic build with just a pickaxe and stuff and then once you fill your two cell backpack, you can buy your first drone in the shop, which is super cheap"; earlier in the same chat, an audit of missing essentials (leaderstats, the CollectRubble exploit). Installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 766. **Not published.**
