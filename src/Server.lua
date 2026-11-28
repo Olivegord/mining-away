@@ -4084,7 +4084,9 @@ end
 -- its top just above theirs. Where rendered chunks are (squares), a
 -- region is laid in chunk-grid pieces around them instead, so the rock
 -- shows; rebuilt only when the chunks it touches change.
-local SKIN_TOP,SKIN_THICK=DigCube.GROUND+.03,.2
+-- .12 above: at .03 the skin on a chunk column z-fought with the rock top
+-- under it (jagged green and grey triangles over the plots at play distance).
+local SKIN_TOP,SKIN_THICK=DigCube.GROUND+.12,.2
 local function skinSlab(poly,color,parent,list,lift,reflect)
  if #poly<3 then return end
  local top=SKIN_TOP+(lift or 0)
