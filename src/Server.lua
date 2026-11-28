@@ -5409,12 +5409,12 @@ function scene.gemPlace(ch)
   part.Transparency=1;part.Material=Enum.Material.Glass
   part.CustomPhysicalProperties=PhysicalProperties.new(G.DENSITY,G.FRICTION,0,100,100)
   for k,v in pairs({GemNode=id,Ore=ore.name,Tier=n.tier,Radius=n.r,Seed=n.seed,Grip=math.min(#n.cells,G.HOLD),Loose=false,LooseAt=0,
-   Exposed=false,RopedBy=0,RopedAt=0,Taut=false,Pulling=false,Pull=0,PauseUntil=0,SnapAt=0,
+   Exposed=false,Ready=false,RopedBy=0,RopedAt=0,Taut=false,Pulling=false,Pull=0,PauseUntil=0,SnapAt=0,
    Stage=0,StageAt=0,FlyAt=0,FlyFor=0,FlyApex=0,FlyBy=0,LandAt=0,BrokenAt=0,BreakBy=0,Drops=G.drops(n.r)}) do part:SetAttribute(k,v) end
   part.Parent=folder
   local shell=G.shellCells(ch.cube,n)
   F.gemNodes[id]={id=id,ch=ch,generation=ch.generation,part=part,r=n.r,tier=n.tier,cells=n.cells,seed=n.seed,
-   stage=0,credit={},checkAt=0,grip=#n.cells,shell=shell,shellCount=#shell}
+   stage=0,credit={},checkAt=0,grip=#n.cells,shell=shell,shellCount=#shell,y=n.y}
  end
  scene.artifactPlace(ch,nodes)
 end
@@ -5435,6 +5435,8 @@ function scene.gemRelease(node)
  local part=node.part
  node.loose=true;node.looseAt=now
  if not node.exposed then node.exposed=true;part:SetAttribute('Exposed',true) end
+ -- (Out of the rock altogether: it can be roped.)
+ if not node.ready then node.ready=true;part:SetAttribute('Ready',true) end
  part.Anchored=false
  pcall(function() part:SetNetworkOwner(nil) end)
  part.AssemblyLinearVelocity=Vector3.new(0,-3,0)
@@ -5484,8 +5486,14 @@ function scene.gemStep()
     node.checkAt=now+.2
     local grip=G.grip(ch.cube,node.cells)
     if grip~=node.grip then node.grip=grip;part:SetAttribute('Grip',math.min(grip,G.HOLD)) end
-    -- A cell round its shell dug: you can see it, and rope it.
-    if not node.exposed and G.grip(ch.cube,node.shell)<node.shellCount then node.exposed=true;part:SetAttribute('Exposed',true) end
+    -- A cell round its shell dug: it is drawn (Exposed). Dug out to
+    -- ROPE.UNCOVER with its side open: a few cracks show and it can be
+    -- roped (Ready).
+    if not node.ready then
+     local ready,dug=G.uncovered(ch.cube,node.shell,node.y)
+     if not node.exposed and dug>0 then node.exposed=true;part:SetAttribute('Exposed',true) end
+     if ready then node.ready=true;part:SetAttribute('Ready',true) end
+    end
     -- (On a rope it stays put: the pull brings it out.)
     if grip<=G.FALL and not node.rope then scene.gemRelease(node) end
    end
@@ -5601,7 +5609,7 @@ end
 function scene.geodeRope(p,id)
  local F=scene.digField;local R=Config.GemNodes.ROPE
  local node=F.gemNodes and F.gemNodes[id]
- if not node or node.broken or node.flying or not node.exposed or not node.part.Parent then return end
+ if not node or node.broken or node.flying or not node.ready or not node.part.Parent then return end
  local hr=characterRoot(p)
  if not hr or (node.part.Position-hr.Position).Magnitude>R.PROMPT+8 then return end
  local other=node.rope

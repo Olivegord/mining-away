@@ -7,9 +7,12 @@
 -- made of rock, like a geode with small cracks, this shell falls away with
 -- the three stages and particles. overall this should be one of the most
 -- fun parts of the game"):
---  * a lumpy egg of dark stone blocks (Nodes.SHELL) round the crystal, with
---    small cracks of the ore's light; nothing is built for a gem deep in the
---    rock until you dig near it (Exposed, or PREBUILD from the camera).
+--  * a lumpy egg of dark stone blocks (Nodes.SHELL) round the crystal;
+--    nothing is built for a gem deep in the rock until you dig near it
+--    (Exposed, or PREBUILD from the camera). It is plain stone (no cracks,
+--    light, sparkles or sound) until it is dug out far enough to rope
+--    (Ready, Nodes.ROPE.UNCOVER); then a few cracks of the ore's light open
+--    with a glint and a chime, as its rope chip shows (GeodeRope).
 --  * Grip 2 (two cells left holding it): it shivers in the rock.
 --  * Roped and pulled (GeodeRope, embedded below): it shakes harder as the
 --    pull builds, leans and creeps toward you, its cracks burn brighter.
@@ -150,24 +153,27 @@ function GV:build(rec)
  dust.Lifetime=NumberRange.new(.7,1.4);dust.Speed=NumberRange.new(3,9);dust.SpreadAngle=Vector2.new(180,180);dust.Drag=3.5
  dust.Acceleration=Vector3.new(0,1,0);dust.Shape=Enum.ParticleEmitterShape.Sphere;dust.Rotation=NumberRange.new(0,360);dust.RotSpeed=NumberRange.new(-40,40)
  rec.dust=dust
+ -- (Already dug out when built: its cracks show at once, quietly.)
+ rec.ready=part:GetAttribute('Ready')==true
  self:buildShell(rec)
  -- Stages it is already past (a late join sees them off, quietly).
  local stage=part:GetAttribute('Stage') or 0
  for s=1,stage do self:shellStage(rec,s,true) end
  rec.stage=stage
- rec.exposed=part:GetAttribute('Exposed')==true
  rec.placedAt=nil
  return true
 end
 -- The shell: PIECES blocks round an egg (Nodes.SHELL) a little bigger than
 -- the crystal, each turned about its own normal, overlapping into one lumpy
--- stone. About half carry a small crack of the ore's light.
+-- stone. A few (Nodes.SHELL.CRACKS, none facing down into the rock) carry a
+-- small crack of the ore's light, hidden until the geode is Ready.
 function GV:buildShell(rec)
  local S=Nodes.SHELL
  local r=rec.r
  local ax,ay=r*S.ACROSS,r*S.UP
  local thick=math.max(.3,r*S.THICK)
  local R=Random.new(math.floor(rec.seed*1000)+17)
+ local pick=Random.new(math.floor(rec.seed*1000)+71)
  local n=S.PIECES
  for i=1,n do
   -- Even directions round a sphere (a Fibonacci spiral), a little jittered.
@@ -188,7 +194,7 @@ function GV:buildShell(rec)
   piece.Size=Vector3.new(w,h,thick*R:NextNumber(.9,1.15))
   local pc={part=piece,rel=rel,normal=normal,cracks={},gone=false}
   -- A small crack across its outer face (the front, along its normal).
-  if R:NextNumber()<.55 then
+  if normal.Y>-.3 and pick:NextNumber()<S.CRACKS/(n*.65) then
    local z=-piece.Size.Z*.5-.02
    local points={Vector3.new(R:NextNumber(-.35,.35)*w,R:NextNumber(-.35,.35)*h,z)}
    local heading=R:NextNumber(0,math.pi*2)
@@ -205,7 +211,7 @@ function GV:buildShell(rec)
     if length>.05 then
      local seg=plain(self.folder,'GeodeCrack',rec.light:Lerp(WHITE,GV.GLOW.crack[1]))
      seg:SetAttribute('NoStuds',true)
-     seg.Size=Vector3.new(width,.03,length+width);seg.Transparency=.35
+     seg.Size=Vector3.new(width,.03,length+width);seg.Transparency=rec.ready and .35 or 1
      table.insert(pc.cracks,{part=seg,rel=rel*CFrame.lookAt((q0+q1)*.5,q1,Vector3.new(0,0,-1))})
     end
    end
@@ -313,10 +319,11 @@ function GV:kick(rec,amount,hop)
  rec.hopV+=hop*12
  rec.flashAt=os.clock()
 end
--- Just dug to: a glint through its cracks and a soft chime.
+-- Dug out far enough to rope (Ready): a few cracks open, a glint through
+-- them and a soft chime, as the chip shows.
 function GV:reveal(rec)
  if not rec.gem then return end
- rec.flashAt=os.clock()
+ rec.flashAt=os.clock();rec.readyAt=rec.flashAt;rec.heat=nil
  if rec.sparkle then rec.sparkle:Emit(8) end
  local camera=workspace.CurrentCamera
  local at=rec.part.Position
@@ -343,7 +350,7 @@ end
 -- One frame of a geode still in (or on) the ground: roped, pulled, shaken.
 function GV:step(rec,clock,dt,serverNow,reduced)
  local part=rec.part
- if part:GetAttribute('Exposed')==true and not rec.exposed then rec.exposed=true;self:reveal(rec) end
+ if part:GetAttribute('Ready')==true and not rec.ready then rec.ready=true;self:reveal(rec) end
  local stage=part:GetAttribute('Stage') or 0
  while rec.stage<stage do rec.stage+=1;self:shellStage(rec,rec.stage,false) end
  local roped=(part:GetAttribute('RopedBy') or 0)~=0
@@ -387,6 +394,13 @@ function GV:step(rec,clock,dt,serverNow,reduced)
   end
   self:place(rec,CFrame.new(0,rec.hop,0)*cf*CFrame.Angles(rec.jolt.X,rec.jolt.Y,rec.jolt.Z)*wobble)
  end
+ -- Plain stone until it is dug out far enough to rope: no light, no
+ -- sparkles, no cracks.
+ if not rec.ready then
+  if rec.pl.Enabled then rec.pl.Enabled=false end
+  rec.core.Transparency=1;rec.sparkle.Rate=0
+  return
+ end
  -- Glow by stage and pull, breathing, flashing at a stage or a reveal.
  local glow=GV.GLOW
  local flash=math.max(0,1-(clock-(rec.flashAt or -10))/.35)
@@ -397,11 +411,14 @@ function GV:step(rec,clock,dt,serverNow,reduced)
  rec.core.Transparency=math.clamp(glow.core[stage+1]-.08*breathe*math.min(stage,1)-flash*.35-rec.tension*.2,0,1)
  rec.sparkle.Rate=reduced and 0 or glow.rate[stage+1]+rec.tension*10
  local heat=math.clamp(glow.crack[stage+1]+rec.tension*.5+flash*.4,0,1)
- if math.abs(heat-(rec.heat or -1))>.02 then
-  rec.heat=heat
+ -- The cracks open over .35 s when it turns Ready.
+ local open=ease((clock-(rec.readyAt or -10))/.35)
+ if open<1 or math.abs(heat-(rec.heat or -1))>.02 then
+  rec.heat=open>=1 and heat or nil
   local color=rec.light:Lerp(WHITE,heat)
+  local shown=1-(1-math.clamp(.4-heat*.4,0,1))*open
   for _,pc in ipairs(rec.pieces) do
-   if not pc.gone then for _,c in ipairs(pc.cracks) do c.part.Color=color;c.part.Transparency=math.clamp(.4-heat*.4,0,1) end end
+   if not pc.gone then for _,c in ipairs(pc.cracks) do c.part.Color=color;c.part.Transparency=shown end end
   end
  end
 end

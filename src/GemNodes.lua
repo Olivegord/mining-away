@@ -58,7 +58,12 @@ N.TRIES=120
 N.STAGES={.75,.5,.25}
 -- The rope pull. All times in seconds, distances in studs.
 N.ROPE={
- PROMPT=26, -- an uncovered geode this close (and in sight) shows its rope chip
+ -- (Owner, Nov 27: "you dont want to be able to rope it when you jsut see
+ -- the stop"; "do gate".) It can be roped once this share of the cells
+ -- round its shell is dug, one of them reaching below its middle (its side
+ -- is open, not just its top). Until then it is plain stone (N.uncovered).
+ UNCOVER=.5,
+ PROMPT=26, -- a geode dug out that far, this close (and in sight), shows its rope chip
  MAX=150, -- the rope snaps past this
  CLEAR=5, -- stand at least this far from the nearest hole for the line to go taut
  MIN=6, -- and at least this far (flat, past its radius) from the geode
@@ -106,10 +111,25 @@ N.BREAK_HOLD={min=.3,max=.5}
 -- round a solid stone core that fills the gaps until the first stage.
 -- REACH: its blocks stand out past the egg by up to this share (their
 -- corners and jitter), for keeping it buried and for when it is uncovered.
-N.SHELL={PIECES=26,ACROSS=.98,UP=1.2,THICK=.34,REACH=1.08,COLOR={112,101,94}}
+-- CRACKS: about this many blocks crack (owner, Nov 27: "FULLY covered in
+-- stone so no particles or glowing beams until that threshold, then a few
+-- cracks appear with the prompt"): hidden, dark and still until Ready.
+N.SHELL={PIECES=26,ACROSS=.98,UP=1.2,THICK=.34,REACH=1.08,CRACKS=5,COLOR={112,101,94}}
 -- The cells round its shell: dig any of them and you can see it (Exposed).
 function N.shellCells(cube: any,node: any): {number}
  return N.touching(cube,node.x,node.y,node.z,math.max(0,node.r*N.SHELL.UP*N.SHELL.REACH-N.PAD))
+end
+-- Dug out far enough to rope (ROPE.UNCOVER): `y` is its middle (cube-local).
+-- Also how many of those cells are dug.
+function N.uncovered(cube: any,shell: {number},y: number): (boolean,number)
+ local dug,low=0,false
+ for _,id in ipairs(shell) do
+  if cube.removed[id] then
+   dug+=1
+   if cube.cells[id].y0<y then low=true end
+  end
+ end
+ return low and dug>=math.max(1,math.ceil(#shell*N.ROPE.UNCOVER)),dug
 end
 -- The physics part (a block inside the ball, the crystal drawn round it):
 -- half its sides as shares of r. Density 100 (Roblox's most): a big one

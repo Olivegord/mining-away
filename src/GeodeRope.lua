@@ -10,7 +10,8 @@
 --
 -- Part of GemNodeView (GeodeRope(GV, Nodes) adds these methods). Client
 -- only; the server decides (Server scene.geode*), this draws and asks:
---  * the chip: over the nearest uncovered geode in reach and in sight,
+--  * the chip: over the nearest geode dug out far enough (Ready: half the
+--    rock round it, its side open, Nodes.ROPE.UNCOVER) in reach and in sight,
 --    "E Rope"; once roped "Back up" until the line is taut, then "Hold",
 --    with three squares filling as the pull goes (the stages). E (gamepad
 --    D-pad up) or a click / touch on the chip. MA_RopeReady tells the
@@ -418,7 +419,7 @@ return function(GV,Nodes)
     local best,score=nil,R.PROMPT
     for _,rec in pairs(self.byId) do
      local part=rec.part
-     if rec.gem and not rec.broken and part:GetAttribute('Exposed')==true and (part:GetAttribute('RopedBy') or 0)==0
+     if rec.gem and not rec.broken and part:GetAttribute('Ready')==true and (part:GetAttribute('RopedBy') or 0)==0
       and (part:GetAttribute('FlyAt') or 0)==0 and (part:GetAttribute('BrokenAt') or 0)==0 then
       local d=(part.Position-root.Position).Magnitude
       if d<score and self:inSight(rec,camera,clock) then best,score=rec,d end
