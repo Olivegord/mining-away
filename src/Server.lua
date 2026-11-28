@@ -7017,6 +7017,7 @@ local function rubbleUnitsUpTo(units,frac) return math.ceil(units*frac-1e-6) end
 scene.rubbleUnitsUpTo=rubbleUnitsUpTo
 local RUBBLE_REPORT_MAX=150 -- units one report may add (a bad number never floods the bag at once)
 local RUBBLE_REACH=80 -- studs: a pile further than this from you is not in your vacuum
+scene.RUBBLE_PIECES=16 -- pieces a pile's unit may break into, at most (credit cap per unit emptied)
 function scene.digCollectRubble(p,payload)
  if not scene.DIG_TOUCH_RUBBLE or type(payload)~='table' then return end
  if p.leaving or p.busy or not p.player.Parent then return end
@@ -7039,9 +7040,15 @@ function scene.digCollectRubble(p,payload)
    -- (Your vacuum's pile from now on: a vacuum drone lets go of it.)
    dust.playerAt=now;dust.playerTouched=true
    p.rubbleLast=dust
-   local before=dust.units or 0
+   local f0=dust.frac or 0
    local gone=scene.digDustMark(dust,frac)
-   p.rubbleCredit=(p.rubbleCredit or 0)+math.max(0,before-(dust.units or 0))
+   -- Credit in pieces, not the pile's units: every piece in pays one unit
+   -- (owner, Nov 26: "just let them get money") and a pile of 1-3 units
+   -- breaks into many pieces (458 pieces for 54 units in the owner's Play).
+   -- Capping at units brought that back: in the blind playtest 46 of 68
+   -- pieces were never paid and the bag snapped back 12 s later. Still
+   -- bounded by rock you broke: scene.RUBBLE_PIECES per unit of each pile emptied.
+   p.rubbleCredit=(p.rubbleCredit or 0)+math.max(0,(dust.frac or f0)-f0)*(dust.initial or 0)*scene.RUBBLE_PIECES
    if gone then table.remove(list,i) end
   end
  end
