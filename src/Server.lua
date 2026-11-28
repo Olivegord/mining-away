@@ -30,6 +30,44 @@ do
  shelf:SetAttribute('Moved',table.concat(moved,', '))
  shelf.Parent=game:GetService('ServerStorage')
 end
+-- Drone bodies modelled in Blender (owner, Nov 27: "make them the game drones";
+-- tools/drone_laser.py, drone_puller.py, drone_vacuum.py; uploaded as Model assets).
+-- Loaded once here and shared in ReplicatedStorage.DroneMeshes as plain anchored
+-- MeshParts, one Model per drone whose pivot is the drone's origin from Blender.
+-- The FBX import arrives 100 times too big and default grey, so both are set here.
+-- A child 'Done' marks the end; a drone whose model failed keeps its old look.
+do
+ local folder=Instance.new('Folder');folder.Name='DroneMeshes';folder.Parent=RS
+ local WHITE,BLACK,DARK,MID=Color3.fromRGB(238,238,236),Color3.fromRGB(14,14,16),Color3.fromRGB(36,37,41),Color3.fromRGB(92,94,98)
+ local paint={Puller_Shell=WHITE,Puller_Band=MID,Puller_Cage=BLACK,Puller_Panel=DARK,Puller_Socket=DARK,Puller_Spinner=DARK,
+  Laser_Body=WHITE,Laser_Cap=WHITE,Laser_Well=BLACK,Laser_Neck=BLACK,Laser_Core=BLACK,Laser_Ribs=BLACK,Vacuum_Body=WHITE}
+ task.spawn(function()
+  local insert=game:GetService('InsertService')
+  for _,entry in ipairs({{'Laser',120013837570912},{'Puller',116458128321202},{'Vacuum',119004880283145}}) do
+   local ok,asset=pcall(insert.LoadAsset,insert,entry[2])
+   local root=ok and asset and asset:FindFirstChildWhichIsA('Model')
+   if root then
+    root:ScaleTo(root:GetScale()*.01)
+    local m=Instance.new('Model');m.Name=entry[1]
+    for _,p in ipairs(root:GetDescendants()) do
+     if p:IsA('MeshPart') then
+      p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.Massless=true;p.CastShadow=true
+      p.Material=Enum.Material.SmoothPlastic
+      p.Color=paint[p.Name] or ((p.Name:find('Leg') or p.Name:find('Knob')) and WHITE) or (p.Name:find('Bag') and DARK)
+       or (p.Name:find('Window') and BLACK) or WHITE
+      p.Parent=m
+     end
+    end
+    m.WorldPivot=root:GetPivot()
+    asset:Destroy()
+    m.Parent=folder
+   else
+    warn('DroneMeshes: could not load '..entry[1]..' ('..tostring(entry[2])..'): '..tostring(asset))
+   end
+  end
+  local done=Instance.new('BoolValue');done.Name='Done';done.Value=true;done.Parent=folder
+ end)
+end
 -- An opt-in showroom cast. Nearby players share one clock and a single visual pass.
 game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, player)
  if prompt.Name ~= "CastWindV1" then return end

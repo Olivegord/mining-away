@@ -82,6 +82,53 @@ local function legFrame(a,angle)
   *CFrame.Angles(0,0,angle)*CFrame.new(0,-LEG.len*.5,0)
 end
 
+-- The Blender model (owner, Nov 27: "make them the game drones";
+-- tools/drone_laser.py): a white round disc with a black well and a white
+-- cap, and under it a cone of four flat white panels flush in a black core.
+-- The server loads it into ReplicatedStorage.DroneMeshes.Laser (Server.lua);
+-- its pivot is the model's origin, the centre of the disc's underside. The
+-- same motion as in Blender: the core drops LIFT on its neck first, then
+-- each panel swings SWING outward about its top edge (radius HINGE), which
+-- also slides OUT. ORIGIN puts the model's middle at the hull's.
+local MESH={lift=.28,hinge=1.37,out=.03,swing=.885,origin=CFrame.new(0,.03,0),body=Vector3.new(3.32,1.38,3.32)}
+local function meshFolder() return game:GetService('ReplicatedStorage'):FindFirstChild('DroneMeshes') end
+-- True once the laser model is there, or the server has finished trying (a
+-- failed load keeps the old body); the client waits for this before drawing.
+function Nap.ready()
+ local folder=meshFolder()
+ return folder~=nil and (folder:FindFirstChild('Laser')~=nil or folder:FindFirstChild('Done')~=nil)
+end
+local function ease01(u) return u<=0 and 0 or u>=1 and u or u*u*(3-2*u) end
+local function meshBody(view,hull,emitter,color)
+ local folder=meshFolder()
+ local template=folder and folder:FindFirstChild('Laser')
+ if not template or not template:IsA('Model') then return nil end
+ hull.Size=MESH.body
+ local pivot=template:GetPivot()
+ local base=hull.CFrame*MESH.origin
+ local legs,core,shell={},{},nil
+ for _,src in ipairs(template:GetChildren()) do
+  if src:IsA('BasePart') then
+   local p=src:Clone();p.Parent=view
+   local off=pivot:ToObjectSpace(src.CFrame)
+   p.CFrame=base*off
+   if src.Name:match('^Laser_Leg') then
+    local flat=Vector3.new(off.Position.X,0,off.Position.Z)
+    table.insert(legs,{part=p,off=off,u=flat.Magnitude>1e-3 and flat.Unit or Vector3.xAxis})
+   elseif src.Name=='Laser_Core' or src.Name=='Laser_Ribs' then
+    table.insert(core,{part=p,off=off})
+   elseif src.Name=='Laser_Body' then
+    shell=p
+   end
+  end
+ end
+ if emitter and emitter~=hull then
+  emitter.CFrame=base*CFrame.new(0,-.82,0);emitter.Transparency=1;emitter.CastShadow=false
+ end
+ return {color=color,body=hull,shell=shell or hull,primary=color,accent=color,anim={},light={Brightness=0},u=Nap.SIZE,part=0,plain=true,
+  legs=legs,core=core,mesh=true,open=0,openVel=0}
+end
+
 -- The drone body. Returns the record the client keeps as d.cubeLook (beams
 -- still use the role's colour).
 function Nap.plainCube(view,hull,emitter,primary)
@@ -92,6 +139,8 @@ function Nap.plainCube(view,hull,emitter,primary)
  hull.Size=Nap.BODY;hull.Shape=Enum.PartType.Block
  hull.Color=Nap.GREY;hull.Material=Enum.Material.SmoothPlastic;hull.MaterialVariant=''
  hull.Reflectance=0;hull.Transparency=1;hull.CastShadow=false
+ local modelled=meshBody(view,hull,emitter,color)
+ if modelled then return modelled end
  local at=hull.CFrame
  local function disc(name,d,h,y,c,material)
   local p=piece(view,name,Vector3.new(h,d,d),c,Enum.PartType.Cylinder,material)
@@ -128,6 +177,20 @@ function Nap.stepBody(look,state,dt)
  local w,z=13,.5
  look.openVel+=((want-look.open)*w*w-look.openVel*2*z*w)*math.min(dt,1/30)
  look.open+=look.openVel*math.min(dt,1/30)
+ if look.mesh then
+  -- The core drops first, the panels follow (the overshoot past 1 is kept:
+  -- a little clunk as they lock open).
+  local kc,kp=math.min(1,ease01(look.open/.6)),ease01((look.open-.3)/.7)
+  local base=look.body.CFrame*MESH.origin
+  local drop=CFrame.new(0,-MESH.lift*kc,0)
+  for _,c in ipairs(look.core) do c.part.CFrame=base*drop*c.off end
+  for _,leg in ipairs(look.legs) do
+   local h0=leg.u*MESH.hinge
+   local h=leg.u*(MESH.hinge+MESH.out*kp)-Vector3.yAxis*MESH.lift*kc
+   leg.part.CFrame=base*CFrame.new(h)*CFrame.fromAxisAngle(leg.u:Cross(Vector3.yAxis),MESH.swing*kp)*CFrame.new(-h0)*leg.off
+  end
+  return
+ end
  local angle=LEG.folded+(LEG.open-LEG.folded)*look.open
  local at=look.body.CFrame
  for _,leg in ipairs(look.legs) do leg.part.CFrame=at*legFrame(leg.a,angle) end

@@ -183,6 +183,49 @@ local function buildTetra(model: Instance,list: {any})
  end
 end
 
+-- The Blender models (owner, Nov 27: "make them the game drones";
+-- tools/drone_puller.py, drone_vacuum.py), loaded by the server into
+-- ReplicatedStorage.DroneMeshes (Server.lua). Each Model's pivot is the
+-- drone's origin in Blender. MESHES: per kind, the model, its scale and
+-- where that origin sits from the drone's body. The puller is scaled to the
+-- old PULL_W; the vacuum's floor is TETRA_DROP under its body, as before.
+local MESHES={Seller={name='Puller',scale=1.1,origin=CFrame.new(0,.06,0)},Vacuum={name='Vacuum',scale=1,origin=CFrame.identity}}
+local function meshFolder(): Instance? return game:GetService('ReplicatedStorage'):FindFirstChild('DroneMeshes') end
+-- Ready to build: the model is there, or the server is done trying (a
+-- failed load keeps the old shape).
+local function meshesReady(kind: string): boolean
+ local spec=MESHES[kind]
+ if not spec then return true end
+ local folder=meshFolder()
+ return folder~=nil and (folder:FindFirstChild(spec.name)~=nil or folder:FindFirstChild('Done')~=nil)
+end
+-- Clones the model's parts into `model`, each with its offset from the body
+-- in `list` (moved every frame in HV:move). Returns the entries by name, or
+-- nil when the model is not there.
+local function buildMesh(model: Instance,list: {any},kind: string): {[string]: any}?
+ local spec=MESHES[kind]
+ local folder=meshFolder()
+ local template=spec and folder and folder:FindFirstChild(spec.name)
+ if not template or not template:IsA('Model') then return nil end
+ local pivot=template:GetPivot()
+ local named={}
+ for _,src in ipairs(template:GetChildren()) do
+  if src:IsA('BasePart') then
+   local p=src:Clone()
+   local off=pivot:ToObjectSpace(src.CFrame)
+   if spec.scale~=1 then
+    p.Size*=spec.scale
+    off=CFrame.new(off.Position*spec.scale)*off.Rotation
+   end
+   p.Parent=model
+   local entry={part=p,offset=spec.origin*off}
+   table.insert(list,entry)
+   named[src.Name]=entry
+  end
+ end
+ return named
+end
+
 function HV.new(ctx: any)
  local self=setmetatable({ctx=ctx,views={},lights={},beads={},texts={},scanAt=0,me=Players.LocalPlayer},HV)
  local fx=Instance.new('Folder');fx.Name='HelperDrones';fx.Parent=ctx.parent or workspace
@@ -208,7 +251,7 @@ function HV:scan()
   for _,conf in ipairs(folder:GetChildren()) do
    if conf:IsA('Configuration') then
     seen[conf]=true
-    if not self.views[conf] then self.views[conf]=self:build(conf) end
+    if not self.views[conf] and meshesReady(conf:GetAttribute('Kind') or 'Vacuum') then self.views[conf]=self:build(conf) end
    end
   end
  end
@@ -235,7 +278,7 @@ function HV:build(conf: Configuration): any
   yaw=0,lean=Vector3.zero,tug=Vector3.zero,taut=0,serial=conf:GetAttribute('Serial') or 0,sales=conf:GetAttribute('Sales') or 0,state='Follow',tipFree=true}
  if kind=='Vacuum' then
   v.wedges={}
-  buildTetra(model,v.wedges)
+  if not buildMesh(model,v.wedges,'Vacuum') then buildTetra(model,v.wedges) end
   -- The mini vacuum, and the green rope (only while it feeds you a cell).
   v.mini={}
   for _,m in ipairs(MINI) do
@@ -251,7 +294,16 @@ function HV:build(conf: Configuration): any
   v.free=2.2
  elseif kind=='Seller' then
   v.wedges={}
-  buildPuller(model,v.wedges)
+  local named=buildMesh(model,v.wedges,'Seller')
+  if named then
+   -- The rope goes into the end of the cylinder on its side under the
+   -- frame (HV:anchor); the flat rectangle in the frame spins (HV:move).
+   v.socket=named.Puller_Socket
+   v.spinner=named.Puller_Spinner
+   if v.spinner then v.spinner.spin=true end
+  else
+   buildPuller(model,v.wedges)
+  end
   v.rope=Rope.new(model,{nodes=10,width=.15,color=RED,name='Grapple'})
   v.rope:show(false)
   v.tool=part(model,'Hook',Vector3.new(.4,.4,.6),SOOT)
@@ -319,13 +371,21 @@ function HV:move(v: any,serverNow: number,dt: number)
  v.body.CFrame=cf*strain*CFrame.Angles(0,v.yaw,0)*CFrame.Angles(math.sin(t*1.7+v.size)*.03,0,math.sin(t*1.3)*.035)
  if v.wedges then
   local frame=v.body.CFrame
-  for _,w in ipairs(v.wedges) do w.part.CFrame=frame*w.offset end
+  -- The puller's rectangle turns steadily, faster while it hauls.
+  v.turn=(v.turn or 0)+dt*(2+8*v.taut)
+  for _,w in ipairs(v.wedges) do
+   w.part.CFrame=w.spin and frame*w.offset*CFrame.Angles(0,v.turn,0) or frame*w.offset
+  end
  end
 end
 -- The rope's top: the drone's underside (the puller's strut point, the
 -- vacuumer's base).
 function HV:anchor(v: any): Vector3
  if v.mouth then return v.mouth end
+ if v.socket then
+  local p=v.socket.part
+  return p.CFrame:PointToWorldSpace(Vector3.new(-p.Size.X*.5,0,0))
+ end
  return v.body.CFrame:PointToWorldSpace(Vector3.new(0,-v.height*.5,0))
 end
 -- A rope tied to a backpack: how taut it is (0 slack .. 1 hauling), and the
