@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 27 — one drone feel: helpers fly and nap like the miners; a wider, calmer flock
+
+"restore drone feel. the mining drones have the correct weight and feel. the other drones are far too floaty and never sleep. standardize this. also make drones fly a little further apart, and better boid behavior"
+
+Read: the mining drones' flight is the reference. The vacuum, grabber and charger drones get the same weight (no overshoot, no bobbing goal, no swinging round with your facing), the same battery and nap (drift down, drop, z's, wake), and the whole crew keeps more room between drones without jostling. Built in PROJECT_STATE.
+
 ## November 27 — dig bugs: crew leaving gems, the first-dig hole to the sky, the crew stopping, the gem burst
 
 "when mining the 3 stages of a gem, drones give up randomly"; "when doing the first hit, an old issue where rocks would flicker and sometimes reveal teh skybox belwo is STILL happening"; "when drones are done mining, they should not stop, they should just continue to widen teh whole on all layers"; "when opening a gem ALL the ores should come out at the same time. furthermore it shoudl use the client freeze not just a regular pause".

@@ -197,15 +197,15 @@ function F.wander(traits,now)
 end
 -- Where a drone keeps station in its flock (owner, Nov 27: "make drones fly a
 -- little further apart, and better boid behavior"). Bearings used to come
--- from each drone's hash and drift both ways round, so with four drones the
--- two nearest homes were 4 studs apart half the time (1.6 one time in ten)
--- and drones crossed: separation and goal fought all the way. Homes now sit
--- on a sunflower spiral by slot (golden angle, radius growing with its
--- square root): every pair is 10 studs or more apart for up to eight drones,
--- the whole cloud turns slowly one way so no two paths cross, and each drone
--- keeps a little of its own bearing and distance. `scale` shrinks the spiral
--- (the automation drones fly closer in, Helpers).
-F.FlockInner=5;F.FlockStep=5;F.FlockTurn=.04;F.FlockWander=.5
+-- from each drone's hash and drift both ways round, so drones crossed and
+-- separation and goal fought all the way (measured in Studio over two
+-- minutes, four drones: nearest pair down to 1 stud, 5.4 on average; the
+-- hulls are 3.3). Homes now sit on a sunflower spiral by slot (golden angle,
+-- radius growing with its square root), the whole cloud turning slowly one
+-- way so no two paths cross, each drone keeping a little of its own bearing,
+-- distance and wander: nearest pair 7.6 at worst, 10 on average, for four
+-- to six drones. `scale` draws it in (the automation drones, Helpers).
+F.FlockInner=5;F.FlockStep=5.5;F.FlockTurn=.04;F.FlockWander=.4
 local GOLDEN=math.pi*(3-math.sqrt(5))
 function F.flockHome(slot,traits,now,scale)
  local k=math.clamp(math.floor(slot or 1),1,64)
