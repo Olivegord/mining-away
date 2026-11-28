@@ -1,3 +1,13 @@
+## November 27 — join tutorial, pickaxe-only start, cheap first drone, leaderstats, rubble fix (`f964d50`)
+
+Owner: "add a tutorial when you join, with beam arrows. start the player off with a test basic build with just a pickaxe and stuff and then once you fill your two cell backpack, you can buy your first drone in the shop, which is super cheap"; earlier in the same chat, an audit of missing essentials (leaderstats, the CollectRubble exploit). Installed in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 766. **Not published.**
+
+- **Start.** New profiles (`Profile.new`) carry `newStart=true`, `tutorial=1`. Their starter miners stay in the saved fleet but do not fly (`scene.runtimeFleet`) until bought one at a time with the Gear Shop's **Mining Drone** (`Shops.GEAR` `miner`, Vacuum tab at the kiosk, $10 then x6 each, max 4, shown only to `newStart` profiles via `Shops.gearShown`). No vacuum/seller/charger helpers until the first one (`Helpers:counts`, ctx `starting`). Older saves have neither field and keep everything.
+- **Tutorial.** `scene.tutorialTick` (server, each step) moves `profile.tutorial`: 1 dig a cell with the pickaxe, 2 fill 2 of the bag's 5 cells (`TUTORIAL_CELLS`, 120 of 300), 3 sell at the Gear Shop counter, 4 buy the Mining Drone, 5 done; `MA_Tutorial` carries it. `src/TutorialView.lua` (client, `Presentation.Tutorial`) draws a square Flat line of text at the top and a ground beam from you with sliding neon chevrons and a bobbing chevron over the target (your plot's Center, or the `QuartzShop` station); hidden near the target and while the shop is open.
+- **Leaderstats.** `Money` (Quartz wallet) and `Prestige`, set in `publish`.
+- **Rubble.** `CollectRubble` now credits only units the player's own piles within 80 studs actually gave up (`p.rubbleCredit`); a forged `total` no longer fills the bag.
+- **Limits.** Compiled in Studio (`studio_compile_check`); not played. Studio profiles are fresh each Play, so every owner Play now starts pickaxe-only with the tutorial (the dev loadout buttons still add crews). Pacing of 120 units by pickaxe alone is untested.
+
 ## November 27 — the Gear Shop is a Blender kiosk (first of the new hub shops)
 
 Owner request (Nov 27): model the kiosk concept in Blender, yellow body and black roof, a rectangle sign showing an image, and import it as a shop; the hub's old shops are being phased out one by one. `c7e49ac`, installed (`f96520a`). **Not published.**
