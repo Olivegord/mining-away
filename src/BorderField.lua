@@ -14,21 +14,29 @@
 -- width straight up (WALL studs tall), with red diagonal hazard stripes
 -- (tools/hazard_stripes.py) sliding along it. Only the nearest borders get
 -- one, from a small pool placed ten times a second, fading in as you come
--- close. Nothing collides; the damage is the server's (Server.lua,
--- scene.zoneStep). Client only.
+-- close. Then (owner, Nov 27: "walls should not extend that high, just make
+-- them fade at the top. they should also only appear when you get really
+-- close, and they should just stop you"): a low striped wall, its top half
+-- fading, seen only within NEAR studs; and every border has an invisible
+-- solid wall (built once, BLOCK studs tall, deep under the ground so a pit
+-- can't get under it) that stops your character, so no damage any more.
+-- Your own character is simulated here, so these local parts stop it; the
+-- server only puts back anyone found on locked ground (scene.zoneStep).
 local Players=game:GetService('Players')
 
 local B={}
 B.ENABLED=true
-B.NEAR=500 -- studs: a border this close starts to show
-B.SOLID=220 -- studs: at its strongest from here in
-B.WALL=1600 -- studs tall
-B.SINK=20 -- studs below the ground plate (pits are dug there)
-B.POOL=16 -- walls at most at once
+B.NEAR=45 -- studs: a border this close starts to show
+B.SOLID=16 -- studs: at its strongest from here in
+B.WALL=36 -- studs tall (its top half fades)
+B.SINK=4 -- studs below the ground plate
+B.POOL=6 -- walls at most at once
+B.BLOCK=1200 -- the solid wall: studs tall, centred on the ground plate
+B.THICK=4 -- studs
 B.RATE=.1 -- seconds between placements
 -- tools/hazard_stripes.py: red stripes over half see-through near-black,
--- colours baked in, the top 30% fading into the sky.
-B.TEXTURE='rbxassetid://102214201126615'
+-- colours baked in, 8 stripes up the wall, the top 55% fading.
+B.TEXTURE='rbxassetid://139215072953774'
 B.SPEED=.5 -- stripe repeats per second along the wall
 -- Seen in Studio Edit: with the attachments' X along the border, the beam's
 -- width runs along their Y, and the texture's fading end is at -Y.
@@ -51,7 +59,7 @@ local function wall(): Wall
  beam.FaceCamera=false;beam.Segments=1;beam.CurveSize0=0;beam.CurveSize1=0
  beam.Width0=B.WALL;beam.Width1=B.WALL
  beam.Texture=B.TEXTURE;beam.TextureMode=Enum.TextureMode.Wrap
- beam.TextureLength=B.WALL/64;beam.TextureSpeed=B.SPEED -- 45 degree stripes
+ beam.TextureLength=B.WALL/8;beam.TextureSpeed=B.SPEED -- 45 degree stripes
  -- Not glowing: added light washed the red to pink against the bright sky.
  beam.Color=ColorSequence.new(Color3.new(1,1,1))
  beam.LightEmission=0;beam.LightInfluence=0;beam.Brightness=1
@@ -106,9 +114,27 @@ local function place()
  end
 end
 
--- Recompute the borders (after DigCube.UNLOCKED_ORE changes).
+local blocks: {Part}={}
+-- Recompute the borders (after DigCube.UNLOCKED_ORE changes) and their
+-- solid walls.
 function B.refresh()
- if D then borders=D.lockedBorders() end
+ if not D then return end
+ borders=D.lockedBorders()
+ for _,p in ipairs(blocks) do p:Destroy() end
+ blocks={}
+ if not root then return end
+ for _,s in ipairs(borders) do
+  local a=Vector3.new(s[1],D.GROUND,s[2])
+  local b=Vector3.new(s[3],D.GROUND,s[4])
+  local p=Instance.new('Part')
+  p.Name='BorderBlock';p.Anchored=true;p.CanCollide=true;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
+  p.Transparency=1;p.Locked=true
+  -- a little past each end, so the corners where borders meet are closed
+  p.Size=Vector3.new((b-a).Magnitude+B.THICK,B.BLOCK,B.THICK)
+  p.CFrame=CFrame.lookAt((a+b)/2,(a+b)/2+Vector3.new(b.Z-a.Z,0,a.X-b.X))
+  p.Parent=root
+  table.insert(blocks,p)
+ end
 end
 
 -- ctx: dig (DigCube, its biomes made from WorldSeed); parent (optional).

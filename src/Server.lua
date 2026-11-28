@@ -9129,14 +9129,20 @@ addPlayer=function(pl)
   local firstField=scene.runStart or scene.fields[1].center
   if scene.fieldTools then scene.fieldTools:clear(p) end
   p.hazardAt={}
-  -- Health is only lost on locked ground (owner, Nov 27; scene.zoneStep),
-  -- and never reaches zero: run dry and you are sent home whole (still no
-  -- dying, owner Nov 26). Hits elsewhere only ragdoll (PlayerHazards).
+  -- Cozy (owner, Nov 26: "no dying"): nothing takes health, and health is
+  -- endless so no hit of any size can bring it to zero (seen in Play: a
+  -- 150 hit on 100 health killed in one step, before any restore could run).
+  -- Anything that lowers it is undone at once; a body never falls apart.
+  -- (Locked ground hurt for a while on Nov 27; now its borders stop you.)
   local humanoid=ch:FindFirstChildOfClass('Humanoid') or ch:WaitForChild('Humanoid',5)
   if humanoid then
    humanoid.BreakJointsOnDeath=false
-   humanoid.MaxHealth=100;humanoid.Health=100
+   humanoid.MaxHealth=math.huge;humanoid.Health=math.huge
+   humanoid.HealthChanged:Connect(function(health)
+    if health>0 and health<humanoid.MaxHealth then humanoid.Health=humanoid.MaxHealth end
+   end)
   end
+  p.zoneSafe=nil
   if p.characterReady then leaveField(p,nil,nil,true) end
   p.characterReady=true
   scene.applyWalkSpeed(p)
@@ -9224,37 +9230,32 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
   end
   return out
  end})
--- Locked ground hurts (owner, Nov 27: "have it damage the player when you
--- are in the biome you have not unlocked yet ... the field does not stop you
--- but you take damage"). DigCube.lockedAt is the rule; the client draws the
--- borders (BorderField). About 8 s inside empties you; then you are sent
--- home with full health instead of dying. Health comes back outside.
-scene.zone={dps=12,regen=25,regenAfter=2}
-function scene.zoneStep(dt: number)
+-- Locked ground (DigCube.lockedAt): its borders stop you (owner, Nov 27:
+-- "they should just stop you"; solid walls on each client, BorderField).
+-- This is the backstop: anyone the server finds on locked ground anyway
+-- (a lag spike, a teleport, a cheat) is put back where they last stood on
+-- open ground, or at spawn. Checked a few times a second; nothing is hurt.
+scene.zone={every=.25,at=0}
+function scene.zoneStep(_dt: number)
  local Z=scene.zone
+ if now<Z.at then return end
+ Z.at=now+Z.every
  for _,p in pairs(profiles) do
   local hr=characterRoot(p)
-  local humanoid=hr and p.player.Character:FindFirstChildOfClass('Humanoid')
-  if humanoid then
+  if hr then
    local pos=hr.Position
-   local inside=DigCube.lockedAt(pos.X,pos.Z)
-   if p.player:GetAttribute('MA_LockedGround')~=(inside or nil) then p.player:SetAttribute('MA_LockedGround',inside or nil) end
-   if inside then
-    p.zoneHurtAt=now
-    local health=humanoid.Health-Z.dps*dt
-    if health<=1 then
-     local seat=humanoid.SeatPart
-     local weld=seat and seat:FindFirstChild('SeatWeld')
-     if weld then weld:Destroy() end
-     humanoid.Sit=false
-     humanoid.Health=humanoid.MaxHealth
-     p.player.Character:PivotTo(CFrame.new((scene.spawnPosition or home)+Vector3.new(0,4,0)))
-     p.player:SetAttribute('MA_SentHomeAt',now)
-    else
-     humanoid.Health=health
-    end
-   elseif humanoid.Health<humanoid.MaxHealth and now-(p.zoneHurtAt or 0)>Z.regenAfter then
-    humanoid.Health=math.min(humanoid.MaxHealth,humanoid.Health+Z.regen*dt)
+   if DigCube.lockedAt(pos.X,pos.Z) then
+    local humanoid=p.player.Character:FindFirstChildOfClass('Humanoid')
+    local seat=humanoid and humanoid.SeatPart
+    local weld=seat and seat:FindFirstChild('SeatWeld')
+    if weld then weld:Destroy() end
+    if humanoid then humanoid.Sit=false end
+    local back=p.zoneSafe or ((scene.spawnPosition or home)+Vector3.new(0,4,0))
+    p.player.Character:PivotTo(CFrame.new(back)*hr.CFrame.Rotation)
+    hr.AssemblyLinearVelocity=Vector3.zero
+    p.player:SetAttribute('MA_PutBackAt',now)
+   else
+    p.zoneSafe=pos
    end
   end
  end

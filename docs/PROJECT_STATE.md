@@ -8,6 +8,13 @@ Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 27, dig bugs).
 - **Gem burst.** `GemNodes.BREAK_HOLD` (0.3–0.5 s by size): on the break the whole game freezes (the client hit-stop, not the light pause) for the breaker and anyone within 30 studs, with the crystal shaking hard, cracks white-hot and its light swelling (`GemNodeView:breaking/tense`, crack and split sounds on the first frame); then it bursts (`shatter`). The server launches **every** gem at that same moment (`scene.gemBreak`; they used to come 0.06 s apart).
 - **Checked:** the seven Sources compile in Studio. **Not verified:** any of it in Play (the owner tests gameplay): whether streaming was the whole first-dig flicker, the widening's pace and its 240 cap, the freeze length.
 
+## November 27 — border walls: low, close-only, and solid (no damage)
+
+- Owner: "walls should not extend that high, just make them fade at the top. they should also only appear when you get really close, and they should just stop you".
+- [src/BorderField.lua](../src/BorderField.lua): the striped beam is 36 studs tall, its top 55% fading (texture `rbxassetid://139215072953774`, 8 stripes up the wall, from [tools/hazard_stripes.py](../tools/hazard_stripes.py)). Seen only within 45 studs, solid from 16, at most 6 at once. Every border also gets an invisible solid part (1200 tall centred on the ground plate, 4 thick, a little past each end so corners close), built once on the client: your own character is simulated there, so it stops you.
+- **No damage any more.** Health is endless again (the Nov 26 no-dying setup). Server `scene.zoneStep` is now only a backstop, 4 times a second: anyone found on locked ground is put back where they last stood on open ground (or at spawn), off any seat, `MA_PutBackAt` set.
+- **Checked:** compile; a test of the low wall in Edit (screenshot), removed after. **Not verified:** walking or riding the hover bike into a wall in Play (owner tests); that the solid parts don't snag drones or loose ore near borders.
+
 ## November 27 — border walls are tall striped beams
 
 - Owner: "the walls should probably be beams with animated diagonal stripes. it does not look dangerous, nor really visible ... it should also extend REALLY far up". [src/BorderField.lua](../src/BorderField.lua): each wall is now a Beam between attachments at the border's ends, 1600 studs tall (20 below the ground), red diagonal stripes over half see-through near-black sliding along at `B.SPEED`, the top 30% fading into the sky. Shown within 500 studs, solid from 220, at most 16 at once.
