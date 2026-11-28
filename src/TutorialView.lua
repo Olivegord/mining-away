@@ -20,9 +20,10 @@ T.NEAR=18             -- studs from the target: the arrow goes, you are there
 T.LIFT=1.2            -- studs over the ground
 T.COLOR=Color3.fromRGB(255,206,96)
 T.CELLS=2             -- Server scene.TUTORIAL_CELLS (of the bag's five)
+T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
 T.STEPS={
- {text='Dig the ground with your pickaxe',target='plot'},
- {text='Vacuum the rock · fill %d of %d cells',target='plotFar'},
+ {text='Walk out to the field and dig',target='field'},
+ {text='Vacuum the rock · fill %d of %d cells',target='field'},
  {text='Sell your bag at the Vacuum Shop',target='shop'},
  {text='Buy your first Mining Drone · %s',target='shop'},
 }
@@ -102,6 +103,18 @@ function T.new(o: any)
   local start=world and world:GetAttribute('StarterLookAt')
   return typeof(start)=='Vector3' and start or nil
  end
+ -- The field straight out past your plot (owner, Nov 27: the plots are
+ -- never dug, "make it so you have to mine elsewhere"): the hub ground ends
+ -- DigCube.HUB_GROUND_R from the origin and the field starts there.
+ local function fieldSpot(): Vector3?
+  local c=plotCenter()
+  if not c then return nil end
+  local flat=Vector3.new(c.X,0,c.Z)
+  local dir=flat.Magnitude>1 and flat.Unit or Vector3.xAxis
+  local dig=DigCubeView and DigCubeView.DigCube
+  local r=(dig and dig.HUB_GROUND_R or 184)+T.FIELD_OUT
+  return Vector3.new(dir.X*r,c.Y,dir.Z*r)
+ end
  local function shopSpot(): Vector3?
   local station=world and world:FindFirstChild('QuartzShop',true)
   return station and station:IsA('BasePart') and station.Position or nil
@@ -146,13 +159,12 @@ function T.new(o: any)
   local target: Vector3?=nil
   if info and hr then
    if info.target=='shop' then target=shopSpot()
-   else target=plotCenter() end
+   -- (out on the field already: no arrow; it comes back if you walk home)
+   elseif player:GetAttribute('MA_Digging')~=true then target=fieldSpot() end
   end
   local shopOpen=o.shopOpen and o.shopOpen()
   local near=target and hr and Vector3.new(target.X-hr.Position.X,0,target.Z-hr.Position.Z).Magnitude or 0
-  -- in step 2 the arrow only comes back if you wander off your plot
-  local limit=info and info.target=='plotFar' and 60 or T.NEAR
-  if not target or not hr or shopOpen or near<limit then setArrow(false);return end
+  if not target or not hr or shopOpen or near<T.NEAR then setArrow(false);return end
   setArrow(true)
   clock+=dt
   local from=ground(hr.Position)+Vector3.new(0,T.LIFT,0)

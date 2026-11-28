@@ -3797,22 +3797,12 @@ do
   if ok then box(cf,size,2) else box(CFrame.new(),Vector3.new(FIELD.HUB*2,1,FIELD.HUB*2),0) end
  elseif pad and pad:IsA('BasePart') then box(pad.CFrame,pad.Size,2)
  else box(CFrame.new(),Vector3.new(FIELD.HUB*2,1,FIELD.HUB*2),0) end
- -- The plots round the hub dig (owner, Nov 26: "make it so you can mine
- -- in those plots"; earlier the ring and 40 studs round it were never dug),
- -- all but the test plot, the west one (AngleDegrees 180): it holds the
- -- test pieces moved off the hub ("just put it in a random plot so the
- -- center area is not cluttered": the mineral lineup, the Studio effects
- -- showcase, the Edit showroom) and is never dug under them.
- local ring=scene.map and scene.map:FindFirstChild('PlotRing')
- for _,plot in ipairs(ring and ring:GetChildren() or {}) do
-  local c=plot:GetAttribute('Center')
-  if plot:GetAttribute('AngleDegrees')==180 and typeof(c)=='Vector3' then table.insert(F.blocked,{c.X,c.Z,50}) end
-  -- Each plot's gate and the spot its owner's orbital storage stands on
-  -- (tools/studio_hub_square.lua) stay on solid ground.
-  local sign,store=plot:GetAttribute('SignSpot'),plot:GetAttribute('StorageSpot')
-  if typeof(sign)=='Vector3' then table.insert(F.blocked,{sign.X,sign.Z,8}) end
-  if typeof(store)=='Vector3' then table.insert(F.blocked,{store.X,store.Z,13}) end
- end
+ -- The plots are never dug (owner, Nov 27: "no more digging in plots,
+ -- plots just hold player stuff like vehicles and deco later. make it so you
+ -- have to mine elsewhere"; from Nov 26 they dug). The whole hub ground, pad,
+ -- plots and the walkways between them, is one circle DigCube.HUB_GROUND_R
+ -- round the origin; the field starts where it ends.
+ table.insert(F.blocked,{0,0,DigCube.HUB_GROUND_R})
  for _,f in ipairs(scene.fields or {}) do
   if f.part and f.part:IsA('BasePart') then box(f.part.CFrame,f.part.Size,4) end
  end
@@ -4452,31 +4442,6 @@ function scene.digDropChunk(ch)
 end
 -- Load chunks near players and digging drones; drop untouched chunks nobody
 -- is near, and let dug ones nobody came back to grow back (HEAL_AFTER).
--- Plot outlines (Map.PlotRing) lie on the ground, and the plots now dig:
--- a piece of outline over rock dug below the ground hides (and shows
--- again when the chunk grows back), so no line floats over a pit.
-function scene.digPlotLines()
- local F=scene.digField
- if now<(F.plotLineAt or 0) then return end
- F.plotLineAt=now+.5
- if not F.plotLines then
-  F.plotLines={}
-  local ring=scene.map and scene.map:FindFirstChild('PlotRing')
-  for _,part in ipairs(ring and ring:GetDescendants() or {}) do
-   if part:IsA('BasePart') then table.insert(F.plotLines,{part=part,shown=part.Transparency}) end
-  end
- end
- for _,l in ipairs(F.plotLines) do
-  local part=l.part
-  if part.Parent then
-   local at=part.Position
-   local top=scene.digSurface(at.X,at.Z)
-   local dug=top~=nil and top<DigCube.GROUND-.5
-   local want=dug and 1 or l.shown
-   if part.Transparency~=want then part.Transparency=want end
-  end
- end
-end
 -- Claimed plots (owner, Nov 27: "each radial plot should be claimed by a
 -- player and have placeholders that say like somebodys plot"). A player who
 -- joins takes the first open plot (Map.PlotRing, by PlotIndex; never the
@@ -4529,7 +4494,6 @@ function scene.digFieldStep()
  local F=scene.digField
  if now<F.loadAt then return end
  F.loadAt=now+.25
- scene.digPlotLines()
  -- Players load and keep chunks; a drone at work keeps its own chunk.
  local points={}
  for _,p in pairs(profiles) do
@@ -6661,7 +6625,7 @@ function scene.digShovel(p,payload)
   if not over then break end
   id=over
  end
- if (cube.sealed and cube.sealed[id]) or dig.geodes[id] then return end
+ if (cube.fixed and cube.fixed[id]) or (cube.sealed and cube.sealed[id]) or dig.geodes[id] then return end
  -- Only rock you can reach from where you stand (not the floor of a deep pit).
  local top=dig.origin.Y+cube.cells[id].y1
  if top<hr.Position.Y-cfg.drop then return end

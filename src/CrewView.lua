@@ -91,6 +91,12 @@ local QUEUE=.25 -- a click this close to the end of a swing is kept for the next
 local COMBO={window=.8,step=.25,max=4}
 local BITE=SWING*.44 -- (the blade lands at the bottom of the drive: digPhase)
 local TOSS=SWING*.7 -- the clods leave the blade at the top of the toss
+-- Hitstop (owner, Nov 27: "make digging more satisfying"): the swing holds
+-- at contact for a beat, longer for the blow that breaks the rock, then
+-- plays the rest of the scoop faster, so a scoop still takes SWING and the
+-- rhythm (and the server's pace) is unchanged. Rock that holds rings the
+-- pick in your hands; the blow that breaks it sinks in.
+local HITSTOP={crack=.05,gem=.06,final=.1}
 local HOLD_DRAW=.3 -- seconds held before a Javelin Shovel starts to draw back
 local PICKUP=6.5 -- studs from the thrown shovel to pull it out
 local THROW_MIN=8
@@ -223,6 +229,14 @@ local function digPhase(u)
   end
  end
  return mix(POSES.dig,POSES.dig,0),-.55
+end
+-- Seconds into a swing as the pose sees it (the hitstop held, then made up).
+local function swingTime(sw,clock)
+ local t=clock-sw.at
+ local h=sw.hold
+ if not h or t<=BITE then return t end
+ if t<BITE+h then return BITE end
+ return BITE+(t-BITE-h)*(SWING-BITE)/(SWING-BITE-h)
 end
 local COIL=.2 -- of the charge spent loading before it draws back
 local function stakePart(parent,class,name,color,material)
@@ -383,7 +397,7 @@ function View:stepPose(clock,dt,aiming,power)
  elseif aiming then
   if not power then
    local sw=self.swing
-   pose=digPhase(sw and math.clamp((clock-sw.at)/SWING,0,1) or 1)
+   pose=digPhase(sw and math.clamp(swingTime(sw,clock)/SWING,0,1) or 1)
   elseif power<COIL then pose=mix(POSES.dig,POSES.coil,ease(power/COIL))
   else
    pose=mix(POSES.coil,POSES.drawn,1-(1-(power-COIL)/(1-COIL))^2)
@@ -706,6 +720,7 @@ function View:biteShovel(s)
  if s.gem then
   self.refs.command:FireServer('DigShovel',{point=s.point,gem=s.gem})
   self.cam.kick-=.7
+  s.hold=HITSTOP.gem;s.holdAt=os.clock()
   return
  end
  self.refs.command:FireServer('DigShovel',{point=s.point})
@@ -723,6 +738,7 @@ function View:biteShovel(s)
  -- not a round trip later.
  local final=need~=nil and s.sticky==true and raw~=self.lastDigRaw and pr*need+1+COMBO.step*(s.combo or 0)>=need-1e-3
  self.lastDigRaw=raw
+ s.final=final;s.hold=final and HITSTOP.final or HITSTOP.crack;s.holdAt=os.clock()
  local dig=self.refs.dig and self.refs.dig()
  if dig and dig.shovelBite then
   local root=self.root
@@ -797,9 +813,14 @@ function View:stepHeld(root,now,clock,power)
  elseif not power then
   -- Digging: the blade down in front of you, through the scoop.
   local sw=self.swing
-  local u=sw and (clock-sw.at)/SWING or 1
+  local u=sw and swingTime(sw,clock)/SWING or 1
   if sw and u<1 then fwd=sw.heading end
   local _,t=digPhase(math.clamp(u,0,1))
+  -- Held at contact: a tremble while rock holds; the breaking blow sinks in.
+  if sw and sw.holdAt then
+   local k=(clock-sw.holdAt)/sw.hold
+   if k>=0 and k<1 then t+=sw.final and -.22*math.sin(k*math.pi) or .06*math.sin(clock*90)*(1-k) end
+  end
   tilt=t+(u>=1 and .03*math.sin(now*2) or 0)
  end
  local along=(fwd*math.cos(tilt)+Vector3.yAxis*math.sin(tilt)).Unit
@@ -978,7 +999,7 @@ function View:stepPlot(now,root)
  local point
  if root and (holding or (a and not a.fired)) then point=self:stepHeld(root,now,clock,power) else self:hideHeld() end
  -- The toss: a few clods leave the blade at the top of the flick.
- if sw and sw.bit and not sw.tossed and not sw.gem and clock-sw.at>=TOSS and point and holding and not self.charging then
+ if sw and sw.bit and not sw.tossed and not sw.gem and swingTime(sw,clock)>=TOSS and point and holding and not self.charging then
   sw.tossed=true
   local dig=self.refs.dig and self.refs.dig()
   if dig and dig.shovelToss and root then
