@@ -152,6 +152,7 @@ local function notice(p,message)
 end
 local function publish(p)
  if not p.player.Parent then return end
+ if scene.leaderstats then scene.leaderstats(p) end
  p.player:SetAttribute('MA_Artifacts',data(p).artifacts or 0)
  local copy={}
  for key,value in pairs(data(p)) do if key~='seed' and key~='receipts' then copy[key]=Pro.clone(value) end end
@@ -374,6 +375,12 @@ function scene.runtimeFleet(p: any)
  local profile=data(p)
  local base=p.testFleet or profile.fleet
  local fleet=table.clone(base)
+ -- A new start (Profile newStart) flies only the starter miners bought at
+ -- the Gear Shop (Shops.GEAR 'miner'); prestige and bought drones always fly.
+ if not p.testFleet and profile.newStart then
+  local out=Shops.gearLevel(profile,'miner');fleet={}
+  for i,owned in ipairs(base) do if i>(profile.starterDrones or 0) or i<=out then table.insert(fleet,owned) end end
+ end
  if scene.runStart then
   local role=RoleConfig.StudioRoles.Courier
   for slot=1,(scene.flatFields and 0 or Workshop.EMPTIERS) do
@@ -3487,6 +3494,45 @@ function scene.autoSellReady(p,profile,units)
  -- A full bag is sold by walking it to the counter (owner, Nov 25); only
  -- the Star Shop's Auto-sell upgrade cashes it out where you stand.
  return Workshop.starLevel(profile,'autosell')>0 and units>=Ca.capacity(profile,previewPerks(p)) and not activeAssault(p)
+end
+-- The join tutorial (owner, Nov 27: "add a tutorial when you join, with beam
+-- arrows ... once you fill your two cell backpack, you can buy your first
+-- drone in the shop"). Profile.tutorial is the step: 1 dig with the pickaxe,
+-- 2 fill two of the bag's five cells, 3 sell at the Gear Shop counter, 4 buy
+-- the first Mining Drone there, 5 done. MA_Tutorial carries it to
+-- TutorialView, which draws the beam arrow and the line of text.
+scene.TUTORIAL_CELLS=2
+function scene.tutorialTick(p)
+ local profile=data(p)
+ local step=profile.tutorial
+ if not step or step>=Pro.TUTORIAL_DONE then
+  if p.player:GetAttribute('MA_Tutorial')~=nil then p.player:SetAttribute('MA_Tutorial',nil) end
+  return
+ end
+ local start=step
+ -- (Not the bag: a new bag already holds a few starter rocks.)
+ if step==1 and p.tutorialDug then step=2 end
+ if step==2 and Pro.cargoUnits(profile)>=math.ceil(scene.bagCapacity(p)*scene.TUTORIAL_CELLS/5) then step=3;p.tutorialSold=nil end
+ if step==3 and (p.tutorialSold or Shops.balance(profile,'Quartz')>=Shops.gearPrice(Shops.GEAR_BY_ID.miner,0)) then step=4 end
+ if Shops.gearLevel(profile,'miner')>=1 then step=Pro.TUTORIAL_DONE end
+ if step~=start then profile.tutorial=step;p.dirty=true;p.publishDirty=true end
+ local shown=step<Pro.TUTORIAL_DONE and step or nil
+ if p.player:GetAttribute('MA_Tutorial')~=shown then p.player:SetAttribute('MA_Tutorial',shown) end
+end
+-- The player list (leaderstats): money in hand and prestiges.
+function scene.leaderstats(p)
+ local pl=p.player;if not pl.Parent then return end
+ local stats=pl:FindFirstChild('leaderstats')
+ if not stats then
+  stats=Instance.new('Folder');stats.Name='leaderstats'
+  local money=Instance.new('IntValue');money.Name='Money';money.Parent=stats
+  local prestige=Instance.new('IntValue');prestige.Name='Prestige';prestige.Parent=stats
+  stats.Parent=pl
+ end
+ local profile=data(p)
+ local money,prestige=stats:FindFirstChild('Money'),stats:FindFirstChild('Prestige')
+ if money then money.Value=math.clamp(math.floor(Shops.balance(profile,'Quartz')),0,2^53) end
+ if prestige then prestige.Value=profile.prestiges or 0 end
 end
 -- The sell stations and how close counts (the same as sellBackpack and towGems).
 function scene.sellStationNear(p)
@@ -6623,6 +6669,7 @@ function scene.digShovel(p,payload)
  p.shovelDig=nil;p.shovelCells[cellKey]=nil;p.player:SetAttribute('MA_ShovelDig',nil)
  local style=DigCube.STYLES.Shovel
  local digger={owner=p.player.UserId,role=style.role,id='shovel'..p.player.UserId}
+ p.tutorialDug=true
  scene.digBreak({ch=dig,ids={id},left={id},style=style,code=style.code},digger,p)
 end
 -- Plant the flag at `at` unless it already stands over it.
@@ -6965,6 +7012,7 @@ end
 local function rubbleUnitsUpTo(units,frac) return math.ceil(units*frac-1e-6) end
 scene.rubbleUnitsUpTo=rubbleUnitsUpTo
 local RUBBLE_REPORT_MAX=150 -- units one report may add (a bad number never floods the bag at once)
+local RUBBLE_REACH=80 -- studs: a pile further than this from you is not in your vacuum
 function scene.digCollectRubble(p,payload)
  if not scene.DIG_TOUCH_RUBBLE or type(payload)~='table' then return end
  if p.leaving or p.busy or not p.player.Parent then return end
@@ -6978,21 +7026,28 @@ function scene.digCollectRubble(p,payload)
   end
  end
  local uid=p.player.UserId
+ local hr=characterRoot(p)
  local list=scene.digField.dust
  for i=#list,1,-1 do
   local dust=list[i]
   local frac=wanted[dust.part]
-  if frac and (dust.p==p or dust.owner==uid) and dust.part.Parent then
+  if frac and (dust.p==p or dust.owner==uid) and dust.part.Parent and hr and (dust.part.Position-hr.Position).Magnitude<=RUBBLE_REACH then
    -- (Your vacuum's pile from now on: a vacuum drone lets go of it.)
    dust.playerAt=now;dust.playerTouched=true
    p.rubbleLast=dust
-   if scene.digDustMark(dust,frac) then table.remove(list,i) end
+   local before=dust.units or 0
+   local gone=scene.digDustMark(dust,frac)
+   p.rubbleCredit=(p.rubbleCredit or 0)+math.max(0,before-(dust.units or 0))
+   if gone then table.remove(list,i) end
   end
  end
  local total=tonumber(payload.total)
  if total and total==total and total<math.huge then
-  local owed=math.min(math.floor(total)-(p.rubbleUnits or 0),RUBBLE_REPORT_MAX)
+  -- Never more than the piles this player actually emptied (a made-up
+  -- total used to fill the bag from nothing); the rest waits for them.
+  local owed=math.min(math.floor(total)-(p.rubbleUnits or 0),RUBBLE_REPORT_MAX,math.floor(p.rubbleCredit or 0))
   if owed>0 then
+   p.rubbleCredit-=owed
    p.rubbleUnits=(p.rubbleUnits or 0)+owed;p.publishDirty=true
    local rock=p.rubbleLast
    if rock then scene.digDustAdd(p,rock,owed) end
@@ -7716,7 +7771,7 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  -- Cards are tabled (Nov 25): the sale names gear it just made affordable.
  for _,e in ipairs(Shops.GEAR) do
   local level=Shops.gearLevel(profile,e.id)
-  local cost=level<e.max and Shops.gearPrice(e,level)
+  local cost=level<e.max and Shops.gearShown(e,profile) and Shops.gearPrice(e,level)
   if cost and balance>=cost and balance-saleQuartz<cost then return e.title..' ready at the Gear Shop' end
  end
 end
@@ -7837,6 +7892,7 @@ local function sellBackpack(p: any,automatic: boolean?)
   if ok then return result end;return nil,result
  end,function(result)
   p.nextEmptierPlan=nil
+  p.tutorialSold=true
   scene.sendSaleReceipt(p,tx,result,not automatic,target,automatic and scene.flatFields)
   if automatic then
    local amounts={}
@@ -8277,6 +8333,7 @@ function scene.buyGear(p,payload)
   local ok,result=Shops.buyGear(copy,payload.upgradeId,payload.level,payload.txId,payload.runId,payload.count)
   if ok then return result end;return nil,result
  end,function(result)
+  if result.id=='miner' then scene.syncRuntimeFleet(p);scene.tutorialTick(p) end
   refreshStats(p)
   if p.digging then p.player:SetAttribute('MA_DigPlotSize',Shops.gearValue(data(p),'plot')) end
   p.player:SetAttribute('MA_GearBought',result.id..':'..result.level)
@@ -9190,6 +9247,8 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  root=characterRoot,healthy=healthy,
  ready=function(p) return p.characterReady==true and p.drones~=nil and p.session~=nil and p.session.data~=nil end,
  gearLevel=function(p,id) return Shops.gearLevel(data(p),id) end,
+ -- (No automation drones before a new player's first miner: pickaxe and vacuum only.)
+ starting=function(p) local d=data(p);return d.newStart==true and Shops.gearLevel(d,'miner')<1 end,
  dust=function() return scene.digField and scene.digField.dust or {} end,
  takeDust=function(p,dust,pack) local units,key,color,packed=scene.helperTakeDust(p,dust,pack);if units>0 then p.dirty=true end;return units,key,color,packed end,
  -- (Into the bag whatever its room: a leaving player's hopper and cubes.)
@@ -9415,6 +9474,7 @@ RunService.Heartbeat:Connect(function(dt: number)
    -- (a sell pad), once every few seconds.
    if p.digPlotPay then p.digPlotPay=nil;if not p.digPlot then p.digHaul=0 end end
    local units=Pro.cargoUnits(profile)
+   scene.tutorialTick(p)
    if units>0 and healthy(p) and not p.busy and now>=(p.padSellAt or 0) and scene.sellStationNear(p) and not activeAssault(p) then
     p.padSellAt=now+3
     sellBackpack(p,false)

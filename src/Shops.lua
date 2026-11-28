@@ -207,6 +207,11 @@ S.GEAR={
  -- (Turbo Suction is off the shelf: the vacuum takes rock at its old, full
  -- speed again. Kept so saved levels still load.)
  {id='suction',tab='Vacuum',hidden=true,title='Turbo Suction',blurb='Rock goes in faster',stat='Suction',unit='/s',icon='suction',color={255,96,132},max=5,cost=60,growth=2.2,value=function(l) return 3+l end},
+ -- A new player's starter miners, one at a time (owner, Nov 27: "once you
+ -- fill your two cell backpack, you can buy your first drone in the shop,
+ -- which is super cheap"). Only profiles made since then (p.newStart) see
+ -- it; older saves already fly their whole starter crew. value = miners out.
+ {id='miner',tab='Vacuum',title='Mining Drone',blurb='A drone that digs beside you',stat='Drones',unit='',icon='drill',color={86,190,255},max=4,cost=10,growth=6,value=function(l) return l end,show=function(p) return p and p.newStart==true end},
  {id='backpack',tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=5,cost=80,growth=2.25,value=function(l) return 300+100*l end},
  {id='reach',tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
  {id='mouth',tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
@@ -227,6 +232,8 @@ S.GEAR={
  {id='charger',tab='Crew',title='Charger Drone',blurb='Cables sleeping drones and charges them fast',stat='Chargers',unit='',icon='rotors',color={90,200,255},max=2,cost=420,growth=3,value=function(l) return l end},
 }
 S.GEAR_BY_ID={};for _,entry in ipairs(S.GEAR) do S.GEAR_BY_ID[entry.id]=entry end
+-- Whether a profile sees a gear entry in the shop.
+function S.gearShown(entry,p) return not entry.hidden and (entry.show==nil or entry.show(p)) end
 function S.gearLevel(p,id) local g=p and p.gear;local n=type(g)=='table' and g[id];return type(n)=='number' and n or 0 end
 function S.gearPrice(entry,level) return math.floor(entry.cost*entry.growth^(level or 0)/5+.5)*5 end
 function S.gearValue(p,id) local e=S.GEAR_BY_ID[id];return e.value(math.min(e.max,S.gearLevel(p,id))) end
@@ -251,6 +258,7 @@ function S.buyGear(p,id,level,tx,expectedRun,count)
  end
  local entry=type(id)=='string' and S.GEAR_BY_ID[id]
  if not entry then return false,'Unknown upgrade' end
+ if entry.show and not entry.show(p) then return false,'Unknown upgrade' end
  p.gear=type(p.gear)=='table' and p.gear or {}
  local owned=S.gearLevel(p,id)
  if not integer(level) or level~=owned then return false,'Price changed; refresh the shop' end

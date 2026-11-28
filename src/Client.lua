@@ -125,6 +125,12 @@ do
  ok,err=pcall(Presentation.Flare.new,player)
  if not ok then warn('[Flare] '..tostring(err)) end
 end
+-- The join tutorial's beam arrow and line of text (Server scene.tutorialTick).
+do
+ local ok,err=pcall(Presentation.Tutorial.new,{player=player,world=world,localFX=localFX,
+  shopOpen=function() return ShopView.shop~=nil and ShopView.shop:isOpen() end})
+ if not ok then warn('[Tutorial] '..tostring(err)) end
+end
 -- Dig role colors and kernels (shared DigCube styles, via the DigCubeView statics).
 -- Kept on Presentation.Fun so drone closures never capture another top-level
 -- local: the bundle is at Luau's 200-register limit for captured locals.
@@ -2097,7 +2103,7 @@ local tacticalHUD=TacticalHUD.new({interface=U,root=safeRoot,gui=gui,modal=modal
   local best,bestPrice
   for _,e in ipairs(Shops.GEAR) do
    local level=Shops.gearLevel(profile,e.id)
-   if level<e.max and not e.hidden then local price=Shops.gearPrice(e,level);if not bestPrice or price<bestPrice then best,bestPrice=e,price end end
+   if level<e.max and Shops.gearShown(e,profile) then local price=Shops.gearPrice(e,level);if not bestPrice or price<bestPrice then best,bestPrice=e,price end end
   end
   return best and {title=best.title,price=bestPrice,color=Color3.fromRGB(table.unpack(best.color))} or nil
  end,

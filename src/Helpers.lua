@@ -75,6 +75,8 @@ end
 -- rest from the Crew shop (Shops.GEAR vacbot, seller, charger).
 function H:counts(p: any): {[string]:number}
  local gear=self.ctx.gearLevel
+ -- (A new player has none until their first Mining Drone: Server ctx.starting.)
+ if self.ctx.starting and self.ctx.starting(p) then return {Vacuum=0,Seller=0,Charger=0} end
  return {Vacuum=1+gear(p,'vacbot'),Seller=1+gear(p,'seller'),Charger=gear(p,'charger')}
 end
 

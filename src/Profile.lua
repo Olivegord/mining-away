@@ -141,13 +141,21 @@ function P.new(uid,seed,roleConfig,flatFields)
     base=clone(stats.base),flightHeight=stats.height}
   end
  end
- return {schemaVersion=P.SCHEMA,contentVersion=P.CONTENT,userId=uid,revision=0,prestiges=0,purchasedDrones=0,starterDrones=#fleet,nextDroneSerial=#fleet+1,seed=seed,fleet=fleet,run=run(uid,1),receipts={},settings={},clearedFields={},logistics=logisticsOwnership(),consumables=Consumables.fresh(),gear={},artifacts=0}
+ return {schemaVersion=P.SCHEMA,contentVersion=P.CONTENT,userId=uid,revision=0,prestiges=0,purchasedDrones=0,starterDrones=#fleet,nextDroneSerial=#fleet+1,seed=seed,fleet=fleet,run=run(uid,1),receipts={},settings={},clearedFields={},logistics=logisticsOwnership(),consumables=Consumables.fresh(),gear={},artifacts=0,
+  -- New players (owner, Nov 27) start with the pickaxe and vacuum only: the
+  -- starter miners stay parked until bought (Shops.GEAR 'miner'), and the
+  -- join tutorial (Server scene.tutorialTick) walks them there. Saves made
+  -- before this have neither field and keep their whole fleet.
+  newStart=true,tutorial=1}
 end
+P.TUTORIAL_DONE=5
 function P.validate(p,uid)
  if type(p)~='table' or p.schemaVersion~=P.SCHEMA or p.userId~=uid then return false,'Unsupported profile schema or owner' end
  local toolsOK,toolsError=Consumables.validate(p.consumables);if not toolsOK then return false,toolsError end
  local gearOK,gearError=Shops.validateGear(p.gear);if not gearOK then return false,gearError end
  if p.artifacts~=nil and not integer(p.artifacts) then return false,'Invalid artifact count' end
+ if p.newStart~=nil and p.newStart~=true then return false,'Invalid new start flag' end
+ if p.tutorial~=nil and (not integer(p.tutorial) or p.tutorial<1 or p.tutorial>P.TUTORIAL_DONE) then return false,'Invalid tutorial step' end
  if not integer(p.prestiges) or not integer(p.purchasedDrones) or not integer(p.revision) or not integer(p.seed) or not integer(p.nextDroneSerial) then return false,'Invalid permanent counters' end
  if not denseArray(p.fleet) or not supportedStarterCounts[p.starterDrones] or #p.fleet~=p.prestiges+p.starterDrones+p.purchasedDrones or #p.fleet<1 then return false,'Permanent fleet invariant violated' end
  local ids={}
