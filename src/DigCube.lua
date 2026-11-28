@@ -668,7 +668,7 @@ local function stripes(k: number): any
  if k==D.HUB_K then
   -- The hub ground: one flat green piece, the grey plots laid a hair over it.
   local list={{poly=poly,color={s[5],s[6],s[7]}}}
-  for _,q in ipairs(D.hubPlotPieces()) do table.insert(list,{poly=q,color=D.HUB_COLOR,lift=.02}) end
+  for _,q in ipairs(D.hubPlotPieces()) do table.insert(list,{poly=q,color=D.HUB_COLOR,lift=.04}) end
   cache.grad={dx=1,dz=0,px=0,pz=1,bands={},list=list}
   return cache.grad
  end
@@ -734,7 +734,9 @@ function D.groundPieces(x0: number,z0: number,x1: number,z1: number): {any}
  for _,b in ipairs(D.biomePieces(x0,z0,x1,z1)) do
   for _,p in ipairs(D.biomePatches(b.k)) do
    local piece=D.clipRect(p.poly,x0,z0,x1,z1)
-   if #piece>=3 then table.insert(out,{poly=piece,color=p.color}) end
+   -- (lift too: the grey plots lie a hair over the hub's green; without it
+   -- the two were coplanar on chunk columns and z-fought.)
+   if #piece>=3 then table.insert(out,{poly=piece,color=p.color,lift=p.lift}) end
   end
  end
  return out

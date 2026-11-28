@@ -4638,7 +4638,7 @@ function scene.digBuildRock(ch)
     if #pieces>1 then
      block.skin={}
      for _,piece in ipairs(pieces) do
-      scene.biomeSlab(piece.poly,Color3.fromRGB(piece.color[1],piece.color[2],piece.color[3]),rock,block.skin)
+      scene.biomeSlab(piece.poly,Color3.fromRGB(piece.color[1],piece.color[2],piece.color[3]),rock,block.skin,piece.lift)
      end
     end
    end
