@@ -347,7 +347,10 @@ return function(GV,Nodes,Mods,ModFX)
   if g.phase=='play' then
    -- The grip zone and the geode on the bar.
    local width=math.max(T.ZONE_MIN,T.ZONE+T.ZONE_CREW*crew-T.ZONE_ROUND*(g.round-1))
-   if RunService:IsStudio() and shared.GeodeAutoPlay then g.holding=g.marker>g.zone+width*.5 end
+   -- (Studio test hook: shared.GeodeAutoPlay = breaks to play cleanly
+   -- before letting go, so a recording runs the whole pull.)
+   local auto=RunService:IsStudio() and tonumber(shared.GeodeAutoPlay)
+   if auto then g.holding=g.breaksSeen<auto and g.marker>g.zone+width*.5 end
    g.zoneV+=(g.holding and T.PUSH or -T.FALL)*dt
    g.zone+=g.zoneV*dt
    if g.zone<0 then g.zone=0;g.zoneV=-g.zoneV*T.BOUNCE elseif g.zone>1-width then g.zone=1-width;g.zoneV=-g.zoneV*T.BOUNCE end
