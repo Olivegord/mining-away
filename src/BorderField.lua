@@ -1,5 +1,5 @@
 --!strict
--- Forcefield walls on the borders of locked ground (owner, Nov 27: "there is
+-- Striped beam walls on the borders of locked ground (owner, Nov 27: "there is
 -- no solution for fog. instead, just have it damage the player when you are
 -- in the biome you have not unlocked yet. also to help signify render
 -- forcefield walls at each of the borders because the borders are all just
@@ -7,35 +7,58 @@
 -- can be loaded in without lag. the field does not stop you but you take
 -- damage").
 -- The borders are the straight Voronoi edges between locked and open biomes
--- (DigCube.lockedBorders). Only the few nearest the player get a wall: a
--- small pool of ForceField parts, placed ten times a second, fading in as you
--- come close. They are tinted with the locked biome's own colour, so you see
--- what lies past them. Nothing collides; the damage is the server's
--- (Server.lua, scene.zoneStep). Client only.
+-- (DigCube.lockedBorders). Then (owner, Nov 27: "the walls should probably
+-- be beams with animated diagonal stripes. it does not look dangerous, nor
+-- really visible at that matter. it should also extend REALLY far up"):
+-- each wall is a Beam between two attachments at the ends of a border, its
+-- width straight up (WALL studs tall), with red diagonal hazard stripes
+-- (tools/hazard_stripes.py) sliding along it. Only the nearest borders get
+-- one, from a small pool placed ten times a second, fading in as you come
+-- close. Nothing collides; the damage is the server's (Server.lua,
+-- scene.zoneStep). Client only.
 local Players=game:GetService('Players')
 
 local B={}
 B.ENABLED=true
-B.NEAR=150 -- studs: a border this close starts to show
-B.SOLID=60 -- studs: at its strongest from here in
-B.MOST=.15 -- transparency at its strongest (ForceField draws a pattern, not a sheet)
-B.HEIGHT=70
-B.SINK=18 -- studs below the ground plate (pits are dug there)
-B.POOL=10 -- walls at most at once
+B.NEAR=500 -- studs: a border this close starts to show
+B.SOLID=220 -- studs: at its strongest from here in
+B.WALL=1600 -- studs tall
+B.SINK=20 -- studs below the ground plate (pits are dug there)
+B.POOL=16 -- walls at most at once
 B.RATE=.1 -- seconds between placements
+-- tools/hazard_stripes.py: red stripes over half see-through near-black,
+-- colours baked in, the top 30% fading into the sky.
+B.TEXTURE='rbxassetid://102214201126615'
+B.SPEED=.5 -- stripe repeats per second along the wall
+-- Seen in Studio Edit: with the attachments' X along the border, the beam's
+-- width runs along their Y, and the texture's fading end is at -Y.
+B.UP=-Vector3.yAxis
+
+type Wall={beam:Beam,a:Attachment,b:Attachment}
 
 local D: any=nil
 local borders: {{number}}={}
-local pool: {Part}={}
+local pool: {Wall}={}
 local root: Folder?=nil
+local holder: Part?=nil
 local running=false
 
-local function wall(): Part
- local p=Instance.new('Part')
- p.Name='Border';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
- p.Material=Enum.Material.ForceField;p.Transparency=1
- p.Size=Vector3.new(1,B.HEIGHT,.6)
- return p
+local function wall(): Wall
+ local a=Instance.new('Attachment');a.Name='A';a.Parent=holder
+ local b=Instance.new('Attachment');b.Name='B';b.Parent=holder
+ local beam=Instance.new('Beam')
+ beam.Attachment0=a;beam.Attachment1=b
+ beam.FaceCamera=false;beam.Segments=1;beam.CurveSize0=0;beam.CurveSize1=0
+ beam.Width0=B.WALL;beam.Width1=B.WALL
+ beam.Texture=B.TEXTURE;beam.TextureMode=Enum.TextureMode.Wrap
+ beam.TextureLength=B.WALL/64;beam.TextureSpeed=B.SPEED -- 45 degree stripes
+ -- Not glowing: added light washed the red to pink against the bright sky.
+ beam.Color=ColorSequence.new(Color3.new(1,1,1))
+ beam.LightEmission=0;beam.LightInfluence=0;beam.Brightness=1
+ beam.Transparency=NumberSequence.new(1)
+ beam.Enabled=false
+ beam.Parent=holder
+ return {beam=beam,a=a,b=b}
 end
 
 -- Distance from x,z to segment s in the ground plane.
@@ -64,24 +87,22 @@ local function place()
   end
   table.sort(near,function(a,b) return a.d<b.d end)
  end
- for i,p in ipairs(pool) do
+ for i,w in ipairs(pool) do
   local n=near[i]
   if not n then
-   if p.Parent then p.Parent=nil end
+   if w.beam.Enabled then w.beam.Enabled=false end
    continue
   end
   local s=n.s
-  local seed=D.BIOME_SEEDS[s[5]]
-  local a=Vector3.new(s[1],0,s[2])
-  local b=Vector3.new(s[3],0,s[4])
-  local mid=(a+b)/2
-  local center=Vector3.new(mid.X,D.GROUND-B.SINK+B.HEIGHT/2,mid.Z)
-  local size=Vector3.new((b-a).Magnitude,B.HEIGHT,.6)
-  if p.Size~=size then p.Size=size end
-  p.CFrame=CFrame.lookAt(center,center+Vector3.new(b.Z-a.Z,0,a.X-b.X))
-  p.Color=Color3.fromRGB(seed[5],seed[6],seed[7])
-  p.Transparency=B.MOST+(1-B.MOST)*math.clamp((n.d-B.SOLID)/(B.NEAR-B.SOLID),0,1)
-  if p.Parent~=root then p.Parent=root end
+  local y=D.GROUND-B.SINK+B.WALL/2
+  local a=Vector3.new(s[1],y,s[2])
+  local b=Vector3.new(s[3],y,s[4])
+  local along=(b-a).Unit
+  local frame=CFrame.fromMatrix(Vector3.zero,along,B.UP)
+  w.a.WorldCFrame=frame+a
+  w.b.WorldCFrame=frame+b
+  w.beam.Transparency=NumberSequence.new(math.clamp((n.d-B.SOLID)/(B.NEAR-B.SOLID),0,1))
+  if not w.beam.Enabled then w.beam.Enabled=true end
  end
 end
 
@@ -98,6 +119,10 @@ function B.start(ctx: any)
  running=true
  local folder=Instance.new('Folder');folder.Name='BorderField';folder.Parent=ctx.parent or workspace
  root=folder
+ local p=Instance.new('Part')
+ p.Name='BorderHolder';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+ p.Transparency=1;p.Size=Vector3.one;p.CFrame=CFrame.new();p.Parent=folder
+ holder=p
  B.refresh()
  for i=1,B.POOL do pool[i]=wall() end
  task.spawn(function()

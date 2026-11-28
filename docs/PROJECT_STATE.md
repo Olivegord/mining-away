@@ -8,6 +8,12 @@ Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 27, dig bugs).
 - **Gem burst.** `GemNodes.BREAK_HOLD` (0.3–0.5 s by size): on the break the whole game freezes (the client hit-stop, not the light pause) for the breaker and anyone within 30 studs, with the crystal shaking hard, cracks white-hot and its light swelling (`GemNodeView:breaking/tense`, crack and split sounds on the first frame); then it bursts (`shatter`). The server launches **every** gem at that same moment (`scene.gemBreak`; they used to come 0.06 s apart).
 - **Checked:** the seven Sources compile in Studio. **Not verified:** any of it in Play (the owner tests gameplay): whether streaming was the whole first-dig flicker, the widening's pace and its 240 cap, the freeze length.
 
+## November 27 — border walls are tall striped beams
+
+- Owner: "the walls should probably be beams with animated diagonal stripes. it does not look dangerous, nor really visible ... it should also extend REALLY far up". [src/BorderField.lua](../src/BorderField.lua): each wall is now a Beam between attachments at the border's ends, 1600 studs tall (20 below the ground), red diagonal stripes over half see-through near-black sliding along at `B.SPEED`, the top 30% fading into the sky. Shown within 500 studs, solid from 220, at most 16 at once.
+- Texture: [tools/hazard_stripes.py](../tools/hazard_stripes.py) → `assets/border/hazard_stripes.png`, uploaded as `rbxassetid://102214201126615`. Learned in Studio: a beam's texture ROWS run along the beam and COLUMNS across its width; with attachments' X along the border the width runs along their Y; a Beam's default Transparency is 0.5 (set it); LightEmission washed red to pink against the sky, so it is 0.
+- **Checked:** a test beam in Edit (screenshots: diagonal red/dark stripes, solid at the ground, towering, fading high up), then removed. **Not verified:** in Play (owner tests): the scroll speed, the look at night and with the far haze.
+
 ## November 27 — fog removed: locked ground hurts, forcefield walls on its borders
 
 - **Why** (owner): "there is no solution for fog. instead, just have it damage the player when you are in the biome you have not unlocked yet ... render forcefield walls at each of the borders ... only visible when you are near ... the field does not stop you but you take damage".
