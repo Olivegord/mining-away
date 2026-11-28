@@ -5412,8 +5412,9 @@ function scene.gemPlace(ch)
    Exposed=false,RopedBy=0,RopedAt=0,Taut=false,Pulling=false,Pull=0,PauseUntil=0,SnapAt=0,
    Stage=0,StageAt=0,FlyAt=0,FlyFor=0,FlyApex=0,FlyBy=0,LandAt=0,BrokenAt=0,BreakBy=0,Drops=G.drops(n.r)}) do part:SetAttribute(k,v) end
   part.Parent=folder
+  local shell=G.shellCells(ch.cube,n)
   F.gemNodes[id]={id=id,ch=ch,generation=ch.generation,part=part,r=n.r,tier=n.tier,cells=n.cells,seed=n.seed,
-   stage=0,credit={},checkAt=0,grip=#n.cells,cellCount=#n.cells}
+   stage=0,credit={},checkAt=0,grip=#n.cells,shell=shell,shellCount=#shell}
  end
  scene.artifactPlace(ch,nodes)
 end
@@ -5483,8 +5484,8 @@ function scene.gemStep()
     node.checkAt=now+.2
     local grip=G.grip(ch.cube,node.cells)
     if grip~=node.grip then node.grip=grip;part:SetAttribute('Grip',math.min(grip,G.HOLD)) end
-    -- One of its cells dug: you can see its shell, and rope it.
-    if not node.exposed and grip<node.cellCount then node.exposed=true;part:SetAttribute('Exposed',true) end
+    -- A cell round its shell dug: you can see it, and rope it.
+    if not node.exposed and G.grip(ch.cube,node.shell)<node.shellCount then node.exposed=true;part:SetAttribute('Exposed',true) end
     -- (On a rope it stays put: the pull brings it out.)
     if grip<=G.FALL and not node.rope then scene.gemRelease(node) end
    end

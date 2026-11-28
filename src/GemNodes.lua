@@ -102,8 +102,15 @@ N.DROPS={min=2,max=10,pow=1.1}
 N.BREAK_HOLD={min=.3,max=.5}
 -- The rock shell round the crystal (drawn by the clients): a lumpy egg of
 -- PIECES blocks, these many radii across its middle and up its length,
--- THICK radii thick, in a dark stone with small cracks of the ore's light.
-N.SHELL={PIECES=22,ACROSS=.98,UP=1.2,THICK=.34,COLOR={112,101,94}}
+-- THICK radii thick, in a dark stone with small cracks of the ore's light,
+-- round a solid stone core that fills the gaps until the first stage.
+-- REACH: its blocks stand out past the egg by up to this share (their
+-- corners and jitter), for keeping it buried and for when it is uncovered.
+N.SHELL={PIECES=26,ACROSS=.98,UP=1.2,THICK=.34,REACH=1.08,COLOR={112,101,94}}
+-- The cells round its shell: dig any of them and you can see it (Exposed).
+function N.shellCells(cube: any,node: any): {number}
+ return N.touching(cube,node.x,node.y,node.z,math.max(0,node.r*N.SHELL.UP*N.SHELL.REACH-N.PAD))
+end
 -- The physics part (a block inside the ball, the crystal drawn round it):
 -- half its sides as shares of r. Density 100 (Roblox's most): a big one
 -- weighs thousands, a player cannot shove it.
@@ -245,7 +252,10 @@ function N.place(D: any,cube: any,random: () -> number,ox: number,oz: number): {
    else
     local depth=random()
     r=N.size(u,depth)
-    local lo,hi=r+.4,top-r-.6
+    -- Its whole shell under the ground's top (and over the cube's bottom):
+    -- nothing of it shows until it is dug to.
+    local reach=r*N.SHELL.UP*N.SHELL.REACH
+    local lo,hi=math.max(r+.4,reach+.3),top-reach-.5
     if hi<lo then continue end
     y=hi-(hi-lo)*depth
    end

@@ -101,6 +101,7 @@ function GV:add(part)
  if rec.id then self.byId[rec.id]=rec end
 end
 function GV:clear(rec)
+ if rec.inner then rec.inner:Destroy();rec.inner=nil end
  for _,pc in ipairs(rec.pieces) do
   if not pc.gone then pc.part:Destroy() end
   for _,c in ipairs(pc.cracks) do c.part:Destroy() end
@@ -183,7 +184,7 @@ function GV:buildShell(rec)
   local color=shade<0 and rec.stone:Lerp(Color3.new(0,0,0),-shade) or rec.stone:Lerp(Color3.fromRGB(170,150,128),shade)
   local piece=plain(self.folder,'GeodeShell',color,Enum.Material.SmoothPlastic)
   piece.CastShadow=true
-  local w,h=r*R:NextNumber(.95,1.22),r*R:NextNumber(.85,1.15)
+  local w,h=r*R:NextNumber(.9,1.12),r*R:NextNumber(.8,1.05)
   piece.Size=Vector3.new(w,h,thick*R:NextNumber(.9,1.15))
   local pc={part=piece,rel=rel,normal=normal,cracks={},gone=false}
   -- A small crack across its outer face (the front, along its normal).
@@ -197,7 +198,7 @@ function GV:buildShell(rec)
     local last=points[#points]
     table.insert(points,Vector3.new(math.clamp(last.X+math.cos(heading)*step,-w*.45,w*.45),math.clamp(last.Y+math.sin(heading)*step,-h*.45,h*.45),z))
    end
-   local width=math.clamp(r*.045,.05,.13)
+   local width=math.clamp(r*.06,.07,.16)
    for j=1,#points-1 do
     local q0,q1=points[j],points[j+1]
     local length=(q1-q0).Magnitude
@@ -210,6 +211,15 @@ function GV:buildShell(rec)
    end
   end
   table.insert(rec.pieces,pc)
+ end
+ -- The solid core: no glint of the crystal shows between the blocks until
+ -- the first stage knocks the shell open.
+ if (rec.part and rec.part:GetAttribute('Stage') or 0)==0 then
+  local inner=plain(self.folder,'GeodeCore',rec.stone:Lerp(Color3.new(0,0,0),.25),Enum.Material.SmoothPlastic)
+  -- (An egg like the shell: a sphere mesh stretched to its block.)
+  inner.Size=Vector3.new(ax,ay,ax)*2*.9
+  local egg=Instance.new('SpecialMesh');egg.MeshType=Enum.MeshType.Sphere;egg.Parent=inner
+  rec.inner=inner
  end
 end
 -- Where the puller of `rec` stands, flat from the geode (nil when it is on
@@ -227,6 +237,7 @@ end
 -- A stage: a third of the shell knocked off (the side toward the puller
 -- and the top first), the last stage all of it. `quiet` for a late join.
 function GV:shellStage(rec,stage,quiet)
+ if rec.inner then rec.inner:Destroy();rec.inner=nil end
  local alive={}
  for _,pc in ipairs(rec.pieces) do if not pc.gone then table.insert(alive,pc) end end
  if #alive==0 then return end
@@ -319,6 +330,7 @@ function GV:place(rec,cf)
  table.clear(parts);table.clear(frames)
  table.insert(parts,rec.gem);table.insert(frames,cf)
  table.insert(parts,rec.core);table.insert(frames,cf)
+ if rec.inner then table.insert(parts,rec.inner);table.insert(frames,cf) end
  for _,pc in ipairs(rec.pieces) do
   if not pc.gone then
    table.insert(parts,pc.part);table.insert(frames,cf*pc.rel)
