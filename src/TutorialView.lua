@@ -164,7 +164,8 @@ function T.new(o: any)
   end
   local shopOpen=o.shopOpen and o.shopOpen()
   local near=target and hr and Vector3.new(target.X-hr.Position.X,0,target.Z-hr.Position.Z).Magnitude or 0
-  if not target or not hr or shopOpen or near<T.NEAR then setArrow(false);return end
+  -- (Not under the title either: the loading screen lifts onto a still world.)
+  if not target or not hr or shopOpen or near<T.NEAR or player:GetAttribute('MA_TitleUp')==true then setArrow(false);return end
   setArrow(true)
   clock+=dt
   local from=ground(hr.Position)+Vector3.new(0,T.LIFT,0)
