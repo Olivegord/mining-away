@@ -68,7 +68,8 @@ local DISC=CFrame.Angles(0,0,math.pi/2)
 -- Leg panels: hinge height and radius, length, width; folded and open angles
 -- (radians out from straight down; negative tucks the tip in under the core).
 local LEG={y=-.22,r=1.05,len=1.25,w=.95,thick=.16,folded=-.8,open=.36}
-Nap.WORKING={Mine=true,Warmup=true,SpecialMine=true,Attack=true,Charging=true,Press=true,Intake=true}
+-- (Rope: holding a geode's rope, Server scene.geodeDrone; the legs brace.)
+Nap.WORKING={Mine=true,Warmup=true,SpecialMine=true,Attack=true,Charging=true,Press=true,Intake=true,Rope=true}
 local function piece(view,name,size,color,shape,material)
  local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
  p.Massless=true;p.Size=size;p.Color=color;p.Material=material or Enum.Material.SmoothPlastic;p.CastShadow=true

@@ -1,22 +1,28 @@
 -- Draws the buried gems (GemNodes) on this client. The server owns each gem
--- as an invisible block in workspace.GemNodes (anchored in the rock, later a
--- heavy loose physics part); here the ore's own faceted crystal
--- (GemAppearance, the gem you dig) follows that block every frame.
+-- as an invisible block in workspace.GemNodes; here the ore's own faceted
+-- crystal (GemAppearance, the gem you dig) sits inside a rock shell and
+-- follows that block.
 --
--- What it shows (owner, Nov 26):
+-- Geodes (owner, Nov 27: "the buried ores should have a shell around them
+-- made of rock, like a geode with small cracks, this shell falls away with
+-- the three stages and particles. overall this should be one of the most
+-- fun parts of the game"):
+--  * a lumpy egg of dark stone blocks (Nodes.SHELL) round the crystal, with
+--    small cracks of the ore's light; nothing is built for a gem deep in the
+--    rock until you dig near it (Exposed, or PREBUILD from the camera).
 --  * Grip 2 (two cells left holding it): it shivers in the rock.
---  * Loose: it fell out. Each pickaxe hit (HitSerial) knocks it a little,
---    flashes it and throws glinting chips.
---  * The OLD three stages (75/50/25% health), but instead of the crystal
---    shrinking and blackening it cracks more each stage: glowing crack lines
---    on its facets, a brighter inner light and more sparkles. Each stage
---    jolts it (the old stages turned the rock up to 40 degrees) with the
---    crack sound.
---  * The break (BrokenAt): the client freeze while the crystal shakes and
---    blazes (Nodes.breakHold), then a camera shake, a flash that lights the
---    pit, a burst of sparks and glass shards, as the server sends all its
---    gems out at once in the fountain arc (more the bigger it was).
---  * Drones the server sent at a gem (GemTarget) beam it.
+--  * Roped and pulled (GeodeRope, embedded below): it shakes harder as the
+--    pull builds, leans and creeps toward you, its cracks burn brighter.
+--  * The OLD three stages (Stage): each knocks a third of the shell off (the
+--    side toward you first), the pieces tumble down the pit, with dust,
+--    sparkles, the crack sound and a jolt; the last bares the crystal.
+--  * It flies (FlyAt): an arc to just short of your feet, tumbling, a trail
+--    of glitter; it lands (LandAt) with a thump, a camera shake, a short
+--    freeze, dust, and rock slabs and chunks knocked out of the ground.
+--  * The break (BrokenAt), a moment later: the client freeze while the
+--    crystal shakes and blazes (Nodes.breakHold), then a camera shake, a
+--    flash that lights the ground and a burst of sparks and glass shards, as
+--    the server sends all its gems out at once in the fountain arc.
 local Nodes=require('./GemNodes')
 local GV={};GV.__index=GV
 GV.Nodes=Nodes
@@ -24,14 +30,15 @@ local Lighting=game:GetService('Lighting')
 local Players=game:GetService('Players')
 local WHITE=Color3.new(1,1,1)
 local SPARKLE='rbxasset://textures/particles/sparkles_main.dds'
+local SMOKE='rbxasset://textures/particles/smoke_main.dds'
 -- By stage 0..3: the inner light, the glow core's transparency, sparkles a
 -- second, the cracks' brightness (share toward white).
-GV.GLOW={light={0,1.2,2.6,4.6},core={1,.8,.58,.34},rate={0,4,11,24},crack={.25,.45,.7,.95}}
-GV.CRACKS={4,6,8} -- new crack lines at stages 1, 2 and 3
-GV.HIT_KICK=.07 -- radians a pickaxe hit knocks the crystal
+GV.GLOW={light={0,1.2,2.6,4.6},core={1,.8,.58,.34},rate={0,4,11,24},crack={.15,.4,.65,.9}}
 GV.STAGE_KICK=.24 -- radians a stage jolts it
 GV.FAR=260 -- studs: farther gems are not stepped
-GV.NEAR_BREAK=70 -- studs: breaks this close shake your camera
+GV.PREBUILD=45 -- studs: a still-buried gem this close to the camera is built ahead of being dug to
+GV.NEAR_BREAK=70 -- studs: breaks and landings this close shake your camera
+GV.GRAVITY=-70 -- studs/s^2 on falling shell pieces and knocked-out rock
 
 local function plain(parent,name,color,material)
  local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
@@ -43,12 +50,18 @@ local function emitter(parent,name)
  return e
 end
 local function seq(a,b) return NumberSequence.new({NumberSequenceKeypoint.new(0,a),NumberSequenceKeypoint.new(1,b)}) end
+local function ease(u) u=math.clamp(u,0,1);return u*u*(3-2*u) end
 
 -- ctx: gems (GemAppearance), dig (DigCube), audio, freeze, beat, effects
--- (RoleVisuals), reduced (fn), primary (role -> Color3), parent.
+-- (RoleVisuals), reduced (fn), primary (role -> Color3), parent, net (the
+-- Command remote), mesh (Flat.mesh, the chip's gradient).
 function GV.new(ctx)
  local folder=Instance.new('Folder');folder.Name='GemNodeFX';folder.Parent=ctx.parent or workspace
- local self=setmetatable({ctx=ctx,folder=folder,records={},byId={},beams={},shards={},flashes={},connections={}},GV)
+ local self=setmetatable({ctx=ctx,folder=folder,records={},byId={},shards={},debris={},slabs={},flashes={},connections={},
+  moveParts={},moveFrames={}},GV)
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.IgnoreWater=true
+ self.floorParams=params
+ self:ropeInit()
  task.spawn(function()
   -- The gem meshes are built once per client (GemAppearance.prepare, which
   -- yields): wait for them here, never inside a render step.
@@ -62,6 +75,7 @@ function GV.new(ctx)
   end
   local source=workspace:WaitForChild('GemNodes',120)
   if not source or self.closed then return end
+  self.source=source
   self.ready=true
   for _,part in ipairs(source:GetChildren()) do self:add(part) end
   table.insert(self.connections,source.ChildAdded:Connect(function(part) self:add(part) end))
@@ -79,15 +93,19 @@ function GV:add(part)
  local D=self.ctx.dig
  local ore=D and D.ORES[part:GetAttribute('Tier') or 1]
  local color=ore and Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3]) or WHITE
+ local S=Nodes.SHELL
  local rec={part=part,id=part:GetAttribute('GemNode'),color=color,light=color:Lerp(WHITE,.45),r=part:GetAttribute('Radius') or 2,
-  seed=part:GetAttribute('Seed') or 0,stage=0,hits=part:GetAttribute('HitSerial') or 0,cracks={},
-  jolt=Vector3.zero,joltV=Vector3.zero,hop=0,hopV=0,retry=0}
+  seed=part:GetAttribute('Seed') or 0,stage=0,pieces={},stone=Color3.fromRGB(S.COLOR[1],S.COLOR[2],S.COLOR[3]),
+  jolt=Vector3.zero,joltV=Vector3.zero,hop=0,hopV=0,retry=0,tension=0}
  self.records[part]=rec
  if rec.id then self.byId[rec.id]=rec end
 end
 function GV:clear(rec)
- for _,c in ipairs(rec.cracks) do c.part:Destroy() end
- rec.cracks={}
+ for _,pc in ipairs(rec.pieces) do
+  if not pc.gone then pc.part:Destroy() end
+  for _,c in ipairs(pc.cracks) do c.part:Destroy() end
+ end
+ rec.pieces={}
  if rec.gem then rec.gem:Destroy();rec.gem=nil end
  if rec.core then rec.core:Destroy();rec.core=nil end
 end
@@ -98,7 +116,7 @@ function GV:remove(part)
  if rec.id and self.byId[rec.id]==rec then self.byId[rec.id]=nil end
  self:clear(rec)
 end
--- The crystal, its glow core, light and sparkles (once the meshes exist).
+-- The crystal, its glow core, light, sparkles and dust, and its shell.
 function GV:build(rec)
  local part=rec.part
  local gems=self.ctx.gems
@@ -123,65 +141,160 @@ function GV:build(rec)
  sparkle.Shape=Enum.ParticleEmitterShape.Sphere;sparkle.ShapeStyle=Enum.ParticleEmitterShapeStyle.Surface
  sparkle.Drag=1.5;sparkle.Acceleration=Vector3.new(0,1.5,0);sparkle.Rotation=NumberRange.new(0,360);sparkle.RotSpeed=NumberRange.new(-90,90)
  rec.sparkle=sparkle
- local chips=emitter(core,'Chips')
- chips.Texture=SPARKLE;chips.LightEmission=1;chips.Brightness=2.4;chips.Color=ColorSequence.new(WHITE,rec.color)
- chips.Size=seq(.22,0);chips.Lifetime=NumberRange.new(.25,.55);chips.Speed=NumberRange.new(10,20);chips.SpreadAngle=Vector2.new(70,70)
- chips.Acceleration=Vector3.new(0,-40,0);chips.Drag=2;chips.EmissionDirection=Enum.NormalId.Top
- rec.chips=chips
- -- Stages it is already past (a late join sees its cracks, quietly).
+ -- Rock dust when the shell cracks off.
+ local dust=emitter(core,'ShellDust')
+ dust.Texture=SMOKE;dust.LightEmission=0;dust.LightInfluence=.7;dust.Color=ColorSequence.new(rec.stone:Lerp(WHITE,.35),rec.stone:Lerp(WHITE,.15))
+ dust.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,rec.r*.3),NumberSequenceKeypoint.new(1,rec.r*1.1)})
+ dust.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(.4,.7),NumberSequenceKeypoint.new(1,1)})
+ dust.Lifetime=NumberRange.new(.7,1.4);dust.Speed=NumberRange.new(3,9);dust.SpreadAngle=Vector2.new(180,180);dust.Drag=3.5
+ dust.Acceleration=Vector3.new(0,1,0);dust.Shape=Enum.ParticleEmitterShape.Sphere;dust.Rotation=NumberRange.new(0,360);dust.RotSpeed=NumberRange.new(-40,40)
+ rec.dust=dust
+ self:buildShell(rec)
+ -- Stages it is already past (a late join sees them off, quietly).
  local stage=part:GetAttribute('Stage') or 0
- for s=1,stage do self:addCracks(rec,s) end
+ for s=1,stage do self:shellStage(rec,s,true) end
  rec.stage=stage
+ rec.exposed=part:GetAttribute('Exposed')==true
+ rec.placedAt=nil
  return true
 end
--- New crack lines for `stage`: each a jagged line across one facet of the
--- crystal (GemAppearance.faces), standing a hair off it, in a light that
--- brightens with every stage.
-function GV:addCracks(rec,stage)
- local gem=rec.gem
- if not gem then return end
- local faces=self.ctx.gems.faces and self.ctx.gems.faces(gem)
- local R=Random.new(math.floor(rec.seed*1000)+stage*7919)
- local size=gem.Size
- local n=GV.CRACKS[stage] or 4
- local width=math.clamp(rec.r*.05,.05,.16)*(1+.25*(stage-1))
- for _=1,n do
-  local a,b,c
-  if faces and #faces>0 then
-   local f=faces[R:NextInteger(1,#faces)]
-   a,b,c=f[1]*size,f[2]*size,f[3]*size
-  else
-   -- (no facet data: a patch on the ellipsoid in its box)
-   local d=R:NextUnitVector()*.42
-   a=d*size;b=(d+R:NextUnitVector()*.12)*size;c=(d+R:NextUnitVector()*.12)*size
-  end
-  local normal=(b-a):Cross(c-a)
-  if normal.Magnitude<1e-4 then continue end
-  normal=normal.Unit
-  if normal:Dot((a+b+c)/3)<0 then normal=-normal end
-  -- Points inside the triangle (random barycentric), joined in a zigzag.
-  local function inside()
-   local u,v=R:NextNumber(),R:NextNumber()
-   if u+v>1 then u,v=1-u,1-v end
-   return a+(b-a)*u+(c-a)*v
-  end
-  local points={inside()}
-  local steps=R:NextInteger(2,4)
-  for _=1,steps do table.insert(points,inside()) end
-  for k=1,#points-1 do
-   local p0,p1=points[k]+normal*.03,points[k+1]+normal*.03
-   local length=(p1-p0).Magnitude
-   if length>.05 then
-    local seg=plain(self.folder,'GemCrack',rec.light:Lerp(WHITE,GV.GLOW.crack[stage+1]))
-    seg.Size=Vector3.new(width,.02,length)
-    local rel=CFrame.lookAt((p0+p1)*.5,p1,normal)
-    seg.CFrame=gem.CFrame*rel
-    table.insert(rec.cracks,{part=seg,rel=rel,stage=stage})
+-- The shell: PIECES blocks round an egg (Nodes.SHELL) a little bigger than
+-- the crystal, each turned about its own normal, overlapping into one lumpy
+-- stone. About half carry a small crack of the ore's light.
+function GV:buildShell(rec)
+ local S=Nodes.SHELL
+ local r=rec.r
+ local ax,ay=r*S.ACROSS,r*S.UP
+ local thick=math.max(.3,r*S.THICK)
+ local R=Random.new(math.floor(rec.seed*1000)+17)
+ local n=S.PIECES
+ for i=1,n do
+  -- Even directions round a sphere (a Fibonacci spiral), a little jittered.
+  local y=1-(i-.5)/n*2
+  local ring=math.sqrt(math.max(0,1-y*y))
+  local a=i*2.39996323+R:NextNumber(-.18,.18)
+  local d=Vector3.new(math.cos(a)*ring,y,math.sin(a)*ring)
+  local k=1/math.sqrt((d.X/ax)^2+(d.Y/ay)^2+(d.Z/ax)^2)
+  local normal=Vector3.new(d.X/(ax*ax),d.Y/(ay*ay),d.Z/(ax*ax)).Unit
+  local center=d*k*R:NextNumber(.97,1.04)-normal*thick*.5
+  local up=math.abs(normal.Y)>.95 and Vector3.xAxis or Vector3.yAxis
+  local rel=CFrame.lookAt(center,center+normal,up)*CFrame.Angles(0,0,R:NextNumber(0,math.pi*2))
+  local shade=R:NextNumber(-.1,.12)
+  local color=shade<0 and rec.stone:Lerp(Color3.new(0,0,0),-shade) or rec.stone:Lerp(Color3.fromRGB(170,150,128),shade)
+  local piece=plain(self.folder,'GeodeShell',color,Enum.Material.SmoothPlastic)
+  piece.CastShadow=true
+  local w,h=r*R:NextNumber(.95,1.22),r*R:NextNumber(.85,1.15)
+  piece.Size=Vector3.new(w,h,thick*R:NextNumber(.9,1.15))
+  local pc={part=piece,rel=rel,normal=normal,cracks={},gone=false}
+  -- A small crack across its outer face (the front, along its normal).
+  if R:NextNumber()<.55 then
+   local z=-piece.Size.Z*.5-.02
+   local points={Vector3.new(R:NextNumber(-.35,.35)*w,R:NextNumber(-.35,.35)*h,z)}
+   local heading=R:NextNumber(0,math.pi*2)
+   for _=1,R:NextInteger(2,3) do
+    heading+=R:NextNumber(-.9,.9)
+    local step=r*R:NextNumber(.18,.3)
+    local last=points[#points]
+    table.insert(points,Vector3.new(math.clamp(last.X+math.cos(heading)*step,-w*.45,w*.45),math.clamp(last.Y+math.sin(heading)*step,-h*.45,h*.45),z))
+   end
+   local width=math.clamp(r*.045,.05,.13)
+   for j=1,#points-1 do
+    local q0,q1=points[j],points[j+1]
+    local length=(q1-q0).Magnitude
+    if length>.05 then
+     local seg=plain(self.folder,'GeodeCrack',rec.light:Lerp(WHITE,GV.GLOW.crack[1]))
+     seg:SetAttribute('NoStuds',true)
+     seg.Size=Vector3.new(width,.03,length+width);seg.Transparency=.35
+     table.insert(pc.cracks,{part=seg,rel=rel*CFrame.lookAt((q0+q1)*.5,q1,Vector3.new(0,0,-1))})
+    end
    end
   end
+  table.insert(rec.pieces,pc)
  end
- -- Earlier cracks burn brighter too.
- for _,crack in ipairs(rec.cracks) do crack.part.Color=rec.light:Lerp(WHITE,GV.GLOW.crack[stage+1]) end
+end
+-- Where the puller of `rec` stands, flat from the geode (nil when it is on
+-- no rope).
+function GV:pullDir(rec)
+ local by=rec.part:GetAttribute('RopedBy') or 0
+ if by==0 then return nil end
+ local player=Players:GetPlayerByUserId(by)
+ local root=player and player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+ if not root then return nil end
+ local d=root.Position-rec.part.Position
+ d=Vector3.new(d.X,0,d.Z)
+ return d.Magnitude>.2 and d.Unit or nil
+end
+-- A stage: a third of the shell knocked off (the side toward the puller
+-- and the top first), the last stage all of it. `quiet` for a late join.
+function GV:shellStage(rec,stage,quiet)
+ local alive={}
+ for _,pc in ipairs(rec.pieces) do if not pc.gone then table.insert(alive,pc) end end
+ if #alive==0 then return end
+ local stages=#Nodes.STAGES
+ local count=stage>=stages and #alive or math.ceil(#alive/(stages-stage+1))
+ local frame=rec.frame or rec.part.CFrame
+ local toward=self:pullDir(rec)
+ if not toward then
+  local camera=workspace.CurrentCamera
+  local d=camera and camera.CFrame.Position-frame.Position or Vector3.xAxis
+  toward=d.Magnitude>.1 and d.Unit or Vector3.xAxis
+ end
+ local aim=(toward*.65+Vector3.yAxis*.35).Unit
+ local R=Random.new(math.floor(rec.seed*100)+stage*31)
+ for _,pc in ipairs(alive) do pc.score=frame:VectorToWorldSpace(pc.normal):Dot(aim)+R:NextNumber(0,.45) end
+ table.sort(alive,function(a,b) return a.score>b.score end)
+ for i=1,count do self:dropPiece(rec,alive[i],frame,quiet,R) end
+ if quiet or not rec.gem then return end
+ local reduced=self:reduced()
+ local at=frame.Position
+ self:kick(rec,GV.STAGE_KICK,.28)
+ if rec.dust and not reduced then rec.dust:Emit(10+8*stage) end
+ if rec.sparkle then rec.sparkle:Emit(10*stage) end
+ -- Small stone bits with the big pieces.
+ if not reduced then
+  for _=1,3+2*stage do
+   local s=rec.r*R:NextNumber(.1,.2)
+   local bit=plain(self.folder,'GeodeChip',rec.stone:Lerp(Color3.new(0,0,0),R:NextNumber(0,.15)),Enum.Material.SmoothPlastic)
+   bit.Size=Vector3.new(s,s*R:NextNumber(.6,1),s*R:NextNumber(.7,1.2))
+   local out=(R:NextUnitVector()+aim).Unit
+   self:fling(bit,CFrame.new(at+out*rec.r*.8),out*R:NextNumber(8,15)+Vector3.yAxis*R:NextNumber(6,12),R,1.1)
+  end
+ end
+ local audio=self.ctx.audio
+ if audio then
+  audio:play('geode_crack',at,{level=.8+.1*stage,pitch=.95+.1*stage})
+  audio:play('shovel_break',at,{level=.6+.1*stage,pitch=.85+.05*stage})
+  if stage>=stages then audio:play('gem_reveal',at,{level=.6,pitch=1.15}) end
+ end
+ local camera=workspace.CurrentCamera
+ if self.ctx.beat and camera and (camera.CFrame.Position-at).Magnitude<GV.NEAR_BREAK*.6 then
+  pcall(self.ctx.beat,'Split',at,workspace:GetServerTimeNow(),.45+.15*stage)
+ end
+end
+function GV:dropPiece(rec,pc,frame,quiet,R)
+ pc.gone=true
+ for _,c in ipairs(pc.cracks) do c.part:Destroy() end
+ pc.cracks={}
+ if quiet then pc.part:Destroy();return end
+ local out=frame:VectorToWorldSpace(pc.normal)
+ self:fling(pc.part,frame*pc.rel,out*R:NextNumber(6,11)+Vector3.yAxis*R:NextNumber(5,10),R,1.6)
+end
+-- What a thrown piece lands on: everything but the gems, their effects and
+-- the players.
+function GV:floorFilter()
+ local skip={self.folder}
+ if self.source then table.insert(skip,self.source) end
+ for _,player in ipairs(Players:GetPlayers()) do if player.Character then table.insert(skip,player.Character) end end
+ self.floorParams.FilterDescendantsInstances=skip
+ return self.floorParams
+end
+-- A piece thrown by hand: it flies, spins, lands on whatever is under it
+-- (one ray, at the start), bounces once or twice and shrinks away.
+function GV:fling(part,cf,velocity,R,life)
+ local hit=workspace:Raycast(cf.Position+Vector3.yAxis*2,Vector3.yAxis*-60,self:floorFilter())
+ part.CFrame=cf
+ table.insert(self.debris,{part=part,pos=cf.Position,vel=velocity,rot=cf.Rotation,spin=R:NextUnitVector()*R:NextNumber(5,12),
+  born=os.clock(),life=life,size=part.Size,floor=hit and hit.Position.Y or cf.Position.Y-40})
 end
 function GV:kick(rec,amount,hop)
  local R=Random.new()
@@ -189,38 +302,204 @@ function GV:kick(rec,amount,hop)
  rec.hopV+=hop*12
  rec.flashAt=os.clock()
 end
-function GV:hit(rec)
+-- Just dug to: a glint through its cracks and a soft chime.
+function GV:reveal(rec)
  if not rec.gem then return end
- self:kick(rec,GV.HIT_KICK,.08)
- local at=rec.gem.Position
- if rec.chips and not self:reduced() then rec.chips:Emit(8+rec.stage*3) end
- if rec.sparkle then rec.sparkle:Emit(4+rec.stage*2) end
- local audio=self.ctx.audio
- if audio then
-  audio:play('gravel_clink',at,{level=.55,pitch=1.35+math.random()*.15})
-  audio:play('gem_land',at,{level=.32+.06*rec.stage,pitch=1.25+.08*rec.stage+math.random()*.06})
+ rec.flashAt=os.clock()
+ if rec.sparkle then rec.sparkle:Emit(8) end
+ local camera=workspace.CurrentCamera
+ local at=rec.part.Position
+ if self.ctx.audio and camera and (camera.CFrame.Position-at).Magnitude<45 then
+  self.ctx.audio:play('gem_ready',at,{level=.45,pitch=1.1})
  end
 end
-function GV:stageUp(rec,stage)
- if not rec.gem then return end
- self:addCracks(rec,stage)
- self:kick(rec,GV.STAGE_KICK,.28)
- local at=rec.gem.Position
- if rec.sparkle then rec.sparkle:Emit(10*stage) end
- if rec.chips and not self:reduced() then rec.chips:Emit(14+6*stage) end
- local audio=self.ctx.audio
- if audio then audio:play('geode_crack',at,{level=.75+.1*stage,pitch=.95+.12*stage}) end
+-- Moves the crystal, its glow, the shell and its cracks to `cf` at once.
+function GV:place(rec,cf)
+ local parts,frames=self.moveParts,self.moveFrames
+ table.clear(parts);table.clear(frames)
+ table.insert(parts,rec.gem);table.insert(frames,cf)
+ table.insert(parts,rec.core);table.insert(frames,cf)
+ for _,pc in ipairs(rec.pieces) do
+  if not pc.gone then
+   table.insert(parts,pc.part);table.insert(frames,cf*pc.rel)
+   for _,c in ipairs(pc.cracks) do table.insert(parts,c.part);table.insert(frames,cf*c.rel) end
+  end
+ end
+ workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
+ rec.frame=cf
+end
+-- One frame of a geode still in (or on) the ground: roped, pulled, shaken.
+function GV:step(rec,clock,dt,serverNow,reduced)
+ local part=rec.part
+ if part:GetAttribute('Exposed')==true and not rec.exposed then rec.exposed=true;self:reveal(rec) end
+ local stage=part:GetAttribute('Stage') or 0
+ while rec.stage<stage do rec.stage+=1;self:shellStage(rec,rec.stage,false) end
+ local roped=(part:GetAttribute('RopedBy') or 0)~=0
+ local pulling=roped and part:GetAttribute('Pulling')==true
+ local paused=serverNow<(part:GetAttribute('PauseUntil') or 0)
+ local target=pulling and math.clamp((part:GetAttribute('Pull') or 0)-stage,0,1) or 0
+ rec.tension+=(target-rec.tension)*math.min(1,dt*(pulling and 6 or 3))
+ rec.pulling=pulling
+ -- The knock springs back (stiff, a little bounce).
+ rec.joltV+=(-rec.jolt*220-rec.joltV*15)*dt;rec.jolt+=rec.joltV*dt
+ rec.hopV+=(-rec.hop*260-rec.hopV*16)*dt;rec.hop+=rec.hopV*dt
+ local moving=rec.jolt.Magnitude>1e-3 or rec.joltV.Magnitude>1e-3 or math.abs(rec.hop)>1e-3
+ local loose=part:GetAttribute('Loose')==true
+ local grip=part:GetAttribute('Grip') or 3
+ local shiver=not loose and not roped and grip<=2 and not reduced
+ if roped or loose or shiver or moving or rec.tension>1e-3 or rec.placedAt~=part.CFrame then
+  rec.placedAt=part.CFrame
+  local cf=part.CFrame
+  -- On the rope it creeps out toward you a little each stage and leans
+  -- into the pull.
+  local dir=roped and self:pullDir(rec)
+  if dir then
+   local creep=(stage*.07+rec.tension*.1)*rec.r
+   local lean=rec.tension*.14
+   cf=CFrame.new(dir*creep)*cf
+   if lean>1e-3 then cf=CFrame.new(cf.Position)*CFrame.fromAxisAngle(Vector3.yAxis:Cross(dir).Unit,lean)*cf.Rotation end
+  end
+  local wobble=CFrame.identity
+  if pulling and not paused then
+   -- Pulled: a hard shake that grows as the stage gives.
+   local t=clock*38+rec.seed
+   local amp=(.014+.05*rec.tension)*(reduced and .3 or 1)
+   wobble=CFrame.new(math.noise(t,.5)*amp*rec.r,math.noise(.9,t)*amp*rec.r*.6,math.noise(t,2.3)*amp*rec.r)
+    *CFrame.Angles(math.noise(t,1.3)*amp,math.noise(2.7,t)*amp,math.noise(t,4.1)*amp)
+  elseif shiver then
+   -- Two cells left: it shivers, now and then a harder shudder.
+   local t=clock*34+rec.seed
+   local burst=math.max(0,math.sin(clock*2.1+rec.seed))^8
+   local amp=.012+.05*burst
+   wobble=CFrame.Angles(math.noise(t,1.3)*amp,math.noise(2.7,t)*amp,math.noise(t,4.1)*amp)
+  end
+  self:place(rec,CFrame.new(0,rec.hop,0)*cf*CFrame.Angles(rec.jolt.X,rec.jolt.Y,rec.jolt.Z)*wobble)
+ end
+ -- Glow by stage and pull, breathing, flashing at a stage or a reveal.
+ local glow=GV.GLOW
+ local flash=math.max(0,1-(clock-(rec.flashAt or -10))/.35)
+ local breathe=.5+.5*math.sin(clock*(2+stage*1.6)+rec.seed)
+ local bright=glow.light[stage+1]*(.8+.2*breathe)+flash*2.5*(stage+1)/2+rec.tension*2
+ rec.pl.Enabled=bright>.02
+ rec.pl.Brightness=bright
+ rec.core.Transparency=math.clamp(glow.core[stage+1]-.08*breathe*math.min(stage,1)-flash*.35-rec.tension*.2,0,1)
+ rec.sparkle.Rate=reduced and 0 or glow.rate[stage+1]+rec.tension*10
+ local heat=math.clamp(glow.crack[stage+1]+rec.tension*.5+flash*.4,0,1)
+ if math.abs(heat-(rec.heat or -1))>.02 then
+  rec.heat=heat
+  local color=rec.light:Lerp(WHITE,heat)
+  for _,pc in ipairs(rec.pieces) do
+   if not pc.gone then for _,c in ipairs(pc.cracks) do c.part.Color=color;c.part.Transparency=math.clamp(.4-heat*.4,0,1) end end
+  end
+ end
+end
+-- In the air (FlyAt .. LandAt): the arc to your feet, tumbling, glittering;
+-- then the landing (once), and it lies at the server's landed frame.
+function GV:stepFlight(rec,clock,serverNow)
+ local part=rec.part
+ local flyAt=part:GetAttribute('FlyAt') or 0
+ local flyFor=math.max(.05,part:GetAttribute('FlyFor') or 1)
+ local from,to=part:GetAttribute('FlyFrom'),part:GetAttribute('FlyTo')
+ if typeof(from)~='Vector3' or typeof(to)~='Vector3' then return end
+ -- Anything left of the shell (a late join) goes now.
+ if rec.stage<#Nodes.STAGES then rec.stage=#Nodes.STAGES;self:shellStage(rec,rec.stage,true) end
+ local land=Nodes.landFrame(rec.seed,to)
+ local u=(serverNow-flyAt)/flyFor
+ if not rec.flight then
+  local R=Random.new(math.floor(rec.seed*10))
+  rec.flight={start=(rec.frame or part.CFrame).Rotation,axis=R:NextUnitVector(),turns=flyFor>1.1 and 2 or 1}
+  if u<.5 and self.ctx.audio then self.ctx.audio:play('jav_whoosh',from,{level=.8,pitch=.75}) end
+ end
+ local f=rec.flight
+ if u<1 then
+  local pos=Nodes.arc(from,to,part:GetAttribute('FlyApex') or 8,math.max(0,u))
+  local rot=f.start:Lerp(land.Rotation,ease(u))*CFrame.fromAxisAngle(f.axis,math.pi*2*f.turns*math.max(0,u))
+  self:place(rec,CFrame.new(pos)*rot)
+  rec.sparkle.Rate=self:reduced() and 0 or 45
+  rec.pl.Enabled=true;rec.pl.Brightness=4.5
+  rec.core.Transparency=.35
+ else
+  if not rec.landed then rec.landed=true;self:land(rec,to) end
+  -- The knock of the landing springs out.
+  local dt=math.min(.1,clock-(rec.lastLand or clock));rec.lastLand=clock
+  rec.joltV+=(-rec.jolt*220-rec.joltV*15)*dt;rec.jolt+=rec.joltV*dt
+  rec.hopV+=(-rec.hop*260-rec.hopV*16)*dt;rec.hop+=rec.hopV*dt
+  self:place(rec,CFrame.new(0,rec.hop,0)*land*CFrame.Angles(rec.jolt.X,rec.jolt.Y,rec.jolt.Z))
+  -- It hums, brighter and faster, until it bursts.
+  local hum=.5+.5*math.sin(clock*(9+6*math.clamp(serverNow-(flyAt+flyFor),0,1)))
+  rec.sparkle.Rate=self:reduced() and 0 or 18
+  rec.pl.Enabled=true;rec.pl.Brightness=4+2.5*hum
+  rec.core.Transparency=.38-.18*hum
+ end
+end
+-- The thump: shake, a short freeze for the puller (and anyone right by it),
+-- dust, and rock knocked out of the ground round it, in the ground's colour.
+function GV:land(rec,to)
+ local ctx=self.ctx
+ local reduced=self:reduced()
+ local share=Nodes.share(rec.r)
+ local ground=to-Vector3.yAxis*rec.r*Nodes.ROPE.REST
+ local hit=workspace:Raycast(ground+Vector3.yAxis*4,Vector3.yAxis*-12,self:floorFilter())
+ local soil=hit and hit.Instance:IsA('BasePart') and hit.Instance.Color or rec.stone
+ if hit then ground=hit.Position end
+ local me=Players.LocalPlayer
+ local mine=me~=nil and rec.part:GetAttribute('FlyBy')==me.UserId
  local camera=workspace.CurrentCamera
- if self.ctx.beat and camera and (camera.CFrame.Position-at).Magnitude<GV.NEAR_BREAK*.6 then
-  pcall(self.ctx.beat,'Split',at,workspace:GetServerTimeNow(),.45+.15*stage)
+ local distance=camera and (camera.CFrame.Position-ground).Magnitude or 1e9
+ if ctx.audio then
+  ctx.audio:play('wx_rock_hit',ground,{level=1,pitch=.62+.12*(1-share)})
+  ctx.audio:play('stone_land',ground,{level=.9,pitch=.8})
+  ctx.audio:play('gem_land',ground,{level=.6,pitch=.75})
+ end
+ if ctx.beat and distance<GV.NEAR_BREAK and not reduced then pcall(ctx.beat,'HeavySplit',ground,workspace:GetServerTimeNow(),1+.6*share) end
+ if ctx.freeze and not reduced and (mine or distance<25) then
+  pcall(ctx.freeze,.09+.05*share,{tint=rec.color,shake=.2+.12*share,punch=3+2*share})
+ end
+ self:kick(rec,.12,.35)
+ if ctx.effects then pcall(ctx.effects.Pulse,ground+Vector3.yAxis*.1,soil:Lerp(WHITE,.4),.5,(6+6*share)*(reduced and .6 or 1),.6) end
+ -- Dust thrown out low round it.
+ local holder=plain(self.folder,'GeodeLanding',soil);holder.Transparency=1;holder.Size=Vector3.new(rec.r*1.6,.1,rec.r*1.6);holder.Position=ground+Vector3.yAxis*.4
+ local dust=emitter(holder,'LandingDust')
+ dust.Texture=SMOKE;dust.LightEmission=0;dust.LightInfluence=.7;dust.Color=ColorSequence.new(soil:Lerp(WHITE,.35),soil:Lerp(WHITE,.15))
+ dust.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,1.2),NumberSequenceKeypoint.new(1,3.6+2*share)})
+ dust.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.35),NumberSequenceKeypoint.new(.5,.65),NumberSequenceKeypoint.new(1,1)})
+ dust.Lifetime=NumberRange.new(.8,1.6);dust.Speed=NumberRange.new(10,22);dust.SpreadAngle=Vector2.new(80,8);dust.Drag=4.5
+ dust.EmissionDirection=Enum.NormalId.Top;dust.Acceleration=Vector3.new(0,2,0);dust.Rotation=NumberRange.new(0,360);dust.RotSpeed=NumberRange.new(-30,30)
+ dust.Shape=Enum.ParticleEmitterShape.Disc;dust.ShapeStyle=Enum.ParticleEmitterShapeStyle.Surface;dust.ShapeInOut=Enum.ParticleEmitterShapeInOut.Outward
+ dust:Emit(reduced and 10 or math.floor(22+16*share))
+ task.delay(2.5,function() holder:Destroy() end)
+ if reduced then return end
+ local R=Random.new()
+ -- Slabs of the ground knocked up round it, tilted out, that sink back.
+ local count=7+math.floor(4*share)
+ local turn=R:NextNumber(0,math.pi*2)
+ for i=1,count do
+  local a=turn+i/count*math.pi*2+R:NextNumber(-.2,.2)
+  local out=Vector3.new(math.cos(a),0,math.sin(a))
+  local at=ground+out*(rec.r*.85+R:NextNumber(.6,1.8))
+  local size=Vector3.new(R:NextNumber(1,1.9),R:NextNumber(.35,.7),R:NextNumber(.8,1.5))*(.75+.5*share)
+  local slab=plain(self.folder,'GeodeSlab',soil:Lerp(Color3.new(0,0,0),R:NextNumber(.05,.2)),Enum.Material.SmoothPlastic)
+  slab.Size=size;slab.CastShadow=true
+  local frame=CFrame.lookAt(at,at+out)*CFrame.Angles(R:NextNumber(.35,.8),R:NextNumber(-.3,.3),R:NextNumber(-.2,.2))
+  table.insert(self.slabs,{part=slab,frame=frame,born=os.clock(),hold=R:NextNumber(1.3,1.8),depth=size.Y+.4})
+  slab.CFrame=frame-Vector3.yAxis*(size.Y+.4)
+ end
+ -- Chunks thrown up out of it.
+ for _=1,8+math.floor(6*share) do
+  local s=R:NextNumber(.35,.85)*(.8+.5*share)
+  local chunk=plain(self.folder,'GeodeRubble',soil:Lerp(Color3.new(0,0,0),R:NextNumber(0,.18)),Enum.Material.SmoothPlastic)
+  chunk.Size=Vector3.new(s,s*R:NextNumber(.6,1),s*R:NextNumber(.7,1.3))
+  local a=R:NextNumber(0,math.pi*2)
+  local out=Vector3.new(math.cos(a),0,math.sin(a))
+  self:fling(chunk,CFrame.new(ground+out*rec.r*.6+Vector3.yAxis*.3),out*R:NextNumber(7,15)+Vector3.yAxis*R:NextNumber(12,20),R,1.7)
  end
 end
 -- The break (owner, Nov 27: "use the client freeze not just a regular
 -- pause"): for Nodes.breakHold the whole game freezes for the one who broke
 -- it and anyone beside it (the client hit-stop: world, drones, particles,
--- you and the camera), with the crystal shaking hard, its cracks blazing
--- and its light swelling; then it bursts, as the server sends every gem
--- out at once. Farther away there is no freeze, only the same shake.
+-- you and the camera), with the crystal shaking hard and its light
+-- swelling; then it bursts, as the server sends every gem out at once.
+-- Farther away there is no freeze, only the same shake.
 function GV:breaking(rec)
  if rec.broken then return end
  local clock=os.clock()
@@ -245,18 +524,16 @@ function GV:breaking(rec)
  self:tense(rec,u)
 end
 -- The crystal through the break's hold (u 0..1): a hard shake settling a
--- little, cracks white-hot, light and glow swelling.
+-- little, light and glow swelling.
 function GV:tense(rec,u)
  if rec.broken or not rec.gem then return end
  local t=os.clock()*60+rec.seed
  local amp=(.09+.05*(1-u))*(self:reduced() and .3 or 1)
  local shake=CFrame.new(math.noise(t,.5)*amp*rec.r*.4,math.noise(.9,t)*amp*rec.r*.3,math.noise(t,2.3)*amp*rec.r*.4)
   *CFrame.Angles(math.noise(t,1.3)*amp,math.noise(2.7,t)*amp,math.noise(t,4.1)*amp)
- local cf=rec.part.CFrame*shake
- rec.gem.CFrame=cf
- if rec.core then rec.core.CFrame=cf;rec.core.Transparency=math.clamp(.3-.3*u,0,1) end
+ self:place(rec,rec.part.CFrame*shake)
+ rec.core.Transparency=math.clamp(.3-.3*u,0,1)
  if rec.pl then rec.pl.Enabled=true;rec.pl.Brightness=5+6*u end
- for _,c in ipairs(rec.cracks) do c.part.CFrame=cf*c.rel;c.part.Transparency=0;c.part.Color=rec.light:Lerp(WHITE,.95) end
 end
 -- The burst, right after the freeze (GV:breaking): the crystal is gone at once.
 function GV:shatter(rec)
@@ -279,7 +556,7 @@ function GV:shatter(rec)
   ctx.audio:play('gem_reveal',at,{level=.55+.2*share,pitch=1.1-.15*share})
  end
  if ctx.beat and near and not reduced then pcall(ctx.beat,'HeavySplit',at,serverNow,.8+.7*share) end
- -- The pit lights up.
+ -- The ground lights up.
  local holder=plain(self.folder,'GemBurst',rec.light);holder.Transparency=1;holder.Size=Vector3.one;holder.Position=at
  local flash=Instance.new('PointLight');flash.Color=rec.light;flash.Range=rec.r*7+14;flash.Brightness=9;flash.Shadows=false;flash.Parent=holder
  table.insert(self.flashes,{light=flash,at=os.clock(),life=.9,peak=9})
@@ -325,108 +602,64 @@ function GV:shatter(rec)
   end
  end
 end
--- A drone the server sent at a gem: a beam from it to the crystal while it
--- mines, a thin flicker while it warms up. `from` is where it is drawn.
-function GV:droneBeam(source,from)
- local id=source:GetAttribute('DroneId')
- if type(id)~='string' then return end
- local target=source:GetAttribute('GemTarget')
- local state=source:GetAttribute('State')
- local rec=type(target)=='string' and target~='' and self.byId[target] or nil
- local b=self.beams[id]
- if not rec or not rec.gem or rec.broken or (state~='Mine' and state~='Warmup') then
-  if b and b.on then b.on=false;b.core.Enabled=false;b.glow.Enabled=false;b.sparks.Enabled=false end
-  return
- end
- local color=rec.color
- if self.ctx.primary then local ok,c=pcall(self.ctx.primary,source:GetAttribute('Role'));if ok and typeof(c)=='Color3' then color=c end end
- if not b then
-  local root=plain(self.folder,'GemBeam',color);root.Transparency=1;root.Size=Vector3.one*.1
-  local a0=Instance.new('Attachment');a0.Parent=root
-  local a1=Instance.new('Attachment');a1.Parent=root
-  local function line(width,t0,t1)
-   local beam=Instance.new('Beam');beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=1
-   beam.Width0=width;beam.Width1=width;beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=2;beam.Transparency=seq(t0,t1);beam.Enabled=false;beam.Parent=root
-   return beam
-  end
-  local sparks=emitter(a1,'GemBeamSparks')
-  sparks.Texture=SPARKLE;sparks.LightEmission=1;sparks.Brightness=2;sparks.Size=seq(.25,0)
-  sparks.Lifetime=NumberRange.new(.2,.4);sparks.Speed=NumberRange.new(6,12);sparks.SpreadAngle=Vector2.new(80,80);sparks.Acceleration=Vector3.new(0,-26,0);sparks.Drag=2
-  b={root=root,a0=a0,a1=a1,core=line(.16,0,.1),glow=line(.7,.55,.75),sparks=sparks,on=false}
-  self.beams[id]=b
- end
- b.seen=os.clock()
- local center=rec.gem.Position
- local dir=from-center
- local to=center+(dir.Magnitude>.1 and dir.Unit or Vector3.yAxis)*math.min(rec.gem.Size.X,rec.gem.Size.Z)*.35
- b.a0.WorldPosition=from;b.a1.WorldPosition=to
- local mining=state=='Mine'
- b.on=true
- b.core.Color=ColorSequence.new(WHITE,color:Lerp(WHITE,.4));b.glow.Color=ColorSequence.new(color,rec.color)
- b.core.Enabled=true
- b.core.Width0=mining and .16 or .04;b.core.Width1=b.core.Width0
- b.glow.Enabled=mining
- b.sparks.Color=ColorSequence.new(WHITE,rec.color)
- b.sparks.Enabled=mining and not self:reduced()
- b.sparks.Rate=mining and 16 or 0
- b.core.Transparency=mining and seq(0,.1) or seq(.4+.4*math.random(),.8)
+-- Whether a gem should be built now: dug to, loose, on a rope or flying,
+-- or still buried but close to the camera (so a fresh dig never shows an
+-- empty hole while its shell is made).
+function GV:wanted(part,distance)
+ return part:GetAttribute('Exposed')==true or part:GetAttribute('Loose')==true or (part:GetAttribute('RopedBy') or 0)~=0
+  or (part:GetAttribute('FlyAt') or 0)>0 or distance<=GV.PREBUILD
 end
 function GV:update()
  local clock=os.clock()
  local dt=math.min(.1,clock-(self.last or clock));self.last=clock
+ local serverNow=workspace:GetServerTimeNow()
  local camera=workspace.CurrentCamera
  local eye=camera and camera.CFrame.Position or Vector3.zero
  local reduced=self:reduced()
  for part,rec in pairs(self.records) do
   if not part.Parent then self:remove(part)
   elseif rec.broken then -- (gone; the record goes with its part)
-  elseif (part.Position-eye).Magnitude>GV.FAR and not rec.gem then -- (built when someone comes near)
   elseif not rec.gem then
-   if self.ready and clock>=rec.retry then rec.retry=clock+.5;self:build(rec) end
+   local distance=(part.Position-eye).Magnitude
+   if self.ready and clock>=rec.retry and distance<=GV.FAR and self:wanted(part,distance) then rec.retry=clock+.5;self:build(rec) end
   elseif (part:GetAttribute('BrokenAt') or 0)>0 then self:breaking(rec)
-  elseif (part.Position-eye).Magnitude<=GV.FAR then
-   local stage=part:GetAttribute('Stage') or 0
-   while rec.stage<stage do rec.stage+=1;self:stageUp(rec,rec.stage) end
-   local hits=part:GetAttribute('HitSerial') or 0
-   if hits~=rec.hits then rec.hits=hits;self:hit(rec) end
-   local loose=part:GetAttribute('Loose')==true
-   local grip=part:GetAttribute('Grip') or 3
-   -- The knock springs back (stiff, a little bounce).
-   rec.joltV+=(-rec.jolt*220-rec.joltV*15)*dt;rec.jolt+=rec.joltV*dt
-   rec.hopV+=(-rec.hop*260-rec.hopV*16)*dt;rec.hop+=rec.hopV*dt
-   local moving=rec.jolt.Magnitude>1e-3 or rec.joltV.Magnitude>1e-3 or math.abs(rec.hop)>1e-3
-   local shiver=not loose and grip<=2 and not reduced
-   if loose or shiver or moving or stage>0 or rec.placedAt~=part.CFrame then
-    rec.placedAt=part.CFrame
-    local wobble=CFrame.identity
-    if shiver then
-     -- Two cells left: it shivers, now and then a harder shudder.
-     local t=clock*34+rec.seed
-     local burst=math.max(0,math.sin(clock*2.1+rec.seed))^8
-     local amp=.012+.05*burst
-     wobble=CFrame.Angles(math.noise(t,1.3)*amp,math.noise(2.7,t)*amp,math.noise(t,4.1)*amp)
-    end
-    local cf=part.CFrame*CFrame.new(0,rec.hop,0)*CFrame.Angles(rec.jolt.X,rec.jolt.Y,rec.jolt.Z)*wobble
-    rec.gem.CFrame=cf
-    rec.core.CFrame=cf
-    for _,c in ipairs(rec.cracks) do c.part.CFrame=cf*c.rel end
-   end
-   -- Glow by stage, breathing, flashing at each hit.
-   local glow=GV.GLOW
-   local flash=math.max(0,1-(clock-(rec.flashAt or -10))/.35)
-   local breathe=.5+.5*math.sin(clock*(2+stage*1.6)+rec.seed)
-   local bright=glow.light[stage+1]*(.8+.2*breathe)+flash*2.5*(stage+1)/2
-   rec.pl.Enabled=bright>.02
-   rec.pl.Brightness=bright
-   rec.core.Transparency=math.clamp(glow.core[stage+1]-.08*breathe*math.min(stage,1)-flash*.35,0,1)
-   rec.sparkle.Rate=reduced and 0 or glow.rate[stage+1]
-   if stage>0 then
-    local t=math.clamp(.25-.2*breathe-flash*.25,0,1)
-    for _,c in ipairs(rec.cracks) do c.part.Transparency=t end
-   end
+  elseif (part:GetAttribute('FlyAt') or 0)>0 then self:stepFlight(rec,clock,serverNow)
+  elseif (part.Position-eye).Magnitude<=GV.FAR or (part:GetAttribute('RopedBy') or 0)~=0 then self:step(rec,clock,dt,serverNow,reduced)
   end
  end
- -- Shards: a hand-flown fall, spinning, shrinking away at the end.
+ self:stepRope(clock,dt,serverNow)
+ -- Hand-flown pieces: shell, chips and knocked-out rock fly, spin, land
+ -- with a bounce or two, then shrink away.
+ for i=#self.debris,1,-1 do
+  local s=self.debris[i]
+  local age=clock-s.born
+  if age>=s.life or not s.part.Parent then s.part:Destroy();table.remove(self.debris,i)
+  else
+   s.vel+=Vector3.new(0,GV.GRAVITY,0)*dt;s.pos+=s.vel*dt
+   local bottom=s.floor+s.size.Y*.4
+   if s.pos.Y<bottom then
+    s.pos=Vector3.new(s.pos.X,bottom,s.pos.Z)
+    if s.vel.Y<-3 then s.vel=Vector3.new(s.vel.X*.5,-s.vel.Y*.3,s.vel.Z*.5);s.spin*=.5
+    else s.vel=Vector3.new(s.vel.X*.8,0,s.vel.Z*.8);s.spin*=.85 end
+   end
+   s.rot=s.rot*CFrame.Angles(s.spin.X*dt,s.spin.Y*dt,s.spin.Z*dt)
+   local k=math.clamp((s.life-age)/(s.life*.3),0,1)
+   s.part.Size=s.size*k
+   s.part.CFrame=CFrame.new(s.pos)*s.rot
+  end
+ end
+ -- Knocked-up slabs: up out of the ground at once, a hold, then sink away.
+ for i=#self.slabs,1,-1 do
+  local s=self.slabs[i]
+  local age=clock-s.born
+  if age>=s.hold+.9 then s.part:Destroy();table.remove(self.slabs,i)
+  else
+   local rise=1-(1-math.clamp(age/.08,0,1))^2
+   local sink=ease((age-s.hold)/.9)
+   s.part.CFrame=s.frame-Vector3.yAxis*(s.depth*(1-rise)+s.depth*sink)
+  end
+ end
+ -- Crystal shards of a break: a hand-flown fall, spinning, shrinking away.
  for i=#self.shards,1,-1 do
   local s=self.shards[i]
   local age=clock-s.born
@@ -452,17 +685,17 @@ function GV:update()
    if f.grade then f.grade.Brightness=v end
   end
  end
- -- Beams of drones no longer drawn.
- for id,b in pairs(self.beams) do
-  if clock-(b.seen or 0)>1 then b.root:Destroy();self.beams[id]=nil end
- end
 end
 function GV:destroy()
  self.closed=true
  for _,c in ipairs(self.connections) do c:Disconnect() end
+ self:ropeDestroy()
  for part in pairs(self.records) do self:remove(part) end
  for _,f in ipairs(self.flashes) do if f.grade then f.grade:Destroy() end end
  self.folder:Destroy()
 end
+
+-- The rope, the chip, the puller's pose and the crew's ropes (GeodeRope).
+require('./GeodeRope')(GV,Nodes)
 
 return GV

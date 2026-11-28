@@ -21,6 +21,9 @@
 -- and every client get the same list without sending it. Takes the DigCube
 -- module as an argument (no require, so the bundles stay small).
 local S={}
+-- Off (owner, Nov 27: "remove the large ores stickign out of fields"): no
+-- cluster is drawn and no rock is kept for one; the code stays.
+S.ON=false
 S.SEED=26112026
 S.HUB_CLEAR=228 -- studs: none this close to the hub (past the plot ring's corners)
 S.EDGE=40 -- studs: none this close to the field's edge
@@ -115,6 +118,7 @@ end
 function S.sites(D: any): {any}
  if cache then return cache end
  local out={}
+ if not S.ON then cache=out;return out end
  if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then cache=out;return out end
  for k,seed in ipairs(D.BIOME_SEEDS) do
   local kind=D.BIOMES[seed[3]]

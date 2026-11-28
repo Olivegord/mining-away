@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 27 — geodes on a rope: no ores sticking out; rope, back out taut, hold to pull, three stages, fly out, fall on your behind
+
+"remove the large ores stickign out of fields and rework buried ores. they are currently super frustrating because you see most of it and hitting it does nothing. new idea, as soon as you uncover one, you can attath a rope to it (all your drones throw ropes too (same rope for pulling ores) you can then make the line taut by walking away from your field (behing the scenes this means at least a few studs away from the nearest hole. then you hold a button to pull (when you do your drones start pulling and shaking and your character starts slowly walking away and the rock starts shaking and it has the three stages with a pause and then finnaly it flys out with an arc landing right where the player's position is. luckily, because the player was pulling and the tension is gone there is an animation where the player falls on their behind and the drones also fly back a bit before settling. when the rock lands, it should have screenshake and stuff, and disloge some fake effect rocks where it lands. overall super satisfying." "one more thing, the buried ores should have a shell around them made of rock, like a geode with small cracks, this shell falls away with the three stages and particles. overall this should be one of the most fun parts of the game"
+
+Read: the giant ore spires and the gems poking out of the ground are gone; every gem is buried in a rock shell (a geode with small glowing cracks). The pickaxe no longer works on a gem. Once you dig to one, a key ropes it and your drones throw ropes too (the tether's rope). The line goes taut once you stand a few studs from the nearest hole; holding the key then pulls: the drones strain and shake, you back away slowly, the geode shakes, and through three stages with a pause each its shell falls away in thirds with particles. Then it flies in an arc to land where you stand, you fall on your behind, the drones are thrown back and settle, and the landing shakes the screen and knocks fake rocks out of the ground. The fun centre of the game. Built in PROJECT_STATE.
+
 ## November 27 — one drone feel: helpers fly and nap like the miners; a wider, calmer flock
 
 "restore drone feel. the mining drones have the correct weight and feel. the other drones are far too floaty and never sleep. standardize this. also make drones fly a little further apart, and better boid behavior"

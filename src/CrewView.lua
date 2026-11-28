@@ -608,8 +608,11 @@ end
 -- within DIG_REACH, else the rock just in front of you.
 -- A loose buried gem (workspace.GemNodes, Loose) in pickaxe reach: the one
 -- under the aim, else the nearest one in front of you. Its id and a point
--- on it, or nil.
+-- on it, or nil. Off since the geodes come out on a rope (owner, Nov 27:
+-- "hitting it does nothing"): the pickaxe only digs rock (GEM_SWINGS).
+local GEM_SWINGS=false
 function View:gemTarget(root,ray)
+ if not GEM_SWINGS then return nil end
  local folder=workspace:FindFirstChild('GemNodes')
  if not folder then return nil end
  local loose={}
@@ -1302,8 +1305,10 @@ function View.new(refs)
   for i,keys in ipairs(KEYS) do
    if input.KeyCode==keys[1] or input.KeyCode==keys[2] then self:fire(i) end
   end
-  -- (E tethers a gem while its prompt shows: GemTether, MA_TetherReady.)
-  local tether=input.KeyCode==Enum.KeyCode.E and Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_TetherReady')==true
+  -- (E tethers a gem while its prompt shows: GemTether, MA_TetherReady; it
+  -- ropes and pulls a geode while its chip shows: GemNodeView, MA_RopeReady.)
+  local me=Players.LocalPlayer
+  local tether=input.KeyCode==Enum.KeyCode.E and me~=nil and (me:GetAttribute('MA_TetherReady')==true or me:GetAttribute('MA_RopeReady')==true)
   for _,tool in ipairs(TOOLS) do
    for _,key in ipairs(tool.keys) do
     if input.KeyCode==key and not tether then

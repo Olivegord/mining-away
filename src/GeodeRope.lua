@@ -1,0 +1,551 @@
+-- The geode rope (owner, Nov 27: "as soon as you uncover one, you can
+-- attath a rope to it (all your drones throw ropes too (same rope for
+-- pulling ores) you can then make the line taut by walking away from your
+-- field ... then you hold a button to pull (when you do your drones start
+-- pulling and shaking and your character starts slowly walking away and the
+-- rock starts shaking ... finnaly it flys out with an arc landing right
+-- where the player's position is. luckily, because the player was pulling
+-- and the tension is gone there is an animation where the player falls on
+-- their behind and the drones also fly back a bit before settling").
+--
+-- Part of GemNodeView (GeodeRope(GV, Nodes) adds these methods). Client
+-- only; the server decides (Server scene.geode*), this draws and asks:
+--  * the chip: over the nearest uncovered geode in reach and in sight,
+--    "E Rope"; once roped "Back up" until the line is taut, then "Hold",
+--    with three squares filling as the pull goes (the stages). E (gamepad
+--    D-pad up) or a click / touch on the chip. MA_RopeReady tells the
+--    pickaxe key and the other E actions to stand aside.
+--  * the ropes: the tether's own rope (Rope, a verlet line), thrown from
+--    your hands and from each drone of yours that the server put on it
+--    (the drone's GeodeRope); slack and sagging until taut, then straight
+--    and pale. When it flies they let go and whip back.
+--  * the puller (on every client): leaning back, arms out on the rope while
+--    pulling; when it flies, a fall onto their behind, a bounce, getting up.
+--    Drawn by turning the joints' C0, so it sits on any animation.
+--  * your own character while you pull: it faces the geode and backs away
+--    slowly (ROPE.WALK); on the fall it slides back a step and holds still.
+--  * the crew: drones on a rope lean back and shake while the pull is on,
+--    and are thrown back a few studs when it comes out, then settle.
+local Players=game:GetService('Players')
+local UIS=game:GetService('UserInputService')
+local Rope=require('./Rope')
+local ROPE=Color3.fromRGB(214,190,140) -- the tether's rope
+local ROPE_TAUT=Color3.fromRGB(255,236,190)
+local HOOK=Color3.fromRGB(70,66,64)
+local SOOT=Color3.fromRGB(78,73,72)
+local BONE=Color3.fromRGB(246,244,243)
+local THROW=.32 -- seconds a rope takes to fly out to the geode
+local LET_GO=.9 -- seconds a rope let go of hangs before it is gone
+local KEYS={[Enum.KeyCode.E]=true,[Enum.KeyCode.DPadUp]=true}
+-- Poses: radians each joint turns about its parent's x (forward is +: the
+-- body back, the arms and legs forward; the knee bends with -), `drop` the
+-- studs the body sinks. The fall's drop is measured to sit on the ground.
+local PULL={root=.3,drop=.35,waist=.08,rs=1.25,ls=1.25,rh=.2,lh=.2,rk=-.35,lk=-.35}
+local FALL={root=.55,waist=.15,rs=-.85,ls=-.85,rh=1,lh=1,rk=-.45,lk=-.45}
+local JOINTS={
+ root={{'LowerTorso','Root'},{'HumanoidRootPart','RootJoint'}},
+ waist={{'UpperTorso','Waist'}},
+ rs={{'RightUpperArm','RightShoulder'},{'Torso','Right Shoulder'}},
+ ls={{'LeftUpperArm','LeftShoulder'},{'Torso','Left Shoulder'}},
+ rh={{'RightUpperLeg','RightHip'},{'Torso','Right Hip'}},
+ lh={{'LeftUpperLeg','LeftHip'},{'Torso','Left Hip'}},
+ rk={{'RightLowerLeg','RightKnee'}},
+ lk={{'LeftLowerLeg','LeftKnee'}},
+}
+local FALL_SLIDE=2.2 -- studs you slide back as you go down
+local function ease(u) u=math.clamp(u,0,1);return u*u*(3-2*u) end
+local function flat(v) return Vector3.new(v.X,0,v.Z) end
+
+-- Where a character holds the rope: between its hands.
+local function handsOf(character)
+ local r=character:FindFirstChild('RightHand');local l=character:FindFirstChild('LeftHand')
+ if r and l then return (r.Position+l.Position)*.5 end
+ local arm=character:FindFirstChild('Right Arm')
+ if arm then return arm.CFrame:PointToWorldSpace(Vector3.new(0,-1,0)) end
+ local root=character:FindFirstChild('HumanoidRootPart')
+ return root and root.CFrame:PointToWorldSpace(Vector3.new(0,0,-1.5)) or nil
+end
+
+return function(GV,Nodes)
+ local R=Nodes.ROPE
+
+ function GV:ropeInit()
+  self.ropes={} -- key -> {rope, hook, rec, born, bit, released}
+  self.crew={} -- drone id -> {rec, seen, from, phase}
+  self.recoils={} -- drone id -> {at, away}
+  self.poses={} -- character -> pose
+  self.holding=false
+  local folder=Instance.new('Folder');folder.Name='GeodeRopes';folder.Parent=self.folder
+  self.ropeFolder=folder
+  -- The chip sits on an invisible anchor moved to the geode.
+  local anchor=Instance.new('Part');anchor.Name='GeodeChipAnchor';anchor.Anchored=true;anchor.CanCollide=false
+  anchor.CanQuery=false;anchor.CanTouch=false;anchor.Transparency=1;anchor.Size=Vector3.one*.2;anchor.Parent=folder
+  self.chipAnchor=anchor
+  local gui=Instance.new('BillboardGui');gui.Name='GeodeChip';gui.Size=UDim2.fromOffset(128,44)
+  gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.Active=true;gui.ResetOnSpawn=false;gui.Enabled=false;gui.Adornee=anchor
+  -- Flat: a bone key square on a soot block, three squares under it.
+  local mono=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+  local button=Instance.new('TextButton');button.BackgroundColor3=SOOT;button.BorderSizePixel=0
+  button.Size=UDim2.new(1,0,0,32);button.AutoButtonColor=false;button.Text='';button.Parent=gui
+  if self.ctx.mesh then pcall(self.ctx.mesh,button,'dusk',{ZIndex=1}) end
+  local key=Instance.new('TextLabel');key.BackgroundColor3=BONE;key.BorderSizePixel=0;key.Size=UDim2.fromOffset(32,32);key.ZIndex=3
+  key.FontFace=mono;key.TextSize=17;key.TextColor3=SOOT;key.Text='E';key.Parent=button
+  local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-42,1,0);word.Position=UDim2.fromOffset(42,0)
+  word.FontFace=mono;word.TextSize=16;word.TextColor3=BONE;word.TextXAlignment=Enum.TextXAlignment.Left;word.Text='Rope';word.ZIndex=3;word.Parent=button
+  local bar=Instance.new('Frame');bar.BackgroundTransparency=1;bar.Size=UDim2.new(1,0,0,8);bar.Position=UDim2.fromOffset(0,36);bar.Parent=gui
+  local fills={}
+  for i=1,3 do
+   local cell=Instance.new('Frame');cell.BackgroundColor3=SOOT;cell.BackgroundTransparency=.25;cell.BorderSizePixel=0
+   cell.Size=UDim2.fromOffset(40,8);cell.Position=UDim2.fromOffset((i-1)*44,0);cell.Parent=bar
+   local fill=Instance.new('Frame');fill.BackgroundColor3=BONE;fill.BorderSizePixel=0;fill.Size=UDim2.fromScale(0,1);fill.Parent=cell
+   fills[i]=fill
+  end
+  local me=Players.LocalPlayer
+  local holder=me and me:FindFirstChildOfClass('PlayerGui')
+  gui.Parent=holder or folder
+  self.chip=gui;self.chipKey=key;self.chipWord=word;self.chipBar=bar;self.chipFills=fills
+  local function pointer(input)
+   return input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch
+  end
+  self.ropeInputs={
+   button.InputBegan:Connect(function(input) if pointer(input) then self:ropePress() end end),
+   button.InputEnded:Connect(function(input) if pointer(input) then self:ropeRelease() end end),
+   UIS.InputBegan:Connect(function(input,processed)
+    if not KEYS[input.KeyCode] or UIS:GetFocusedTextBox() then return end
+    -- (A prompt that took the key wins over a new rope, not over a pull.)
+    if processed and not (self.chipState and self.chipState.kind~='rope') then return end
+    self:ropePress()
+   end),
+   UIS.InputEnded:Connect(function(input) if KEYS[input.KeyCode] then self:ropeRelease() end end),
+   UIS.WindowFocusReleased:Connect(function() self:ropeRelease() end),
+  }
+ end
+
+ -- E (or the chip) pressed: rope the geode it shows, or start pulling.
+ function GV:ropePress()
+  local state=self.chipState
+  if not state then return end
+  local net=self.ctx.net
+  if state.kind=='rope' then
+   if net then net:FireServer('GeodeRope',{id=state.rec.id}) end
+   if self.ctx.audio then self.ctx.audio:play('flag_throw',state.rec.part.Position,{level=.7,pitch=1.1}) end
+   self.threwAt=os.clock()
+  elseif not self.holding then
+   self.holding=state.rec.id
+   if net then net:FireServer('GeodePull',{id=state.rec.id,on=true}) end
+  end
+ end
+ function GV:ropeRelease()
+  local id=self.holding
+  if not id then return end
+  self.holding=false
+  if self.ctx.net then self.ctx.net:FireServer('GeodePull',{id=id,on=false}) end
+ end
+
+ -- A rope from `a` (hands or a drone) to the geode's shell, facing `a`.
+ function GV:ropeEnd(rec,a)
+  local at=rec.frame and rec.frame.Position or rec.part.Position
+  local d=a-at
+  local shell=rec.r*(Nodes.SHELL.ACROSS*.92-.12*math.min(rec.stage,3))
+  return at+(d.Magnitude>.1 and d.Unit or Vector3.yAxis)*shell
+ end
+ function GV:ropeMake(key,rec,a,width,quiet)
+  local rope=Rope.new(self.ropeFolder,{nodes=10,width=width,color=ROPE,name='GeodeRope'})
+  rope:reset(a)
+  local hook=Instance.new('Part');hook.Name='GeodeHook';hook.Anchored=true;hook.CanCollide=false;hook.CanQuery=false;hook.CanTouch=false
+  hook.CastShadow=false;hook.Material=Enum.Material.Metal;hook.Color=HOOK;hook.Size=Vector3.new(.32,.32,.5)*(width/.13);hook.CFrame=CFrame.new(a)
+  hook.Parent=self.ropeFolder
+  local rp={rope=rope,hook=hook,rec=rec,born=os.clock(),quiet=quiet}
+  self.ropes[key]=rp
+  return rp
+ end
+ -- One frame of a rope held at `a`: thrown out on a little arc, then slack
+ -- (sagging) or taut (straight and pale).
+ function GV:ropeHold(rp,a,taut,clock,dt)
+  local b=self:ropeEnd(rp.rec,a)
+  local distance=(b-a).Magnitude
+  local u=(clock-rp.born)/THROW
+  local tip,length=b,taut and distance or distance*1.12+1.5
+  if u<1 then
+   local k=1-(1-u)^2
+   tip=a:Lerp(b,k)+Vector3.yAxis*(distance*.22*4*k*(1-k))
+   length=(tip-a).Magnitude*1.05+.5
+  elseif not rp.bit then
+   rp.bit=true
+   if self.ctx.audio and not rp.quiet then self.ctx.audio:play('claw_snap',b,{level=.6,pitch=1.2}) end
+  end
+  rp.rope:style(taut and u>=1 and ROPE_TAUT or ROPE)
+  rp.rope:step(a,tip,length,dt)
+  local dir=tip-a
+  rp.hook.CFrame=CFrame.lookAt(tip,tip+(dir.Magnitude>.01 and dir.Unit or Vector3.zAxis))
+  rp.last=a;rp.length=length
+ end
+ -- Let go (it flew, or snapped): the far end whips back toward `a` and
+ -- falls, the line hangs a moment and is gone.
+ function GV:ropeLetGo(key,snap)
+  local rp=self.ropes[key]
+  if not rp or rp.released then return end
+  rp.released=os.clock()
+  local rope=rp.rope
+  local a=rp.last or rope.nodes[1]
+  local back=a-rope.nodes[rope.n]
+  local whip=back.Magnitude>.1 and back.Unit*(snap and 1.4 or .8) or Vector3.zero
+  for i=2,rope.n do rope.prev[i]=rope.nodes[i]-whip*((i-1)/(rope.n-1)) end
+  rp.hook.Transparency=1
+  if snap and self.ctx.audio then self.ctx.audio:play('flag_swish',a,{level=.8,pitch=1.2}) end
+ end
+ function GV:ropeDrop(key)
+  local rp=self.ropes[key]
+  if not rp then return end
+  rp.rope:destroy();rp.hook:Destroy()
+  self.ropes[key]=nil
+ end
+
+ -- Each drone's frame (Client, while it draws the crew): which geode it is
+ -- roped to (GeodeRope) and where it is, for its rope and its pose.
+ function GV:droneBeam(source,from)
+  local id=source:GetAttribute('DroneId')
+  if type(id)~='string' then return end
+  local target=source:GetAttribute('GeodeRope')
+  local rec=type(target)=='string' and target~='' and self.byId[target] or nil
+  local c=self.crew[id]
+  if rec and rec.gem then
+   if not c or c.rec~=rec then c={rec=rec,phase=math.random()*100};self.crew[id]=c end
+   c.seen=os.clock();c.from=from
+  elseif c then c.from=from end
+ end
+ -- A drone's drawn frame: leaning back and shaking on a rope being pulled,
+ -- thrown back a little (and settling) when its geode comes out.
+ function GV:dronePose(source,pose)
+  local id=source:GetAttribute('DroneId')
+  if type(id)~='string' then return pose end
+  local clock=os.clock()
+  local rc=self.recoils[id]
+  if rc then
+   local t=clock-rc.at
+   if t>1.5 then self.recoils[id]=nil;return pose end
+   local k=(1-math.exp(-14*t))*math.exp(-3*t)*1.3
+   pose=CFrame.new(rc.away*3.4*k+Vector3.yAxis*.8*k)*pose
+   return CFrame.new(pose.Position)*CFrame.fromAxisAngle(Vector3.yAxis:Cross(rc.away).Unit,.5*k)*pose.Rotation
+  end
+  local c=self.crew[id]
+  if not c or not c.rec.pulling or clock-(c.seen or 0)>.3 then return pose end
+  local at=c.rec.frame and c.rec.frame.Position or c.rec.part.Position
+  local away=flat(pose.Position-at)
+  if away.Magnitude<.1 then return pose end
+  away=away.Unit
+  local t=clock*30+c.phase
+  local amp=(.12+.2*c.rec.tension)*(self:reduced() and .3 or 1)
+  local shake=Vector3.new(math.noise(t,.3),math.noise(.6,t)*.5,math.noise(t,1.7))*amp
+  local lean=.22+.14*c.rec.tension+math.noise(t*.3,2.2)*.05
+  return CFrame.new(pose.Position+shake)*CFrame.fromAxisAngle(Vector3.yAxis:Cross(away).Unit,lean)*pose.Rotation
+ end
+
+ -- Poses (on every client): `pose` is per character.
+ function GV:poseOf(character)
+  local st=self.poses[character]
+  if st then return st end
+  st={character=character,joints={},pull=0,goal=0}
+  for name,options in pairs(JOINTS) do
+   for _,o in ipairs(options) do
+    local holder=character:FindFirstChild(o[1])
+    local motor=holder and holder:FindFirstChild(o[2])
+    if motor and motor:IsA('Motor6D') then st.joints[name]={motor=motor,base=motor.C0};break end
+   end
+  end
+  self.poses[character]=st
+  return st
+ end
+ function GV:poseRestore(st)
+  for _,j in pairs(st.joints) do if j.motor.Parent then j.motor.C0=j.base end end
+  self.poses[st.character]=nil
+ end
+ -- The fall onto your behind, from `at` (server time): down in .2 s, a
+ -- little bounce, sitting until 1.15 s, up again by 1.6 s. Its weight 0..1,
+ -- a bounce (studs up) and whether it is over.
+ local function fallCurve(t)
+  if t<0 then return 0,0,false end
+  if t<.2 then local u=t/.2;return u*u,0,false end
+  if t<.4 then return 1,math.sin((t-.2)/.2*math.pi)*.18,false end
+  if t<1.15 then return 1,0,false end
+  if t<1.6 then return 1-ease((t-1.15)/.45),0,false end
+  return 0,0,true
+ end
+ function GV:poseFall(character,at)
+  local st=self:poseOf(character)
+  local root=character:FindFirstChild('HumanoidRootPart')
+  local body=character:FindFirstChild('LowerTorso') or character:FindFirstChild('Torso')
+  local drop=1.6
+  if root and body then
+   local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.FilterDescendantsInstances={character,self.folder}
+   local hit=workspace:Raycast(root.Position,Vector3.yAxis*-12,params)
+   local humanoid=character:FindFirstChildOfClass('Humanoid')
+   local ground=hit and hit.Position.Y or root.Position.Y-((humanoid and humanoid.HipHeight or 2)+root.Size.Y*.5)
+   drop=math.clamp(body.Position.Y-body.Size.Y*.5-ground-.2,.5,3.2)
+  end
+  st.fall={at=at,drop=drop};st.goal=0;st.pull=0
+ end
+ function GV:stepPoses(serverNow,dt)
+  local want={}
+  for _,rec in pairs(self.byId) do
+   local part=rec.part
+   local by=part:GetAttribute('RopedBy') or 0
+   if by~=0 and (part:GetAttribute('FlyAt') or 0)==0 then
+    local player=Players:GetPlayerByUserId(by)
+    local character=player and player.Character
+    if character then want[character]=part:GetAttribute('Pulling')==true and 1 or (part:GetAttribute('Taut')==true and .35 or 0) end
+   end
+  end
+  for character,goal in pairs(want) do if goal>0 then self:poseOf(character).goal=goal end end
+  local clock=os.clock()
+  for character,st in pairs(self.poses) do
+   if not character.Parent then self.poses[character]=nil
+   else
+    if not want[character] then st.goal=0 end
+    st.pull+=(st.goal-st.pull)*math.min(1,dt*6)
+    local fw,bounce,done=0,0,false
+    if st.fall then
+     fw,bounce,done=fallCurve(serverNow-st.fall.at)
+     if done then st.fall=nil;fw=0 end
+    end
+    if st.pull<.01 and not st.fall then self:poseRestore(st)
+    else
+     local pw=st.pull*(1-fw)
+     local strain=math.noise(clock*9,st.pull)*.04*pw
+     for name,j in pairs(st.joints) do
+      if j.motor.Parent then
+       local angle=pw*(PULL[name] or 0)+fw*(FALL[name] or 0)
+       local drop=0
+       if name=='root' then
+        angle+=strain+bounce*.4
+        drop=pw*PULL.drop+(st.fall and fw*st.fall.drop or 0)-bounce
+       end
+       local base=j.base
+       j.motor.C0=CFrame.new(base.Position-Vector3.yAxis*drop)*CFrame.Angles(angle,0,0)*base.Rotation
+      end
+     end
+    end
+   end
+  end
+ end
+
+ -- Your own character: facing the geode and backing away while you pull,
+ -- sliding back and sitting still through the fall. Walk speed and turning
+ -- are changed by the amounts taken, given back after (like the bag's
+ -- other slow-downs).
+ function GV:takeControl(humanoid,speed)
+  if humanoid.AutoRotate then humanoid.AutoRotate=false;self.turned=humanoid end
+  local have=self.walkSlow or 0
+  local base=humanoid.WalkSpeed+have
+  local slow=math.max(0,base-speed)
+  if math.abs(slow-have)>1e-3 then humanoid.WalkSpeed=base-slow;self.walkSlow=slow;self.walkHumanoid=humanoid end
+ end
+ function GV:releaseControl()
+  if self.turned then if self.turned.Parent then self.turned.AutoRotate=true end;self.turned=nil end
+  local have=self.walkSlow or 0
+  if have>0 and self.walkHumanoid and self.walkHumanoid.Parent then self.walkHumanoid.WalkSpeed+=have end
+  self.walkSlow=0;self.walkHumanoid=nil
+ end
+ local function face(root,dir,dt)
+  if dir.Magnitude<.1 then return end
+  local want=CFrame.lookAt(root.Position,root.Position+dir.Unit)
+  root.CFrame=root.CFrame:Lerp(want,math.min(1,dt*12))
+ end
+ function GV:stepMine(mine,serverNow,dt)
+  local me=Players.LocalPlayer
+  local character=me and me.Character
+  local humanoid=character and character:FindFirstChildOfClass('Humanoid')
+  local root=character and character:FindFirstChild('HumanoidRootPart')
+  if not humanoid or not root or humanoid.Health<=0 then self.myFall=nil;self:releaseControl();return end
+  local fall=self.myFall
+  if fall then
+   local t=serverNow-fall.at
+   if t<1.5 then
+    self:takeControl(humanoid,0)
+    humanoid:Move(Vector3.zero,false);humanoid.Jump=false
+    if t<.22 then root.CFrame+=fall.away*(FALL_SLIDE/.11)*(1-t/.22)*dt end
+    face(root,-fall.away,dt)
+    return
+   end
+   self.myFall=nil
+  end
+  local part=mine and mine.rec.part
+  if part and self.holding==mine.rec.id and part:GetAttribute('Taut')==true then
+   local toward=flat((mine.rec.frame and mine.rec.frame.Position or part.Position)-root.Position)
+   self:takeControl(humanoid,R.WALK)
+   face(root,toward,dt)
+   local backing=part:GetAttribute('Pulling')==true and serverNow>=(part:GetAttribute('PauseUntil') or 0)
+   humanoid:Move(backing and toward.Magnitude>.1 and -toward.Unit or Vector3.zero,false)
+  else
+   self:releaseControl()
+  end
+ end
+
+ -- Which geode to offer: the nearest uncovered one in reach, on screen and
+ -- not behind rock (a ray against the dig's rock only, a few times a second).
+ function GV:rocks(clock)
+  if self.rockList and clock<(self.rockAt or 0) then return self.rockList end
+  local list={}
+  local world=workspace:FindFirstChild('MiningAway')
+  local field=world and world:FindFirstChild('DigField')
+  if field then for _,holder in ipairs(field:GetChildren()) do local rock=holder:FindFirstChild('Rock');if rock then table.insert(list,rock) end end end
+  local params=self.rockParams or RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;params.FilterDescendantsInstances=list
+  self.rockParams=params;self.rockList=list;self.rockAt=clock+2
+  return list
+ end
+ function GV:inSight(rec,camera,clock)
+  if clock<(rec.sightAt or 0) then return rec.sight end
+  rec.sightAt=clock+.15
+  local at=rec.frame and rec.frame.Position or rec.part.Position
+  local _,onScreen=camera:WorldToViewportPoint(at)
+  if not onScreen then rec.sight=false;return false end
+  self:rocks(clock)
+  local from=camera.CFrame.Position
+  local hit=workspace:Raycast(from,at-from,self.rockParams)
+  rec.sight=not hit or (hit.Position-at).Magnitude<rec.r*1.4
+  return rec.sight
+ end
+ function GV:stepChip(mine,clock,serverNow)
+  local me=Players.LocalPlayer
+  local state=nil
+  if mine then
+   local part=mine.rec.part
+   state={kind=part:GetAttribute('Taut')==true and 'pull' or 'back',rec=mine.rec}
+  elseif me and me:GetAttribute('MA_TetherReady')~=true and not self.myFall then
+   local root=me.Character and me.Character:FindFirstChild('HumanoidRootPart')
+   local camera=workspace.CurrentCamera
+   if root and camera then
+    local best,score=nil,R.PROMPT
+    for _,rec in pairs(self.byId) do
+     local part=rec.part
+     if rec.gem and not rec.broken and part:GetAttribute('Exposed')==true and (part:GetAttribute('RopedBy') or 0)==0
+      and (part:GetAttribute('FlyAt') or 0)==0 and (part:GetAttribute('BrokenAt') or 0)==0 then
+      local d=(part.Position-root.Position).Magnitude
+      if d<score and self:inSight(rec,camera,clock) then best,score=rec,d end
+     end
+    end
+    if best then state={kind='rope',rec=best} end
+   end
+  end
+  self.chipState=state
+  if me and (me:GetAttribute('MA_RopeReady')==true)~=(state~=nil) then me:SetAttribute('MA_RopeReady',state~=nil or nil) end
+  local gui=self.chip
+  if not state then if gui.Enabled then gui.Enabled=false end;return end
+  local rec=state.rec
+  local at=rec.frame and rec.frame.Position or rec.part.Position
+  self.chipAnchor.Position=at+Vector3.yAxis*(rec.r*Nodes.SHELL.UP+1.6)
+  local word='Rope'
+  if state.kind=='back' then word='Back up'
+  elseif state.kind=='pull' then word=self.holding==rec.id and 'Pull' or 'Hold' end
+  if self.chipWord.Text~=word then self.chipWord.Text=word end
+  self.chipKey.BackgroundTransparency=state.kind=='back' and .55 or 0
+  self.chipBar.Visible=state.kind~='rope'
+  if state.kind~='rope' then
+   local pull=rec.part:GetAttribute('Pull') or 0
+   for i,fill in ipairs(self.chipFills) do fill.Size=UDim2.fromScale(math.clamp(pull-(i-1),0,1),1) end
+  end
+  gui.Enabled=true
+ end
+
+ -- Everything the rope draws and asks for, once a frame (GV:update).
+ function GV:stepRope(clock,dt,serverNow)
+  local me=Players.LocalPlayer
+  local mine=nil
+  local live={}
+  for _,rec in pairs(self.byId) do
+   local part=rec.part
+   local by=part:GetAttribute('RopedBy') or 0
+   local flyAt=part:GetAttribute('FlyAt') or 0
+   -- Out it comes: the puller falls, the crew is thrown back, ropes let go.
+   if flyAt>0 and not rec.fallSeen then
+    rec.fallSeen=true
+    if serverNow-flyAt<1 then
+     local player=Players:GetPlayerByUserId(part:GetAttribute('FlyBy') or 0)
+     local character=player and player.Character
+     if character then
+      self:poseFall(character,flyAt)
+      local root=character:FindFirstChild('HumanoidRootPart')
+      -- (The bump as you land on it.)
+      if root and self.ctx.audio then local audio=self.ctx.audio;task.delay(.18,function() audio:play('flag_dirt',root.Position,{level=.7,pitch=.9}) end) end
+      if player==me and root then
+       self:ropeRelease()
+       local from=part:GetAttribute('FlyFrom')
+       local away=typeof(from)=='Vector3' and flat(root.Position-from) or Vector3.zero
+       self.myFall={at=flyAt,away=away.Magnitude>.1 and away.Unit or -root.CFrame.LookVector}
+      end
+     end
+     for id,c in pairs(self.crew) do
+      if c.rec==rec then
+       local away=c.from and flat(c.from-(rec.frame and rec.frame.Position or part.Position)) or Vector3.zero
+       if away.Magnitude>.1 then self.recoils[id]={at=clock,away=away.Unit} end
+      end
+     end
+    end
+   end
+   if by~=0 and flyAt==0 and rec.gem then
+    local player=Players:GetPlayerByUserId(by)
+    local character=player and player.Character
+    local a=character and handsOf(character)
+    if a then
+     local key='p'..rec.id
+     local rp=self.ropes[key]
+     if rp and rp.released then self:ropeDrop(key);rp=nil end
+     if not rp then
+      rp=self:ropeMake(key,rec,a,.13,false)
+      -- (Your own throw was heard when you pressed.)
+      if player~=me and self.ctx.audio then self.ctx.audio:play('flag_throw',a,{level=.6,pitch=1.1}) end
+     end
+     local taut=part:GetAttribute('Taut')==true
+     if player==me then
+      mine={rec=rec}
+      if taut and not rec.wasTaut and self.ctx.audio then self.ctx.audio:play('parcel_latch',a,{level=.6,pitch=1.15}) end
+     end
+     if rec.pulling and not rec.wasPulling and self.ctx.audio then self.ctx.audio:play('geode_windup',rec.part.Position,{level=.5,pitch=.9}) end
+     rec.wasTaut=taut;rec.wasPulling=rec.pulling
+     self:ropeHold(rp,a,taut,clock,dt)
+     live[key]=true
+    end
+   end
+  end
+  -- The crew's ropes, from each drone the server put on one.
+  for id,c in pairs(self.crew) do
+   local key='d'..id
+   if c.seen and clock-c.seen<.3 and c.from and (c.rec.part:GetAttribute('FlyAt') or 0)==0 and (c.rec.part:GetAttribute('RopedBy') or 0)~=0 then
+    local rp=self.ropes[key]
+    if rp and (rp.released or rp.rec~=c.rec) then self:ropeDrop(key);rp=nil end
+    if not rp then rp=self:ropeMake(key,c.rec,c.from,.09,true) end
+    self:ropeHold(rp,c.from,c.rec.part:GetAttribute('Taut')==true,clock,dt)
+    live[key]=true
+   elseif not c.seen or clock-c.seen>2 then self.crew[id]=nil end
+  end
+  -- Ropes no longer held: let go, hang, gone.
+  for key,rp in pairs(self.ropes) do
+   if not live[key] then
+    if not rp.released then self:ropeLetGo(key,(serverNow-(rp.rec.part:GetAttribute('SnapAt') or 0))<.5) end
+    local age=clock-rp.released
+    if age>LET_GO then self:ropeDrop(key)
+    else
+     local a=rp.last or rp.rope.nodes[1]
+     rp.rope:step(a,nil,rp.length or 6,dt)
+     local fade=NumberSequence.new(math.clamp((age-.35)/(LET_GO-.35),0,1))
+     for _,beam in ipairs(rp.rope.beams) do beam.Transparency=fade end
+    end
+   end
+  end
+  if self.holding and not mine then self:ropeRelease() end
+  self:stepMine(mine,serverNow,dt)
+  self:stepPoses(serverNow,dt)
+  self:stepChip(mine,clock,serverNow)
+ end
+
+ function GV:ropeDestroy()
+  for _,c in ipairs(self.ropeInputs or {}) do c:Disconnect() end
+  self:ropeRelease()
+  self:releaseControl()
+  for _,st in pairs(self.poses) do self:poseRestore(st) end
+  for key in pairs(self.ropes) do self:ropeDrop(key) end
+  local me=Players.LocalPlayer
+  if me then me:SetAttribute('MA_RopeReady',nil) end
+  if self.chip then self.chip:Destroy() end
+ end
+end

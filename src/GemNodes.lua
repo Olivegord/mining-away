@@ -14,6 +14,23 @@
 -- This replaces the secret per-cell gems (DigCube.placeGems, CELL_GEMS off):
 -- every gem is now a real crystal set in the rock of a dig chunk.
 --
+-- Geodes on a rope (owner, Nov 27: "remove the large ores stickign out of
+-- fields and rework buried ores. they are currently super frustrating
+-- because you see most of it and hitting it does nothing. new idea, as soon
+-- as you uncover one, you can attath a rope to it (all your drones throw
+-- ropes too ...) you can then make the line taut by walking away from your
+-- field (behing the scenes this means at least a few studs away from the
+-- nearest hole. then you hold a button to pull ... it has the three stages
+-- with a pause and then finnaly it flys out with an arc landing right where
+-- the player's position is ... the buried ores should have a shell around
+-- them made of rock, like a geode with small cracks, this shell falls away
+-- with the three stages and particles"). Nothing sticks out of the ground
+-- now (PROTRUDE 0) and the pickaxe no longer works on a gem: once one of its
+-- cells is dug (Exposed) you rope it (ROPE), back out of the pit until the
+-- line is taut, and hold to pull. Each stage drops a third of the rock
+-- shell; after the last it flies to where you stand, lands, and bursts into
+-- its gems (the old break, N.drops by size).
+--
 -- Each node is a ball of radius r (its size) at a point in the chunk's cube
 -- (cube-local x,y,z). The cells it touches are the Voronoi prisms whose
 -- footprint comes within the ball's slice at that layer (plus PAD). While
@@ -28,7 +45,7 @@ N.CELL_GEMS=false -- the old secret gems in cells (DigCube.placeGems)
 N.PER_CHUNK={4,7} -- nodes in a chunk's cube (deposits add one each)
 N.RADIUS={min=1.4,max=4.6,skew=1.7} -- studs; r = min+(max-min)*u^skew (most are small)
 N.DEPTH_GROW=.25 -- the deepest are up to this much bigger
-N.PROTRUDE=.35 -- share that stick out of the ground
+N.PROTRUDE=0 -- share that stick out of the ground (none since the rope pull; was .35)
 N.OUT={.25,.55} -- share of the radius that shows above the ground
 N.PAD=.45 -- studs: a cell this close to the ball touches it
 N.HOLD=3 -- held fast while this many touching cells remain
@@ -36,17 +53,46 @@ N.FALL=1 -- let go at this many or fewer
 N.APART=1.5 -- studs between two nodes' balls
 N.EDGE=3 -- studs from the chunk's sides
 N.TRIES=120
--- Health (in rock work: a drone beam does miningDPS*DRONE_SHARE a second,
--- a pickaxe bite BITE). About 9 bites for the smallest alone, up to about
--- 40 for the biggest; with a crew of three it is a few seconds.
-N.HP={base=90,k=55,pow=1.5,tier=.08}
-N.BITE=20
-N.DRONE_SHARE=.5
-N.FOCUS=5 -- seconds a bite holds the crew's focus; once on it they stay until it breaks (Server gemDrone)
-N.LEAVE=40 -- studs past mine reach: walking this far from the gem calls the crew off
--- The OLD three stages (docs/ORIGINAL_FEEL_PARITY.md): a change at 75%,
--- 50% and 25% health left, then the break.
+-- The OLD three stages (docs/ORIGINAL_FEEL_PARITY.md), now pulled: each
+-- drops a third of the shell, with a pause, then it flies.
 N.STAGES={.75,.5,.25}
+-- The rope pull. All times in seconds, distances in studs.
+N.ROPE={
+ PROMPT=26, -- an uncovered geode this close (and in sight) shows its rope chip
+ MAX=150, -- the rope snaps past this
+ CLEAR=5, -- stand at least this far from the nearest hole for the line to go taut
+ MIN=6, -- and at least this far (flat, past its radius) from the geode
+ STAGE={1.4,3}, -- pulling a stage takes this long alone, smallest .. biggest
+ CREW=.15, -- each drone on a rope pulls this much faster
+ CREW_MAX=8,
+ PAUSE={.45,.55,.75}, -- the pull rests after stage 1, 2 and 3 (after the last it flies)
+ SLIP=.35, -- progress a second slipping back to the last stage when you let go
+ WALK=2.6, -- studs a second you back away while pulling
+ FLY={min=.9,max=1.4,per=.012}, -- seconds in the air, by distance
+ APEX={base=7,per=.3}, -- studs over the straight line at the top of the arc
+ AHEAD=1.6, -- it lands this far short of your feet (toward where it came from)
+ REST=.55, -- landed, its middle is this many radii over the ground
+ SETTLE=.95, -- it lies there this long, then bursts
+}
+function N.stageTime(r: number,crew: number): number
+ local R=N.ROPE
+ return (R.STAGE[1]+(R.STAGE[2]-R.STAGE[1])*N.share(r))/(1+R.CREW*math.clamp(crew,0,R.CREW_MAX))
+end
+function N.flyTime(distance: number): number
+ local F=N.ROPE.FLY
+ return math.clamp(F.min+F.per*distance,F.min,F.max)
+end
+function N.apex(distance: number): number
+ return N.ROPE.APEX.base+N.ROPE.APEX.per*distance
+end
+-- Where it is on its flight at u (0..1): a parabola `apex` over the line.
+function N.arc(from: Vector3,to: Vector3,apex: number,u: number): Vector3
+ return from:Lerp(to,u)+Vector3.yAxis*(4*apex*u*(1-u))
+end
+-- How it lies once landed (the server and every client the same).
+function N.landFrame(seed: number,at: Vector3): CFrame
+ return CFrame.new(at)*CFrame.Angles(0,seed%(math.pi*2),0)*CFrame.Angles(.75,0,.3)
+end
 -- Gems out on the break: from the smallest node to the biggest.
 N.DROPS={min=2,max=10,pow=1.1}
 -- The break (owner, Nov 27: "ALL the ores should come out at the same time
@@ -54,6 +100,10 @@ N.DROPS={min=2,max=10,pow=1.1}
 -- client hit-stop) with the crystal shaking, then it bursts and every gem
 -- flies out together (the server launches them all at this delay).
 N.BREAK_HOLD={min=.3,max=.5}
+-- The rock shell round the crystal (drawn by the clients): a lumpy egg of
+-- PIECES blocks, these many radii across its middle and up its length,
+-- THICK radii thick, in a dark stone with small cracks of the ore's light.
+N.SHELL={PIECES=22,ACROSS=.98,UP=1.2,THICK=.34,COLOR={112,101,94}}
 -- The physics part (a block inside the ball, the crystal drawn round it):
 -- half its sides as shares of r. Density 100 (Roblox's most): a big one
 -- weighs thousands, a player cannot shove it.
@@ -74,20 +124,9 @@ function N.share(r: number): number
  local R=N.RADIUS
  return math.clamp((r-R.min)/(R.max-R.min),0,1)
 end
-function N.hp(r: number,tier: number): number
- local H=N.HP
- return math.floor((H.base+H.k*r^H.pow)*(1+H.tier*(math.max(1,tier)-1)))
-end
 function N.drops(r: number): number
  local D=N.DROPS
  return D.min+math.floor((D.max-D.min)*N.share(r)^D.pow+.5)
-end
--- Stages passed (0..3) at hp of maxHp.
-function N.stage(hp: number,maxHp: number): number
- local left=maxHp>0 and hp/maxHp or 0
- local s=0
- for _,at in ipairs(N.STAGES) do if left<=at then s+=1 end end
- return s
 end
 function N.breakHold(r: number): number
  local H=N.BREAK_HOLD

@@ -5316,10 +5316,6 @@ function scene.digWork(d,p,dt)
   elseif plot.reached and out>12 then plot.away=true end
   away=plot.away or Vector2.new(x-plot.cx,z-plot.cz).Magnitude>(plot.x1-plot.x0)*.71+24
  end
- -- You are hitting a loose gem: the crew leaves the rock and joins in, and
- -- stays on it until it breaks (owner, Nov 27: "drones give up randomly"),
- -- even a step off the plot.
- if not (p.vacuuming and p.digging) and DroneRoles.isWorker(d.role) and d.hp>0 and scene.gemDrone(d,p,dt) then return end
  if (p.vacuuming and p.digging) or away then
   scene.digDrop(d);d.state='Follow';d.mining=false;d.digPickAt=0;d.digging=false
   if hr then move(d,scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt),dt) end
@@ -5381,9 +5377,13 @@ end
 -- drawn round it on every client, Presentation.GemNodes), anchored while
 -- HOLD of the cells touching it are still there (Grip shivers it at two),
 -- let go at FALL or fewer as a very heavy physics part the server owns.
--- Loose, the pickaxe and the crew hit it: three stages of cracks and glow
--- at 75/50/25% (Stage), then it bursts into gems by its size (Drops), each
--- in the fountain arc, to whoever did the most work on it.
+-- Since Nov 27 it is a geode on a rope (owner: "as soon as you uncover one,
+-- you can attath a rope to it"): once a cell touching it is dug (Exposed)
+-- its finder ropes it (GeodeRope), the crew throws ropes too, and with the
+-- line taut (you stand Config.GemNodes.ROPE.CLEAR from the nearest hole)
+-- holding the pull (GeodePull) works it through the three stages (Stage,
+-- each a pause), then it flies (FlyAt) to land where you stand (LandAt) and
+-- bursts into gems by its size (Drops), each in the fountain arc, for you.
 function scene.gemFolder()
  local F=scene.digField
  F.gemNodes=F.gemNodes or {}
@@ -5403,17 +5403,17 @@ function scene.gemPlace(ch)
   F.gemNodeSerial=(F.gemNodeSerial or 0)+1
   local id='g'..F.gemNodeSerial
   local ore=DigCube.ORES[n.tier]
-  local maxHp=G.hp(n.r,n.tier)
   local part=Instance.new('Part')
   part.Name='GemNode';part.Size=G.colliderSize(n.r);part.CFrame=G.frame(n,ch.origin)
   part.Anchored=true;part.CanCollide=true;part.CanTouch=false;part.CanQuery=true;part.CastShadow=false
   part.Transparency=1;part.Material=Enum.Material.Glass
   part.CustomPhysicalProperties=PhysicalProperties.new(G.DENSITY,G.FRICTION,0,100,100)
   for k,v in pairs({GemNode=id,Ore=ore.name,Tier=n.tier,Radius=n.r,Seed=n.seed,Grip=math.min(#n.cells,G.HOLD),Loose=false,LooseAt=0,
-   HP=maxHp,MaxHP=maxHp,Stage=0,StageAt=0,HitSerial=0,HitAt=0,BrokenAt=0,BreakBy=0,Drops=G.drops(n.r)}) do part:SetAttribute(k,v) end
+   Exposed=false,RopedBy=0,RopedAt=0,Taut=false,Pulling=false,Pull=0,PauseUntil=0,SnapAt=0,
+   Stage=0,StageAt=0,FlyAt=0,FlyFor=0,FlyApex=0,FlyBy=0,LandAt=0,BrokenAt=0,BreakBy=0,Drops=G.drops(n.r)}) do part:SetAttribute(k,v) end
   part.Parent=folder
   F.gemNodes[id]={id=id,ch=ch,generation=ch.generation,part=part,r=n.r,tier=n.tier,cells=n.cells,seed=n.seed,
-   hp=maxHp,maxHp=maxHp,stage=0,credit={},checkAt=0,grip=#n.cells,hits=0}
+   stage=0,credit={},checkAt=0,grip=#n.cells,cellCount=#n.cells}
  end
  scene.artifactPlace(ch,nodes)
 end
@@ -5424,7 +5424,8 @@ function scene.gemClear(ch)
  scene.artifactClear(ch)
  for id,node in pairs(F.gemNodes or {}) do
   if node.ch==ch and not node.broken then
-   if node.loose and next(node.credit) then scene.gemBreak(node)
+   scene.geodeUnrope(node)
+   if (node.loose or node.flying) and next(node.credit) then scene.gemBreak(node)
    else node.part:Destroy();F.gemNodes[id]=nil end
   end
  end
@@ -5432,22 +5433,11 @@ end
 function scene.gemRelease(node)
  local part=node.part
  node.loose=true;node.looseAt=now
+ if not node.exposed then node.exposed=true;part:SetAttribute('Exposed',true) end
  part.Anchored=false
  pcall(function() part:SetNetworkOwner(nil) end)
  part.AssemblyLinearVelocity=Vector3.new(0,-3,0)
  part:SetAttribute('Grip',math.min(node.grip,Config.GemNodes.HOLD));part:SetAttribute('Loose',true);part:SetAttribute('LooseAt',now)
-end
-function scene.gemDamage(node,amount,owner,bite)
- local G=Config.GemNodes
- if node.broken or not node.loose or amount<=0 then return end
- node.hp-=amount
- if owner then node.credit[owner]=(node.credit[owner] or 0)+amount end
- local part=node.part
- if bite then node.hits+=1;part:SetAttribute('HitSerial',node.hits);part:SetAttribute('HitAt',now) end
- local stage=G.stage(math.max(0,node.hp),node.maxHp)
- if stage~=node.stage then node.stage=stage;part:SetAttribute('Stage',stage);part:SetAttribute('StageAt',now) end
- node.hpDirty=true
- if node.hp<=0 then scene.gemBreak(node) end
 end
 function scene.gemBreak(node)
  local F=scene.digField;local G=Config.GemNodes
@@ -5458,7 +5448,7 @@ function scene.gemBreak(node)
  for owner,v in pairs(node.credit) do if v>most then best,most=owner,v end end
  local at=part.Position
  part.Anchored=true;part.CanCollide=false;part.CanQuery=false
- part:SetAttribute('HP',0);part:SetAttribute('Stage',#G.STAGES);part:SetAttribute('BreakBy',best or 0);part:SetAttribute('BrokenAt',now)
+ part:SetAttribute('Stage',#G.STAGES);part:SetAttribute('BreakBy',best or 0);part:SetAttribute('BrokenAt',now)
  local p=best and profiles[best]
  if p then
   F.gemDrops=F.gemDrops or {}
@@ -5472,42 +5462,44 @@ function scene.gemBreak(node)
     position=at+Vector3.new(math.cos(a)*node.r*.35,node.r*.3+.6+(k%3)*.25,math.sin(a)*node.r*.35)})
   end
  end
- for _,d in pairs(drones) do if d.gemTarget==node.id then d.gemTarget=nil;d.gemWarm=nil;d.digDirty=true end end
 end
 function scene.gemStep()
  local F=scene.digField;local G=Config.GemNodes
  scene.artifactStep()
  local nodes=F.gemNodes
  if not nodes then return end
+ local dt=math.clamp(now-(F.gemStepAt or now),0,.1);F.gemStepAt=now
  local floor=DigCube.CENTER[2]-60
  for id,node in pairs(nodes) do
   local part=node.part
   local ch=node.ch
-  if not part.Parent then nodes[id]=nil
+  if not part.Parent then scene.geodeUnrope(node);nodes[id]=nil
   elseif node.broken then
    if now>=node.goneAt then part:Destroy();nodes[id]=nil end
-  elseif ch.dropped or ch.generation~=node.generation or not ch.cube then part:Destroy();nodes[id]=nil
-  elseif not node.loose then
-   if now>=node.checkAt then
+  elseif node.flying then scene.geodeFlyStep(node)
+  elseif ch.dropped or ch.generation~=node.generation or not ch.cube then scene.geodeUnrope(node);part:Destroy();nodes[id]=nil
+  else
+   if not node.loose and now>=node.checkAt then
     node.checkAt=now+.2
     local grip=G.grip(ch.cube,node.cells)
     if grip~=node.grip then node.grip=grip;part:SetAttribute('Grip',math.min(grip,G.HOLD)) end
-    if grip<=G.FALL then scene.gemRelease(node) end
+    -- One of its cells dug: you can see its shell, and rope it.
+    if not node.exposed and grip<node.cellCount then node.exposed=true;part:SetAttribute('Exposed',true) end
+    -- (On a rope it stays put: the pull brings it out.)
+    if grip<=G.FALL and not node.rope then scene.gemRelease(node) end
    end
-  elseif part.Position.Y<floor then part:Destroy();nodes[id]=nil
-  else
-   -- Just let go, it may sit a little in the rock that held it: the push
-   -- out of it never throws it (a heavy thing drops, it does not fly).
-   if now-node.looseAt<1.5 then
-    local v=part.AssemblyLinearVelocity
-    local flat=Vector3.new(v.X,0,v.Z)
-    if flat.Magnitude>6 or v.Y>4 then part.AssemblyLinearVelocity=(flat.Magnitude>6 and flat.Unit*6 or flat)+Vector3.new(0,math.min(v.Y,4),0) end
-    local w=part.AssemblyAngularVelocity
-    if w.Magnitude>3 then part.AssemblyAngularVelocity=w.Unit*3 end
-   end
-   if node.hpDirty and now>=(node.hpAt or 0) then
-    node.hpDirty=false;node.hpAt=now+.1
-    part:SetAttribute('HP',math.max(0,math.floor(node.hp)))
+   if node.rope then scene.geodeRopeStep(node,dt)
+   elseif node.loose then
+    if part.Position.Y<floor then part:Destroy();nodes[id]=nil
+    elseif now-node.looseAt<1.5 then
+     -- Just let go, it may sit a little in the rock that held it: the push
+     -- out of it never throws it (a heavy thing drops, it does not fly).
+     local v=part.AssemblyLinearVelocity
+     local flat=Vector3.new(v.X,0,v.Z)
+     if flat.Magnitude>6 or v.Y>4 then part.AssemblyLinearVelocity=(flat.Magnitude>6 and flat.Unit*6 or flat)+Vector3.new(0,math.min(v.Y,4),0) end
+     local w=part.AssemblyAngularVelocity
+     if w.Magnitude>3 then part.AssemblyAngularVelocity=w.Unit*3 end
+    end
    end
   end
  end
@@ -5599,59 +5591,160 @@ function scene.artifactStep()
   end
  end
 end
--- A pickaxe swing at gem `id` (CrewView aims at loose gems first).
-function scene.gemBite(p,hr,id)
- local F=scene.digField;local G=Config.GemNodes
+-- The rope pull (Config.GemNodes.ROPE; owner, Nov 27). One rope a player:
+-- p.geode is the id of the geode on it, node.rope its state. The clients
+-- draw the ropes, the shell falling away, the flight and the fall on your
+-- behind from the attributes; the server decides when the line is taut, how
+-- far the pull has come and where it lands. (The pickaxe and the crew's
+-- beams no longer work on a gem: owner, "hitting it does nothing".)
+function scene.geodeRope(p,id)
+ local F=scene.digField;local R=Config.GemNodes.ROPE
  local node=F.gemNodes and F.gemNodes[id]
- if not node or node.broken or not node.loose or not node.part.Parent then return end
- local cfg=DigCube.SHOVEL
- local at=node.part.Position
- local flat=Vector3.new(at.X-hr.Position.X,0,at.Z-hr.Position.Z).Magnitude-node.r
- if flat~=flat or flat>cfg.reach or math.abs(at.Y-hr.Position.Y)>cfg.drop+node.r then return end
- p.shovelAt=now+cfg.cooldown
- p.gemFocus={id=id,untilAt=now+G.FOCUS}
- scene.gemDamage(node,G.BITE,p.player.UserId,true)
-end
--- A worker drone of a player hitting a loose gem: it lets go of its rock,
--- takes a place on a ring over the gem (one per fleet slot) and beams it
--- (published as GemTarget; the beam is drawn by Presentation.GemNodes).
-function scene.gemDrone(d,p,dt)
- local F=scene.digField;local G=Config.GemNodes
- -- A bite focuses the crew on that gem until it breaks (it used to be only
- -- FOCUS seconds after your last bite, so the crew walked off a gem you
- -- stopped swinging at: owner, Nov 27, "drones give up randomly"). Only
- -- walking well away from it calls them off.
- local f=p.gemFocus
- local node=f and F.gemNodes and F.gemNodes[f.id]
+ if not node or node.broken or node.flying or not node.exposed or not node.part.Parent then return end
  local hr=characterRoot(p)
- if node and hr and (node.part.Position-hr.Position).Magnitude>DigCube.MINE_RADIUS+node.r+G.LEAVE then node=nil end
- if not node or node.broken or not node.loose or not node.part.Parent then
-  if f and (not node or node.broken) then p.gemFocus=nil end
-  if d.gemTarget then d.gemTarget=nil;d.gemWarm=nil;d.digDirty=true;d.mining=false;d.state='Follow' end
+ if not hr or (node.part.Position-hr.Position).Magnitude>R.PROMPT+8 then return end
+ local other=node.rope
+ if other and (other.p==p or profiles[other.owner]==other.p) then return end
+ local mine=p.geode and F.gemNodes[p.geode]
+ if mine and mine~=node then scene.geodeUnrope(mine) end
+ local part=node.part
+ if node.loose then part.Anchored=true;part.AssemblyLinearVelocity=Vector3.zero;part.AssemblyAngularVelocity=Vector3.zero end
+ node.rope={p=p,owner=p.player.UserId,at=now,progress=node.stage,holding=false,taut=false,pulling=false,pauseUntil=0,checkAt=0,crew=0,crewSeen={}}
+ p.geode=node.id
+ part:SetAttribute('Pull',node.stage);part:SetAttribute('RopedAt',now);part:SetAttribute('RopedBy',p.player.UserId)
+end
+-- The rope comes off: it flew, its chunk went, you left, or it snapped
+-- (`snap`: you walked past ROPE.MAX).
+function scene.geodeUnrope(node,snap)
+ local rope=node.rope
+ if not rope then return end
+ node.rope=nil
+ if rope.p and rope.p.geode==node.id then rope.p.geode=nil end
+ local part=node.part
+ if part.Parent then
+  part:SetAttribute('RopedBy',0);part:SetAttribute('Taut',false);part:SetAttribute('Pulling',false)
+  if snap then part:SetAttribute('SnapAt',now) end
+ end
+end
+function scene.geodeCommand(p,action,payload)
+ if type(payload)~='table' or type(payload.id)~='string' then return end
+ if action=='GeodeRope' then scene.geodeRope(p,payload.id);return end
+ local node=scene.digField.gemNodes and scene.digField.gemNodes[payload.id]
+ local rope=node and node.rope
+ if rope and rope.p==p then rope.holding=payload.on==true end
+end
+-- Clear of every hole (owner: "at least a few studs away from the nearest
+-- hole"): standing on the ground's top, no dug cell within ROPE.CLEAR.
+function scene.geodeClear(position)
+ local R=Config.GemNodes.ROPE
+ local ground=DigCube.GROUND
+ if position.Y<ground+1.2 then return false end
+ for _,ring in ipairs({0,R.CLEAR*.4,R.CLEAR*.75,R.CLEAR}) do
+  local n=ring==0 and 1 or 10
+  for k=1,n do
+   local a=k/n*math.pi*2
+   local top=scene.digSurface(position.X+math.cos(a)*ring,position.Z+math.sin(a)*ring)
+   if top and top<ground-.8 then return false end
+  end
+ end
+ return true
+end
+function scene.geodeRopeStep(node,dt)
+ local G=Config.GemNodes;local R=G.ROPE
+ local rope=node.rope;local p=rope.p;local part=node.part
+ local hr=profiles[rope.owner]==p and characterRoot(p)
+ if not hr then scene.geodeUnrope(node);return end
+ local offset=hr.Position-part.Position
+ if offset.Magnitude>R.MAX then scene.geodeUnrope(node,true);return end
+ if now>=rope.checkAt then
+  rope.checkAt=now+.15
+  local taut=Vector3.new(offset.X,0,offset.Z).Magnitude>=R.MIN+node.r and scene.geodeClear(hr.Position)
+  if taut~=rope.taut then rope.taut=taut;part:SetAttribute('Taut',taut) end
+  local crew=0
+  for id,t in pairs(rope.crewSeen) do if now-t<.4 then crew+=1 else rope.crewSeen[id]=nil end end
+  rope.crew=crew
+ end
+ -- The last stage is done: it flies when that pause ends, held or not.
+ if rope.flyAt then
+  if now>=rope.flyAt then scene.geodeFly(node,hr) end
+  return
+ end
+ local stages=#G.STAGES
+ local pulling=rope.holding and rope.taut and now>=rope.pauseUntil
+ if pulling then
+  rope.progress+=dt/G.stageTime(node.r,rope.crew)
+  local stage=math.min(stages,math.floor(rope.progress))
+  if stage>node.stage then
+   -- A stage: a third of the shell falls away, then the pull rests.
+   node.stage=stage;rope.progress=stage;pulling=false
+   rope.pauseUntil=now+(R.PAUSE[stage] or .5)
+   part:SetAttribute('PauseUntil',rope.pauseUntil);part:SetAttribute('StageAt',now);part:SetAttribute('Stage',stage)
+   if stage>=stages then rope.flyAt=rope.pauseUntil end
+  end
+ elseif now>=rope.pauseUntil then
+  -- Let go (or slack): it slips back toward the last stage, never past it.
+  rope.progress=math.max(node.stage,rope.progress-R.SLIP*dt)
+ end
+ if pulling~=rope.pulling then rope.pulling=pulling;part:SetAttribute('Pulling',pulling) end
+ if math.abs(rope.progress-(rope.shown or -1))>.015 and now>=(rope.shownAt or 0) then
+  rope.shown=rope.progress;rope.shownAt=now+.08;part:SetAttribute('Pull',rope.progress)
+ end
+end
+-- Out it comes: an arc from where it was to just short of your feet. The
+-- ropes come off at once (the tension is gone: you land on your behind).
+function scene.geodeFly(node,hr)
+ local G=Config.GemNodes;local R=G.ROPE
+ local rope=node.rope;local part=node.part
+ local from=part.Position
+ local feet=hr.Position
+ local toward=Vector3.new(from.X-feet.X,0,from.Z-feet.Z)
+ toward=toward.Magnitude>.5 and toward.Unit or Vector3.xAxis
+ local x,z=feet.X+toward.X*R.AHEAD,feet.Z+toward.Z*R.AHEAD
+ local floor=scene.digSurface(x,z) or (feet.Y-3)
+ local to=Vector3.new(x,floor+node.r*R.REST,z)
+ local distance=(to-from).Magnitude
+ local duration=G.flyTime(distance)
+ node.flying={landAt=now+duration,breakAt=now+duration+R.SETTLE,to=to}
+ node.credit={[rope.owner]=1}
+ part.Anchored=true;part.CanCollide=false
+ for k,v in pairs({FlyFrom=from,FlyTo=to,FlyAt=now,FlyFor=duration,FlyApex=G.apex(distance),FlyBy=rope.owner,LandAt=now+duration}) do part:SetAttribute(k,v) end
+ scene.geodeUnrope(node)
+end
+function scene.geodeFlyStep(node)
+ local f=node.flying
+ if not f.landed and now>=f.landAt then
+  f.landed=true
+  node.part.CFrame=Config.GemNodes.landFrame(node.seed,f.to)
+ end
+ if now>=f.breakAt then scene.gemBreak(node) end
+end
+-- A worker of a player with a geode on a rope holds a rope too: it drops
+-- its rock and hangs in a fan round its owner, on the far side from the
+-- geode, leaning back while the pull is on. False (and let go) when its
+-- owner has none.
+function scene.geodeDrone(d,p,hr,dt)
+ local F=scene.digField
+ local id=p.geode
+ local node=id and F.gemNodes and F.gemNodes[id]
+ local rope=node and node.rope
+ if not rope or rope.p~=p then
+  if d.geodeRope then d.geodeRope=nil;d.digDirty=true;if d.state=='Rope' then d.state='Follow' end end
   return false
  end
  if d.digJob then scene.digDrop(d) end
- d.slamRecover=nil;d.digHoldUntil=nil
- if d.gemTarget~=node.id then d.gemTarget=node.id;d.gemWarm=nil;d.digDirty=true end
+ d.digging=false;d.mining=false;d.digWarm=nil;d.slamRecover=nil;d.digHoldUntil=nil
+ if d.geodeRope~=id or d.state~='Rope' then d.geodeRope=id;d.state='Rope';d.digDirty=true end
  local at=node.part.Position
- local count=math.max(1,#p.drones)
- local a=(d.slot or 1)/count*math.pi*2+node.seed
- local ring=node.r+4.5
- local goal=at+Vector3.new(math.cos(a)*ring,node.r+4,math.sin(a)*ring)
+ local away=Vector3.new(hr.Position.X-at.X,0,hr.Position.Z-at.Z)
+ away=away.Magnitude>.5 and away.Unit or Vector3.xAxis
+ local side=Vector3.new(-away.Z,0,away.X)
+ local count=#p.drones
+ local s=count>1 and ((d.slot or 1)-1)/(count-1)*2-1 or 0
+ local goal=hr.Position+side*(s*(3+1.4*count))+away*(1-math.abs(s)*2.5)+Vector3.yAxis*(5+math.abs(s)*1.5)
+ if rope.pulling then goal+=away*1.8 end
  move(d,goal,dt)
  d.digPoint=at
- -- (A gem rocking under the hits moves its ring: a drone already on it
- -- keeps beaming within 9 studs instead of starting over.)
- local working=d.gemTarget==node.id and (d.state=='Mine' or d.state=='Warmup') and d.gemWarm
- if (d.pos-goal).Magnitude>(working and 9 or 3.5) then
-  if d.state~='Travel' then d.digDirty=true end
-  d.state='Travel';d.mining=false;d.gemWarm=nil;return true
- end
- if not d.gemWarm then d.gemWarm=now;d.warmAt=now;d.digWarmFor=.6;d.digDirty=true end
- if now-d.gemWarm<.6 then d.state='Warmup';d.mining=false;return true end
- if not d.mining then d.beamSince=now;d.digDirty=true end
- d.state='Mine';d.mining=true;d.lastBeamAt=now
- scene.gemDamage(node,d.stats.miningDPS*G.DRONE_SHARE*dt,d.owner,false)
+ rope.crewSeen[d.id]=now
  return true
 end
 -- A yielding save freezes dig work: shift the job's clocks so no charge,
@@ -6590,8 +6683,7 @@ end
 function scene.digShovel(p,payload)
  local hr=characterRoot(p)
  if not hr or not healthy(p) or p.busy or p.shovelOut or now<(p.shovelAt or 0) then return end
- -- A swing at a loose buried gem (GemNodes) hits the gem, not the rock.
- if type(payload)=='table' and type(payload.gem)=='string' then scene.gemBite(p,hr,payload.gem);return end
+ -- (A buried gem is roped out, not hit: the swing is always a rock blow.)
  if not scene.digActive(p) then return end
  local point=type(payload)=='table' and payload.point
  if typeof(point)~='Vector3' then return end
@@ -7315,6 +7407,8 @@ local function droneStep(d: any,dt: number)
   return
  end
  if scene.napStep(d,p,hr,dt) then return end
+ -- A geode on its owner's rope: the crew holds ropes too (scene.geodeDrone).
+ if DroneRoles.isWorker(d.role) and scene.geodeDrone(d,p,hr,dt) then return end
  if scene.digPresence(p) then scene.digDrone(d,p,dt);return end
  if scene.chargingStation and not d.carrierId and d.stats.batteryCapacity>0 then
   local committed=scene.committedWork(d)
@@ -7549,7 +7643,7 @@ local function snapshotDrone(d)
   BatteryPowered=scene.chargingStation~=nil and d.stats.batteryCapacity>0,
   HideBattery=scene.insideSquareField(d.pos) or profiles[d.owner].digging==true,
   DigCell=d.digCell or 0,DigChunk=d.digJob and (d.digJob.ch or scene.dig).key or '',DigOp=d.digJob and ('c'..d.digJob.key..'~'..d.digJob.code) or '',DigChunkSize=d.digJob and d.digJob.size or '',DigPoint=d.digPoint or d.pos,DigProgress=d.digProgress or 0,
-  GemTarget=(d.gemTarget and (d.state=='Mine' or d.state=='Warmup' or d.state=='Travel')) and d.gemTarget or '',
+  GeodeRope=d.geodeRope or '',
   DigMining=d.digJob~=nil and d.digJob.kernel=='beam' and d.mining==true and not profiles[d.owner].busy,
   InMiningPlot=profiles[d.owner].miningSquare~=nil and Mining.selectorContains(profiles[d.owner].miningSquare.center,profiles[d.owner].miningSquare.half,d.pos),
   BatteryWorking=(d.role=='Compactor' and d.state=='Press') or scene.committedWork(d) or combatId~='',
@@ -8804,6 +8898,9 @@ local function commandPlayer(pl: any,action: any,payload: any)
  -- turned away by the command budget below or a busy fleet (owner, Nov 26:
  -- "stop being so STRICT with the server checking").
  if action=='CollectRubble' then scene.digCollectRubble(p,payload);return end
+ -- The geode rope's press and release, never turned away either (a lost
+ -- release would leave you pulling).
+ if action=='GeodeRope' or action=='GeodePull' then if characterRoot(p) then scene.geodeCommand(p,action,payload) end;return end
  if action=='ChooseCard' then
   local committed,conflict=committedOffer(p,payload)
   if committed then offerReply(pl,payload,'accepted','Card installed');return end

@@ -126,6 +126,9 @@ def module_bundle(names):
    code=code.replace("require('./OreSpires')",'(function()\n'+(ROOT/'src/OreSpires.lua').read_text().replace('--!strict\n','')+'\nend)()')
   if name=='GemNodeView':
    code=code.replace("require('./GemNodes')",'(function()\n'+(ROOT/'src/GemNodes.lua').read_text().replace('--!strict\n','')+'\nend)()')
+   # The geode rope (GeodeRope) and the tether's verlet rope (Rope) it draws with.
+   rope=(ROOT/'src/GeodeRope.lua').read_text().replace("require('./Rope')",'(function()\n'+(ROOT/'src/Rope.lua').read_text()+'\nend)()')
+   code=code.replace("require('./GeodeRope')",'(function()\n'+rope+'\nend)()')
   if name=='ArtifactView':
    code=code.replace("require('./Artifacts')",'(function()\n'+(ROOT/'src/Artifacts.lua').read_text().replace('--!strict\n','')+'\nend)()')
   if name=='WeatherView':

@@ -1742,6 +1742,9 @@ local function renderDrone(d,dt,now)
   Presentation.Nap.observe(d,s,state,now,soundscape)
   visiblePose,napHeld=Presentation.Nap.pose(d,s,state,visiblePose,logical,now,dt,soundscape)
  end
+ -- A drone on a geode's rope strains while the pull is on and is thrown back a
+ -- little when it comes out (Presentation.GemNodes).
+ if not napHeld and pickupView and pickupView.gemNodes then visiblePose=pickupView.gemNodes:dronePose(s,visiblePose) end
  if not napHeld then
   d.view:PivotTo(visiblePose)
   if d.cubeLook then Presentation.Nap.stepBody(d.cubeLook,state,dt) end
@@ -2144,8 +2147,10 @@ pickupView.digModule=DigCubeView
 do local okGhost,whyGhost=pcall(Presentation.RockGhost.start);if not okGhost then warn('[RockGhost] '..tostring(whyGhost)) end end
 -- Buried gems (Presentation.GemNodes): the crystal on each server gem, its
 -- cracks and glow by stage, its break and drone beams onto it.
+-- Since Nov 27 they are geodes you rope and pull out (net: the rope's
+-- commands; mesh: the chip's gradient).
 pickupView.gemNodes=Presentation.GemNodes.new({gems=RockFinish.Gems,dig=DigCubeView.DigCube,audio=soundscape,freeze=hitStop.freeze,beat=cameraBeat,
- effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX})
+ effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX,net=command,mesh=Shops.Flat.mesh})
 -- Artifacts (Presentation.Artifacts): the collectible pillars buried in the
 -- rock, risen and hovering once dug out, flying to whoever takes one.
 task.spawn(function()
@@ -2410,8 +2415,9 @@ connect(UIS.InputBegan,function(input,processed)
  end
  local key=input.KeyCode
  if menusVisible() and not modal.Visible then return end
- -- (E tethers a gem while its prompt shows: GemTether, MA_TetherReady.)
- if key==Enum.KeyCode.E and player:GetAttribute('MA_TetherReady')==true then return end
+ -- (E tethers a gem while its prompt shows: GemTether, MA_TetherReady; it
+ -- ropes and pulls a geode while its chip shows: GemNodeView, MA_RopeReady.)
+ if key==Enum.KeyCode.E and (player:GetAttribute('MA_TetherReady')==true or player:GetAttribute('MA_RopeReady')==true) then return end
  if (key==Enum.KeyCode.E or key==Enum.KeyCode.ButtonX) and selectorView.performFieldAction() then return end
  if (key==Enum.KeyCode.E or key==Enum.KeyCode.ButtonR1) and selectorView.crackGeode and selectorView.crackGeode() then return end
  if key==Enum.KeyCode.Escape and modal.Visible then modal.Visible=false
