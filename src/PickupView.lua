@@ -448,6 +448,17 @@ function V.new(root,parent,audio,reducedMotion)
   end
   local contactAt=source:GetAttribute('GroundImpactAt')
   if not r.arc and type(contactAt)=='number' and contactAt>0 then r.landAge=math.max(0,contactAt-r.born) end
+  -- A dig gem's modifiers (owner, Nov 28: "each effect should come with
+  -- particle effects, glows, outlines, and auras that stack ... a shorthand
+  -- ui icon ... and the final odds of the ore too"): the geodes' looks
+  -- (OreModFX) on its crystal, and its tiles and odds over it.
+  local mask=source:GetAttribute('RockModifiers') or 0
+  if V.modFX and r.digGem and mask~=0 then
+   pcall(function()
+    r.modFX=V.modFX.attach(view,mask,{size=view.Size*(r.displayScale or 1)})
+    r.modLabel=V.modFX.label(view,mask,source:GetAttribute('OreOdds'))
+   end)
+  end
   self.records[source]=r;self.byId[id]=r;sample(r,source,workspace:GetServerTimeNow())
   return r
  end

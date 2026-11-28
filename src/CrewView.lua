@@ -565,6 +565,8 @@ end
 -- held, more scoops (or, with the Javelin Shovel, the throw draws back).
 -- `screen` is a touch's screen position. True if used.
 function View:press(screen)
+ -- (Reeling a geode in, GeodeGame: a click is your grip, not a swing.)
+ if Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_Reeling')==true then return true end
  if self.tool~='shovel' or not self.bar or not self.bar.Visible or not self.root or self.throwAnim then return false end
  self.down=os.clock();self.downScreen=screen and Vector2.new(screen.X,screen.Y) or nil
  if self:shovelOut() then

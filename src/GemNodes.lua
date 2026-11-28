@@ -77,8 +77,22 @@ N.ROPE={
  APEX={base=7,per=.3}, -- studs over the straight line at the top of the arc
  AHEAD=1.6, -- it lands this far short of your feet (toward where it came from)
  REST=.55, -- landed, its middle is this many radii over the ground
- SETTLE=.95, -- it lies there this long, then bursts
+ SETTLE=.95, -- it lies there this long, then becomes the ore
+ -- The pull minigame (GeodeGame; Server scene.geodeCommand).
+ ROUND=1.2, -- a round lasts at least this long after the last pause
+ CHARGE=1.15, -- the last charge and crack before it flies
+ GAME_MAX=120, -- a pull left running this long ends on its own
 }
+-- The ore it becomes (owner, Nov 28: "what dropped IS the ore"): its weight
+-- (kg, the gem price per kg; about what its old burst of gems weighed) and
+-- the size its pickup is made so it draws about as big as the crystal was
+-- (PickupView draws a rare dig gem about 1.95x its part).
+function N.oreKg(r: number): number
+ return math.floor((1.6+8*N.share(r)^1.1)*10+.5)/10
+end
+function N.oreSize(r: number): Vector3
+ return Vector3.new(.55,1.05,.55)*r
+end
 function N.stageTime(r: number,crew: number): number
  local R=N.ROPE
  return (R.STAGE[1]+(R.STAGE[2]-R.STAGE[1])*N.share(r))/(1+R.CREW*math.clamp(crew,0,R.CREW_MAX))

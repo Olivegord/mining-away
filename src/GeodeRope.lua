@@ -122,7 +122,8 @@ return function(GV,Nodes)
   }
  end
 
- -- E (or the chip) pressed: rope the geode it shows, or start pulling.
+ -- E (or the chip) pressed: rope the geode it shows; on a taut line, start
+ -- the pull (GeodeGame, which then takes E as its grip).
  function GV:ropePress()
   local state=self.chipState
   if not state then return end
@@ -131,17 +132,11 @@ return function(GV,Nodes)
    if net then net:FireServer('GeodeRope',{id=state.rec.id}) end
    if self.ctx.audio then self.ctx.audio:play('flag_throw',state.rec.part.Position,{level=.7,pitch=1.1}) end
    self.threwAt=os.clock()
-  elseif not self.holding then
-   self.holding=state.rec.id
-   if net then net:FireServer('GeodePull',{id=state.rec.id,on=true}) end
+  elseif state.kind=='pull' and self.gameStart then
+   self:gameStart(state.rec)
   end
  end
- function GV:ropeRelease()
-  local id=self.holding
-  if not id then return end
-  self.holding=false
-  if self.ctx.net then self.ctx.net:FireServer('GeodePull',{id=id,on=false}) end
- end
+ function GV:ropeRelease() end
 
  -- A rope from `a` (hands or a drone) to the geode's shell, facing `a`.
  function GV:ropeEnd(rec,a)
@@ -165,15 +160,18 @@ return function(GV,Nodes)
  function GV:ropeHold(rp,a,taut,clock,dt)
   local b=self:ropeEnd(rp.rec,a)
   local distance=(b-a).Magnitude
-  local u=(clock-rp.born)/THROW
+  -- (A drone's grapple is shot in hard: owner, Nov 28, "shooting their
+  -- grapple hooks with force".)
+  local u=(clock-rp.born)/(rp.quiet and .16 or THROW)
   local tip,length=b,taut and distance or distance*1.12+1.5
   if u<1 then
    local k=1-(1-u)^2
-   tip=a:Lerp(b,k)+Vector3.yAxis*(distance*.22*4*k*(1-k))
+   tip=a:Lerp(b,k)+Vector3.yAxis*(distance*(rp.quiet and .06 or .22)*4*k*(1-k))
    length=(tip-a).Magnitude*1.05+.5
   elseif not rp.bit then
    rp.bit=true
-   if self.ctx.audio and not rp.quiet then self.ctx.audio:play('claw_snap',b,{level=.6,pitch=1.2}) end
+   if self.ctx.audio then self.ctx.audio:play('claw_snap',b,{level=rp.quiet and .9 or .6,pitch=rp.quiet and .9 or 1.2}) end
+   if rp.quiet then self:grappleHit(rp.rec,b,(b-a).Unit) end
   end
   rp.rope:style(taut and u>=1 and ROPE_TAUT or ROPE)
   rp.rope:step(a,tip,length,dt)
@@ -194,6 +192,19 @@ return function(GV,Nodes)
   for i=2,rope.n do rope.prev[i]=rope.nodes[i]-whip*((i-1)/(rope.n-1)) end
   rp.hook.Transparency=1
   if snap and self.ctx.audio then self.ctx.audio:play('flag_swish',a,{level=.8,pitch=1.2}) end
+ end
+ -- A drone's grapple biting: sparks and a knock on the geode.
+ function GV:grappleHit(rec,at,dir)
+  if self:reduced() then return end
+  local holder=Instance.new('Part');holder.Name='GrappleHit';holder.Anchored=true;holder.CanCollide=false;holder.CanQuery=false;holder.CanTouch=false
+  holder.Transparency=1;holder.Size=Vector3.one*.2;holder.CFrame=CFrame.lookAt(at,at-dir);holder.Parent=self.ropeFolder
+  local e=Instance.new('ParticleEmitter');e.Texture='rbxasset://textures/particles/sparkles_main.dds';e.Rate=0;e.LightEmission=1;e.LightInfluence=0
+  e.Color=ColorSequence.new(Color3.new(1,1,1),rec.light);e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.35),NumberSequenceKeypoint.new(1,0)})
+  e.Lifetime=NumberRange.new(.15,.35);e.Speed=NumberRange.new(12,24);e.SpreadAngle=Vector2.new(50,50);e.Drag=4
+  e.Orientation=Enum.ParticleOrientation.VelocityParallel;e.Squash=NumberSequence.new(-1.5);e.Parent=holder
+  e:Emit(18)
+  self:kick(rec,.08,.12)
+  task.delay(1,function() holder:Destroy() end)
  end
  function GV:ropeDrop(key)
   local rp=self.ropes[key]
@@ -294,7 +305,8 @@ return function(GV,Nodes)
    if by~=0 and (part:GetAttribute('FlyAt') or 0)==0 then
     local player=Players:GetPlayerByUserId(by)
     local character=player and player.Character
-    if character then want[character]=part:GetAttribute('Pulling')==true and 1 or (part:GetAttribute('Taut')==true and .35 or 0) end
+    local paused=workspace:GetServerTimeNow()<(part:GetAttribute('PauseUntil') or 0)
+    if character then want[character]=part:GetAttribute('Pulling')==true and (paused and .55 or 1) or (part:GetAttribute('Taut')==true and .35 or 0) end
    end
   end
   for character,goal in pairs(want) do if goal>0 then self:poseOf(character).goal=goal end end
@@ -370,13 +382,16 @@ return function(GV,Nodes)
    end
    self.myFall=nil
   end
-  local part=mine and mine.rec.part
-  if part and self.holding==mine.rec.id and part:GetAttribute('Taut')==true then
-   local toward=flat((mine.rec.frame and mine.rec.frame.Position or part.Position)-root.Position)
+  -- In the pull (GeodeGame): face the geode, back away while you grip,
+  -- stand during a break.
+  local g=self.game
+  local part=g and g.rec.part
+  if part and part.Parent and (g.phase=='play' or g.phase=='wait' or g.phase=='pause') then
+   local toward=flat((g.rec.frame and g.rec.frame.Position or part.Position)-root.Position)
    self:takeControl(humanoid,R.WALK)
    face(root,toward,dt)
-   local backing=part:GetAttribute('Pulling')==true and serverNow>=(part:GetAttribute('PauseUntil') or 0)
-   humanoid:Move(backing and toward.Magnitude>.1 and -toward.Unit or Vector3.zero,false)
+   humanoid:Move(g.phase=='play' and g.holding and toward.Magnitude>.1 and -toward.Unit or Vector3.zero,false)
+   humanoid.Jump=false
   else
    self:releaseControl()
   end
@@ -431,20 +446,15 @@ return function(GV,Nodes)
   self.chipState=state
   if me and (me:GetAttribute('MA_RopeReady')==true)~=(state~=nil) then me:SetAttribute('MA_RopeReady',state~=nil or nil) end
   local gui=self.chip
-  if not state then if gui.Enabled then gui.Enabled=false end;return end
+  if not state or state.kind=='pull' or self.game then if gui.Enabled then gui.Enabled=false end;return end
   local rec=state.rec
   local at=rec.frame and rec.frame.Position or rec.part.Position
   self.chipAnchor.Position=at+Vector3.yAxis*(rec.r*Nodes.SHELL.UP+1.6)
   local word='Rope'
-  if state.kind=='back' then word='Back up'
-  elseif state.kind=='pull' then word=self.holding==rec.id and 'Pull' or 'Hold' end
+  if state.kind=='back' then word='Back up' end
   if self.chipWord.Text~=word then self.chipWord.Text=word end
   self.chipKey.BackgroundTransparency=state.kind=='back' and .55 or 0
-  self.chipBar.Visible=state.kind~='rope'
-  if state.kind~='rope' then
-   local pull=rec.part:GetAttribute('Pull') or 0
-   for i,fill in ipairs(self.chipFills) do fill.Size=UDim2.fromScale(math.clamp(pull-(i-1),0,1),1) end
-  end
+  self.chipBar.Visible=false
   gui.Enabled=true
  end
 
@@ -469,7 +479,6 @@ return function(GV,Nodes)
       -- (The bump as you land on it.)
       if root and self.ctx.audio then local audio=self.ctx.audio;task.delay(.18,function() audio:play('flag_dirt',root.Position,{level=.7,pitch=.9}) end) end
       if player==me and root then
-       self:ropeRelease()
        local from=part:GetAttribute('FlyFrom')
        local away=typeof(from)=='Vector3' and flat(root.Position-from) or Vector3.zero
        self.myFall={at=flyAt,away=away.Magnitude>.1 and away.Unit or -root.CFrame.LookVector}
@@ -533,7 +542,7 @@ return function(GV,Nodes)
     end
    end
   end
-  if self.holding and not mine then self:ropeRelease() end
+  if self.gameStep then self:gameStep(mine,clock,dt,serverNow) end
   self:stepMine(mine,serverNow,dt)
   self:stepPoses(serverNow,dt)
   self:stepChip(mine,clock,serverNow)

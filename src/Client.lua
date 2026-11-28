@@ -150,6 +150,8 @@ soundscape.chargeFromRenderer=true
 BeamVFX.onCue=function(kind,position,now)
  if kind=='launch' then presentation:kick(position,.028,now) end
 end
+-- (A gem's modifiers draw with the geodes' looks: OreModFX, through GemNodeView.)
+PickupView.modFX=Presentation.GemNodes.ModFX
 local pickupView=PickupView.new(world,localFX,soundscape,CrystalImpactView.reducedMotion)
 presentation.work.oreFrame=function(id)
  local ore=id and pickupView.byId[id]

@@ -27,8 +27,12 @@
 --    flash that lights the ground and a burst of sparks and glass shards, as
 --    the server sends all its gems out at once in the fountain arc.
 local Nodes=require('./GemNodes')
+-- The modifiers a pull rolls and their looks (OreMods, OreModFX; the ore
+-- pickup uses the same looks: PickupView.modFX).
+local Mods=require('./OreMods')
+local ModFX=require('./OreModFX')(Mods)
 local GV={};GV.__index=GV
-GV.Nodes=Nodes
+GV.Nodes=Nodes;GV.Mods=Mods;GV.ModFX=ModFX
 local Lighting=game:GetService('Lighting')
 local Players=game:GetService('Players')
 local WHITE=Color3.new(1,1,1)
@@ -37,7 +41,7 @@ local SMOKE='rbxasset://textures/particles/smoke_main.dds'
 -- By stage 0..3: the inner light, the glow core's transparency, sparkles a
 -- second, the cracks' brightness (share toward white).
 GV.GLOW={light={0,1.2,2.6,4.6},core={1,.8,.58,.34},rate={0,4,11,24},crack={.15,.4,.65,.9}}
-GV.STAGE_KICK=.24 -- radians a stage jolts it
+GV.STAGE_KICK=.42 -- radians a break jolts it (owner, Nov 28: "it needs more force, more of a pause, and more rock displacement beneath it")
 GV.FAR=260 -- studs: farther gems are not stepped
 GV.PREBUILD=45 -- studs: a still-buried gem this close to the camera is built ahead of being dug to
 GV.NEAR_BREAK=70 -- studs: breaks and landings this close shake your camera
@@ -54,6 +58,7 @@ local function emitter(parent,name)
 end
 local function seq(a,b) return NumberSequence.new({NumberSequenceKeypoint.new(0,a),NumberSequenceKeypoint.new(1,b)}) end
 local function ease(u) u=math.clamp(u,0,1);return u*u*(3-2*u) end
+local R_CHARGE=Nodes.ROPE.CHARGE
 
 -- ctx: gems (GemAppearance), dig (DigCube), audio, freeze, beat, effects
 -- (RoleVisuals), reduced (fn), primary (role -> Color3), parent, net (the
@@ -105,6 +110,7 @@ function GV:add(part)
 end
 function GV:clear(rec)
  if rec.inner then rec.inner:Destroy();rec.inner=nil end
+ if rec.modFX then rec.modFX.destroy();rec.modFX=nil end
  for _,pc in ipairs(rec.pieces) do
   if not pc.gone then pc.part:Destroy() end
   for _,c in ipairs(pc.cracks) do c.part:Destroy() end
@@ -156,6 +162,10 @@ function GV:build(rec)
  -- (Already dug out when built: its cracks show at once, quietly.)
  rec.ready=part:GetAttribute('Ready')==true
  self:buildShell(rec)
+ -- Its modifiers' looks (none yet; a late join sees the rolled ones at once).
+ rec.modFX=ModFX.attach(gem,0,{size=gem.Size})
+ rec.modSeen={}
+ for k in ipairs(Mods.parse(part:GetAttribute('Mods'))) do rec.modSeen[k]=0 end
  -- Stages it is already past (a late join sees them off, quietly).
  local stage=part:GetAttribute('Stage') or 0
  for s=1,stage do self:shellStage(rec,s,true) end
@@ -242,13 +252,14 @@ function GV:pullDir(rec)
 end
 -- A stage: a third of the shell knocked off (the side toward the puller
 -- and the top first), the last stage all of it. `quiet` for a late join.
-function GV:shellStage(rec,stage,quiet)
+function GV:shellStage(rec,stage,quiet,final)
  if rec.inner then rec.inner:Destroy();rec.inner=nil end
  local alive={}
  for _,pc in ipairs(rec.pieces) do if not pc.gone then table.insert(alive,pc) end end
- if #alive==0 then return end
- local stages=#Nodes.STAGES
- local count=stage>=stages and #alive or math.ceil(#alive/(stages-stage+1))
+ if #alive==0 and not final then return end
+ -- Each break knocks off about a third of what is left; it flies (`final`)
+ -- with the rest.
+ local count=final and #alive or math.ceil(#alive*.34)
  local frame=rec.frame or rec.part.CFrame
  local toward=self:pullDir(rec)
  if not toward then
@@ -264,7 +275,9 @@ function GV:shellStage(rec,stage,quiet)
  if quiet or not rec.gem then return end
  local reduced=self:reduced()
  local at=frame.Position
- self:kick(rec,GV.STAGE_KICK,.28)
+ self:kick(rec,GV.STAGE_KICK,.55)
+ -- The ground under it heaves.
+ self:heave(rec,final and 1.3 or 1)
  if rec.dust and not reduced then rec.dust:Emit(10+8*stage) end
  if rec.sparkle then rec.sparkle:Emit(10*stage) end
  -- Small stone bits with the big pieces.
@@ -281,12 +294,57 @@ function GV:shellStage(rec,stage,quiet)
  if audio then
   audio:play('geode_crack',at,{level=.8+.1*stage,pitch=.95+.1*stage})
   audio:play('shovel_break',at,{level=.6+.1*stage,pitch=.85+.05*stage})
-  if stage>=stages then audio:play('gem_reveal',at,{level=.6,pitch=1.15}) end
+  if final then audio:play('geode_break',at,{level=1,pitch=.9});audio:play('gem_reveal',at,{level=.6,pitch=1.15}) end
  end
  local camera=workspace.CurrentCamera
- if self.ctx.beat and camera and (camera.CFrame.Position-at).Magnitude<GV.NEAR_BREAK*.6 then
-  pcall(self.ctx.beat,'Split',at,workspace:GetServerTimeNow(),.45+.15*stage)
+ if self.ctx.beat and camera and (camera.CFrame.Position-at).Magnitude<GV.NEAR_BREAK then
+  pcall(self.ctx.beat,'HeavySplit',at,workspace:GetServerTimeNow(),.7+.12*math.min(stage,6))
  end
+end
+-- Rock displacement under a geode being pulled: slabs of the ground round
+-- its foot knocked up and tipped toward the pull, rubble thrown out, dust.
+function GV:heave(rec,strength)
+ if self:reduced() or not rec.gem then return end
+ local frame=rec.frame or rec.part.CFrame
+ local foot=frame.Position-Vector3.yAxis*rec.r*.7
+ local hit=workspace:Raycast(foot+Vector3.yAxis*4,Vector3.yAxis*-16,self:floorFilter())
+ local ground=hit and hit.Position or foot
+ local soil=hit and hit.Instance:IsA('BasePart') and hit.Instance.Color or rec.stone
+ local R=Random.new()
+ local toward=self:pullDir(rec) or Vector3.xAxis
+ local count=math.floor((5+3*Nodes.share(rec.r))*strength)
+ for i=1,count do
+  local a=i/count*math.pi*2+R:NextNumber(-.3,.3)
+  local out=Vector3.new(math.cos(a),0,math.sin(a))
+  local at=ground+out*(rec.r*R:NextNumber(.7,1.2))
+  local size=Vector3.new(R:NextNumber(.8,1.6),R:NextNumber(.3,.6),R:NextNumber(.7,1.3))*(.7+.4*Nodes.share(rec.r))*strength
+  local slab=plain(self.folder,'GeodeHeave',soil:Lerp(Color3.new(0,0,0),R:NextNumber(.05,.22)),Enum.Material.SmoothPlastic)
+  slab.Size=size;slab.CastShadow=true
+  local lean=(out+toward*.6).Unit
+  local fr=CFrame.lookAt(at,at+lean)*CFrame.Angles(R:NextNumber(.4,.9),R:NextNumber(-.3,.3),R:NextNumber(-.2,.2))
+  table.insert(self.slabs,{part=slab,frame=fr,born=os.clock(),hold=R:NextNumber(.9,1.4),depth=size.Y+.4})
+  slab.CFrame=fr-Vector3.yAxis*(size.Y+.4)
+ end
+ for _=1,math.floor(6*strength) do
+  local s=R:NextNumber(.3,.7)
+  local chunk=plain(self.folder,'GeodeRubble',soil:Lerp(Color3.new(0,0,0),R:NextNumber(0,.2)),Enum.Material.SmoothPlastic)
+  chunk.Size=Vector3.new(s,s*R:NextNumber(.6,1),s*R:NextNumber(.7,1.2))
+  local a=R:NextNumber(0,math.pi*2)
+  local out=Vector3.new(math.cos(a),0,math.sin(a))
+  self:fling(chunk,CFrame.new(ground+out*rec.r*.8+Vector3.yAxis*.3),(out+toward*.5)*R:NextNumber(5,11)+Vector3.yAxis*R:NextNumber(9,16),R,1.4)
+ end
+ if rec.dust then rec.dust:Emit(math.floor(14*strength)) end
+end
+-- The modifiers it shows: each one once its carousel has landed (the spin
+-- for break k lasts Mods.spinTime(k) from when this client saw the break).
+function GV:modsShown(rec,clock)
+ local mask=0
+ rec.modSeen=rec.modSeen or {}
+ for k,b in ipairs(Mods.parse(rec.part:GetAttribute('Mods'))) do
+  if not rec.modSeen[k] then rec.modSeen[k]=clock+Mods.spinTime(k) end
+  if clock>=rec.modSeen[k] then mask=bit32.bor(mask,b) end
+ end
+ return mask
 end
 function GV:dropPiece(rec,pc,frame,quiet,R)
  pc.gone=true
@@ -356,9 +414,39 @@ function GV:step(rec,clock,dt,serverNow,reduced)
  local roped=(part:GetAttribute('RopedBy') or 0)~=0
  local pulling=roped and part:GetAttribute('Pulling')==true
  local paused=serverNow<(part:GetAttribute('PauseUntil') or 0)
- local target=pulling and math.clamp((part:GetAttribute('Pull') or 0)-stage,0,1) or 0
+ -- How hard it fights: your own pull's bar (GeodeGame), else half while
+ -- someone pulls it; the last charge shakes it hardest.
+ local chargeAt=part:GetAttribute('ChargeAt') or 0
+ local charge=chargeAt>0 and math.clamp((serverNow-chargeAt)/R_CHARGE,0,1) or 0
+ local target=charge>0 and 1 or rec.localTension or (pulling and .5 or 0)
  rec.tension+=(target-rec.tension)*math.min(1,dt*(pulling and 6 or 3))
  rec.pulling=pulling
+ if chargeAt>0 and not rec.charged then
+  rec.charged=true
+  local audio=self.ctx.audio
+  if audio then audio:play('charge',part.Position,{level=1,pitch=.8});audio:play('geode_windup',part.Position,{level=.8,pitch=.75}) end
+ end
+ if charge>0 then
+  -- Cracking all through the charge.
+  rec.crackles=rec.crackles or 0
+  if charge>=(rec.crackles+1)*.3 and rec.crackles<3 then
+   rec.crackles+=1
+   if self.ctx.audio then self.ctx.audio:play('geode_crack',part.Position,{level=.8+.1*rec.crackles,pitch=.85+.12*rec.crackles}) end
+   self:kick(rec,.12,.15)
+  end
+ end
+ -- While it is pulled the ground at its foot crumbles.
+ if pulling and not paused and rec.tension>.35 and clock>=(rec.pebbleAt or 0) and not reduced then
+  rec.pebbleAt=clock+.3/(.5+rec.tension)
+  local R=Random.new()
+  local at=(rec.frame or part.CFrame).Position-Vector3.yAxis*rec.r*.6
+  local s=R:NextNumber(.2,.45)
+  local bit=plain(self.folder,'GeodeChip',rec.stone:Lerp(Color3.new(0,0,0),R:NextNumber(0,.2)),Enum.Material.SmoothPlastic)
+  bit.Size=Vector3.new(s,s*R:NextNumber(.6,1),s)
+  local out=R:NextUnitVector()*Vector3.new(1,0,1)
+  self:fling(bit,CFrame.new(at+out*rec.r),out*R:NextNumber(3,7)+Vector3.yAxis*R:NextNumber(5,9),R,1)
+ end
+ if rec.modFX then rec.modFX.set(self:modsShown(rec,clock)) end
  -- The knock springs back (stiff, a little bounce).
  rec.joltV+=(-rec.jolt*220-rec.joltV*15)*dt;rec.jolt+=rec.joltV*dt
  rec.hopV+=(-rec.hop*260-rec.hopV*16)*dt;rec.hop+=rec.hopV*dt
@@ -373,16 +461,16 @@ function GV:step(rec,clock,dt,serverNow,reduced)
   -- into the pull.
   local dir=roped and self:pullDir(rec)
   if dir then
-   local creep=(stage*.07+rec.tension*.1)*rec.r
-   local lean=rec.tension*.14
+   local creep=math.min(.5,stage*.08+rec.tension*.12)*rec.r
+   local lean=rec.tension*.18
    cf=CFrame.new(dir*creep)*cf
    if lean>1e-3 then cf=CFrame.new(cf.Position)*CFrame.fromAxisAngle(Vector3.yAxis:Cross(dir).Unit,lean)*cf.Rotation end
   end
   local wobble=CFrame.identity
-  if pulling and not paused then
-   -- Pulled: a hard shake that grows as the stage gives.
+  if (pulling and not paused) or charge>0 then
+   -- Pulled: a hard shake that grows as the bar fills, hardest in the charge.
    local t=clock*38+rec.seed
-   local amp=(.014+.05*rec.tension)*(reduced and .3 or 1)
+   local amp=(.014+.05*rec.tension+.12*charge)*(reduced and .3 or 1)
    wobble=CFrame.new(math.noise(t,.5)*amp*rec.r,math.noise(.9,t)*amp*rec.r*.6,math.noise(t,2.3)*amp*rec.r)
     *CFrame.Angles(math.noise(t,1.3)*amp,math.noise(2.7,t)*amp,math.noise(t,4.1)*amp)
   elseif shiver then
@@ -405,12 +493,13 @@ function GV:step(rec,clock,dt,serverNow,reduced)
  local glow=GV.GLOW
  local flash=math.max(0,1-(clock-(rec.flashAt or -10))/.35)
  local breathe=.5+.5*math.sin(clock*(2+stage*1.6)+rec.seed)
- local bright=glow.light[stage+1]*(.8+.2*breathe)+flash*2.5*(stage+1)/2+rec.tension*2
+ local lit=math.min(stage,3)
+ local bright=glow.light[lit+1]*(.8+.2*breathe)+flash*2.5*(lit+1)/2+rec.tension*2+charge*6
  rec.pl.Enabled=bright>.02
  rec.pl.Brightness=bright
- rec.core.Transparency=math.clamp(glow.core[stage+1]-.08*breathe*math.min(stage,1)-flash*.35-rec.tension*.2,0,1)
- rec.sparkle.Rate=reduced and 0 or glow.rate[stage+1]+rec.tension*10
- local heat=math.clamp(glow.crack[stage+1]+rec.tension*.5+flash*.4,0,1)
+ rec.core.Transparency=math.clamp(glow.core[lit+1]-.08*breathe*math.min(lit,1)-flash*.35-rec.tension*.2-charge*.3,0,1)
+ rec.sparkle.Rate=reduced and 0 or glow.rate[lit+1]+rec.tension*10+charge*30
+ local heat=math.clamp(glow.crack[lit+1]+rec.tension*.5+flash*.4+charge,0,1)
  -- The cracks open over .35 s when it turns Ready.
  local open=ease((clock-(rec.readyAt or -10))/.35)
  if open<1 or math.abs(heat-(rec.heat or -1))>.02 then
@@ -430,8 +519,9 @@ function GV:stepFlight(rec,clock,serverNow)
  local flyFor=math.max(.05,part:GetAttribute('FlyFor') or 1)
  local from,to=part:GetAttribute('FlyFrom'),part:GetAttribute('FlyTo')
  if typeof(from)~='Vector3' or typeof(to)~='Vector3' then return end
- -- Anything left of the shell (a late join) goes now.
- if rec.stage<#Nodes.STAGES then rec.stage=#Nodes.STAGES;self:shellStage(rec,rec.stage,true) end
+ -- The rest of the shell bursts off as it leaves (quietly for a late join).
+ if not rec.flight then self:shellStage(rec,rec.stage+1,(serverNow-flyAt)>.5,true) end
+ if rec.modFX then rec.modFX.set(self:modsShown(rec,clock)) end
  local land=Nodes.landFrame(rec.seed,to)
  local u=(serverNow-flyAt)/flyFor
  if not rec.flight then
@@ -631,6 +721,23 @@ function GV:shatter(rec)
   end
  end
 end
+-- It became the ore (owner, Nov 28: "dont split the ore any more"): the
+-- server's pickup takes its place where it lies; a glint covers the swap.
+function GV:keep(rec)
+ if rec.broken then return end
+ rec.broken=true
+ local at=rec.gem and rec.gem.Position or rec.part.Position
+ local holder=plain(self.folder,'GeodeKept',rec.light);holder.Transparency=1;holder.Size=Vector3.one;holder.Position=at
+ local glint=emitter(holder,'KeptGlint')
+ glint.Texture=SPARKLE;glint.LightEmission=1;glint.Brightness=2;glint.Color=ColorSequence.new(WHITE,rec.light)
+ glint.Size=seq(.45,0);glint.Lifetime=NumberRange.new(.3,.6);glint.Speed=NumberRange.new(4,10);glint.SpreadAngle=Vector2.new(180,180);glint.Drag=3
+ glint:Emit(self:reduced() and 8 or 30)
+ local flash=Instance.new('PointLight');flash.Color=rec.light;flash.Range=rec.r*5+10;flash.Brightness=5;flash.Shadows=false;flash.Parent=holder
+ table.insert(self.flashes,{light=flash,at=os.clock(),life=.6,peak=5})
+ if self.ctx.audio then self.ctx.audio:play('gem_ready',at,{level=.7,pitch=1}) end
+ task.delay(2,function() holder:Destroy() end)
+ self:clear(rec)
+end
 -- Whether a gem should be built now: dug to, loose, on a rope or flying,
 -- or still buried but close to the camera (so a fresh dig never shows an
 -- empty hole while its shell is made).
@@ -651,7 +758,7 @@ function GV:update()
   elseif not rec.gem then
    local distance=(part.Position-eye).Magnitude
    if self.ready and clock>=rec.retry and distance<=GV.FAR and self:wanted(part,distance) then rec.retry=clock+.5;self:build(rec) end
-  elseif (part:GetAttribute('BrokenAt') or 0)>0 then self:breaking(rec)
+  elseif (part:GetAttribute('BrokenAt') or 0)>0 then if part:GetAttribute('Kept')==true then self:keep(rec) else self:breaking(rec) end
   elseif (part:GetAttribute('FlyAt') or 0)>0 then self:stepFlight(rec,clock,serverNow)
   elseif (part.Position-eye).Magnitude<=GV.FAR or (part:GetAttribute('RopedBy') or 0)~=0 then self:step(rec,clock,dt,serverNow,reduced)
   end
@@ -724,7 +831,11 @@ function GV:destroy()
  self.folder:Destroy()
 end
 
--- The rope, the chip, the puller's pose and the crew's ropes (GeodeRope).
-require('./GeodeRope')(GV,Nodes)
+-- The rope, the chip, the puller's pose and the crew's ropes (GeodeRope);
+-- the pull minigame, its camera and the modifier carousel (GeodeGame).
+local installRope=require('./GeodeRope')
+local installGame=require('./GeodeGame')
+installRope(GV,Nodes)
+installGame(GV,Nodes,Mods,ModFX)
 
 return GV

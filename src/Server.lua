@@ -1202,6 +1202,8 @@ function scene.spawnOrePickup(template,drop,position,velocity,color)
  chip.Name=drop.raw and (drop.compacted and 'PressedCargo' or 'RawCrystalCargo') or 'OreFragment'
  chip.Size=drop.raw and Vector3.new(table.unpack(drop.compacted and Workshop.BLOCK_SIZE or Workshop.ROCK_SIZE)) or Vector3.new(.97,.73,.88)
  if drop.digRoll then chip.Size*=Config.DigCube.gemScale(drop.digRoll.kg);chip:SetAttribute('GemWeight',drop.digRoll.kg)
+  -- (A pulled geode lies as big as its crystal was: scene.geodeOre.)
+  if drop.chipSize then chip.Size=drop.chipSize end
  elseif drop.raw and not drop.compacted then chip.Size*=Mining.ORE_SIZE_SCALE[Mining.sizeTier(drop.modifiers)] end
  chip.Position=position
  chip.Color=color
@@ -5455,7 +5457,8 @@ function scene.gemClear(ch)
  for id,node in pairs(F.gemNodes or {}) do
   if node.ch==ch and not node.broken then
    scene.geodeUnrope(node)
-   if (node.loose or node.flying) and next(node.credit) then scene.gemBreak(node)
+   if node.flying then scene.geodeOre(node)
+   elseif node.loose and next(node.credit) then scene.gemBreak(node)
    else node.part:Destroy();F.gemNodes[id]=nil end
   end
  end
@@ -5664,12 +5667,57 @@ function scene.geodeUnrope(node,snap)
   if snap then part:SetAttribute('SnapAt',now) end
  end
 end
+-- The pull minigame (owner, Nov 28: "once you start pulling yourself and
+-- make the line taut, there should be a ui prompt to pull! this enters the
+-- player into a pulling minigame"). It is played on the client (GeodeGame);
+-- the server takes its word (owner, Nov 26: "stop being so STRICT with the
+-- server checking") within limits: 'start' (only on a taut line), 'crew'
+-- (how many of your drones have joined, by how well you play), 'break' (a
+-- full round: a third of the shell, the ground heaves, a pause, one
+-- modifier roll, luckier for a clean round) and 'finish' (strain ran out or
+-- the last break: the charge, then it flies).
 function scene.geodeCommand(p,action,payload)
  if type(payload)~='table' or type(payload.id)~='string' then return end
  if action=='GeodeRope' then scene.geodeRope(p,payload.id);return end
  local node=scene.digField.gemNodes and scene.digField.gemNodes[payload.id]
  local rope=node and node.rope
- if rope and rope.p==p then rope.holding=payload.on==true end
+ if not rope or rope.p~=p or rope.flyAt then return end
+ local G=Config.GemNodes;local M=Config.OreMods
+ local part=node.part
+ local op=payload.op
+ local game=rope.game
+ if op=='start' then
+  if game or not rope.taut then return end
+  rope.game={startAt=now,breaks=0,roundAt=now,crew=0,mods={},odds={},mask=0}
+  rope.pulling=true
+  part:SetAttribute('Game',true);part:SetAttribute('GameAt',now);part:SetAttribute('Pulling',true)
+ elseif not game then return
+ elseif op=='crew' then
+  local n=tonumber(payload.n)
+  if n and n==n then game.crew=math.clamp(math.floor(n),0,#p.drones);part:SetAttribute('Crew',game.crew) end
+ elseif op=='break' then
+  -- (A round takes at least ROPE.ROUND after the last pause ends.)
+  if game.breaks>=M.MAX_BREAKS or now<math.max(game.startAt,rope.pauseUntil or 0)+G.ROPE.ROUND then return end
+  game.breaks+=1
+  local q=math.clamp(tonumber(payload.q) or 0,0,1)
+  local luck=q>=.95 and 2 or 1+q*.5
+  local bit,chance=M.roll(function() return scene.gemRandom:NextNumber() end,game.mask,luck)
+  if bit then
+   game.mask=bit32.bor(game.mask,bit)
+   table.insert(game.mods,bit);table.insert(game.odds,M.oneIn(chance))
+  end
+  local total=1
+  for _,n in ipairs(game.odds) do total*=n end
+  node.stage=game.breaks;node.mask=game.mask;node.odds=total
+  rope.pauseUntil=now+M.pauseTime(game.breaks)
+  part:SetAttribute('Mods',table.concat(game.mods,','));part:SetAttribute('ModOdds',table.concat(game.odds,','))
+  part:SetAttribute('OreOdds',total);part:SetAttribute('Luck',luck)
+  part:SetAttribute('PauseUntil',rope.pauseUntil);part:SetAttribute('StageAt',now);part:SetAttribute('Stage',game.breaks)
+ elseif op=='finish' then
+  -- One last charge and crack, then out it comes.
+  rope.flyAt=math.max(now,rope.pauseUntil or 0)+G.ROPE.CHARGE
+  part:SetAttribute('ChargeAt',rope.flyAt-G.ROPE.CHARGE);part:SetAttribute('Pulling',true)
+ end
 end
 -- Clear of every hole (owner: "at least a few studs away from the nearest
 -- hole"): standing on the ground's top, no dug cell within ROPE.CLEAR.
@@ -5693,40 +5741,22 @@ function scene.geodeRopeStep(node,dt)
  local hr=profiles[rope.owner]==p and characterRoot(p)
  if not hr then scene.geodeUnrope(node);return end
  local offset=hr.Position-part.Position
- if offset.Magnitude>R.MAX then scene.geodeUnrope(node,true);return end
+ if offset.Magnitude>R.MAX and not rope.game then scene.geodeUnrope(node,true);return end
  if now>=rope.checkAt then
   rope.checkAt=now+.15
   local taut=Vector3.new(offset.X,0,offset.Z).Magnitude>=R.MIN+node.r and scene.geodeClear(hr.Position)
+  -- (Once the pull is on, the line stays taut.)
+  if rope.game then taut=true end
   if taut~=rope.taut then rope.taut=taut;part:SetAttribute('Taut',taut) end
-  local crew=0
-  for id,t in pairs(rope.crewSeen) do if now-t<.4 then crew+=1 else rope.crewSeen[id]=nil end end
-  rope.crew=crew
  end
- -- The last stage is done: it flies when that pause ends, held or not.
+ -- The charge is done: it flies.
  if rope.flyAt then
   if now>=rope.flyAt then scene.geodeFly(node,hr) end
   return
  end
- local stages=#G.STAGES
- local pulling=rope.holding and rope.taut and now>=rope.pauseUntil
- if pulling then
-  rope.progress+=dt/G.stageTime(node.r,rope.crew)
-  local stage=math.min(stages,math.floor(rope.progress))
-  if stage>node.stage then
-   -- A stage: a third of the shell falls away, then the pull rests.
-   node.stage=stage;rope.progress=stage;pulling=false
-   rope.pauseUntil=now+(R.PAUSE[stage] or .5)
-   part:SetAttribute('PauseUntil',rope.pauseUntil);part:SetAttribute('StageAt',now);part:SetAttribute('Stage',stage)
-   if stage>=stages then rope.flyAt=rope.pauseUntil end
-  end
- elseif now>=rope.pauseUntil then
-  -- Let go (or slack): it slips back toward the last stage, never past it.
-  rope.progress=math.max(node.stage,rope.progress-R.SLIP*dt)
- end
- if pulling~=rope.pulling then rope.pulling=pulling;part:SetAttribute('Pulling',pulling) end
- if math.abs(rope.progress-(rope.shown or -1))>.015 and now>=(rope.shownAt or 0) then
-  rope.shown=rope.progress;rope.shownAt=now+.08;part:SetAttribute('Pull',rope.progress)
- end
+ -- A pull left running (the client gone quiet) ends on its own.
+ local game=rope.game
+ if game and now-game.startAt>R.GAME_MAX then scene.geodeCommand(p,'GeodeGame',{id=node.id,op='finish'}) end
 end
 -- Out it comes: an arc from where it was to just short of your feet. The
 -- ropes come off at once (the tension is gone: you land on your behind).
@@ -5744,6 +5774,7 @@ function scene.geodeFly(node,hr)
  local duration=G.flyTime(distance)
  node.flying={landAt=now+duration,breakAt=now+duration+R.SETTLE,to=to}
  node.credit={[rope.owner]=1}
+ for _,d in ipairs(rope.p.drones) do if d.geodeRope==node.id then d.geodeRope=nil;d.digDirty=true;if d.state=='Rope' then d.state='Follow' end end end
  part.Anchored=true;part.CanCollide=false
  for k,v in pairs({FlyFrom=from,FlyTo=to,FlyAt=now,FlyFor=duration,FlyApex=G.apex(distance),FlyBy=rope.owner,LandAt=now+duration}) do part:SetAttribute(k,v) end
  scene.geodeUnrope(node)
@@ -5754,7 +5785,39 @@ function scene.geodeFlyStep(node)
   f.landed=true
   node.part.CFrame=Config.GemNodes.landFrame(node.seed,f.to)
  end
- if now>=f.breakAt then scene.gemBreak(node) end
+ if now>=f.breakAt then scene.geodeOre(node) end
+end
+-- What landed is the ore (owner, Nov 28: "dont split the ore any more, what
+-- dropped IS the ore"): one gem of its size (GemNodes.oreKg) and ore, with
+-- every modifier the pull rolled, lying where it landed, drawn as big as the
+-- crystal was. Its odds go with it (OreOdds) for its label.
+function scene.geodeOre(node)
+ local G=Config.GemNodes
+ if node.broken then return end
+ node.broken=true;node.goneAt=now+1.5
+ local part=node.part
+ local owner=next(node.credit)
+ local at=part.Position
+ part.Anchored=true;part.CanCollide=false;part.CanQuery=false
+ part:SetAttribute('Kept',true);part:SetAttribute('BreakBy',owner or 0);part:SetAttribute('BrokenAt',now)
+ local p=owner and profiles[owner]
+ if not p then return end
+ local tier=node.tier
+ local roll={kg=G.oreKg(node.r),mask=node.mask or 0}
+ local cargo,ore=scene.digGemCargo(tier,DigCube.GEM_VOL,1,0,roll)
+ if not cargo then return end
+ local F=scene.digField;local profile=data(p)
+ local floor=(scene.digSurface(at.X,at.Z) or (at.Y-node.r))
+ local color=Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3])
+ scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId='dig:gem:'..scene.digNextGem(),
+  material=cargo,tierMaterial=ore.material,value=Workshop.saleItem(cargo).cash,stone=false,rareGem=true,units=1,raw=true,oreArc=false,
+  floor=floor+.22,reachBonus=0,modifiers=roll.mask,digTier=tier,digVolume=DigCube.GEM_VOL,digRoll=roll,
+  chipSize=G.oreSize(node.r),returnUntil=now+DigCube.PLOT.gemWait},
+  at,Vector3.zero,color)
+ local drop=pickups[pickupSerial]
+ local chip=drop and drop.part
+ if chip then chip:SetAttribute('OreOdds',node.odds or 1);chip:SetAttribute('OreMods',part:GetAttribute('Mods') or '');chip:SetAttribute('GeodeOre',true) end
+ p.dirty=true;p.publishDirty=true
 end
 -- A worker of a player with a geode on a rope holds a rope too: it drops
 -- its rock and hangs in a fan round its owner, on the far side from the
@@ -5765,7 +5828,12 @@ function scene.geodeDrone(d,p,hr,dt)
  local id=p.geode
  local node=id and F.gemNodes and F.gemNodes[id]
  local rope=node and node.rope
- if not rope or rope.p~=p then
+ -- (Drones join the pull one by one as you play it well: the crew count.)
+ local rank=0
+ if rope and rope.game and rope.p==p then
+  for _,o in ipairs(p.drones) do if DroneRoles.isWorker(o.role) and o.hp>0 then rank+=1;if o==d then break end end end
+ end
+ if not rope or rope.p~=p or not rope.game or rank<1 or rank>rope.game.crew then
   if d.geodeRope then d.geodeRope=nil;d.digDirty=true;if d.state=='Rope' then d.state='Follow' end end
   return false
  end
@@ -8938,7 +9006,7 @@ local function commandPlayer(pl: any,action: any,payload: any)
  if action=='CollectRubble' then scene.digCollectRubble(p,payload);return end
  -- The geode rope's press and release, never turned away either (a lost
  -- release would leave you pulling).
- if action=='GeodeRope' or action=='GeodePull' then if characterRoot(p) then scene.geodeCommand(p,action,payload) end;return end
+ if action=='GeodeRope' or action=='GeodeGame' then if characterRoot(p) then scene.geodeCommand(p,action,payload) end;return end
  if action=='ChooseCard' then
   local committed,conflict=committedOffer(p,payload)
   if committed then offerReply(pl,payload,'accepted','Card installed');return end
