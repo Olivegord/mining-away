@@ -39,16 +39,16 @@
 --    the final word (clovers, tiles, the ore's name and its odds), and it is
 --    the ore.
 --
--- The reel is a tension dial under the rock (owner, Nov 28 latest: "simplify
--- and minimilize the mini game bar to make it more clear (i assuem i am
--- trying to move something into the greenm, it is confusing) ... look less
--- like a carbon copy of fish it"): a half circle of square ticks, the green
--- ones where the rock gives, wandering as it fights; your needle swings round
--- while you hold (E, the mouse, a touch, R2) and drops back when you let go.
--- Keep it in the green and the next clover grows in the dial's middle; out
--- of it the strain grows (the needle and the ticks redden and tremble; no
--- meter of its own). Words are built letter by letter in gradient colour
--- (HOLD E, PERFECT).
+-- The reel is a halo over the rock (owner, Nov 28 latest: "simplify and
+-- minimilize the mini game bar to make it more clear (i assuem i am trying
+-- to move something into the greenm, it is confusing) ... look less like a
+-- carbon copy of fish it"): a half circle of square ticks arching over it,
+-- the green ones where the rock gives, wandering as it fights; your clover
+-- rides the arc, round while you hold (E, the mouse, a touch, R2) and back
+-- when you let go. Keep it in the green and it grows until it is given; out
+-- of it the strain grows (the ticks redden, your clover trembles; no meter
+-- of its own). Words are built letter by letter in gradient colour (HOLD E,
+-- PERFECT).
 --
 -- Part of GemNodeView (GeodeGame(GV, Nodes, Mods, ModFX) adds the methods).
 return function(GV,Nodes,Mods,ModFX)
@@ -94,11 +94,9 @@ return function(GV,Nodes,Mods,ModFX)
   FALL_BACK=2.4,FALL_DOWN=1.1, -- studs the camera falls back and down with you as it flies
   SLOW=.28,FOV_SLOW=11,FOV_KICK=8, -- the line giving: time this slow, the camera pushing in, the yank's kick
  }
- local W,H=230,24 -- the reel's width; (H: the old bar's height, unused)
- local R=86 -- the dial's radius (px at UIScale 1)
- local TICKS=27 -- square ticks round its half circle
- local DW,DH=R*2+44,R+40 -- the dial's frame
- local HUB=Vector2.new(DW/2,R+22) -- its middle
+ local W=230 -- room kept either side of the rock's middle on screen
+ local TICKS=27 -- square ticks round the halo's half circle
+ local HALO={MIN=70,MAX=170,PAD=30} -- its radius: the rock's on screen plus PAD, within MIN..MAX px
  local SW=68 -- a clover's place in the row (owner: "make the luck things bigger")
  local RW=720 -- the reveal's width
  local function clamp01(u) return math.clamp(u,0,1) end
@@ -366,38 +364,27 @@ return function(GV,Nodes,Mods,ModFX)
   stars.Size=UDim2.fromOffset(0,SW+34);stars.Parent=track
   -- Over each drone that has given one, its clover.
   local marks=Instance.new('Frame');marks.Name='DroneClovers';marks.BackgroundTransparency=1;marks.Size=UDim2.fromScale(1,1);marks.Parent=gui
-  -- The reel just under it (owner, Nov 28 latest: "simplify and minimilize
-  -- the mini game bar to make it more clear (i assuem i am trying to move
-  -- something into the greenm, it is confusing) it should also fit the game,
-  -- and look less like a carbon copy of fish it"): a tension dial. A half
-  -- circle of square ticks; the green ones are where the rock gives, and
-  -- they wander as it fights; your needle swings round while you hold and
-  -- drops back when you let go: keep it in the green. In its middle the next
-  -- clover grows while you do (no bar under it). One word under it.
-  local reel=Instance.new('Frame');reel.Name='Reel';reel.BackgroundTransparency=1;reel.AnchorPoint=Vector2.new(.5,0)
-  reel.Size=UDim2.fromOffset(DW,DH+70);reel.Visible=false;reel.Parent=track
-  local bar=Instance.new('Frame');bar.Name='Dial';bar.BackgroundTransparency=1;bar.Size=UDim2.fromOffset(DW,DH);bar.Parent=reel
+  -- The reel is a halo over the rock (owner, Nov 28 latest: "simplify and
+  -- minimilize the mini game bar to make it more clear (i assuem i am trying
+  -- to move something into the greenm, it is confusing) it should also fit
+  -- the game, and look less like a carbon copy of fish it"): a half circle
+  -- of square ticks arching over the rock; the green ones are where it gives,
+  -- and they wander as it fights. Your clover rides the arc: round while you
+  -- hold, back down when you let go. Keep it in the green and it grows; full,
+  -- one of your drones gives it. No bar, no second meter. One word under the
+  -- rock.
+  local reel=Instance.new('Frame');reel.Name='Halo';reel.BackgroundTransparency=1;reel.Size=UDim2.fromOffset(0,0);reel.Visible=false;reel.Parent=track
+  local bar=Instance.new('Frame');bar.Name='Arc';bar.BackgroundTransparency=1;bar.Size=UDim2.fromOffset(0,0);bar.Parent=reel
   local ticks={}
   for i=1,TICKS do
-   local v=(i-.5)/TICKS
-   local a=math.rad(-90+180*v)
    local t=block(bar,'Tick',DUSK,0,0,11,20);t.AnchorPoint=Vector2.new(.5,.5);t.ZIndex=3
-   t.Position=UDim2.fromOffset(math.floor(HUB.X+math.sin(a)*R+.5),math.floor(HUB.Y-math.cos(a)*R+.5));t.Rotation=math.deg(a)
    local st=ink(t,2)
-   ticks[i]={frame=t,v=v,stroke=st}
+   ticks[i]={frame=t,v=(i-.5)/TICKS,stroke=st}
   end
-  -- (A needle turns about its holder's middle: the holder sits on the hub.)
-  local L=R-12
-  local hand=Instance.new('Frame');hand.Name='Needle';hand.BackgroundTransparency=1;hand.AnchorPoint=Vector2.new(.5,.5)
-  hand.Size=UDim2.fromOffset(L*2,L*2);hand.Position=UDim2.fromOffset(HUB.X,HUB.Y);hand.ZIndex=5;hand.Parent=bar
-  local needle=block(hand,'Pin',WHITE,0,0,8,L-14);needle.AnchorPoint=Vector2.new(.5,1);needle.Position=UDim2.fromOffset(L,L-14);needle.ZIndex=5
-  ink(needle,2)
-  local tip=block(hand,'Tip',WHITE,0,0,14,14);tip.AnchorPoint=Vector2.new(.5,.5);tip.Position=UDim2.fromOffset(L,14);tip.Rotation=45;tip.ZIndex=6
-  ink(tip,2)
-  local hub=cloverOf(bar,46,8);hub.holder.Position=UDim2.fromOffset(HUB.X,HUB.Y)
-  cloverPaint(hub)
-  local call=art(reel,'Call',44,8);call.frame.Position=UDim2.fromOffset(DW/2,DH+30)
-  local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(DW/2,DH+24)
+  local mark=cloverOf(bar,50,8)
+  cloverPaint(mark)
+  local call=art(reel,'Call',44,8)
+  local hint=art(reel,'Hint',28,8)
   -- The reveal under it once it has landed: the modifier's name as word art
   -- with its motion graphics (ModMotion, a layer behind and one in front), a
   -- small tag over it, its odds under it.
@@ -417,7 +404,7 @@ return function(GV,Nodes,Mods,ModFX)
   local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
   self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,track=track,stars=stars,marks=marks,reel=reel,revealAt=revealAt,
-   call=call,hint=hint,bar=bar,ticks=ticks,hand=hand,needle=needle,tip=tip,hub=hub,roll=roll,back=back,
+   call=call,hint=hint,bar=bar,ticks=ticks,mark=mark,roll=roll,back=back,
    front=front,tag=tag,name=name,odds=odds,oddsHolder=oddsHolder,scale=scale,arts=arts}
   return self.gameGui
  end
@@ -532,8 +519,7 @@ return function(GV,Nodes,Mods,ModFX)
   local grip=keyName(true)
   ui.hint:set(grip=='' and 'HOLD' or ('HOLD '..grip),function(i,n) return (grip~='' and i>n-#grip) and GO or PALE end,{wave=3.5,stagger=.04})
   ui.hint:show(clock+.45,'drop')
-  ui.needle.BackgroundColor3=WHITE;ui.tip.BackgroundColor3=WHITE
-  ui.hand.Rotation=-90
+  ui.markGreen=nil
   ui.track.Visible=true;ui.reel.Visible=true
   pop(ui.reel,.4,.4)
   self:gameHud(true)
@@ -898,8 +884,21 @@ return function(GV,Nodes,Mods,ModFX)
   local x=math.clamp(a.X,W/2+16,math.max(W/2+16,size.X-W/2-16))
   ui.track.Position=UDim2.fromOffset(math.floor(x+.5),0)
   ui.stars.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)+.5))
-  local below=math.min(a.Z+8,size.Y-DH-90)
-  ui.reel.Position=UDim2.fromOffset(0,math.floor(below+.5))
+  -- The halo: round the rock's middle, its radius the rock's on screen plus
+  -- a little (the ticks are placed again only when that changes).
+  local mid=(a.Y+a.Z)*.5
+  local radius=math.clamp((a.Z-a.Y)*.5+HALO.PAD,HALO.MIN,HALO.MAX)
+  ui.reel.Position=UDim2.fromOffset(0,math.floor(math.clamp(mid,radius+40,math.max(radius+40,size.Y-80))+.5))
+  if math.abs(radius-(ui.haloR or 0))>2 then
+   ui.haloR=radius
+   for _,t in ipairs(ui.ticks) do
+    local ang=math.rad(-90+180*t.v)
+    t.frame.Position=UDim2.fromOffset(math.floor(math.sin(ang)*radius+.5),math.floor(-math.cos(ang)*radius+.5));t.frame.Rotation=math.deg(ang)
+   end
+  end
+  -- (The words under the rock.)
+  local foot=math.floor(math.max(a.Z-mid,24)+30)
+  ui.call.frame.Position=UDim2.fromOffset(0,foot);ui.hint.frame.Position=UDim2.fromOffset(0,foot)
   ui.revealAt.Position=UDim2.fromOffset(0,math.floor(math.min(a.Z+2,size.Y-170)+.5))
  end
 
@@ -982,12 +981,12 @@ return function(GV,Nodes,Mods,ModFX)
    local half=width*.5
    -- (Studio test hooks, LocalPlayer attributes: GeodeAutoPlay = clovers to
    -- play for cleanly before letting go, so a recording runs a whole pull;
-   -- GeodeAutoFail = clovers to play for cleanly before playing badly (the
-   -- needle kept out of the green), so a recording shows the line giving.)
+   -- GeodeAutoFail = clovers to play for cleanly before playing badly (your
+   -- clover kept out of the green), so a recording shows the line giving.)
    local auto=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoPlay'))
    local bad=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoFail'))
    if bad and g.given>=bad then g.holding=g.hand>=g.spot
-   elseif auto or bad then g.holding=g.hand<g.spot and g.given<(auto or bad) end
+   elseif auto or bad then g.holding=(g.spot-g.hand)-.28*g.handV>0 and g.given<(auto or bad) end
    -- Your needle: round while you hold, back when you let go (it bounces
    -- off the ends).
    g.handV+=(g.holding and T.PUSH or -T.FALL)*dt
@@ -1013,9 +1012,10 @@ return function(GV,Nodes,Mods,ModFX)
     g.progress=math.max(0,g.progress-T.DRAIN*dt)
     g.strain=math.min(1,g.strain+T.STRAIN*(1+T.STRAIN_ROUND*(g.round-1))*dt)
    end
-   -- The dial: the green ticks bright while your needle is in them, a
-   -- flash as a clover comes; the rest dark, reddening with the strain. The
-   -- needle gold in the green, warming to red out of it, trembling past half.
+   -- The halo: the green ticks bright while your clover is in them, a flash
+   -- as one is given; the rest dark, reddening with the strain. Your clover
+   -- rides the arc, green and growing in the green, pale out of it,
+   -- trembling past half strain.
    local flash=math.max(0,1-(clock-(g.flashAt or -10))/.4)
    local lo,hi=g.spot-half,g.spot+half
    local off=DUSK:Lerp(STRAIN,math.clamp((g.strain-.35)*1.3,0,.7))
@@ -1026,19 +1026,18 @@ return function(GV,Nodes,Mods,ModFX)
     t.frame.BackgroundColor3=c
     t.frame.BackgroundTransparency=on and 0 or .15
    end
-   local tremble=(not still and g.strain>.5) and math.noise(clock*30,.5)*(g.strain-.5)*10 or 0
-   ui.hand.Rotation=-90+180*g.hand+tremble
-   local hand=inZone and LUCK or (g.strain<.5 and WHITE:Lerp(WARN,g.strain*2) or WARN:Lerp(STRAIN,(g.strain-.5)*2))
-   ui.needle.BackgroundColor3=hand;ui.tip.BackgroundColor3=hand
-   -- The next clover grows in the middle while you hold it in the green.
+   local radius=ui.haloR or HALO.MIN
+   local ang=math.rad(-90+180*g.hand)
+   local tremble=(not still and g.strain>.5) and (g.strain-.5)*10 or 0
+   ui.mark.holder.Position=UDim2.fromOffset(math.floor(math.sin(ang)*radius+math.noise(clock*30,.5)*tremble+.5),math.floor(-math.cos(ang)*radius+math.noise(.5,clock*31)*tremble+.5))
+   if ui.markGreen~=inZone then ui.markGreen=inZone;cloverPaint(ui.mark,not inZone and PALE or nil) end
+   -- (It grows while it is in the green; given, it stands full a moment.)
    local k=g.progress
-   -- (As one is given it stands full size a moment before the next starts.)
-   ui.hub.scale.Scale=math.max(.42+.58*k+(inZone and .04*math.sin(clock*14) or 0),1.3*flash)
-   for _,leaf in ipairs(ui.hub.leaves) do leaf.label.TextTransparency=.55*(1-k)*(1-flash);leaf.stroke.Transparency=.4*(1-k)*(1-flash) end
+   ui.mark.scale.Scale=math.max(.5+.5*k+(inZone and .05*math.sin(clock*14) or 0),1.25*flash)
    g.slip=still and 0 or math.max(0,g.strain-.35)*7
    if g.held or g.given>0 then ui.hint:hide(clock) end
    -- The reel's sound: a ratchet click for every bit the clover grows,
-   -- climbing toward it; a catch as your needle comes back into the green
+   -- climbing toward it; a catch as your clover comes back into the green
    -- and a swish as it slips out; the line creaks as the strain bites,
    -- harder each step.
    if audio then
@@ -1071,7 +1070,6 @@ return function(GV,Nodes,Mods,ModFX)
      if audio then audio:play('parcel_latch',nil,{level=.6,pitch=1.5}) end
     end
     g.flashAt=clock
-    ui.hub.scale.Scale=1.5
     g.kickV+=160
     g.round+=1;g.progress=0;g.roundIn=0;g.roundTime=0;g.lastProgress=0;g.tickAcc=0;g.wasIn=nil
     if g.given>=math.max(1,g.starMax) then g.phase='done';g.doneAt=clock end
@@ -1079,7 +1077,7 @@ return function(GV,Nodes,Mods,ModFX)
     -- The line gives: it ends early, with the stars it has.
     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish',fail=true}) end
     g.phase='finale';g.finaleAt=clock;g.fail=true
-    ui.needle.BackgroundColor3=STRAIN;ui.tip.BackgroundColor3=STRAIN
+    cloverPaint(ui.mark,STRAIN);ui.markGreen=false
    end
   elseif g.phase=='done' then
    -- Every star given: once the server has counted them all, the charge.
