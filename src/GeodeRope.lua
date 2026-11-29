@@ -713,6 +713,14 @@ return function(GV,Nodes)
   end
   self.chipState=state
   if me and (me:GetAttribute('MA_RopeReady')==true)~=(state~=nil) then me:SetAttribute('MA_RopeReady',state~=nil or nil) end
+  -- (Studio test hook, for a harness whose key presses do not arrive: the
+  -- LocalPlayer attribute GeodeAutoStart ropes the geode the chip offers and
+  -- starts the pull once the line is taut, as E would.)
+  if state and state.kind~='back' and not self.game and me and me:GetAttribute('GeodeAutoStart')==true
+   and game:GetService('RunService'):IsStudio() and clock>=(self.autoStartAt or 0) then
+   self.autoStartAt=clock+1.2
+   self:ropePress()
+  end
   local gui=self.chip
   if not state or state.kind=='pull' or self.game then if gui.Enabled then gui.Enabled=false end;return end
   local rec=state.rec

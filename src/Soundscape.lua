@@ -487,6 +487,13 @@ function Soundscape:attachMuteButton(gui)
  game:GetService('UserInputService').InputBegan:Connect(function(input,processed)
   if not processed and input.KeyCode==Enum.KeyCode.M then self:setAllMuted(not self.allMuted) end
  end)
+ -- (Studio only: a test harness that cannot press M asks with the LocalPlayer
+ -- attribute MA_MuteRequest; tools/studio_play.py still checks MA_AllMuted.)
+ local player=Players.LocalPlayer
+ if player and game:GetService('RunService'):IsStudio() then
+  local function ask() if player:GetAttribute('MA_MuteRequest')==true then self:setAllMuted(true) end end
+  player:GetAttributeChangedSignal('MA_MuteRequest'):Connect(ask);ask()
+ end
  return b
 end
 function Soundscape:_distance(position)

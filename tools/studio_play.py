@@ -72,6 +72,15 @@ def muted_play(title=False):
                 muted = True
                 break
         if not muted:
+            # (Studio's key injection sometimes reaches nothing, Nov 28: the game
+            # also mutes on the Studio-only LocalPlayer attribute MA_MuteRequest.)
+            lua('Client', "game.Players.LocalPlayer:SetAttribute('MA_MuteRequest',true);return 1")
+            for _ in range(10):
+                time.sleep(.3)
+                if lua('Client', "return tostring(game.Players.LocalPlayer:GetAttribute('MA_AllMuted'))") == 'true':
+                    muted = True
+                    break
+        if not muted:
             raise sa.Stop('Could not mute the game (MA_AllMuted never set); stopping Play.')
         if not title:
             lua('Client', "local p=game.Players.LocalPlayer;p:SetAttribute('MA_SkipTitle',true);"
