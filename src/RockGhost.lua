@@ -46,7 +46,9 @@ local arrived={} -- key -> {n=count,at=clock,seen=set}
 -- world is added again; it counts once).
 local function count(key: string,part: Instance)
  local a=arrived[key]
- if not a then a={n=0,at=os.clock(),seen=setmetatable({},{__mode='k'})};arrived[key]=a end
+ -- (Strong keys: a table weak on Instances loses them when Luau collects
+ -- their wrappers, though the parts are still in the world.)
+ if not a then a={n=0,at=os.clock(),seen={}};arrived[key]=a end
  if a.seen[part] then return end
  a.seen[part]=true;a.n+=1;a.at=os.clock()
 end
@@ -158,7 +160,8 @@ function G.ground(ctx: any)
   local k,n=part:GetAttribute('BiomeK'),part:GetAttribute('BiomePatch')
   if type(k)~='number' or type(n)~='number' then return end
   local id=pid(k,n)
-  local set=byPatch[id];if not set then set=setmetatable({},{__mode='k'});byPatch[id]=set end
+  -- (Strong keys: see count above. A part leaving is taken out below.)
+  local set=byPatch[id];if not set then set={};byPatch[id]=set end
   set[part]=true
   if hidden[id] then part.Transparency=1 end
  end
