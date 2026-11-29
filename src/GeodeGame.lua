@@ -400,7 +400,8 @@ return function(GV,Nodes,Mods,ModFX)
   local mark=cloverOf(bar,56,8);mark.holder.Position=UDim2.fromOffset(0,H/2)
   cloverPaint(mark)
   local call=art(track,'Call',44,9)
-  local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(W/2,H+60)
+  -- (HOLD E beside the bar, not on your head under it.)
+  local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(W+74,18+H/2)
   -- Your luck, as the clovers merge at the end (over the rock).
   local luck=art(track,'Luck',72,9)
   -- The reveal under it once it has landed: the modifier's name as word art
@@ -538,8 +539,9 @@ return function(GV,Nodes,Mods,ModFX)
   ui.hint:set(grip=='' and 'HOLD' or ('HOLD '..grip),function(i,n) return (grip~='' and i>n-#grip) and GO or PALE end,{wave=3.5,stagger=.04})
   ui.hint:show(clock+.45,'drop')
   ui.markGreen=nil;ui.edge.Color=INK
-  ui.track.Visible=true;ui.reel.Visible=true
-  pop(ui.reel,.4,.4)
+  -- (The bar comes in with the scene, after the moment of black.)
+  ui.track.Visible=true;ui.reel.Visible=false
+  self.game.reelAt=clock+.42
   self:gameHud(true)
   if self.ctx.audio then
    self.ctx.audio:play('geode_windup',rec.part.Position,{level=.6,pitch=.9})
@@ -925,13 +927,29 @@ return function(GV,Nodes,Mods,ModFX)
   end
   -- Landed: round to frame the rock for its reveal, you to one side.
   if flying and landAt>0 and serverNow>=landAt then
-   -- (From well to the side of the line to you, so you stand off to one
-   -- side of it and its words under it are clear of you.)
+   -- (From your side of it and up, turned about 50 degrees off the line to
+   -- you, so you stand small to one side and its words under it are clear
+   -- of you; whichever side has a clear view of the rock, chosen once.)
    local w=ease((serverNow-landAt)/1.1)
    local rr=rec.r*(rec.scale or 1)
    local side=Vector3.new(-d.Z,0,d.X)
-   local round=(d*.42+side*.91).Unit
-   local eyeR=to+round*(8+rr*2.3)+Vector3.yAxis*(3.2+rr*.9)
+   local reach=12+rr*2.6
+   if not g.revealSide then
+    g.revealSide=1
+    local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+    local skip={self.folder}
+    if me.Character then table.insert(skip,me.Character) end
+    local nodes=workspace:FindFirstChild('GemNodes');if nodes then table.insert(skip,nodes) end
+    params.FilterDescendantsInstances=skip
+    for _,sign in ipairs({1,-1}) do
+     local round=(d*.64+side*sign*.77).Unit
+     local from=to+Vector3.yAxis*rr*.3
+     local hit=workspace:Raycast(from,round*reach+Vector3.yAxis*(4.5+rr),params)
+     if not hit then g.revealSide=sign;break end
+    end
+   end
+   local round=(d*.64+side*g.revealSide*.77).Unit
+   local eyeR=to+round*reach+Vector3.yAxis*(4.5+rr)
    local lookR=to+Vector3.yAxis*(rr*.2)
    eye=eye:Lerp(eyeR,w);look=look:Lerp(lookR,w)
   end
@@ -1058,6 +1076,7 @@ return function(GV,Nodes,Mods,ModFX)
   local counted=alive and (part:GetAttribute('Stars') or 0) or 0
   local crew=0
   for _,c in pairs(self.crew) do if c.rec==rec and c.seen and clock-c.seen<.4 then crew+=1 end end
+  if g.reelAt and clock>=g.reelAt and g.phase=='play' then g.reelAt=nil;ui.reel.Visible=true;pop(ui.reel,.4,.4) end
   if g.phase=='play' then
    -- How much of the dial is green (wider with each drone on the rope,
    -- narrower each clover).
