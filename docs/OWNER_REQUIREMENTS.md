@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest, second follow-up) — a little easier; no green bar; bigger clovers; real mesh outlines on drones; a clearer reel of our own
+
+"make the mini game a tiny bit easier, remove the green bar below, make the luck things bigger, make the drone outline an ACTUAL MESH OUTLINE with a highlight, and simplify and minimilize the mini game bar to make it more clear (i assuem i am trying to move something into the greenm, it is confusing) it should also fit the game, and look less like a carbon copy of fish it"
+
+Read: you move your thing into the green (not a green zone onto a target). Fewer parts, no progress bar under it, its own look rather than Fish It's bar. Clovers larger. Drones outlined round their own mesh, the way a Highlight outlines. Slightly easier. Supersedes the bar in the entries below. Built in PROJECT_STATE.
+
 ## November 28 (latest, follow-up) — the focus redone on screen; luck clovers, centred, no assumed max; drones and ropes highlighted with their clovers; taut, straining ropes; drones out of the view
 
 After the first video: "ok good start, but the focus mode is terrible and looks laggy and is not instant. find a better solution (could be completely client side) that looks much better and still focuses completely" "also, the 4 stars should not show, ther eshould not be an assumed max. instead stars should be centered and come as they come. also they should be luck clovers instead, not stars i decided." "also in focused mode the ropes and the drones should stay highlighted with their new symbols on top. make sure the ropes from drones are taut and they are straining to pull. also animate drones so that they never cloud the view"
