@@ -4604,28 +4604,40 @@ function scene.digBuildRock(ch)
   for gz=0,n-1 do
    local x0,x1=gx*T,math.min(cube.width,(gx+1)*T)
    local z0,z1=gz*T,math.min(cube.width,(gz+1)*T)
-   local part=rockBlock(ch,x0,x1,0,cube.height,z0,z1,1)
-   part.Parent=rock
-   local block={part=part,lo=Vector3.new(x0,0,z0),hi=Vector3.new(x1,cube.height,z1),column=true}
    -- A biome border across this column: its pieces in their colours on
-   -- top, so the border runs on exactly as on the ground around (gone
-   -- when the column is split for digging).
+   -- top, so the border runs on exactly as on the ground around (they stay
+   -- on its top block when it splits, scene.digCutSkins).
+   -- A column with no skin stands that much taller instead (topLift), so
+   -- every top in the chunk is flush with the skins and the biome ground
+   -- round it (owner, Nov 28, first-dig glitches: a bare top lay .03 under
+   -- its skinned neighbours, and that step drew dark lines along the tiles
+   -- the moment a chunk rendered).
+   local pieces,lift={},0
    if DigCube.GROUND_GRADIENT then
     local o=ch.origin
-    local pieces=DigCube.groundPieces(o.X+x0,o.Z+z0,o.X+x1,o.Z+z1)
+    pieces=DigCube.groundPieces(o.X+x0,o.Z+z0,o.X+x1,o.Z+z1)
     -- A lifted piece (a plot) over the whole column hides the rest, and the
     -- rock is already its colour: no skin (blind playtest: the hub green
     -- showed as thin lines through the seams between plot pieces).
     -- (Together: a column often straddles two of a plot's slices.)
-    local lifted=0
+    local lifted,most=0,0
     for _,piece in ipairs(pieces) do
+     most=math.max(most,piece.lift or 0)
      if (piece.lift or 0)>0 then
       local a,poly=0,piece.poly
       for k=1,#poly do local u,v=poly[k],poly[k%#poly+1];a+=u[1]*v[2]-v[1]*u[2] end
       lifted+=math.abs(a)*.5
      end
     end
-    if lifted>=(x1-x0)*(z1-z0)*.999 then pieces={} end
+    -- (A plot over the whole column: flush with the plot, laid a hair over
+    -- the hub green that runs under it.)
+    if lifted>=(x1-x0)*(z1-z0)*.999 then lift=DigCube.SKIN_LIFT+most;pieces={}
+    elseif #pieces<=1 then lift=DigCube.SKIN_LIFT end
+   end
+   local part=rockBlock(ch,x0,x1,0,cube.height+lift,z0,z1,1)
+   part.Parent=rock
+   local block={part=part,lo=Vector3.new(x0,0,z0),hi=Vector3.new(x1,cube.height+lift,z1),column=true,topLift=lift}
+   if DigCube.GROUND_GRADIENT then
     if #pieces>1 then
      block.skin={}
      for _,piece in ipairs(pieces) do
@@ -4732,10 +4744,12 @@ function scene.digSplitColumns(ch,lo,hi)
    -- The column's biome skins stay, on its top block (scene.digCutSkins).
    local skin=b.skin;b.skin=nil
    for _,layer in ipairs(cube.layers) do
-    local part=rockBlock(ch,b.lo.X,b.hi.X,layer.y0,layer.y1,b.lo.Z,b.hi.Z,layer.index)
+    -- (The top block keeps the column's topLift: flush with its neighbours.)
+    local y1=layer.y1+(layer.index==1 and b.topLift or 0)
+    local part=rockBlock(ch,b.lo.X,b.hi.X,layer.y0,y1,b.lo.Z,b.hi.Z,layer.index)
     part.Parent=ch.rock
     table.insert(new,part)
-    local rec={part=part,lo=Vector3.new(b.lo.X,layer.y0,b.lo.Z),hi=Vector3.new(b.hi.X,layer.y1,b.hi.Z)}
+    local rec={part=part,lo=Vector3.new(b.lo.X,layer.y0,b.lo.Z),hi=Vector3.new(b.hi.X,y1,b.hi.Z)}
     if layer.index==1 and skin then rec.skin=skin;skin=nil end
     table.insert(ch.blocks,rec)
    end
