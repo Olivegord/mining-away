@@ -4104,23 +4104,33 @@ function scene.digGroundUpdate(extra)
   end
   pl.pieces=made
  end
- scene.biomeGround(squares,old,new)
- scene.rockSwap(old,new)
+ -- (The biome slabs lying on the plates are no longer touched here: see
+ -- scene.biomeGround.)
+ return scene.rockSwap(old,new)
 end
 -- The biome ground (owner, Nov 26: "NO VORONOI GIANT TEXTURE PLEASE. IT
 -- SHOULD BE COLORED IN GAME WITH PARTS"): each biome region (DigCube
 -- biomePoly) is a thin slab of wedges in its colour lying on the plates,
--- its top just above theirs. Where rendered chunks are (squares), a
--- region is laid in chunk-grid pieces around them instead, so the rock
--- shows; rebuilt only when the chunks it touches change.
+-- its top just above theirs, one patch at a time (DigCube.biomePatches).
+-- Built once at startup and never rebuilt (owner, Nov 28: "fix the
+-- persisting issue of visual glitches when first mining. every time, there
+-- is either a flash, disruption, z fighting"). Seen in a muted Play: the
+-- first hit in fresh ground rendered its chunk, and every region that chunk
+-- touched was torn down and laid again in chunk-grid pieces (the client
+-- saw about 1,900 parts added and 1,200 removed at once, and 4,200 and
+-- 3,200 more when the next chunk rendered a second later). Thin dark lines ran over the whole landscape and patches changed
+-- colour while that replicated. Now each wedge carries its patch
+-- (BiomeK, BiomePatch) and every client hides the patches over a rendered
+-- chunk itself, in one frame, once that chunk's rock has arrived there, and
+-- draws the rest of those patches locally (Presentation.RockGhost.ground).
 -- (The jagged triangles over the plots were the hub green and the plot grey
 -- drawn at one height, groundPieces dropping the plots' lift; not this
 -- offset. Kept small: a column's skin stands this much over a dug neighbour.)
-local SKIN_TOP,SKIN_THICK=DigCube.GROUND+.03,.2
-local function skinSlab(poly,color,parent,list,lift,reflect)
+local SKIN_TOP,SKIN_THICK=DigCube.GROUND+DigCube.SKIN_LIFT,DigCube.SKIN_THICK
+local function skinSlab(poly,color,parent,list,lift,reflect,thick)
  if #poly<3 then return end
  local top=SKIN_TOP+(lift or 0)
- for _,w in ipairs(DigCube.polyWedges(poly,top-SKIN_THICK,top)) do
+ for _,w in ipairs(DigCube.polyWedges(poly,top-(thick or SKIN_THICK),top)) do
   local p=Instance.new('WedgePart');p.Name='BiomeGround';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
   p.CastShadow=false;p.Material=Enum.Material.SmoothPlastic;p.Color=color;p.Reflectance=reflect or 0
   p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
@@ -4132,67 +4142,28 @@ local function skinSlab(poly,color,parent,list,lift,reflect)
  end
 end
 scene.biomeSlab=skinSlab
-function scene.biomeGround(squares,old,new)
+function scene.biomeGround()
  if not DigCube.GROUND_GRADIENT or not DigCube.BIOME_SEEDS then return end
  local F=scene.digField
- local skin=F.biomeSkin
- if not skin then
-  local folder=Instance.new('Folder');folder.Name='BiomeGround';folder.Parent=F.folder.Parent
-  skin={folder=folder,regions={}};F.biomeSkin=skin
- end
- local W=DigCube.WIDTH
+ if F.biomeSkin then return end
+ local folder=Instance.new('Folder');folder.Name='BiomeGround';folder.Parent=F.folder.Parent
+ local skin={folder=folder};F.biomeSkin=skin
  for k,seed in ipairs(DigCube.BIOME_SEEDS) do
-  local poly,box=DigCube.biomePoly(k)
-  local touched={}
-  for _,s in ipairs(squares) do
-   if s[1]<box[3] and s[3]>box[1] and s[2]<box[4] and s[4]>box[2] and #DigCube.clipRect(poly,s[1],s[2],s[3],s[4])>=3 then
-    table.insert(touched,string.format('%d_%d',math.floor(s[1]+.5),math.floor(s[2]+.5)))
-   end
+  local patches=DigCube.biomePatches(k)
+  local sheen=DigCube.BIOMES[seed[3]].reflect or 0 -- the Diamond biome shines a little
+  -- One folder per region, filled before it goes in the world (one write
+  -- each, not 18,000).
+  local region=Instance.new('Folder');region.Name='R'..k
+  for n,pt in ipairs(patches) do
+   local parts={}
+   skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),region,parts,pt.lift,sheen)
+   for _,p in ipairs(parts) do p:SetAttribute('BiomeK',k);p:SetAttribute('BiomePatch',n) end
   end
-  table.sort(touched)
-  local key=table.concat(touched,',')
-  local region=skin.regions[k]
-  if not region or region.key~=key then
-   -- (The old slabs stay drawn a moment too, so no hole opens while the
-   -- new pieces reach the client.)
-   local was=region
-   region={key=key,parts={}};skin.regions[k]=region
-   -- (Each region in its shaded patches: DigCube.biomePatches.)
-   local patches=DigCube.biomePatches(k)
-   local sheen=DigCube.BIOMES[seed[3]].reflect or 0 -- the Diamond biome shines a little
-   if key=='' then
-    for _,pt in ipairs(patches) do
-     skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts,pt.lift,sheen)
-    end
-   else
-    -- Chunk-grid pieces, leaving out the rendered chunks.
-    local skip={}
-    for _,s in ipairs(touched) do skip[s]=true end
-    local i0,j0=DigCube.chunkAt(box[1],box[2])
-    local i1,j1=DigCube.chunkAt(box[3],box[4])
-    for i=i0,i1 do
-     for j=j0,j1 do
-      local x0,z0=DigCube.chunkCorner(i,j)
-      if not skip[string.format('%d_%d',math.floor(x0+.5),math.floor(z0+.5))] then
-       for _,pt in ipairs(patches) do
-        skinSlab(DigCube.clipRect(pt.poly,x0,z0,x0+W,z0+W),Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),skin.folder,region.parts,pt.lift,sheen)
-       end
-      end
-     end
-    end
-   end
-   -- The old slabs stay drawn until the new pieces reach each client.
-   if was then
-    if old and new then
-     for _,p in ipairs(was.parts) do table.insert(old,p) end
-     for _,p in ipairs(region.parts) do table.insert(new,p) end
-    else scene.rockSwap(was.parts,region.parts) end
-   end
-  end
+  region.Parent=folder
  end
 end
 -- The whole map at once at startup (before any chunk renders).
-task.defer(function() if not scene.digField.biomeSkin then scene.biomeGround({}) end end)
+task.defer(scene.biomeGround)
 -- The round hub's top (owner, Nov 26 it was a lawn; Nov 27: "radial plots
 -- should be grey, as should the entire circular base"): a thin grey
 -- disc over the authored HubPad, DigCube.HUB_COLOR, same footprint, no collision or query, so
@@ -4424,7 +4395,10 @@ function scene.digRender(ch,rebuild)
   -- The ground over this chunk waits on every client for its new rock.
   local rock={}
   for _,v in ipairs(ch.rock:GetDescendants()) do if v:IsA('BasePart') then table.insert(rock,v) end end
-  scene.digGroundUpdate(rock)
+  -- Each client takes the biome ground off this chunk once all of this rock
+  -- (tagged Replaces=RockKey) has reached it (Presentation.RockGhost.ground).
+  local key=scene.digGroundUpdate(rock)
+  ch.holder:SetAttribute('RockKey',key);ch.holder:SetAttribute('RockNeed',#rock)
   scene.digSkirts(ch)
   for _,side in ipairs(SIDES) do
    local other=F.chunks[DigCube.chunkKey(ch.i+side[1],ch.j+side[2])]
@@ -4655,7 +4629,14 @@ function scene.digBuildRock(ch)
     if #pieces>1 then
      block.skin={}
      for _,piece in ipairs(pieces) do
-      scene.biomeSlab(piece.poly,Color3.fromRGB(piece.color[1],piece.color[2],piece.color[3]),rock,block.skin,piece.lift)
+      -- (With its biome's sheen, like the slab it takes over from; it was
+      -- matte, so a rendered chunk in the Diamond biome changed look.)
+      local mx,mz=0,0
+      for _,v in ipairs(piece.poly) do mx+=v[1];mz+=v[2] end
+      local sheen=DigCube.groundReflect(mx/#piece.poly,mz/#piece.poly)
+      -- Thin (into the rock only a hair): a cut trims it with the rock under
+      -- it, and a thick skin's cut edge would share the hole wall's plane.
+      scene.biomeSlab(piece.poly,Color3.fromRGB(piece.color[1],piece.color[2],piece.color[3]),rock,block.skin,piece.lift,sheen,DigCube.SKIN_LIFT+.02)
      end
     end
    end
@@ -4685,10 +4666,14 @@ local ROCK_RETIRE=.25 -- seconds a replaced block stays drawn
 -- blocks that fill exactly the column's box, so for those .25 s the old
 -- column's faces (top-layer colour all the way down) and the new blocks'
 -- faces (each layer's colour) lay in the same planes and z-fought. The
--- retired picture now shrinks a tenth of a stud about its middle, so its
--- faces sit just behind the replacement's and only fill a gap until the
--- new part has drawn.
-local ROCK_RETIRE_INSET=.1
+-- retired picture then shrank a tenth of a stud about its middle; that is
+-- gone again (owner, Nov 28: "every time, there is either a flash,
+-- disruption, z fighting"): while a shrunk part waited alone for its
+-- replacement, a 0.05-stud gap opened along every one of its edges, and the
+-- ground showed thin dark lines. Retired parts keep their exact shape now;
+-- each client hides the retired part, keeps an exact copy until the
+-- replacement is there and only then tucks the copy behind the new faces
+-- for a few frames (Presentation.RockGhost).
 -- Owner, Nov 27: "when doing the first hit, an old issue where rocks would
 -- flicker and sometimes reveal the skybox below is STILL happening". The
 -- place streams instances (StreamingEnabled), so a chunk's new rock, its
@@ -4710,11 +4695,6 @@ end
 function scene.retireRockPart(part,key,need)
  if not part or not part.Parent then return end
  part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.Name='RockRetired'
- local size=part.Size
- if size.X>ROCK_RETIRE_INSET*2 and size.Y>ROCK_RETIRE_INSET*2 and size.Z>ROCK_RETIRE_INSET*2 then
-  local cf=part.CFrame
-  pcall(function() part.Size=size-Vector3.one*ROCK_RETIRE_INSET;part.CFrame=cf end)
- end
  if key and need and need>0 then
   part:SetAttribute('RetireKey',key);part:SetAttribute('RetireNeed',need)
   part.Parent=scene.retireFolder()
@@ -4738,6 +4718,7 @@ function scene.rockSwap(old,new)
   end
  end
  for _,part in ipairs(old) do scene.retireRockPart(part,key,need) end
+ return key,need
 end
 function scene.digSplitColumns(ch,lo,hi)
  local cube=ch.cube
@@ -4748,13 +4729,17 @@ function scene.digSplitColumns(ch,lo,hi)
   if b.column and b.hi.X>lo.X and b.lo.X<hi.X and b.hi.Z>lo.Z and b.lo.Z<hi.Z then
    table.remove(ch.blocks,i);split+=1
    local old,new={b.part},{}
-   if b.skin then for _,p in ipairs(b.skin) do table.insert(old,p) end;b.skin=nil end
+   -- The column's biome skins stay, on its top block (scene.digCutSkins).
+   local skin=b.skin;b.skin=nil
    for _,layer in ipairs(cube.layers) do
     local part=rockBlock(ch,b.lo.X,b.hi.X,layer.y0,layer.y1,b.lo.Z,b.hi.Z,layer.index)
     part.Parent=ch.rock
     table.insert(new,part)
-    table.insert(ch.blocks,{part=part,lo=Vector3.new(b.lo.X,layer.y0,b.lo.Z),hi=Vector3.new(b.hi.X,layer.y1,b.hi.Z)})
+    local rec={part=part,lo=Vector3.new(b.lo.X,layer.y0,b.lo.Z),hi=Vector3.new(b.hi.X,layer.y1,b.hi.Z)}
+    if layer.index==1 and skin then rec.skin=skin;skin=nil end
+    table.insert(ch.blocks,rec)
    end
+   if skin then for _,part in ipairs(skin) do table.insert(old,part) end end
    scene.rockSwap(old,new)
   end
  end
@@ -4771,6 +4756,54 @@ function scene.digSplitNeighbors(ch,lo,hi)
    if other and other.rendered then
     local shift=Vector3.new(side[1]*W,0,side[2]*W)
     scene.digSplitColumns(other,lo-shift-Vector3.new(1,0,1),hi-shift+Vector3.new(1,0,1))
+   end
+  end
+ end
+end
+-- Biome skins ride on a column's top block once it splits, and each cut
+-- through that block trims them with the same shapes, in the same swap
+-- (owner, Nov 28: "every time, there is either a flash, disruption, z
+-- fighting"). They used to go with the column at its first cut, and the
+-- part of its tile lying in another patch changed colour where you dug.
+-- The skins this cut touches go into `old`, their trimmed pieces into `new`
+-- (not parented: digCarve parents and swaps them with the block).
+function scene.digCutSkins(dig,block,ids,stageParts,wedgesFor,old,new)
+ local cube=dig.cube;local o=dig.origin
+ local top=cube.height-.01
+ for k=#block.skin,1,-1 do
+  local s=block.skin[k]
+  if not s.Parent then table.remove(block.skin,k)
+  else
+   -- Its footprint (a wedge or an earlier cut of one), cube-local.
+   local cf,h=s.CFrame,s.Size*.5
+   local e=Vector3.new(math.abs(cf.XVector.X)*h.X+math.abs(cf.YVector.X)*h.Y+math.abs(cf.ZVector.X)*h.Z,0,
+    math.abs(cf.XVector.Z)*h.X+math.abs(cf.YVector.Z)*h.Y+math.abs(cf.ZVector.Z)*h.Z)
+   local lo,hi=cf.Position-o-e,cf.Position-o+e
+   local negatives={}
+   for _,sp in ipairs(stageParts) do
+    if sp.hi.Y>=top and hi.X>sp.lo.X-.5 and lo.X<sp.hi.X+.5 and hi.Z>sp.lo.Z-.5 and lo.Z<sp.hi.Z+.5 then
+     for _,w in ipairs(sp.wedges) do table.insert(negatives,w) end
+    end
+   end
+   for _,id in ipairs(ids) do
+    local c=cube.cells[id]
+    if c.y1>=top and hi.X>c.minX-.5 and lo.X<c.maxX+.5 and hi.Z>c.minZ-.5 and lo.Z<c.maxZ+.5 then
+     for _,w in ipairs(wedgesFor(id)) do table.insert(negatives,w) end
+    end
+   end
+   if #negatives>0 then
+    scene.digField.stats.calls+=1
+    local ok,result=pcall(function() return s:SubtractAsync(negatives,Enum.CollisionFidelity.Box,Enum.RenderFidelity.Precise) end)
+    if dig.dropped then if ok and result then result:Destroy() end;return end
+    table.insert(old,s)
+    if ok and result then
+     result.Anchored=true;result.CanCollide=false;result.CanQuery=false;result.CanTouch=false;result.CastShadow=false
+     result.UsePartColor=true;result.Color=s.Color;result.Material=s.Material;result.Reflectance=s.Reflectance;result.Name='BiomeGround'
+     table.insert(new,result);block.skin[k]=result
+    else
+     -- Nothing left of it (or the cut failed: it goes rather than float).
+     table.remove(block.skin,k)
+    end
    end
   end
  end
@@ -4861,21 +4894,37 @@ function scene.digCarve(job)
     for _,tex in ipairs(block.part:GetChildren()) do if tex:IsA('Texture') then tex:Clone().Parent=result end end
     -- A cut can shrink the block's box: pin the biome map to the world again.
     alignTextures(result,Vector2.zero,nil)
-    result.Parent=dig.rock
-    scene.rockSwap({block.part},{result});block.part=result
+    local old,new={block.part},{result}
+    if block.skin then
+     scene.digCutSkins(dig,block,job.ids,stageParts,wedgesFor,old,new)
+     if job.generation~=dig.generation or dig.dropped then
+      for _,part in ipairs(new) do part:Destroy() end
+      break
+     end
+    end
+    -- (Parented and tagged in one step, nothing yielding between: each
+    -- client counts these as they arrive, RockGhost.)
+    for _,part in ipairs(new) do part.Parent=dig.rock end
+    scene.rockSwap(old,new);block.part=result
    elseif (ok and not result) or (not ok and string.find(tostring(result),'empty')) then
     -- Nothing left of the block. SubtractAsync now returns nil with no error
     -- for an empty result; that used to count as a failed cut, and the
     -- rebuild's last resort put a plain box of rock back over the dug space:
     -- the floating rocks (owner, Nov 22; Studio log: "carve failed ... nil").
     block.part:Destroy();table.remove(dig.blocks,i)
+    if block.skin then for _,part in ipairs(block.skin) do part:Destroy() end;block.skin=nil end
    else
     -- A failed cut used to leave the whole block standing while its cells
     -- counted as dug, so the crew dug under it: floating layered slabs
     -- (owner, Nov 22). Rebuild it from a fresh box instead.
     table.remove(dig.blocks,i)
     dig.lastCarveError=tostring(result)
-    for _,b in ipairs(scene.digRebuildBlock(block,stageParts,0,dig)) do table.insert(rebuilt,b) end
+    -- The old block (and any skins on it) stays drawn until the rebuilt rock
+    -- has arrived (it was destroyed first: a hole for a moment).
+    local old,new={block.part},{}
+    if block.skin then for _,part in ipairs(block.skin) do table.insert(old,part) end;block.skin=nil end
+    for _,b in ipairs(scene.digRebuildBlock(block,stageParts,0,dig)) do table.insert(rebuilt,b);table.insert(new,b.part) end
+    scene.rockSwap(old,new)
    end
   end
  end
@@ -4895,7 +4944,8 @@ function scene.digRebuildBlock(block,stageParts,depth,dig)
  local cube=dig.cube;local o=dig.origin
  local color,material=block.part.Color,block.part.Material
  local lo,hi=block.lo,block.hi
- block.part:Destroy()
+ -- (The visible block of a first rebuild is retired by the caller, digCarve.)
+ if depth>0 then block.part:Destroy() end
  dig.carveFailures=(dig.carveFailures or 0)+1
  if dig.carveFailures<=20 then (warn or print)('[DigCube] carve failed; rebuilding block '..tostring(lo)..' (depth '..depth..'): '..string.sub(dig.lastCarveError or '?',1,160)) end
  local box=Instance.new('Part');box.Name='RockBlock'
@@ -6442,6 +6492,10 @@ function scene.digBreak(job,d,p)
   if not cube.removed[id] and not (cube.sealed and cube.sealed[id]) then table.insert(cells,id) end
  end
  if #cells==0 then return 0 end
+ -- The pickaxe can break the first cell of a chunk before any drone has
+ -- rendered it: its rock must be there for the cut (scene.digCarve skips a
+ -- chunk with no rock, and the hole then never opened).
+ if not dig.rendered and dig.ready then scene.digRender(dig) end
  local layer=cube.cells[cells[1]].layer
  local cx,cz=DigCube.chunkCenter(cube,cells)
  local found={}

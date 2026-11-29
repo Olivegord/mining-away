@@ -58,6 +58,10 @@ D.APEX_RADIUS=9 -- studs around the focus that set the current floor
 D.CROWD_RADIUS=7
 D.RECENT_TIME=20
 D.GROUND=3.8 -- top of the ground plate around the cube
+-- The biome ground's slabs (Server scene.biomeSlab, and the client's own
+-- copies of them round rendered chunks, RockGhost.ground): this thick, their
+-- top this far over GROUND (plus a piece's lift).
+D.SKIN_LIFT,D.SKIN_THICK=.03,.2
 D.HEIGHT=44*D.LAYERS/9 -- every cube is this deep; its layers vary in thickness inside it
 -- Bottom center in world space. The cube is sunk into a pit in the ground
 -- east of the hub, its top flush with the ground, so drones mine down into it.

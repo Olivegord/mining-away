@@ -2084,10 +2084,15 @@ end
 -- moved by CFrame, rippling and popping); the old wedge prisms are the
 -- fallback when a piece has no chunk.
 local PROXY_GROW=.3
+-- Its top stands this far over the rock's (owner, Nov 28: "z fighting" at a
+-- first dig): at .03 it lay in the very plane of the biome skin slabs on the
+-- rock's top (DigCube.SKIN_LIFT), the two colours fighting where the piece
+-- was grown over its neighbours.
+local PROXY_TOP=DigCube.SKIN_LIFT+.05
 function V:proxyWedges(proxy: any,shapes: {any})
  local o=self.origin
  for _,c in ipairs(shapes) do
-  for _,w in ipairs(DigCube.polyWedges(c.grown,c.y0+.02,c.y1+.03)) do
+  for _,w in ipairs(DigCube.polyWedges(c.grown,c.y0+.02,c.y1+PROXY_TOP)) do
    local part=fxPart(proxy.model,'DigCrack',c.stone,'WedgePart')
    part.CastShadow=true;part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
    part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
@@ -2183,7 +2188,7 @@ function V:buildProxy(piece: any,owned: boolean,chunk: {number},code: string?): 
  for _,c in ipairs(shapes) do
   local poly={}
   for _,v in ipairs(c.grown) do table.insert(poly,{o.X+v[1]-pivot.X,o.Z+v[2]-pivot.Z}) end
-  table.insert(meshShapes,{poly=poly,y0=o.Y+c.y0+.02-pivot.Y,y1=o.Y+c.y1+.03-pivot.Y,color=c.stone,side=c.side})
+  table.insert(meshShapes,{poly=poly,y0=o.Y+c.y0+.02-pivot.Y,y1=o.Y+c.y1+PROXY_TOP-pivot.Y,color=c.stone,side=c.side})
  end
  local random=function() return self.random:NextNumber() end
  local sig=proxy.sig
@@ -3341,7 +3346,9 @@ function V:buildGeode(id: number,tier: number,vein: boolean?)
   socket={}
   for _,v in ipairs(c.poly) do table.insert(socket,{c.cx+(v[1]-c.cx)*.5,c.cz+(v[2]-c.cz)*.5}) end
  end
- for _,w in ipairs(DigCube.polyWedges(socket,c.y1+.004,c.y1+.03)) do
+ -- (Its top clear of the biome skin's plane, DigCube.SKIN_LIFT: at .03 the
+ -- two z-fought.)
+ for _,w in ipairs(DigCube.polyWedges(socket,c.y1+.004,c.y1+DigCube.SKIN_LIFT+.04)) do
   local part=fxPart(model,'OreSocket',socketTone,'WedgePart');part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
   part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
   part.CFrame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
@@ -3351,7 +3358,7 @@ function V:buildGeode(id: number,tier: number,vein: boolean?)
  local core={}
  local root={}
  for _,v in ipairs(c.poly) do table.insert(root,{c.cx+(v[1]-c.cx)*.42,c.cz+(v[2]-c.cz)*.42}) end
- for _,w in ipairs(DigCube.polyWedges(root,c.y1+.03,c.y1+.06)) do
+ for _,w in ipairs(DigCube.polyWedges(root,c.y1+DigCube.SKIN_LIFT+.04,c.y1+DigCube.SKIN_LIFT+.07)) do
   local part=fxPart(model,'GeodeGlow',color:Lerp(Color3.new(1,1,1),.15),'WedgePart');part.Material=Enum.Material.Neon;part.Transparency=1
   part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
   part.CFrame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),

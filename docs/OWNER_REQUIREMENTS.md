@@ -10,6 +10,12 @@
 
 Read: pulling puts you in focus: the world dips to black, then only you, your drones and the rock are lit, the rest dark and grey behind, the HUD out of the way. The reel and a row of stars sit on the rock on screen. No breaks, no carousel, no pause: each full bar is a star, given by one of your drones (it flashes an outline on itself and the rock, a star flies into the row), as many as you have drones. Each star is one modifier, not shown until it lands. Playing badly ends it early: strain, slide, slow motion, yank, fall. It flies slowly, cycling sizes, outlines and effects; landed, one modifier a star lands on it in turn (its look, its name, its odds); the final UI shows the stars and all the modifiers. Supersedes the carousel, the breaks and their pauses in the entries below. Built in PROJECT_STATE.
 
+## November 28 (latest) — no glitch at a first dig, for real this time
+
+"fix the persisting issue of visual glitches when first mining. every time, there is either a flash, disruption, z fighting. all sorts of issue.s you have tried many times to fix and have still failed"
+
+Read: the first hits in fresh ground must look like nothing happened except the hole you dug. No flash where the rocks load in, no lines or colour changes across the ground, no surfaces fighting. The Nov 26 and Nov 27 fixes (a shrunk retired part, client copies until the replacement arrives) did not do it, and their causes are to be found and recorded, not guessed. Built in PROJECT_STATE.
+
 ## November 28 (latest) — the old pull back with the simpler UI; motion graphics per modifier; each modifier changes the rock; a taut line holds you; a bigger fall
 
 "nah i liked the old pulling method. but just keep the ui simpler. this is a good change. no get some motion graphics animation on different modifiers and we are good to go. also for each modifer show something that happens to the rock (for example size modifiers should change the size of the rock (there should be various outlines and effects, just more fun)" "also during the initial pull, teh line should go taut after you walk some distance from the hole, you can currently just keep going. also the falling down animation should also ahve the camera fall back a tiny bit, and have the player slide some really otu of the way"
