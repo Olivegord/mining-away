@@ -2159,8 +2159,7 @@ do local okGhost,whyGhost=pcall(Presentation.RockGhost.start);if not okGhost the
 -- commands; mesh: the chip's gradient; flat: the vivid words and tiles of
 -- the pull and the ore's label, Nov 28).
 pickupView.gemNodes=Presentation.GemNodes.new({gems=RockFinish.Gems,dig=DigCubeView.DigCube,audio=soundscape,freeze=hitStop.freeze,beat=cameraBeat,
- effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX,net=command,mesh=Shops.Flat.mesh,flat=Shops.Flat,
- focus=Presentation.Fun.setFocus})
+ effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX,net=command,mesh=Shops.Flat.mesh,flat=Shops.Flat})
 -- Artifacts (Presentation.Artifacts): the collectible pillars buried in the
 -- rock, risen and hovering once dug out, flying to whoever takes one.
 task.spawn(function()

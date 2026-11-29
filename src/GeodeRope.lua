@@ -260,8 +260,9 @@ return function(GV,Nodes)
    w.seen=clock;w.from=from;w.view=view
   elseif self.waiting[id] and clock-(self.waiting[id].seen or 0)>2 then self.waiting[id]=nil end
  end
- -- A drone's drawn frame: leaning back and shaking on a rope being pulled,
- -- thrown back a little (and settling) when its geode comes out.
+ -- A drone's drawn frame: straining on a rope being pulled, thrown back a
+ -- little (and settling) when its geode comes out; and while you pull, kept
+ -- out of the view (GV:droneDodge).
  function GV:dronePose(source,pose)
   local id=source:GetAttribute('DroneId')
   if type(id)~='string' then return pose end
@@ -269,23 +270,75 @@ return function(GV,Nodes)
   local rc=self.recoils[id]
   if rc then
    local t=clock-rc.at
-   if t>1.5 then self.recoils[id]=nil;return pose end
-   local k=(1-math.exp(-14*t))*math.exp(-3*t)*1.3
-   pose=CFrame.new(rc.away*3.4*k+Vector3.yAxis*.8*k)*pose
-   return CFrame.new(pose.Position)*CFrame.fromAxisAngle(Vector3.yAxis:Cross(rc.away).Unit,.5*k)*pose.Rotation
+   if t>1.5 then self.recoils[id]=nil
+   else
+    local k=(1-math.exp(-14*t))*math.exp(-3*t)*1.3
+    pose=CFrame.new(rc.away*3.4*k+Vector3.yAxis*.8*k)*pose
+    pose=CFrame.new(pose.Position)*CFrame.fromAxisAngle(Vector3.yAxis:Cross(rc.away).Unit,.5*k)*pose.Rotation
+    return self:droneDodge(source,id,pose,clock)
+   end
   end
   local c=self.crew[id]
-  if not c or not c.rec.pulling or clock-(c.seen or 0)>.3 then return pose end
+  if not c or not c.rec.pulling or clock-(c.seen or 0)>.3 then return self:droneDodge(source,id,pose,clock) end
   local at=c.rec.frame and c.rec.frame.Position or c.rec.part.Position
   local away=flat(pose.Position-at)
-  if away.Magnitude<.1 then return pose end
+  if away.Magnitude<.1 then return self:droneDodge(source,id,pose,clock) end
   away=away.Unit
-  -- (On the time-scaled clock: the shake slows in the slow moment.)
-  local t=(self.tclock or clock)*30+c.phase
-  local amp=(.12+.2*c.rec.tension)*(self:reduced() and .3 or 1)
+  -- Straining (owner, Nov 28 latest: "make sure the ropes from drones are
+  -- taut and they are straining to pull"): leant well back from the rock,
+  -- trembling, and heaving back on the line in tugs, harder as the bar
+  -- fills (on the time-scaled clock: it all slows in the slow moment).
+  local tc=self.tclock or clock
+  local t=tc*30+c.phase
+  local tension=c.rec.tension
+  local reduced=self:reduced()
+  local amp=(.16+.26*tension)*(reduced and .3 or 1)
   local shake=Vector3.new(math.noise(t,.3),math.noise(.6,t)*.5,math.noise(t,1.7))*amp
-  local lean=.22+.14*c.rec.tension+math.noise(t*.3,2.2)*.05
-  return CFrame.new(pose.Position+shake)*CFrame.fromAxisAngle(Vector3.yAxis:Cross(away).Unit,lean)*pose.Rotation
+  local tug=reduced and 0 or (.3+.5*tension)*(.55+.45*math.sin(tc*7+c.phase))
+  local lean=.38+.22*tension+math.noise(t*.3,2.2)*.06
+  pose=CFrame.new(pose.Position+shake+away*tug)*CFrame.fromAxisAngle(Vector3.yAxis:Cross(away).Unit,lean)*pose.Rotation
+  return self:droneDodge(source,id,pose,clock)
+ end
+ -- While you pull (until the camera is back), none of your drones may hang
+ -- between the camera and you or the rock: one that drifts into either
+ -- sightline is eased out of it, sideways, by as much as it is in.
+ local DODGE_YOU=2.8 -- studs kept clear round the line to you
+ function GV:droneDodge(source,id,pose,clock)
+  local g=self.game
+  local me=Players.LocalPlayer
+  if not g or g.out or not me or source:GetAttribute('Owner')~=me.UserId then
+   local d=self.dodges and self.dodges[id]
+   if d and d.Magnitude>.01 then self.dodges[id]=d*.85;return CFrame.new(d*.85)*pose end
+   return pose
+  end
+  local camera=workspace.CurrentCamera
+  local root=me.Character and me.Character:FindFirstChild('HumanoidRootPart')
+  if not camera or not root then return pose end
+  self.dodges=self.dodges or {}
+  local eye=camera.CFrame.Position
+  local x=pose.Position
+  local push=Vector3.zero
+  local rec=g.rec
+  local rock=rec.frame and rec.frame.Position or rec.part.Position
+  for _,target in ipairs({{root.Position+Vector3.yAxis*.8,DODGE_YOU},{rock,rec.r*(rec.scale or 1)*1.35+1.6}}) do
+   local to=target[1]-eye
+   local len=to.Magnitude
+   if len>.1 then
+    local u=math.clamp((x-eye):Dot(to)/(len*len),0,1)
+    local near=eye+to*u
+    local off=x-near
+    local dist=off.Magnitude
+    if dist<target[2] and u>.05 then
+     -- (Out sideways from the line; straight up from it if it sits on it.)
+     local out=dist>.05 and off.Unit or camera.CFrame.RightVector*(x:Dot(camera.CFrame.RightVector)>=eye:Dot(camera.CFrame.RightVector) and 1 or -1)
+     push+=out*(target[2]-dist)
+    end
+   end
+  end
+  local d=self.dodges[id] or Vector3.zero
+  d=d:Lerp(push,math.min(1,(clock-(self.dodgeAt or clock)+1/60)*10))
+  self.dodges[id]=d
+  return CFrame.new(d)*pose
  end
 
  -- Poses (on every client): `pose` is per character.

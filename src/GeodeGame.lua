@@ -11,28 +11,33 @@
 -- you and the drones. also move the fishing ui up ... rework how teh
 -- modifers work. it is far too confusing giving modifers and pausign the
 -- game during it"):
---  * Focus: as the pull starts the world dips to black, then stage lights
---    come on over you, the rock and your drones; everything else stays dark
---    and grey in the background (FunFX.setFocus) and the HUD steps aside,
---    until the ore has shown what it got.
---  * Everything sits on the rock: the stars over it, the reel just under it
---    (the PULL prompt too while it is on screen), so your eyes stay there.
---  * Stars, no breaks: each full bar is a star. One of your drones shoots
---    its grapple in, flashes an outline on itself and the rock, and a star
---    flies from it into the row over the rock; as many stars as you have
---    drones, at least one. No pause: the reel goes straight on, a little
---    harder each star. Each star rolls one modifier on the server (a clean
---    round rolls with luck x2, PERFECT), unseen until it lands.
+--  * Focus (PullFocus, all on screen, instant): the world goes black for a
+--    moment, then grey and dark behind, and only you, your drones, the rock
+--    and the ropes are drawn in colour on top; the HUD steps aside. The
+--    world floods back with the yank.
+--  * Everything sits on the rock: the clovers over it, the reel just under
+--    it (the PULL prompt too while it is on screen), so your eyes stay there.
+--  * Luck clovers, no breaks (owner, Nov 28 latest: "they should be luck
+--    clovers instead, not stars"; "there should not be an assumed max ...
+--    stars should be centered and come as they come"): each full bar is a
+--    clover. One of your drones shoots its grapple in, flashes with the rock,
+--    and a clover flies from it into the row over the rock, which stays
+--    centred and grows as they come (no empty places); the drone keeps a
+--    clover over it and a glowing frame. As many as you have drones, at
+--    least one. No pause: the reel goes straight on, a little harder each
+--    one. Each clover rolls one modifier on the server (a clean round rolls
+--    with luck x2, PERFECT), unseen until it lands.
 --  * Doing badly ends it early: full strain and you pull extra hard, slide
 --    back a bit, time slows, then a yank (GeodeRope's poses, Nodes.ROPE.YANK)
 --    and out it comes with the stars it has. Every star in: the charge and
 --    the yank.
 --  * It flies slowly, cycling sizes, outlines and effects in the air
 --    (GeodeLook.lookCycle); it lands, the cycling stops, and one modifier a
---    star lands on it in turn (Nodes.revealAt): its look on the rock
---    (GeodeLook), its star taking its colour with its tile under it, its
+--    clover lands on it in turn (Nodes.revealAt): its look on the rock
+--    (GeodeLook), its clover taking its colour with its tile under it, its
 --    name with its motion graphics (ModMotion) and odds under the rock. Then
---    it is the ore, with the catch card (stars, tiles, odds, weight, price).
+--    the final word (clovers, tiles, the ore's name and its odds), and it is
+--    the ore.
 --
 -- The reel itself (the chart fishing games: Fisch, Fish It): the geode
 -- jerks along one bar and you keep it in your green grip zone, which rises
@@ -62,13 +67,12 @@ return function(GV,Nodes,Mods,ModFX)
  local STRAIN=Color3.fromRGB(255,84,92) -- Flat.VIVID.strain
  local WARN=Color3.fromRGB(255,170,96)
  local DUSK=Color3.fromRGB(64,52,86) -- Flat.MESH_BASE.dusk
- local HOLLOW=Color3.fromRGB(58,50,76) -- a star not yet given
- local LAMP=Color3.fromRGB(255,244,228) -- the stage lights
+ local LEAF={Color3.fromRGB(214,255,222),Color3.fromRGB(96,236,140),Color3.fromRGB(22,170,100)} -- a luck clover, lit from the top
  local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold) -- Flat.HEAVY
  local RAINBOW={Color3.fromRGB(255,92,120),Color3.fromRGB(255,190,64),Color3.fromRGB(250,246,96),Color3.fromRGB(96,236,140),
   Color3.fromRGB(96,170,255),Color3.fromRGB(206,112,255)} -- Flat.RAINBOW, as a loop
  local KEYS={[Enum.KeyCode.E]=true,[Enum.KeyCode.DPadUp]=true,[Enum.KeyCode.ButtonR2]=true}
- local STAR='★'
+ local HEART='♥' -- a clover is four of them, points in (they take the ink outline; the 🍀 emoji does not)
  -- Tuning, in track lengths (the bar is 1 long) and seconds.
  local T={
   ZONE=.3,ZONE_CREW=.025,ZONE_ROUND=.02,ZONE_MIN=.15, -- the grip zone's width
@@ -78,15 +82,14 @@ return function(GV,Nodes,Mods,ModFX)
   SPRING=14,DAMP=5.2,STEP={.35,1.1},ROUND=.1, -- the geode's jerks, quicker each star
   PERFECT=.95, -- a round this clean rolls its star's modifier with luck x2
   TICK=.03, -- bar progress per reel click (Fisch's reel clicks)
-  STAR_LATE=.8, -- a star no drone's grapple has brought in by now comes from the rock itself
-  RESEND=.5, -- a star the server has not counted is sent again
+  STAR_LATE=.8, -- a clover no drone's grapple has brought in by now comes from the rock itself
+  RESEND=.5, -- a clover the server has not counted is sent again
   CAMERA_IN=.7,CAMERA_OUT=.9,
   FALL_BACK=2.4,FALL_DOWN=1.1, -- studs the camera falls back and down with you as it flies
-  FOCUS_IN=.5,FOCUS_DIP=1.22,FOCUS_SETTLE=1.15,LIGHTS_AT=.62, -- the dip to black and the stage lights
   SLOW=.28,FOV_SLOW=11,FOV_KICK=8, -- the line giving: time this slow, the camera pushing in, the yank's kick
  }
  local W,H=400,24 -- the bar (px at UIScale 1)
- local SW=52 -- a star's place in the row
+ local SW=50 -- a clover's place in the row
  local RW=720 -- the reveal's width
  local function clamp01(u) return math.clamp(u,0,1) end
  local function ease(u) u=clamp01(u);return u*u*(3-2*u) end
@@ -314,9 +317,11 @@ return function(GV,Nodes,Mods,ModFX)
   prompt.Activated:Connect(function() if self.promptRec then self:gameStart(self.promptRec) end end)
   -- On the rock (moved there every frame; its children placed in y).
   local track=Instance.new('Frame');track.Name='OnRock';track.BackgroundTransparency=1;track.Size=UDim2.fromOffset(0,0);track.Visible=false;track.Parent=gui
-  -- The stars over it: hollow, filled one by one as your drones give them.
-  local stars=Instance.new('Frame');stars.Name='Stars';stars.BackgroundTransparency=1;stars.AnchorPoint=Vector2.new(.5,1)
-  stars.Size=UDim2.fromOffset(SW,SW+34);stars.Parent=track
+  -- The clovers over it: a row that stays centred and grows as they come.
+  local stars=Instance.new('Frame');stars.Name='Clovers';stars.BackgroundTransparency=1;stars.AnchorPoint=Vector2.new(.5,1)
+  stars.Size=UDim2.fromOffset(0,SW+34);stars.Parent=track
+  -- Over each drone that has given one, its clover.
+  local marks=Instance.new('Frame');marks.Name='DroneClovers';marks.BackgroundTransparency=1;marks.Size=UDim2.fromScale(1,1);marks.Parent=gui
   -- The reel just under it: the dusk bar with your green grip zone and the
   -- geode as a white needle; the bar toward the next star as a thin green
   -- line under it; one word under that.
@@ -354,42 +359,69 @@ return function(GV,Nodes,Mods,ModFX)
   -- (Sized to the window: a small one gets a smaller UI.)
   local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
-  self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,track=track,stars=stars,reel=reel,revealAt=revealAt,
+  self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,track=track,stars=stars,marks=marks,reel=reel,revealAt=revealAt,
    call=call,hint=hint,bar=bar,trackBar=trackBar,edge=edge,zone=zone,flash=flash,needle=needle,line=line,fill=fill,roll=roll,back=back,
    front=front,tag=tag,name=name,odds=odds,oddsHolder=oddsHolder,scale=scale,arts=arts}
   return self.gameGui
  end
 
- -- The row of stars over the rock: one place a star the pull can give.
- function GV:gameStars(g,n)
-  local ui=self.gameGui
-  for _,c in ipairs(ui.stars:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
-  g.slots={}
-  ui.stars.Size=UDim2.fromOffset(n*SW,SW+34)
-  for i=1,n do
-   local slot=Instance.new('Frame');slot.Name='Star'..i;slot.BackgroundTransparency=1;slot.Size=UDim2.fromOffset(SW,SW+34)
-   slot.Position=UDim2.fromOffset((i-1)*SW,0);slot.Parent=ui.stars
-   local holder=Instance.new('Frame');holder.Name='Glyph';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
-   holder.Position=UDim2.fromOffset(SW/2,SW/2);holder.Size=UDim2.fromOffset(SW,SW);holder.Parent=slot
-   local scale=Instance.new('UIScale');scale.Scale=0;scale.Parent=holder
-   local glyph=Instance.new('TextLabel');glyph.Name='Star';glyph.BackgroundTransparency=1;glyph.Size=UDim2.fromScale(1,1);glyph.FontFace=HEAVY
-   glyph.TextSize=46;glyph.Text=STAR;glyph.TextColor3=HOLLOW;glyph.TextTransparency=.1;glyph.ZIndex=6;glyph.Parent=holder
-   local rim=ink(glyph,2);rim.Color=PALE;rim.Transparency=.4
-   local grad=Instance.new('UIGradient');grad.Rotation=90;grad.Enabled=false;grad.Parent=glyph
-   g.slots[i]={slot=slot,holder=holder,scale=scale,glyph=glyph,rim=rim,grad=grad}
-   -- (They come in one after another.)
-   task.delay(.06*i,function()
-    if holder.Parent then TweenService:Create(scale,TweenInfo.new(.32,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play() end
-   end)
+------------------------------------------------------------ clovers
+ -- A luck clover: four hearts, points in, each lit from the top in its
+ -- colour with the ink outline, on a short stem. Returns its parts.
+ local function cloverOf(parent,size,z)
+  local holder=Instance.new('Frame');holder.Name='Clover';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
+  holder.Size=UDim2.fromOffset(size,size);holder.ZIndex=z or 6;holder.Parent=parent
+  local scale=Instance.new('UIScale');scale.Parent=holder
+  local stem=Instance.new('Frame');stem.Name='Stem';stem.AnchorPoint=Vector2.new(.5,0);stem.BorderSizePixel=0;stem.ZIndex=z or 6
+  stem.Size=UDim2.fromOffset(math.max(3,math.floor(size*.1)),math.floor(size*.46));stem.Position=UDim2.fromOffset(math.floor(size*.54),math.floor(size*.52))
+  stem.Rotation=-34;stem.BackgroundColor3=LEAF[3];stem.Parent=holder
+  ink(stem,2)
+  local leaves={}
+  local d=size*.2
+  for _,spec in ipairs({{0,-1,0},{1,0,90},{0,1,180},{-1,0,270}}) do
+   local t=Instance.new('TextLabel');t.Name='Leaf';t.BackgroundTransparency=1;t.AnchorPoint=Vector2.new(.5,.5);t.ZIndex=(z or 6)+1
+   t.Size=UDim2.fromOffset(math.floor(size*.64),math.floor(size*.64));t.Position=UDim2.fromOffset(size*.5+spec[1]*d,size*.5+spec[2]*d)
+   t.Rotation=spec[3];t.FontFace=HEAVY;t.TextSize=math.floor(size*.64);t.Text=HEART;t.TextColor3=WHITE;t.Parent=holder
+   local st=ink(t,math.max(2,math.floor(size/20)));st.LineJoinMode=Enum.LineJoinMode.Round
+   local g=Instance.new('UIGradient');g.Rotation=90-spec[3];g.Parent=t
+   table.insert(leaves,{label=t,grad=g,stroke=st})
   end
+  local c={holder=holder,scale=scale,stem=stem,leaves=leaves}
+  return c
  end
- -- A star lit: gold (or a modifier's colour once that star's roll lands).
+ -- Its colour: luck green; a modifier's once that clover's roll has landed;
+ -- the rainbow for Prismatic.
+ local function cloverPaint(c,color,rainbow)
+  for i,leaf in ipairs(c.leaves) do
+   leaf.grad.Color=rainbow and ColorSequence.new(rainbowAt(i/4),rainbowAt(i/4+.18))
+    or (color and lit(color,.62,.14) or ColorSequence.new({ColorSequenceKeypoint.new(0,LEAF[1]),ColorSequenceKeypoint.new(.5,LEAF[2]),ColorSequenceKeypoint.new(1,LEAF[3])}))
+  end
+  c.stem.BackgroundColor3=rainbow and RAINBOW[4] or (color and color:Lerp(INK,.35) or LEAF[3])
+ end
+ -- A place in the row for clover k: the row re-centres round it (the others
+ -- slide over), and it waits, unseen, for its clover to fly in.
+ function GV:gameCloverSlot(g,k)
+  local ui=self.gameGui
+  g.slots=g.slots or {}
+  local slot=Instance.new('Frame');slot.Name='Clover'..k;slot.BackgroundTransparency=1;slot.AnchorPoint=Vector2.new(.5,0)
+  slot.Size=UDim2.fromOffset(SW,SW+34);slot.Parent=ui.stars
+  local c=cloverOf(slot,SW-4,6)
+  c.holder.Position=UDim2.fromOffset(SW/2,SW/2)
+  c.scale.Scale=0
+  cloverPaint(c)
+  g.slots[k]={slot=slot,holder=c.holder,scale=c.scale,clover=c}
+  local n=0
+  for i in pairs(g.slots) do n=math.max(n,i) end
+  for i,sl in pairs(g.slots) do
+   local x=math.floor((i-.5)*SW-n*SW/2+.5)
+   if i==k then sl.slot.Position=UDim2.fromOffset(x,0)
+   else TweenService:Create(sl.slot,TweenInfo.new(.28,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Position=UDim2.fromOffset(x,0)}):Play() end
+  end
+  return g.slots[k]
+ end
+ -- A clover lit in the row: in (or turned to) its colour, with a pop.
  function GV:gameStarPaint(s,color,rainbow)
-  s.glyph.TextColor3=WHITE;s.glyph.TextTransparency=0
-  s.rim.Color=INK;s.rim.Transparency=0;s.rim.Thickness=3
-  s.grad.Color=rainbow and ColorSequence.new({ColorSequenceKeypoint.new(0,RAINBOW[1]),ColorSequenceKeypoint.new(.5,RAINBOW[3]),ColorSequenceKeypoint.new(1,RAINBOW[5])})
-   or lit(color,.6,.12)
-  s.grad.Enabled=true
+  cloverPaint(s.clover,color,rainbow)
   s.scale.Scale=1.9
   TweenService:Create(s.scale,TweenInfo.new(.42,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
  end
@@ -456,7 +488,7 @@ return function(GV,Nodes,Mods,ModFX)
   local held=UIS:IsKeyDown(Enum.KeyCode.E) or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
   local cam=workspace.CurrentCamera
   self.game={rec=rec,phase='play',round=1,progress=0,strain=0,zone=.35,zoneV=0,marker=.5,markerV=0,target=.5,retargetAt=0,
-   given=0,filled=0,qs={},pending={},flyers={},hl={},lamps={},revealed=0,starMax=0,roundIn=0,roundTime=0,startAt=clock,
+   given=0,filled=0,qs={},pending={},flyers={},givers={},marks={},revealed=0,starMax=0,roundIn=0,roundTime=0,startAt=clock,
    holding=held,held=held,shake=0,buzz=0,kickY=0,kickV=0,slow=1,fov0=cam and cam.FieldOfView or 70,kickFov=0}
   if me then me:SetAttribute('MA_Reeling',true) end
   -- The modifiers you had rolled before this pull (a first one shows NEW).
@@ -467,6 +499,10 @@ return function(GV,Nodes,Mods,ModFX)
   Motion.clear()
   ui.roll.Visible=false
   for _,c in ipairs(ui.stars:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
+  for _,c in ipairs(ui.marks:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
+  ui.stars.Visible=true
+  -- Focused: you, your drones and the rock (PullFocus).
+  self:focusBegin()
   -- "HOLD E" under the bar until you grip.
   local grip=keyName(true)
   ui.hint:set(grip=='' and 'HOLD' or ('HOLD '..grip),function(i,n) return (grip~='' and i>n-#grip) and GO or PALE end,{wave=3.5,stagger=.04})
@@ -504,8 +540,8 @@ return function(GV,Nodes,Mods,ModFX)
    haptics:SetMotor(Enum.UserInputType.Touch,Enum.VibrationMotor.Small,(touch and not pad) and small or 0)
   end)
  end
- -- Everything the focus put up comes down: the lights, the outlines, the
- -- slow moment, the camera, the HUD.
+ -- Everything the pull put up comes down: the focus, the slow moment, the
+ -- camera, the HUD.
  function GV:gameEnd()
   self:gameRumble(0,0)
   local me=Players.LocalPlayer
@@ -517,23 +553,20 @@ return function(GV,Nodes,Mods,ModFX)
    if g.fov0 then cam.FieldOfView=g.fov0 end
   end
   if g then
-   for _,h in pairs(g.hl) do h.hl:Destroy() end
-   for _,lamp in pairs(g.lamps) do lamp:Destroy() end
-   for _,fl in ipairs(g.flyers) do fl.label:Destroy() end
-   if g.rockHL then g.rockHL:Destroy() end
-   if g.meHL then g.meHL:Destroy() end
+   for _,fl in ipairs(g.flyers) do fl.clover.holder:Destroy() end
    local rec=g.rec
    if rec.sparkle then rec.sparkle.TimeScale=1 end
    if rec.dust then rec.dust.TimeScale=1 end
   end
   self.timeScale=1
-  if self.ctx.focus then pcall(self.ctx.focus,0) end
+  self:focusEnd()
   self:gameHud(false)
   self.game=nil
   Motion.clear()
   local ui=self.gameGui
   if ui then
    ui.track.Visible=false;ui.reel.Visible=false;ui.roll.Visible=false
+   for _,c in ipairs(ui.marks:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
    for _,a in ipairs(ui.arts) do a:clear() end
   end
  end
@@ -550,16 +583,18 @@ return function(GV,Nodes,Mods,ModFX)
   TweenService:Create(cc,TweenInfo.new(1.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{TintColor=WHITE,Saturation=0,Brightness=0}):Play()
  end
 
- ------------------------------------------------------------ stars
- -- A drone's grapple bit (GeodeRope:grappleHit): if a star is waiting, it
+ ------------------------------------------------------------ giving clovers
+ -- A drone's grapple bit (GeodeRope:grappleHit): if a clover is waiting, it
  -- is this drone's to give.
  function GV:gameStarHit(rec,droneId)
   local g=self.game
   if not g or g.rec~=rec or #g.pending==0 then return end
   self:gameStarGive(g,table.remove(g.pending,1),droneId)
  end
- -- The star given: the drone (or the rock, if no drone brought it) flashes
- -- an outline, the rock flashes, and the star flies from it into its place.
+ -- The clover given: the drone (or the rock, if no drone brought it) and the
+ -- rock flash; the drone keeps a clover over it and its glowing frame from
+ -- now on; a clover flies from it to its place in the row, which re-centres
+ -- round it.
  function GV:gameStarGive(g,p,droneId)
   local clock=os.clock()
   local cam=workspace.CurrentCamera
@@ -567,46 +602,66 @@ return function(GV,Nodes,Mods,ModFX)
   local c=droneId and (self.crew[droneId] or self.waiting[droneId])
   local rock=g.rec.frame and g.rec.frame.Position or g.rec.part.Position
   local from=(c and c.from) or rock
-  if droneId and g.hl[droneId] then g.hl[droneId].flashAt=clock end
-  g.rockFlashAt=clock
+  if droneId then
+   g.givers[droneId]=true
+   self:focusFlash('d'..droneId)
+   if not g.marks[droneId] then
+    local mark=cloverOf(ui.marks,30,4)
+    cloverPaint(mark)
+    mark.scale.Scale=.2
+    TweenService:Create(mark.scale,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+    g.marks[droneId]=mark
+   end
+  end
+  self:focusFlash('rock')
   self:kick(g.rec,.1,.18)
   if g.rec.sparkle and not self:reduced() then g.rec.sparkle:Emit(14) end
   local sc=ui.scale.Scale
   local v=cam and cam:WorldToScreenPoint(from)
   local a=(v and v.Z>0) and Vector2.new(v.X,v.Y)/sc or (g.anchor or Vector2.new(300,200))
-  local star=Instance.new('TextLabel');star.Name='GivenStar';star.BackgroundTransparency=1;star.AnchorPoint=Vector2.new(.5,.5)
-  star.Size=UDim2.fromOffset(70,70);star.Position=UDim2.fromOffset(a.X,a.Y);star.FontFace=HEAVY;star.TextSize=28;star.Text=STAR
-  star.TextColor3=WHITE;star.ZIndex=10
-  ink(star,3)
-  local grad=Instance.new('UIGradient');grad.Rotation=90;grad.Color=lit(LUCK,.7,.2);grad.Parent=star
-  star.Parent=ui.gui
-  table.insert(g.flyers,{label=star,from=a,at=clock,k=p.k})
+  self:gameCloverSlot(g,p.k)
+  local fly=cloverOf(ui.gui,30,10)
+  cloverPaint(fly)
+  fly.holder.Position=UDim2.fromOffset(a.X,a.Y)
+  table.insert(g.flyers,{clover=fly,from=a,at=clock,k=p.k})
   if self.ctx.audio then
    self.ctx.audio:play('flag_swish',nil,{level=.35,pitch=1.7})
    self.ctx.audio:play('crystal_release_tink',from,{level=.5,pitch=1.5})
   end
  end
- -- It reaches its place in the row: the star lights gold with a pop, little
- -- squares fly off it, a chime climbing with each one.
+ -- It reaches its place in the row: it pops in green, little squares fly
+ -- off it, a chime climbing with each one.
  function GV:gameStarLand(g,k,at)
   local s=g.slots and g.slots[k]
-  if s then self:gameStarPaint(s,LUCK) end
+  if s then self:gameStarPaint(s) end
   g.filled+=1
-  self:gameBurst(at,LUCK,8,52)
+  self:gameBurst(at,LEAF[2],8,52)
   g.kickV+=120;g.buzz=math.max(g.buzz or 0,.45);g.shake=math.max(g.shake or 0,.25)
   local audio=self.ctx.audio
   if audio then
    audio:play('crystal_release_tink',nil,{level=.8,pitch=1+.09*k})
    audio:play('parcel_latch',nil,{level=.5,pitch=1.3+.05*k})
   end
-  -- Every star in: the row shimmers.
-  if g.filled>=g.starMax and g.slots then
-   for i,slot in ipairs(g.slots) do
+  -- Every drone has given one: the row shimmers.
+  if g.starMax>0 and g.filled>=g.starMax and g.slots then
+   for i,slot in pairs(g.slots) do
     task.delay(.07*i,function()
      if slot.holder.Parent then slot.scale.Scale=1.45;TweenService:Create(slot.scale,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play() end
     end)
    end
    if audio then audio:play('upgrade',nil,{level=.6,pitch=1.15}) end
+  end
+ end
+ -- The clovers over your drones, on screen over each one that has given.
+ function GV:gameMarks(g,cam,sc)
+  for id,mark in pairs(g.marks) do
+   local c=self.crew[id] or self.waiting[id]
+   local at=c and c.from
+   local v=at and cam:WorldToScreenPoint(at+Vector3.yAxis*2.2)
+   if v and v.Z>0 then
+    mark.holder.Visible=true
+    mark.holder.Position=UDim2.fromOffset(math.floor(v.X/sc+.5),math.floor(v.Y/sc+.5))
+   else mark.holder.Visible=false end
   end
  end
 
@@ -623,7 +678,7 @@ return function(GV,Nodes,Mods,ModFX)
   local s=g.slots and g.slots[k]
   if s then
    self:gameStarPaint(s,Mods.color(m),m.fx=='prism')
-   local tile=ModFX.tile(s.slot,m,30);tile.AnchorPoint=Vector2.new(.5,0);tile.Position=UDim2.fromOffset(SW/2,SW+2);tile.ZIndex=6
+   local tile=ModFX.tile(s.slot,m,28);tile.AnchorPoint=Vector2.new(.5,0);tile.Position=UDim2.fromOffset(SW/2,SW+2);tile.ZIndex=6
    pop(tile,1.9,.4)
    local sc=ui.scale.Scale
    self:gameBurst((s.holder.AbsolutePosition+s.holder.AbsoluteSize*.5)/sc,Mods.color(m),10,60)
@@ -671,7 +726,7 @@ return function(GV,Nodes,Mods,ModFX)
   local oddsInk=ui.odds:FindFirstChild('Ink');if oddsInk then oddsInk.Transparency=0 end
   if total>1 then g.count={at=clock+.3,T=math.clamp(.35+.12*math.log10(total),.35,.8),oneIn=total} end
   -- (The row shimmers once more.)
-  for i,slot in ipairs(g.slots or {}) do
+  for i,slot in pairs(g.slots or {}) do
    task.delay(.05*i,function()
     if slot.holder.Parent then slot.scale.Scale=1.35;TweenService:Create(slot.scale,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play() end
    end)
@@ -702,95 +757,22 @@ return function(GV,Nodes,Mods,ModFX)
   end
  end
 
- ------------------------------------------------------------ focus
- -- The stage lights: a lamp over you and one over the rock, both toward the
- -- camera. (This place lights on a voxel grid: a light moved every frame
- -- never settles and does not show. So a lamp stays put and only jumps
- -- when what it lights has moved MOVE studs away, and no lamp rides on a
- -- drone; the drones carry a rim instead.)
- local MOVE=3
- function GV:gameLamp(g,key,at,range,brightness)
-  local lamp=g.lamps[key]
-  if not lamp then
-   lamp=Instance.new('Part');lamp.Name='PullLamp';lamp.Anchored=true;lamp.CanCollide=false;lamp.CanQuery=false;lamp.CanTouch=false
-   lamp.CastShadow=false;lamp.Transparency=1;lamp.Size=Vector3.one*.2;lamp.Position=at or Vector3.zero;lamp.Parent=self.folder
-   local light=Instance.new('PointLight');light.Color=LAMP;light.Shadows=false;light.Brightness=0;light.Parent=lamp
-   g.lamps[key]=lamp
-  end
-  local light=lamp:FindFirstChildOfClass('PointLight')
-  if at and (lamp.Position-at).Magnitude>MOVE then lamp.Position=at end
-  if math.abs(light.Range-range)>1 then light.Range=range end
-  if math.abs(light.Brightness-brightness)>.02 or (brightness<=.01)==light.Enabled then light.Brightness=brightness;light.Enabled=brightness>.01 end
- end
- -- One of your drones in the scene: a rim round it so it stands out of the
- -- dark, and the outline that flashes gold when it gives a star.
- function GV:gameDrone(g,id,view,on,clock)
-  local h=g.hl[id]
-  if not h or h.view~=view or not h.hl.Parent then
-   if h then h.hl:Destroy();if h.light then h.light:Destroy() end end
-   local hl=Instance.new('Highlight');hl.Name='StarOutline';hl.DepthMode=Enum.HighlightDepthMode.Occluded;hl.Adornee=view
-   hl.FillColor=LUCK;hl.FillTransparency=1;hl.OutlineColor=PALE;hl.OutlineTransparency=1;hl.Parent=self.folder
-   h={hl=hl,view=view,flashAt=-10}
-   g.hl[id]=h
-  end
-  h.seen=clock
-  local flash=math.max(0,1-(clock-h.flashAt)/.55)
-  h.hl.OutlineColor=PALE:Lerp(LUCK,math.min(1,flash*2))
-  h.hl.OutlineTransparency=math.clamp(1-.55*on-flash,0,1)
-  h.hl.FillTransparency=1-.55*flash
- end
- -- The focus, once a frame: the world dips to black as the pull starts,
- -- then settles dark and grey (FunFX.setFocus) as the stage lights come on,
- -- you first, then the rock; deeper in the slow moment; back to the world
- -- as it ends.
- function GV:gameFocus(g,clock,root,rock,r)
-  local t=clock-g.startAt
-  local f
-  if t<T.FOCUS_IN then f=ease(t/T.FOCUS_IN)*T.FOCUS_DIP
-  elseif t<T.FOCUS_SETTLE then f=T.FOCUS_DIP+(1-T.FOCUS_DIP)*ease((t-T.FOCUS_IN)/(T.FOCUS_SETTLE-T.FOCUS_IN))
-  else f=1 end
-  f+=g.deep or 0
-  local you=clamp01((t-T.LIGHTS_AT)/.15)
-  local stone=clamp01((t-T.LIGHTS_AT-.14)/.15)
-  if g.out then
-   local k=1-ease((clock-g.out)/T.CAMERA_OUT)
-   f*=k;you*=k;stone*=k
-  end
-  if self.ctx.focus then pcall(self.ctx.focus,f) end
-  g.lit=you
-  if you>0 and not g.lampsOn then
-   g.lampsOn=true
-   if self.ctx.audio then self.ctx.audio:play('metal_land',nil,{level=.4,pitch=.6}) end
-  end
-  local cam=workspace.CurrentCamera
-  local eye=cam and cam.CFrame.Position or rock
-  if root then
-   local toward=flat(eye-root.Position);toward=toward.Magnitude>.1 and toward.Unit or Vector3.zero
-   self:gameLamp(g,'you',root.Position+Vector3.yAxis*3+toward*2.6,12,1.9*you)
-  end
-  local toward=flat(eye-rock);toward=toward.Magnitude>.1 and toward.Unit or Vector3.zero
-  self:gameLamp(g,'rock',rock+Vector3.yAxis*(r*1.4+1.6)+toward*(r+2.2),r*2.2+9,1.8*stone)
-  -- (Your outline, faint, so you stand out of the dark.)
+ ------------------------------------------------------------ in focus
+ -- What is drawn in focus (PullFocus), asked for every frame: you, the rock
+ -- until it flies, and your drones on its rope or waiting to give their
+ -- clover (with their glowing frame once they have).
+ function GV:gameScene(g,clock)
   local me=Players.LocalPlayer
-  local character=me and me.Character
-  if character and (not g.meHL or g.meHL.Adornee~=character) then
-   if g.meHL then g.meHL:Destroy() end
-   local hl=Instance.new('Highlight');hl.Name='FocusRim';hl.DepthMode=Enum.HighlightDepthMode.Occluded;hl.Adornee=character
-   hl.FillTransparency=1;hl.OutlineColor=PALE;hl.OutlineTransparency=1;hl.Parent=self.folder
-   g.meHL=hl
-  end
-  if g.meHL then g.meHL.OutlineTransparency=1-.5*you end
-  -- Your drones: on the rope, or waiting for their star.
+  if me and me.Character then self:focusShow('me',me.Character) end
+  local rec=g.rec
+  if rec.model and rec.model.Parent and (rec.part:GetAttribute('FlyAt') or 0)==0 then self:focusShow('rock',rec.model) end
   for id,c in pairs(self.crew) do
-   if c.rec==g.rec and c.view and c.view.Parent and clock-(c.seen or 0)<.4 then self:gameDrone(g,id,c.view,you,clock) end
+   if c.rec==rec and c.view and clock-(c.seen or 0)<.4 then self:focusShow('d'..id,c.view,g.givers[id]==true) end
   end
   for id,w in pairs(self.waiting) do
-   if w.rec==g.rec and w.view and w.view.Parent and clock-(w.seen or 0)<.4 and not (self.crew[id] and clock-(self.crew[id].seen or 0)<.4) then
-    self:gameDrone(g,id,w.view,you,clock)
+   if w.rec==rec and w.view and clock-(w.seen or 0)<.4 and not (self.crew[id] and clock-(self.crew[id].seen or 0)<.4) then
+    self:focusShow('d'..id,w.view,g.givers[id]==true)
    end
-  end
-  for id,h in pairs(g.hl) do
-   if clock-(h.seen or 0)>.6 then h.hl:Destroy();g.hl[id]=nil end
   end
  end
 
@@ -961,9 +943,10 @@ return function(GV,Nodes,Mods,ModFX)
   end
   -- (The server ended it while you were still at it: a pull left too long.)
   if chargeAt>0 and g.phase~='finale' then g.phase='finale';g.finaleAt=clock;g.fail=part:GetAttribute('Failed')==true end
-  -- The row of stars, once the server says how many this pull can give.
+  -- How many clovers this pull can give (one a drone; never shown: the row
+  -- only grows as they come).
   local starMax=alive and (part:GetAttribute('StarMax') or 0) or 0
-  if starMax>0 and starMax~=g.starMax then g.starMax=starMax;self:gameStars(g,starMax) end
+  if starMax>0 then g.starMax=starMax end
   local counted=alive and (part:GetAttribute('Stars') or 0) or 0
   local crew=0
   for _,c in pairs(self.crew) do if c.rec==rec and c.seen and clock-c.seen<.4 then crew+=1 end end
@@ -1079,28 +1062,14 @@ return function(GV,Nodes,Mods,ModFX)
    local fl=g.flyers[i]
    local u=clamp01((clock-fl.at)/.42)
    local slot=g.slots and g.slots[fl.k]
-   local b=slot and (slot.holder.AbsolutePosition+slot.holder.AbsoluteSize*.5)/sc or fl.from
+   local b=slot and (slot.slot.AbsolutePosition+Vector2.new(slot.slot.AbsoluteSize.X*.5,SW*.5*sc))/sc or fl.from
    local mid=(fl.from+b)*.5+Vector2.new(0,-110)
    local e=u*u
    local p=fl.from:Lerp(mid,e):Lerp(mid:Lerp(b,e),e)
-   fl.label.Position=UDim2.fromOffset(math.floor(p.X+.5),math.floor(p.Y+.5));fl.label.TextSize=28+18*u;fl.label.Rotation=(1-u)*320
-   if u>=1 then fl.label:Destroy();table.remove(g.flyers,i);self:gameStarLand(g,fl.k,b) end
+   fl.clover.holder.Position=UDim2.fromOffset(math.floor(p.X+.5),math.floor(p.Y+.5));fl.clover.scale.Scale=1+.5*u;fl.clover.holder.Rotation=(1-u)*320
+   if u>=1 then fl.clover.holder:Destroy();table.remove(g.flyers,i);self:gameStarLand(g,fl.k,b) end
   end
-  -- The rock's outline: faint gold that grows with its stars, flashing as
-  -- each is given (until it flies: then it cycles, GeodeLook).
-  if flyAt==0 and rec.model and rec.model.Parent then
-   if not g.rockHL then
-    local hl=Instance.new('Highlight');hl.Name='StarOutline';hl.DepthMode=Enum.HighlightDepthMode.Occluded;hl.Adornee=rec.model
-    hl.FillColor=LUCK;hl.OutlineColor=LUCK;hl.FillTransparency=1;hl.OutlineTransparency=1;hl.Parent=self.folder
-    g.rockHL=hl
-   end
-   local flash=math.max(0,1-(clock-(g.rockFlashAt or -10))/.55)
-   local share=g.starMax>0 and g.filled/g.starMax or 0
-   g.rockHL.OutlineColor=LUCK:Lerp(WHITE,flash*.5)
-   g.rockHL.OutlineTransparency=math.clamp(.85-.5*share-flash,0,1)
-   g.rockHL.FillTransparency=1-.5*flash
-  elseif g.rockHL then g.rockHL:Destroy();g.rockHL=nil end
-  -- The end: every star in, the charge and the yank; the line gave, the
+  -- The end: every clover in, the charge and the yank; the line gave, the
   -- strain, the slide, the slow moment and the yank (GeodeRope poses you;
   -- this is time, sound and the camera).
   local slow=1
@@ -1124,6 +1093,8 @@ return function(GV,Nodes,Mods,ModFX)
    end
    if t>=hold-.2 and not g.yanked then
     g.yanked=true;g.shake=math.max(g.shake or 0,1.3);g.kickFov=T.FOV_KICK;g.buzz=1
+    -- (The world floods back with the yank.)
+    self:focusEnd()
     if audio then audio:play('claw_snap',nil,{level=1,pitch=.75});audio:play('flag_swish',nil,{level=.9,pitch=1.3}) end
    end
   end
@@ -1173,15 +1144,16 @@ return function(GV,Nodes,Mods,ModFX)
   end
   if up and not g.out then
    g.out=clock;g.outFrom=workspace.CurrentCamera.CFrame
+   self:focusEnd()
    ui.track.Visible=false;ui.roll.Visible=false
    Motion.clear()
   end
   if flyAt>0 and not g.landShook and serverNow>=(landAt>0 and landAt or 1e18) then g.landShook=true;g.shake=1.4;g.shakeClock=clock;g.buzz=1 end
   if cam and ui.track.Visible then self:gameTrack(g,ui,cam,dt,sc) end
-  local me=Players.LocalPlayer
-  local root=me and me.Character and me.Character:FindFirstChild('HumanoidRootPart')
-  local steady=(flyAt>0 or not alive) and ((rec.frame and rec.frame.Position) or (alive and part.Position)) or part.Position
-  self:gameFocus(g,clock,root,steady or Vector3.zero,rec.r*(rec.scale or 1))
+  if self.focus and not self.focus.outAt then self:gameScene(g,clock) end
+  -- (The clovers over the drones go with the focus.)
+  ui.marks.Visible=self.focus~=nil and not self.focus.outAt
+  if cam and ui.marks.Visible then self:gameMarks(g,cam,sc) end
   if self:gameCamera(g,clock,serverNow) then self:gameEnd() end
  end
 end

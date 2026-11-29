@@ -908,6 +908,7 @@ function GV:update()
 end
 function GV:destroy()
  self.closed=true
+ if self.focusDestroy then self:focusDestroy() end
  for _,c in ipairs(self.connections) do c:Disconnect() end
  self:ropeDestroy()
  for part in pairs(self.records) do self:remove(part) end
@@ -920,8 +921,12 @@ end
 local installRope=require('./GeodeRope')
 local installGame=require('./GeodeGame')
 local installLook=require('./GeodeLook')
+local installFocus=require('./PullFocus')
 installRope(GV,Nodes)
 installGame(GV,Nodes,Mods,ModFX)
+-- The pull's focus: you, your drones, the rock and the ropes drawn over a
+-- dark, grey world (PullFocus).
+installFocus(GV)
 -- What each modifier does to the rock itself (GeodeLook).
 installLook(GV,Mods)
 
