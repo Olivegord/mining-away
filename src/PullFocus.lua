@@ -194,8 +194,9 @@ return function(GV)
   for ix,d in pairs(S.parts) do
    local e=m.map[ix]
    local s=e.src
-   -- (Only what shows: invisible boxes in a model get no rim.)
-   if s.Parent and s:IsDescendantOf(m.model) and s.Transparency<.5 then
+   -- (Only the solid body: invisible boxes and glowing effect parts, a
+   -- drone's flames and the like, get no rim.)
+   if s.Parent and s:IsDescendantOf(m.model) and s.Transparency<.05 and s.Material~=Enum.Material.Neon and s.Material~=Enum.Material.ForceField then
     table.insert(S.list,d);table.insert(S.frames,s.CFrame)
     d.Size=s.Size+Vector3.one*grow
     if d.Color~=color then d.Color=color end

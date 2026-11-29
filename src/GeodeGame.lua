@@ -912,9 +912,12 @@ return function(GV,Nodes,Mods,ModFX)
   local span=math.clamp(away.Magnitude,6,40)
   -- (Low and close enough that you stand just under the reel, the geode
   -- further up the screen beyond you.)
-  local eye=P+d*(8+span*.18)+Vector3.yAxis*(4.5+span*.1)
+  -- (A little higher and looking further toward the rock than over your
+  -- shoulder: the rock sits well up the screen from you, with room for the
+  -- bar between, even when you stand close to it.)
+  local eye=P+d*(9+span*.2)+Vector3.yAxis*(6.5+span*.14)
   local target=flying and serverNow<landAt and drawn or rock
-  local look=P:Lerp(Vector3.new(target.X,math.max(target.Y,P.Y-6),target.Z),flying and .45 or .3)+Vector3.yAxis*1.2
+  local look=P:Lerp(Vector3.new(target.X,math.max(target.Y,P.Y-6),target.Z),flying and .45 or .5)+Vector3.yAxis*.6
   -- As it flies you fall on your behind, and the camera falls back with
   -- you a little, easing up again as you stand.
   if flyAt>0 and not self:reduced() then
