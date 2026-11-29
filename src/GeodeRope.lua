@@ -302,7 +302,7 @@ return function(GV,Nodes)
  -- While you pull (until the camera is back), none of your drones may hang
  -- between the camera and you or the rock: one that drifts into either
  -- sightline is eased out of it, sideways, by as much as it is in.
- local DODGE_YOU=2.8 -- studs kept clear round the line to you
+ local DODGE_YOU=3.8 -- studs kept clear round the line to you (a drone is about 3 across)
  function GV:droneDodge(source,id,pose,clock)
   local g=self.game
   local me=Players.LocalPlayer
@@ -320,7 +320,7 @@ return function(GV,Nodes)
   local push=Vector3.zero
   local rec=g.rec
   local rock=rec.frame and rec.frame.Position or rec.part.Position
-  for _,target in ipairs({{root.Position+Vector3.yAxis*.8,DODGE_YOU},{rock,rec.r*(rec.scale or 1)*1.35+1.6}}) do
+  for _,target in ipairs({{root.Position+Vector3.yAxis*.8,DODGE_YOU},{rock,rec.r*(rec.scale or 1)*1.35+3}}) do
    local to=target[1]-eye
    local len=to.Magnitude
    if len>.1 then

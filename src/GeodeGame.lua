@@ -463,7 +463,7 @@ return function(GV,Nodes,Mods,ModFX)
  -- The HUD steps aside while you are focused (all you see is you, your
  -- drones and the rock) and comes back after. Only screens that were showing
  -- are hidden, and only those still hidden are shown again.
- local KEEP={GeodePull=true,TouchGui=true,Freecam=true,BubbleChat=true,Chat=true,PlayerList=true}
+ local KEEP={GeodePull=true,PullFocus=true,TouchGui=true,Freecam=true,BubbleChat=true,Chat=true,PlayerList=true}
  function GV:gameHud(hide)
   local me=Players.LocalPlayer
   local holder=me and me:FindFirstChildOfClass('PlayerGui')

@@ -6026,17 +6026,19 @@ function scene.geodeDrone(d,p,hr,dt)
  away=away.Magnitude>.5 and away.Unit or Vector3.xAxis
  local side=Vector3.new(-away.Z,0,away.X)
  -- (Owner, Nov 28 latest: "animate drones so that they never cloud the
- -- view". In wings either side of you, level with you and a little back,
- -- low: the pull's camera sits behind you looking down the line to the
- -- geode, so nothing hangs between it and you or the rock; their ropes run
- -- in from the sides. One right, one left, each pair further out. A drone
- -- still waiting for its clover hangs a little higher and further back;
- -- one on the rope leans back on it. The puller's client also nudges any
- -- that still drift into the view: GeodeRope dronePose.)
+ -- view". In two wings out to the sides, a third of the way from you to the
+ -- geode, low: the pull's camera sits behind you looking down the line to
+ -- the geode, so nothing hangs near it or between it and you or the rock,
+ -- and they sit small, off to the sides of the screen; their ropes run in
+ -- to the rock from the sides. One right, one left, each pair further out.
+ -- A drone still waiting for its clover hangs a little higher and further
+ -- out; one on the rope leans back on it. The puller's client also eases
+ -- any that still drift into the view out of it: GeodeRope droneDodge.)
  local sign=rank%2==1 and 1 or -1
  local tier=math.ceil(rank/2)
- local goal=hr.Position+side*sign*(5+2.8*(tier-1))+away*(.5+1.2*(tier-1))+Vector3.yAxis*(3.2+.9*(tier-1))
- if not roped then goal+=away*1.2+Vector3.yAxis*1.2 elseif rope.pulling then goal+=away*.8 end
+ local span=Vector3.new(at.X-hr.Position.X,0,at.Z-hr.Position.Z).Magnitude
+ local goal=hr.Position-away*(span*.35)+side*sign*(6.5+2.8*(tier-1))+Vector3.yAxis*(2.6+.7*tier)
+ if not roped then goal+=side*sign*1.5+Vector3.yAxis*1.5 elseif rope.pulling then goal+=away*.8 end
  move(d,goal,dt)
  d.digPoint=at
  if roped then rope.crewSeen[d.id]=now end
