@@ -730,7 +730,7 @@ function Fun.focusLight(v,f)
  out.exposure=v.exposure-.3*f
  out.haze=v.haze+(2.8-v.haze)*k
  out.density=v.density+(.66-v.density)*k
- out.airColor=v.airColor:Lerp(Color3.fromRGB(26,24,34),k)
+ out.airColor=v.airColor:Lerp(Color3.fromRGB(26,24,34),math.sqrt(k)) -- (darkens first, so the dip reads black, not blue)
  out.airDecay=v.airDecay:Lerp(Color3.fromRGB(10,10,16),k)
  out.glare=v.glare*(1-k)
  out.saturation=v.saturation-.4*k

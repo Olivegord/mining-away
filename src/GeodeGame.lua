@@ -517,7 +517,7 @@ return function(GV,Nodes,Mods,ModFX)
    if g.fov0 then cam.FieldOfView=g.fov0 end
   end
   if g then
-   for _,h in pairs(g.hl) do h.hl:Destroy();if h.light then h.light:Destroy() end end
+   for _,h in pairs(g.hl) do h.hl:Destroy() end
    for _,lamp in pairs(g.lamps) do lamp:Destroy() end
    for _,fl in ipairs(g.flyers) do fl.label:Destroy() end
    if g.rockHL then g.rockHL:Destroy() end
@@ -674,42 +674,41 @@ return function(GV,Nodes,Mods,ModFX)
  end
 
  ------------------------------------------------------------ focus
- -- The stage lights: a lamp over you, one over the rock (both toward the
- -- camera), and a small one in each of your drones (gameDrone).
+ -- The stage lights: a lamp over you and one over the rock, both toward the
+ -- camera. (This place lights on a voxel grid: a light moved every frame
+ -- never settles and does not show. So a lamp stays put and only jumps
+ -- when what it lights has moved MOVE studs away, and no lamp rides on a
+ -- drone; the drones carry a rim instead.)
+ local MOVE=3
  function GV:gameLamp(g,key,at,range,brightness)
   local lamp=g.lamps[key]
   if not lamp then
    lamp=Instance.new('Part');lamp.Name='PullLamp';lamp.Anchored=true;lamp.CanCollide=false;lamp.CanQuery=false;lamp.CanTouch=false
-   lamp.CastShadow=false;lamp.Transparency=1;lamp.Size=Vector3.one*.2;lamp.Parent=self.folder
+   lamp.CastShadow=false;lamp.Transparency=1;lamp.Size=Vector3.one*.2;lamp.Position=at or Vector3.zero;lamp.Parent=self.folder
    local light=Instance.new('PointLight');light.Color=LAMP;light.Shadows=false;light.Brightness=0;light.Parent=lamp
    g.lamps[key]=lamp
   end
   local light=lamp:FindFirstChildOfClass('PointLight')
-  if at then lamp.Position=at end
-  light.Range=range;light.Brightness=brightness;light.Enabled=brightness>.01
+  if at and (lamp.Position-at).Magnitude>MOVE then lamp.Position=at end
+  if math.abs(light.Range-range)>1 then light.Range=range end
+  if math.abs(light.Brightness-brightness)>.02 or (brightness<=.01)==light.Enabled then light.Brightness=brightness;light.Enabled=brightness>.01 end
  end
- -- One of your drones in the scene: lit, a faint rim round it, and the
- -- outline that flashes gold when it gives a star.
+ -- One of your drones in the scene: a rim round it so it stands out of the
+ -- dark, and the outline that flashes gold when it gives a star.
  function GV:gameDrone(g,id,view,on,clock)
   local h=g.hl[id]
   if not h or h.view~=view or not h.hl.Parent then
    if h then h.hl:Destroy();if h.light then h.light:Destroy() end end
    local hl=Instance.new('Highlight');hl.Name='StarOutline';hl.DepthMode=Enum.HighlightDepthMode.Occluded;hl.Adornee=view
    hl.FillColor=LUCK;hl.FillTransparency=1;hl.OutlineColor=PALE;hl.OutlineTransparency=1;hl.Parent=self.folder
-   local body=view.PrimaryPart or view:FindFirstChildWhichIsA('BasePart',true)
-   local light=nil
-   if body then
-    light=Instance.new('PointLight');light.Name='PullLamp';light.Color=LAMP;light.Range=7;light.Brightness=0;light.Shadows=false;light.Parent=body
-   end
-   h={hl=hl,light=light,view=view,flashAt=-10}
+   h={hl=hl,view=view,flashAt=-10}
    g.hl[id]=h
   end
   h.seen=clock
   local flash=math.max(0,1-(clock-h.flashAt)/.55)
   h.hl.OutlineColor=PALE:Lerp(LUCK,math.min(1,flash*2))
-  h.hl.OutlineTransparency=math.clamp(1-.45*on-flash,0,1)
+  h.hl.OutlineTransparency=math.clamp(1-.55*on-flash,0,1)
   h.hl.FillTransparency=1-.55*flash
-  if h.light then h.light.Brightness=1.5*on+3*flash;h.light.Enabled=on>.01 or flash>0 end
  end
  -- The focus, once a frame: the world dips to black as the pull starts,
  -- then settles dark and grey (FunFX.setFocus) as the stage lights come on,
@@ -738,10 +737,10 @@ return function(GV,Nodes,Mods,ModFX)
   local eye=cam and cam.CFrame.Position or rock
   if root then
    local toward=flat(eye-root.Position);toward=toward.Magnitude>.1 and toward.Unit or Vector3.zero
-   self:gameLamp(g,'you',root.Position+Vector3.yAxis*3+toward*2.6,14,2.4*you)
+   self:gameLamp(g,'you',root.Position+Vector3.yAxis*3+toward*2.6,12,1.9*you)
   end
   local toward=flat(eye-rock);toward=toward.Magnitude>.1 and toward.Unit or Vector3.zero
-  self:gameLamp(g,'rock',rock+Vector3.yAxis*(r*1.4+1.6)+toward*(r+2.2),r*2.6+10,2.2*stone)
+  self:gameLamp(g,'rock',rock+Vector3.yAxis*(r*1.4+1.6)+toward*(r+2.2),r*2.2+9,1.8*stone)
   -- (Your outline, faint, so you stand out of the dark.)
   local me=Players.LocalPlayer
   local character=me and me.Character
@@ -751,7 +750,7 @@ return function(GV,Nodes,Mods,ModFX)
    hl.FillTransparency=1;hl.OutlineColor=PALE;hl.OutlineTransparency=1;hl.Parent=self.folder
    g.meHL=hl
   end
-  if g.meHL then g.meHL.OutlineTransparency=1-.35*you end
+  if g.meHL then g.meHL.OutlineTransparency=1-.5*you end
   -- Your drones: on the rope, or waiting for their star.
   for id,c in pairs(self.crew) do
    if c.rec==g.rec and c.view and c.view.Parent and clock-(c.seen or 0)<.4 then self:gameDrone(g,id,c.view,you,clock) end
@@ -762,7 +761,7 @@ return function(GV,Nodes,Mods,ModFX)
    end
   end
   for id,h in pairs(g.hl) do
-   if clock-(h.seen or 0)>.6 then h.hl:Destroy();if h.light then h.light:Destroy() end;g.hl[id]=nil end
+   if clock-(h.seen or 0)>.6 then h.hl:Destroy();g.hl[id]=nil end
   end
  end
 
@@ -808,11 +807,14 @@ return function(GV,Nodes,Mods,ModFX)
   end
   -- Landed: round to frame the rock for its reveal, you to one side.
   if flying and landAt>0 and serverNow>=landAt then
-   local w=ease((serverNow-landAt)/.9)
+   -- (From well to the side of the line to you, so you stand off to one
+   -- side of it and its words under it are clear of you.)
+   local w=ease((serverNow-landAt)/1.1)
    local rr=rec.r*(rec.scale or 1)
    local side=Vector3.new(-d.Z,0,d.X)
-   local eyeR=to+d*(9+rr*2.4)+side*(2.6+rr*.4)+Vector3.yAxis*(3+rr*.9)
-   local lookR=to+Vector3.yAxis*(rr*.35)
+   local round=(d*.42+side*.91).Unit
+   local eyeR=to+round*(8+rr*2.3)+Vector3.yAxis*(3.2+rr*.9)
+   local lookR=to+Vector3.yAxis*(rr*.2)
    eye=eye:Lerp(eyeR,w);look=look:Lerp(lookR,w)
   end
   local cf=CFrame.lookAt(eye,look)
@@ -936,10 +938,14 @@ return function(GV,Nodes,Mods,ModFX)
   if g.phase=='play' then
    -- The grip zone and the geode on the bar.
    local width=math.max(T.ZONE_MIN,T.ZONE+T.ZONE_CREW*crew-T.ZONE_ROUND*(g.round-1))
-   -- (Studio test hook: the LocalPlayer attribute GeodeAutoPlay = stars to
-   -- play for cleanly before letting go, so a recording runs a whole pull.)
+   -- (Studio test hooks, LocalPlayer attributes: GeodeAutoPlay = stars to
+   -- play for cleanly before letting go, so a recording runs a whole pull;
+   -- GeodeAutoFail = stars to play for cleanly before playing badly (the
+   -- zone pushed away from the geode), so a recording shows the line giving.)
    local auto=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoPlay'))
-   if auto then g.holding=g.given<auto and g.marker>g.zone+width*.5 end
+   local bad=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoFail'))
+   if bad and g.given>=bad then g.holding=g.marker<g.zone+width*.5
+   elseif auto or bad then g.holding=g.marker>g.zone+width*.5 and g.given<(auto or bad) end
    g.zoneV+=(g.holding and T.PUSH or -T.FALL)*dt
    g.zone+=g.zoneV*dt
    if g.zone<0 then g.zone=0;g.zoneV=-g.zoneV*T.BOUNCE elseif g.zone>1-width then g.zone=1-width;g.zoneV=-g.zoneV*T.BOUNCE end
@@ -1138,7 +1144,8 @@ return function(GV,Nodes,Mods,ModFX)
   if cam and ui.track.Visible then self:gameTrack(g,ui,cam,dt,sc) end
   local me=Players.LocalPlayer
   local root=me and me.Character and me.Character:FindFirstChild('HumanoidRootPart')
-  self:gameFocus(g,clock,root,(rec.frame and rec.frame.Position) or (alive and part.Position) or Vector3.zero,rec.r*(rec.scale or 1))
+  local steady=(flyAt>0 or not alive) and ((rec.frame and rec.frame.Position) or (alive and part.Position)) or part.Position
+  self:gameFocus(g,clock,root,steady or Vector3.zero,rec.r*(rec.scale or 1))
   if self:gameCamera(g,clock,serverNow) then self:gameEnd() end
  end
 end
