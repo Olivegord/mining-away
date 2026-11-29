@@ -6039,7 +6039,9 @@ function scene.geodeDrone(d,p,hr,dt)
  local span=Vector3.new(at.X-hr.Position.X,0,at.Z-hr.Position.Z).Magnitude
  -- (Over halfway to the rock and not far out: seen from behind you they
  -- sit small either side of it, not looming at the screen's edges.)
- local goal=hr.Position-away*(span*.55)+side*sign*(4.6+2.3*(tier-1))+Vector3.yAxis*(2.2+.6*tier)
+ -- (Each pair further out, further back toward you and higher, so from
+ -- behind you no drone hides behind another.)
+ local goal=hr.Position-away*(span*.55-1.8*(tier-1))+side*sign*(4.6+3.4*(tier-1))+Vector3.yAxis*(2.2+1.1*(tier-1))
  if not roped then goal+=side*sign*1.2+Vector3.yAxis*1.4 elseif rope.pulling then goal+=away*.8 end
  move(d,goal,dt)
  d.digPoint=at
