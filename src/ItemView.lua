@@ -73,6 +73,8 @@ end
 
 function V:stepLoose(v,serverNow,clock)
  local part=v.part
+ -- (A formula from a geode is a glowing vial standing up: no fuse.)
+ if part:GetAttribute('Source') then v.stub.Transparency=1;v.tip.Transparency=1 end
  local born=part:GetAttribute('BornAt') or serverNow
  local from=part:GetAttribute('From')
  local age=serverNow-born
@@ -93,6 +95,9 @@ function V:stepLoose(v,serverNow,clock)
   local root=character and character:FindFirstChild('HumanoidRootPart')
   if root then pos=pos:Lerp(root.Position+Vector3.yAxis*.5,ease(u)) end
   scale*=1-.8*u
+  if not v.tookSound and part:GetAttribute('Source') then
+   self:play('upgrade',pos,{level=who==Players.LocalPlayer and .8 or .3,pitch=1.1})
+  end
   if not v.tookSound then
    v.tookSound=true
    local mine=who==Players.LocalPlayer
@@ -101,6 +106,7 @@ function V:stepLoose(v,serverNow,clock)
  end
  local spin=self:reduced() and 0 or clock*1.6
  self:place(v,CFrame.new(pos)*CFrame.Angles(0,spin,0),scale)
+ if part:GetAttribute('Source') then return end
  v.tip.Transparency=.5*(1+math.sin(clock*9))*.4
 end
 

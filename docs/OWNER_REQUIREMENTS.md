@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest, follow-up) — a geode gave a gem
+
+"i found a geode and got a gem......... ????"
+
+Read: a geode holds the item's source, not a gem. What lands from a pull is the formula itself, and the pull's final word names it. Built in PROJECT_STATE.
+
 ## November 29 (latest) — build the item loop
 
 "docs/ITEM_LOOP.md. implement this"

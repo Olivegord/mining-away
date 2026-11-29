@@ -5973,6 +5973,9 @@ function scene.geodeOre(node)
  part:SetAttribute('Kept',true);part:SetAttribute('BreakBy',owner or 0);part:SetAttribute('BrokenAt',now)
  local p=owner and profiles[owner]
  if not p then return end
+ -- The item loop (owner, Nov 29: "if you find a geode, you pull the SOURCE
+ -- of the item"): what lands is the formula, not a gem (scene.itemSource).
+ if scene.itemSource(p,part,node) then return end
  local tier=node.tier
  local roll={kg=G.oreKg(node.r),mask=node.mask or 0}
  local cargo,ore=scene.digGemCargo(tier,DigCube.GEM_VOL,1,0,roll)
@@ -5988,8 +5991,6 @@ function scene.geodeOre(node)
   chipSize=G.oreSize(node.r),oreOdds=node.odds or 1,oreMods=part:GetAttribute('Mods') or '',oreName=ore.name,oreStars=part:GetAttribute('Stars') or 0,oreStarMax=part:GetAttribute('StarMax') or 0,returnUntil=now+DigCube.PLOT.gemWait},
   at,Vector3.zero,color)
  p.dirty=true;p.publishDirty=true
- -- (The item loop: the geode also holds a source, Items.)
- scene.itemSource(p,part)
 end
 ------------------------------------------------------------------ items
 -- The item loop's first build (Items; docs/ITEM_LOOP.md section 9): rock
@@ -6015,7 +6016,7 @@ end
 -- Items of `kind` already on their way to `owner` (lying loose for them).
 function scene.itemComing(owner,kind)
  local n=0
- for _,r in pairs(scene.itemLoose) do if r.owner==owner and r.kind==kind then n+=1 end end
+ for _,r in pairs(scene.itemLoose) do if r.owner==owner and r.kind==kind and not r.source then n+=1 end end
  return n
 end
 -- Into the toolbar; MA_ItemGot ('kind|serial|how') lets the slot pulse.
@@ -6110,25 +6111,44 @@ function scene.itemBoom(b)
   end
  end
 end
--- Every geode also holds a source: the formula comes once the reveal is
--- over (a research drone flies in for it then), with a word.
-function scene.itemSource(p,part)
+-- A geode holds a source (owner, Nov 29): where it lands lies the formula,
+-- a glowing vial, for its puller to walk over and take (scene.itemStep).
+-- The pull's final word names it (the rock's SourceName, GeodeGame).
+-- True when it did (geodeOre then drops no gem).
+function scene.itemSource(p,part,node)
  local Items=Shops.Items
  local kind=Items.ORDER[1]
- part:SetAttribute('Source',kind)
+ local item=Items.ITEMS[kind]
+ if not item then return false end
+ part:SetAttribute('Source',kind);part:SetAttribute('SourceName',item.source)
+ part:SetAttribute('SourceColor',Color3.fromRGB(item.color[1],item.color[2],item.color[3]))
+ local at=part.Position
+ local floor=scene.digSurface(at.X,at.Z) or (node.flying and node.flying.floor) or (at.Y-(node.r or 1))
+ local vial=Instance.new('Part');vial.Name=item.source;vial.Size=Vector3.new(1.1,1.7,1.1)
+ vial.Anchored=true;vial.CanCollide=false;vial.CanQuery=false;vial.CanTouch=false
+ vial.Material=Enum.Material.Neon;vial.Color=Color3.fromRGB(item.color[1],item.color[2],item.color[3])
+ vial.Position=Vector3.new(at.X,floor+1.3,at.Z)
+ vial:SetAttribute('ItemKind',kind);vial:SetAttribute('Source',true)
+ vial:SetAttribute('Owner',p.player.UserId);vial:SetAttribute('BornAt',now)
+ vial.Parent=scene.itemFolder()
+ -- (Taken no sooner than the reveal is over: 2.5 s + 1.05 s a clover.)
  local wait=2.5+1.05*(tonumber(part:GetAttribute('Stars')) or 0)
- task.delay(wait,function()
-  if p.leaving or not p.session or not p.player.Parent or profiles[p.player.UserId]~=p then return end
-  local profile=data(p)
-  local first=Items.totalSources(profile)==0
-  if not Items.grantSource(profile,kind) then return end
-  p.dirty=true;p.publishDirty=true
-  scene.itemSerial+=1
-  p.player:SetAttribute('MA_SourceGot',kind..'|'..scene.itemSerial)
-  local item=Items.ITEMS[kind]
-  notice(p,first and (item.source..'! A research drone will copy it into a '..item.name..' every minute')
-   or (item.source..' #'..Items.sources(profile,kind)..(Items.sources(profile,kind)>1+Shops.gearLevel(profile,'research') and ' (buy a Research Shell to put it to work)' or '')))
- end)
+ scene.itemLoose[vial]={part=vial,owner=p.player.UserId,kind=kind,at=now,source=true,readyAt=now+wait}
+ return true
+end
+function scene.itemTakeSource(p,kind)
+ local Items=Shops.Items
+ local profile=data(p)
+ local first=Items.totalSources(profile)==0
+ if not Items.grantSource(profile,kind) then return false end
+ p.dirty=true;p.publishDirty=true
+ scene.itemSerial+=1
+ p.player:SetAttribute('MA_SourceGot',kind..'|'..scene.itemSerial)
+ local item=Items.ITEMS[kind]
+ local have=Items.sources(profile,kind)
+ notice(p,first and (item.source..'! A research drone will copy it into a '..item.name..' every minute')
+  or (item.source..' #'..have..(have>1+Shops.gearLevel(profile,'research') and ' (buy a Research Shell to put it to work)' or '')))
+ return true
 end
 function scene.itemStep()
  local Items=Shops.Items
@@ -6139,11 +6159,11 @@ function scene.itemStep()
   else
    local root=characterRoot(p)
    local age=now-r.at
-   if root and age>.7 and not p.busy then
-    local near=(root.Position-part.Position).Magnitude<=Items.PICKUP or age>=Items.LOOSE_LIFE
-    if near and Items.room(data(p),r.kind) then
+   if root and age>.7 and not p.busy and now>=(r.readyAt or 0) then
+    local near=(root.Position-part.Position).Magnitude<=Items.PICKUP or age>=Items.LOOSE_LIFE+(r.readyAt and r.readyAt-r.at or 0)
+    if near and (r.source or Items.room(data(p),r.kind)) then
      scene.itemLoose[part]=nil
-     scene.itemGive(p,r.kind,'drop')
+     if r.source then scene.itemTakeSource(p,r.kind) else scene.itemGive(p,r.kind,'drop') end
      part:SetAttribute('TakenAt',now);part:SetAttribute('TakenBy',r.owner)
      Debris:AddItem(part,.6)
     end

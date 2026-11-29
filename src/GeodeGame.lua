@@ -826,7 +826,11 @@ return function(GV,Nodes,Mods,ModFX)
   Motion.clear()
   ui.roll.Visible=true
   local ore=rec.part.Parent and rec.part:GetAttribute('Ore') or 'Ore'
-  ui.name:set(string.upper(ore),rec.color or WHITE,{glint=1.1,stagger=.04})
+  -- (The item loop: a geode holds a source, and its name is the final word.)
+  local source=rec.part.Parent and rec.part:GetAttribute('SourceName')
+  local sourceColor=rec.part.Parent and rec.part:GetAttribute('SourceColor')
+  if type(source)=='string' then ore=source end
+  ui.name:set(string.upper(ore),typeof(sourceColor)=='Color3' and type(source)=='string' and sourceColor or rec.color or WHITE,{glint=1.1,stagger=.04})
   ui.name:show(clock,'slam')
   local total=rec.part.Parent and tonumber(rec.part:GetAttribute('OreOdds')) or 1
   ui.odds.Visible=false;ui.odds.TextTransparency=0
