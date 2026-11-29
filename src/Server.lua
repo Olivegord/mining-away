@@ -5881,9 +5881,14 @@ function scene.geodeCommand(p,action,payload)
   -- Every star in: one last charge and crack. The line gave: the strain,
   -- the slow moment and the yank. Then out it comes.
   local fail=payload.fail==true and game.stars<game.starMax
-  local hold=fail and G.ROPE.YANK or G.ROPE.CHARGE
+  -- (The item loop, owner Nov 29: "the rock animation and everything still
+  -- plays! make it just show the stuff". A geode holds a formula, so the
+  -- pull ends in a short yank and the formula is there: no luck charge, no
+  -- flight, no reveal. Quick tells GeodeGame.)
+  local hold=.45
   rope.flyAt=now+hold
   node.stars=game.stars
+  part:SetAttribute('Quick',true)
   part:SetAttribute('Failed',fail);part:SetAttribute('ChargeFor',hold)
   part:SetAttribute('ChargeAt',now);part:SetAttribute('Pulling',true)
  end
@@ -5920,7 +5925,7 @@ function scene.geodeRopeStep(node,dt)
  end
  -- The charge is done: it flies.
  if rope.flyAt then
-  if now>=rope.flyAt then scene.geodeFly(node,hr) end
+  if now>=rope.flyAt then scene.geodePop(node) end
   return
  end
  -- A pull left running (the client gone quiet) ends on its own.
@@ -5949,6 +5954,15 @@ function scene.geodeFly(node,hr)
  part.Anchored=true;part.CanCollide=false
  for k,v in pairs({FlyFrom=from,FlyTo=to,FlyAt=now,FlyFor=duration,FlyApex=G.apex(distance),FlyBy=rope.owner,LandAt=now+duration}) do part:SetAttribute(k,v) end
  scene.geodeUnrope(node)
+end
+-- The yank: the rock is gone in a glint where it lay (GemNodeView keep) and
+-- the formula stands there (geodeOre, scene.itemSource). The ropes come off.
+function scene.geodePop(node)
+ local rope=node.rope
+ node.credit={[rope.owner]=1}
+ for _,d in ipairs(rope.p.drones) do if d.geodeRope==node.id then d.geodeRope=nil;d.digDirty=true;if d.state=='Rope' then d.state='Follow' end end end
+ scene.geodeUnrope(node)
+ scene.geodeOre(node)
 end
 function scene.geodeFlyStep(node)
  local f=node.flying
@@ -6123,7 +6137,7 @@ function scene.itemSource(p,part,node)
  part:SetAttribute('Source',kind);part:SetAttribute('SourceName',item.source)
  part:SetAttribute('SourceColor',Color3.fromRGB(item.color[1],item.color[2],item.color[3]))
  local at=part.Position
- local floor=scene.digSurface(at.X,at.Z) or (node.flying and node.flying.floor) or (at.Y-(node.r or 1))
+ local floor=math.max(scene.digSurface(at.X,at.Z) or -1e9,at.Y-(node.r or 1))
  local vial=Instance.new('Part');vial.Name=item.source;vial.Size=Vector3.new(1.1,1.7,1.1)
  vial.Anchored=true;vial.CanCollide=false;vial.CanQuery=false;vial.CanTouch=false
  vial.Material=Enum.Material.Neon;vial.Color=Color3.fromRGB(item.color[1],item.color[2],item.color[3])
@@ -6131,8 +6145,8 @@ function scene.itemSource(p,part,node)
  vial:SetAttribute('ItemKind',kind);vial:SetAttribute('Source',true)
  vial:SetAttribute('Owner',p.player.UserId);vial:SetAttribute('BornAt',now)
  vial.Parent=scene.itemFolder()
- -- (Taken no sooner than the reveal is over: 2.5 s + 1.05 s a clover.)
- local wait=2.5+1.05*(tonumber(part:GetAttribute('Stars')) or 0)
+ -- (Taken once its name has been on screen a moment.)
+ local wait=.8
  scene.itemLoose[vial]={part=vial,owner=p.player.UserId,kind=kind,at=now,source=true,readyAt=now+wait}
  return true
 end

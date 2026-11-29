@@ -833,6 +833,7 @@ return function(GV,Nodes,Mods,ModFX)
   ui.name:set(string.upper(ore),typeof(sourceColor)=='Color3' and type(source)=='string' and sourceColor or rec.color or WHITE,{glint=1.1,stagger=.04})
   ui.name:show(clock,'slam')
   local total=rec.part.Parent and tonumber(rec.part:GetAttribute('OreOdds')) or 1
+  if type(source)=='string' then total=1 end
   ui.odds.Visible=false;ui.odds.TextTransparency=0
   local oddsInk=ui.odds:FindFirstChild('Ink');if oddsInk then oddsInk.Transparency=0 end
   if total>1 then g.count={at=clock+.3,T=math.clamp(.35+.12*math.log10(total),.35,.8),oneIn=total} end
@@ -1246,8 +1247,9 @@ return function(GV,Nodes,Mods,ModFX)
    if not failed then
     -- Every clover in: time slows while they merge into your luck, which
     -- then pulses out; back to speed for the yank.
-    if t>.1 and t<hold-.45 then slow=T.MERGE_SLOW end
-    if t>=.15 and not g.merged then g.merged=clock;self:gameMerge(g,clock) end
+    if t>.1 and t<hold-.45 and part:GetAttribute('Quick')~=true then slow=T.MERGE_SLOW end
+    -- (A geode that holds a formula, Quick: no luck merge, just the yank.)
+    if t>=.15 and not g.merged and part:GetAttribute('Quick')~=true then g.merged=clock;self:gameMerge(g,clock) end
     if g.merged then
      for i,beat in ipairs(T.BEATS) do
       if not (g.beatsDone or {})[i] and clock-g.merged>=beat then
@@ -1320,7 +1322,11 @@ return function(GV,Nodes,Mods,ModFX)
    -- Back to the world a moment after it has become the ore (the final word
    -- held over it), or at once if the pull fell through.
    if not g.swapAt and (not alive or (part:GetAttribute('BrokenAt') or 0)>0) then g.swapAt=clock end
-   up=g.aborted or (g.swapAt and clock-g.swapAt>=1.3) or clock-g.finaleAt>30
+   -- (A formula: its name at once, no flight and no reveal.)
+   if not g.final and alive and (part:GetAttribute('BrokenAt') or 0)>0 and type(part:GetAttribute('SourceName'))=='string' then
+    ui.stars.Visible=true;self:gameFinal(g,clock)
+   end
+   up=g.aborted or (g.swapAt and clock-g.swapAt>=1.6) or clock-g.finaleAt>30
   end
   if up and not g.out then
    g.out=clock;g.outFrom=workspace.CurrentCamera.CFrame

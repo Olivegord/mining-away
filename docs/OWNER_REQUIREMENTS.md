@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest, second follow-up) — no rock show for a formula
+
+"the rock animation and everything still plays! make it just show the stuff"
+
+Read: after the pull no luck charge, no flight, no modifier reveal: the rock goes and the formula is there with its name.
+
 ## November 29 (latest, follow-up) — a geode gave a gem
 
 "i found a geode and got a gem......... ????"
