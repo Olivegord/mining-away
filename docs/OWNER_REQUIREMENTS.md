@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest, third follow-up) — heaves on a beat: taut lines, hauling and being dragged back, a green wash; locked in place; the last pull's luck
+
+"so for drone and person pulling the lines are currently just slack the whole time. that make no sense. to show it, have the characters pull with a vibrate and then get pulled back a bit by the tension, so they pull the line taut, but then get pulled back. the playaer should have their hands on the rope and have a pulling animation for this." "furthermore, this pull only happens when the indicator is inside the bar of the mini game. so it happens on like a pulse, where if you are inside there is a slight subtle screen flash of green (flash the bcakground grey effect) and the animation happens. either way have the player controller locked while in this state" "moreover, when you finish the last pull time should slow down to show all the luck icons merging into text that says like 100x luck then it pulses through the air"
+
+Read: while your clover is in the green you, and your drones, heave on the line in pulses: hauled back with a shiver, the line snapping straight, then dragged back by its tension; each pulse washes the grey background green, subtly. Out of the green there are no heaves. You cannot move for the whole pull. At the end of a full pull time slows, the clovers merge into a luck multiplier ("Nx LUCK") that pulses out. Built in PROJECT_STATE.
+
 ## November 28 (latest, second follow-up) — a little easier; no green bar; bigger clovers; real mesh outlines on drones; a clearer reel of our own
 
 "make the mini game a tiny bit easier, remove the green bar below, make the luck things bigger, make the drone outline an ACTUAL MESH OUTLINE with a highlight, and simplify and minimilize the mini game bar to make it more clear (i assuem i am trying to move something into the greenm, it is confusing) it should also fit the game, and look less like a carbon copy of fish it"

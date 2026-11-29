@@ -276,7 +276,7 @@ return function(GV)
   end
   local wash=(F.pulseK or 0)*math.max(0,1-(clock-(F.pulseAt or -10))/.32)
   F.dark.BackgroundTransparency=veil
-  F.dark.BackgroundColor3=DARK:Lerp(Color3.fromRGB(16,70,38),math.min(1,wash*1.2))
+  F.dark.BackgroundColor3=DARK:Lerp(Color3.fromRGB(16,70,38),math.min(1,wash))
   F.vpf.ImageTransparency=image;F.back.ImageTransparency=image
   local grade=F.grade
   if not grade or grade.Parent~=camera then
@@ -285,7 +285,7 @@ return function(GV)
    F.grade=grade
   end
   grade.Saturation=-grey;grade.Brightness=-.06*grey+.05*wash;grade.Contrast=-.12*grey
-  grade.TintColor=WHITE:Lerp(Color3.fromRGB(176,255,196),math.min(1,wash*.9))
+  grade.TintColor=WHITE:Lerp(Color3.fromRGB(176,255,196),math.min(1,wash*.7))
   -- The same view as the world's camera.
   F.cam.CFrame=camera.CFrame;F.cam.FieldOfView=camera.FieldOfView
   F.backCam.CFrame=camera.CFrame;F.backCam.FieldOfView=camera.FieldOfView

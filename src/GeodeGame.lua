@@ -728,7 +728,7 @@ return function(GV,Nodes,Mods,ModFX)
    TweenService:Create(stroke,grow,{Transparency=1,Thickness=2}):Play()
    game:GetService('Debris'):AddItem(ring,.75)
   end
-  self:focusPulse(i==1 and 1 or .7)
+  self:focusPulse(i==1 and .6 or .4)
   g.shake=math.max(g.shake or 0,i==1 and .6 or .35);g.buzz=math.max(g.buzz or 0,.6)
   local audio=self.ctx.audio
   if audio then
@@ -1159,7 +1159,7 @@ return function(GV,Nodes,Mods,ModFX)
    g.inZone=inZone
    if inZone and clock-(g.pulseAt or -10)>=T.PULSE then
     g.pulseAt=clock;g.drift=(g.drift or 0)+T.DRIFT
-    self:focusPulse(.55)
+    self:focusPulse(.22)
     self:kick(rec,.05,.08)
     g.buzz=math.max(g.buzz or 0,.3)
     if audio then audio:play('flag_charge',nil,{level=.3,pitch=1.05+.15*math.random()});audio:play('rock_clack',nil,{level=.2,pitch=.65}) end
