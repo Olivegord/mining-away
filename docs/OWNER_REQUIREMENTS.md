@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest) — no glitch at a first dig, for real this time
+
+"fix the persisting issue of visual glitches when first mining. every time, there is either a flash, disruption, z fighting. all sorts of issue.s you have tried many times to fix and have still failed"
+
+Read: the first hits in fresh ground must look like nothing happened except the hole you dug. No flash where the rocks load in, no lines or colour changes across the ground, no surfaces fighting. The Nov 26 and Nov 27 fixes (a shrunk retired part, client copies until the replacement arrives) did not do it, and their causes are to be found and recorded, not guessed. Built in PROJECT_STATE.
+
 ## November 28 (latest) — the old pull back with the simpler UI; motion graphics per modifier; each modifier changes the rock; a taut line holds you; a bigger fall
 
 "nah i liked the old pulling method. but just keep the ui simpler. this is a good change. no get some motion graphics animation on different modifiers and we are good to go. also for each modifer show something that happens to the rock (for example size modifiers should change the size of the rock (there should be various outlines and effects, just more fun)" "also during the initial pull, teh line should go taut after you walk some distance from the hole, you can currently just keep going. also the falling down animation should also ahve the camera fall back a tiny bit, and have the player slide some really otu of the way"

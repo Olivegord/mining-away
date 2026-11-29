@@ -2175,6 +2175,12 @@ task.spawn(function()
  while field and type(field:GetAttribute('WorldSeed'))~='number' do task.wait(.2) end
  if field then
   pickupView.digModule.DigCube.useBiomes(field:GetAttribute('WorldSeed'))
+  -- The biome ground comes off a rendered chunk here, in one frame, once its
+  -- rock has arrived (owner, Nov 28: glitches at every first dig).
+  task.spawn(function()
+   local okGround,whyGround=pcall(Presentation.RockGhost.ground,{dig=pickupView.digModule.DigCube,field=field})
+   if not okGround then warn('[RockGhost.ground] '..tostring(whyGround)) end
+  end)
   -- Little bits on each biome (grass tufts, boulders, chips, slivers).
   local fine,why=pcall(Presentation.Decor.start,{dig=pickupView.digModule.DigCube,seed=field:GetAttribute('WorldSeed')})
   if not fine then warn('[Decor] '..tostring(why)) end
