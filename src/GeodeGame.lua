@@ -651,6 +651,35 @@ return function(GV,Nodes,Mods,ModFX)
   g.shake=math.max(g.shake or 0,.45);g.buzz=math.max(g.buzz or 0,.5)
   if oneIn>=25 then self:gameWash(Mods.color(m),math.clamp(.12+.07*math.log10(oneIn),.18,.42)) end
  end
+ -- The final word (owner: "then the final ui should show the stars and all
+ -- the modifiers"): the last modifier lifts away and under the row of stars
+ -- (each in its modifier's colour, its tile under it) the ore's name comes
+ -- in lit in its colour, its total "1 in N" counting up under it. It holds
+ -- a moment after it has become the ore, then the world comes back.
+ function GV:gameFinal(g,clock)
+  local ui=self.gameGui
+  local rec=g.rec
+  g.final=clock
+  ui.tag:hide(clock)
+  Motion.clear()
+  ui.roll.Visible=true
+  local ore=rec.part.Parent and rec.part:GetAttribute('Ore') or 'Ore'
+  ui.name:set(string.upper(ore),rec.color or WHITE,{glint=1.1,stagger=.04})
+  ui.name:show(clock,'slam')
+  local total=rec.part.Parent and tonumber(rec.part:GetAttribute('OreOdds')) or 1
+  ui.odds.Visible=false;ui.odds.TextTransparency=0
+  local oddsInk=ui.odds:FindFirstChild('Ink');if oddsInk then oddsInk.Transparency=0 end
+  if total>1 then g.count={at=clock+.3,T=math.clamp(.35+.12*math.log10(total),.35,.8),oneIn=total} end
+  -- (The row shimmers once more.)
+  for i,slot in ipairs(g.slots or {}) do
+   task.delay(.05*i,function()
+    if slot.holder.Parent then slot.scale.Scale=1.35;TweenService:Create(slot.scale,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play() end
+   end)
+  end
+  local audio=self.ctx.audio
+  if audio then audio:play('pack_land',nil,{level=.8,pitch=.9});audio:play('gem_reveal',nil,{level=.8,pitch=1}) end
+  g.shake=math.max(g.shake or 0,.5);g.buzz=math.max(g.buzz or 0,.5)
+ end
  -- The odds counting up, their colour climbing through the tiers, then a pop.
  function GV:gameCount(g,clock)
   local c=g.count
@@ -780,6 +809,8 @@ return function(GV,Nodes,Mods,ModFX)
   end
   if cam.CameraType~=Enum.CameraType.Scriptable then cam.CameraType=Enum.CameraType.Scriptable end
   local rec=g.rec;local part=rec.part
+  -- (It became the ore and its part is gone: hold the last frame.)
+  if not part.Parent and g.lastCF and not g.out then cam.CFrame=g.lastCF;return false end
   local flyAt=part.Parent and part:GetAttribute('FlyAt') or 0
   local landAt=part.Parent and part:GetAttribute('LandAt') or 0
   local to=part.Parent and part:GetAttribute('FlyTo')
@@ -837,6 +868,7 @@ return function(GV,Nodes,Mods,ModFX)
   g.camFrame=g.cam.from:Lerp(cf,u)
   cam.CFrame=g.camFrame
   cam.FieldOfView=fov
+  g.lastCF=g.camFrame
   return false
  end
 
@@ -1130,10 +1162,14 @@ return function(GV,Nodes,Mods,ModFX)
      g.revealed=k
      self:gameReveal(g,k,bits[k],odds[k] or 1,lucks[k] or 1,clock)
     end
+    -- Every modifier in: the final word.
+    if not g.final and g.revealed>=#bits and serverNow>=landAt+(#bits>0 and Nodes.revealAt(#bits)+.85 or .3) then self:gameFinal(g,clock) end
    end
    self:gameCount(g,clock)
-   -- Back to the world once it is the ore (the catch card takes over).
-   up=g.aborted or not alive or (part:GetAttribute('BrokenAt') or 0)>0 or clock-g.finaleAt>30
+   -- Back to the world a moment after it has become the ore (the final word
+   -- held over it), or at once if the pull fell through.
+   if not g.swapAt and (not alive or (part:GetAttribute('BrokenAt') or 0)>0) then g.swapAt=clock end
+   up=g.aborted or (g.swapAt and clock-g.swapAt>=1.3) or clock-g.finaleAt>30
   end
   if up and not g.out then
    g.out=clock;g.outFrom=workspace.CurrentCamera.CFrame
