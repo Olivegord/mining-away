@@ -104,9 +104,7 @@ return function(GV,Nodes,Mods,ModFX)
   -- merge, the text's beats after it lands (s after the merge began).
   MERGE_SLOW=.35,MERGE_IN=.6,BEATS={.62,1.15,1.6},
  }
- local W=230 -- room kept either side of the rock's middle on screen
- local TICKS=27 -- square ticks round the halo's half circle
- local HALO={MIN=70,MAX=170,PAD=30} -- its radius: the rock's on screen plus PAD, within MIN..MAX px
+ local W,H=380,24 -- the bar (px at UIScale 1)
  local SW=68 -- a clover's place in the row (owner: "make the luck things bigger")
  local RW=720 -- the reveal's width
  local function clamp01(u) return math.clamp(u,0,1) end
@@ -383,27 +381,26 @@ return function(GV,Nodes,Mods,ModFX)
   stars.Size=UDim2.fromOffset(0,SW+34);stars.Parent=track
   -- Over each drone that has given one, its clover.
   local marks=Instance.new('Frame');marks.Name='DroneClovers';marks.BackgroundTransparency=1;marks.Size=UDim2.fromScale(1,1);marks.Parent=gui
-  -- The reel is a halo over the rock (owner, Nov 28 latest: "simplify and
-  -- minimilize the mini game bar to make it more clear (i assuem i am trying
-  -- to move something into the greenm, it is confusing) it should also fit
-  -- the game, and look less like a carbon copy of fish it"): a half circle
-  -- of square ticks arching over the rock; the green ones are where it gives,
-  -- and they wander as it fights. Your clover rides the arc: round while you
-  -- hold, back down when you let go. Keep it in the green and it grows; full,
-  -- one of your drones gives it. No bar, no second meter. One word under the
-  -- rock.
-  local reel=Instance.new('Frame');reel.Name='Halo';reel.BackgroundTransparency=1;reel.Size=UDim2.fromOffset(0,0);reel.Visible=false;reel.Parent=track
-  local bar=Instance.new('Frame');bar.Name='Arc';bar.BackgroundTransparency=1;bar.Size=UDim2.fromOffset(0,0);bar.Parent=reel
-  local ticks={}
-  for i=1,TICKS do
-   local t=block(bar,'Tick',DUSK,0,0,11,20);t.AnchorPoint=Vector2.new(.5,.5);t.ZIndex=3
-   local st=ink(t,2)
-   ticks[i]={frame=t,v=(i-.5)/TICKS,stroke=st}
-  end
-  local mark=cloverOf(bar,60,8)
+  -- The reel just under the rock: the old bar's shape (owner, Nov 28 latest:
+  -- "get the old ui shape back"), with what made it clear kept ("i assuem i
+  -- am trying to move something into the greenm"): the dusk bar with an ink
+  -- edge; on it the green, where the rock gives, wandering in jerks as it
+  -- fights; your clover sits on the bar and slides right while you hold,
+  -- back left when you let go. Keep it in the green and it grows; full, one
+  -- of your drones gives it. No line under it, no second meter. One word
+  -- under the bar.
+  local reel=Instance.new('Frame');reel.Name='Reel';reel.BackgroundTransparency=1;reel.AnchorPoint=Vector2.new(.5,0)
+  reel.Size=UDim2.fromOffset(W,H+90);reel.Visible=false;reel.Parent=track
+  local bar=Instance.new('Frame');bar.Name='Bar';bar.BackgroundTransparency=1;bar.Size=UDim2.fromOffset(W,H);bar.Position=UDim2.fromOffset(0,18);bar.Parent=reel
+  local trackBar=block(bar,'Track',DUSK,0,0,W,H);trackBar.ZIndex=2
+  if F then local m=F.mesh(trackBar,'dusk');m.ZIndex=2 end
+  local edge=ink(trackBar,3);edge.Name='Edge'
+  local zone=block(trackBar,'Green',F and WHITE or GO,0,0,120,H);zone.ZIndex=3
+  if F then F.linear(zone,{MINT,GO,GO_DEEP},90) end
+  local mark=cloverOf(bar,56,8);mark.holder.Position=UDim2.fromOffset(0,H/2)
   cloverPaint(mark)
-  local call=art(reel,'Call',44,8)
-  local hint=art(reel,'Hint',28,8)
+  local call=art(reel,'Call',44,8);call.frame.Position=UDim2.fromOffset(W/2,H+64)
+  local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(W/2,H+60)
   -- Your luck, as the clovers merge at the end (over the rock).
   local luck=art(track,'Luck',72,9)
   -- The reveal under it once it has landed: the modifier's name as word art
@@ -425,7 +422,7 @@ return function(GV,Nodes,Mods,ModFX)
   local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
   self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,track=track,stars=stars,marks=marks,reel=reel,revealAt=revealAt,
-   call=call,hint=hint,luck=luck,bar=bar,ticks=ticks,mark=mark,roll=roll,back=back,
+   call=call,hint=hint,luck=luck,bar=bar,trackBar=trackBar,edge=edge,zone=zone,mark=mark,roll=roll,back=back,
    front=front,tag=tag,name=name,odds=odds,oddsHolder=oddsHolder,scale=scale,arts=arts}
   return self.gameGui
  end
@@ -540,7 +537,7 @@ return function(GV,Nodes,Mods,ModFX)
   local grip=keyName(true)
   ui.hint:set(grip=='' and 'HOLD' or ('HOLD '..grip),function(i,n) return (grip~='' and i>n-#grip) and GO or PALE end,{wave=3.5,stagger=.04})
   ui.hint:show(clock+.45,'drop')
-  ui.markGreen=nil
+  ui.markGreen=nil;ui.edge.Color=INK
   ui.track.Visible=true;ui.reel.Visible=true
   pop(ui.reel,.4,.4)
   self:gameHud(true)
@@ -981,21 +978,8 @@ return function(GV,Nodes,Mods,ModFX)
   ui.track.Position=UDim2.fromOffset(math.floor(x+.5),0)
   ui.stars.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)+.5))
   ui.luck.frame.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)-34-SW*.5+.5))
-  -- The halo: round the rock's middle, its radius the rock's on screen plus
-  -- a little (the ticks are placed again only when that changes).
-  local mid=(a.Y+a.Z)*.5
-  local radius=math.clamp((a.Z-a.Y)*.5+HALO.PAD,HALO.MIN,HALO.MAX)
-  ui.reel.Position=UDim2.fromOffset(0,math.floor(math.clamp(mid,radius+40,math.max(radius+40,size.Y-80))+.5))
-  if math.abs(radius-(ui.haloR or 0))>2 then
-   ui.haloR=radius
-   for _,t in ipairs(ui.ticks) do
-    local ang=math.rad(-90+180*t.v)
-    t.frame.Position=UDim2.fromOffset(math.floor(math.sin(ang)*radius+.5),math.floor(-math.cos(ang)*radius+.5));t.frame.Rotation=math.deg(ang)
-   end
-  end
-  -- (The words under the rock.)
-  local foot=math.floor(math.max(a.Z-mid,24)+30)
-  ui.call.frame.Position=UDim2.fromOffset(0,foot);ui.hint.frame.Position=UDim2.fromOffset(0,foot)
+  -- The bar: just under the rock (kept on screen).
+  ui.reel.Position=UDim2.fromOffset(0,math.floor(math.min(a.Z+4,size.Y-H-120)+.5))
   ui.revealAt.Position=UDim2.fromOffset(0,math.floor(math.min(a.Z+2,size.Y-170)+.5))
  end
 
@@ -1109,24 +1093,16 @@ return function(GV,Nodes,Mods,ModFX)
     g.progress=math.max(0,g.progress-T.DRAIN*dt)
     g.strain=math.min(1,g.strain+T.STRAIN*(1+T.STRAIN_ROUND*(g.round-1))*dt)
    end
-   -- The halo: the green ticks bright while your clover is in them, a flash
-   -- as one is given; the rest dark, reddening with the strain. Your clover
-   -- rides the arc, green and growing in the green, pale out of it,
-   -- trembling past half strain.
+   -- The bar: the green bright while your clover is in it, a flash as one
+   -- is given; the bar's edge reddening and the bar shaking with the
+   -- strain. Your clover slides along it, green and growing in the green,
+   -- pale out of it, trembling past half strain.
    local flash=math.max(0,1-(clock-(g.flashAt or -10))/.4)
-   local lo,hi=g.spot-half,g.spot+half
-   local off=DUSK:Lerp(STRAIN,math.clamp((g.strain-.35)*1.3,0,.7))
-   for _,t in ipairs(ui.ticks) do
-    local on=t.v>=lo and t.v<=hi
-    local c=on and (inZone and GO or GO_DEEP) or off
-    if flash>0 then c=c:Lerp(WHITE,flash*.8) end
-    t.frame.BackgroundColor3=c
-    t.frame.BackgroundTransparency=on and 0 or .15
-   end
-   local radius=ui.haloR or HALO.MIN
-   local ang=math.rad(-90+180*g.hand)
+   ui.zone.Size=UDim2.fromOffset(math.floor(width*W+.5),H);ui.zone.Position=UDim2.fromOffset(math.floor((g.spot-half)*W+.5),0)
+   ui.zone.BackgroundTransparency=(inZone or flash>0) and 0 or .3
+   ui.edge.Color=INK:Lerp(STRAIN,math.clamp((g.strain-.3)*1.2,0,.8))
    local tremble=(not still and g.strain>.5) and (g.strain-.5)*10 or 0
-   ui.mark.holder.Position=UDim2.fromOffset(math.floor(math.sin(ang)*radius+math.noise(clock*30,.5)*tremble+.5),math.floor(-math.cos(ang)*radius+math.noise(.5,clock*31)*tremble+.5))
+   ui.mark.holder.Position=UDim2.fromOffset(math.floor(g.hand*W+math.noise(clock*30,.5)*tremble+.5),math.floor(H/2+math.noise(.5,clock*31)*tremble*.5+.5))
    if ui.markGreen~=inZone then ui.markGreen=inZone;cloverPaint(ui.mark,not inZone and PALE or nil) end
    -- (It grows while it is in the green; given, it stands full a moment.)
    local k=g.progress
@@ -1284,7 +1260,7 @@ return function(GV,Nodes,Mods,ModFX)
   local step=math.min(dt,1/30)
   g.kickV+=(-g.kickY*420-g.kickV*20)*step;g.kickY+=g.kickV*step
   local slip=g.phase=='play' and (g.slip or 0) or (g.phase=='finale' and g.fail and clock-g.finaleAt<.45 and 9 or 0)
-  ui.bar.Position=UDim2.fromOffset(math.floor(math.noise(clock*31,.5)*slip+.5),math.floor((still and 0 or g.kickY)+math.noise(.5,clock*29)*slip*.5+.5))
+  ui.bar.Position=UDim2.fromOffset(math.floor(math.noise(clock*31,.5)*slip+.5),18+math.floor((still and 0 or g.kickY)+math.noise(.5,clock*29)*slip*.5+.5))
   -- How hard the geode is fighting, for its shake (GemNodeView).
   rec.localTension=(g.phase=='play' or g.phase=='done') and g.progress or (g.phase=='finale' and 1 or .25)
   -- Rumble: the steady hum only while you work the reel; buzzes decay.
