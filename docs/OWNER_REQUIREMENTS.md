@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest, fourth follow-up) — play it and fix what looks wrong; the old bar shape back
+
+"now play and fix issues; things that look unrealistic/bad. just make this thing amazing. and get the old ui shape back"
+
+Read: an agent play-and-fix pass on the pull (the owner asked for it, so muted agent Plays are wanted here), both endings, fixing what looks unrealistic or bad. "The old ui shape": the horizontal bar under the rock again in place of the halo, keeping the clearer roles (your clover slides into the moving green and grows there; no line under it). Built in PROJECT_STATE.
+
 ## November 28 (latest, third follow-up) — heaves on a beat: taut lines, hauling and being dragged back, a green wash; locked in place; the last pull's luck
 
 "so for drone and person pulling the lines are currently just slack the whole time. that make no sense. to show it, have the characters pull with a vibrate and then get pulled back a bit by the tension, so they pull the line taut, but then get pulled back. the playaer should have their hands on the rope and have a pulling animation for this." "furthermore, this pull only happens when the indicator is inside the bar of the mini game. so it happens on like a pulse, where if you are inside there is a slight subtle screen flash of green (flash the bcakground grey effect) and the animation happens. either way have the player controller locked while in this state" "moreover, when you finish the last pull time should slow down to show all the luck icons merging into text that says like 100x luck then it pulses through the air"
