@@ -49,6 +49,24 @@ local FALL={root=.55,waist=.15,rs=-.85,ls=-.85,rh=1,lh=1,rk=-.45,lk=-.45}
 -- HARD: leaning right back, sunk low, knees deep, arms straight out on the
 -- line. YANK: the arms ripped down and in, the body thrown back further.
 local HARD={root=.62,drop=.8,waist=.18,rs=1.5,ls=1.5,rh=.6,lh=.6,rk=-.85,lk=-.85}
+-- (Owner, Nov 28 latest: "have the characters pull with a vibrate and then
+-- get pulled back a bit by the tension ... the playaer should have their
+-- hands on the rope and have a pulling animation".) HEAVE: a heave on the
+-- rope, hands hauled in toward the chest, thrown back, knees driving. DRAG:
+-- out of the green the rock drags you: arms pulled straight out, body
+-- tipped forward over the line.
+local HEAVE={root=.55,drop=.6,waist=.24,rs=.62,ls=.62,rh=.45,lh=.45,rk=-.7,lk=-.7}
+local DRAG={root=.1,drop=.22,waist=-.06,rs=1.5,ls=1.5,rh=.08,lh=.08,rk=-.22,lk=-.22}
+-- A heave, t seconds after it began (0..1): hauled back fast, held a beat,
+-- then dragged most of the way back by the line.
+local function heaveAt(t)
+ if t<0 then return 0 end
+ if t<.12 then local u=t/.12;return 1-(1-u)*(1-u) end
+ if t<.2 then return 1 end
+ if t<.5 then local u=(t-.2)/.3;return 1-.65*u*u*(3-2*u) end
+ return math.max(0,.35*(1-(t-.5)/.3))
+end
+local HEAVE_EVERY=.5 -- (others' pulls: a heave this often while they pull)
 local YANK={root=.92,drop=.72,waist=.34,rs=.1,ls=.1,rh=.75,lh=.75,rk=-.6,lk=-.6}
 -- How far you slide back in the strain (the line gave) and in the brace
 -- (every star in), studs.
@@ -186,6 +204,11 @@ return function(GV,Nodes)
   -- grapple hooks with force".)
   local u=(clock-rp.born)/(rp.quiet and .16 or THROW)
   local tip,length=b,taut and distance or distance*1.12+1.5
+  -- In your pull: taut only while you heave (your clover in the green); out
+  -- of it the rock wins a little and the line sags.
+  local g=self.game
+  local mine=g~=nil and rp.rec==g.rec and (g.phase=='play' or g.phase=='done')
+  if taut and mine and not g.pullTaut then length=distance*1.04+.6 end
   if u<1 then
    local k=1-(1-u)^2
    tip=a:Lerp(b,k)+Vector3.yAxis*(distance*(rp.quiet and .06 or .22)*4*k*(1-k))
@@ -196,7 +219,13 @@ return function(GV,Nodes)
    if rp.quiet then self:grappleHit(rp.rec,b,(b-a).Unit,rp.droneId) end
   end
   rp.rope:style(taut and u>=1 and ROPE_TAUT or ROPE)
-  rp.rope:step(a,tip,length,dt)
+  if taut and u>=1 and (not mine or g.pullTaut) then
+   -- Taut: straight, shivering as each heave bites.
+   local dir=tip-a
+   local side=dir.Magnitude>.01 and dir.Unit:Cross(Vector3.yAxis) or Vector3.zero
+   side=side.Magnitude>.01 and side.Unit or Vector3.xAxis
+   rp.rope:straight(a,tip,(mine and (g.shiver or 0) or .15)*(rp.quiet and .14 or .1),side,clock+(rp.quiet and 1.7 or 0))
+  else rp.rope:step(a,tip,length,dt) end
   local dir=tip-a
   rp.hook.CFrame=CFrame.lookAt(tip,tip+(dir.Magnitude>.01 and dir.Unit or Vector3.zAxis))
   rp.last=a;rp.length=length
@@ -288,14 +317,24 @@ return function(GV,Nodes)
   -- taut and they are straining to pull"): leant well back from the rock,
   -- trembling, and heaving back on the line in tugs, harder as the bar
   -- fills (on the time-scaled clock: it all slows in the slow moment).
+  -- On your pull's beat (GeodeGame): each heave they haul back hard,
+  -- shaking, and the line drags them most of the way back; out of the
+  -- green they are dragged toward the rock. Others' pulls: a steady beat.
   local tc=self.tclock or clock
   local t=tc*30+c.phase
   local tension=c.rec.tension
   local reduced=self:reduced()
-  local amp=(.16+.26*tension)*(reduced and .3 or 1)
+  local g=self.game
+  local e,shiver,slack
+  if g and c.rec==g.rec and (g.phase=='play' or g.phase=='done') then e,shiver,slack=g.heaveE or 0,g.shiver or 0,g.slackK or 0
+  else
+   local beat=(tc+c.phase*.01)%HEAVE_EVERY
+   e,shiver,slack=heaveAt(beat),math.max(0,1-beat/.4),0
+  end
+  local amp=(.05+.32*shiver+.08*tension)*(reduced and .3 or 1)
   local shake=Vector3.new(math.noise(t,.3),math.noise(.6,t)*.5,math.noise(t,1.7))*amp
-  local tug=reduced and 0 or (.3+.5*tension)*(.55+.45*math.sin(tc*7+c.phase))
-  local lean=.38+.22*tension+math.noise(t*.3,2.2)*.06
+  local tug=reduced and 0 or (.15+1*e-.7*slack)
+  local lean=.3+.38*e-.2*slack+math.noise(t*.3,2.2)*.05
   pose=CFrame.new(pose.Position+shake+away*tug)*CFrame.fromAxisAngle(Vector3.yAxis:Cross(away).Unit,lean)*pose.Rotation
   return self:droneDodge(source,id,pose,clock)
  end
@@ -406,7 +445,7 @@ return function(GV,Nodes)
   return hard,ease((t-(hold-.2))/.16)
  end
  function GV:stepPoses(serverNow,dt)
-  local want,ends={},{}
+  local want,ends,heaves={},{},{}
   for _,rec in pairs(self.byId) do
    local part=rec.part
    local by=part:GetAttribute('RopedBy') or 0
@@ -417,6 +456,14 @@ return function(GV,Nodes)
      want[character]=part:GetAttribute('Pulling')==true and 1 or (part:GetAttribute('Taut')==true and .35 or 0)
      local h,y=endWeights(part,serverNow)
      if h>0 or y>0 then ends[character]={h,y} end
+     -- Heaves: your own on your pull's beat (GeodeGame); someone else's
+     -- pulling on a steady beat.
+     local g=self.game
+     if g and g.rec==rec and player==Players.LocalPlayer then
+      heaves[character]={g.heaveE or 0,g.slackK or 0,g.shiver or 0}
+     elseif part:GetAttribute('Pulling')==true and (part:GetAttribute('ChargeAt') or 0)==0 then
+      heaves[character]={heaveAt(os.clock()%HEAVE_EVERY),0,math.max(0,1-(os.clock()%HEAVE_EVERY)/.4)}
+     end
     end
    end
   end
@@ -428,6 +475,8 @@ return function(GV,Nodes)
     if not want[character] then st.goal=0 end
     st.pull+=(st.goal-st.pull)*math.min(1,dt*6)
     -- (Snapping into the strain and the yank; out of them quickly as it flies.)
+    local hv=heaves[character]
+    st.heave=hv and hv[1] or 0;st.drag=(st.drag or 0)+((hv and hv[2] or 0)-(st.drag or 0))*math.min(1,dt*8);st.shiver=hv and hv[3] or 0
     local e=ends[character]
     local hGoal,yGoal=e and e[1] or 0,e and e[2] or 0
     local h0,y0=st.hard or 0,st.yank or 0
@@ -442,10 +491,12 @@ return function(GV,Nodes)
     else
      local pw=st.pull
      -- (A tremble as the line bites, hardest in the strain.)
-     local strain=math.noise(clock*9,st.pull)*(.04+.09*st.hard)*math.max(pw,st.hard)*(1-fw)
+     local strain=(math.noise(clock*9,st.pull)*(.04+.09*st.hard)*math.max(pw,st.hard)+math.noise(clock*26,1.7)*.07*st.shiver*pw)*(1-fw)
      for name,j in pairs(st.joints) do
       if j.motor.Parent then
        local angle=pw*(PULL[name] or 0)
+       angle+=pw*st.drag*((DRAG[name] or 0)-angle)
+       angle+=pw*st.heave*((HEAVE[name] or 0)-angle)
        angle+=st.hard*((HARD[name] or 0)-angle)
        angle+=st.yank*((YANK[name] or 0)-angle)
        angle=angle*(1-fw)+fw*(FALL[name] or 0)
@@ -453,6 +504,8 @@ return function(GV,Nodes)
        if name=='root' then
         angle+=strain+bounce*.4
         local d=pw*PULL.drop
+        d+=pw*st.drag*(DRAG.drop-d)
+        d+=pw*st.heave*(HEAVE.drop-d)
         d+=st.hard*(HARD.drop-d)
         d+=st.yank*(YANK.drop-d)
         drop=d*(1-fw)+(st.fall and fw*st.fall.drop or 0)-bounce
@@ -559,11 +612,20 @@ return function(GV,Nodes)
   end
   local part=g and g.rec.part
   if part and part.Parent and (g.phase=='play' or g.phase=='done') then
+   -- Locked for the whole pull (owner: "have the player controller locked
+   -- while in this state"): you stand where it began, set back by what your
+   -- heaves have won (g.drift), each heave throwing you back and the line
+   -- dragging you most of the way again, the rock tugging you forward while
+   -- you are out of the green.
    local toward=flat((g.rec.frame and g.rec.frame.Position or part.Position)-root.Position)
-   self:takeControl(humanoid,R.WALK)
+   self:takeControl(humanoid,0)
    face(root,toward,dt)
-   humanoid:Move(g.phase=='play' and g.holding and toward.Magnitude>.1 and -toward.Unit or Vector3.zero,false)
+   humanoid:Move(Vector3.zero,false)
    humanoid.Jump=false
+   if not g.stand then g.stand=root.Position;g.standDir=toward.Magnitude>.1 and -toward.Unit or -flat(root.CFrame.LookVector).Unit end
+   local back=(g.drift or 0)+.55*(g.heaveE or 0)-.4*(g.slackK or 0)
+   local d=flat(g.stand+g.standDir*back-root.Position)
+   if d.Magnitude>1e-3 then root.CFrame+=d*math.min(1,dt*20) end
   elseif g and part and g.phase=='finale' and not g.out and not g.aborted then
    -- The end: you hold your ground facing it. In the strain (the line gave)
    -- you skid back a bit, in the brace (every star in) a little; through

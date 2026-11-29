@@ -87,7 +87,7 @@ N.ROPE={
  -- star is one modifier, revealed once it has landed.
  STARS=8, -- the most stars a pull can give (one a working drone; at least 1)
  STAR_GAP=.7, -- seconds the server wants between two stars
- CHARGE=1.15, -- every star in: the last charge and crack before it flies
+ CHARGE=2.4, -- every clover in: the charge, time slowing while the clovers merge into your luck, the crack, then it flies
  YANK=1.5, -- the line gave (full strain): the strain, the slide, the slow moment and the yank, before it flies
  GAME_MAX=120, -- a pull left running this long ends on its own
  -- The reveal on the ground (owner: "when it lands the cycling stops and it

@@ -93,6 +93,16 @@ return function(GV,Nodes,Mods,ModFX)
   CAMERA_IN=.7,CAMERA_OUT=.9,
   FALL_BACK=2.4,FALL_DOWN=1.1, -- studs the camera falls back and down with you as it flies
   SLOW=.28,FOV_SLOW=11,FOV_KICK=8, -- the line giving: time this slow, the camera pushing in, the yank's kick
+  -- Heaves (owner, Nov 28 latest: "this pull only happens when the
+  -- indicator is inside the bar of the mini game. so it happens on like a
+  -- pulse"): one every PULSE s while your clover is in the green, each
+  -- winning DRIFT studs of ground.
+  PULSE=.5,DRIFT=.08,
+  -- The last pull (owner: "when you finish the last pull time should slow
+  -- down to show all the luck icons merging into text that says like 100x
+  -- luck then it pulses through the air"): time this slow while the clovers
+  -- merge, the text's beats after it lands (s after the merge began).
+  MERGE_SLOW=.35,MERGE_IN=.6,BEATS={.62,1.15,1.6},
  }
  local W=230 -- room kept either side of the rock's middle on screen
  local TICKS=27 -- square ticks round the halo's half circle
@@ -100,6 +110,15 @@ return function(GV,Nodes,Mods,ModFX)
  local SW=68 -- a clover's place in the row (owner: "make the luck things bigger")
  local RW=720 -- the reveal's width
  local function clamp01(u) return math.clamp(u,0,1) end
+ -- A heave, t seconds after it began (0..1): hauled back fast, held a beat,
+ -- dragged most of the way back by the line (GeodeRope draws the same).
+ local function heaveAt(t)
+  if t<0 then return 0 end
+  if t<.12 then local u=t/.12;return 1-(1-u)*(1-u) end
+  if t<.2 then return 1 end
+  if t<.5 then local u=(t-.2)/.3;return 1-.65*u*u*(3-2*u) end
+  return math.max(0,.35*(1-(t-.5)/.3))
+ end
  local function ease(u) u=clamp01(u);return u*u*(3-2*u) end
  local function backOut(u,s)
   u=clamp01(u);s=s or 1.70158
@@ -385,6 +404,8 @@ return function(GV,Nodes,Mods,ModFX)
   cloverPaint(mark)
   local call=art(reel,'Call',44,8)
   local hint=art(reel,'Hint',28,8)
+  -- Your luck, as the clovers merge at the end (over the rock).
+  local luck=art(track,'Luck',72,9)
   -- The reveal under it once it has landed: the modifier's name as word art
   -- with its motion graphics (ModMotion, a layer behind and one in front), a
   -- small tag over it, its odds under it.
@@ -404,7 +425,7 @@ return function(GV,Nodes,Mods,ModFX)
   local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
   self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,track=track,stars=stars,marks=marks,reel=reel,revealAt=revealAt,
-   call=call,hint=hint,bar=bar,ticks=ticks,mark=mark,roll=roll,back=back,
+   call=call,hint=hint,luck=luck,bar=bar,ticks=ticks,mark=mark,roll=roll,back=back,
    front=front,tag=tag,name=name,odds=odds,oddsHolder=oddsHolder,scale=scale,arts=arts}
   return self.gameGui
  end
@@ -638,6 +659,81 @@ return function(GV,Nodes,Mods,ModFX)
   if self.ctx.audio then
    self.ctx.audio:play('flag_swish',nil,{level=.35,pitch=1.7})
    self.ctx.audio:play('crystal_release_tink',from,{level=.5,pitch=1.5})
+  end
+ end
+ -- The row laid out again (after the merge took the clovers to its middle).
+ function GV:gameRowLayout(g)
+  local n=0
+  for i in pairs(g.slots or {}) do n=math.max(n,i) end
+  for i,sl in pairs(g.slots or {}) do
+   sl.slot.Position=UDim2.fromOffset(math.floor((i-.5)*SW-n*SW/2+.5),0)
+   sl.scale.Scale=1;sl.holder.Rotation=0
+  end
+ end
+ -- Your luck from this pull: each clover's (2 for a clean round, else 1 to
+ -- 1.5 by how much of it you held in the green: the same luck its modifier
+ -- was rolled with on the server), multiplied together.
+ function GV:gameLuck(g)
+  local total=1
+  for k=1,g.given do
+   local q=g.qs[k] or 0
+   total*=q>=T.PERFECT and 2 or 1+q*.5
+  end
+  return total
+ end
+ local function luckText(x)
+  if x<10 then return string.format('%.1fx LUCK',x) end
+  return string.format('%dx LUCK',math.floor(x+.5))
+ end
+ -- The last pull (owner: "time should slow down to show all the luck icons
+ -- merging into text that says like 100x luck then it pulses through the
+ -- air"): the clovers spin in to the middle of the row and shrink into one
+ -- point; out of it your luck slams in (gameLuckBeat pulses it out).
+ function GV:gameMerge(g,clock)
+  local ui=self.gameGui
+  local tween=TweenInfo.new(T.MERGE_IN,Enum.EasingStyle.Back,Enum.EasingDirection.In)
+  for _,sl in pairs(g.slots or {}) do
+   TweenService:Create(sl.slot,tween,{Position=UDim2.fromOffset(0,0)}):Play()
+   TweenService:Create(sl.scale,tween,{Scale=.2}):Play()
+   TweenService:Create(sl.holder,tween,{Rotation=360}):Play()
+  end
+  g.luckX=self:gameLuck(g)
+  if self.ctx.audio then self.ctx.audio:play('geode_windup',nil,{level=.6,pitch=1.4});self.ctx.audio:play('jav_whoosh',nil,{level=.6,pitch=.7}) end
+ end
+ -- A beat of your luck: the first time it slams in (the row gone), then it
+ -- pulses: a swell, a square ring rushing out across the screen, the grey
+ -- world washing green, a thump.
+ function GV:gameLuckBeat(g,clock,i)
+  local ui=self.gameGui
+  local x=g.luckX or 1
+  if i==1 then
+   ui.stars.Visible=false
+   ui.luck:set(luckText(x),x>=16 and LUCK or LEAF[2],{rainbow=x>=16,glint=.9,wave=4,stagger=.04})
+   ui.luck:show(clock,'slam')
+   local sc=ui.scale.Scale
+   local f=ui.luck.frame
+   self:gameBurst((f.AbsolutePosition+f.AbsoluteSize*.5)/sc,LEAF[2],14,90)
+  end
+  pop(ui.luck.frame,i==1 and 1.6 or 1.3,.3)
+  -- The ring: a square outline growing from the word past the screen's edge.
+  if not self:reduced() then
+   local ring=Instance.new('Frame');ring.Name='LuckPulse';ring.BackgroundTransparency=1;ring.AnchorPoint=Vector2.new(.5,.5)
+   local sc=ui.scale.Scale
+   local f=ui.luck.frame
+   local at=(f.AbsolutePosition+f.AbsoluteSize*.5)/sc
+   ring.Position=UDim2.fromOffset(at.X,at.Y);ring.Size=UDim2.fromOffset(f.AbsoluteSize.X/sc,f.AbsoluteSize.Y/sc);ring.Rotation=0;ring.ZIndex=8;ring.Parent=ui.gui
+   local stroke=Instance.new('UIStroke');stroke.Color=(g.luckX or 1)>=16 and LUCK or LEAF[2];stroke.Thickness=8;stroke.LineJoinMode=Enum.LineJoinMode.Miter;stroke.Parent=ring
+   local grow=TweenInfo.new(.7,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
+   TweenService:Create(ring,grow,{Size=UDim2.fromOffset(f.AbsoluteSize.X/sc*6,f.AbsoluteSize.Y/sc*14)}):Play()
+   TweenService:Create(stroke,grow,{Transparency=1,Thickness=2}):Play()
+   game:GetService('Debris'):AddItem(ring,.75)
+  end
+  self:focusPulse(i==1 and 1 or .7)
+  g.shake=math.max(g.shake or 0,i==1 and .6 or .35);g.buzz=math.max(g.buzz or 0,.6)
+  local audio=self.ctx.audio
+  if audio then
+   if i==1 then audio:play('upgrade',nil,{level=.7,pitch=1.1});audio:play('gem_reveal',nil,{level=.8,pitch=1.2}) end
+   audio:play('pack_land',nil,{level=.7,pitch=.9+.1*i})
   end
  end
  -- It reaches its place in the row: it pops in green, little squares fly
@@ -884,6 +980,7 @@ return function(GV,Nodes,Mods,ModFX)
   local x=math.clamp(a.X,W/2+16,math.max(W/2+16,size.X-W/2-16))
   ui.track.Position=UDim2.fromOffset(math.floor(x+.5),0)
   ui.stars.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)+.5))
+  ui.luck.frame.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)-34-SW*.5+.5))
   -- The halo: round the rock's middle, its radius the rock's on screen plus
   -- a little (the ticks are placed again only when that changes).
   local mid=(a.Y+a.Z)*.5
@@ -1055,6 +1152,18 @@ return function(GV,Nodes,Mods,ModFX)
     g.strainBand=band
    end
    g.wasIn=inZone;g.lastProgress=g.progress
+   -- The heaves: while your clover is in the green, you and your drones
+   -- haul on the line together on a beat (GeodeRope: your pose, your feet,
+   -- the drones, the rope pulled straight and shivering), the grey world
+   -- washes green a moment (PullFocus), the rock jolts, the line creaks.
+   g.inZone=inZone
+   if inZone and clock-(g.pulseAt or -10)>=T.PULSE then
+    g.pulseAt=clock;g.drift=(g.drift or 0)+T.DRIFT
+    self:focusPulse(.55)
+    self:kick(rec,.05,.08)
+    g.buzz=math.max(g.buzz or 0,.3)
+    if audio then audio:play('flag_charge',nil,{level=.3,pitch=1.05+.15*math.random()});audio:play('rock_clack',nil,{level=.2,pitch=.65}) end
+   end
    g.steady=(inZone and g.holding) and .06+.14*g.progress or 0
    if g.progress>=1 then
     -- A star: the server counts it (and rolls its modifier, unseen); one
@@ -1085,6 +1194,18 @@ return function(GV,Nodes,Mods,ModFX)
     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish'}) end
     g.phase='finale';g.finaleAt=clock
    end
+  end
+  -- The heave's shape now (GeodeRope reads these): how far into a heave,
+  -- the line's shiver, and how much the rock is dragging you (out of the
+  -- green). The line is taut while you are in the green.
+  do
+   local live=g.phase=='play' or g.phase=='done'
+   local pt=clock-(g.pulseAt or -10)
+   g.heaveE=live and heaveAt(pt) or 0
+   g.shiver=live and math.max(0,1-pt/.4) or 0
+   g.pullTaut=(g.phase=='play' and g.inZone==true) or g.phase=='done'
+   local dragged=(g.phase=='play' and g.inZone==false) and 1 or 0
+   g.slackK=(g.slackK or 0)+(dragged-(g.slackK or 0))*math.min(1,dt*5)
   end
   -- A star the server has not counted yet (too soon after the last) is sent again.
   if g.phase~='finale' and g.given>counted and clock-(g.sentAt or 0)>=T.RESEND and self.ctx.net then
@@ -1117,6 +1238,20 @@ return function(GV,Nodes,Mods,ModFX)
    local hold=part:GetAttribute('ChargeFor') or Nodes.ROPE.CHARGE
    local failed=part:GetAttribute('Failed')==true
    local t=serverNow-chargeAt
+   if not failed then
+    -- Every clover in: time slows while they merge into your luck, which
+    -- then pulses out; back to speed for the yank.
+    if t>.1 and t<hold-.45 then slow=T.MERGE_SLOW end
+    if t>=.15 and not g.merged then g.merged=clock;self:gameMerge(g,clock) end
+    if g.merged then
+     for i,beat in ipairs(T.BEATS) do
+      if not (g.beatsDone or {})[i] and clock-g.merged>=beat then
+       g.beatsDone=g.beatsDone or {};g.beatsDone[i]=true
+       self:gameLuckBeat(g,clock,i)
+      end
+     end
+    end
+   end
    if failed then
     if not g.strained then
      g.strained=true;g.shake=math.max(g.shake or 0,.9);g.buzz=1
@@ -1132,8 +1267,9 @@ return function(GV,Nodes,Mods,ModFX)
    end
    if t>=hold-.2 and not g.yanked then
     g.yanked=true;g.shake=math.max(g.shake or 0,1.3);g.kickFov=T.FOV_KICK;g.buzz=1
-    -- (The world floods back with the yank.)
+    -- (The world floods back with the yank; your luck flies off with it.)
     self:focusEnd()
+    if self.gameGui then self.gameGui.luck:hide(clock) end
     if audio then audio:play('claw_snap',nil,{level=1,pitch=.75});audio:play('flag_swish',nil,{level=.9,pitch=1.3}) end
    end
   end
@@ -1162,7 +1298,7 @@ return function(GV,Nodes,Mods,ModFX)
    -- come back over it and its modifiers land one by one.
    local airborne=flyAt>0 and serverNow<landAt
    if airborne and ui.stars.Visible then ui.stars.Visible=false end
-   if flyAt>0 and serverNow>=landAt and not ui.stars.Visible then ui.stars.Visible=true;pop(ui.stars,1.4,.4) end
+   if flyAt>0 and serverNow>=landAt and not ui.stars.Visible then ui.stars.Visible=true;self:gameRowLayout(g);pop(ui.stars,1.4,.4) end
    if flyAt>0 and landAt>0 and serverNow>=landAt then
     local bits=Mods.parse(part:GetAttribute('Mods'))
     local odds=Mods.parse(part:GetAttribute('ModOdds'))

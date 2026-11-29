@@ -67,6 +67,20 @@ function Rope:step(a: Vector3,b: Vector3?,length: number,dt: number): Vector3
  return nodes[n]
 end
 
+-- Laid straight from a to b: a rope pulled taut (owner, Nov 28 latest: the
+-- pull's lines "are currently just slack the whole time. that make no
+-- sense"). `shake` studs at most pushed along `side`, most in the middle,
+-- flickering with `t`: the line shivering as a heave bites. No sag, no swing.
+function Rope:straight(a: Vector3,b: Vector3,shake: number?,side: Vector3?,t: number?)
+ local n=self.n
+ for i=1,n do
+  local u=(i-1)/(n-1)
+  local p=a:Lerp(b,u)
+  if shake and shake>0 and side then p+=side*(shake*math.sin(u*math.pi)*math.sin((t or 0)*55+u*7)) end
+  self.nodes[i]=p;self.prev[i]=p
+ end
+ if self.shown then for i=1,n do self.atts[i].Position=self.nodes[i] end end
+end
 -- A point a share t (0 first end .. 1 last end) along the rope.
 function Rope:at(t: number): Vector3
  local f=1+math.clamp(t,0,1)*(self.n-1)

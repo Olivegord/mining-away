@@ -134,6 +134,13 @@ return function(GV)
   if m.shell then m.shell.model:Destroy() end
   F.mirrors[key]=nil
  end
+ -- A heave (owner, Nov 28 latest: "if you are inside there is a slight
+ -- subtle screen flash of green (flash the bcakground grey effect)"): the
+ -- grey world and its veil wash green for a moment, `k` how strongly.
+ function GV:focusPulse(k)
+  local F=self.focus
+  if F and not F.outAt then F.pulseAt=os.clock();F.pulseK=k or .5 end
+ end
  -- A flash over a copy (a clover given: the drone and the rock).
  function GV:focusFlash(key)
   local F=self.focus
@@ -267,7 +274,9 @@ return function(GV)
    image=t<T.HOLD and 1 or 1-ease((t-T.HOLD)/T.IN)
    grey=clamp01(t/T.BLACK)
   end
+  local wash=(F.pulseK or 0)*math.max(0,1-(clock-(F.pulseAt or -10))/.32)
   F.dark.BackgroundTransparency=veil
+  F.dark.BackgroundColor3=DARK:Lerp(Color3.fromRGB(16,70,38),math.min(1,wash*1.2))
   F.vpf.ImageTransparency=image;F.back.ImageTransparency=image
   local grade=F.grade
   if not grade or grade.Parent~=camera then
@@ -275,7 +284,8 @@ return function(GV)
    grade=Instance.new('ColorCorrectionEffect');grade.Name='PullFocusGrade';grade.Parent=camera
    F.grade=grade
   end
-  grade.Saturation=-grey;grade.Brightness=-.06*grey;grade.Contrast=-.12*grey
+  grade.Saturation=-grey;grade.Brightness=-.06*grey+.05*wash;grade.Contrast=-.12*grey
+  grade.TintColor=WHITE:Lerp(Color3.fromRGB(176,255,196),math.min(1,wash*.9))
   -- The same view as the world's camera.
   F.cam.CFrame=camera.CFrame;F.cam.FieldOfView=camera.FieldOfView
   F.backCam.CFrame=camera.CFrame;F.backCam.FieldOfView=camera.FieldOfView
