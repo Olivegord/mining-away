@@ -5506,6 +5506,7 @@ end
 function scene.gemStep()
  local F=scene.digField;local G=Config.GemNodes
  scene.artifactStep()
+ scene.testBedStep()
  local nodes=F.gemNodes
  if not nodes then return end
  local dt=math.clamp(now-(F.gemStepAt or now),0,.1);F.gemStepAt=now
@@ -5560,6 +5561,89 @@ function scene.gemStep()
    end
   end
  end
+end
+-- A test bed by spawn (owner, Nov 28: "add a test area near spawn to test
+-- without having to go out and actually dig"). Testing servers only (Studio,
+-- where MA_TestingEnabled is on): a slab of dark stone on the hub grass east
+-- of spawn with three geodes already dug out (Ready, their cracks showing),
+-- small, middle and big. Rope one (E), back off until the line goes taut,
+-- PULL: the whole pull, the carousel, the flight and the catch; then rope the
+-- ore and tow it to the sell kiosk. A pulled geode is back in its socket
+-- TEST_BED.back seconds later, a new ore each time. They belong to no chunk
+-- (a stand-in that never changes) and count as loose for the server, so it
+-- never checks rock round them; they are drawn held fast (Grip 3).
+scene.TEST_BED={at=Vector3.new(30,0,40),sockets={{-12,1.7},{0,2.9},{13,4.3}},back=3}
+function scene.testBedStep()
+ local B=scene.testBed
+ if B==false then return end
+ if not B then
+  if not preview then scene.testBed=false;return end
+  B={slots={},random=Random.new(),ch={cube={},generation=0,dropped=false,test=true}}
+  scene.testBed=B
+  local ok,why=pcall(scene.testBedBuild,B)
+  if not ok then warn('[TestBed] '..tostring(why));scene.testBed=false;return end
+ end
+ local F=scene.digField
+ for _,slot in ipairs(B.slots) do
+  if slot.id and not (F.gemNodes and F.gemNodes[slot.id]) then slot.id=nil;slot.emptyAt=now end
+  if not slot.id and now-(slot.emptyAt or -100)>=scene.TEST_BED.back then scene.testGeode(B,slot) end
+ end
+end
+function scene.testBedBuild(B)
+ local T=scene.TEST_BED
+ local folder=Instance.new('Folder');folder.Name='TestBed';folder.Parent=workspace
+ B.folder=folder
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+ params.FilterDescendantsInstances={folder,scene.gemFolder()}
+ local function groundAt(x,z)
+  local hit=workspace:Raycast(Vector3.new(x,T.at.Y+60,z),Vector3.new(0,-120,0),params)
+  return hit and hit.Position.Y or DigCube.GROUND
+ end
+ local y=groundAt(T.at.X,T.at.Z)
+ -- The slab: a thin bed of the shells' stone, so the spot reads at a glance.
+ local slab=Instance.new('Part');slab.Name='TestBedSlab';slab.Anchored=true;slab.CanCollide=true;slab.CanTouch=false
+ slab.Size=Vector3.new(40,.2,14);slab.CFrame=CFrame.new(T.at.X,y+.1,T.at.Z);slab.Material=Enum.Material.Slate
+ local S=Config.GemNodes.SHELL.COLOR;slab.Color=Color3.fromRGB(S[1],S[2],S[3]):Lerp(Color3.new(0,0,0),.25)
+ slab.TopSurface=Enum.SurfaceType.Smooth;slab.Parent=folder
+ -- Its name floating over it, the vivid UI's outlined words.
+ local anchor=Instance.new('Part');anchor.Name='TestBedSign';anchor.Anchored=true;anchor.CanCollide=false;anchor.CanQuery=false;anchor.CanTouch=false
+ anchor.Transparency=1;anchor.Size=Vector3.one*.2;anchor.Position=Vector3.new(T.at.X,y+11,T.at.Z);anchor.Parent=folder
+ local gui=Instance.new('BillboardGui');gui.Name='Label';gui.Size=UDim2.fromOffset(320,64);gui.LightInfluence=0;gui.MaxDistance=160;gui.Parent=anchor
+ for i,line in ipairs({{'TEST GEODES',34,Color3.new(1,1,1)},{'Studio only  ·  rope one with E',18,Color3.fromRGB(255,204,51)}}) do
+  local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Size=UDim2.new(1,0,0,i==1 and 38 or 24);t.Position=UDim2.fromOffset(0,i==1 and 0 or 38)
+  t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy);t.TextSize=line[2];t.TextColor3=line[3];t.Text=line[1]
+  local ink=Instance.new('UIStroke');ink.Color=Color3.fromRGB(34,24,44);ink.Thickness=i==1 and 3 or 2;ink.LineJoinMode=Enum.LineJoinMode.Miter;ink.Parent=t
+  t.Parent=gui
+ end
+ for i,socket in ipairs(T.sockets) do
+  local x,z=T.at.X+socket[1],T.at.Z
+  B.slots[i]={at=Vector3.new(x,groundAt(x,z),z),r=socket[2]}
+ end
+end
+function scene.testGeode(B,slot)
+ local F=scene.digField;local G=Config.GemNodes
+ local folder=scene.gemFolder()
+ F.gemNodeSerial=(F.gemNodeSerial or 0)+1
+ local id='g'..F.gemNodeSerial
+ local tier=B.random:NextInteger(1,#DigCube.ORES)
+ local ore=DigCube.ORES[tier]
+ local r=slot.r
+ local seed=B.random:NextInteger(1,1048576)
+ local part=Instance.new('Part')
+ part.Name='GemNode';part.Size=G.colliderSize(r)
+ -- Sunk a little into the grass, leaning a touch, as if just dug out.
+ part.CFrame=CFrame.new(slot.at+Vector3.new(0,r*.85,0))*CFrame.Angles(0,B.random:NextNumber(0,math.pi*2),0)
+  *CFrame.Angles(B.random:NextNumber(-.15,.15),0,B.random:NextNumber(-.15,.15))
+ part.Anchored=true;part.CanCollide=true;part.CanTouch=false;part.CanQuery=true;part.CastShadow=false
+ part.Transparency=1;part.Material=Enum.Material.Glass
+ part.CustomPhysicalProperties=PhysicalProperties.new(G.DENSITY,G.FRICTION,0,100,100)
+ for k,v in pairs({GemNode=id,Ore=ore.name,Tier=tier,Radius=r,Seed=seed,Grip=G.HOLD,Loose=false,LooseAt=0,
+  Exposed=true,Ready=true,RopedBy=0,RopedAt=0,Taut=false,Pulling=false,Pull=0,PauseUntil=0,SnapAt=0,
+  Stage=0,StageAt=0,FlyAt=0,FlyFor=0,FlyApex=0,FlyBy=0,LandAt=0,BrokenAt=0,BreakBy=0,Drops=G.drops(r),TestBed=true}) do part:SetAttribute(k,v) end
+ part.Parent=folder
+ F.gemNodes[id]={id=id,ch=B.ch,generation=0,part=part,r=r,tier=tier,cells={},seed=seed,stage=0,credit={},checkAt=0,
+  grip=G.HOLD,shell={},shellCount=0,y=0,loose=true,looseAt=now-10,exposed=true,ready=true,test=true}
+ slot.id=id
 end
 -- Artifacts (Config.Artifacts; owner, Nov 27): a collectible buried in
 -- some chunks, held by the cells round it like a gem. Dug out (FREE or
@@ -5782,7 +5866,7 @@ function scene.geodeFly(node,hr)
  local to=Vector3.new(x,floor+node.r*R.REST,z)
  local distance=(to-from).Magnitude
  local duration=G.flyTime(distance)
- node.flying={landAt=now+duration,breakAt=now+duration+R.SETTLE,to=to}
+ node.flying={landAt=now+duration,breakAt=now+duration+R.SETTLE,to=to,floor=floor}
  node.credit={[rope.owner]=1}
  for _,d in ipairs(rope.p.drones) do if d.geodeRope==node.id then d.geodeRope=nil;d.digDirty=true;if d.state=='Rope' then d.state='Follow' end end end
  part.Anchored=true;part.CanCollide=false
@@ -5817,7 +5901,9 @@ function scene.geodeOre(node)
  local cargo,ore=scene.digGemCargo(tier,DigCube.GEM_VOL,1,0,roll)
  if not cargo then return end
  local F=scene.digField;local profile=data(p)
- local floor=(scene.digSurface(at.X,at.Z) or (at.Y-node.r))
+ -- (Off the dig field, e.g. the test bed, there is no dig surface: the
+ -- floor it landed on, from its flight.)
+ local floor=(scene.digSurface(at.X,at.Z) or (node.flying and node.flying.floor) or (at.Y-node.r))
  local color=Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3])
  scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId='dig:gem:'..scene.digNextGem(),
   material=cargo,tierMaterial=ore.material,value=Workshop.saleItem(cargo).cash,stone=false,rareGem=true,units=1,raw=true,oreArc=false,
