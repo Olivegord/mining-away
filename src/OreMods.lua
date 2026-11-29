@@ -131,6 +131,16 @@ function M.ofMask(mask: number): {any}
  for _,m in ipairs(M.LIST) do if bit32.btest(mask,m.bit) then table.insert(out,m) end end
  return out
 end
+-- How much bigger the size modifiers draw a geode and its ore (owner, Nov
+-- 28: "size modifiers should change the size of the rock"): they multiply,
+-- up to SIZE_MAX.
+M.SIZE={[8]=1.2,[1]=1.4,[16]=1.65} -- Big, Massive, Titan
+M.SIZE_MAX=2.2
+function M.sizeOf(mask: number): number
+ local s=1
+ for bit,k in pairs(M.SIZE) do if bit32.btest(mask,bit) then s*=k end end
+ return math.min(s,M.SIZE_MAX)
+end
 function M.color(m: any): Color3
  return Color3.fromRGB(m.color[1],m.color[2],m.color[3])
 end

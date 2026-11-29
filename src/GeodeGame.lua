@@ -1,6 +1,7 @@
 -- The pull minigame (owner, Nov 28: "once you start pulling yourself and
 -- make the line taut, there should be a ui prompt to pull! this enters the
--- player into a pulling minigame ... once the player enters the pulling
+-- player into a pulling minigame ... (look at roblox charts games, i think
+-- fish it ui might be a good one to take) once the player enters the pulling
 -- minigame the camera animates so that is shows both the player and the
 -- rock on the same line (so on screen space the rock is above the player) if
 -- you do good on this minigame, your drones slowly join in, shooting their
@@ -13,22 +14,27 @@
 -- longer ... the player and drones fall back and then as the player stands
 -- up the camera animates back to usual").
 --
--- Reworked (owner, Nov 28 later: "completely rework the "fishing" ui for
--- pulling. it is not satisfying adn not fun. look up examples please please
--- and change the colors and everything. TOO much is going on" ... "but it
--- should also be colorful gradient text and better text animations. it is
--- the sum of the parts"; docs/LUCK_UI_RESEARCH.md). The Fisch-style tracking
--- bar (hold to float a grip zone over a jerking geode, a fill, a strain line,
--- ticks, a diamond) is gone. Now it is Dredge's skill check on one bar: a
--- needle sweeps across it and you TAP on the green spots. Every hit is a
--- heave you can feel: you step back, the geode lurches, the bar jolts, the
--- camera kicks; the gold middle of a spot is a PERFECT (a bigger heave).
--- Clear the spots and it breaks; a tap on bare track is a SLIP, and three
--- slips and the line gives (the pull ends with what it has). Heave well and
--- your drones join one by one, each widening the spots. A break rolls a
--- modifier on Sol's RNG's roll: the names run through a clipped window,
--- drag to a stop, and the one it lands on slams in letter by letter, lit in
--- its colour, its odds counting up through the rarity colours under it.
+-- The pull is the chart fishing games' reel (Fisch, Fish It): the geode
+-- jerks along a bar and you keep it in your grip zone, which rises while
+-- you hold (E, the mouse, a touch, R2) and sinks when you let go. Keep the
+-- geode in the zone and the break fills; let it slip and it drains and the
+-- strain grows. A full break rolls a modifier (a clean round rolls with
+-- luck x2); full strain, or the last break, ends the pull. The longer you
+-- hold it in the zone the more drones join, each widening the zone.
+--
+-- Its look (owner, Nov 28 later: "TOO much is going on" ... "colorful
+-- gradient text and better text animations. it is the sum of the parts";
+-- then "nah i liked the old pulling method. but just keep the ui simpler.
+-- this is a good change"; docs/LUCK_UI_RESEARCH.md): one dusk bar, your
+-- green grip zone on it and the geode as a white needle; the break as a
+-- thin green line under it; strain shows on the needle and the bar (warm,
+-- then red, trembling and shaking), with no meter of its own. One word over
+-- the bar at a time, built letter by letter in gradient colour (HOLD E,
+-- + DRONE, PERFECT). A break rolls on Sol's RNG's roll: the names run
+-- through a clipped window, drag to a stop, the landed one comes in letter
+-- by letter with its own motion graphics (ModMotion: Titan stomps, Charged
+-- crackles, Frosted freezes ...), its odds counting up through the rarity
+-- colours under it; the geode itself changes with it (GeodeLook).
 --
 -- Part of GemNodeView (GeodeGame(GV, Nodes, Mods, ModFX) adds the methods).
 return function(GV,Nodes,Mods,ModFX)
@@ -37,10 +43,10 @@ return function(GV,Nodes,Mods,ModFX)
  local RunService=game:GetService('RunService')
  local TweenService=game:GetService('TweenService')
  local TextService=game:GetService('TextService')
- local Debris=game:GetService('Debris')
- -- The colours, one meaning each (Flat.VIVID): green is go (the spots, a
- -- heave), gold is luck (a spot's middle, PERFECT, LUCKY), red is a slip,
- -- sky is a drone joining; the track is the dusk mesh; odds wear their tier.
+ local Motion=require('./ModMotion')(Mods)
+ -- The colours, one meaning each (Flat.VIVID): green is go (your grip, the
+ -- break), gold is luck (PERFECT, LUCKY), red is strain, sky a drone
+ -- joining; the track is the dusk mesh; odds wear their tier.
  local INK=Color3.fromRGB(34,24,44) -- Flat.INK
  local WHITE=Color3.new(1,1,1)
  local PALE=Color3.fromRGB(246,242,255)
@@ -48,7 +54,6 @@ return function(GV,Nodes,Mods,ModFX)
  local GO_DEEP=Color3.fromRGB(20,184,112)
  local MINT=Color3.fromRGB(190,255,214)
  local LUCK=Color3.fromRGB(255,184,40) -- Flat.VIVID.luck
- local GOLD_LIGHT=Color3.fromRGB(255,240,170)
  local STRAIN=Color3.fromRGB(255,84,92) -- Flat.VIVID.strain
  local WARN=Color3.fromRGB(255,170,96)
  local SKY=Color3.fromRGB(76,182,255) -- Flat.VIVID.sky
@@ -59,16 +64,17 @@ return function(GV,Nodes,Mods,ModFX)
  local KEYS={[Enum.KeyCode.E]=true,[Enum.KeyCode.DPadUp]=true,[Enum.KeyCode.ButtonR2]=true}
  -- Tuning, in track lengths (the bar is 1 long) and seconds.
  local T={
-  SPOTS={2,3,3,4,4,5}, -- green spots a round (round 1, 2, ...)
-  SPOT=.19,SPOT_ROUND=.018,SPOT_MIN=.085,SPOT_CREW=.012, -- a spot's width; narrower each round, wider per drone
-  CORE=.36, -- the gold middle, a share of the spot: a PERFECT
-  PERIOD=2.6,PERIOD_STEP=.9,PERIOD_MIN=1.25, -- seconds the needle takes there and back; quicker each round
-  GROW=.22,ARM=.4, -- the spots grow in; taps count this long into a round
-  JOIN=3, -- heave points (a hit 1, a PERFECT 2) for each drone that joins
-  CREW=8, -- drones that can join
-  SLIPS=3, -- slips before the line gives
+  ZONE=.3,ZONE_CREW=.025,ZONE_ROUND=.025,ZONE_MIN=.15, -- the grip zone's width
+  PUSH=3.4,FALL=2.7,BOUNCE=.35, -- it rises while you hold, sinks when you do not
+  FILL=.4,FILL_CREW=.1,DRAIN=.16, -- the break
+  STRAIN=.22,STRAIN_ROUND=.1,EASE=.07, -- strain grows while it slips
+  SPRING=14,DAMP=5.2,STEP={.35,1.1},ROUND=.13, -- the geode's jerks
+  JOIN={1.2,3,5,7.5,10,13,16,20}, -- seconds held in the zone before each drone joins
+  PERFECT=.95, -- a round this clean rolls with luck x2
+  TICK=.03, -- break progress per reel click (Fisch's reel clicks)
   RESEND=.35,WAIT=4, -- a break the server was not ready for is sent again
   CAMERA_IN=.7,CAMERA_OUT=.75,
+  FALL_BACK=2.4,FALL_DOWN=1.1, -- studs the camera falls back and down with you as it flies
  }
  local W,H=520,28 -- the bar (px at UIScale 1)
  local RW,STEP=720,84 -- the roll's width and line height
@@ -133,7 +139,8 @@ return function(GV,Nodes,Mods,ModFX)
  -- Every letter is lit from the top: white into its own colour (a word can
  -- give each letter a colour, or run a rainbow that flows along it), with
  -- the ink outline. Entrances: 'slam' (in big and tilted, a squash),
- -- 'drop' (falls in and bounces), 'rise'; idles: wave, shake, a glint.
+ -- 'drop' (falls in and bounces), 'blow' (in from the left), 'rise';
+ -- idles: wave, shake, a glint.
  local widths={}
  local function measure(text,size)
   local key=size..'|'..text
@@ -181,7 +188,7 @@ return function(GV,Nodes,Mods,ModFX)
    local w=math.max(2,upto-prev)
    L.x=pad+prev+w*.5;prev=upto
    L.holder.Size=UDim2.fromOffset(math.ceil(w)+2,h);L.holder.Position=UDim2.fromOffset(L.x,h*.5);L.holder.Visible=true
-   L.label.Text=text:sub(i,i);L.label.TextSize=size;L.ink.Thickness=math.max(2,math.floor(size/11+.5))
+   L.label.Text=text:sub(i,i);L.label.TextSize=size;L.ink.Thickness=math.max(2,math.floor(size/11+.5));L.ink.Color=INK
    L.color=type(color)=='function' and color(i,n) or color or WHITE
    L.seed=math.random()
   end
@@ -224,7 +231,7 @@ return function(GV,Nodes,Mods,ModFX)
   for i=1,n do
    local L=self.letters[i]
    local a=clock-self.at-(i-1)*stagger
-   local y,s,rot,tr=0,1,0,0
+   local x,y,s,rot,tr=0,0,1,0,0
    if a<0 then tr=1
    elseif self.style=='slam' then
     -- In from big and tilted, a hard landing, a squash.
@@ -236,6 +243,11 @@ return function(GV,Nodes,Mods,ModFX)
     -- Falls in from above and bounces.
     y=-(1-bounceOut(a/.42))*size*.85
     tr=1-clamp01(a/.08)
+   elseif self.style=='blow' then
+    -- Blown in from the left, tumbling, and settling.
+    local u=backOut(a/.38,1.4)
+    x=-(1-u)*size*3;rot=-(1-u)*40
+    tr=1-clamp01(a/.1)
    else
     -- 'rise': up from under, past and back.
     y=(1-backOut(a/.3,2.2))*size*.5
@@ -251,8 +263,8 @@ return function(GV,Nodes,Mods,ModFX)
     local u=clamp01((clock-self.exitAt-(i-1)*stagger*.5)/.3)
     y-=u*u*size*.9;tr=math.max(tr,u);s*=1+.2*u
    end
-   if still then y=0;rot=0;s=1 end
-   L.holder.Position=UDim2.fromOffset(L.x,h*.5+y);L.scale.Scale=s;L.label.Rotation=rot
+   if still then x=0;y=0;rot=0;s=1 end
+   L.holder.Position=UDim2.fromOffset(L.x+x,h*.5+y);L.scale.Scale=s;L.label.Rotation=rot
    L.label.TextTransparency=tr;L.ink.Transparency=tr
   end
   if self.exitAt and clock>self.exitAt+.3+n*stagger*.5 then self.frame.Visible=false;self.exitAt=nil;return end
@@ -265,10 +277,11 @@ return function(GV,Nodes,Mods,ModFX)
   end
  end
 
+
  ------------------------------------------------------------ the screen
- -- The PULL prompt, the bar, the roll. Nothing else: no panel, no fill, no
- -- second meter. Above the bar one word at a time (the hint, then what your
- -- tap did); under it the modifiers this pull has rolled.
+ -- The PULL prompt, the reel, the roll. Nothing else: no panel, no second
+ -- meter. Over the bar one word at a time; under it the break line and the
+ -- modifiers this pull has rolled.
  function GV:gameUI()
   if self.gameGui then return self.gameGui end
   local me=Players.LocalPlayer
@@ -287,30 +300,39 @@ return function(GV,Nodes,Mods,ModFX)
   local keyLetter=word(F,key,'Letter','E',36,WHITE);keyLetter.ZIndex=4
   local pullArt=art(prompt,'Word',58,4)
   prompt.Activated:Connect(function() if self.promptRec then self:gameStart(self.promptRec) end end)
-  -- The reel: the word line, the bar, the rolled tiles.
+  -- The reel: the word line, the bar, the break line, the rolled tiles.
   local reel=Instance.new('Frame');reel.Name='Reel';reel.BackgroundTransparency=1;reel.AnchorPoint=Vector2.new(.5,1)
-  reel.Position=UDim2.new(.5,0,1,-64);reel.Size=UDim2.fromOffset(W,150);reel.Visible=false;reel.Parent=gui
+  reel.Position=UDim2.new(.5,0,1,-56);reel.Size=UDim2.fromOffset(W,160);reel.Visible=false;reel.Parent=gui
   local call=art(reel,'Call',52,8);call.frame.Position=UDim2.fromOffset(W/2,30)
-  local hint=art(reel,'Hint',26,8);hint.frame.Position=UDim2.fromOffset(W/2,38)
-  -- The bar: the dusk mesh, ink edged; the spots grow on it; the needle
-  -- stands out over and under it.
+  local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(W/2,38)
+  -- The bar: the dusk mesh, ink edged; your green grip zone on it; the
+  -- geode a white needle standing out over and under it.
   local bar=Instance.new('Frame');bar.Name='Bar';bar.BackgroundTransparency=1;bar.Position=UDim2.fromOffset(0,72);bar.Size=UDim2.fromOffset(W,H)
   bar.Parent=reel
   local track=block(bar,'Track',DUSK,0,0,W,H);track.ZIndex=2
   if F then local m=F.mesh(track,'dusk');m.ZIndex=2 end
   local edge=ink(track,3);edge.Name='Edge'
+  local zone=block(track,'Zone',F and WHITE or GO,0,0,150,H);zone.ZIndex=3
+  if F then F.linear(zone,{MINT,GO,GO_DEEP},90) end
   local flash=block(track,'Flash',WHITE,0,0,W,H);flash.BackgroundTransparency=1;flash.ZIndex=7
   local needle=block(bar,'Needle',WHITE,0,0,6,H+18);needle.AnchorPoint=Vector2.new(.5,.5);needle.Position=UDim2.fromOffset(W/2,H/2);needle.ZIndex=8
   ink(needle,2)
-  local mods=Instance.new('Frame');mods.Name='Mods';mods.BackgroundTransparency=1;mods.Position=UDim2.fromOffset(0,72+H+16);mods.Size=UDim2.new(1,0,0,28)
+  -- The break: a thin green line filling under the bar.
+  local line=block(reel,'Break',INK,0,72+H+10,W,6);line.BackgroundTransparency=.55
+  local fill=block(line,'Fill',F and WHITE or GO,0,0,0,6);fill.ZIndex=2
+  if F then F.linear(fill,{MINT,GO}) end
+  local mods=Instance.new('Frame');mods.Name='Mods';mods.BackgroundTransparency=1;mods.Position=UDim2.fromOffset(0,72+H+26);mods.Size=UDim2.new(1,0,0,28)
   mods.Parent=reel
   local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.HorizontalAlignment=Enum.HorizontalAlignment.Center
   list.VerticalAlignment=Enum.VerticalAlignment.Center;list.Padding=UDim.new(0,6);list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=mods
   -- The roll (Sol's RNG): the names run up through a window whose top and
-  -- bottom fade (no frame), a trail under each while it is fast; landed,
-  -- the name slams in as word art, a small tag over it, the odds under it.
+  -- bottom fade (no frame), a smear behind each while it is fast; landed,
+  -- the name comes in as word art with its modifier's motion graphics
+  -- (ModMotion, on a layer behind it and one in front), a small tag over
+  -- it, the odds under it.
   local roll=Instance.new('Frame');roll.Name='Roll';roll.BackgroundTransparency=1;roll.AnchorPoint=Vector2.new(.5,0)
   roll.Position=UDim2.new(.5,0,.1,0);roll.Size=UDim2.fromOffset(RW,170);roll.Visible=false;roll.Parent=gui
+  local back=Instance.new('Frame');back.Name='Behind';back.BackgroundTransparency=1;back.Size=UDim2.fromScale(1,1);back.ZIndex=1;back.Parent=roll
   local window=Instance.new('CanvasGroup');window.Name='Window';window.BackgroundTransparency=1;window.BorderSizePixel=0
   window.Position=UDim2.fromOffset(0,-5);window.Size=UDim2.fromOffset(RW,150);window.ZIndex=2;window.Parent=roll
   local fade=Instance.new('UIGradient');fade.Rotation=90
@@ -327,30 +349,35 @@ return function(GV,Nodes,Mods,ModFX)
   local tag=art(roll,'Tag',26,6);tag.frame.Position=UDim2.fromOffset(RW/2,8)
   local name=art(roll,'Title',66,6);name.frame.Position=UDim2.fromOffset(RW/2,70)
   local oddsHolder=Instance.new('Frame');oddsHolder.Name='OddsLine';oddsHolder.BackgroundTransparency=1;oddsHolder.AnchorPoint=Vector2.new(.5,.5)
-  oddsHolder.Position=UDim2.fromOffset(RW/2,138);oddsHolder.Size=UDim2.fromOffset(RW,46);oddsHolder.Parent=roll
+  oddsHolder.Position=UDim2.fromOffset(RW/2,138);oddsHolder.Size=UDim2.fromOffset(RW,46);oddsHolder.ZIndex=6;oddsHolder.Parent=roll
   local odds=word(F,oddsHolder,'Odds','',38,WHITE);odds.ZIndex=6;odds.Visible=false
+  local front=Instance.new('Frame');front.Name='InFront';front.BackgroundTransparency=1;front.Size=UDim2.fromScale(1,1);front.ZIndex=9;front.Parent=roll
   -- (Sized to the window: a small one gets a smaller UI.)
   local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
   self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,reel=reel,call=call,hint=hint,bar=bar,
-   track=track,edge=edge,flash=flash,needle=needle,mods=mods,roll=roll,window=window,slots=slots,tag=tag,name=name,odds=odds,
-   oddsHolder=oddsHolder,scale=scale,arts=arts}
+   track=track,edge=edge,zone=zone,flash=flash,needle=needle,line=line,fill=fill,mods=mods,roll=roll,back=back,front=front,window=window,
+   slots=slots,tag=tag,name=name,odds=odds,oddsHolder=oddsHolder,scale=scale,arts=arts}
   return self.gameGui
  end
 
- -- Input: a tap (E, the mouse, a touch on the world, R2) is a heave; the
- -- frame takes it (only while a pull is on).
+ -- Input: holding raises the grip zone (only while a pull is on).
  function GV:gameInput()
   if self.gameInputs then return end
   local function pointer(input)
    return input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch
   end
   self.gameInputs={
-   UIS.InputBegan:Connect(function(input,processed)
+   UIS.InputBegan:Connect(function(input)
     local g=self.game
     if not g or UIS:GetFocusedTextBox() then return end
-    if KEYS[input.KeyCode] or (pointer(input) and not processed) then g.press=true end
+    if KEYS[input.KeyCode] or pointer(input) then g.holding=true;g.held=true end
    end),
+   UIS.InputEnded:Connect(function(input)
+    local g=self.game
+    if g and (KEYS[input.KeyCode] or pointer(input)) then g.holding=false end
+   end),
+   UIS.WindowFocusReleased:Connect(function() if self.game then self.game.holding=false end end),
   }
  end
 
@@ -360,8 +387,10 @@ return function(GV,Nodes,Mods,ModFX)
   self:gameUI();self:gameInput()
   if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='start'}) end
   local clock=os.clock()
-  self.game={rec=rec,phase='play',round=1,breaksSeen=rec.part:GetAttribute('Stage') or 0,startAt=clock,spots={},needleT=0,needle=.01,speed=1,
-   hits=0,slips=0,points=0,streak=0,crewSent=0,crewOn=0,heave=0,yankUntil=0,holding=false,kickY=0,kickV=0,miss=0,shake=0,buzz=0,firstHit=false}
+  local held=UIS:IsKeyDown(Enum.KeyCode.E) or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+  self.game={rec=rec,phase='play',round=1,progress=0,strain=0,zone=.35,zoneV=0,marker=.5,markerV=0,target=.5,retargetAt=0,
+   joinTime=0,crewSent=0,roundIn=0,roundTime=0,breaksSeen=rec.part:GetAttribute('Stage') or 0,startAt=clock,holding=held,held=held,
+   shake=0,buzz=0,kickY=0,kickV=0}
   if me then me:SetAttribute('MA_Reeling',true) end
   -- The modifiers you had rolled before this pull (a first one lands NEW).
   self.game.seen=me and tonumber(me:GetAttribute('MA_ModsSeen')) or 0
@@ -369,150 +398,25 @@ return function(GV,Nodes,Mods,ModFX)
   ui.prompt.Visible=false
   for _,c in ipairs(ui.mods:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
   for _,a in ipairs(ui.arts) do a:clear() end
+  Motion.clear()
   ui.roll.Visible=false;ui.rollHideAt=nil
-  -- "TAP E ON GREEN", the GREEN in green, until your first heave.
+  -- "HOLD E" over the bar until you grip.
   local grip=keyName(true)
-  ui.hint:set(grip=='' and 'TAP ON GREEN' or ('TAP '..grip..' ON GREEN'),function(i,n) return i>n-5 and GO or PALE end,{wave=3.5,stagger=.025})
+  ui.hint:set(grip=='' and 'HOLD' or ('HOLD '..grip),function(i,n) return (grip~='' and i>n-#grip) and GO or PALE end,{wave=3.5,stagger=.04})
   ui.hint:show(clock+.15,'drop')
   ui.needle.BackgroundColor3=WHITE;ui.edge.Color=INK
+  ui.fill.Size=UDim2.fromOffset(0,6)
   ui.bar.Position=UDim2.fromOffset(0,72)
-  ui.reel.Visible=true;ui.reel.Position=UDim2.new(.5,0,1,-20)
-  TweenService:Create(ui.reel,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,1,-64)}):Play()
-  self:gameRound(self.game,clock)
+  ui.reel.Visible=true;ui.reel.Position=UDim2.new(.5,0,1,-12)
+  TweenService:Create(ui.reel,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,1,-56)}):Play()
   if self.ctx.audio then self.ctx.audio:play('geode_windup',rec.part.Position,{level=.6,pitch=.9}) end
  end
- -- How wide the spots are this round (narrower each round, wider for each
- -- drone on the rope; never so wide they cannot all fit).
- function GV:gameSpotWidth(g)
-  local count=T.SPOTS[g.round] or T.SPOTS[#T.SPOTS]
-  local w=math.max(T.SPOT_MIN,T.SPOT-T.SPOT_ROUND*(g.round-1))+T.SPOT_CREW*(g.crewOn or 0)
-  return math.min(w,.86/count-.05)
- end
- -- A new round: fresh spots grow in along the bar, the needle quicker.
- function GV:gameRound(g,clock)
-  local ui=self.gameGui
-  local F=self.ctx.flat
-  for _,s in ipairs(g.spots) do s.f:Destroy() end
-  g.spots={}
-  local r=g.round
-  g.speed=2/math.max(T.PERIOD_MIN,T.PERIOD*T.PERIOD_STEP^(r-1))
-  local count=T.SPOTS[r] or T.SPOTS[#T.SPOTS]
-  local width=self:gameSpotWidth(g)
-  local rng=Random.new()
-  local at={}
-  for _=1,count do
-   for _=1,40 do
-    local x=rng:NextNumber(.07+width*.5,.93-width*.5)
-    local clear=true
-    for _,o in ipairs(at) do if math.abs(o-x)<width+.04 then clear=false;break end end
-    if clear then table.insert(at,x);break end
-   end
-  end
-  if #at<count then
-   at={}
-   for k=1,count do table.insert(at,.07+.86*(k-.5)/count) end
-  end
-  table.sort(at)
-  for k,x in ipairs(at) do
-   local f=block(ui.track,'Spot',F and WHITE or GO,0,0,0,H);f.AnchorPoint=Vector2.new(.5,.5);f.ZIndex=3;f.Visible=false
-   f.Position=UDim2.fromOffset(math.floor(x*W+.5),H/2)
-   if F then F.linear(f,{MINT,GO,GO_DEEP},90) end
-   local core=block(f,'Core',F and WHITE or LUCK,0,0,0,0);core.AnchorPoint=Vector2.new(.5,0);core.Position=UDim2.fromScale(.5,0)
-   core.Size=UDim2.fromScale(T.CORE,1);core.ZIndex=4
-   if F then F.linear(core,{GOLD_LIGHT,LUCK},90) end
-   table.insert(g.spots,{f=f,at=x,w=width,born=clock+.07*(k-1),live=true})
-  end
-  g.armAt=clock+T.ARM
-  g.roundHits=0;g.roundSlips=0
- end
- -- One word over the bar at a time, slammed in, then gone.
+ -- One word over the bar at a time, in, then gone.
  function GV:gameCall(clock,text,color,opts,life)
   local ui=self.gameGui
   ui.hint:hide(clock)
   ui.call:set(text,color,opts):show(clock,'slam',life)
  end
- -- A spot you hit bursts: it swells and goes, and squares fly up off it.
- function GV:gameBurst(s,perfect)
-  local ui=self.gameGui
-  local f=s.f
-  f.ZIndex=5
-  local w=f.Size.X.Offset
-  local info=TweenInfo.new(.26,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
-  TweenService:Create(f,info,{Size=UDim2.fromOffset(math.floor(w*1.8)+10,math.floor(H*2.2)),BackgroundTransparency=1}):Play()
-  local core=f:FindFirstChild('Core')
-  if core then TweenService:Create(core,info,{BackgroundTransparency=1}):Play() end
-  Debris:AddItem(f,.3)
-  if self:reduced() then return end
-  local n=perfect and 7 or 4
-  for k=1,n do
-   local sq=block(ui.bar,'Shard',perfect and LUCK or GO,0,0,8,8);sq.AnchorPoint=Vector2.new(.5,.5);sq.ZIndex=7
-   sq.Position=UDim2.fromOffset(math.floor(s.at*W+.5),H/2)
-   local a=math.rad(-90+(k-(n+1)/2)*(150/n)+math.random(-10,10))
-   local d=math.random(38,72)
-   TweenService:Create(sq,TweenInfo.new(.38,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Position=UDim2.fromOffset(math.floor(s.at*W+math.cos(a)*d+.5),
-    math.floor(H/2+math.sin(a)*d+.5)),Rotation=math.random(-180,180),BackgroundTransparency=1,Size=UDim2.fromOffset(3,3)}):Play()
-   Debris:AddItem(sq,.4)
-  end
- end
- -- A tap: a heave if the needle is on a spot (PERFECT in its gold), else a
- -- slip.
- function GV:gameHeave(g,clock)
-  local ui=self.gameGui
-  local audio=self.ctx.audio
-  local hit
-  for _,s in ipairs(g.spots) do
-   if s.live and clock>=s.born and math.abs(g.needle-s.at)<=s.w*.5+.01 then hit=s;break end
-  end
-  if hit then
-   hit.live=false
-   local perfect=math.abs(g.needle-hit.at)<=hit.w*T.CORE*.5+.006
-   g.hits+=1;g.roundHits+=1;g.streak+=1;g.firstHit=true
-   g.points+=perfect and 2 or 1
-   -- The heave itself: you step back, the geode lurches, the bar jolts.
-   g.heave=perfect and 1.3 or 1;g.yankUntil=clock+(perfect and .4 or .28)
-   g.kickV+=perfect and 250 or 165
-   g.shake=math.max(g.shake or 0,perfect and .5 or .3);g.buzz=math.max(g.buzz or 0,perfect and .7 or .45)
-   self:gameBurst(hit,perfect)
-   if audio then
-    local up=math.min(8,g.streak)
-    audio:play('rock_clack',nil,{level=.75,pitch=.75+.05*up})
-    audio:play('click',nil,{level=.5,pitch=1.15+.06*up})
-    if perfect then audio:play('crystal_release_tink',nil,{level=.75,pitch=1.3+.04*up}) end
-   end
-   -- Heave well and your drones join, one at a time.
-   local joined=false
-   while g.points>=T.JOIN and g.crewSent<T.CREW do g.points-=T.JOIN;g.crewSent+=1;joined=true end
-   if joined then
-    if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=g.rec.id,op='crew',n=g.crewSent}) end
-    if audio then audio:play('parcel_latch',nil,{level=.6,pitch=1.4}) end
-    self:gameCall(clock,'+ DRONE',SKY,{stagger=.03},.75)
-   elseif perfect then
-    self:gameCall(clock,'PERFECT',LUCK,{rainbow=true,stagger=.03},.8)
-   else
-    self:gameCall(clock,'HEAVE',GO,{stagger=.035},.5)
-   end
-  else
-   -- A slip: the line jumps, the needle reddens; three and it gives.
-   g.slips+=1;g.roundSlips+=1;g.points=0;g.streak=0
-   g.miss=1;g.shake=math.max(g.shake or 0,.25);g.buzz=math.max(g.buzz or 0,.8)
-   ui.needle.BackgroundColor3=g.slips>=T.SLIPS-1 and STRAIN or WARN
-   ui.edge.Color=STRAIN
-   TweenService:Create(ui.edge,TweenInfo.new(.45),{Color=INK}):Play()
-   if audio then
-    audio:play('stone_land',nil,{level=.8,pitch=.55})
-    audio:play('flag_swish',nil,{level=.6,pitch=.6})
-    if g.slips>=T.SLIPS-1 then audio:play('geode_crack',nil,{level=.5,pitch=.6}) end
-   end
-   self:gameCall(clock,'SLIP',STRAIN,{shake=true,stagger=.03},.6)
-   if g.slips>=T.SLIPS then
-    if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=g.rec.id,op='finish'}) end
-    g.phase='finale';g.finaleAt=clock
-   end
-  end
- end
- -- Rumble (gamepad; a phone's own motor on touch): a light hum while you
- -- work the bar and a buzz that decays (a heave, a slip, a break, the
- -- landing). Off when the pull ends.
  function GV:gameRumble(steady,buzz)
   local last=UIS:GetLastInputType()
   local pad=last~=nil and string.find(last.Name,'Gamepad')~=nil
@@ -535,14 +439,15 @@ return function(GV,Nodes,Mods,ModFX)
   if me then me:SetAttribute('MA_Reeling',nil) end
   local cam=workspace.CurrentCamera
   if cam and self.game and self.game.cam then cam.CameraType=Enum.CameraType.Custom end
-  if self.game then for _,s in ipairs(self.game.spots or {}) do s.f:Destroy() end end
   self.game=nil
+  Motion.clear()
   local ui=self.gameGui
   if ui then
    ui.reel.Visible=false;ui.roll.Visible=false;ui.rollHideAt=nil
    for _,a in ipairs(ui.arts) do a:clear() end
   end
  end
+
 
  -- A rare roll tints the whole screen in its colour for a moment (Throw Food
  -- For Animals washes the screen; Fish It lights the sky).
@@ -619,7 +524,10 @@ return function(GV,Nodes,Mods,ModFX)
   if u>=1 and not s.landed then
    s.landed=true;s.landAt=clock
    ui.window.Visible=false
-   ui.name:set(string.upper(m.name),Mods.color(m),{rainbow=m.fx=='prism',glint=1.4,stagger=.03}):show(clock,'slam')
+   ui.name:set(string.upper(m.name),Mods.color(m),{rainbow=m.fx=='prism',glint=m.fx=='flawless' and .7 or 1.4,stagger=m.fx=='heavy' and .045 or .03})
+   ui.name:show(clock,Motion.ENTRANCE[m.fx] or 'slam')
+   -- Its own motion graphics (ModMotion).
+   Motion.start(m,ui.roll,ui.name,ui.back,ui.front,clock,self:reduced())
    -- The tag: NEW (green) the first time you ever roll it (Fish It marks a
    -- first catch NEW), LUCKY x2 (gold) for a round with no slip.
    local new=not bit32.btest(g.seen or 0,s.bit)
@@ -699,8 +607,19 @@ return function(GV,Nodes,Mods,ModFX)
   -- further up the screen beyond you.)
   local eye=P+d*(8+span*.18)+Vector3.yAxis*(4.5+span*.1)
   local look=P:Lerp(Vector3.new(rock.X,math.max(rock.Y,P.Y-6),rock.Z),.3)+Vector3.yAxis*1.2
+  -- As it flies you fall on your behind, and the camera falls back with
+  -- you a little (owner, Nov 28: "the falling down animation should also
+  -- ahve the camera fall back a tiny bit"), easing up again as you stand.
+  if flyAt>0 and not self:reduced() then
+   local t=serverNow-flyAt
+   local k=t<=0 and 0 or (t<.35 and ease(t/.35) or 1-ease((t-1.05)/.6))
+   if k>0 then
+    eye+=d*T.FALL_BACK*k-Vector3.yAxis*T.FALL_DOWN*k
+    look+=Vector3.yAxis*T.FALL_DOWN*.8*k
+   end
+  end
   local cf=CFrame.lookAt(eye,look)
-  -- A kick on every heave, break and the landing.
+  -- A kick on every break and the landing.
   g.shake=math.max(0,(g.shake or 0)-clock+(g.shakeClock or clock));g.shakeClock=clock
   if g.shake>0 and not self:reduced() then
    local t=clock*40;local a=g.shake*.6
@@ -718,12 +637,16 @@ return function(GV,Nodes,Mods,ModFX)
   return false
  end
 
+
  -- One frame (from GV:stepRope): the prompt when your line is taut, else
  -- the pull itself.
  function GV:gameStep(mine,clock,dt,serverNow)
   local g=self.game
   local still=self:reduced()
-  if self.gameGui then for _,a in ipairs(self.gameGui.arts) do a:step(clock,still) end end
+  if self.gameGui then
+   for _,a in ipairs(self.gameGui.arts) do a:step(clock,still) end
+   Motion.step(clock,dt)
+  end
   local cam=workspace.CurrentCamera
   if not g then
    local rec=mine and mine.rec
@@ -777,72 +700,96 @@ return function(GV,Nodes,Mods,ModFX)
   for _,c in pairs(self.crew) do if c.rec==rec and c.seen and clock-c.seen<.4 then crew+=1 end end
   g.crewOn=crew
   if g.phase=='play' then
-   -- The needle sweeps there and back at an even speed.
-   g.needleT+=dt*g.speed
-   local tri=g.needleT%2
-   g.needle=.01+.98*(tri<1 and tri or 2-tri)
-   -- (Studio test hook: the LocalPlayer attribute GeodeAutoPlay = breaks to
-   -- play cleanly, every tap a PERFECT; then it slips out so a recording runs
-   -- the whole pull.)
+   -- The grip zone and the geode on the bar.
+   local width=math.max(T.ZONE_MIN,T.ZONE+T.ZONE_CREW*crew-T.ZONE_ROUND*(g.round-1))
+   -- (Studio test hook: the LocalPlayer attribute GeodeAutoPlay = breaks to play cleanly
+   -- before letting go, so a recording runs the whole pull.)
    local auto=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoPlay'))
-   if auto and clock>=g.armAt and clock>=(g.autoAt or 0) then
-    local onSpot,centred=false,false
-    for _,s in ipairs(g.spots) do
-     if s.live and clock>=s.born then
-      local d=math.abs(g.needle-s.at)
-      if d<=s.w*.5+.03 then onSpot=true end
-      if d<=s.w*.12 then centred=true end
-     end
+   if auto then g.holding=g.breaksSeen<auto and g.marker>g.zone+width*.5 end
+   g.zoneV+=(g.holding and T.PUSH or -T.FALL)*dt
+   g.zone+=g.zoneV*dt
+   if g.zone<0 then g.zone=0;g.zoneV=-g.zoneV*T.BOUNCE elseif g.zone>1-width then g.zone=1-width;g.zoneV=-g.zoneV*T.BOUNCE end
+   if clock>=g.retargetAt then
+    local r=Random.new()
+    local jerk=r:NextNumber()<.22
+    g.target=math.clamp(jerk and (g.marker<.5 and r:NextNumber(.65,.95) or r:NextNumber(.05,.35)) or g.marker+r:NextNumber(-.3,.3),.04,.96)
+    g.retargetAt=clock+r:NextNumber(T.STEP[1],T.STEP[2])/(1+T.ROUND*(g.round-1))
+   end
+   local spring=T.SPRING*(1+T.ROUND*(g.round-1))
+   g.markerV+=((g.target-g.marker)*spring-g.markerV*T.DAMP)*dt
+   g.marker=math.clamp(g.marker+g.markerV*dt,0,1)
+   local inZone=g.marker>=g.zone and g.marker<=g.zone+width
+   g.roundTime+=dt
+   if inZone then
+    g.roundIn+=dt;g.joinTime+=dt
+    g.progress=math.min(1,g.progress+T.FILL*(1+T.FILL_CREW*crew)*dt)
+    g.strain=math.max(0,g.strain-T.EASE*dt)
+   else
+    g.progress=math.max(0,g.progress-T.DRAIN*dt)
+    g.strain=math.min(1,g.strain+T.STRAIN*(1+T.STRAIN_ROUND*(g.round-1))*dt)
+   end
+   -- Drones join the longer you keep it in the zone.
+   local want=0
+   for _,t in ipairs(T.JOIN) do if g.joinTime>=t then want+=1 end end
+   if want>g.crewSent and self.ctx.net then
+    g.crewSent=want;self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='crew',n=want})
+    self:gameCall(clock,'+ DRONE',SKY,{stagger=.03},.75)
+    g.kickV+=90
+    if audio then audio:play('parcel_latch',nil,{level=.55,pitch=1.4}) end
+   end
+   -- The bar: your zone bright while the geode is in it, faint when it is
+   -- out; the needle warms and reddens with the strain, trembling past
+   -- half, and the bar shakes and its edge reddens.
+   ui.zone.Size=UDim2.fromOffset(math.floor(width*W+.5),H);ui.zone.Position=UDim2.fromOffset(math.floor(g.zone*W+.5),0)
+   ui.zone.BackgroundTransparency=inZone and 0 or .5
+   local tremble=(not still and g.strain>.5) and math.noise(clock*30,.5)*(g.strain-.5)*8 or 0
+   ui.needle.Position=UDim2.fromOffset(math.floor(g.marker*W+tremble+.5),H/2)
+   ui.needle.BackgroundColor3=g.strain<.5 and WHITE:Lerp(WARN,g.strain*2) or WARN:Lerp(STRAIN,(g.strain-.5)*2)
+   ui.fill.Size=UDim2.fromOffset(math.floor(g.progress*W+.5),6)
+   ui.edge.Color=INK:Lerp(STRAIN,math.clamp((g.strain-.3)*1.2,0,.8))
+   g.slip=still and 0 or math.max(0,g.strain-.35)*7
+   if g.held or g.round>1 then ui.hint:hide(clock) end
+   -- The reel's sound (Fisch reels click as the catch comes in): a ratchet
+   -- click for every bit of real progress, climbing toward the break (so a
+   -- crew on the rope clicks faster); a catch as the geode comes back into
+   -- your grip and a swish as it slips out; the line creaks as the strain
+   -- bites, harder each step.
+   if audio then
+    if inZone then
+     g.tickAcc=(g.tickAcc or 0)+math.max(0,g.progress-(g.lastProgress or g.progress))
+     if g.tickAcc>=T.TICK then g.tickAcc=0;audio:play('click',nil,{level=.3+.3*g.progress,pitch=.85+.75*g.progress}) end
     end
-    if g.breaksSeen<auto then
-     if centred then g.press=true;g.autoAt=clock+.15 end
-    elseif not onSpot then g.press=true;g.autoAt=clock+.5 end
-   end
-   if g.press then
-    g.press=false
-    if clock>=g.armAt then self:gameHeave(g,clock) end
-   end
-  else
-   g.press=false
-  end
-  if g.phase=='play' then
-   -- The spots grow in (a soft tick each), widen as drones join, and stand
-   -- up out of the bar while the needle is over them.
-   local width=self:gameSpotWidth(g)
-   local left=0
-   for k,s in ipairs(g.spots) do
-    if s.live then
-     left+=1
-     s.w+=(width-s.w)*math.min(1,dt*8)
-     if clock>=s.born then
-      if not s.shown then
-       s.shown=true;s.f.Visible=true
-       if audio then audio:play('click',nil,{level=.3,pitch=1.4+.12*k}) end
-      end
-      local grow=backOut((clock-s.born)/T.GROW)
-      local hot=math.abs(g.needle-s.at)<=s.w*.5
-      s.f.Size=UDim2.fromOffset(math.max(0,math.floor(s.w*W*grow+.5)),H+(hot and 8 or 0))
-     end
+    if g.wasIn~=nil and g.wasIn~=inZone then
+     if inZone then audio:play('claw_snap',nil,{level=.3,pitch=1.3});g.kickV+=40 else audio:play('flag_swish',nil,{level=.55,pitch=.7}) end
     end
+    local band=math.floor(g.strain*4+1e-6)
+    if band>(g.strainBand or 0) and band>=2 then
+     audio:play('geode_crack',nil,{level=.2+.12*band,pitch=.5+.05*band});g.buzz=math.max(g.buzz or 0,.25*band)
+    end
+    g.strainBand=band
    end
-   if left==0 then
-    -- Every spot cleared: a break. The bar flashes; the server rolls (sent
-    -- again until it is ready for it).
-    g.q=g.roundSlips==0 and 1 or g.roundHits/(g.roundHits+g.roundSlips)
+   g.wasIn=inZone;g.lastProgress=g.progress
+   g.steady=(inZone and g.holding) and .06+.14*g.progress or 0
+   if g.progress>=1 then
+    -- A break: the server rolls (sent again until it is ready for it).
+    g.q=g.roundTime>0 and g.roundIn/g.roundTime or 0
+    if g.q>=T.PERFECT then
+     self:gameCall(clock,'PERFECT',LUCK,{rainbow=true,stagger=.03},.9)
+     if audio then audio:play('parcel_latch',nil,{level=.6,pitch=1.5}) end
+    end
     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='break',q=g.q}) end
     g.phase='wait';g.waitAt=clock;g.sentAt=clock
     ui.flash.BackgroundTransparency=.05
     TweenService:Create(ui.flash,TweenInfo.new(.45),{BackgroundTransparency=1}):Play()
-    g.kickV+=120
-    if audio then
-     audio:play('geode_crack',nil,{level=.55,pitch=1.05})
-     audio:play('parcel_latch',nil,{level=.6,pitch=1.3})
-    end
+    g.kickV+=160
+   elseif g.strain>=1 then
+    if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish'}) end
+    g.phase='finale';g.finaleAt=clock
    end
   elseif g.phase=='wait' then
    if clock-g.waitAt>=T.WAIT then
-    -- (The server never took it: play the round again.)
-    g.phase='play';self:gameRound(g,clock)
+    -- (The server never took it: back to the reel, nearly full.)
+    g.phase='play';g.progress=.85
    elseif clock-g.sentAt>=T.RESEND then
     g.sentAt=clock
     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='break',q=g.q}) end
@@ -853,30 +800,23 @@ return function(GV,Nodes,Mods,ModFX)
      if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish'}) end
      g.phase='finale';g.finaleAt=clock
     else
-     g.phase='play';g.round+=1;self:gameRound(g,clock)
+     g.phase='play';g.round+=1;g.progress=0;g.roundIn=0;g.roundTime=0;g.lastProgress=0;g.tickAcc=0;g.wasIn=nil
+     ui.fill.Size=UDim2.fromOffset(0,6)
     end
    end
   end
-  -- The hint comes back after a slip until your first heave.
-  if g.phase=='play' and not g.firstHit and not ui.call.frame.Visible and not ui.hint.frame.Visible then ui.hint:show(clock,'drop') end
-  -- The needle; the bar jolts down on a heave and springs back, and
-  -- shakes sideways on a slip; a needle one slip from giving trembles.
-  local tremble=(not still and g.slips>=T.SLIPS-1) and math.noise(clock*30,.5)*2 or 0
-  ui.needle.Position=UDim2.fromOffset(math.floor(g.needle*W+tremble+.5),H/2)
+  -- The bar jolts down and springs back (a break, a drone joining, the
+  -- geode caught again) and shakes while it slips.
   local step=math.min(dt,1/30)
   g.kickV+=(-g.kickY*420-g.kickV*20)*step;g.kickY+=g.kickV*step
-  g.miss=math.max(0,g.miss-dt*3)
-  local sideways=still and 0 or math.noise(clock*34,.3)*12*g.miss
-  ui.bar.Position=UDim2.fromOffset(math.floor(sideways+.5),72+math.floor((still and 0 or g.kickY)+.5))
-  -- The heave in the world: you back away while it lasts, and the geode
-  -- fights harder with each one (GemNodeView reads localTension).
-  g.heave=math.max(0,g.heave-dt*3.5)
-  g.holding=g.phase=='play' and clock<g.yankUntil
-  rec.localTension=math.clamp(.3+.55*g.heave+.06*(g.round-1),0,1)
+  local slip=g.phase=='play' and (g.slip or 0) or 0
+  ui.bar.Position=UDim2.fromOffset(math.floor(math.noise(clock*31,.5)*slip+.5),72+math.floor((still and 0 or g.kickY)+math.noise(.5,clock*29)*slip*.5+.5))
+  -- How hard the geode is fighting, for its shake (GemNodeView).
+  rec.localTension=g.phase=='play' and g.progress or (g.phase=='finale' and 1 or .25)
   if ui.rollHideAt and clock>=ui.rollHideAt and not g.spin then ui.roll.Visible=false;ui.rollHideAt=nil end
-  -- Rumble: a light hum while you work the bar; buzzes decay.
+  -- Rumble: the steady hum only while you work the reel; buzzes decay.
   g.buzz=math.max(0,(g.buzz or 0)-dt*2.5)
-  self:gameRumble(g.phase=='play' and .05 or 0,g.buzz)
+  self:gameRumble(g.phase=='play' and (g.steady or 0) or 0,g.buzz)
   if g.phase=='finale' then
    rec.localTension=nil
    if ui.reel.Visible and clock-g.finaleAt>.25 then ui.reel.Visible=false end

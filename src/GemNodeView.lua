@@ -113,6 +113,7 @@ end
 function GV:clear(rec)
  if rec.inner then rec.inner:Destroy();rec.inner=nil end
  if rec.modFX then rec.modFX.destroy();rec.modFX=nil end
+ self:lookClear(rec)
  for _,pc in ipairs(rec.pieces) do
   if not pc.gone then pc.part:Destroy() end
   for _,c in ipairs(pc.cracks) do c.part:Destroy() end
@@ -120,6 +121,8 @@ function GV:clear(rec)
  rec.pieces={}
  if rec.gem then rec.gem:Destroy();rec.gem=nil end
  if rec.core then rec.core:Destroy();rec.core=nil end
+ if rec.model then rec.model:Destroy();rec.model=nil end
+ rec.base=nil;rec.scale=nil
 end
 function GV:remove(part)
  local rec=self.records[part]
@@ -139,9 +142,13 @@ function GV:build(rec)
  local w=math.max(gem.Size.X,gem.Size.Z)
  if w>maxW then local k=maxW/w;gem.Size=Vector3.new(gem.Size.X*k,gem.Size.Y,gem.Size.Z*k);gems.update(gem,1) end
  gem.Name='BuriedGem';gem.CastShadow=true
- gem.Parent=self.folder
+ -- (The whole geode in one model, so one outline goes round all of it:
+ -- GeodeLook.)
+ local model=Instance.new('Model');model.Name='Geode';model.Parent=self.folder
+ rec.model=model
+ gem.Parent=model
  rec.gem=gem
- local core=plain(self.folder,'BuriedGemGlow',rec.light)
+ local core=plain(model,'BuriedGemGlow',rec.light)
  core.Shape=Enum.PartType.Ball;core.Size=Vector3.one*math.min(gem.Size.X,gem.Size.Z)*.5;core.Transparency=1;core.CFrame=gem.CFrame
  rec.core=core
  local light=Instance.new('PointLight');light.Color=rec.light;light.Range=rec.r*4+6;light.Brightness=0;light.Shadows=false;light.Enabled=false;light.Parent=core
@@ -200,7 +207,7 @@ function GV:buildShell(rec)
   local rel=CFrame.lookAt(center,center+normal,up)*CFrame.Angles(0,0,R:NextNumber(0,math.pi*2))
   local shade=R:NextNumber(-.1,.12)
   local color=shade<0 and rec.stone:Lerp(Color3.new(0,0,0),-shade) or rec.stone:Lerp(Color3.fromRGB(170,150,128),shade)
-  local piece=plain(self.folder,'GeodeShell',color,Enum.Material.SmoothPlastic)
+  local piece=plain(rec.model or self.folder,'GeodeShell',color,Enum.Material.SmoothPlastic)
   piece.CastShadow=true
   local w,h=r*R:NextNumber(.9,1.12),r*R:NextNumber(.8,1.05)
   piece.Size=Vector3.new(w,h,thick*R:NextNumber(.9,1.15))
@@ -221,7 +228,7 @@ function GV:buildShell(rec)
     local q0,q1=points[j],points[j+1]
     local length=(q1-q0).Magnitude
     if length>.05 then
-     local seg=plain(self.folder,'GeodeCrack',rec.light:Lerp(WHITE,GV.GLOW.crack[1]))
+     local seg=plain(rec.model or self.folder,'GeodeCrack',rec.light:Lerp(WHITE,GV.GLOW.crack[1]))
      seg:SetAttribute('NoStuds',true)
      seg.Size=Vector3.new(width,.03,length+width);seg.Transparency=rec.ready and .35 or 1
      table.insert(pc.cracks,{part=seg,rel=rel*CFrame.lookAt((q0+q1)*.5,q1,Vector3.new(0,0,-1))})
@@ -233,7 +240,7 @@ function GV:buildShell(rec)
  -- The solid core: no glint of the crystal shows between the blocks until
  -- the first stage knocks the shell open.
  if (rec.part and rec.part:GetAttribute('Stage') or 0)==0 then
-  local inner=plain(self.folder,'GeodeCore',rec.stone:Lerp(Color3.new(0,0,0),.25),Enum.Material.SmoothPlastic)
+  local inner=plain(rec.model or self.folder,'GeodeCore',rec.stone:Lerp(Color3.new(0,0,0),.25),Enum.Material.SmoothPlastic)
   -- (An egg like the shell: a sphere mesh stretched to its block.)
   inner.Size=Vector3.new(ax,ay,ax)*2*.9
   local egg=Instance.new('SpecialMesh');egg.MeshType=Enum.MeshType.Sphere;egg.Parent=inner
@@ -353,6 +360,7 @@ function GV:dropPiece(rec,pc,frame,quiet,R)
  for _,c in ipairs(pc.cracks) do c.part:Destroy() end
  pc.cracks={}
  if quiet then pc.part:Destroy();return end
+ pc.part.Parent=self.folder
  local out=frame:VectorToWorldSpace(pc.normal)
  self:fling(pc.part,frame*pc.rel,out*R:NextNumber(6,11)+Vector3.yAxis*R:NextNumber(5,10),R,1.6)
 end
@@ -392,16 +400,27 @@ function GV:reveal(rec)
  end
 end
 -- Moves the crystal, its glow, the shell and its cracks to `cf` at once.
+-- (Drawn `rec.scale` times its size by a size modifier, GeodeLook: the
+-- pieces sit that much farther out and it rises out of the ground by as
+-- much; a Windswept one sways.)
+local function scaled(rel,s)
+ if s==1 then return rel end
+ return rel-rel.Position+rel.Position*s
+end
 function GV:place(rec,cf)
  local parts,frames=self.moveParts,self.moveFrames
  table.clear(parts);table.clear(frames)
+ local s=rec.scale or 1
+ if s~=1 then cf=CFrame.new(0,(s-1)*rec.r*.55,0)*cf end
+ local turn=rec.look and self:lookTurn(rec,os.clock())
+ if turn then cf=cf*turn end
  table.insert(parts,rec.gem);table.insert(frames,cf)
  table.insert(parts,rec.core);table.insert(frames,cf)
  if rec.inner then table.insert(parts,rec.inner);table.insert(frames,cf) end
  for _,pc in ipairs(rec.pieces) do
   if not pc.gone then
-   table.insert(parts,pc.part);table.insert(frames,cf*pc.rel)
-   for _,c in ipairs(pc.cracks) do table.insert(parts,c.part);table.insert(frames,cf*c.rel) end
+   table.insert(parts,pc.part);table.insert(frames,cf*scaled(pc.rel,s))
+   for _,c in ipairs(pc.cracks) do table.insert(parts,c.part);table.insert(frames,cf*scaled(c.rel,s)) end
   end
  end
  workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
@@ -448,7 +467,9 @@ function GV:step(rec,clock,dt,serverNow,reduced)
   local out=R:NextUnitVector()*Vector3.new(1,0,1)
   self:fling(bit,CFrame.new(at+out*rec.r),out*R:NextNumber(3,7)+Vector3.yAxis*R:NextNumber(5,9),R,1)
  end
- if rec.modFX then rec.modFX.set(self:modsShown(rec,clock)) end
+ local shown=self:modsShown(rec,clock)
+ if rec.modFX then rec.modFX.set(shown) end
+ self:lookStep(rec,clock,dt,shown)
  -- The knock springs back (stiff, a little bounce).
  rec.joltV+=(-rec.jolt*220-rec.joltV*15)*dt;rec.jolt+=rec.joltV*dt
  rec.hopV+=(-rec.hop*260-rec.hopV*16)*dt;rec.hop+=rec.hopV*dt
@@ -483,6 +504,8 @@ function GV:step(rec,clock,dt,serverNow,reduced)
    wobble=CFrame.Angles(math.noise(t,1.3)*amp,math.noise(2.7,t)*amp,math.noise(t,4.1)*amp)
   end
   self:place(rec,CFrame.new(0,rec.hop,0)*cf*CFrame.Angles(rec.jolt.X,rec.jolt.Y,rec.jolt.Z)*wobble)
+ elseif rec.look and rec.look.sway then
+  self:place(rec,part.CFrame)
  end
  -- Plain stone until it is dug out far enough to rope: no light, no
  -- sparkles, no cracks.
@@ -517,13 +540,16 @@ end
 -- then the landing (once), and it lies at the server's landed frame.
 function GV:stepFlight(rec,clock,serverNow)
  local part=rec.part
+ local dt=math.min(.1,clock-(rec.lookClock or clock));rec.lookClock=clock
  local flyAt=part:GetAttribute('FlyAt') or 0
  local flyFor=math.max(.05,part:GetAttribute('FlyFor') or 1)
  local from,to=part:GetAttribute('FlyFrom'),part:GetAttribute('FlyTo')
  if typeof(from)~='Vector3' or typeof(to)~='Vector3' then return end
  -- The rest of the shell bursts off as it leaves (quietly for a late join).
  if not rec.flight then self:shellStage(rec,rec.stage+1,(serverNow-flyAt)>.5,true) end
- if rec.modFX then rec.modFX.set(self:modsShown(rec,clock)) end
+ local shown=self:modsShown(rec,clock)
+ if rec.modFX then rec.modFX.set(shown) end
+ self:lookStep(rec,clock,dt,shown)
  local land=Nodes.landFrame(rec.seed,to)
  local u=(serverNow-flyAt)/flyFor
  if not rec.flight then
@@ -837,7 +863,10 @@ end
 -- the pull minigame, its camera and the modifier carousel (GeodeGame).
 local installRope=require('./GeodeRope')
 local installGame=require('./GeodeGame')
+local installLook=require('./GeodeLook')
 installRope(GV,Nodes)
 installGame(GV,Nodes,Mods,ModFX)
+-- What each modifier does to the rock itself (GeodeLook).
+installLook(GV,Mods)
 
 return GV

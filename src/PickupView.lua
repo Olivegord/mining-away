@@ -454,6 +454,10 @@ function V.new(root,parent,audio,reducedMotion)
   -- (OreModFX) on its crystal, and its tiles and odds over it.
   local mask=source:GetAttribute('RockModifiers') or 0
   local geodeOre=r.digGem and source:GetAttribute('GeodeOre')==true
+  -- (A Big, Massive or Titan ore draws as big as its geode was: OreMods.sizeOf.)
+  if r.digGem and mask~=0 and V.modFX and V.modFX.Mods and V.modFX.Mods.sizeOf then
+   r.displayScale=(r.displayScale or 1)*V.modFX.Mods.sizeOf(mask)
+  end
   if V.modFX and r.digGem and (mask~=0 or geodeOre) then
    pcall(function()
     if mask~=0 then r.modFX=V.modFX.attach(view,mask,{size=view.Size*(r.displayScale or 1)}) end

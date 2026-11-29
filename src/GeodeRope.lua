@@ -54,7 +54,16 @@ local JOINTS={
  rk={{'RightLowerLeg','RightKnee'}},
  lk={{'LeftLowerLeg','LeftKnee'}},
 }
-local FALL_SLIDE=2.2 -- studs you slide back as you go down
+-- The fall (owner, Nov 28: "have the player slide some really out of the
+-- way"): you slide back FALL_SLIDE studs (plus a share of the geode's size)
+-- over FALL_TIME, quick at first and slowing to a stop.
+local FALL_SLIDE=6
+local FALL_TIME=.55
+-- The leash (owner, Nov 28: "the line should go taut after you walk some
+-- distance from the hole, you can currently just keep going"): once your
+-- line goes taut you cannot walk farther from the geode than where it went
+-- taut (plus LEASH_GIVE); it holds you, a little give in it.
+local LEASH_GIVE=.6
 local function ease(u) u=math.clamp(u,0,1);return u*u*(3-2*u) end
 local function flat(v) return Vector3.new(v.X,0,v.Z) end
 
@@ -387,7 +396,7 @@ return function(GV,Nodes)
    if t<1.5 then
     self:takeControl(humanoid,0)
     humanoid:Move(Vector3.zero,false);humanoid.Jump=false
-    if t<.22 then root.CFrame+=fall.away*((fall.slide or FALL_SLIDE)/.11)*(1-t/.22)*dt end
+    if t<FALL_TIME then root.CFrame+=fall.away*(2*(fall.slide or FALL_SLIDE)/FALL_TIME)*(1-t/FALL_TIME)*dt end
     face(root,-fall.away,dt)
     return
    end
@@ -396,6 +405,30 @@ return function(GV,Nodes)
   -- In the pull (GeodeGame): face the geode, back away while you grip,
   -- stand during a break.
   local g=self.game
+  -- The leash: set where your line first goes taut; it holds you there
+  -- (not in the pull itself, which walks you back).
+  local rec=mine and mine.rec
+  if not rec or (self.leash and self.leash.rec~=rec) then self.leash=nil end
+  if rec and not g and rec.part.Parent then
+   local at=rec.frame and rec.frame.Position or rec.part.Position
+   local away=flat(root.Position-at)
+   local d=away.Magnitude
+   if not self.leash and rec.part:GetAttribute('Taut')==true then self.leash={rec=rec,len=d+LEASH_GIVE} end
+   local leash=self.leash
+   if leash and d>leash.len and d>.1 then
+    local dir=away/d
+    root.CFrame-=dir*(d-leash.len)*math.min(1,dt*30)
+    local v=root.AssemblyLinearVelocity
+    local out=v:Dot(dir)
+    if out>0 then root.AssemblyLinearVelocity=v-dir*out end
+    -- (A creak as you lean into it, now and then.)
+    local now=os.clock()
+    if self.ctx.audio and now>=(leash.creakAt or 0) then
+     leash.creakAt=now+1.2
+     self.ctx.audio:play('flag_charge',root.Position,{level=.5,pitch=.7})
+    end
+   end
+  end
   local part=g and g.rec.part
   if part and part.Parent and (g.phase=='play' or g.phase=='wait' or g.phase=='pause') then
    local toward=flat((g.rec.frame and g.rec.frame.Position or part.Position)-root.Position)
@@ -507,7 +540,7 @@ return function(GV,Nodes)
       if player==me and root then
        local from=part:GetAttribute('FlyFrom')
        local away=typeof(from)=='Vector3' and flat(root.Position-from) or Vector3.zero
-       self.myFall={at=flyAt,away=away.Magnitude>.1 and away.Unit or -root.CFrame.LookVector,slide=FALL_SLIDE+rec.r*.7}
+       self.myFall={at=flyAt,away=away.Magnitude>.1 and away.Unit or -root.CFrame.LookVector,slide=FALL_SLIDE+rec.r*1.4}
       end
      end
      for id,c in pairs(self.crew) do

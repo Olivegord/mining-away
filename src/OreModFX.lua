@@ -17,6 +17,7 @@
 -- (Mods.LIST short), and a label of tiles over "1 in N" for an ore.
 return function(Mods)
  local FX={}
+ FX.Mods=Mods
  local TweenService=game:GetService('TweenService')
  local SPARKLE='rbxasset://textures/particles/sparkles_main.dds'
  local SMOKE='rbxasset://textures/particles/smoke_main.dds'

@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest) — the old pull back with the simpler UI; motion graphics per modifier; each modifier changes the rock; a taut line holds you; a bigger fall
+
+"nah i liked the old pulling method. but just keep the ui simpler. this is a good change. no get some motion graphics animation on different modifiers and we are good to go. also for each modifer show something that happens to the rock (for example size modifiers should change the size of the rock (there should be various outlines and effects, just more fun)" "also during the initial pull, teh line should go taut after you walk some distance from the hole, you can currently just keep going. also the falling down animation should also ahve the camera fall back a tiny bit, and have the player slide some really otu of the way"
+
+Read: bring back the hold-to-pull reel (grip zone, the geode jerking, break and strain) but keep the simpler look of the rework (one bar, gradient word art, the word roll); the tap-on-green heave is dropped. Each modifier gets its own motion graphics as it lands on the roll, and its own change on the geode in the world (size modifiers make it bigger; outlines and effects per modifier, stacking). Once the line goes taut you cannot keep walking away. When it flies, the camera falls back a little with you and you slide well clear. Supersedes the heave entry below. Built in PROJECT_STATE.
+
 ## November 28 (latest) — rework the pull UI: not fun, too much going on; gradient text, better text animation
 
 "completely rework the "fishing" ui for pulling. it is not satisfying adn not fun. look up examples please please and change the colors and everything. TOO much is going on" — then, mid-task: "but it should also be colorful gradient text and better text animations. it is the sum of the parts"

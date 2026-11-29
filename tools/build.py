@@ -129,8 +129,10 @@ def module_bundle(names):
    # The geode rope (GeodeRope) and the tether's verlet rope (Rope) it draws with.
    rope=(ROOT/'src/GeodeRope.lua').read_text().replace("require('./Rope')",'(function()\n'+(ROOT/'src/Rope.lua').read_text()+'\nend)()')
    code=code.replace("require('./GeodeRope')",'(function()\n'+rope+'\nend)()')
-   # The ore modifiers (OreMods), their looks (OreModFX) and the pull minigame (GeodeGame).
-   for embedded in ('OreMods','OreModFX','GeodeGame'):
+   # The ore modifiers (OreMods), their looks (OreModFX), the pull minigame (GeodeGame),
+   # its modifier motion graphics (ModMotion, required by GeodeGame) and what each
+   # modifier does to the geode (GeodeLook).
+   for embedded in ('OreMods','OreModFX','GeodeGame','ModMotion','GeodeLook'):
     code=code.replace("require('./"+embedded+"')",'(function()\n'+(ROOT/'src'/(embedded+'.lua')).read_text().replace('--!strict\n','')+'\nend)()')
   if name=='ArtifactView':
    code=code.replace("require('./Artifacts')",'(function()\n'+(ROOT/'src/Artifacts.lua').read_text().replace('--!strict\n','')+'\nend)()')
