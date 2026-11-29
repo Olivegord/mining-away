@@ -677,6 +677,17 @@ V.SEE_RUBBLE=false -- (owner, Nov 25: "remove the visibility thing where rocks b
 local SEE_CLEAR=.9 -- how see-through such a piece is (several overlap)
 local SEE_LINE=4 -- studs from the line from the camera to you
 local SEE_EASE=.14 -- seconds to fade out or back
+-- Rubble ages (owner, Nov 28: "there is lag if you just run around breaking
+-- pieces. make it so all rock parts slowly shrink over time with a curve
+-- that gets faster"). A collectible piece shrinks with its pile's age
+-- (DigCube.rubbleScale over DigCube.RUBBLE_LIFE, from the dust part's Born
+-- on the server's clock, so the server and every client agree), its foot
+-- kept on the rock, and goes once it is under AGE_GONE of its size; the
+-- server drops the pile then. It is resized only in AGE_STEP steps, and a
+-- piece that has not moved is not redrawn, so a resting pile costs little.
+-- (Fields, not locals: this bundle is at Luau's 200-local limit.)
+V.AGE_STEP=.01
+V.AGE_GONE=.05
 -- A piece that stays until it is collected (or its dust crumbles).
 local function stays(f: any): boolean
  return f.dust~=nil and not f.dust.goneAt and (V.TOUCH_RUBBLE or f.keeper==true)
@@ -1359,7 +1370,7 @@ function V:settle(f: any)
   for _,child in ipairs(q.part:GetChildren()) do if child:IsA('WeldConstraint') or child:IsA('Weld') then child:Destroy() end end
   q.part.Anchored=true;q.part.CanCollide=false
  end
- f.settledAt=os.clock()
+ f.settledAt=os.clock();f.drawn=nil
  -- The rock under it is looked at afresh from here (it may not float).
  f.woke=nil;f.hitV=nil;f.restTo=nil;f.restOff=nil;f.restSeen=nil;f.restCheck=0;f.fallV=0
 end
@@ -1373,6 +1384,26 @@ function V:pieceBottom(f: any): number
   low=math.min(low,frame.Position.Y-half)
  end
  return low
+end
+-- A resting collectible piece ages with its pile (V.AGE_*); false once it
+-- is gone. Shrunk about its middle it would lift off the rock, so it is
+-- lowered by what its lowest point rose (and its rest on the rock with it).
+function V:agePiece(f: any,snow: number): boolean
+ local born=f.dust and f.dust.bornAt
+ if not born then return true end
+ local s=DigCube.rubbleScale(snow-born)
+ if s<=V.AGE_GONE then return false end
+ f.kFull=f.kFull or f.k
+ local want=f.kFull*s
+ if f.k-want>=V.AGE_STEP*f.kFull then
+  local before=self:pieceBottom(f)
+  f.k=want
+  local drop=self:pieceBottom(f)-before
+  f.base-=Vector3.yAxis*drop
+  if f.restOff then f.restOff=math.max(.1,f.restOff-drop) end
+  if f.restTo then f.restTo-=drop end
+ end
+ return true
 end
 -- Live rubble: a resting piece goes back to real physics (V.LIVE_RUBBLE),
 -- with a push and a turn, until it is slow again (stepShards). Refused when
@@ -1399,7 +1430,7 @@ function V:wake(f: any,now: number,velocity: Vector3?,spin: Vector3?,why: string
  end
  primary.AssemblyLinearVelocity=velocity or Vector3.zero
  primary.AssemblyAngularVelocity=spin or Vector3.zero
- f.settled=false;f.loose=true;f.released=true;f.fresh=nil;f.aimed=nil;f.floatUntil=nil;f.scale=k
+ f.settled=false;f.loose=true;f.released=true;f.fresh=nil;f.aimed=nil;f.floatUntil=nil;f.scale=k;f.drawn=nil
  f.kFrom=nil
  f.at=now;f.life=8;f.woke=now;f.wokeEver=true;f.wakeAt=now+WAKE_AGAIN;f.vacAfter=now+WAKE_HOLD;f.hitV=nil
  -- (Only out under the whole dig counts as lost: it may roll into a deeper hole.)
@@ -1626,6 +1657,7 @@ function V:stepSinks(now: number)
 end
 function V:stepShards(now: number)
  self:stepSinks(now)
+ local snow=workspace:GetServerTimeNow() -- piles age on the server's clock (agePiece)
  local awake=0
  local dt=math.clamp(now-(self.shardStep or now),0,.1);self.shardStep=now
  for i=#self.floors,1,-1 do
@@ -1634,7 +1666,11 @@ function V:stepShards(now: number)
  end
  for i=#self.frags,1,-1 do
   local f=self.frags[i]
-  if f.parked then continue end
+  if f.parked then
+   -- Set aside (countResting): it goes when its pile has aged out or gone.
+   if not stays(f) or DigCube.rubbleScale(snow-(f.dust.bornAt or snow))<=V.AGE_GONE then self:dropShard(f,'aged');table.remove(self.frags,i) end
+   continue
+  end
   local t=now-f.at
   local k=f.k
   local clear=0
@@ -1825,9 +1861,18 @@ function V:stepShards(now: number)
       self:restOnRock(f,now)
       -- (Woken by the rock going from under it: physics has it from here.)
       if not f.settled then continue end
+      -- It shrinks with its pile's age (V.AGE_*) and is gone at the end.
+      if not self:agePiece(f,snow) then self:dropShard(f,'aged');table.remove(self.frags,i);continue end
+      k=f.k
       frame=f.base
       local nudge=self:rubbleEager(f,now)
       if nudge then frame=frame+nudge end
+     elseif age>0 and f.dust.bornAt then
+      -- (Drawn by hand, without the rubble collision groups: it never
+      -- rests, so it shrinks where it lies.)
+      local s=DigCube.rubbleScale(snow-f.dust.bornAt)
+      if s<=V.AGE_GONE then self:dropShard(f,'aged');table.remove(self.frags,i);continue end
+      k=f.k*math.ceil(s/V.AGE_STEP)*V.AGE_STEP
      end
      clear=self:seeThrough(f,dt)
     else k=f.k*(1-.55*math.clamp(age/SHARD_FADE,0,1)) end
@@ -1840,10 +1885,15 @@ function V:stepShards(now: number)
   f.pos=frame.Position
   local resize=k~=f.scale
   f.scale=k
+  -- A piece that has neither moved nor shrunk since it was last drawn is
+  -- left as it is (a resting pile used to be rewritten part by part every
+  -- frame: the lag of running round breaking rock, owner, Nov 28).
+  local move=resize or frame~=f.drawn
+  f.drawn=frame
   for _,q in ipairs(f.parts) do
    if resize then q.part.Size=q.size*k end
    if clear~=f.clear then q.part.Transparency=clear end
-   q.part.CFrame=frame*(q.rel.Rotation+q.rel.Position*k)
+   if move then q.part.CFrame=frame*(q.rel.Rotation+q.rel.Position*k) end
   end
   f.clear=clear
  end
@@ -4297,7 +4347,7 @@ function V:addDust(part: Instance,live: boolean)
  local count=part:GetAttribute('Count') or 1
  local now=os.clock()
  local entry={part=part,owner=part:GetAttribute('Owner'),units=count,initial=count,frags={},born=live and now or now-10,flown=0,at=part.Position,
-  total=part:GetAttribute('Units0') or count,frac=tonumber(part:GetAttribute('TookFrac')) or 0}
+  total=part:GetAttribute('Units0') or count,frac=tonumber(part:GetAttribute('TookFrac')) or 0,bornAt=tonumber(part:GetAttribute('Born'))}
  if live then
   for _,f in ipairs(self.frags) do
    -- (Up to 2 s back: the dust part can arrive well after the break's
@@ -4877,7 +4927,8 @@ function V:stepDust(now: number)
      entry.flyTotal=(entry.flyTotal or 0)+n
     end
    end
-   if part.Parent and entry.units>0 and not entry.fallback and now-entry.born>1.2 then
+   if part.Parent and entry.units>0 and not entry.fallback and now-entry.born>1.2
+    and DigCube.rubbleScale(workspace:GetServerTimeNow()-(entry.bornAt or workspace:GetServerTimeNow()))>V.AGE_GONE then
     local any=false
     for _,f in ipairs(entry.frags) do if not f.dead then any=true;break end end
     if not any then self:dustPebble(entry,now) end
@@ -5568,9 +5619,9 @@ end
 -- focus); a view goes once it is FIELD.VIEW+24 away or its holder left.
 function Field:scan()
  -- Set-aside rubble whose pile never came back (collected or crumbled on
- -- the server while you were away, 900 s at most) is let go.
+ -- the server while you were away, DigCube.RUBBLE_LIFE at most) is let go.
  for key,kept in pairs(self.keep) do
-  if os.clock()-kept.at>900 then
+  if os.clock()-kept.at>DigCube.RUBBLE_LIFE+10 then
    for _,f in ipairs(kept.frags) do for _,q in ipairs(f.parts) do q.part:Destroy() end end
    self.keep[key]=nil
   end

@@ -101,6 +101,20 @@ D.GEM_CHANCE_ORE=.5 -- per hidden ore cell in a chunk
 D.GEM_CHANCE_STONE=.05 -- per plain cell: a lucky find anywhere
 D.ROCK_PER_UNIT=150 -- cubic studs of rock per rock drop (bigger chunks drop more)
 D.MAX_ROCK_DROPS=4
+-- Owner, Nov 28: "there is lag if you just run around breaking pieces. make
+-- it so all rock parts slowly shrink over time with a curve that gets
+-- faster". A pile of rubble lives RUBBLE_LIFE seconds from its break
+-- (server time, the dust part's Born): its pieces shrink by rubbleScale,
+-- slowly at first and then faster and faster (1-u^RUBBLE_CURVE), and the
+-- server drops the pile as the last of them goes. Rock not vacuumed by then
+-- is lost. (Supersedes Nov 23's "picked up when you touch it instead of
+-- fading overtime", which kept a pile 900 s.)
+D.RUBBLE_LIFE=45
+D.RUBBLE_CURVE=2
+function D.rubbleScale(age: number): number
+ local u=math.clamp(age/D.RUBBLE_LIFE,0,1)
+ return 1-u^D.RUBBLE_CURVE
+end
 D.TREASURES=1 -- hidden jackpot cells per cube (6, then 3, then 2; Nov 25: "a lot more rare")
 D.TREASURE_GEMS=3
 -- Ore tiers follow the existing crystal tiers (Workshop.CRYSTAL_TIERS).

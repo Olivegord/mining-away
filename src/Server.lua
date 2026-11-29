@@ -7164,7 +7164,7 @@ local DUST_RANGE=14
 -- DUST_RANGE).
 scene.DIG_TOUCH_RUBBLE=true
 local DUST_STAND=3 -- studs: standing right on the pile's middle collects it too (no client report needed)
-local DUST_KEEP=900 -- seconds touch rubble waits before it crumbles
+local DUST_KEEP=DigCube.RUBBLE_LIFE -- seconds touch rubble waits before it crumbles (its pieces shrink away over that: DigCube.rubbleScale)
 function scene.digRock(p,owner,ids,count,position,collect,dig)
  -- (Owner, Nov 26: "the backpack filling up ... sometimes doesnt fill up".
  -- This used to need healthy(p), which is false for the seconds an autosave
