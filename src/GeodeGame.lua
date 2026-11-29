@@ -381,7 +381,7 @@ return function(GV,Nodes,Mods,ModFX)
    local st=ink(t,2)
    ticks[i]={frame=t,v=(i-.5)/TICKS,stroke=st}
   end
-  local mark=cloverOf(bar,50,8)
+  local mark=cloverOf(bar,60,8)
   cloverPaint(mark)
   local call=art(reel,'Call',44,8)
   local hint=art(reel,'Hint',28,8)
@@ -1033,7 +1033,7 @@ return function(GV,Nodes,Mods,ModFX)
    if ui.markGreen~=inZone then ui.markGreen=inZone;cloverPaint(ui.mark,not inZone and PALE or nil) end
    -- (It grows while it is in the green; given, it stands full a moment.)
    local k=g.progress
-   ui.mark.scale.Scale=math.max(.5+.5*k+(inZone and .05*math.sin(clock*14) or 0),1.25*flash)
+   ui.mark.scale.Scale=math.max(.72+.43*k+(inZone and .05*math.sin(clock*14) or 0),1.3*flash)
    g.slip=still and 0 or math.max(0,g.strain-.35)*7
    if g.held or g.given>0 then ui.hint:hide(clock) end
    -- The reel's sound: a ratchet click for every bit the clover grows,
