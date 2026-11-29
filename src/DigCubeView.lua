@@ -2083,7 +2083,11 @@ end
 -- on until the break. Drawn as animated rock chunks (RockChunks: plain parts
 -- moved by CFrame, rippling and popping); the old wedge prisms are the
 -- fallback when a piece has no chunk.
-local PROXY_GROW=.3
+-- Grown past the carved-ahead cut's own reach (owner, Nov 28: "flash,
+-- disruption, z fighting"): the cut is the cell grown CARVE_OVERLAP plus .08
+-- of wedge padding (DigCube.prismWedges), and at .3 a thin open strip showed
+-- round every worked piece as dark lines. Now its whole rim is covered.
+local PROXY_GROW=DigCube.CARVE_OVERLAP+.14
 -- Its top stands this far over the rock's (owner, Nov 28: "z fighting" at a
 -- first dig): at .03 it lay in the very plane of the biome skin slabs on the
 -- rock's top (DigCube.SKIN_LIFT), the two colours fighting where the piece
