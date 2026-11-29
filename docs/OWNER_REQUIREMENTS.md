@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest) — border walls: elegant, smooth, only the part beside you
+
+"make the border walls look better and less choppy and nasty; the entire wall should not show whne you are near say just an edge of it, and it should be a more elegant solution that is less jarring"
+
+Read: no more whole border lighting up at once in red hazard stripes, and no popping as you move. Only the stretch of wall near you shows, strongest where you are closest, fading smoothly to nothing along it and up it, and calm to look at (cozy, not a warning sign). Still solid: it still stops you. Built in PROJECT_STATE.
+
 ## November 28 (latest) — a test area by spawn
 
 "add a test area near spawn to test without having to go out and actually dig"

@@ -1,80 +1,95 @@
 --!strict
--- Striped beam walls on the borders of locked ground (owner, Nov 27: "there is
--- no solution for fog. instead, just have it damage the player when you are
--- in the biome you have not unlocked yet. also to help signify render
--- forcefield walls at each of the borders because the borders are all just
--- straight lines. this field should only be visible when you are near, so it
--- can be loaded in without lag. the field does not stop you but you take
--- damage").
--- The borders are the straight Voronoi edges between locked and open biomes
--- (DigCube.lockedBorders). Then (owner, Nov 27: "the walls should probably
--- be beams with animated diagonal stripes. it does not look dangerous, nor
--- really visible at that matter. it should also extend REALLY far up"):
--- each wall is a Beam between two attachments at the ends of a border, its
--- width straight up (WALL studs tall), with red diagonal hazard stripes
--- (tools/hazard_stripes.py) sliding along it. Only the nearest borders get
--- one, from a small pool placed ten times a second, fading in as you come
--- close. Then (owner, Nov 27: "walls should not extend that high, just make
--- them fade at the top. they should also only appear when you get really
--- close, and they should just stop you"): a low striped wall, its top half
--- fading, seen only within NEAR studs; and every border has an invisible
--- solid wall (built once, BLOCK studs tall, deep under the ground so a pit
--- can't get under it) that stops your character, so no damage any more.
--- Your own character is simulated here, so these local parts stop it; the
--- server only puts back anyone found on locked ground (scene.zoneStep).
+-- Walls on the borders of locked ground. History, briefly: forcefield parts
+-- (Nov 27, "render forcefield walls at each of the borders ... only visible
+-- when you are near"), then tall beams with sliding red hazard stripes
+-- ("beams with animated diagonal stripes ... extend REALLY far up"), then a
+-- low one that "should just stop you", seen only up close. The borders are
+-- the straight Voronoi edges between locked and open biomes
+-- (DigCube.lockedBorders).
+-- Now (owner, Nov 28: "make the border walls look better and less choppy and
+-- nasty; the entire wall should not show when you are near say just an edge
+-- of it, and it should be a more elegant solution that is less jarring"):
+-- a soft veil that lights up only in a bubble round you. Each border has one
+-- Beam from end to end (built once, so its pattern never slides); its
+-- Transparency along the border is worked out every frame from how far each
+-- point of it is from you, so only the stretch beside you shows, strongest
+-- where you are closest and fading smoothly to nothing REACH studs away
+-- (round a corner the next border carries on the same bubble). Up the wall
+-- the image fades (tools/border_veil.py): a thin lit foot on the ground, a
+-- frosted fill and fine diagonal lines of light drifting slowly along,
+-- tinted a pale shade of the locked biome's colour. Coming into reach all at
+-- once (a respawn) fades it in rather than popping.
+-- Every border also has an invisible solid wall (built once, BLOCK studs
+-- tall, deep under the ground so a pit can't get under it) that stops your
+-- character: it is simulated here, so these local parts stop it. The server
+-- only puts back anyone found on locked ground (scene.zoneStep).
 local Players=game:GetService('Players')
+local RunService=game:GetService('RunService')
 
 local B={}
 B.ENABLED=true
-B.NEAR=45 -- studs: a border this close starts to show
-B.SOLID=16 -- studs: at its strongest from here in
-B.WALL=36 -- studs tall (its top half fades)
-B.SINK=4 -- studs below the ground plate
-B.POOL=6 -- walls at most at once
+B.REACH=30 -- studs: the bubble's radius; a border farther than this shows nothing
+B.WALL=20 -- studs tall (its upper part fades); keep in step with tools/border_veil.py
+B.SINK=1 -- studs of it below the ground's top; also in tools/border_veil.py
 B.BLOCK=1200 -- the solid wall: studs tall, centred on the ground plate
 B.THICK=4 -- studs
-B.RATE=.1 -- seconds between placements
--- tools/hazard_stripes.py: red stripes over half see-through near-black,
--- colours baked in, 8 stripes up the wall, the top 55% fading.
-B.TEXTURE='rbxassetid://139215072953774'
-B.SPEED=.5 -- stripe repeats per second along the wall
+B.SAMPLES=15 -- points along the bubble (a NumberSequence holds at most 20)
+B.CUT=.75 -- studs per beam segment
+B.EASE=.25 -- seconds to fade in when a border comes into reach all at once
+-- tools/border_veil.py: near white, its alpha the pattern; 1024 px up the
+-- wall, 160 px one repeat along it, so a TextureLength of about
+-- WALL*160/1024 puts the lines at 45 degrees.
+B.TEXTURE='rbxassetid://124078408877778'
+B.REPEAT=B.WALL*160/1024
+B.SPEED=.12 -- repeats per second along the wall: a slow drift
+B.TINT=.55 -- share of the way from the biome's colour to white
+B.GLOW=.5 -- LightEmission: lines read as light over any ground
 -- Seen in Studio Edit: with the attachments' X along the border, the beam's
--- width runs along their Y, and the texture's fading end is at -Y.
+-- width runs along their Y, and the texture's last column is at -Y.
 B.UP=-Vector3.yAxis
 
-type Wall={beam:Beam,a:Attachment,b:Attachment}
+type Wall={beam:Beam,ax:number,az:number,ex:number,ez:number,len:number,level:number,c:number,d:number,shown:number}
 
 local D: any=nil
-local borders: {{number}}={}
-local pool: {Wall}={}
+local walls: {Wall}={}
+local blocks: {Part}={}
 local root: Folder?=nil
 local holder: Part?=nil
 local running=false
 
-local function wall(): Wall
- local a=Instance.new('Attachment');a.Name='A';a.Parent=holder
- local b=Instance.new('Attachment');b.Name='B';b.Parent=holder
+local function tint(k: number?): Color3
+ local s=k and D.BIOME_SEEDS and (D.BIOME_SEEDS :: {{number}})[k]
+ local c=s and Color3.fromRGB(s[5],s[6],s[7]) or Color3.new(.85,.9,1)
+ return c:Lerp(Color3.new(1,1,1),B.TINT)
+end
+
+local function wall(s: {number}): Wall
+ local y=D.GROUND-B.SINK+B.WALL/2
+ local a=Vector3.new(s[1],y,s[2])
+ local b=Vector3.new(s[3],y,s[4])
+ local len=(b-a).Magnitude
+ local frame=CFrame.fromMatrix(Vector3.zero,(b-a).Unit,B.UP)
+ local a0=Instance.new('Attachment');a0.Name='A';a0.Parent=holder;a0.WorldCFrame=frame+a
+ local a1=Instance.new('Attachment');a1.Name='B';a1.Parent=holder;a1.WorldCFrame=frame+b
  local beam=Instance.new('Beam')
- beam.Attachment0=a;beam.Attachment1=b
- beam.FaceCamera=false;beam.Segments=1;beam.CurveSize0=0;beam.CurveSize1=0
+ beam.Name='Veil'
+ beam.Attachment0=a0;beam.Attachment1=a1
+ -- Straight, but cut fine: a Beam's Transparency is only sampled at its
+ -- segments' ends (seen in Studio: one segment hid a band in the middle), so
+ -- this keeps the bubble's fade smooth.
+ beam.FaceCamera=false;beam.Segments=math.clamp(math.ceil(len/B.CUT),1,1000);beam.CurveSize0=0;beam.CurveSize1=0
  beam.Width0=B.WALL;beam.Width1=B.WALL
  beam.Texture=B.TEXTURE;beam.TextureMode=Enum.TextureMode.Wrap
- beam.TextureLength=B.WALL/8;beam.TextureSpeed=B.SPEED -- 45 degree stripes
- -- Not glowing: added light washed the red to pink against the bright sky.
- beam.Color=ColorSequence.new(Color3.new(1,1,1))
- beam.LightEmission=0;beam.LightInfluence=0;beam.Brightness=1
+ -- A whole number of repeats from end to end (the pattern starts at
+ -- Attachment0), so where one border ends and the next begins the lines
+ -- meet: a run of borders reads as one wall round its corners.
+ beam.TextureLength=len/math.max(1,math.floor(len/B.REPEAT+.5));beam.TextureSpeed=B.SPEED
+ beam.Color=ColorSequence.new(tint(s[5]))
+ beam.LightEmission=B.GLOW;beam.LightInfluence=0;beam.Brightness=1
  beam.Transparency=NumberSequence.new(1)
  beam.Enabled=false
  beam.Parent=holder
- return {beam=beam,a=a,b=b}
-end
-
--- Distance from x,z to segment s in the ground plane.
-local function distance(s: {number},x: number,z: number): number
- local ax,az,ex,ez=s[1],s[2],s[3]-s[1],s[4]-s[2]
- local t=math.clamp(((x-ax)*ex+(z-az)*ez)/(ex*ex+ez*ez),0,1)
- local dx,dz=ax+ex*t-x,az+ez*t-z
- return math.sqrt(dx*dx+dz*dz)
+ return {beam=beam,ax=s[1],az=s[2],ex=s[3]-s[1],ez=s[4]-s[2],len=len,level=0,c=math.huge,d=math.huge,shown=-1}
 end
 
 local function focus(): Vector3?
@@ -85,45 +100,83 @@ local function focus(): Vector3?
  return cam and cam.CFrame.Position
 end
 
-local function place()
- local at=focus()
- local near={}
- if at then
-  for _,s in ipairs(borders) do
-   local d=distance(s,at.X,at.Z)
-   if d<B.NEAR then table.insert(near,{s=s,d=d}) end
-  end
-  table.sort(near,function(a,b) return a.d<b.d end)
+-- The bubble on one wall: c studs along it is the point beside you, d your
+-- distance out from its line. Each point u along it shows by how near it is
+-- to you (r), in a soft bell, (1-r^2)^2, gone at REACH.
+local function veil(w: Wall,c: number,d: number,level: number): NumberSequence?
+ local R=B.REACH
+ local half=math.sqrt(math.max(R*R-d*d,0))
+ local u0,u1=math.max(0,c-half),math.min(w.len,c+half)
+ if u1-u0<.05 then return nil end
+ local keys={}
+ local first,last=u0<=.01,u1>=w.len-.01
+ if not first then table.insert(keys,NumberSequenceKeypoint.new(0,1)) end
+ local n=B.SAMPLES
+ for i=0,n-1 do
+  local u=u0+(u1-u0)*i/(n-1)
+  local t=math.clamp(u/w.len,0,1)
+  if i==0 and first then t=0 end
+  if i==n-1 and last then t=1 end
+  local r2=(d*d+(u-c)*(u-c))/(R*R)
+  local o=r2<1 and (1-r2)*(1-r2)*level or 0
+  table.insert(keys,NumberSequenceKeypoint.new(t,1-o))
  end
- for i,w in ipairs(pool) do
-  local n=near[i]
-  if not n then
-   if w.beam.Enabled then w.beam.Enabled=false end
+ if not last then table.insert(keys,NumberSequenceKeypoint.new(1,1)) end
+ return NumberSequence.new(keys)
+end
+
+local function hide(w: Wall)
+ w.level=0;w.shown=-1
+ if w.beam.Enabled then w.beam.Enabled=false end
+end
+
+local function step(dt: number)
+ local at=focus()
+ if not at then
+  for _,w in ipairs(walls) do hide(w) end
+  return
+ end
+ local R=B.REACH
+ for _,w in ipairs(walls) do
+  -- along (c, unclamped) and out (d) from the wall's line
+  local px,pz=at.X-w.ax,at.Z-w.az
+  local c=(px*w.ex+pz*w.ez)/w.len
+  local d=math.abs(px*w.ez-pz*w.ex)/w.len
+  if d>=R or c<-R or c>w.len+R then
+   if w.level>0 then hide(w) end
    continue
   end
-  local s=n.s
-  local y=D.GROUND-B.SINK+B.WALL/2
-  local a=Vector3.new(s[1],y,s[2])
-  local b=Vector3.new(s[3],y,s[4])
-  local along=(b-a).Unit
-  local frame=CFrame.fromMatrix(Vector3.zero,along,B.UP)
-  w.a.WorldCFrame=frame+a
-  w.b.WorldCFrame=frame+b
-  w.beam.Transparency=NumberSequence.new(math.clamp((n.d-B.SOLID)/(B.NEAR-B.SOLID),0,1))
-  if not w.beam.Enabled then w.beam.Enabled=true end
+  w.level=math.min(1,w.level+dt/B.EASE)
+  local level=w.level*w.level*(3-2*w.level)
+  if math.abs(c-w.c)<.03 and math.abs(d-w.d)<.03 and math.abs(level-w.shown)<.005 then continue end
+  w.c,w.d,w.shown=c,d,level
+  local seq=veil(w,c,d,level)
+  if seq then
+   w.beam.Transparency=seq
+   if not w.beam.Enabled then w.beam.Enabled=true end
+  elseif w.beam.Enabled then
+   w.beam.Enabled=false
+  end
  end
 end
 
-local blocks: {Part}={}
--- Recompute the borders (after DigCube.UNLOCKED_ORE changes) and their
--- solid walls.
+-- Recompute the borders (after DigCube.UNLOCKED_ORE changes): their veils
+-- and solid walls.
 function B.refresh()
  if not D then return end
- borders=D.lockedBorders()
+ local borders=D.lockedBorders()
+ for _,w in ipairs(walls) do
+  local a0,a1=w.beam.Attachment0,w.beam.Attachment1
+  w.beam:Destroy()
+  if a0 then a0:Destroy() end
+  if a1 then a1:Destroy() end
+ end
+ walls={}
  for _,p in ipairs(blocks) do p:Destroy() end
  blocks={}
- if not root then return end
+ if not root or not holder then return end
  for _,s in ipairs(borders) do
+  table.insert(walls,wall(s))
   local a=Vector3.new(s[1],D.GROUND,s[2])
   local b=Vector3.new(s[3],D.GROUND,s[4])
   local p=Instance.new('Part')
@@ -150,13 +203,12 @@ function B.start(ctx: any)
  p.Transparency=1;p.Size=Vector3.one;p.CFrame=CFrame.new();p.Parent=folder
  holder=p
  B.refresh()
- for i=1,B.POOL do pool[i]=wall() end
- task.spawn(function()
-  while folder.Parent do
-   local ok,why=pcall(place)
-   if not ok then warn('[Border] '..tostring(why)) end
-   task.wait(B.RATE)
-  end
+ local warned=false
+ local conn: RBXScriptConnection
+ conn=RunService.Heartbeat:Connect(function(dt)
+  if not folder.Parent then conn:Disconnect();return end
+  local ok,why=pcall(step,dt)
+  if not ok and not warned then warned=true;warn('[Border] '..tostring(why)) end
  end)
 end
 
