@@ -16,9 +16,14 @@
 --    where the real ones are (copied after the camera has moved), and the
 --    ropes as glowing lines. They are the only things in colour, in front
 --    and whole (the rock even inside its pit), from the first frame.
---  * a drone that has given its clover wears a glowing square frame (the
---    UI's square rings) and stays lit; a flash runs over a drone and the rock
---    as a clover is given.
+--  * a drone that has given its clover keeps a green outline round its own
+--    mesh (owner: "make the drone outline an ACTUAL MESH OUTLINE with a
+--    highlight"). Roblox's Highlight does not draw inside a ViewportFrame,
+--    so it is made the way a highlight's outline is: a second ViewportFrame
+--    behind draws each outlined copy again, every part grown by a few pixels'
+--    worth (the same number of pixels at any distance) in flat colour; the
+--    copy in front covers all but the rim. As a clover is given the drone's
+--    rim and the rock's flash gold and thicker.
 -- It ends with the yank: the veil lifts and the world floods back as the rock
 -- flies. Part of GemNodeView (PullFocus(GV) adds the methods; GeodeGame
 -- drives it).
@@ -29,6 +34,8 @@ return function(GV)
  local DARK=Color3.fromRGB(10,9,18)
  local WHITE=Color3.new(1,1,1)
  local LEAF=Color3.fromRGB(96,236,140) -- a drone that has given its clover
+ local GOLD=Color3.fromRGB(255,206,72) -- the flash as a clover is given
+ local RIM=3 -- the outline, in pixels
  local ROPE_YOU=Color3.fromRGB(255,228,168)
  local ROPE_CREW=Color3.fromRGB(150,255,190)
  local HOOK=Color3.fromRGB(70,66,64)
@@ -52,12 +59,18 @@ return function(GV)
   pcall(function() gui.ScreenInsets=Enum.ScreenInsets.None end)
   local dark=Instance.new('Frame');dark.Name='Veil';dark.BorderSizePixel=0;dark.BackgroundColor3=DARK;dark.BackgroundTransparency=1
   dark.Size=UDim2.fromScale(1,1);dark.Parent=gui
+  dark.ZIndex=1
+  -- (Behind the copies: their outlines.)
+  local back=Instance.new('ViewportFrame');back.Name='Outlines';back.BackgroundTransparency=1;back.Size=UDim2.fromScale(1,1);back.ImageTransparency=1
+  back.Ambient=Color3.new(1,1,1);back.LightColor=Color3.new(0,0,0);back.ZIndex=2;back.Parent=gui
+  local backCam=Instance.new('Camera');backCam.Name='OutlineCamera';backCam.Parent=back;back.CurrentCamera=backCam
+  local backWorld=Instance.new('WorldModel');backWorld.Parent=back
   local vpf=Instance.new('ViewportFrame');vpf.Name='InFocus';vpf.BackgroundTransparency=1;vpf.Size=UDim2.fromScale(1,1);vpf.ImageTransparency=1
-  vpf.Ambient=Color3.fromRGB(150,150,166);vpf.LightColor=Color3.fromRGB(255,246,232);vpf.Parent=gui
+  vpf.Ambient=Color3.fromRGB(150,150,166);vpf.LightColor=Color3.fromRGB(255,246,232);vpf.ZIndex=3;vpf.Parent=gui
   local cam=Instance.new('Camera');cam.Name='FocusCamera';cam.Parent=vpf;vpf.CurrentCamera=cam
   local world=Instance.new('WorldModel');world.Parent=vpf
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
-  local F={gui=gui,dark=dark,vpf=vpf,cam=cam,world=world,at=os.clock(),mirrors={},ropes={},frames={},flashes={}}
+  local F={gui=gui,dark=dark,vpf=vpf,cam=cam,world=world,back=back,backCam=backCam,backWorld=backWorld,at=os.clock(),mirrors={},ropes={}}
   self.focus=F
   RunService:BindToRenderStep(NAME,Enum.RenderPriority.Last.Value,function() self:focusStep() end)
   return F
@@ -78,7 +91,7 @@ return function(GV)
  end
 
  -- A copy of `model` drawn in focus under `key` (you 'me', the rock 'rock',
- -- a drone 'd'..id); `glow` gives it the clover frame. Kept while it is
+ -- a drone 'd'..id); `glow` gives it the green outline. Kept while it is
  -- asked for (seen) each frame; a different model under the key replaces it.
  function GV:focusShow(key,model,glow)
   local F=self.focus
@@ -118,9 +131,8 @@ return function(GV)
   local m=F and F.mirrors[key]
   if not m then return end
   m.copy:Destroy()
+  if m.shell then m.shell.model:Destroy() end
   F.mirrors[key]=nil
-  local fr=F.frames[key]
-  if fr then for _,p in ipairs(fr) do p:Destroy() end;F.frames[key]=nil end
  end
  -- A flash over a copy (a clover given: the drone and the rock).
  function GV:focusFlash(key)
@@ -129,41 +141,61 @@ return function(GV)
   if m then m.flashAt=os.clock() end
  end
 
- -- The glowing square frame round a drone: its box's twelve edges.
- local EDGES={}
- for _,a in ipairs({-1,1}) do for _,b in ipairs({-1,1}) do
-  table.insert(EDGES,{axis='X',at=Vector3.new(0,a,b)})
-  table.insert(EDGES,{axis='Y',at=Vector3.new(a,0,b)})
-  table.insert(EDGES,{axis='Z',at=Vector3.new(a,b,0)})
- end end
- function GV:focusFrame(F,key,m,clock)
-  local fr=F.frames[key]
-  if not m.glow then
-   if fr then for _,p in ipairs(fr) do p.Transparency=1 end end
+ -- The outline copy of a mirror, in the back view: the copy again, every
+ -- part flat (no textures or surfaces), grown each frame.
+ local function shellOf(F,m)
+  local list={}
+  for _,e in ipairs(m.map) do table.insert(list,e.dst);e.dst:SetAttribute('FocusIx',#list) end
+  local ok,copy=pcall(function() return m.copy:Clone() end)
+  for _,d in ipairs(list) do d:SetAttribute('FocusIx',nil) end
+  if not ok or not copy then return nil end
+  local parts={}
+  for _,d in ipairs(copy:GetDescendants()) do
+   if d:IsA('BasePart') then
+    local ix=d:GetAttribute('FocusIx')
+    d:SetAttribute('FocusIx',nil)
+    d.Material=Enum.Material.Neon;d.Reflectance=0
+    if d:IsA('MeshPart') then pcall(function() d.TextureID='' end) end
+    if ix and m.map[ix] then parts[ix]=d else d.Transparency=1 end
+   elseif d:IsA('SurfaceAppearance') or d:IsA('Decal') or d:IsA('Clothing') or d:IsA('ShirtGraphic') then d:Destroy() end
+  end
+  copy.Parent=F.backWorld
+  return {model=copy,parts=parts,list={},frames={}}
+ end
+ -- One frame of a mirror's outline: shown while it glows (a drone that has
+ -- given) or flashes (a clover given), its rim RIM pixels wide wherever it is.
+ function GV:focusOutline(F,m,clock,camera)
+  local flash=math.max(0,1-(clock-m.flashAt)/.5)
+  local on=m.glow and 1 or 0
+  if on<=0 and flash<=0 then
+   if m.shell and not m.shell.hidden then
+    m.shell.hidden=true
+    for _,d in pairs(m.shell.parts) do d.Transparency=1 end
+   end
    return
   end
-  if not fr then
-   fr={}
-   for i=1,#EDGES do
-    local p=Instance.new('Part');p.Name='CloverFrame';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CastShadow=false
-    p.Material=Enum.Material.Neon;p.Color=LEAF;p.Size=Vector3.one*.1;p.Parent=F.world
-    fr[i]=p
-   end
-   F.frames[key]=fr
+  if not m.shell then m.shell=shellOf(F,m);if not m.shell then return end end
+  local S=m.shell
+  S.hidden=false
+  -- (Pixels to studs at its distance: the rim stays the same on screen.)
+  local ok,pivot=pcall(function() return m.model:GetPivot().Position end)
+  local dist=ok and (pivot-camera.CFrame.Position).Magnitude or 15
+  local perPixel=2*dist*math.tan(math.rad(camera.FieldOfView)*.5)/math.max(1,camera.ViewportSize.Y)
+  local grow=perPixel*(RIM+3*flash)*2
+  local color=(m.glow and LEAF or GOLD):Lerp(m.glow and GOLD or Color3.new(1,1,1),flash)
+  table.clear(S.list);table.clear(S.frames)
+  for ix,d in pairs(S.parts) do
+   local e=m.map[ix]
+   local s=e.src
+   -- (Only what shows: invisible boxes in a model get no rim.)
+   if s.Parent and s:IsDescendantOf(m.model) and s.Transparency<.5 then
+    table.insert(S.list,d);table.insert(S.frames,s.CFrame)
+    d.Size=s.Size+Vector3.one*grow
+    if d.Color~=color then d.Color=color end
+    if d.Transparency~=0 then d.Transparency=0 end
+   elseif d.Transparency~=1 then d.Transparency=1 end
   end
-  local ok,cf,size=pcall(function() return m.model:GetBoundingBox() end)
-  if not ok then return end
-  local flash=math.max(0,1-(clock-m.flashAt)/.5)
-  local w=.12+.12*flash
-  local half=size*.5+Vector3.one*.12
-  local color=LEAF:Lerp(WHITE,flash*.6)
-  for i,e in ipairs(EDGES) do
-   local p=fr[i]
-   local len=e.axis=='X' and size.X+.36 or e.axis=='Y' and size.Y+.36 or size.Z+.36
-   p.Size=e.axis=='X' and Vector3.new(len,w,w) or e.axis=='Y' and Vector3.new(w,len,w) or Vector3.new(w,w,len)
-   p.CFrame=cf*CFrame.new(e.at*half)
-   p.Color=color;p.Transparency=0
-  end
+  if #S.list>0 then F.backWorld:BulkMoveTo(S.list,S.frames,Enum.BulkMoveMode.FireCFrameChanged) end
  end
 
  -- The ropes in focus: each verlet rope as glowing square segments (yours
@@ -236,7 +268,7 @@ return function(GV)
    grey=clamp01(t/T.BLACK)
   end
   F.dark.BackgroundTransparency=veil
-  F.vpf.ImageTransparency=image
+  F.vpf.ImageTransparency=image;F.back.ImageTransparency=image
   local grade=F.grade
   if not grade or grade.Parent~=camera then
    if grade then grade:Destroy() end
@@ -246,6 +278,7 @@ return function(GV)
   grade.Saturation=-grey;grade.Brightness=-.06*grey;grade.Contrast=-.12*grey
   -- The same view as the world's camera.
   F.cam.CFrame=camera.CFrame;F.cam.FieldOfView=camera.FieldOfView
+  F.backCam.CFrame=camera.CFrame;F.backCam.FieldOfView=camera.FieldOfView
   F.vpf.LightDirection=(camera.CFrame.LookVector*.5+camera.CFrame.RightVector*-.35+Vector3.new(0,-1,0)).Unit
   -- The copies follow the real ones (gone ones dropped).
   for key,m in pairs(F.mirrors) do
@@ -261,12 +294,12 @@ return function(GV)
       if d.Size~=s.Size then d.Size=s.Size end
       local want=s.Transparency
       if d.Transparency~=want then d.Transparency=want end
-      local color=flash>0 and s.Color:Lerp(Color3.fromRGB(220,255,226),flash*.75) or s.Color
+      local color=flash>0 and s.Color:Lerp(Color3.fromRGB(255,244,200),flash*.35) or s.Color
       if d.Color~=color then d.Color=color end
      elseif d.Transparency~=1 then d.Transparency=1 end
     end
     if #parts>0 then F.world:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged) end
-    self:focusFrame(F,key,m,clock)
+    self:focusOutline(F,m,clock,camera)
    end
   end
   self:focusRopes(F,clock)

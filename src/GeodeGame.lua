@@ -39,12 +39,16 @@
 --    the final word (clovers, tiles, the ore's name and its odds), and it is
 --    the ore.
 --
--- The reel itself (the chart fishing games: Fisch, Fish It): the geode
--- jerks along one bar and you keep it in your green grip zone, which rises
--- while you hold (E, the mouse, a touch, R2) and sinks when you let go. In
--- the zone the bar fills toward a star; out of it the strain grows (shown on
--- the needle and the bar, no meter of its own). Words are built letter by
--- letter in gradient colour (HOLD E, PERFECT).
+-- The reel is a tension dial under the rock (owner, Nov 28 latest: "simplify
+-- and minimilize the mini game bar to make it more clear (i assuem i am
+-- trying to move something into the greenm, it is confusing) ... look less
+-- like a carbon copy of fish it"): a half circle of square ticks, the green
+-- ones where the rock gives, wandering as it fights; your needle swings round
+-- while you hold (E, the mouse, a touch, R2) and drops back when you let go.
+-- Keep it in the green and the next clover grows in the dial's middle; out
+-- of it the strain grows (the needle and the ticks redden and tremble; no
+-- meter of its own). Words are built letter by letter in gradient colour
+-- (HOLD E, PERFECT).
 --
 -- Part of GemNodeView (GeodeGame(GV, Nodes, Mods, ModFX) adds the methods).
 return function(GV,Nodes,Mods,ModFX)
@@ -75,11 +79,13 @@ return function(GV,Nodes,Mods,ModFX)
  local HEART='♥' -- a clover is four of them, points in (they take the ink outline; the 🍀 emoji does not)
  -- Tuning, in track lengths (the bar is 1 long) and seconds.
  local T={
-  ZONE=.3,ZONE_CREW=.025,ZONE_ROUND=.02,ZONE_MIN=.15, -- the grip zone's width
-  PUSH=3.4,FALL=2.7,BOUNCE=.35, -- it rises while you hold, sinks when you do not
-  FILL=.62,FILL_CREW=.06,DRAIN=.2, -- the bar toward a star (about 1.6 s held clean for the first)
-  STRAIN=.2,STRAIN_ROUND=.09,EASE=.08, -- strain grows while it slips, a little faster each star
-  SPRING=14,DAMP=5.2,STEP={.35,1.1},ROUND=.1, -- the geode's jerks, quicker each star
+  -- (Owner, Nov 28 latest: "make the mini game a tiny bit easier": the
+  -- green a little wider, the clover a little quicker, the strain slower.)
+  ZONE=.33,ZONE_CREW=.025,ZONE_ROUND=.02,ZONE_MIN=.16, -- how much of the dial is green
+  PUSH=3.4,FALL=2.7,BOUNCE=.35, -- your needle swings up while you hold, drops back when you do not
+  FILL=.72,FILL_CREW=.06,DRAIN=.16, -- the next clover growing (about 1.4 s held in the green for the first)
+  STRAIN=.17,STRAIN_ROUND=.09,EASE=.09, -- strain grows while you are out of it, a little faster each clover
+  SPRING=14,DAMP=5.2,STEP={.35,1.1},ROUND=.1, -- the green's jerks (the rock fighting), quicker each clover
   PERFECT=.95, -- a round this clean rolls its star's modifier with luck x2
   TICK=.03, -- bar progress per reel click (Fisch's reel clicks)
   STAR_LATE=.8, -- a clover no drone's grapple has brought in by now comes from the rock itself
@@ -88,8 +94,12 @@ return function(GV,Nodes,Mods,ModFX)
   FALL_BACK=2.4,FALL_DOWN=1.1, -- studs the camera falls back and down with you as it flies
   SLOW=.28,FOV_SLOW=11,FOV_KICK=8, -- the line giving: time this slow, the camera pushing in, the yank's kick
  }
- local W,H=400,24 -- the bar (px at UIScale 1)
- local SW=50 -- a clover's place in the row
+ local W,H=230,24 -- the reel's width; (H: the old bar's height, unused)
+ local R=86 -- the dial's radius (px at UIScale 1)
+ local TICKS=27 -- square ticks round its half circle
+ local DW,DH=R*2+44,R+40 -- the dial's frame
+ local HUB=Vector2.new(DW/2,R+22) -- its middle
+ local SW=68 -- a clover's place in the row (owner: "make the luck things bigger")
  local RW=720 -- the reveal's width
  local function clamp01(u) return math.clamp(u,0,1) end
  local function ease(u) u=clamp01(u);return u*u*(3-2*u) end
@@ -291,81 +301,7 @@ return function(GV,Nodes,Mods,ModFX)
  end
 
 
- ------------------------------------------------------------ the screen
- -- Everything sits on the rock (owner: "move the mini game ui up to and
- -- basically on the rock so they are closer"): `track` follows the rock on
- -- screen; the stars over it, the reel just under it, and once it has landed
- -- the reveal's words under it. The PULL prompt sits under it too while it
- -- is on screen. No panel, no second meter.
- function GV:gameUI()
-  if self.gameGui then return self.gameGui end
-  local me=Players.LocalPlayer
-  local F=self.ctx.flat
-  local gui=Instance.new('ScreenGui');gui.Name='GeodePull';gui.ResetOnSpawn=false;gui.DisplayOrder=20;gui.IgnoreGuiInset=false
-  gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
-  local arts={}
-  local function art(parent,name,size,z) local a=newArt(parent,name,size,z);table.insert(arts,a);return a end
-  -- PULL: a green key, and the word dropping in letter by letter, waving.
-  local prompt=Instance.new('TextButton');prompt.Name='PullPrompt';prompt.AutoButtonColor=false;prompt.Text='';prompt.BorderSizePixel=0
-  prompt.BackgroundTransparency=1;prompt.AnchorPoint=Vector2.new(.5,0);prompt.Position=UDim2.new(.5,0,1,-192);prompt.Size=UDim2.fromOffset(240,72)
-  prompt.Visible=false;prompt.Parent=gui
-  local key=block(prompt,'Key',GO,0,4,64,64);key.ZIndex=2
-  if F then pcall(F.vivid,key,GO,true) end
-  local keyScale=Instance.new('UIScale');keyScale.Parent=key
-  local keyLetter=word(F,key,'Letter','E',36,WHITE);keyLetter.ZIndex=4
-  local pullArt=art(prompt,'Word',58,4)
-  prompt.Activated:Connect(function() if self.promptRec then self:gameStart(self.promptRec) end end)
-  -- On the rock (moved there every frame; its children placed in y).
-  local track=Instance.new('Frame');track.Name='OnRock';track.BackgroundTransparency=1;track.Size=UDim2.fromOffset(0,0);track.Visible=false;track.Parent=gui
-  -- The clovers over it: a row that stays centred and grows as they come.
-  local stars=Instance.new('Frame');stars.Name='Clovers';stars.BackgroundTransparency=1;stars.AnchorPoint=Vector2.new(.5,1)
-  stars.Size=UDim2.fromOffset(0,SW+34);stars.Parent=track
-  -- Over each drone that has given one, its clover.
-  local marks=Instance.new('Frame');marks.Name='DroneClovers';marks.BackgroundTransparency=1;marks.Size=UDim2.fromScale(1,1);marks.Parent=gui
-  -- The reel just under it: the dusk bar with your green grip zone and the
-  -- geode as a white needle; the bar toward the next star as a thin green
-  -- line under it; one word under that.
-  local reel=Instance.new('Frame');reel.Name='Reel';reel.BackgroundTransparency=1;reel.AnchorPoint=Vector2.new(.5,0)
-  reel.Size=UDim2.fromOffset(W,100);reel.Visible=false;reel.Parent=track
-  local bar=Instance.new('Frame');bar.Name='Bar';bar.BackgroundTransparency=1;bar.Size=UDim2.fromOffset(W,H);bar.Parent=reel
-  local trackBar=block(bar,'Track',DUSK,0,0,W,H);trackBar.ZIndex=2
-  if F then local m=F.mesh(trackBar,'dusk');m.ZIndex=2 end
-  local edge=ink(trackBar,3);edge.Name='Edge'
-  local zone=block(trackBar,'Zone',F and WHITE or GO,0,0,120,H);zone.ZIndex=3
-  if F then F.linear(zone,{MINT,GO,GO_DEEP},90) end
-  local flash=block(trackBar,'Flash',WHITE,0,0,W,H);flash.BackgroundTransparency=1;flash.ZIndex=7
-  local needle=block(bar,'Needle',WHITE,0,0,6,H+16);needle.AnchorPoint=Vector2.new(.5,.5);needle.Position=UDim2.fromOffset(W/2,H/2);needle.ZIndex=8
-  ink(needle,2)
-  local line=block(reel,'Progress',INK,0,H+8,W,6);line.BackgroundTransparency=.55
-  local fill=block(line,'Fill',F and WHITE or GO,0,0,0,6);fill.ZIndex=2
-  if F then F.linear(fill,{MINT,GO}) end
-  local call=art(reel,'Call',44,8);call.frame.Position=UDim2.fromOffset(W/2,H+46)
-  local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(W/2,H+40)
-  -- The reveal under it once it has landed: the modifier's name as word art
-  -- with its motion graphics (ModMotion, a layer behind and one in front), a
-  -- small tag over it, its odds under it.
-  -- (ModMotion shakes the reveal about its own place: it sits still in a
-  -- holder, and the holder follows the rock.)
-  local revealAt=Instance.new('Frame');revealAt.Name='RevealAt';revealAt.BackgroundTransparency=1;revealAt.Size=UDim2.fromOffset(0,0);revealAt.Parent=track
-  local roll=Instance.new('Frame');roll.Name='Reveal';roll.BackgroundTransparency=1;roll.AnchorPoint=Vector2.new(.5,0)
-  roll.Size=UDim2.fromOffset(RW,170);roll.Visible=false;roll.Parent=revealAt
-  local back=Instance.new('Frame');back.Name='Behind';back.BackgroundTransparency=1;back.Size=UDim2.fromScale(1,1);back.ZIndex=1;back.Parent=roll
-  local tag=art(roll,'Tag',24,6);tag.frame.Position=UDim2.fromOffset(RW/2,14)
-  local name=art(roll,'Title',60,6);name.frame.Position=UDim2.fromOffset(RW/2,66)
-  local oddsHolder=Instance.new('Frame');oddsHolder.Name='OddsLine';oddsHolder.BackgroundTransparency=1;oddsHolder.AnchorPoint=Vector2.new(.5,.5)
-  oddsHolder.Position=UDim2.fromOffset(RW/2,124);oddsHolder.Size=UDim2.fromOffset(RW,42);oddsHolder.ZIndex=6;oddsHolder.Parent=roll
-  local odds=word(F,oddsHolder,'Odds','',32,WHITE);odds.ZIndex=6;odds.Visible=false
-  local front=Instance.new('Frame');front.Name='InFront';front.BackgroundTransparency=1;front.Size=UDim2.fromScale(1,1);front.ZIndex=9;front.Parent=roll
-  -- (Sized to the window: a small one gets a smaller UI.)
-  local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
-  gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
-  self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,track=track,stars=stars,marks=marks,reel=reel,revealAt=revealAt,
-   call=call,hint=hint,bar=bar,trackBar=trackBar,edge=edge,zone=zone,flash=flash,needle=needle,line=line,fill=fill,roll=roll,back=back,
-   front=front,tag=tag,name=name,odds=odds,oddsHolder=oddsHolder,scale=scale,arts=arts}
-  return self.gameGui
- end
-
------------------------------------------------------------- clovers
+ ------------------------------------------------------------ clovers
  -- A luck clover: four hearts, points in, each lit from the top in its
  -- colour with the ink outline, on a short stem. Returns its parts.
  local function cloverOf(parent,size,z)
@@ -398,6 +334,95 @@ return function(GV,Nodes,Mods,ModFX)
   end
   c.stem.BackgroundColor3=rainbow and RAINBOW[4] or (color and color:Lerp(INK,.35) or LEAF[3])
  end
+
+ ------------------------------------------------------------ the screen
+ -- Everything sits on the rock (owner: "move the mini game ui up to and
+ -- basically on the rock so they are closer"): `track` follows the rock on
+ -- screen; the stars over it, the reel just under it, and once it has landed
+ -- the reveal's words under it. The PULL prompt sits under it too while it
+ -- is on screen. No panel, no second meter.
+ function GV:gameUI()
+  if self.gameGui then return self.gameGui end
+  local me=Players.LocalPlayer
+  local F=self.ctx.flat
+  local gui=Instance.new('ScreenGui');gui.Name='GeodePull';gui.ResetOnSpawn=false;gui.DisplayOrder=20;gui.IgnoreGuiInset=false
+  gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+  local arts={}
+  local function art(parent,name,size,z) local a=newArt(parent,name,size,z);table.insert(arts,a);return a end
+  -- PULL: a green key, and the word dropping in letter by letter, waving.
+  local prompt=Instance.new('TextButton');prompt.Name='PullPrompt';prompt.AutoButtonColor=false;prompt.Text='';prompt.BorderSizePixel=0
+  prompt.BackgroundTransparency=1;prompt.AnchorPoint=Vector2.new(.5,0);prompt.Position=UDim2.new(.5,0,1,-192);prompt.Size=UDim2.fromOffset(240,72)
+  prompt.Visible=false;prompt.Parent=gui
+  local key=block(prompt,'Key',GO,0,4,64,64);key.ZIndex=2
+  if F then pcall(F.vivid,key,GO,true) end
+  local keyScale=Instance.new('UIScale');keyScale.Parent=key
+  local keyLetter=word(F,key,'Letter','E',36,WHITE);keyLetter.ZIndex=4
+  local pullArt=art(prompt,'Word',58,4)
+  prompt.Activated:Connect(function() if self.promptRec then self:gameStart(self.promptRec) end end)
+  -- On the rock (moved there every frame; its children placed in y).
+  local track=Instance.new('Frame');track.Name='OnRock';track.BackgroundTransparency=1;track.Size=UDim2.fromOffset(0,0);track.Visible=false;track.Parent=gui
+  -- The clovers over it: a row that stays centred and grows as they come.
+  local stars=Instance.new('Frame');stars.Name='Clovers';stars.BackgroundTransparency=1;stars.AnchorPoint=Vector2.new(.5,1)
+  stars.Size=UDim2.fromOffset(0,SW+34);stars.Parent=track
+  -- Over each drone that has given one, its clover.
+  local marks=Instance.new('Frame');marks.Name='DroneClovers';marks.BackgroundTransparency=1;marks.Size=UDim2.fromScale(1,1);marks.Parent=gui
+  -- The reel just under it (owner, Nov 28 latest: "simplify and minimilize
+  -- the mini game bar to make it more clear (i assuem i am trying to move
+  -- something into the greenm, it is confusing) it should also fit the game,
+  -- and look less like a carbon copy of fish it"): a tension dial. A half
+  -- circle of square ticks; the green ones are where the rock gives, and
+  -- they wander as it fights; your needle swings round while you hold and
+  -- drops back when you let go: keep it in the green. In its middle the next
+  -- clover grows while you do (no bar under it). One word under it.
+  local reel=Instance.new('Frame');reel.Name='Reel';reel.BackgroundTransparency=1;reel.AnchorPoint=Vector2.new(.5,0)
+  reel.Size=UDim2.fromOffset(DW,DH+70);reel.Visible=false;reel.Parent=track
+  local bar=Instance.new('Frame');bar.Name='Dial';bar.BackgroundTransparency=1;bar.Size=UDim2.fromOffset(DW,DH);bar.Parent=reel
+  local ticks={}
+  for i=1,TICKS do
+   local v=(i-.5)/TICKS
+   local a=math.rad(-90+180*v)
+   local t=block(bar,'Tick',DUSK,0,0,11,20);t.AnchorPoint=Vector2.new(.5,.5);t.ZIndex=3
+   t.Position=UDim2.fromOffset(math.floor(HUB.X+math.sin(a)*R+.5),math.floor(HUB.Y-math.cos(a)*R+.5));t.Rotation=math.deg(a)
+   local st=ink(t,2)
+   ticks[i]={frame=t,v=v,stroke=st}
+  end
+  -- (A needle turns about its holder's middle: the holder sits on the hub.)
+  local L=R-12
+  local hand=Instance.new('Frame');hand.Name='Needle';hand.BackgroundTransparency=1;hand.AnchorPoint=Vector2.new(.5,.5)
+  hand.Size=UDim2.fromOffset(L*2,L*2);hand.Position=UDim2.fromOffset(HUB.X,HUB.Y);hand.ZIndex=5;hand.Parent=bar
+  local needle=block(hand,'Pin',WHITE,0,0,8,L-14);needle.AnchorPoint=Vector2.new(.5,1);needle.Position=UDim2.fromOffset(L,L-14);needle.ZIndex=5
+  ink(needle,2)
+  local tip=block(hand,'Tip',WHITE,0,0,14,14);tip.AnchorPoint=Vector2.new(.5,.5);tip.Position=UDim2.fromOffset(L,14);tip.Rotation=45;tip.ZIndex=6
+  ink(tip,2)
+  local hub=cloverOf(bar,46,8);hub.holder.Position=UDim2.fromOffset(HUB.X,HUB.Y)
+  cloverPaint(hub)
+  local call=art(reel,'Call',44,8);call.frame.Position=UDim2.fromOffset(DW/2,DH+30)
+  local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(DW/2,DH+24)
+  -- The reveal under it once it has landed: the modifier's name as word art
+  -- with its motion graphics (ModMotion, a layer behind and one in front), a
+  -- small tag over it, its odds under it.
+  -- (ModMotion shakes the reveal about its own place: it sits still in a
+  -- holder, and the holder follows the rock.)
+  local revealAt=Instance.new('Frame');revealAt.Name='RevealAt';revealAt.BackgroundTransparency=1;revealAt.Size=UDim2.fromOffset(0,0);revealAt.Parent=track
+  local roll=Instance.new('Frame');roll.Name='Reveal';roll.BackgroundTransparency=1;roll.AnchorPoint=Vector2.new(.5,0)
+  roll.Size=UDim2.fromOffset(RW,170);roll.Visible=false;roll.Parent=revealAt
+  local back=Instance.new('Frame');back.Name='Behind';back.BackgroundTransparency=1;back.Size=UDim2.fromScale(1,1);back.ZIndex=1;back.Parent=roll
+  local tag=art(roll,'Tag',24,6);tag.frame.Position=UDim2.fromOffset(RW/2,14)
+  local name=art(roll,'Title',60,6);name.frame.Position=UDim2.fromOffset(RW/2,66)
+  local oddsHolder=Instance.new('Frame');oddsHolder.Name='OddsLine';oddsHolder.BackgroundTransparency=1;oddsHolder.AnchorPoint=Vector2.new(.5,.5)
+  oddsHolder.Position=UDim2.fromOffset(RW/2,124);oddsHolder.Size=UDim2.fromOffset(RW,42);oddsHolder.ZIndex=6;oddsHolder.Parent=roll
+  local odds=word(F,oddsHolder,'Odds','',32,WHITE);odds.ZIndex=6;odds.Visible=false
+  local front=Instance.new('Frame');front.Name='InFront';front.BackgroundTransparency=1;front.Size=UDim2.fromScale(1,1);front.ZIndex=9;front.Parent=roll
+  -- (Sized to the window: a small one gets a smaller UI.)
+  local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
+  gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
+  self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,track=track,stars=stars,marks=marks,reel=reel,revealAt=revealAt,
+   call=call,hint=hint,bar=bar,ticks=ticks,hand=hand,needle=needle,tip=tip,hub=hub,roll=roll,back=back,
+   front=front,tag=tag,name=name,odds=odds,oddsHolder=oddsHolder,scale=scale,arts=arts}
+  return self.gameGui
+ end
+
+------------------------------------------------------------ clovers
  -- A place in the row for clover k: the row re-centres round it (the others
  -- slide over), and it waits, unseen, for its clover to fly in.
  function GV:gameCloverSlot(g,k)
@@ -405,7 +430,7 @@ return function(GV,Nodes,Mods,ModFX)
   g.slots=g.slots or {}
   local slot=Instance.new('Frame');slot.Name='Clover'..k;slot.BackgroundTransparency=1;slot.AnchorPoint=Vector2.new(.5,0)
   slot.Size=UDim2.fromOffset(SW,SW+34);slot.Parent=ui.stars
-  local c=cloverOf(slot,SW-4,6)
+  local c=cloverOf(slot,SW-6,6)
   c.holder.Position=UDim2.fromOffset(SW/2,SW/2)
   c.scale.Scale=0
   cloverPaint(c)
@@ -487,7 +512,7 @@ return function(GV,Nodes,Mods,ModFX)
   local clock=os.clock()
   local held=UIS:IsKeyDown(Enum.KeyCode.E) or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
   local cam=workspace.CurrentCamera
-  self.game={rec=rec,phase='play',round=1,progress=0,strain=0,zone=.35,zoneV=0,marker=.5,markerV=0,target=.5,retargetAt=0,
+  self.game={rec=rec,phase='play',round=1,progress=0,strain=0,hand=0,handV=0,spot=.62,spotV=0,aim=.62,retargetAt=0,
    given=0,filled=0,qs={},pending={},flyers={},givers={},marks={},revealed=0,starMax=0,roundIn=0,roundTime=0,startAt=clock,
    holding=held,held=held,shake=0,buzz=0,kickY=0,kickV=0,slow=1,fov0=cam and cam.FieldOfView or 70,kickFov=0}
   if me then me:SetAttribute('MA_Reeling',true) end
@@ -507,8 +532,8 @@ return function(GV,Nodes,Mods,ModFX)
   local grip=keyName(true)
   ui.hint:set(grip=='' and 'HOLD' or ('HOLD '..grip),function(i,n) return (grip~='' and i>n-#grip) and GO or PALE end,{wave=3.5,stagger=.04})
   ui.hint:show(clock+.45,'drop')
-  ui.needle.BackgroundColor3=WHITE;ui.edge.Color=INK
-  ui.fill.Size=UDim2.fromOffset(0,6)
+  ui.needle.BackgroundColor3=WHITE;ui.tip.BackgroundColor3=WHITE
+  ui.hand.Rotation=-90
   ui.track.Visible=true;ui.reel.Visible=true
   pop(ui.reel,.4,.4)
   self:gameHud(true)
@@ -606,7 +631,7 @@ return function(GV,Nodes,Mods,ModFX)
    g.givers[droneId]=true
    self:focusFlash('d'..droneId)
    if not g.marks[droneId] then
-    local mark=cloverOf(ui.marks,30,4)
+    local mark=cloverOf(ui.marks,42,4)
     cloverPaint(mark)
     mark.scale.Scale=.2
     TweenService:Create(mark.scale,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
@@ -620,7 +645,7 @@ return function(GV,Nodes,Mods,ModFX)
   local v=cam and cam:WorldToScreenPoint(from)
   local a=(v and v.Z>0) and Vector2.new(v.X,v.Y)/sc or (g.anchor or Vector2.new(300,200))
   self:gameCloverSlot(g,p.k)
-  local fly=cloverOf(ui.gui,30,10)
+  local fly=cloverOf(ui.gui,42,10)
   cloverPaint(fly)
   fly.holder.Position=UDim2.fromOffset(a.X,a.Y)
   table.insert(g.flyers,{clover=fly,from=a,at=clock,k=p.k})
@@ -657,7 +682,7 @@ return function(GV,Nodes,Mods,ModFX)
   for id,mark in pairs(g.marks) do
    local c=self.crew[id] or self.waiting[id]
    local at=c and c.from
-   local v=at and cam:WorldToScreenPoint(at+Vector3.yAxis*2.2)
+   local v=at and cam:WorldToScreenPoint(at+Vector3.yAxis*2.6)
    if v and v.Z>0 then
     mark.holder.Visible=true
     mark.holder.Position=UDim2.fromOffset(math.floor(v.X/sc+.5),math.floor(v.Y/sc+.5))
@@ -678,7 +703,7 @@ return function(GV,Nodes,Mods,ModFX)
   local s=g.slots and g.slots[k]
   if s then
    self:gameStarPaint(s,Mods.color(m),m.fx=='prism')
-   local tile=ModFX.tile(s.slot,m,28);tile.AnchorPoint=Vector2.new(.5,0);tile.Position=UDim2.fromOffset(SW/2,SW+2);tile.ZIndex=6
+   local tile=ModFX.tile(s.slot,m,30);tile.AnchorPoint=Vector2.new(.5,0);tile.Position=UDim2.fromOffset(SW/2,SW+2);tile.ZIndex=6
    pop(tile,1.9,.4)
    local sc=ui.scale.Scale
    self:gameBurst((s.holder.AbsolutePosition+s.holder.AbsoluteSize*.5)/sc,Mods.color(m),10,60)
@@ -873,7 +898,7 @@ return function(GV,Nodes,Mods,ModFX)
   local x=math.clamp(a.X,W/2+16,math.max(W/2+16,size.X-W/2-16))
   ui.track.Position=UDim2.fromOffset(math.floor(x+.5),0)
   ui.stars.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)+.5))
-  local below=math.min(a.Z+14,size.Y-H-80)
+  local below=math.min(a.Z+8,size.Y-DH-90)
   ui.reel.Position=UDim2.fromOffset(0,math.floor(below+.5))
   ui.revealAt.Position=UDim2.fromOffset(0,math.floor(math.min(a.Z+2,size.Y-170)+.5))
  end
@@ -951,29 +976,34 @@ return function(GV,Nodes,Mods,ModFX)
   local crew=0
   for _,c in pairs(self.crew) do if c.rec==rec and c.seen and clock-c.seen<.4 then crew+=1 end end
   if g.phase=='play' then
-   -- The grip zone and the geode on the bar.
+   -- How much of the dial is green (wider with each drone on the rope,
+   -- narrower each clover).
    local width=math.max(T.ZONE_MIN,T.ZONE+T.ZONE_CREW*crew-T.ZONE_ROUND*(g.round-1))
-   -- (Studio test hooks, LocalPlayer attributes: GeodeAutoPlay = stars to
+   local half=width*.5
+   -- (Studio test hooks, LocalPlayer attributes: GeodeAutoPlay = clovers to
    -- play for cleanly before letting go, so a recording runs a whole pull;
-   -- GeodeAutoFail = stars to play for cleanly before playing badly (the
-   -- zone pushed away from the geode), so a recording shows the line giving.)
+   -- GeodeAutoFail = clovers to play for cleanly before playing badly (the
+   -- needle kept out of the green), so a recording shows the line giving.)
    local auto=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoPlay'))
    local bad=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoFail'))
-   if bad and g.given>=bad then g.holding=g.marker<g.zone+width*.5
-   elseif auto or bad then g.holding=g.marker>g.zone+width*.5 and g.given<(auto or bad) end
-   g.zoneV+=(g.holding and T.PUSH or -T.FALL)*dt
-   g.zone+=g.zoneV*dt
-   if g.zone<0 then g.zone=0;g.zoneV=-g.zoneV*T.BOUNCE elseif g.zone>1-width then g.zone=1-width;g.zoneV=-g.zoneV*T.BOUNCE end
+   if bad and g.given>=bad then g.holding=g.hand>=g.spot
+   elseif auto or bad then g.holding=g.hand<g.spot and g.given<(auto or bad) end
+   -- Your needle: round while you hold, back when you let go (it bounces
+   -- off the ends).
+   g.handV+=(g.holding and T.PUSH or -T.FALL)*dt
+   g.hand+=g.handV*dt
+   if g.hand<0 then g.hand=0;g.handV=-g.handV*T.BOUNCE elseif g.hand>1 then g.hand=1;g.handV=-g.handV*T.BOUNCE end
+   -- The green: where the rock gives, wandering in jerks as it fights.
    if clock>=g.retargetAt then
     local rnd=Random.new()
     local jerk=rnd:NextNumber()<.22
-    g.target=math.clamp(jerk and (g.marker<.5 and rnd:NextNumber(.65,.95) or rnd:NextNumber(.05,.35)) or g.marker+rnd:NextNumber(-.3,.3),.04,.96)
+    g.aim=math.clamp(jerk and (g.spot<.5 and rnd:NextNumber(.65,.95) or rnd:NextNumber(.05,.35)) or g.spot+rnd:NextNumber(-.3,.3),half,1-half)
     g.retargetAt=clock+rnd:NextNumber(T.STEP[1],T.STEP[2])/(1+T.ROUND*(g.round-1))
    end
    local spring=T.SPRING*(1+T.ROUND*(g.round-1))
-   g.markerV+=((g.target-g.marker)*spring-g.markerV*T.DAMP)*dt
-   g.marker=math.clamp(g.marker+g.markerV*dt,0,1)
-   local inZone=g.marker>=g.zone and g.marker<=g.zone+width
+   g.spotV+=((g.aim-g.spot)*spring-g.spotV*T.DAMP)*dt
+   g.spot=math.clamp(g.spot+g.spotV*dt,half,1-half)
+   local inZone=math.abs(g.hand-g.spot)<=half
    g.roundTime+=dt
    if inZone then
     g.roundIn+=dt
@@ -983,22 +1013,34 @@ return function(GV,Nodes,Mods,ModFX)
     g.progress=math.max(0,g.progress-T.DRAIN*dt)
     g.strain=math.min(1,g.strain+T.STRAIN*(1+T.STRAIN_ROUND*(g.round-1))*dt)
    end
-   -- The bar: your zone bright while the geode is in it, faint when it is
-   -- out; the needle warms and reddens with the strain, trembling past
-   -- half, and the bar shakes and its edge reddens.
-   ui.zone.Size=UDim2.fromOffset(math.floor(width*W+.5),H);ui.zone.Position=UDim2.fromOffset(math.floor(g.zone*W+.5),0)
-   ui.zone.BackgroundTransparency=inZone and 0 or .5
-   local tremble=(not still and g.strain>.5) and math.noise(clock*30,.5)*(g.strain-.5)*8 or 0
-   ui.needle.Position=UDim2.fromOffset(math.floor(g.marker*W+tremble+.5),H/2)
-   ui.needle.BackgroundColor3=g.strain<.5 and WHITE:Lerp(WARN,g.strain*2) or WARN:Lerp(STRAIN,(g.strain-.5)*2)
-   ui.fill.Size=UDim2.fromOffset(math.floor(g.progress*W+.5),6)
-   ui.edge.Color=INK:Lerp(STRAIN,math.clamp((g.strain-.3)*1.2,0,.8))
+   -- The dial: the green ticks bright while your needle is in them, a
+   -- flash as a clover comes; the rest dark, reddening with the strain. The
+   -- needle gold in the green, warming to red out of it, trembling past half.
+   local flash=math.max(0,1-(clock-(g.flashAt or -10))/.4)
+   local lo,hi=g.spot-half,g.spot+half
+   local off=DUSK:Lerp(STRAIN,math.clamp((g.strain-.35)*1.3,0,.7))
+   for _,t in ipairs(ui.ticks) do
+    local on=t.v>=lo and t.v<=hi
+    local c=on and (inZone and GO or GO_DEEP) or off
+    if flash>0 then c=c:Lerp(WHITE,flash*.8) end
+    t.frame.BackgroundColor3=c
+    t.frame.BackgroundTransparency=on and 0 or .15
+   end
+   local tremble=(not still and g.strain>.5) and math.noise(clock*30,.5)*(g.strain-.5)*10 or 0
+   ui.hand.Rotation=-90+180*g.hand+tremble
+   local hand=inZone and LUCK or (g.strain<.5 and WHITE:Lerp(WARN,g.strain*2) or WARN:Lerp(STRAIN,(g.strain-.5)*2))
+   ui.needle.BackgroundColor3=hand;ui.tip.BackgroundColor3=hand
+   -- The next clover grows in the middle while you hold it in the green.
+   local k=g.progress
+   -- (As one is given it stands full size a moment before the next starts.)
+   ui.hub.scale.Scale=math.max(.42+.58*k+(inZone and .04*math.sin(clock*14) or 0),1.3*flash)
+   for _,leaf in ipairs(ui.hub.leaves) do leaf.label.TextTransparency=.55*(1-k)*(1-flash);leaf.stroke.Transparency=.4*(1-k)*(1-flash) end
    g.slip=still and 0 or math.max(0,g.strain-.35)*7
    if g.held or g.given>0 then ui.hint:hide(clock) end
-   -- The reel's sound (Fisch reels click as the catch comes in): a ratchet
-   -- click for every bit of real progress, climbing toward the star; a
-   -- catch as the geode comes back into your grip and a swish as it slips
-   -- out; the line creaks as the strain bites, harder each step.
+   -- The reel's sound: a ratchet click for every bit the clover grows,
+   -- climbing toward it; a catch as your needle comes back into the green
+   -- and a swish as it slips out; the line creaks as the strain bites,
+   -- harder each step.
    if audio then
     if inZone then
      g.tickAcc=(g.tickAcc or 0)+math.max(0,g.progress-(g.lastProgress or g.progress))
@@ -1028,17 +1070,16 @@ return function(GV,Nodes,Mods,ModFX)
      self:gameCall(clock,'PERFECT',LUCK,{rainbow=true,stagger=.03},.9)
      if audio then audio:play('parcel_latch',nil,{level=.6,pitch=1.5}) end
     end
-    ui.flash.BackgroundTransparency=.05
-    TweenService:Create(ui.flash,TweenInfo.new(.45),{BackgroundTransparency=1}):Play()
+    g.flashAt=clock
+    ui.hub.scale.Scale=1.5
     g.kickV+=160
     g.round+=1;g.progress=0;g.roundIn=0;g.roundTime=0;g.lastProgress=0;g.tickAcc=0;g.wasIn=nil
-    ui.fill.Size=UDim2.fromOffset(0,6)
     if g.given>=math.max(1,g.starMax) then g.phase='done';g.doneAt=clock end
    elseif g.strain>=1 then
     -- The line gives: it ends early, with the stars it has.
     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish',fail=true}) end
     g.phase='finale';g.finaleAt=clock;g.fail=true
-    ui.edge.Color=STRAIN;ui.needle.BackgroundColor3=STRAIN
+    ui.needle.BackgroundColor3=STRAIN;ui.tip.BackgroundColor3=STRAIN
    end
   elseif g.phase=='done' then
    -- Every star given: once the server has counted them all, the charge.
