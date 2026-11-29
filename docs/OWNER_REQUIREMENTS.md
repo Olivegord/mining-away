@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest) — a test area by spawn
+
+"add a test area near spawn to test without having to go out and actually dig"
+
+Read: for testing the pull (and what comes after it) in Studio: geodes ready to rope a short walk from spawn, coming back after each pull. Not for live players. Built in PROJECT_STATE.
+
 ## November 28 (latest) — more satisfying and fun; fix issues
 
 "research and make game more satisfying and fun and fix issues more"
