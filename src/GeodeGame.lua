@@ -399,7 +399,7 @@ return function(GV,Nodes,Mods,ModFX)
   if F then F.linear(zone,{MINT,GO,GO_DEEP},90) end
   local mark=cloverOf(bar,56,8);mark.holder.Position=UDim2.fromOffset(0,H/2)
   cloverPaint(mark)
-  local call=art(reel,'Call',44,8);call.frame.Position=UDim2.fromOffset(W/2,H+64)
+  local call=art(track,'Call',44,9)
   local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(W/2,H+60)
   -- Your luck, as the clovers merge at the end (over the rock).
   local luck=art(track,'Luck',72,9)
@@ -718,10 +718,11 @@ return function(GV,Nodes,Mods,ModFX)
    local sc=ui.scale.Scale
    local f=ui.luck.frame
    local at=(f.AbsolutePosition+f.AbsoluteSize*.5)/sc
-   ring.Position=UDim2.fromOffset(at.X,at.Y);ring.Size=UDim2.fromOffset(f.AbsoluteSize.X/sc,f.AbsoluteSize.Y/sc);ring.Rotation=0;ring.ZIndex=8;ring.Parent=ui.gui
+   local side=math.max(f.AbsoluteSize.X,f.AbsoluteSize.Y)/sc
+   ring.Position=UDim2.fromOffset(at.X,at.Y);ring.Size=UDim2.fromOffset(side,side);ring.Rotation=0;ring.ZIndex=8;ring.Parent=ui.gui
    local stroke=Instance.new('UIStroke');stroke.Color=(g.luckX or 1)>=16 and LUCK or LEAF[2];stroke.Thickness=8;stroke.LineJoinMode=Enum.LineJoinMode.Miter;stroke.Parent=ring
    local grow=TweenInfo.new(.7,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
-   TweenService:Create(ring,grow,{Size=UDim2.fromOffset(f.AbsoluteSize.X/sc*6,f.AbsoluteSize.Y/sc*14)}):Play()
+   TweenService:Create(ring,grow,{Size=UDim2.fromOffset(side*4.5,side*4.5),Rotation=i%2==0 and 12 or -12}):Play()
    TweenService:Create(stroke,grow,{Transparency=1,Thickness=2}):Play()
    game:GetService('Debris'):AddItem(ring,.75)
   end
@@ -978,6 +979,8 @@ return function(GV,Nodes,Mods,ModFX)
   ui.track.Position=UDim2.fromOffset(math.floor(x+.5),0)
   ui.stars.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)+.5))
   ui.luck.frame.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)-34-SW*.5+.5))
+  -- (PERFECT just over the clovers, the reward it is about.)
+  ui.call.frame.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)-SW-60+.5))
   -- The bar: just under the rock (kept on screen).
   ui.reel.Position=UDim2.fromOffset(0,math.floor(math.min(a.Z+4,size.Y-H-120)+.5))
   ui.revealAt.Position=UDim2.fromOffset(0,math.floor(math.min(a.Z+2,size.Y-170)+.5))
