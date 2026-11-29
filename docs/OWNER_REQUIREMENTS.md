@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest) — rubble shrinks away: lag from running round breaking rock
+
+"so there is lag if you just run around breaking pieces. make it so all rock parts slowly shrink over time with a curve that gets faster"
+
+Read: every rubble piece left to vacuum shrinks with its age, slowly at first and faster toward the end, and is gone; the pile goes with it. This supersedes Nov 23's "picked up when you touch it instead of fading overtime" (piles kept 900 s). Built in PROJECT_STATE.
+
 ## November 28 (latest) — border walls: elegant, smooth, only the part beside you
 
 "make the border walls look better and less choppy and nasty; the entire wall should not show whne you are near say just an edge of it, and it should be a more elegant solution that is less jarring"

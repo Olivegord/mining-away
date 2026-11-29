@@ -1,3 +1,14 @@
+## November 28 (latest) — rubble shrinks on an ease-in curve and goes at 45 s; resting rubble no longer redrawn every frame (`4f08063`)
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 28 latest, rubble shrinks away). On `codex/rubble-shrink`, merged with `main` (`a85465e`) and installed by `tools/studio_apply.py` in shared Edit of DRONEREVOLUTION (place 124078027733625, universe 10774898335), Team Create save 800, install commit `18fed0a`; all seven Sources match `a85465e`; canonical `build/DRONE_GAME.rbxl` sha256 `e10a4231…`. Studio left open in Edit. **Not published.**
+
+- **A pile's life** (`DigCube.RUBBLE_LIFE` 45 s, `DigCube.rubbleScale` = 1 − u², u = age / life): counted from the dust part's `Born` on the server clock, so the server and every client agree. The server drops the pile at that age (`DUST_KEEP`, was 900 s); rock not vacuumed by then is lost. At 15 s a piece is 89% of its size, 30 s 56%, 40 s 21%.
+- **The pieces** (`DigCubeView`): a resting collectible piece shrinks in 1% steps (`V.AGE_STEP`), lowered as it shrinks so its foot stays on the rock (and its rest height with it), and is dropped under 5% (`V.AGE_GONE`). Pieces set aside by the pile cap, and pieces drawn by hand without the collision groups, age too; no fallback pile is drawn for a pile that has aged out; kept rubble of a torn-down view is let go after the life (was 900 s). Woken pieces keep their size while they tumble and catch up when they rest.
+- **Less work per frame:** a piece that has neither moved nor shrunk is no longer rewritten (every resting piece's parts had their CFrame set every frame).
+- **Checked:** all seven Sources compile in Studio.
+
+**Not verified:** all of it in Play (the owner tests gameplay): how the shrink reads, whether 45 s leaves enough time to vacuum, and the frame-rate gain.
+
 ## November 28 (latest) — border walls are a soft veil that lights up only beside you
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 28, border walls). On `main`; installed by `tools/studio_apply.py` (see the install commit after this one). **Not published.**
