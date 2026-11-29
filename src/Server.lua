@@ -154,6 +154,7 @@ local function publish(p)
  if not p.player.Parent then return end
  if scene.leaderstats then scene.leaderstats(p) end
  p.player:SetAttribute('MA_Artifacts',data(p).artifacts or 0)
+ p.player:SetAttribute('MA_ModsSeen',data(p).modsSeen or 0)
  local copy={}
  for key,value in pairs(data(p)) do if key~='seed' and key~='receipts' then copy[key]=Pro.clone(value) end end
  copy.capacity=Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
@@ -1223,6 +1224,8 @@ function scene.spawnOrePickup(template,drop,position,velocity,color)
  if drop.digTier then chip:SetAttribute('DigGem',true) end
  -- (A pulled geode's ore: its odds and modifiers for its label, PickupView.)
  if drop.oreOdds then chip:SetAttribute('OreOdds',drop.oreOdds);chip:SetAttribute('OreMods',drop.oreMods or '');chip:SetAttribute('GeodeOre',true) end
+ -- (Its ore's name, for the catch card over it: PickupView, OreModFX.catch.)
+ if drop.oreName then chip:SetAttribute('OreName',drop.oreName) end
  chip:SetAttribute('SpawnAt',launchAt);chip:SetAttribute('ExpiresAt',scene.oreTimedMods(drop)==0 and OreDrops.deadline(launchAt,drop.returnUntil) or nil);chip:SetAttribute('FloorY',drop.floor);chip:SetAttribute('Homing',false)
  chip:SetAttribute('PickupId',pickupSerial);chip:SetAttribute('Position',position);chip:SetAttribute('Velocity',velocity);chip:SetAttribute('SnapshotAt',launchAt)
  if drop.oreArc then
@@ -5707,6 +5710,10 @@ function scene.geodeCommand(p,action,payload)
   if bit then
    game.mask=bit32.bor(game.mask,bit)
    table.insert(game.mods,bit);table.insert(game.odds,M.oneIn(chance))
+   -- (Kept: every modifier you have rolled, so the carousel can mark a
+   -- first one NEW; GeodeGame reads MA_ModsSeen as the pull starts.)
+   local prof=data(p)
+   if prof and not bit32.btest(prof.modsSeen or 0,bit) then prof.modsSeen=bit32.bor(prof.modsSeen or 0,bit);p.dirty=true;p.publishDirty=true end
   end
   local total=1
   for _,n in ipairs(game.odds) do total*=n end
@@ -5815,7 +5822,7 @@ function scene.geodeOre(node)
  scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId='dig:gem:'..scene.digNextGem(),
   material=cargo,tierMaterial=ore.material,value=Workshop.saleItem(cargo).cash,stone=false,rareGem=true,units=1,raw=true,oreArc=false,
   floor=floor+.22,reachBonus=0,modifiers=roll.mask,digTier=tier,digVolume=DigCube.GEM_VOL,digRoll=roll,
-  chipSize=G.oreSize(node.r),oreOdds=node.odds or 1,oreMods=part:GetAttribute('Mods') or '',returnUntil=now+DigCube.PLOT.gemWait},
+  chipSize=G.oreSize(node.r),oreOdds=node.odds or 1,oreMods=part:GetAttribute('Mods') or '',oreName=ore.name,returnUntil=now+DigCube.PLOT.gemWait},
   at,Vector3.zero,color)
  p.dirty=true;p.publishDirty=true
 end

@@ -736,9 +736,9 @@ function GV:keep(rec)
  glint:Emit(self:reduced() and 8 or 30)
  local flash=Instance.new('PointLight');flash.Color=rec.light;flash.Range=rec.r*5+10;flash.Brightness=5;flash.Shadows=false;flash.Parent=holder
  table.insert(self.flashes,{light=flash,at=os.clock(),life=.6,peak=5})
- if self.ctx.audio then self.ctx.audio:play('gem_ready',at,{level=.7,pitch=1}) end
  task.delay(2,function() holder:Destroy() end)
  self:clear(rec)
+ if self.ctx.audio then self.ctx.audio:play('gem_ready',at,{level=.7,pitch=1}) end
 end
 -- Whether a gem should be built now: dug to, loose, on a rope or flying,
 -- or still buried but close to the camera (so a fresh dig never shows an

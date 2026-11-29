@@ -453,10 +453,27 @@ function V.new(root,parent,audio,reducedMotion)
   -- ui icon ... and the final odds of the ore too"): the geodes' looks
   -- (OreModFX) on its crystal, and its tiles and odds over it.
   local mask=source:GetAttribute('RockModifiers') or 0
-  if V.modFX and r.digGem and mask~=0 then
+  local geodeOre=r.digGem and source:GetAttribute('GeodeOre')==true
+  if V.modFX and r.digGem and (mask~=0 or geodeOre) then
    pcall(function()
-    r.modFX=V.modFX.attach(view,mask,{size=view.Size*(r.displayScale or 1)})
-    r.modLabel=V.modFX.label(view,mask,source:GetAttribute('OreOdds'))
+    if mask~=0 then r.modFX=V.modFX.attach(view,mask,{size=view.Size*(r.displayScale or 1)}) end
+    -- Your pulled ore, just landed: the catch card over it first (its name,
+    -- tiles, odds, weight and price: OreModFX.catch, Nov 28), then the
+    -- small label.
+    local fresh=geodeOre and source:GetAttribute('Owner')==player.UserId
+     and workspace:GetServerTimeNow()-(tonumber(source:GetAttribute('SpawnAt')) or 0)<3
+    if fresh and V.modFX.catch then
+     local card=V.modFX.catch(view,mask,{name=source:GetAttribute('OreName'),kg=source:GetAttribute('GemWeight'),
+      value=source:GetAttribute('CargoValue'),odds=source:GetAttribute('OreOdds'),color=source.Color})
+     r.modLabel=card
+     task.delay(4.5,function()
+      if r.modLabel~=card then return end
+      card:Destroy()
+      r.modLabel=(mask~=0 and view.Parent) and V.modFX.label(view,mask,source:GetAttribute('OreOdds')) or nil
+     end)
+    elseif mask~=0 then
+     r.modLabel=V.modFX.label(view,mask,source:GetAttribute('OreOdds'))
+    end
    end)
   end
   self.records[source]=r;self.byId[id]=r;sample(r,source,workspace:GetServerTimeNow())

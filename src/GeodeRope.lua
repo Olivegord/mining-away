@@ -429,7 +429,18 @@ return function(GV,Nodes)
   self:rocks(clock)
   local from=camera.CFrame.Position
   local hit=workspace:Raycast(from,at-from,self.rockParams)
-  rec.sight=not hit or (hit.Position-at).Magnitude<rec.r*1.4
+  local clear=not hit or (hit.Position-at).Magnitude<rec.r*1.4
+  -- (A geode deep in a pit lost its chip when the camera, up and behind
+  -- you, looked at it over the pit's rim; what your head sees counts too.)
+  if not clear then
+   local me=Players.LocalPlayer
+   local head=me and me.Character and me.Character:FindFirstChild('Head')
+   if head and head:IsA('BasePart') then
+    local h=workspace:Raycast(head.Position,at-head.Position,self.rockParams)
+    clear=not h or (h.Position-at).Magnitude<rec.r*1.4
+   end
+  end
+  rec.sight=clear
   return rec.sight
  end
  function GV:stepChip(mine,clock,serverNow)

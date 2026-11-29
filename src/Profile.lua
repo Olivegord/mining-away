@@ -160,6 +160,9 @@ function P.validate(p,uid)
  local toolsOK,toolsError=Consumables.validate(p.consumables);if not toolsOK then return false,toolsError end
  local gearOK,gearError=Shops.validateGear(p.gear);if not gearOK then return false,gearError end
  if p.artifacts~=nil and not integer(p.artifacts) then return false,'Invalid artifact count' end
+ -- (Every ore modifier you have ever rolled, one bit each (OreMods): the pull's
+ -- carousel marks a first one NEW. Optional; older saves have none.)
+ if p.modsSeen~=nil and (not integer(p.modsSeen) or p.modsSeen<0 or p.modsSeen>65535) then return false,'Invalid ore modifier log' end
  if p.newStart~=nil and p.newStart~=true then return false,'Invalid new start flag' end
  if p.tutorial~=nil and (not integer(p.tutorial) or p.tutorial<1 or p.tutorial>P.TUTORIAL_DONE) then return false,'Invalid tutorial step' end
  if not integer(p.prestiges) or not integer(p.purchasedDrones) or not integer(p.revision) or not integer(p.seed) or not integer(p.nextDroneSerial) then return false,'Invalid permanent counters' end

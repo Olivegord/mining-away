@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest) — more satisfying and fun; fix issues
+
+"research and make game more satisfying and fun and fix issues more"
+
+Read: an open brief inside the cozy, simple, physical direction. Find real faults (the owner's own Play logs as well as the code) and fix them; make the core moments land harder through feel (sound, rumble, the reveal) rather than new systems. Findings in [LUCK_UI_RESEARCH](LUCK_UI_RESEARCH.md); built in PROJECT_STATE.
+
 ## November 28 (later) — UI research: vivid, fewer containers; the pull UI first
 
 "research ui. ui ui ui. currently the pulling ui is really bad. it looks bland, ugly, and uses most space on containers and ugly ui. research fisch, fish it, steal an egg, throw food for animals and how they do their luck based and pulling stuff. notice how colorful everything is. if you find other findings, apply it to other ui while keeping the vibe of the game. the oen thing i am noticing is there are too many redundant colors and containers. it needs to be more vibrant, and less slop"

@@ -576,7 +576,9 @@ function Soundscape:play(name,position,options)
  if self.closed or self.effectsMuted or not cue or self.voices>=(cue.reserved and 25 or 22) or now<(self.cooldowns[name] or 0) then return end
  if (self.cueVoices[name] or 0)>=(cue.maxVoices or 5) then return end
  if position and self:_distance(position)>(cue.range or 80) then return end
- self.cooldowns[name]=now+cue.cooldown
+ -- (A loop cue played once, e.g. gem_ready, has no cooldown or length:
+ -- it threw here and cut short whatever played it, Nov 28.)
+ self.cooldowns[name]=now+(cue.cooldown or .1)
  local sound,anchor,_,clipDuration=self:_voice(name,position,false,options);if not sound then return end
  local volume=cue.volume/math.sqrt(1+self.voices*.07)*(options and options.level or 1)
  if options and options.pitch then sound.PlaybackSpeed*=options.pitch end
@@ -586,6 +588,7 @@ function Soundscape:play(name,position,options)
  if not cue.instant then fade(sound,cue.attack or .025,volume) end
  -- Imported clips keep their decay, including when pitch lowers playback speed.
  local duration=clipDuration and clipDuration/math.max(.1,sound.PlaybackSpeed) or cue.duration
+  or (sound.TimeLength>0 and math.min(4,sound.TimeLength/math.max(.1,sound.PlaybackSpeed))) or 1.5
  local tail=clipDuration and .035 or .22
  task.delay(math.max(.05,duration-tail),function() if sound.Parent then fade(sound,clipDuration and .03 or .18,0) end end)
  Debris:AddItem(anchor or sound,duration+.10)

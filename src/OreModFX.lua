@@ -178,5 +178,45 @@ return function(Mods)
   gui.Parent=adornee
   return gui
  end
+ -- The catch card (Fish It holds the catch over your head: the fish, "1 in
+ -- N" in its rarity colour, its name and weight; Throw Food For Animals
+ -- stacks name, size and value): over a pulled ore for a few seconds after
+ -- it lands, then it settles into the small label (FX.label). No box: the
+ -- ore's name big and lit in its colour, its modifier tiles, its odds in the
+ -- tier colour, its weight and what it sells for. info: name, kg, value,
+ -- odds, color. Returns the BillboardGui.
+ function FX.catch(adornee,mask,info)
+  local F=FX.flat
+  local mods=Mods.ofMask(mask)
+  local gui=Instance.new('BillboardGui');gui.Name='OreCatch';gui.Adornee=adornee;gui.AlwaysOnTop=true;gui.LightInfluence=0
+  gui.Size=UDim2.fromOffset(380,176);gui.StudsOffsetWorldSpace=Vector3.new(0,adornee.Size.Y*.5+3.4,0);gui.MaxDistance=160
+  local root=Instance.new('Frame');root.Name='Card';root.BackgroundTransparency=1;root.AnchorPoint=Vector2.new(.5,1)
+  root.Position=UDim2.fromScale(.5,1);root.Size=UDim2.fromScale(1,1);root.Parent=gui
+  local pop=Instance.new('UIScale');pop.Scale=.25;pop.Parent=root
+  local y=0
+  local function line(h)
+   local holder=Instance.new('Frame');holder.BackgroundTransparency=1;holder.Position=UDim2.fromOffset(0,y);holder.Size=UDim2.new(1,0,0,h);holder.Parent=root
+   y+=h+4
+   return holder
+  end
+  local name=FX.word(line(48),string.upper(info.name or 'Ore'),44,WHITE)
+  if F and info.color then F.shine(name,info.color) end
+  if #mods>0 then
+   local row=line(30)
+   local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.HorizontalAlignment=Enum.HorizontalAlignment.Center
+   list.Padding=UDim.new(0,4);list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=row
+   for i,m in ipairs(mods) do FX.tile(row,m,30).LayoutOrder=#mods-i end
+  end
+  if info.odds and info.odds>1 then FX.odds(line(34),info.odds,30) end
+  -- Weight in white, value in cash gold.
+  local money=F and F.money and F.money(info.value or 0) or ('$'..tostring(math.floor(info.value or 0)))
+  local facts=FX.word(line(28),'',24,WHITE);facts.RichText=true
+  facts.Text=string.format('%.1f kg  <font color="#FFCC33">%s</font>',info.kg or 0,money)
+  -- (Sized to what it holds; the card grows up from its foot.)
+  gui.Size=UDim2.fromOffset(380,y)
+  gui.Parent=adornee
+  TweenService:Create(pop,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+  return gui
+ end
  return FX
 end

@@ -55,6 +55,7 @@ return function(GV,Nodes,Mods,ModFX)
   PERFECT=.95, -- a round this clean rolls with luck x2
   CAMERA_IN=.7,CAMERA_OUT=.75,
   TYPE=.03, -- seconds a letter of the landed name takes to type in
+  TICK=.03, -- break progress per reel click (Fisch's reel clicks: ~13 a second held clean, faster with drones)
  }
  local W,H=600,44 -- the bar (px at UIScale 1)
  local CARD,TILE=100,88 -- the carousel's step and tile
@@ -134,6 +135,10 @@ return function(GV,Nodes,Mods,ModFX)
   -- "+ DRONE" over the bar's end as one joins.
   local crewPop=word(F,reel,'CrewPop','+ DRONE',26,GO);crewPop.AnchorPoint=Vector2.new(1,1);crewPop.Position=UDim2.new(1,0,0,48)
   crewPop.Size=UDim2.fromOffset(180,30);crewPop.TextXAlignment=Enum.TextXAlignment.Right;crewPop.Visible=false
+  -- "PERFECT" over the bar when a round was clean (it rolls with luck x2):
+  -- the skill is rewarded the moment it happens, not only on the carousel.
+  local perfect=word(F,reel,'Perfect','PERFECT',34,LUCK);perfect.AnchorPoint=Vector2.new(.5,1);perfect.Position=UDim2.new(.5,0,0,-2)
+  perfect.Size=UDim2.fromOffset(260,40);perfect.Visible=false
   -- The carousel: tiles running through a window with no frame (its edges
   -- fade), a white pointer above and below the middle; under it, once it
   -- lands, a gold LUCKY tag, the name huge and lit in its colour (typing
@@ -173,7 +178,7 @@ return function(GV,Nodes,Mods,ModFX)
   local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
   self.gameGui={gui=gui,prompt=prompt,promptScale=promptScale,keyLetter=keyLetter,reel=reel,hint=hint,mods=mods,track=track,fill=fill,
-   zone=zone,marker=marker,core=core,flash=flash,strain=strain,crewPop=crewPop,carousel=carousel,window=window,slots=slots,
+   zone=zone,marker=marker,core=core,flash=flash,strain=strain,crewPop=crewPop,perfect=perfect,carousel=carousel,window=window,slots=slots,
    tag=tag,name=name,odds=odds,CW=CW,scale=scale}
   return self.gameGui
  end
@@ -207,17 +212,39 @@ return function(GV,Nodes,Mods,ModFX)
   self.game={rec=rec,phase='play',round=1,progress=0,strain=0,zone=.35,zoneV=0,marker=.5,markerV=0,target=.5,retargetAt=0,
    joinTime=0,crewSent=0,roundIn=0,roundTime=0,breaksSeen=rec.part:GetAttribute('Stage') or 0,startAt=os.clock(),holding=held,held=held,shake=0}
   if me then me:SetAttribute('MA_Reeling',true) end
+  -- The modifiers you had rolled before this pull (a first one lands NEW).
+  self.game.seen=me and tonumber(me:GetAttribute('MA_ModsSeen')) or 0
   local ui=self.gameGui
   ui.prompt.Visible=false
   for _,c in ipairs(ui.mods:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
   local grip=keyName(true)
   ui.hint.Text=grip=='' and 'HOLD' or ('HOLD  '..grip)
-  ui.fill.Size=UDim2.fromOffset(0,H);ui.strain.Visible=false;ui.crewPop.Visible=false;ui.popAt=nil
+  ui.fill.Size=UDim2.fromOffset(0,H);ui.strain.Visible=false;ui.crewPop.Visible=false;ui.popAt=nil;ui.perfect.Visible=false;ui.perfectAt=nil
   ui.reel.Visible=true;ui.reel.Position=UDim2.new(.5,0,1,-40)
   TweenService:Create(ui.reel,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,1,-96)}):Play()
   if self.ctx.audio then self.ctx.audio:play('geode_windup',rec.part.Position,{level=.6,pitch=.9}) end
  end
+ -- Rumble (gamepad; a phone's own motor on touch): a steady hum while the
+ -- geode is in your grip, climbing with the break, and a buzz that decays
+ -- (a break, the strain biting, the landing). Off when the pull ends.
+ function GV:gameRumble(steady,buzz)
+  local last=UIS:GetLastInputType()
+  local pad=last~=nil and string.find(last.Name,'Gamepad')~=nil
+  local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
+  local small=(pad or touch) and math.clamp(steady+buzz*.5,0,1) or 0
+  local large=pad and math.clamp(buzz*.8,0,1) or 0
+  local sent=self.rumbleSent or {0,0}
+  if math.abs(small-sent[1])<.02 and math.abs(large-sent[2])<.02 and not ((small==0 and sent[1]>0) or (large==0 and sent[2]>0)) then return end
+  self.rumbleSent={small,large}
+  pcall(function()
+   local haptics=game:GetService('HapticService')
+   haptics:SetMotor(Enum.UserInputType.Gamepad1,Enum.VibrationMotor.Small,pad and small or 0)
+   haptics:SetMotor(Enum.UserInputType.Gamepad1,Enum.VibrationMotor.Large,large)
+   haptics:SetMotor(Enum.UserInputType.Touch,Enum.VibrationMotor.Small,(touch and not pad) and small or 0)
+  end)
+ end
  function GV:gameEnd()
+  self:gameRumble(0,0)
   local me=Players.LocalPlayer
   if me then me:SetAttribute('MA_Reeling',nil) end
   local cam=workspace.CurrentCamera
@@ -324,8 +351,16 @@ return function(GV,Nodes,Mods,ModFX)
     if rainbow then F.rainbow(ui.odds)
     elseif ui.odds:FindFirstChild('Shine') then F.rainbow(ui.odds,false).Enabled=false end
    end
-   ui.tag.Visible=(s.luck or 1)>=1.95
+   -- The tag: NEW (green) the first time you ever roll it (Fish It marks a
+   -- first catch NEW), LUCKY x2 (gold) for a clean round's roll.
+   local new=not bit32.btest(g.seen or 0,s.bit)
+   g.seen=bit32.bor(g.seen or 0,s.bit)
+   local lucky=(s.luck or 1)>=1.95
+   ui.tag.RichText=true
+   ui.tag.Text=(new and '<font color="#40E278">NEW</font>' or '')..((new and lucky) and '   ' or '')..(lucky and 'LUCKY  x2' or '')
+   ui.tag.Visible=new or lucky
    if ui.tag.Visible then pop(ui.tag,1.6,.35) end
+   if new and self.ctx.audio then self.ctx.audio:play('upgrade',nil,{level=.5,pitch=1.2}) end
    if self.ctx.audio then
     self.ctx.audio:play('pack_land',nil,{level=.9,pitch=1.1})
     self.ctx.audio:play('gem_reveal',nil,{level=.6+math.min(.4,s.oneIn/200),pitch=1.15-math.min(.3,s.oneIn/400)})
@@ -443,7 +478,7 @@ return function(GV,Nodes,Mods,ModFX)
   if stage>g.breaksSeen then
    g.breaksSeen=stage
    local bits=Mods.parse(part:GetAttribute('Mods'));local odds=Mods.parse(part:GetAttribute('ModOdds'))
-   g.shake=1.1;g.shakeClock=clock
+   g.shake=1.1;g.shakeClock=clock;g.buzz=1
    -- The full bar flashes white and settles back.
    ui.fill.Size=UDim2.fromOffset(W,H)
    ui.flash.BackgroundTransparency=.1
@@ -506,9 +541,35 @@ return function(GV,Nodes,Mods,ModFX)
    ui.track.BackgroundColor3=INK:Lerp(STRAIN,math.clamp((g.strain-.3)*.9,0,.55))
    ui.hint.Visible=not g.held and g.round==1
    ui.mods.Visible=not ui.hint.Visible
+   -- The reel's sound (Fisch reels click as the catch comes in): a ratchet
+   -- click for every bit of real progress, climbing toward the break (so a
+   -- crew on the rope clicks faster); a catch as the geode comes back into
+   -- your grip and a swish as it slips out; the line creaks as the strain
+   -- bites, harder each step.
+   local audio=self.ctx.audio
+   if audio then
+    if inZone then
+     g.tickAcc=(g.tickAcc or 0)+math.max(0,g.progress-(g.lastProgress or g.progress))
+     if g.tickAcc>=T.TICK then g.tickAcc=0;audio:play('click',nil,{level=.3+.3*g.progress,pitch=.85+.75*g.progress}) end
+    end
+    if g.wasIn~=nil and g.wasIn~=inZone then
+     if inZone then audio:play('claw_snap',nil,{level=.3,pitch=1.3}) else audio:play('flag_swish',nil,{level=.55,pitch=.7}) end
+    end
+    local band=math.floor(g.strain*4+1e-6)
+    if band>(g.strainBand or 0) and band>=2 then
+     audio:play('geode_crack',nil,{level=.2+.12*band,pitch=.5+.05*band});g.buzz=math.max(g.buzz or 0,.25*band)
+    end
+    g.strainBand=band
+   end
+   g.wasIn=inZone;g.lastProgress=g.progress
+   g.steady=(inZone and g.holding) and .06+.14*g.progress or 0
    if g.progress>=1 then
     -- A break: the server rolls; wait for it (or carry on if it says no).
     local q=g.roundTime>0 and g.roundIn/g.roundTime or 0
+    if q>=T.PERFECT then
+     ui.perfect.Visible=true;ui.perfectAt=clock;pop(ui.perfect,1.8,.35)
+     if self.ctx.audio then self.ctx.audio:play('parcel_latch',nil,{level=.6,pitch=1.5}) end
+    end
     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='break',q=q}) end
     g.phase='wait';g.waitAt=clock
    elseif g.strain>=1 then
@@ -523,10 +584,22 @@ return function(GV,Nodes,Mods,ModFX)
      if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish'}) end
      g.phase='finale';g.finaleAt=clock
     else
-     g.phase='play';g.round+=1;g.progress=0;g.roundIn=0;g.roundTime=0
+     g.phase='play';g.round+=1;g.progress=0;g.roundIn=0;g.roundTime=0;g.lastProgress=0;g.tickAcc=0;g.wasIn=nil
     end
    end
   end
+  -- "PERFECT" holds a moment, then rises and fades.
+  if ui.perfectAt then
+   local age=clock-ui.perfectAt
+   local fade=math.clamp((age-.9)/.4,0,1)
+   ui.perfect.Position=UDim2.new(.5,0,0,-2-math.floor(16*ease(age/1.3)+.5))
+   ui.perfect.TextTransparency=fade
+   local ink=ui.perfect:FindFirstChild('Ink');if ink then ink.Transparency=fade end
+   if age>1.3 then ui.perfectAt=nil;ui.perfect.Visible=false end
+  end
+  -- Rumble: the steady hum only while you work the reel; buzzes decay.
+  g.buzz=math.max(0,(g.buzz or 0)-dt*2.5)
+  self:gameRumble(g.phase=='play' and (g.steady or 0) or 0,g.buzz)
   -- "+ DRONE" rises and fades.
   if ui.popAt then
    local age=clock-ui.popAt
@@ -546,7 +619,7 @@ return function(GV,Nodes,Mods,ModFX)
    flyAt=part.Parent and (part:GetAttribute('FlyAt') or 0) or 0
    local up=g.aborted or (flyAt>0 and serverNow>flyAt+1.55) or clock-g.finaleAt>12
    if up and not g.out then g.out=clock;g.outFrom=workspace.CurrentCamera.CFrame end
-   if flyAt>0 and not g.landShook and serverNow>=(part:GetAttribute('LandAt') or 1e18) then g.landShook=true;g.shake=1.4;g.shakeClock=clock end
+   if flyAt>0 and not g.landShook and serverNow>=(part:GetAttribute('LandAt') or 1e18) then g.landShook=true;g.shake=1.4;g.shakeClock=clock;g.buzz=1 end
   end
   if self:gameCamera(g,clock,serverNow) then self:gameEnd() end
  end
