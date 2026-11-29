@@ -1,40 +1,45 @@
 -- The pull minigame (owner, Nov 28: "once you start pulling yourself and
 -- make the line taut, there should be a ui prompt to pull! this enters the
--- player into a pulling minigame ... (look at roblox charts games, i think
--- fish it ui might be a good one to take) once the player enters the pulling
--- minigame the camera animates so that is shows both the player and the
--- rock on the same line (so on screen space the rock is above the player) if
--- you do good on this minigame, your drones slowly join in, shooting their
--- grapple hooks with force ... the three pauses are also when the modifiers
--- are applied ... a clipped carasol that spins super fast with motion blur
--- and lands on a modifer pretty quickly (so lots of drag on that) this needs
--- ticking sound effects and also a land sound effect ... text beneath it
--- that says the odds ... not three times but depends on your performance
--- in the mini game ... each consectutive break this ui effect lasts a little
--- longer ... the player and drones fall back and then as the player stands
+-- player into a pulling minigame ... the camera animates so that is shows
+-- both the player and the rock on the same line ... if you do good on this
+-- minigame, your drones slowly join in, shooting their grapple hooks with
+-- force ... the player and drones fall back and then as the player stands
 -- up the camera animates back to usual").
 --
--- The pull is the chart fishing games' reel (Fisch, Fish It): the geode
--- jerks along a bar and you keep it in your grip zone, which rises while
--- you hold (E, the mouse, a touch, R2) and sinks when you let go. Keep the
--- geode in the zone and the break fills; let it slip and it drains and the
--- strain grows. A full break rolls a modifier (a clean round rolls with
--- luck x2); full strain, or the last break, ends the pull. The longer you
--- hold it in the zone the more drones join, each widening the zone.
+-- Since Nov 28 latest ("make the player "focused" when pulling an ore. make
+-- everything else fade to black for a second and then its just the rock and
+-- you and the drones. also move the fishing ui up ... rework how teh
+-- modifers work. it is far too confusing giving modifers and pausign the
+-- game during it"):
+--  * Focus: as the pull starts the world dips to black, then stage lights
+--    come on over you, the rock and your drones; everything else stays dark
+--    and grey in the background (FunFX.setFocus) and the HUD steps aside,
+--    until the ore has shown what it got.
+--  * Everything sits on the rock: the stars over it, the reel just under it
+--    (the PULL prompt too while it is on screen), so your eyes stay there.
+--  * Stars, no breaks: each full bar is a star. One of your drones shoots
+--    its grapple in, flashes an outline on itself and the rock, and a star
+--    flies from it into the row over the rock; as many stars as you have
+--    drones, at least one. No pause: the reel goes straight on, a little
+--    harder each star. Each star rolls one modifier on the server (a clean
+--    round rolls with luck x2, PERFECT), unseen until it lands.
+--  * Doing badly ends it early: full strain and you pull extra hard, slide
+--    back a bit, time slows, then a yank (GeodeRope's poses, Nodes.ROPE.YANK)
+--    and out it comes with the stars it has. Every star in: the charge and
+--    the yank.
+--  * It flies slowly, cycling sizes, outlines and effects in the air
+--    (GeodeLook.lookCycle); it lands, the cycling stops, and one modifier a
+--    star lands on it in turn (Nodes.revealAt): its look on the rock
+--    (GeodeLook), its star taking its colour with its tile under it, its
+--    name with its motion graphics (ModMotion) and odds under the rock. Then
+--    it is the ore, with the catch card (stars, tiles, odds, weight, price).
 --
--- Its look (owner, Nov 28 later: "TOO much is going on" ... "colorful
--- gradient text and better text animations. it is the sum of the parts";
--- then "nah i liked the old pulling method. but just keep the ui simpler.
--- this is a good change"; docs/LUCK_UI_RESEARCH.md): one dusk bar, your
--- green grip zone on it and the geode as a white needle; the break as a
--- thin green line under it; strain shows on the needle and the bar (warm,
--- then red, trembling and shaking), with no meter of its own. One word over
--- the bar at a time, built letter by letter in gradient colour (HOLD E,
--- + DRONE, PERFECT). A break rolls on Sol's RNG's roll: the names run
--- through a clipped window, drag to a stop, the landed one comes in letter
--- by letter with its own motion graphics (ModMotion: Titan stomps, Charged
--- crackles, Frosted freezes ...), its odds counting up through the rarity
--- colours under it; the geode itself changes with it (GeodeLook).
+-- The reel itself (the chart fishing games: Fisch, Fish It): the geode
+-- jerks along one bar and you keep it in your green grip zone, which rises
+-- while you hold (E, the mouse, a touch, R2) and sinks when you let go. In
+-- the zone the bar fills toward a star; out of it the strain grows (shown on
+-- the needle and the bar, no meter of its own). Words are built letter by
+-- letter in gradient colour (HOLD E, PERFECT).
 --
 -- Part of GemNodeView (GeodeGame(GV, Nodes, Mods, ModFX) adds the methods).
 return function(GV,Nodes,Mods,ModFX)
@@ -45,8 +50,8 @@ return function(GV,Nodes,Mods,ModFX)
  local TextService=game:GetService('TextService')
  local Motion=require('./ModMotion')(Mods)
  -- The colours, one meaning each (Flat.VIVID): green is go (your grip, the
- -- break), gold is luck (PERFECT, LUCKY), red is strain, sky a drone
- -- joining; the track is the dusk mesh; odds wear their tier.
+ -- bar filling), gold is luck (stars, PERFECT, LUCKY), red is strain; the
+ -- track is the dusk mesh; odds wear their tier.
  local INK=Color3.fromRGB(34,24,44) -- Flat.INK
  local WHITE=Color3.new(1,1,1)
  local PALE=Color3.fromRGB(246,242,255)
@@ -56,28 +61,33 @@ return function(GV,Nodes,Mods,ModFX)
  local LUCK=Color3.fromRGB(255,184,40) -- Flat.VIVID.luck
  local STRAIN=Color3.fromRGB(255,84,92) -- Flat.VIVID.strain
  local WARN=Color3.fromRGB(255,170,96)
- local SKY=Color3.fromRGB(76,182,255) -- Flat.VIVID.sky
  local DUSK=Color3.fromRGB(64,52,86) -- Flat.MESH_BASE.dusk
+ local HOLLOW=Color3.fromRGB(58,50,76) -- a star not yet given
+ local LAMP=Color3.fromRGB(255,244,228) -- the stage lights
  local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold) -- Flat.HEAVY
  local RAINBOW={Color3.fromRGB(255,92,120),Color3.fromRGB(255,190,64),Color3.fromRGB(250,246,96),Color3.fromRGB(96,236,140),
   Color3.fromRGB(96,170,255),Color3.fromRGB(206,112,255)} -- Flat.RAINBOW, as a loop
  local KEYS={[Enum.KeyCode.E]=true,[Enum.KeyCode.DPadUp]=true,[Enum.KeyCode.ButtonR2]=true}
+ local STAR='★'
  -- Tuning, in track lengths (the bar is 1 long) and seconds.
  local T={
-  ZONE=.3,ZONE_CREW=.025,ZONE_ROUND=.025,ZONE_MIN=.15, -- the grip zone's width
+  ZONE=.3,ZONE_CREW=.025,ZONE_ROUND=.02,ZONE_MIN=.15, -- the grip zone's width
   PUSH=3.4,FALL=2.7,BOUNCE=.35, -- it rises while you hold, sinks when you do not
-  FILL=.4,FILL_CREW=.1,DRAIN=.16, -- the break
-  STRAIN=.22,STRAIN_ROUND=.1,EASE=.07, -- strain grows while it slips
-  SPRING=14,DAMP=5.2,STEP={.35,1.1},ROUND=.13, -- the geode's jerks
-  JOIN={1.2,3,5,7.5,10,13,16,20}, -- seconds held in the zone before each drone joins
-  PERFECT=.95, -- a round this clean rolls with luck x2
-  TICK=.03, -- break progress per reel click (Fisch's reel clicks)
-  RESEND=.35,WAIT=4, -- a break the server was not ready for is sent again
-  CAMERA_IN=.7,CAMERA_OUT=.75,
+  FILL=.62,FILL_CREW=.06,DRAIN=.2, -- the bar toward a star (about 1.6 s held clean for the first)
+  STRAIN=.2,STRAIN_ROUND=.09,EASE=.08, -- strain grows while it slips, a little faster each star
+  SPRING=14,DAMP=5.2,STEP={.35,1.1},ROUND=.1, -- the geode's jerks, quicker each star
+  PERFECT=.95, -- a round this clean rolls its star's modifier with luck x2
+  TICK=.03, -- bar progress per reel click (Fisch's reel clicks)
+  STAR_LATE=.8, -- a star no drone's grapple has brought in by now comes from the rock itself
+  RESEND=.5, -- a star the server has not counted is sent again
+  CAMERA_IN=.7,CAMERA_OUT=.9,
   FALL_BACK=2.4,FALL_DOWN=1.1, -- studs the camera falls back and down with you as it flies
+  FOCUS_IN=.5,FOCUS_DIP=1.22,FOCUS_SETTLE=1.15,LIGHTS_AT=.62, -- the dip to black and the stage lights
+  SLOW=.28,FOV_SLOW=11,FOV_KICK=8, -- the line giving: time this slow, the camera pushing in, the yank's kick
  }
- local W,H=520,28 -- the bar (px at UIScale 1)
- local RW,STEP=720,84 -- the roll's width and line height
+ local W,H=400,24 -- the bar (px at UIScale 1)
+ local SW=52 -- a star's place in the row
+ local RW=720 -- the reveal's width
  local function clamp01(u) return math.clamp(u,0,1) end
  local function ease(u) u=clamp01(u);return u*u*(3-2*u) end
  local function backOut(u,s)
@@ -279,9 +289,11 @@ return function(GV,Nodes,Mods,ModFX)
 
 
  ------------------------------------------------------------ the screen
- -- The PULL prompt, the reel, the roll. Nothing else: no panel, no second
- -- meter. Over the bar one word at a time; under it the break line and the
- -- modifiers this pull has rolled.
+ -- Everything sits on the rock (owner: "move the mini game ui up to and
+ -- basically on the rock so they are closer"): `track` follows the rock on
+ -- screen; the stars over it, the reel just under it, and once it has landed
+ -- the reveal's words under it. The PULL prompt sits under it too while it
+ -- is on screen. No panel, no second meter.
  function GV:gameUI()
   if self.gameGui then return self.gameGui end
   local me=Players.LocalPlayer
@@ -292,7 +304,7 @@ return function(GV,Nodes,Mods,ModFX)
   local function art(parent,name,size,z) local a=newArt(parent,name,size,z);table.insert(arts,a);return a end
   -- PULL: a green key, and the word dropping in letter by letter, waving.
   local prompt=Instance.new('TextButton');prompt.Name='PullPrompt';prompt.AutoButtonColor=false;prompt.Text='';prompt.BorderSizePixel=0
-  prompt.BackgroundTransparency=1;prompt.AnchorPoint=Vector2.new(.5,1);prompt.Position=UDim2.new(.5,0,1,-120);prompt.Size=UDim2.fromOffset(240,72)
+  prompt.BackgroundTransparency=1;prompt.AnchorPoint=Vector2.new(.5,0);prompt.Position=UDim2.new(.5,0,1,-192);prompt.Size=UDim2.fromOffset(240,72)
   prompt.Visible=false;prompt.Parent=gui
   local key=block(prompt,'Key',GO,0,4,64,64);key.ZIndex=2
   if F then pcall(F.vivid,key,GO,true) end
@@ -300,65 +312,100 @@ return function(GV,Nodes,Mods,ModFX)
   local keyLetter=word(F,key,'Letter','E',36,WHITE);keyLetter.ZIndex=4
   local pullArt=art(prompt,'Word',58,4)
   prompt.Activated:Connect(function() if self.promptRec then self:gameStart(self.promptRec) end end)
-  -- The reel: the word line, the bar, the break line, the rolled tiles.
-  local reel=Instance.new('Frame');reel.Name='Reel';reel.BackgroundTransparency=1;reel.AnchorPoint=Vector2.new(.5,1)
-  reel.Position=UDim2.new(.5,0,1,-56);reel.Size=UDim2.fromOffset(W,160);reel.Visible=false;reel.Parent=gui
-  local call=art(reel,'Call',52,8);call.frame.Position=UDim2.fromOffset(W/2,30)
-  local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(W/2,38)
-  -- The bar: the dusk mesh, ink edged; your green grip zone on it; the
-  -- geode a white needle standing out over and under it.
-  local bar=Instance.new('Frame');bar.Name='Bar';bar.BackgroundTransparency=1;bar.Position=UDim2.fromOffset(0,72);bar.Size=UDim2.fromOffset(W,H)
-  bar.Parent=reel
-  local track=block(bar,'Track',DUSK,0,0,W,H);track.ZIndex=2
-  if F then local m=F.mesh(track,'dusk');m.ZIndex=2 end
-  local edge=ink(track,3);edge.Name='Edge'
-  local zone=block(track,'Zone',F and WHITE or GO,0,0,150,H);zone.ZIndex=3
+  -- On the rock (moved there every frame; its children placed in y).
+  local track=Instance.new('Frame');track.Name='OnRock';track.BackgroundTransparency=1;track.Size=UDim2.fromOffset(0,0);track.Visible=false;track.Parent=gui
+  -- The stars over it: hollow, filled one by one as your drones give them.
+  local stars=Instance.new('Frame');stars.Name='Stars';stars.BackgroundTransparency=1;stars.AnchorPoint=Vector2.new(.5,1)
+  stars.Size=UDim2.fromOffset(SW,SW+34);stars.Parent=track
+  -- The reel just under it: the dusk bar with your green grip zone and the
+  -- geode as a white needle; the bar toward the next star as a thin green
+  -- line under it; one word under that.
+  local reel=Instance.new('Frame');reel.Name='Reel';reel.BackgroundTransparency=1;reel.AnchorPoint=Vector2.new(.5,0)
+  reel.Size=UDim2.fromOffset(W,100);reel.Visible=false;reel.Parent=track
+  local bar=Instance.new('Frame');bar.Name='Bar';bar.BackgroundTransparency=1;bar.Size=UDim2.fromOffset(W,H);bar.Parent=reel
+  local trackBar=block(bar,'Track',DUSK,0,0,W,H);trackBar.ZIndex=2
+  if F then local m=F.mesh(trackBar,'dusk');m.ZIndex=2 end
+  local edge=ink(trackBar,3);edge.Name='Edge'
+  local zone=block(trackBar,'Zone',F and WHITE or GO,0,0,120,H);zone.ZIndex=3
   if F then F.linear(zone,{MINT,GO,GO_DEEP},90) end
-  local flash=block(track,'Flash',WHITE,0,0,W,H);flash.BackgroundTransparency=1;flash.ZIndex=7
-  local needle=block(bar,'Needle',WHITE,0,0,6,H+18);needle.AnchorPoint=Vector2.new(.5,.5);needle.Position=UDim2.fromOffset(W/2,H/2);needle.ZIndex=8
+  local flash=block(trackBar,'Flash',WHITE,0,0,W,H);flash.BackgroundTransparency=1;flash.ZIndex=7
+  local needle=block(bar,'Needle',WHITE,0,0,6,H+16);needle.AnchorPoint=Vector2.new(.5,.5);needle.Position=UDim2.fromOffset(W/2,H/2);needle.ZIndex=8
   ink(needle,2)
-  -- The break: a thin green line filling under the bar.
-  local line=block(reel,'Break',INK,0,72+H+10,W,6);line.BackgroundTransparency=.55
+  local line=block(reel,'Progress',INK,0,H+8,W,6);line.BackgroundTransparency=.55
   local fill=block(line,'Fill',F and WHITE or GO,0,0,0,6);fill.ZIndex=2
   if F then F.linear(fill,{MINT,GO}) end
-  local mods=Instance.new('Frame');mods.Name='Mods';mods.BackgroundTransparency=1;mods.Position=UDim2.fromOffset(0,72+H+26);mods.Size=UDim2.new(1,0,0,28)
-  mods.Parent=reel
-  local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.HorizontalAlignment=Enum.HorizontalAlignment.Center
-  list.VerticalAlignment=Enum.VerticalAlignment.Center;list.Padding=UDim.new(0,6);list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=mods
-  -- The roll (Sol's RNG): the names run up through a window whose top and
-  -- bottom fade (no frame), a smear behind each while it is fast; landed,
-  -- the name comes in as word art with its modifier's motion graphics
-  -- (ModMotion, on a layer behind it and one in front), a small tag over
-  -- it, the odds under it.
-  local roll=Instance.new('Frame');roll.Name='Roll';roll.BackgroundTransparency=1;roll.AnchorPoint=Vector2.new(.5,0)
-  roll.Position=UDim2.new(.5,0,.1,0);roll.Size=UDim2.fromOffset(RW,170);roll.Visible=false;roll.Parent=gui
+  local call=art(reel,'Call',44,8);call.frame.Position=UDim2.fromOffset(W/2,H+46)
+  local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(W/2,H+40)
+  -- The reveal under it once it has landed: the modifier's name as word art
+  -- with its motion graphics (ModMotion, a layer behind and one in front), a
+  -- small tag over it, its odds under it.
+  -- (ModMotion shakes the reveal about its own place: it sits still in a
+  -- holder, and the holder follows the rock.)
+  local revealAt=Instance.new('Frame');revealAt.Name='RevealAt';revealAt.BackgroundTransparency=1;revealAt.Size=UDim2.fromOffset(0,0);revealAt.Parent=track
+  local roll=Instance.new('Frame');roll.Name='Reveal';roll.BackgroundTransparency=1;roll.AnchorPoint=Vector2.new(.5,0)
+  roll.Size=UDim2.fromOffset(RW,170);roll.Visible=false;roll.Parent=revealAt
   local back=Instance.new('Frame');back.Name='Behind';back.BackgroundTransparency=1;back.Size=UDim2.fromScale(1,1);back.ZIndex=1;back.Parent=roll
-  local window=Instance.new('CanvasGroup');window.Name='Window';window.BackgroundTransparency=1;window.BorderSizePixel=0
-  window.Position=UDim2.fromOffset(0,-5);window.Size=UDim2.fromOffset(RW,150);window.ZIndex=2;window.Parent=roll
-  local fade=Instance.new('UIGradient');fade.Rotation=90
-  fade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.32,0),NumberSequenceKeypoint.new(.68,0),NumberSequenceKeypoint.new(1,1)})
-  fade.Parent=window
-  local slots={}
-  for j=1,5 do
-   local holder=Instance.new('Frame');holder.Name='Line';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
-   holder.Size=UDim2.fromOffset(RW,STEP);holder.ZIndex=3;holder.Parent=window
-   local ghost=word(F,holder,'Trail','',52,WHITE);ghost.ZIndex=3
-   local label=word(F,holder,'Name','',52,WHITE);label.ZIndex=4
-   slots[j]={holder=holder,label=label,ghost=ghost,idx=nil}
-  end
-  local tag=art(roll,'Tag',26,6);tag.frame.Position=UDim2.fromOffset(RW/2,8)
-  local name=art(roll,'Title',66,6);name.frame.Position=UDim2.fromOffset(RW/2,70)
+  local tag=art(roll,'Tag',24,6);tag.frame.Position=UDim2.fromOffset(RW/2,14)
+  local name=art(roll,'Title',60,6);name.frame.Position=UDim2.fromOffset(RW/2,66)
   local oddsHolder=Instance.new('Frame');oddsHolder.Name='OddsLine';oddsHolder.BackgroundTransparency=1;oddsHolder.AnchorPoint=Vector2.new(.5,.5)
-  oddsHolder.Position=UDim2.fromOffset(RW/2,138);oddsHolder.Size=UDim2.fromOffset(RW,46);oddsHolder.ZIndex=6;oddsHolder.Parent=roll
-  local odds=word(F,oddsHolder,'Odds','',38,WHITE);odds.ZIndex=6;odds.Visible=false
+  oddsHolder.Position=UDim2.fromOffset(RW/2,124);oddsHolder.Size=UDim2.fromOffset(RW,42);oddsHolder.ZIndex=6;oddsHolder.Parent=roll
+  local odds=word(F,oddsHolder,'Odds','',32,WHITE);odds.ZIndex=6;odds.Visible=false
   local front=Instance.new('Frame');front.Name='InFront';front.BackgroundTransparency=1;front.Size=UDim2.fromScale(1,1);front.ZIndex=9;front.Parent=roll
   -- (Sized to the window: a small one gets a smaller UI.)
   local scale=Instance.new('UIScale');scale.Name='Fit';scale.Parent=gui
   gui.Parent=me and me:FindFirstChildOfClass('PlayerGui') or self.folder
-  self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,reel=reel,call=call,hint=hint,bar=bar,
-   track=track,edge=edge,zone=zone,flash=flash,needle=needle,line=line,fill=fill,mods=mods,roll=roll,back=back,front=front,window=window,
-   slots=slots,tag=tag,name=name,odds=odds,oddsHolder=oddsHolder,scale=scale,arts=arts}
+  self.gameGui={gui=gui,prompt=prompt,key=key,keyScale=keyScale,keyLetter=keyLetter,pullArt=pullArt,track=track,stars=stars,reel=reel,revealAt=revealAt,
+   call=call,hint=hint,bar=bar,trackBar=trackBar,edge=edge,zone=zone,flash=flash,needle=needle,line=line,fill=fill,roll=roll,back=back,
+   front=front,tag=tag,name=name,odds=odds,oddsHolder=oddsHolder,scale=scale,arts=arts}
   return self.gameGui
+ end
+
+ -- The row of stars over the rock: one place a star the pull can give.
+ function GV:gameStars(g,n)
+  local ui=self.gameGui
+  for _,c in ipairs(ui.stars:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
+  g.slots={}
+  ui.stars.Size=UDim2.fromOffset(n*SW,SW+34)
+  for i=1,n do
+   local slot=Instance.new('Frame');slot.Name='Star'..i;slot.BackgroundTransparency=1;slot.Size=UDim2.fromOffset(SW,SW+34)
+   slot.Position=UDim2.fromOffset((i-1)*SW,0);slot.Parent=ui.stars
+   local holder=Instance.new('Frame');holder.Name='Glyph';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
+   holder.Position=UDim2.fromOffset(SW/2,SW/2);holder.Size=UDim2.fromOffset(SW,SW);holder.Parent=slot
+   local scale=Instance.new('UIScale');scale.Scale=0;scale.Parent=holder
+   local glyph=Instance.new('TextLabel');glyph.Name='Star';glyph.BackgroundTransparency=1;glyph.Size=UDim2.fromScale(1,1);glyph.FontFace=HEAVY
+   glyph.TextSize=46;glyph.Text=STAR;glyph.TextColor3=HOLLOW;glyph.TextTransparency=.1;glyph.ZIndex=6;glyph.Parent=holder
+   local rim=ink(glyph,2);rim.Color=PALE;rim.Transparency=.4
+   local grad=Instance.new('UIGradient');grad.Rotation=90;grad.Enabled=false;grad.Parent=glyph
+   g.slots[i]={slot=slot,holder=holder,scale=scale,glyph=glyph,rim=rim,grad=grad}
+   -- (They come in one after another.)
+   task.delay(.06*i,function()
+    if holder.Parent then TweenService:Create(scale,TweenInfo.new(.32,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play() end
+   end)
+  end
+ end
+ -- A star lit: gold (or a modifier's colour once that star's roll lands).
+ function GV:gameStarPaint(s,color,rainbow)
+  s.glyph.TextColor3=WHITE;s.glyph.TextTransparency=0
+  s.rim.Color=INK;s.rim.Transparency=0;s.rim.Thickness=3
+  s.grad.Color=rainbow and ColorSequence.new({ColorSequenceKeypoint.new(0,RAINBOW[1]),ColorSequenceKeypoint.new(.5,RAINBOW[3]),ColorSequenceKeypoint.new(1,RAINBOW[5])})
+   or lit(color,.6,.12)
+  s.grad.Enabled=true
+  s.scale.Scale=1.9
+  TweenService:Create(s.scale,TweenInfo.new(.42,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+ end
+ -- Little squares thrown out of a point on screen (gui space), fading.
+ function GV:gameBurst(at,color,n,spread)
+  if self:reduced() then return end
+  local ui=self.gameGui
+  for i=1,n do
+   local f=Instance.new('Frame');f.Name='Bit';f.BorderSizePixel=0;f.BackgroundColor3=color;f.AnchorPoint=Vector2.new(.5,.5);f.ZIndex=9
+   local s=math.random(6,11);f.Size=UDim2.fromOffset(s,s);f.Position=UDim2.fromOffset(at.X,at.Y);f.Rotation=math.random(0,90);f.Parent=ui.gui
+   local a=i/n*math.pi*2+math.random()*.6
+   local to=at+Vector2.new(math.cos(a),math.sin(a))*(spread or 46)*(.6+.7*math.random())
+   TweenService:Create(f,TweenInfo.new(.5,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),
+    {Position=UDim2.fromOffset(to.X,to.Y),Size=UDim2.fromOffset(2,2),BackgroundTransparency=1,Rotation=f.Rotation+160}):Play()
+   game:GetService('Debris'):AddItem(f,.55)
+  end
  end
 
  -- Input: holding raises the grip zone (only while a pull is on).
@@ -381,6 +428,25 @@ return function(GV,Nodes,Mods,ModFX)
   }
  end
 
+ -- The HUD steps aside while you are focused (all you see is you, your
+ -- drones and the rock) and comes back after. Only screens that were showing
+ -- are hidden, and only those still hidden are shown again.
+ local KEEP={GeodePull=true,TouchGui=true,Freecam=true,BubbleChat=true,Chat=true,PlayerList=true}
+ function GV:gameHud(hide)
+  local me=Players.LocalPlayer
+  local holder=me and me:FindFirstChildOfClass('PlayerGui')
+  if hide then
+   if self.hudHidden or not holder then return end
+   self.hudHidden={}
+   for _,gui in ipairs(holder:GetChildren()) do
+    if gui:IsA('ScreenGui') and gui.Enabled and not KEEP[gui.Name] then gui.Enabled=false;table.insert(self.hudHidden,gui) end
+   end
+  else
+   for _,gui in ipairs(self.hudHidden or {}) do if gui.Parent and not gui.Enabled then gui.Enabled=true end end
+   self.hudHidden=nil
+  end
+ end
+
  function GV:gameStart(rec)
   if self.game or not rec or not rec.part.Parent then return end
   local me=Players.LocalPlayer
@@ -388,30 +454,35 @@ return function(GV,Nodes,Mods,ModFX)
   if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='start'}) end
   local clock=os.clock()
   local held=UIS:IsKeyDown(Enum.KeyCode.E) or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+  local cam=workspace.CurrentCamera
   self.game={rec=rec,phase='play',round=1,progress=0,strain=0,zone=.35,zoneV=0,marker=.5,markerV=0,target=.5,retargetAt=0,
-   joinTime=0,crewSent=0,roundIn=0,roundTime=0,breaksSeen=rec.part:GetAttribute('Stage') or 0,startAt=clock,holding=held,held=held,
-   shake=0,buzz=0,kickY=0,kickV=0}
+   given=0,filled=0,qs={},pending={},flyers={},hl={},lamps={},revealed=0,starMax=0,roundIn=0,roundTime=0,startAt=clock,
+   holding=held,held=held,shake=0,buzz=0,kickY=0,kickV=0,slow=1,fov0=cam and cam.FieldOfView or 70,kickFov=0}
   if me then me:SetAttribute('MA_Reeling',true) end
-  -- The modifiers you had rolled before this pull (a first one lands NEW).
+  -- The modifiers you had rolled before this pull (a first one shows NEW).
   self.game.seen=me and tonumber(me:GetAttribute('MA_ModsSeen')) or 0
   local ui=self.gameGui
   ui.prompt.Visible=false
-  for _,c in ipairs(ui.mods:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
   for _,a in ipairs(ui.arts) do a:clear() end
   Motion.clear()
-  ui.roll.Visible=false;ui.rollHideAt=nil
-  -- "HOLD E" over the bar until you grip.
+  ui.roll.Visible=false
+  for _,c in ipairs(ui.stars:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
+  -- "HOLD E" under the bar until you grip.
   local grip=keyName(true)
   ui.hint:set(grip=='' and 'HOLD' or ('HOLD '..grip),function(i,n) return (grip~='' and i>n-#grip) and GO or PALE end,{wave=3.5,stagger=.04})
-  ui.hint:show(clock+.15,'drop')
+  ui.hint:show(clock+.45,'drop')
   ui.needle.BackgroundColor3=WHITE;ui.edge.Color=INK
   ui.fill.Size=UDim2.fromOffset(0,6)
-  ui.bar.Position=UDim2.fromOffset(0,72)
-  ui.reel.Visible=true;ui.reel.Position=UDim2.new(.5,0,1,-12)
-  TweenService:Create(ui.reel,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,1,-56)}):Play()
-  if self.ctx.audio then self.ctx.audio:play('geode_windup',rec.part.Position,{level=.6,pitch=.9}) end
+  ui.track.Visible=true;ui.reel.Visible=true
+  pop(ui.reel,.4,.4)
+  self:gameHud(true)
+  if self.ctx.audio then
+   self.ctx.audio:play('geode_windup',rec.part.Position,{level=.6,pitch=.9})
+   -- (Everything else going dark.)
+   self.ctx.audio:play('jav_whoosh',nil,{level=.55,pitch=.45})
+  end
  end
- -- One word over the bar at a time, in, then gone.
+ -- One word under the bar at a time, in, then gone.
  function GV:gameCall(clock,text,color,opts,life)
   local ui=self.gameGui
   ui.hint:hide(clock)
@@ -433,21 +504,39 @@ return function(GV,Nodes,Mods,ModFX)
    haptics:SetMotor(Enum.UserInputType.Touch,Enum.VibrationMotor.Small,(touch and not pad) and small or 0)
   end)
  end
+ -- Everything the focus put up comes down: the lights, the outlines, the
+ -- slow moment, the camera, the HUD.
  function GV:gameEnd()
   self:gameRumble(0,0)
   local me=Players.LocalPlayer
   if me then me:SetAttribute('MA_Reeling',nil) end
+  local g=self.game
   local cam=workspace.CurrentCamera
-  if cam and self.game and self.game.cam then cam.CameraType=Enum.CameraType.Custom end
+  if cam and g then
+   if g.cam then cam.CameraType=Enum.CameraType.Custom end
+   if g.fov0 then cam.FieldOfView=g.fov0 end
+  end
+  if g then
+   for _,h in pairs(g.hl) do h.hl:Destroy();if h.light then h.light:Destroy() end end
+   for _,lamp in pairs(g.lamps) do lamp:Destroy() end
+   for _,fl in ipairs(g.flyers) do fl.label:Destroy() end
+   if g.rockHL then g.rockHL:Destroy() end
+   if g.meHL then g.meHL:Destroy() end
+   local rec=g.rec
+   if rec.sparkle then rec.sparkle.TimeScale=1 end
+   if rec.dust then rec.dust.TimeScale=1 end
+  end
+  self.timeScale=1
+  if self.ctx.focus then pcall(self.ctx.focus,0) end
+  self:gameHud(false)
   self.game=nil
   Motion.clear()
   local ui=self.gameGui
   if ui then
-   ui.reel.Visible=false;ui.roll.Visible=false;ui.rollHideAt=nil
+   ui.track.Visible=false;ui.reel.Visible=false;ui.roll.Visible=false
    for _,a in ipairs(ui.arts) do a:clear() end
   end
  end
-
 
  -- A rare roll tints the whole screen in its colour for a moment (Throw Food
  -- For Animals washes the screen; Fish It lights the sky).
@@ -461,131 +550,227 @@ return function(GV,Nodes,Mods,ModFX)
   TweenService:Create(cc,TweenInfo.new(1.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{TintColor=WHITE,Saturation=0,Brightness=0}):Play()
  end
 
- -- The roll for break `k`: every modifier's name runs up through the
- -- window, fast with a trail, dragging to a stop on `bit`; a tick as each
- -- name passes the middle. It lands: the name slams in letter by letter, lit
- -- in its colour (a rainbow for Prismatic) with a glint running over it; a
- -- NEW / LUCKY x2 tag drops in over it; under it "1 in N" counts up, its
- -- colour climbing through the rarity tiers, and pops.
- function GV:gameSpin(k,bit,oneIn,luck)
-  local ui=self.gameGui
+ ------------------------------------------------------------ stars
+ -- A drone's grapple bit (GeodeRope:grappleHit): if a star is waiting, it
+ -- is this drone's to give.
+ function GV:gameStarHit(rec,droneId)
   local g=self.game
-  local m=Mods.BY_BIT[bit]
-  if not ui or not g or not m then return end
-  local n=#Mods.LIST
-  local target=(3+k)*n+(m.index-1)
-  g.spin={at=os.clock(),T=Mods.spinTime(k),D=target*STEP,bit=bit,oneIn=oneIn,luck=luck,k=k,target=target}
-  for _,slot in ipairs(ui.slots) do slot.idx=nil end
-  ui.window.Visible=true
-  ui.name:clear();ui.tag:clear();ui.odds.Visible=false;ui.rollHideAt=nil
-  ui.roll.Visible=true;ui.roll.Position=UDim2.new(.5,0,.1,-24)
-  TweenService:Create(ui.roll,TweenInfo.new(.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,.1,0)}):Play()
+  if not g or g.rec~=rec or #g.pending==0 then return end
+  self:gameStarGive(g,table.remove(g.pending,1),droneId)
  end
- function GV:gameSpinStep(clock)
-  local ui=self.gameGui;local g=self.game;local s=g and g.spin
-  if not s then return true end
-  local F=self.ctx.flat
+ -- The star given: the drone (or the rock, if no drone brought it) flashes
+ -- an outline, the rock flashes, and the star flies from it into its place.
+ function GV:gameStarGive(g,p,droneId)
+  local clock=os.clock()
+  local cam=workspace.CurrentCamera
+  local ui=self.gameGui
+  local c=droneId and (self.crew[droneId] or self.waiting[droneId])
+  local rock=g.rec.frame and g.rec.frame.Position or g.rec.part.Position
+  local from=(c and c.from) or rock
+  if droneId and g.hl[droneId] then g.hl[droneId].flashAt=clock end
+  g.rockFlashAt=clock
+  self:kick(g.rec,.1,.18)
+  if g.rec.sparkle and not self:reduced() then g.rec.sparkle:Emit(14) end
+  local sc=ui.scale.Scale
+  local v=cam and cam:WorldToScreenPoint(from)
+  local a=(v and v.Z>0) and Vector2.new(v.X,v.Y)/sc or (g.anchor or Vector2.new(300,200))
+  local star=Instance.new('TextLabel');star.Name='GivenStar';star.BackgroundTransparency=1;star.AnchorPoint=Vector2.new(.5,.5)
+  star.Size=UDim2.fromOffset(70,70);star.Position=UDim2.fromOffset(a.X,a.Y);star.FontFace=HEAVY;star.TextSize=28;star.Text=STAR
+  star.TextColor3=WHITE;star.ZIndex=10
+  ink(star,3)
+  local grad=Instance.new('UIGradient');grad.Rotation=90;grad.Color=lit(LUCK,.7,.2);grad.Parent=star
+  star.Parent=ui.gui
+  table.insert(g.flyers,{label=star,from=a,at=clock,k=p.k})
+  if self.ctx.audio then
+   self.ctx.audio:play('flag_swish',nil,{level=.35,pitch=1.7})
+   self.ctx.audio:play('crystal_release_tink',from,{level=.5,pitch=1.5})
+  end
+ end
+ -- It reaches its place in the row: the star lights gold with a pop, little
+ -- squares fly off it, a chime climbing with each one.
+ function GV:gameStarLand(g,k,at)
+  local s=g.slots and g.slots[k]
+  if s then self:gameStarPaint(s,LUCK) end
+  g.filled+=1
+  self:gameBurst(at,LUCK,8,52)
+  g.kickV+=120;g.buzz=math.max(g.buzz or 0,.45);g.shake=math.max(g.shake or 0,.25)
   local audio=self.ctx.audio
-  local u=clamp01((clock-s.at)/s.T)
-  local x=s.D*(1-(1-u)^4)
-  local speed=s.D*4*(1-u)^3/s.T -- pixels a second
-  local n=#Mods.LIST
-  local m=Mods.BY_BIT[s.bit]
-  if not s.landed then
-   local centre=math.floor(x/STEP+.5)
-   local blur=clamp01(speed/2600)
-   for j,slot in ipairs(ui.slots) do
-    local idx=centre+j-3
-    if slot.idx~=idx then
-     slot.idx=idx
-     local mod=Mods.LIST[idx%n+1]
-     local title=string.upper(mod.name)
-     slot.label.Text=title;slot.ghost.Text=title
-     if F then
-      if mod.fx=='prism' then F.rainbow(slot.label);F.rainbow(slot.ghost)
-      else F.shine(slot.label,Mods.color(mod));F.shine(slot.ghost,Mods.color(mod)) end
-     else slot.label.TextColor3=Mods.color(mod);slot.ghost.TextColor3=Mods.color(mod) end
-    end
-    slot.holder.Position=UDim2.fromOffset(RW/2,math.floor(75+idx*STEP-x+.5))
-    -- Motion blur: the name fainter and a faint smear of it just behind,
-    -- the faster it runs.
-    slot.label.TextTransparency=blur*.45
-    local trail=slot.ghost
-    trail.Position=UDim2.fromOffset(0,math.floor(math.min(16,speed*.006)+.5))
-    trail.TextTransparency=1-.28*blur
-    local inkA=slot.label:FindFirstChild('Ink');if inkA then inkA.Transparency=blur*.45 end
-    local inkB=trail:FindFirstChild('Ink');if inkB then inkB.Transparency=1 end
-   end
-   if centre~=s.last then
-    s.last=centre
-    if audio then audio:play('click',nil,{level=.55+.4*(1-u),pitch=1.15+.5*(1-u)}) end
-   end
+  if audio then
+   audio:play('crystal_release_tink',nil,{level=.8,pitch=1+.09*k})
+   audio:play('parcel_latch',nil,{level=.5,pitch=1.3+.05*k})
   end
-  if u>=1 and not s.landed then
-   s.landed=true;s.landAt=clock
-   ui.window.Visible=false
-   ui.name:set(string.upper(m.name),Mods.color(m),{rainbow=m.fx=='prism',glint=m.fx=='flawless' and .7 or 1.4,stagger=m.fx=='heavy' and .045 or .03})
-   ui.name:show(clock,Motion.ENTRANCE[m.fx] or 'slam')
-   -- Its own motion graphics (ModMotion).
-   Motion.start(m,ui.roll,ui.name,ui.back,ui.front,clock,self:reduced())
-   -- The tag: NEW (green) the first time you ever roll it (Fish It marks a
-   -- first catch NEW), LUCKY x2 (gold) for a round with no slip.
-   local new=not bit32.btest(g.seen or 0,s.bit)
-   g.seen=bit32.bor(g.seen or 0,s.bit)
-   local lucky=(s.luck or 1)>=1.95
-   if new or lucky then
-    local cut=new and 3 or 0
-    local text=(new and 'NEW' or '')..((new and lucky) and '   ' or '')..(lucky and 'LUCKY x2' or '')
-    ui.tag:set(text,function(i) return i<=cut and GO or LUCK end,{wave=5,stagger=.03}):show(clock+.12,'drop')
+  -- Every star in: the row shimmers.
+  if g.filled>=g.starMax and g.slots then
+   for i,slot in ipairs(g.slots) do
+    task.delay(.07*i,function()
+     if slot.holder.Parent then slot.scale.Scale=1.45;TweenService:Create(slot.scale,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play() end
+    end)
    end
-   -- The odds count up once the name is in.
-   s.countAt=clock+.22;s.countT=math.clamp(.3+.12*math.log10(math.max(1,s.oneIn)),.3,.75);s.shown=nil
-   ui.odds.TextTransparency=0
-   local oddsInk=ui.odds:FindFirstChild('Ink');if oddsInk then oddsInk.Transparency=0 end
-   if audio then
-    if new then audio:play('upgrade',nil,{level=.5,pitch=1.2}) end
-    audio:play('pack_land',nil,{level=.9,pitch=1.1})
-    audio:play('gem_reveal',nil,{level=.6+math.min(.4,s.oneIn/200),pitch=1.15-math.min(.3,s.oneIn/400)})
-   end
-   g.shake=math.max(g.shake or 0,.45);g.buzz=math.max(g.buzz or 0,.5)
-   -- Rare and up washes the screen in its colour.
-   if s.oneIn>=25 then self:gameWash(Mods.color(m),math.clamp(.12+.07*math.log10(s.oneIn),.18,.42)) end
+   if audio then audio:play('upgrade',nil,{level=.6,pitch=1.15}) end
   end
-  if s.landed and clock>=s.countAt and not s.counted then
-   local v=clamp01((clock-s.countAt)/s.countT)
-   local shown=v>=1 and s.oneIn or math.max(1,math.floor(1+(s.oneIn-1)*(1-(1-v)^3)+.5))
-   if shown~=s.shown then
-    s.shown=shown
-    ui.odds.Visible=true;ui.odds.Text=Mods.oddsText(shown)
-    local c,rainbow=Mods.tierColor(shown)
-    if F then if rainbow then F.rainbow(ui.odds) else F.shine(ui.odds,c) end else ui.odds.TextColor3=c end
-    if v<1 and audio then audio:play('sale_credit',nil,{level=.5,pitch=1.1+.7*v}) end
-   end
-   if v>=1 then
-    s.counted=true
-    pop(ui.oddsHolder,1.7,.4)
-    if audio then audio:play('sale_confirm',nil,{level=.7,pitch=1.2}) end
-   end
-  end
-  if clock-s.at>=s.T+Mods.HOLD then
-   -- Out: the name lifts away and its tile joins the row under the bar.
-   ui.name:hide(clock);ui.tag:hide(clock)
-   local out=TweenInfo.new(.25)
-   TweenService:Create(ui.odds,out,{TextTransparency=1}):Play()
-   local oddsInk=ui.odds:FindFirstChild('Ink');if oddsInk then TweenService:Create(oddsInk,out,{Transparency=1}):Play() end
-   local tile=ModFX.tile(ui.mods,m,28);tile.LayoutOrder=s.k
-   pop(tile,1.9,.4)
-   if audio then audio:play('parcel_latch',nil,{level=.45,pitch=1.25}) end
-   ui.rollHideAt=clock+.6
-   g.spin=nil
-   return true
-  end
-  return false
  end
 
- -- The camera (Scriptable while you pull): behind you and up, looking down
- -- the line to the geode, so on screen it sits above you. It eases in, and
- -- out again to where it was once you are back on your feet.
+ ------------------------------------------------------------ the reveal
+ -- One modifier lands on the landed rock (its look: GeodeLook, for everyone;
+ -- this is your screen): its star takes its colour with its tile under it,
+ -- its name comes in under the rock with its motion graphics, a NEW (green)
+ -- or LUCKY x2 (gold) tag over it, "1 in N" counting up under it.
+ function GV:gameReveal(g,k,bit,oneIn,luck,clock)
+  local ui=self.gameGui
+  local m=Mods.BY_BIT[bit]
+  if not ui or not m then return end
+  local audio=self.ctx.audio
+  local s=g.slots and g.slots[k]
+  if s then
+   self:gameStarPaint(s,Mods.color(m),m.fx=='prism')
+   local tile=ModFX.tile(s.slot,m,30);tile.AnchorPoint=Vector2.new(.5,0);tile.Position=UDim2.fromOffset(SW/2,SW+2);tile.ZIndex=6
+   pop(tile,1.9,.4)
+   local sc=ui.scale.Scale
+   self:gameBurst((s.holder.AbsolutePosition+s.holder.AbsoluteSize*.5)/sc,Mods.color(m),10,60)
+  end
+  ui.roll.Visible=true
+  ui.name:set(string.upper(m.name),Mods.color(m),{rainbow=m.fx=='prism',glint=m.fx=='flawless' and .7 or 1.4,stagger=m.fx=='heavy' and .045 or .03})
+  ui.name:show(clock,Motion.ENTRANCE[m.fx] or 'slam')
+  Motion.start(m,ui.roll,ui.name,ui.back,ui.front,clock,self:reduced())
+  local new=not bit32.btest(g.seen or 0,bit)
+  g.seen=bit32.bor(g.seen or 0,bit)
+  local lucky=(luck or 1)>=1.95
+  if new or lucky then
+   local cut=new and 3 or 0
+   local text=(new and 'NEW' or '')..((new and lucky) and '   ' or '')..(lucky and 'LUCKY x2' or '')
+   ui.tag:set(text,function(i) return i<=cut and GO or LUCK end,{wave=5,stagger=.03}):show(clock+.12,'drop')
+  else ui.tag:hide(clock) end
+  ui.odds.Visible=false;ui.odds.TextTransparency=0
+  local oddsInk=ui.odds:FindFirstChild('Ink');if oddsInk then oddsInk.Transparency=0 end
+  g.count={at=clock+.22,T=math.clamp(.25+.1*math.log10(math.max(1,oneIn)),.25,.6),oneIn=oneIn}
+  if audio then
+   if new then audio:play('upgrade',nil,{level=.5,pitch=1.2}) end
+   audio:play('pack_land',nil,{level=.9,pitch=1.1})
+   audio:play('gem_reveal',nil,{level=.6+math.min(.4,oneIn/200),pitch=1.15-math.min(.3,oneIn/400)})
+  end
+  g.shake=math.max(g.shake or 0,.45);g.buzz=math.max(g.buzz or 0,.5)
+  if oneIn>=25 then self:gameWash(Mods.color(m),math.clamp(.12+.07*math.log10(oneIn),.18,.42)) end
+ end
+ -- The odds counting up, their colour climbing through the tiers, then a pop.
+ function GV:gameCount(g,clock)
+  local c=g.count
+  if not c or clock<c.at then return end
+  local F=self.ctx.flat
+  local ui=self.gameGui
+  local v=clamp01((clock-c.at)/c.T)
+  local shown=v>=1 and c.oneIn or math.max(1,math.floor(1+(c.oneIn-1)*(1-(1-v)^3)+.5))
+  if shown~=c.shown then
+   c.shown=shown
+   ui.odds.Visible=true;ui.odds.Text=Mods.oddsText(shown)
+   local color,rainbow=Mods.tierColor(shown)
+   if F then if rainbow then F.rainbow(ui.odds) else F.shine(ui.odds,color) end else ui.odds.TextColor3=color end
+   if v<1 and self.ctx.audio then self.ctx.audio:play('sale_credit',nil,{level=.45,pitch=1.1+.7*v}) end
+  end
+  if v>=1 then
+   g.count=nil
+   pop(ui.oddsHolder,1.6,.4)
+   if self.ctx.audio then self.ctx.audio:play('sale_confirm',nil,{level=.6,pitch=1.2}) end
+  end
+ end
+
+ ------------------------------------------------------------ focus
+ -- The stage lights: a lamp over you, one over the rock (both toward the
+ -- camera), and a small one in each of your drones (gameDrone).
+ function GV:gameLamp(g,key,at,range,brightness)
+  local lamp=g.lamps[key]
+  if not lamp then
+   lamp=Instance.new('Part');lamp.Name='PullLamp';lamp.Anchored=true;lamp.CanCollide=false;lamp.CanQuery=false;lamp.CanTouch=false
+   lamp.CastShadow=false;lamp.Transparency=1;lamp.Size=Vector3.one*.2;lamp.Parent=self.folder
+   local light=Instance.new('PointLight');light.Color=LAMP;light.Shadows=false;light.Brightness=0;light.Parent=lamp
+   g.lamps[key]=lamp
+  end
+  local light=lamp:FindFirstChildOfClass('PointLight')
+  if at then lamp.Position=at end
+  light.Range=range;light.Brightness=brightness;light.Enabled=brightness>.01
+ end
+ -- One of your drones in the scene: lit, a faint rim round it, and the
+ -- outline that flashes gold when it gives a star.
+ function GV:gameDrone(g,id,view,on,clock)
+  local h=g.hl[id]
+  if not h or h.view~=view or not h.hl.Parent then
+   if h then h.hl:Destroy();if h.light then h.light:Destroy() end end
+   local hl=Instance.new('Highlight');hl.Name='StarOutline';hl.DepthMode=Enum.HighlightDepthMode.Occluded;hl.Adornee=view
+   hl.FillColor=LUCK;hl.FillTransparency=1;hl.OutlineColor=PALE;hl.OutlineTransparency=1;hl.Parent=self.folder
+   local body=view.PrimaryPart or view:FindFirstChildWhichIsA('BasePart',true)
+   local light=nil
+   if body then
+    light=Instance.new('PointLight');light.Name='PullLamp';light.Color=LAMP;light.Range=7;light.Brightness=0;light.Shadows=false;light.Parent=body
+   end
+   h={hl=hl,light=light,view=view,flashAt=-10}
+   g.hl[id]=h
+  end
+  h.seen=clock
+  local flash=math.max(0,1-(clock-h.flashAt)/.55)
+  h.hl.OutlineColor=PALE:Lerp(LUCK,math.min(1,flash*2))
+  h.hl.OutlineTransparency=math.clamp(1-.45*on-flash,0,1)
+  h.hl.FillTransparency=1-.55*flash
+  if h.light then h.light.Brightness=1.5*on+3*flash;h.light.Enabled=on>.01 or flash>0 end
+ end
+ -- The focus, once a frame: the world dips to black as the pull starts,
+ -- then settles dark and grey (FunFX.setFocus) as the stage lights come on,
+ -- you first, then the rock; deeper in the slow moment; back to the world
+ -- as it ends.
+ function GV:gameFocus(g,clock,root,rock,r)
+  local t=clock-g.startAt
+  local f
+  if t<T.FOCUS_IN then f=ease(t/T.FOCUS_IN)*T.FOCUS_DIP
+  elseif t<T.FOCUS_SETTLE then f=T.FOCUS_DIP+(1-T.FOCUS_DIP)*ease((t-T.FOCUS_IN)/(T.FOCUS_SETTLE-T.FOCUS_IN))
+  else f=1 end
+  f+=g.deep or 0
+  local you=clamp01((t-T.LIGHTS_AT)/.15)
+  local stone=clamp01((t-T.LIGHTS_AT-.14)/.15)
+  if g.out then
+   local k=1-ease((clock-g.out)/T.CAMERA_OUT)
+   f*=k;you*=k;stone*=k
+  end
+  if self.ctx.focus then pcall(self.ctx.focus,f) end
+  g.lit=you
+  if you>0 and not g.lampsOn then
+   g.lampsOn=true
+   if self.ctx.audio then self.ctx.audio:play('metal_land',nil,{level=.4,pitch=.6}) end
+  end
+  local cam=workspace.CurrentCamera
+  local eye=cam and cam.CFrame.Position or rock
+  if root then
+   local toward=flat(eye-root.Position);toward=toward.Magnitude>.1 and toward.Unit or Vector3.zero
+   self:gameLamp(g,'you',root.Position+Vector3.yAxis*3+toward*2.6,14,2.4*you)
+  end
+  local toward=flat(eye-rock);toward=toward.Magnitude>.1 and toward.Unit or Vector3.zero
+  self:gameLamp(g,'rock',rock+Vector3.yAxis*(r*1.4+1.6)+toward*(r+2.2),r*2.6+10,2.2*stone)
+  -- (Your outline, faint, so you stand out of the dark.)
+  local me=Players.LocalPlayer
+  local character=me and me.Character
+  if character and (not g.meHL or g.meHL.Adornee~=character) then
+   if g.meHL then g.meHL:Destroy() end
+   local hl=Instance.new('Highlight');hl.Name='FocusRim';hl.DepthMode=Enum.HighlightDepthMode.Occluded;hl.Adornee=character
+   hl.FillTransparency=1;hl.OutlineColor=PALE;hl.OutlineTransparency=1;hl.Parent=self.folder
+   g.meHL=hl
+  end
+  if g.meHL then g.meHL.OutlineTransparency=1-.35*you end
+  -- Your drones: on the rope, or waiting for their star.
+  for id,c in pairs(self.crew) do
+   if c.rec==g.rec and c.view and c.view.Parent and clock-(c.seen or 0)<.4 then self:gameDrone(g,id,c.view,you,clock) end
+  end
+  for id,w in pairs(self.waiting) do
+   if w.rec==g.rec and w.view and w.view.Parent and clock-(w.seen or 0)<.4 and not (self.crew[id] and clock-(self.crew[id].seen or 0)<.4) then
+    self:gameDrone(g,id,w.view,you,clock)
+   end
+  end
+  for id,h in pairs(g.hl) do
+   if clock-(h.seen or 0)>.6 then h.hl:Destroy();if h.light then h.light:Destroy() end;g.hl[id]=nil end
+  end
+ end
+
+ ------------------------------------------------------------ the camera
+ -- Scriptable while you pull: behind you and up, looking down the line to
+ -- the geode, so on screen it sits above you. It follows the rock up as it
+ -- flies, falls back a little with you, and once it has landed eases round
+ -- to frame it (you to one side) for its reveal; then back to where it was.
  function GV:gameCamera(g,clock,serverNow)
   local cam=workspace.CurrentCamera
   local me=Players.LocalPlayer
@@ -597,19 +782,22 @@ return function(GV,Nodes,Mods,ModFX)
   if cam.CameraType~=Enum.CameraType.Scriptable then cam.CameraType=Enum.CameraType.Scriptable end
   local rec=g.rec;local part=rec.part
   local flyAt=part.Parent and part:GetAttribute('FlyAt') or 0
+  local landAt=part.Parent and part:GetAttribute('LandAt') or 0
   local to=part.Parent and part:GetAttribute('FlyTo')
-  local rock=(flyAt>0 and typeof(to)=='Vector3') and to or (rec.frame and rec.frame.Position or part.Position)
+  local flying=flyAt>0 and typeof(to)=='Vector3'
+  local drawn=rec.frame and rec.frame.Position or part.Position
+  local rock=flying and to or drawn
   local P=root.Position
   local away=flat(P-rock)
   local d=away.Magnitude>1 and away.Unit or -flat(root.CFrame.LookVector).Unit
   local span=math.clamp(away.Magnitude,6,40)
-  -- (Low and close enough that you stand just above the bar, the geode
+  -- (Low and close enough that you stand just under the reel, the geode
   -- further up the screen beyond you.)
   local eye=P+d*(8+span*.18)+Vector3.yAxis*(4.5+span*.1)
-  local look=P:Lerp(Vector3.new(rock.X,math.max(rock.Y,P.Y-6),rock.Z),.3)+Vector3.yAxis*1.2
+  local target=flying and serverNow<landAt and drawn or rock
+  local look=P:Lerp(Vector3.new(target.X,math.max(target.Y,P.Y-6),target.Z),flying and .45 or .3)+Vector3.yAxis*1.2
   -- As it flies you fall on your behind, and the camera falls back with
-  -- you a little (owner, Nov 28: "the falling down animation should also
-  -- ahve the camera fall back a tiny bit"), easing up again as you stand.
+  -- you a little, easing up again as you stand.
   if flyAt>0 and not self:reduced() then
    local t=serverNow-flyAt
    local k=t<=0 and 0 or (t<.35 and ease(t/.35) or 1-ease((t-1.05)/.6))
@@ -618,25 +806,61 @@ return function(GV,Nodes,Mods,ModFX)
     look+=Vector3.yAxis*T.FALL_DOWN*.8*k
    end
   end
+  -- Landed: round to frame the rock for its reveal, you to one side.
+  if flying and landAt>0 and serverNow>=landAt then
+   local w=ease((serverNow-landAt)/.9)
+   local rr=rec.r*(rec.scale or 1)
+   local side=Vector3.new(-d.Z,0,d.X)
+   local eyeR=to+d*(9+rr*2.4)+side*(2.6+rr*.4)+Vector3.yAxis*(3+rr*.9)
+   local lookR=to+Vector3.yAxis*(rr*.35)
+   eye=eye:Lerp(eyeR,w);look=look:Lerp(lookR,w)
+  end
   local cf=CFrame.lookAt(eye,look)
-  -- A kick on every break and the landing.
-  g.shake=math.max(0,(g.shake or 0)-clock+(g.shakeClock or clock));g.shakeClock=clock
+  -- A kick on every star, the yank and the landing (slowed in the slow moment).
+  g.shake=math.max(0,(g.shake or 0)-(clock-(g.shakeClock or clock))*(g.slow or 1));g.shakeClock=clock
   if g.shake>0 and not self:reduced() then
-   local t=clock*40;local a=g.shake*.6
+   local t=(self.tclock or clock)*40;local a=g.shake*.6
    cf*=CFrame.Angles(math.noise(t,.3)*a*.05,math.noise(.7,t)*a*.05,math.noise(t,1.9)*a*.03)
   end
+  -- The slow moment pushes in; the yank kicks out.
+  local fov=g.fov0-T.FOV_SLOW*clamp01((1-(g.slow or 1))/(1-T.SLOW))+(g.kickFov or 0)
   if g.out then
    local home=CFrame.lookAt(P+g.cam.offset,P+g.cam.offset+g.cam.look)
    local u=ease((clock-g.out)/T.CAMERA_OUT)
    cam.CFrame=g.outFrom:Lerp(home,u)
+   cam.FieldOfView=g.fov0+(fov-g.fov0)*(1-u)
    return u>=1
   end
   local u=ease((clock-g.cam.at)/T.CAMERA_IN)
   g.camFrame=g.cam.from:Lerp(cf,u)
   cam.CFrame=g.camFrame
+  cam.FieldOfView=fov
   return false
  end
 
+ ------------------------------------------------------------ the frame
+ -- Where the rock is on screen (gui space): its middle, top and foot, eased.
+ function GV:gameTrack(g,ui,cam,dt,sc)
+  local rec=g.rec;local part=rec.part
+  local flying=(part:GetAttribute('FlyAt') or 0)>0
+  local at=(flying or not part.Parent) and (rec.frame and rec.frame.Position or part.Position) or part.Position
+  local r=rec.r*(rec.scale or 1)
+  local mid=cam:WorldToScreenPoint(at)
+  if mid.Z<=0 then return end
+  local top=cam:WorldToScreenPoint(at+Vector3.yAxis*(r*Nodes.SHELL.UP*1.08+.3))
+  local foot=cam:WorldToScreenPoint(at-Vector3.yAxis*(r*.95))
+  local want=Vector3.new(mid.X/sc,top.Y/sc,foot.Y/sc)
+  g.anchor3=g.anchor3 and g.anchor3:Lerp(want,math.min(1,dt*14)) or want
+  local a=g.anchor3
+  g.anchor=Vector2.new(a.X,(a.Y+a.Z)/2)
+  local size=ui.gui.AbsoluteSize/sc
+  local x=math.clamp(a.X,W/2+16,math.max(W/2+16,size.X-W/2-16))
+  ui.track.Position=UDim2.fromOffset(math.floor(x+.5),0)
+  ui.stars.Position=UDim2.fromOffset(0,math.floor(math.max(a.Y-4,SW+40)+.5))
+  local below=math.min(a.Z+14,size.Y-H-80)
+  ui.reel.Position=UDim2.fromOffset(0,math.floor(below+.5))
+  ui.revealAt.Position=UDim2.fromOffset(0,math.floor(math.min(a.Z+2,size.Y-170)+.5))
+ end
 
  -- One frame (from GV:stepRope): the prompt when your line is taut, else
  -- the pull itself.
@@ -671,49 +895,59 @@ return function(GV,Nodes,Mods,ModFX)
      ui.pullArt:clear()
     end
    end
-   if ready then
-    if cam then ui.scale.Scale=math.clamp(cam.ViewportSize.Y/860,.62,1.1) end
+   if ready and cam then
+    local sc=math.clamp(cam.ViewportSize.Y/860,.62,1.1)
+    ui.scale.Scale=sc
+    -- (Under the rock while it is on screen, so your eyes are already there.)
+    local at=rec.frame and rec.frame.Position or part.Position
+    local foot,on=cam:WorldToScreenPoint(at-Vector3.yAxis*rec.r*.95)
+    local size=ui.gui.AbsoluteSize/sc
+    if on and foot.Z>0 then
+     ui.prompt.Position=UDim2.fromOffset(math.clamp(foot.X/sc,140,math.max(140,size.X-140)),math.clamp(foot.Y/sc+16,40,math.max(40,size.Y-180)))
+    else
+     ui.prompt.Position=UDim2.new(.5,0,1,-192)
+    end
     -- The key breathes while it waits.
     if not still and clock-(ui.promptAt or clock)>.45 then ui.keyScale.Scale=1+.05*math.sin(clock*6) end
    end
    return
   end
   local ui=self.gameGui
-  if cam then ui.scale.Scale=math.clamp(cam.ViewportSize.Y/860,.62,1.1) end
+  local sc=cam and math.clamp(cam.ViewportSize.Y/860,.62,1.1) or 1
+  ui.scale.Scale=sc
   local rec=g.rec;local part=rec.part
   local audio=self.ctx.audio
+  local alive=part.Parent~=nil
+  local flyAt=alive and (part:GetAttribute('FlyAt') or 0) or 0
+  local landAt=alive and (part:GetAttribute('LandAt') or 0) or 0
+  local chargeAt=alive and (part:GetAttribute('ChargeAt') or 0) or 0
   -- The rope went (it snapped, the chunk went) before it flew: just stop.
-  local flyAt=part.Parent and (part:GetAttribute('FlyAt') or 0) or 0
-  if g.phase~='finale' and (not part.Parent or (part:GetAttribute('RopedBy') or 0)==0) and flyAt==0 then
+  if g.phase~='finale' and (not alive or (part:GetAttribute('RopedBy') or 0)==0) and flyAt==0 then
    g.phase='finale';g.finaleAt=clock;g.aborted=true
   end
-  -- A new break from the server: roll for its modifier.
-  local stage=part.Parent and (part:GetAttribute('Stage') or 0) or 0
-  if stage>g.breaksSeen then
-   g.breaksSeen=stage
-   local bits=Mods.parse(part:GetAttribute('Mods'));local odds=Mods.parse(part:GetAttribute('ModOdds'))
-   g.shake=1.1;g.shakeClock=clock;g.buzz=1
-   if bits[stage] then self:gameSpin(stage,bits[stage],odds[stage] or 1,part:GetAttribute('Luck') or 1) end
-   if g.phase=='wait' or g.phase=='play' then g.phase='pause' end
-  end
+  -- (The server ended it while you were still at it: a pull left too long.)
+  if chargeAt>0 and g.phase~='finale' then g.phase='finale';g.finaleAt=clock;g.fail=part:GetAttribute('Failed')==true end
+  -- The row of stars, once the server says how many this pull can give.
+  local starMax=alive and (part:GetAttribute('StarMax') or 0) or 0
+  if starMax>0 and starMax~=g.starMax then g.starMax=starMax;self:gameStars(g,starMax) end
+  local counted=alive and (part:GetAttribute('Stars') or 0) or 0
   local crew=0
   for _,c in pairs(self.crew) do if c.rec==rec and c.seen and clock-c.seen<.4 then crew+=1 end end
-  g.crewOn=crew
   if g.phase=='play' then
    -- The grip zone and the geode on the bar.
    local width=math.max(T.ZONE_MIN,T.ZONE+T.ZONE_CREW*crew-T.ZONE_ROUND*(g.round-1))
-   -- (Studio test hook: the LocalPlayer attribute GeodeAutoPlay = breaks to play cleanly
-   -- before letting go, so a recording runs the whole pull.)
+   -- (Studio test hook: the LocalPlayer attribute GeodeAutoPlay = stars to
+   -- play for cleanly before letting go, so a recording runs a whole pull.)
    local auto=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoPlay'))
-   if auto then g.holding=g.breaksSeen<auto and g.marker>g.zone+width*.5 end
+   if auto then g.holding=g.given<auto and g.marker>g.zone+width*.5 end
    g.zoneV+=(g.holding and T.PUSH or -T.FALL)*dt
    g.zone+=g.zoneV*dt
    if g.zone<0 then g.zone=0;g.zoneV=-g.zoneV*T.BOUNCE elseif g.zone>1-width then g.zone=1-width;g.zoneV=-g.zoneV*T.BOUNCE end
    if clock>=g.retargetAt then
-    local r=Random.new()
-    local jerk=r:NextNumber()<.22
-    g.target=math.clamp(jerk and (g.marker<.5 and r:NextNumber(.65,.95) or r:NextNumber(.05,.35)) or g.marker+r:NextNumber(-.3,.3),.04,.96)
-    g.retargetAt=clock+r:NextNumber(T.STEP[1],T.STEP[2])/(1+T.ROUND*(g.round-1))
+    local rnd=Random.new()
+    local jerk=rnd:NextNumber()<.22
+    g.target=math.clamp(jerk and (g.marker<.5 and rnd:NextNumber(.65,.95) or rnd:NextNumber(.05,.35)) or g.marker+rnd:NextNumber(-.3,.3),.04,.96)
+    g.retargetAt=clock+rnd:NextNumber(T.STEP[1],T.STEP[2])/(1+T.ROUND*(g.round-1))
    end
    local spring=T.SPRING*(1+T.ROUND*(g.round-1))
    g.markerV+=((g.target-g.marker)*spring-g.markerV*T.DAMP)*dt
@@ -721,21 +955,12 @@ return function(GV,Nodes,Mods,ModFX)
    local inZone=g.marker>=g.zone and g.marker<=g.zone+width
    g.roundTime+=dt
    if inZone then
-    g.roundIn+=dt;g.joinTime+=dt
+    g.roundIn+=dt
     g.progress=math.min(1,g.progress+T.FILL*(1+T.FILL_CREW*crew)*dt)
     g.strain=math.max(0,g.strain-T.EASE*dt)
    else
     g.progress=math.max(0,g.progress-T.DRAIN*dt)
     g.strain=math.min(1,g.strain+T.STRAIN*(1+T.STRAIN_ROUND*(g.round-1))*dt)
-   end
-   -- Drones join the longer you keep it in the zone.
-   local want=0
-   for _,t in ipairs(T.JOIN) do if g.joinTime>=t then want+=1 end end
-   if want>g.crewSent and self.ctx.net then
-    g.crewSent=want;self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='crew',n=want})
-    self:gameCall(clock,'+ DRONE',SKY,{stagger=.03},.75)
-    g.kickV+=90
-    if audio then audio:play('parcel_latch',nil,{level=.55,pitch=1.4}) end
    end
    -- The bar: your zone bright while the geode is in it, faint when it is
    -- out; the needle warms and reddens with the strain, trembling past
@@ -748,12 +973,11 @@ return function(GV,Nodes,Mods,ModFX)
    ui.fill.Size=UDim2.fromOffset(math.floor(g.progress*W+.5),6)
    ui.edge.Color=INK:Lerp(STRAIN,math.clamp((g.strain-.3)*1.2,0,.8))
    g.slip=still and 0 or math.max(0,g.strain-.35)*7
-   if g.held or g.round>1 then ui.hint:hide(clock) end
+   if g.held or g.given>0 then ui.hint:hide(clock) end
    -- The reel's sound (Fisch reels click as the catch comes in): a ratchet
-   -- click for every bit of real progress, climbing toward the break (so a
-   -- crew on the rope clicks faster); a catch as the geode comes back into
-   -- your grip and a swish as it slips out; the line creaks as the strain
-   -- bites, harder each step.
+   -- click for every bit of real progress, climbing toward the star; a
+   -- catch as the geode comes back into your grip and a swish as it slips
+   -- out; the line creaks as the strain bites, harder each step.
    if audio then
     if inZone then
      g.tickAcc=(g.tickAcc or 0)+math.max(0,g.progress-(g.lastProgress or g.progress))
@@ -771,62 +995,150 @@ return function(GV,Nodes,Mods,ModFX)
    g.wasIn=inZone;g.lastProgress=g.progress
    g.steady=(inZone and g.holding) and .06+.14*g.progress or 0
    if g.progress>=1 then
-    -- A break: the server rolls (sent again until it is ready for it).
-    g.q=g.roundTime>0 and g.roundIn/g.roundTime or 0
-    if g.q>=T.PERFECT then
+    -- A star: the server counts it (and rolls its modifier, unseen); one
+    -- of your drones brings it in (gameStarHit). No pause: straight on.
+    local q=g.roundTime>0 and g.roundIn/g.roundTime or 0
+    g.given+=1
+    g.qs[g.given]=q
+    table.insert(g.pending,{k=g.given,at=clock})
+    if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='star',q=q}) end
+    g.sentAt=clock
+    if q>=T.PERFECT then
      self:gameCall(clock,'PERFECT',LUCK,{rainbow=true,stagger=.03},.9)
      if audio then audio:play('parcel_latch',nil,{level=.6,pitch=1.5}) end
     end
-    if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='break',q=g.q}) end
-    g.phase='wait';g.waitAt=clock;g.sentAt=clock
     ui.flash.BackgroundTransparency=.05
     TweenService:Create(ui.flash,TweenInfo.new(.45),{BackgroundTransparency=1}):Play()
     g.kickV+=160
+    g.round+=1;g.progress=0;g.roundIn=0;g.roundTime=0;g.lastProgress=0;g.tickAcc=0;g.wasIn=nil
+    ui.fill.Size=UDim2.fromOffset(0,6)
+    if g.given>=math.max(1,g.starMax) then g.phase='done';g.doneAt=clock end
    elseif g.strain>=1 then
+    -- The line gives: it ends early, with the stars it has.
+    if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish',fail=true}) end
+    g.phase='finale';g.finaleAt=clock;g.fail=true
+    ui.edge.Color=STRAIN;ui.needle.BackgroundColor3=STRAIN
+   end
+  elseif g.phase=='done' then
+   -- Every star given: once the server has counted them all, the charge.
+   if counted>=g.given or clock-g.doneAt>2 then
     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish'}) end
     g.phase='finale';g.finaleAt=clock
    end
-  elseif g.phase=='wait' then
-   if clock-g.waitAt>=T.WAIT then
-    -- (The server never took it: back to the reel, nearly full.)
-    g.phase='play';g.progress=.85
-   elseif clock-g.sentAt>=T.RESEND then
-    g.sentAt=clock
-    if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='break',q=g.q}) end
+  end
+  -- A star the server has not counted yet (too soon after the last) is sent again.
+  if g.phase~='finale' and g.given>counted and clock-(g.sentAt or 0)>=T.RESEND and self.ctx.net then
+   g.sentAt=clock
+   self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='star',q=g.qs[counted+1] or 0})
+  end
+  -- A star no grapple has brought in: from the rock itself (no drone free,
+  -- or none close enough).
+  for i=#g.pending,1,-1 do
+   if clock-g.pending[i].at>=T.STAR_LATE then self:gameStarGive(g,table.remove(g.pending,i),nil) end
+  end
+  -- Stars on their way to the row.
+  for i=#g.flyers,1,-1 do
+   local fl=g.flyers[i]
+   local u=clamp01((clock-fl.at)/.42)
+   local slot=g.slots and g.slots[fl.k]
+   local b=slot and (slot.holder.AbsolutePosition+slot.holder.AbsoluteSize*.5)/sc or fl.from
+   local mid=(fl.from+b)*.5+Vector2.new(0,-110)
+   local e=u*u
+   local p=fl.from:Lerp(mid,e):Lerp(mid:Lerp(b,e),e)
+   fl.label.Position=UDim2.fromOffset(math.floor(p.X+.5),math.floor(p.Y+.5));fl.label.TextSize=28+18*u;fl.label.Rotation=(1-u)*320
+   if u>=1 then fl.label:Destroy();table.remove(g.flyers,i);self:gameStarLand(g,fl.k,b) end
+  end
+  -- The rock's outline: faint gold that grows with its stars, flashing as
+  -- each is given (until it flies: then it cycles, GeodeLook).
+  if flyAt==0 and rec.model and rec.model.Parent then
+   if not g.rockHL then
+    local hl=Instance.new('Highlight');hl.Name='StarOutline';hl.DepthMode=Enum.HighlightDepthMode.Occluded;hl.Adornee=rec.model
+    hl.FillColor=LUCK;hl.OutlineColor=LUCK;hl.FillTransparency=1;hl.OutlineTransparency=1;hl.Parent=self.folder
+    g.rockHL=hl
    end
-  elseif g.phase=='pause' then
-   if self:gameSpinStep(clock) then
-    if g.breaksSeen>=Mods.MAX_BREAKS then
-     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish'}) end
-     g.phase='finale';g.finaleAt=clock
-    else
-     g.phase='play';g.round+=1;g.progress=0;g.roundIn=0;g.roundTime=0;g.lastProgress=0;g.tickAcc=0;g.wasIn=nil
-     ui.fill.Size=UDim2.fromOffset(0,6)
+   local flash=math.max(0,1-(clock-(g.rockFlashAt or -10))/.55)
+   local share=g.starMax>0 and g.filled/g.starMax or 0
+   g.rockHL.OutlineColor=LUCK:Lerp(WHITE,flash*.5)
+   g.rockHL.OutlineTransparency=math.clamp(.85-.5*share-flash,0,1)
+   g.rockHL.FillTransparency=1-.5*flash
+  elseif g.rockHL then g.rockHL:Destroy();g.rockHL=nil end
+  -- The end: every star in, the charge and the yank; the line gave, the
+  -- strain, the slide, the slow moment and the yank (GeodeRope poses you;
+  -- this is time, sound and the camera).
+  local slow=1
+  g.deep=0
+  if chargeAt>0 and flyAt==0 then
+   local hold=part:GetAttribute('ChargeFor') or Nodes.ROPE.CHARGE
+   local failed=part:GetAttribute('Failed')==true
+   local t=serverNow-chargeAt
+   if failed then
+    if not g.strained then
+     g.strained=true;g.shake=math.max(g.shake or 0,.9);g.buzz=1
+     if audio then audio:play('flag_charge',nil,{level=.9,pitch=.6});audio:play('geode_crack',nil,{level=.8,pitch=.55}) end
+    end
+    if t>.3 and t<hold-.22 then
+     slow=T.SLOW;g.deep=.14
+     if not g.slowed then
+      g.slowed=true
+      if audio then audio:play('jav_whoosh',nil,{level=.9,pitch=.4});audio:play('geode_windup',nil,{level=.7,pitch=.5}) end
+     end
     end
    end
+   if t>=hold-.2 and not g.yanked then
+    g.yanked=true;g.shake=math.max(g.shake or 0,1.3);g.kickFov=T.FOV_KICK;g.buzz=1
+    if audio then audio:play('claw_snap',nil,{level=1,pitch=.75});audio:play('flag_swish',nil,{level=.9,pitch=1.3}) end
+   end
   end
-  -- The bar jolts down and springs back (a break, a drone joining, the
-  -- geode caught again) and shakes while it slips.
+  if still then slow=1 end
+  g.slow=g.slow+(slow-g.slow)*math.min(1,dt*(slow<1 and 6 or 16))
+  self.timeScale=g.slow
+  if rec.sparkle then rec.sparkle.TimeScale=g.slow end
+  if rec.dust then rec.dust.TimeScale=g.slow end
+  g.kickFov=(g.kickFov or 0)*math.exp(-dt*5)
+  -- The bar jolts down and springs back (a star, the geode caught again)
+  -- and shakes while it slips.
   local step=math.min(dt,1/30)
   g.kickV+=(-g.kickY*420-g.kickV*20)*step;g.kickY+=g.kickV*step
-  local slip=g.phase=='play' and (g.slip or 0) or 0
-  ui.bar.Position=UDim2.fromOffset(math.floor(math.noise(clock*31,.5)*slip+.5),72+math.floor((still and 0 or g.kickY)+math.noise(.5,clock*29)*slip*.5+.5))
+  local slip=g.phase=='play' and (g.slip or 0) or (g.phase=='finale' and g.fail and clock-g.finaleAt<.45 and 9 or 0)
+  ui.bar.Position=UDim2.fromOffset(math.floor(math.noise(clock*31,.5)*slip+.5),math.floor((still and 0 or g.kickY)+math.noise(.5,clock*29)*slip*.5+.5))
   -- How hard the geode is fighting, for its shake (GemNodeView).
-  rec.localTension=g.phase=='play' and g.progress or (g.phase=='finale' and 1 or .25)
-  if ui.rollHideAt and clock>=ui.rollHideAt and not g.spin then ui.roll.Visible=false;ui.rollHideAt=nil end
+  rec.localTension=(g.phase=='play' or g.phase=='done') and g.progress or (g.phase=='finale' and 1 or .25)
   -- Rumble: the steady hum only while you work the reel; buzzes decay.
   g.buzz=math.max(0,(g.buzz or 0)-dt*2.5)
   self:gameRumble(g.phase=='play' and (g.steady or 0) or 0,g.buzz)
+  local up=false
   if g.phase=='finale' then
    rec.localTension=nil
-   if ui.reel.Visible and clock-g.finaleAt>.25 then ui.reel.Visible=false end
-   if g.spin then self:gameSpinStep(clock) end
-   -- Back to the usual camera once you are back on your feet.
-   flyAt=part.Parent and (part:GetAttribute('FlyAt') or 0) or 0
-   local up=g.aborted or (flyAt>0 and serverNow>flyAt+1.55) or clock-g.finaleAt>12
-   if up and not g.out then g.out=clock;g.outFrom=workspace.CurrentCamera.CFrame end
-   if flyAt>0 and not g.landShook and serverNow>=(part:GetAttribute('LandAt') or 1e18) then g.landShook=true;g.shake=1.4;g.shakeClock=clock;g.buzz=1 end
+   if ui.reel.Visible and clock-g.finaleAt>(g.fail and .45 or .2) then ui.reel.Visible=false;ui.hint:clear();ui.call:clear() end
+   -- In the air the stars step aside for the rock's own show; landed, they
+   -- come back over it and its modifiers land one by one.
+   local airborne=flyAt>0 and serverNow<landAt
+   if airborne and ui.stars.Visible then ui.stars.Visible=false end
+   if flyAt>0 and serverNow>=landAt and not ui.stars.Visible then ui.stars.Visible=true;pop(ui.stars,1.4,.4) end
+   if flyAt>0 and landAt>0 and serverNow>=landAt then
+    local bits=Mods.parse(part:GetAttribute('Mods'))
+    local odds=Mods.parse(part:GetAttribute('ModOdds'))
+    local lucks=Mods.parse(part:GetAttribute('ModLuck'))
+    for k=g.revealed+1,#bits do
+     if serverNow<landAt+Nodes.revealAt(k) then break end
+     g.revealed=k
+     self:gameReveal(g,k,bits[k],odds[k] or 1,lucks[k] or 1,clock)
+    end
+   end
+   self:gameCount(g,clock)
+   -- Back to the world once it is the ore (the catch card takes over).
+   up=g.aborted or not alive or (part:GetAttribute('BrokenAt') or 0)>0 or clock-g.finaleAt>30
   end
+  if up and not g.out then
+   g.out=clock;g.outFrom=workspace.CurrentCamera.CFrame
+   ui.track.Visible=false;ui.roll.Visible=false
+   Motion.clear()
+  end
+  if flyAt>0 and not g.landShook and serverNow>=(landAt>0 and landAt or 1e18) then g.landShook=true;g.shake=1.4;g.shakeClock=clock;g.buzz=1 end
+  if cam and ui.track.Visible then self:gameTrack(g,ui,cam,dt,sc) end
+  local me=Players.LocalPlayer
+  local root=me and me.Character and me.Character:FindFirstChild('HumanoidRootPart')
+  self:gameFocus(g,clock,root,(rec.frame and rec.frame.Position) or (alive and part.Position) or Vector3.zero,rec.r*(rec.scale or 1))
   if self:gameCamera(g,clock,serverNow) then self:gameEnd() end
  end
 end

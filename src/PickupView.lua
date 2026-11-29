@@ -468,7 +468,8 @@ function V.new(root,parent,audio,reducedMotion)
      and workspace:GetServerTimeNow()-(tonumber(source:GetAttribute('SpawnAt')) or 0)<3
     if fresh and V.modFX.catch then
      local card=V.modFX.catch(view,mask,{name=source:GetAttribute('OreName'),kg=source:GetAttribute('GemWeight'),
-      value=source:GetAttribute('CargoValue'),odds=source:GetAttribute('OreOdds'),color=source.Color})
+      value=source:GetAttribute('CargoValue'),odds=source:GetAttribute('OreOdds'),color=source.Color,
+      stars=source:GetAttribute('OreStars'),starMax=source:GetAttribute('OreStarMax')})
      r.modLabel=card
      task.delay(4.5,function()
       if r.modLabel~=card then return end

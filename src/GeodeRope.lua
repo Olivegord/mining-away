@@ -44,6 +44,16 @@ local KEYS={[Enum.KeyCode.E]=true,[Enum.KeyCode.DPadUp]=true}
 -- studs the body sinks. The fall's drop is measured to sit on the ground.
 local PULL={root=.3,drop=.35,waist=.08,rs=1.25,ls=1.25,rh=.2,lh=.2,rk=-.35,lk=-.35}
 local FALL={root=.55,waist=.15,rs=-.85,ls=-.85,rh=1,lh=1,rk=-.45,lk=-.45}
+-- (Owner, Nov 28 latest: "your character pulls extra hard and slides back a
+-- bit and time slows down and then they yank (these all need animation)".)
+-- HARD: leaning right back, sunk low, knees deep, arms straight out on the
+-- line. YANK: the arms ripped down and in, the body thrown back further.
+local HARD={root=.62,drop=.8,waist=.18,rs=1.5,ls=1.5,rh=.6,lh=.6,rk=-.85,lk=-.85}
+local YANK={root=.92,drop=.72,waist=.34,rs=.1,ls=.1,rh=.75,lh=.75,rk=-.6,lk=-.6}
+-- How far you slide back in the strain (the line gave) and in the brace
+-- (every star in), studs.
+local STRAIN_SLIDE=1.9
+local BRACE_SLIDE=.6
 local JOINTS={
  root={{'LowerTorso','Root'},{'HumanoidRootPart','RootJoint'}},
  waist={{'UpperTorso','Waist'}},
@@ -82,7 +92,8 @@ return function(GV,Nodes)
 
  function GV:ropeInit()
   self.ropes={} -- key -> {rope, hook, rec, born, bit, released}
-  self.crew={} -- drone id -> {rec, seen, from, phase}
+  self.crew={} -- drone id -> {rec, seen, from, phase, view}
+  self.waiting={} -- drone id -> {rec, seen, from, view}: by you in a pull, waiting to give its star
   self.recoils={} -- drone id -> {at, away}
   self.poses={} -- character -> pose
   self.holding=false
@@ -162,7 +173,7 @@ return function(GV,Nodes)
   local hook=Instance.new('Part');hook.Name='GeodeHook';hook.Anchored=true;hook.CanCollide=false;hook.CanQuery=false;hook.CanTouch=false
   hook.CastShadow=false;hook.Material=Enum.Material.Metal;hook.Color=HOOK;hook.Size=Vector3.new(.32,.32,.5)*(width/.13);hook.CFrame=CFrame.new(a)
   hook.Parent=self.ropeFolder
-  local rp={rope=rope,hook=hook,rec=rec,born=os.clock(),quiet=quiet}
+  local rp={rope=rope,hook=hook,rec=rec,born=os.clock(),quiet=quiet,droneId=quiet and string.sub(key,2) or nil}
   self.ropes[key]=rp
   return rp
  end
@@ -182,7 +193,7 @@ return function(GV,Nodes)
   elseif not rp.bit then
    rp.bit=true
    if self.ctx.audio then self.ctx.audio:play('claw_snap',b,{level=rp.quiet and .9 or .6,pitch=rp.quiet and .9 or 1.2}) end
-   if rp.quiet then self:grappleHit(rp.rec,b,(b-a).Unit) end
+   if rp.quiet then self:grappleHit(rp.rec,b,(b-a).Unit,rp.droneId) end
   end
   rp.rope:style(taut and u>=1 and ROPE_TAUT or ROPE)
   rp.rope:step(a,tip,length,dt)
@@ -204,8 +215,10 @@ return function(GV,Nodes)
   rp.hook.Transparency=1
   if snap and self.ctx.audio then self.ctx.audio:play('flag_swish',a,{level=.8,pitch=1.2}) end
  end
- -- A drone's grapple biting: sparks and a knock on the geode.
- function GV:grappleHit(rec,at,dir)
+ -- A drone's grapple biting: sparks and a knock on the geode. In your pull
+ -- it is that drone giving its star (GeodeGame).
+ function GV:grappleHit(rec,at,dir,droneId)
+  if self.gameStarHit then self:gameStarHit(rec,droneId) end
   if self:reduced() then return end
   local holder=Instance.new('Part');holder.Name='GrappleHit';holder.Anchored=true;holder.CanCollide=false;holder.CanQuery=false;holder.CanTouch=false
   holder.Transparency=1;holder.Size=Vector3.one*.2;holder.CFrame=CFrame.lookAt(at,at-dir);holder.Parent=self.ropeFolder
@@ -225,17 +238,27 @@ return function(GV,Nodes)
  end
 
  -- Each drone's frame (Client, while it draws the crew): which geode it is
- -- roped to (GeodeRope) and where it is, for its rope and its pose.
- function GV:droneBeam(source,from)
+ -- roped to (GeodeRope) and where it is, for its rope and its pose; or which
+ -- pull it is waiting by to give its star (GeodeWait). `view` is its drawn
+ -- model (lit and outlined in the focus, GeodeGame).
+ function GV:droneBeam(source,from,view)
   local id=source:GetAttribute('DroneId')
   if type(id)~='string' then return end
   local target=source:GetAttribute('GeodeRope')
   local rec=type(target)=='string' and target~='' and self.byId[target] or nil
   local c=self.crew[id]
+  local clock=os.clock()
   if rec and rec.gem then
    if not c or c.rec~=rec then c={rec=rec,phase=math.random()*100};self.crew[id]=c end
-   c.seen=os.clock();c.from=from
+   c.seen=clock;c.from=from;c.view=view
   elseif c then c.from=from end
+  local wait=source:GetAttribute('GeodeWait')
+  local waitRec=type(wait)=='string' and wait~='' and self.byId[wait] or nil
+  if waitRec then
+   local w=self.waiting[id]
+   if not w or w.rec~=waitRec then w={rec=waitRec};self.waiting[id]=w end
+   w.seen=clock;w.from=from;w.view=view
+  elseif self.waiting[id] and clock-(self.waiting[id].seen or 0)>2 then self.waiting[id]=nil end
  end
  -- A drone's drawn frame: leaning back and shaking on a rope being pulled,
  -- thrown back a little (and settling) when its geode comes out.
@@ -257,7 +280,8 @@ return function(GV,Nodes)
   local away=flat(pose.Position-at)
   if away.Magnitude<.1 then return pose end
   away=away.Unit
-  local t=clock*30+c.phase
+  -- (On the time-scaled clock: the shake slows in the slow moment.)
+  local t=(self.tclock or clock)*30+c.phase
   local amp=(.12+.2*c.rec.tension)*(self:reduced() and .3 or 1)
   local shake=Vector3.new(math.noise(t,.3),math.noise(.6,t)*.5,math.noise(t,1.7))*amp
   local lean=.22+.14*c.rec.tension+math.noise(t*.3,2.2)*.05
@@ -316,41 +340,69 @@ return function(GV,Nodes)
   end
   st.fall={at=at,drop=drop};st.goal=0;st.pull=0
  end
+ -- The end of a pull, from its part (server time): how far into the strain
+ -- (or the brace) and into the yank, 0..1 each. The line gave (Failed): the
+ -- strain at once, held; every star in: a brace building over the charge.
+ -- Both end with the yank just before it flies (FlyAt).
+ local function endWeights(part,serverNow)
+  local at=part:GetAttribute('ChargeAt') or 0
+  if at<=0 then return 0,0 end
+  local hold=part:GetAttribute('ChargeFor') or R.CHARGE
+  local t=serverNow-at
+  local hard=part:GetAttribute('Failed')==true and ease(t/.18) or .75*ease(t/(hold*.7))
+  return hard,ease((t-(hold-.2))/.16)
+ end
  function GV:stepPoses(serverNow,dt)
-  local want={}
+  local want,ends={},{}
   for _,rec in pairs(self.byId) do
    local part=rec.part
    local by=part:GetAttribute('RopedBy') or 0
    if by~=0 and (part:GetAttribute('FlyAt') or 0)==0 then
     local player=Players:GetPlayerByUserId(by)
     local character=player and player.Character
-    local paused=workspace:GetServerTimeNow()<(part:GetAttribute('PauseUntil') or 0)
-    if character then want[character]=part:GetAttribute('Pulling')==true and (paused and .55 or 1) or (part:GetAttribute('Taut')==true and .35 or 0) end
+    if character then
+     want[character]=part:GetAttribute('Pulling')==true and 1 or (part:GetAttribute('Taut')==true and .35 or 0)
+     local h,y=endWeights(part,serverNow)
+     if h>0 or y>0 then ends[character]={h,y} end
+    end
    end
   end
-  for character,goal in pairs(want) do if goal>0 then self:poseOf(character).goal=goal end end
+  for character,goal in pairs(want) do if goal>0 or ends[character] then self:poseOf(character).goal=goal end end
   local clock=os.clock()
   for character,st in pairs(self.poses) do
    if not character.Parent then self.poses[character]=nil
    else
     if not want[character] then st.goal=0 end
     st.pull+=(st.goal-st.pull)*math.min(1,dt*6)
+    -- (Snapping into the strain and the yank; out of them quickly as it flies.)
+    local e=ends[character]
+    local hGoal,yGoal=e and e[1] or 0,e and e[2] or 0
+    local h0,y0=st.hard or 0,st.yank or 0
+    st.hard=h0+(hGoal-h0)*math.min(1,dt*(hGoal>h0 and 30 or 8))
+    st.yank=y0+(yGoal-y0)*math.min(1,dt*(yGoal>y0 and 40 or 7))
     local fw,bounce,done=0,0,false
     if st.fall then
      fw,bounce,done=fallCurve(serverNow-st.fall.at)
      if done then st.fall=nil;fw=0 end
     end
-    if st.pull<.01 and not st.fall then self:poseRestore(st)
+    if st.pull<.01 and st.hard<.01 and st.yank<.01 and not st.fall then self:poseRestore(st)
     else
-     local pw=st.pull*(1-fw)
-     local strain=math.noise(clock*9,st.pull)*.04*pw
+     local pw=st.pull
+     -- (A tremble as the line bites, hardest in the strain.)
+     local strain=math.noise(clock*9,st.pull)*(.04+.09*st.hard)*math.max(pw,st.hard)*(1-fw)
      for name,j in pairs(st.joints) do
       if j.motor.Parent then
-       local angle=pw*(PULL[name] or 0)+fw*(FALL[name] or 0)
+       local angle=pw*(PULL[name] or 0)
+       angle+=st.hard*((HARD[name] or 0)-angle)
+       angle+=st.yank*((YANK[name] or 0)-angle)
+       angle=angle*(1-fw)+fw*(FALL[name] or 0)
        local drop=0
        if name=='root' then
         angle+=strain+bounce*.4
-        drop=pw*PULL.drop+(st.fall and fw*st.fall.drop or 0)-bounce
+        local d=pw*PULL.drop
+        d+=st.hard*(HARD.drop-d)
+        d+=st.yank*(YANK.drop-d)
+        drop=d*(1-fw)+(st.fall and fw*st.fall.drop or 0)-bounce
        end
        local base=j.base
        local posed=CFrame.new(base.Position-Vector3.yAxis*drop)*CFrame.Angles(angle,0,0)*base.Rotation
@@ -360,6 +412,29 @@ return function(GV,Nodes)
     end
    end
   end
+ end
+ -- Dust kicked up at your feet as you skid back in the strain.
+ function GV:skidDust(root)
+  if self:reduced() then return end
+  local now=os.clock()
+  if now<(self.skidAt or 0) then return end
+  self.skidAt=now+.06
+  local e=self.skidEmitter
+  if not e or not e.Parent then
+   local holder=Instance.new('Part');holder.Name='SkidDust';holder.Anchored=true;holder.CanCollide=false;holder.CanQuery=false;holder.CanTouch=false
+   holder.Transparency=1;holder.Size=Vector3.new(1,.1,1);holder.Parent=self.ropeFolder
+   e=Instance.new('ParticleEmitter');e.Texture='rbxasset://textures/particles/smoke_main.dds';e.Rate=0;e.LightInfluence=.8;e.LightEmission=0
+   e.Color=ColorSequence.new(Color3.fromRGB(196,182,160));e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.6),NumberSequenceKeypoint.new(1,2.4)})
+   e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.45),NumberSequenceKeypoint.new(1,1)})
+   e.Lifetime=NumberRange.new(.5,.9);e.Speed=NumberRange.new(2,5);e.SpreadAngle=Vector2.new(70,20);e.Drag=3;e.Acceleration=Vector3.new(0,1.5,0)
+   e.Rotation=NumberRange.new(0,360);e.Parent=holder
+   self.skidEmitter=e
+  end
+  local character=root.Parent
+  local humanoid=character and character:FindFirstChildOfClass('Humanoid')
+  local below=(humanoid and humanoid.HipHeight or 2)+root.Size.Y*.5
+  e.Parent.CFrame=CFrame.new(root.Position-Vector3.yAxis*below)
+  e:Emit(3)
  end
 
  -- Your own character: facing the geode and backing away while you pull,
@@ -430,12 +505,35 @@ return function(GV,Nodes)
    end
   end
   local part=g and g.rec.part
-  if part and part.Parent and (g.phase=='play' or g.phase=='wait' or g.phase=='pause') then
+  if part and part.Parent and (g.phase=='play' or g.phase=='done') then
    local toward=flat((g.rec.frame and g.rec.frame.Position or part.Position)-root.Position)
    self:takeControl(humanoid,R.WALK)
    face(root,toward,dt)
    humanoid:Move(g.phase=='play' and g.holding and toward.Magnitude>.1 and -toward.Unit or Vector3.zero,false)
    humanoid.Jump=false
+  elseif g and part and g.phase=='finale' and not g.out and not g.aborted then
+   -- The end: you hold your ground facing it. In the strain (the line gave)
+   -- you skid back a bit, in the brace (every star in) a little; through
+   -- its flight and its reveal you stay and watch (the fall is above).
+   self:takeControl(humanoid,0)
+   humanoid:Move(Vector3.zero,false);humanoid.Jump=false
+   local alive=part.Parent~=nil
+   local flyAt=alive and (part:GetAttribute('FlyAt') or 0) or 0
+   local to=alive and part:GetAttribute('FlyTo')
+   local at=(flyAt>0 and typeof(to)=='Vector3') and to or (g.rec.frame and g.rec.frame.Position or part.Position)
+   local toward=flat(at-root.Position)
+   face(root,toward,dt)
+   local chargeAt=alive and (part:GetAttribute('ChargeAt') or 0) or 0
+   if chargeAt>0 and flyAt==0 and toward.Magnitude>.1 then
+    local t=serverNow-chargeAt
+    local failed=part:GetAttribute('Failed')==true
+    local want=failed and STRAIN_SLIDE*(1-(1-math.clamp((t-.05)/.55,0,1))^3) or BRACE_SLIDE*ease(t/(part:GetAttribute('ChargeFor') or R.CHARGE))
+    local step=want-(g.slid or 0)
+    if step>1e-3 then
+     root.CFrame-=toward.Unit*step;g.slid=want
+     if failed and t<.65 then self:skidDust(root) end
+    end
+   end
   else
    self:releaseControl()
   end
@@ -613,6 +711,7 @@ return function(GV,Nodes)
   self:releaseControl()
   for _,st in pairs(self.poses) do self:poseRestore(st) end
   for key in pairs(self.ropes) do self:ropeDrop(key) end
+  if self.skidEmitter and self.skidEmitter.Parent then self.skidEmitter.Parent:Destroy() end
   local me=Players.LocalPlayer
   if me then me:SetAttribute('MA_RopeReady',nil) end
   if self.chip then self.chip:Destroy() end

@@ -1858,7 +1858,7 @@ local function renderDrone(d,dt,now)
  local digBeam=false
  if pickupView and pickupView.dig then
   pickupView.dig:droneBeam(s,d.emitter.Position,now,d.cubeLook and (d.cubeLook.accent or d.cubeLook.color))
-  if pickupView.gemNodes then pickupView.gemNodes:droneBeam(s,d.emitter.Position) end
+  if pickupView.gemNodes then pickupView.gemNodes:droneBeam(s,d.emitter.Position,d.view) end
   -- Digging drones use this same mining beam (charge-up, startup, contact)
   -- aimed at a hidden plate on their cut in the Dig Cube.
   local plate=pickupView.dig:beamTarget(s)
@@ -2159,7 +2159,8 @@ do local okGhost,whyGhost=pcall(Presentation.RockGhost.start);if not okGhost the
 -- commands; mesh: the chip's gradient; flat: the vivid words and tiles of
 -- the pull and the ore's label, Nov 28).
 pickupView.gemNodes=Presentation.GemNodes.new({gems=RockFinish.Gems,dig=DigCubeView.DigCube,audio=soundscape,freeze=hitStop.freeze,beat=cameraBeat,
- effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX,net=command,mesh=Shops.Flat.mesh,flat=Shops.Flat})
+ effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX,net=command,mesh=Shops.Flat.mesh,flat=Shops.Flat,
+ focus=Presentation.Fun.setFocus})
 -- Artifacts (Presentation.Artifacts): the collectible pillars buried in the
 -- rock, risen and hovering once dug out, flying to whoever takes one.
 task.spawn(function()

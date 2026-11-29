@@ -73,16 +73,41 @@ N.ROPE={
  PAUSE={.45,.55,.75}, -- the pull rests after stage 1, 2 and 3 (after the last it flies)
  SLIP=.35, -- progress a second slipping back to the last stage when you let go
  WALK=2.6, -- studs a second you back away while pulling
- FLY={min=.9,max=1.4,per=.012}, -- seconds in the air, by distance
- APEX={base=7,per=.3}, -- studs over the straight line at the top of the arc
+ -- (Owner, Nov 28 latest: "the rock arc is now much slower and in the air
+ -- it cycles through various sizes and outlines and effects".)
+ FLY={min=2.1,max=2.9,per=.03}, -- seconds in the air, by distance
+ APEX={base=11,per=.35}, -- studs over the straight line at the top of the arc
  AHEAD=.4, -- it lands this far short of where your feet were (toward where it came from), plus half its radius: you slide back out of its way
  REST=.55, -- landed, its middle is this many radii over the ground
- SETTLE=.95, -- it lies there this long, then becomes the ore
- -- The pull minigame (GeodeGame; Server scene.geodeCommand).
- ROUND=1.2, -- a round lasts at least this long after the last pause
- CHARGE=1.15, -- the last charge and crack before it flies
+ SETTLE=.4, -- landed, it lies there this long (and through its reveal, N.revealTime), then becomes the ore
+ -- The pull minigame (GeodeGame; Server scene.geodeCommand). Since Nov 28
+ -- (latest: "remove the three stages"; "your drones give stars ... this can
+ -- happen as many times as you have drones") there are no breaks and no
+ -- pauses: each full bar is a star, given by one of your drones, and each
+ -- star is one modifier, revealed once it has landed.
+ STARS=8, -- the most stars a pull can give (one a working drone; at least 1)
+ STAR_GAP=.7, -- seconds the server wants between two stars
+ CHARGE=1.15, -- every star in: the last charge and crack before it flies
+ YANK=1.5, -- the line gave (full strain): the strain, the slide, the slow moment and the yank, before it flies
  GAME_MAX=120, -- a pull left running this long ends on its own
+ -- The reveal on the ground (owner: "when it lands the cycling stops and it
+ -- just has the star ui, then in multiple stages based on the stars it
+ -- collects modifiers"): the first modifier REVEAL.FIRST after it lands,
+ -- then one every REVEAL.STEP, a beat at the end (the last one's look and
+ -- the stars together), then it becomes the ore.
+ REVEAL={FIRST=.85,STEP=1.05,END=.9},
 }
+-- When modifier k (1, 2, ...) lands on it, in seconds after it lands.
+function N.revealAt(k: number): number
+ local V=N.ROPE.REVEAL
+ return V.FIRST+V.STEP*(k-1)
+end
+-- How long after landing it stays a geode, for `n` stars (none: a beat).
+function N.revealTime(n: number): number
+ local V=N.ROPE.REVEAL
+ if n<=0 then return V.END*.5 end
+ return N.revealAt(n)+V.END
+end
 -- The ore it becomes (owner, Nov 28: "what dropped IS the ore"): its weight
 -- (kg, the gem price per kg; about what its old burst of gems weighed) and
 -- the size its pickup is made so it draws about as big as the crystal was

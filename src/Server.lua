@@ -1226,6 +1226,7 @@ function scene.spawnOrePickup(template,drop,position,velocity,color)
  if drop.oreOdds then chip:SetAttribute('OreOdds',drop.oreOdds);chip:SetAttribute('OreMods',drop.oreMods or '');chip:SetAttribute('GeodeOre',true) end
  -- (Its ore's name, for the catch card over it: PickupView, OreModFX.catch.)
  if drop.oreName then chip:SetAttribute('OreName',drop.oreName) end
+ if drop.oreStarMax and drop.oreStarMax>0 then chip:SetAttribute('OreStars',drop.oreStars or 0);chip:SetAttribute('OreStarMax',drop.oreStarMax) end
  chip:SetAttribute('SpawnAt',launchAt);chip:SetAttribute('ExpiresAt',scene.oreTimedMods(drop)==0 and OreDrops.deadline(launchAt,drop.returnUntil) or nil);chip:SetAttribute('FloorY',drop.floor);chip:SetAttribute('Homing',false)
  chip:SetAttribute('PickupId',pickupSerial);chip:SetAttribute('Position',position);chip:SetAttribute('Velocity',velocity);chip:SetAttribute('SnapshotAt',launchAt)
  if drop.oreArc then
@@ -5760,11 +5761,19 @@ end
 -- make the line taut, there should be a ui prompt to pull! this enters the
 -- player into a pulling minigame"). It is played on the client (GeodeGame);
 -- the server takes its word (owner, Nov 26: "stop being so STRICT with the
--- server checking") within limits: 'start' (only on a taut line), 'crew'
--- (how many of your drones have joined, by how well you play), 'break' (a
--- full round: a third of the shell, the ground heaves, a pause, one
--- modifier roll, luckier for a clean round) and 'finish' (strain ran out or
--- the last break: the charge, then it flies).
+-- server checking") within limits. Since Nov 28 latest ("remove the three
+-- stages"; "your drones give stars ... this can happen as many times as you
+-- have drones"; "do poorly in the game, and it ends early") there are no
+-- breaks or pauses: 'start' (only on a taut line), 'star' (a full bar: one
+-- more of your drones joins and gives a star; each star rolls one modifier,
+-- luckier for a clean round, shown only once it has landed) and 'finish'
+-- (every star given: the charge; or `fail`, the line gave: the strain and
+-- the yank; then it flies).
+function scene.geodeWorkers(p)
+ local n=0
+ for _,o in ipairs(p.drones) do if DroneRoles.isWorker(o.role) and o.hp>0 then n+=1 end end
+ return n
+end
 function scene.geodeCommand(p,action,payload)
  if type(payload)~='table' or type(payload.id)~='string' then return end
  if action=='GeodeRope' then scene.geodeRope(p,payload.id);return end
@@ -5777,39 +5786,42 @@ function scene.geodeCommand(p,action,payload)
  local game=rope.game
  if op=='start' then
   if game or not rope.taut then return end
-  rope.game={startAt=now,breaks=0,roundAt=now,crew=0,mods={},odds={},mask=0}
+  local workers=scene.geodeWorkers(p)
+  rope.game={startAt=now,stars=0,starAt=now,starMax=math.clamp(workers,1,G.ROPE.STARS),crew=0,mods={},odds={},lucks={},mask=0}
   rope.pulling=true
-  part:SetAttribute('Game',true);part:SetAttribute('GameAt',now);part:SetAttribute('Pulling',true)
+  for k,v in pairs({Game=true,GameAt=now,Pulling=true,Stars=0,StarMax=rope.game.starMax,Crew=0,Failed=false}) do part:SetAttribute(k,v) end
  elseif not game then return
- elseif op=='crew' then
-  local n=tonumber(payload.n)
-  if n and n==n then game.crew=math.clamp(math.floor(n),0,#p.drones);part:SetAttribute('Crew',game.crew) end
- elseif op=='break' then
-  -- (A round takes at least ROPE.ROUND after the last pause ends.)
-  if game.breaks>=M.MAX_BREAKS or now<math.max(game.startAt,rope.pauseUntil or 0)+G.ROPE.ROUND then return end
-  game.breaks+=1
+ elseif op=='star' then
+  if game.stars>=game.starMax or now<game.starAt+G.ROPE.STAR_GAP then return end
+  game.stars+=1;game.starAt=now
+  -- (The drone that gave it is on the rope from now on.)
+  game.crew=math.min(game.stars,scene.geodeWorkers(p))
   local q=math.clamp(tonumber(payload.q) or 0,0,1)
   local luck=q>=.95 and 2 or 1+q*.5
   local bit,chance=M.roll(function() return scene.gemRandom:NextNumber() end,game.mask,luck)
   if bit then
    game.mask=bit32.bor(game.mask,bit)
-   table.insert(game.mods,bit);table.insert(game.odds,M.oneIn(chance))
-   -- (Kept: every modifier you have rolled, so the carousel can mark a
-   -- first one NEW; GeodeGame reads MA_ModsSeen as the pull starts.)
+   table.insert(game.mods,bit);table.insert(game.odds,M.oneIn(chance));table.insert(game.lucks,luck>=1.95 and 2 or 1)
+   -- (Kept: every modifier you have rolled, so a first one shows NEW;
+   -- GeodeGame reads MA_ModsSeen as the pull starts.)
    local prof=data(p)
    if prof and not bit32.btest(prof.modsSeen or 0,bit) then prof.modsSeen=bit32.bor(prof.modsSeen or 0,bit);p.dirty=true;p.publishDirty=true end
   end
   local total=1
   for _,n in ipairs(game.odds) do total*=n end
-  node.stage=game.breaks;node.mask=game.mask;node.odds=total
-  rope.pauseUntil=now+M.pauseTime(game.breaks)
+  node.mask=game.mask;node.odds=total;node.stars=game.stars
   part:SetAttribute('Mods',table.concat(game.mods,','));part:SetAttribute('ModOdds',table.concat(game.odds,','))
-  part:SetAttribute('OreOdds',total);part:SetAttribute('Luck',luck)
-  part:SetAttribute('PauseUntil',rope.pauseUntil);part:SetAttribute('StageAt',now);part:SetAttribute('Stage',game.breaks)
+  part:SetAttribute('ModLuck',table.concat(game.lucks,','));part:SetAttribute('OreOdds',total)
+  part:SetAttribute('Crew',game.crew);part:SetAttribute('StarAt',now);part:SetAttribute('Stars',game.stars)
  elseif op=='finish' then
-  -- One last charge and crack, then out it comes.
-  rope.flyAt=math.max(now,rope.pauseUntil or 0)+G.ROPE.CHARGE
-  part:SetAttribute('ChargeAt',rope.flyAt-G.ROPE.CHARGE);part:SetAttribute('Pulling',true)
+  -- Every star in: one last charge and crack. The line gave: the strain,
+  -- the slow moment and the yank. Then out it comes.
+  local fail=payload.fail==true and game.stars<game.starMax
+  local hold=fail and G.ROPE.YANK or G.ROPE.CHARGE
+  rope.flyAt=now+hold
+  node.stars=game.stars
+  part:SetAttribute('Failed',fail);part:SetAttribute('ChargeFor',hold)
+  part:SetAttribute('ChargeAt',now);part:SetAttribute('Pulling',true)
  end
 end
 -- Clear of every hole (owner: "at least a few studs away from the nearest
@@ -5866,7 +5878,8 @@ function scene.geodeFly(node,hr)
  local to=Vector3.new(x,floor+node.r*R.REST,z)
  local distance=(to-from).Magnitude
  local duration=G.flyTime(distance)
- node.flying={landAt=now+duration,breakAt=now+duration+R.SETTLE,to=to,floor=floor}
+ -- (It lies there through its reveal, one modifier a star: GemNodes.revealTime.)
+ node.flying={landAt=now+duration,breakAt=now+duration+R.SETTLE+G.revealTime(#Config.OreMods.parse(part:GetAttribute('Mods'))),to=to,floor=floor}
  node.credit={[rope.owner]=1}
  for _,d in ipairs(rope.p.drones) do if d.geodeRope==node.id then d.geodeRope=nil;d.digDirty=true;if d.state=='Rope' then d.state='Follow' end end end
  part.Anchored=true;part.CanCollide=false
@@ -5908,44 +5921,56 @@ function scene.geodeOre(node)
  scene.spawnOrePickup(F.template,{owner=owner,runId=profile.run.id,nodeId='dig:gem:'..scene.digNextGem(),
   material=cargo,tierMaterial=ore.material,value=Workshop.saleItem(cargo).cash,stone=false,rareGem=true,units=1,raw=true,oreArc=false,
   floor=floor+.22,reachBonus=0,modifiers=roll.mask,digTier=tier,digVolume=DigCube.GEM_VOL,digRoll=roll,
-  chipSize=G.oreSize(node.r),oreOdds=node.odds or 1,oreMods=part:GetAttribute('Mods') or '',oreName=ore.name,returnUntil=now+DigCube.PLOT.gemWait},
+  chipSize=G.oreSize(node.r),oreOdds=node.odds or 1,oreMods=part:GetAttribute('Mods') or '',oreName=ore.name,oreStars=part:GetAttribute('Stars') or 0,oreStarMax=part:GetAttribute('StarMax') or 0,returnUntil=now+DigCube.PLOT.gemWait},
   at,Vector3.zero,color)
  p.dirty=true;p.publishDirty=true
 end
 -- A worker of a player with a geode on a rope holds a rope too: it drops
 -- its rock and hangs in a fan round its owner, on the far side from the
 -- geode, leaning back while the pull is on. False (and let go) when its
--- owner has none.
+-- owner has none. Since Nov 28 latest ("all you see is the drones yourself
+-- and the rock"; "your drones give stars") every drone that can give a star
+-- comes to the fan as the pull starts and waits there (GeodeWait), and
+-- shoots its grapple in (GeodeRope) when its star is given.
 function scene.geodeDrone(d,p,hr,dt)
  local F=scene.digField
  local id=p.geode
  local node=id and F.gemNodes and F.gemNodes[id]
  local rope=node and node.rope
- -- (Drones join the pull one by one as you play it well: the crew count.)
  local rank=0
  if rope and rope.game and rope.p==p then
   for _,o in ipairs(p.drones) do if DroneRoles.isWorker(o.role) and o.hp>0 then rank+=1;if o==d then break end end end
  end
- if not rope or rope.p~=p or not rope.game or rank<1 or rank>rope.game.crew then
+ if not rope or rope.p~=p or not rope.game or rank<1 or rank>rope.game.starMax then
+  d.geodeWait=nil
   if d.geodeRope then d.geodeRope=nil;d.digDirty=true;if d.state=='Rope' then d.state='Follow' end end
   return false
  end
  if d.digJob then scene.digDrop(d) end
  d.digging=false;d.mining=false;d.digWarm=nil;d.slamRecover=nil;d.digHoldUntil=nil
- if d.geodeRope~=id or d.state~='Rope' then d.geodeRope=id;d.state='Rope';d.digDirty=true end
+ local roped=rank<=rope.game.crew
+ if roped then
+  d.geodeWait=nil
+  if d.geodeRope~=id or d.state~='Rope' then d.geodeRope=id;d.state='Rope';d.digDirty=true end
+ else
+  d.geodeWait=id
+  if d.geodeRope then d.geodeRope=nil;d.digDirty=true end
+  if d.state=='Rope' then d.state='Follow' end
+ end
  local at=node.part.Position
  local away=Vector3.new(hr.Position.X-at.X,0,hr.Position.Z-at.Z)
  away=away.Magnitude>.5 and away.Unit or Vector3.xAxis
  local side=Vector3.new(-away.Z,0,away.X)
- local count=#p.drones
- local s=count>1 and ((d.slot or 1)-1)/(count-1)*2-1 or 0
+ local count=math.max(1,rope.game.starMax)
+ local s=count>1 and (rank-1)/(count-1)*2-1 or 0
  -- (Out in front of you, toward the geode and up: the pull's camera sits
- -- behind you, and they lean back on their ropes.)
+ -- behind you, and they lean back on their ropes. A drone still waiting
+ -- for its star hangs a little higher and further back.)
  local goal=hr.Position+side*(s*(3+1.4*count))-away*(5+math.abs(s)*1.5)+Vector3.yAxis*(6.5+math.abs(s)*1.5)
- if rope.pulling then goal+=away*1.2 end
+ if not roped then goal+=away*1.6+Vector3.yAxis*1.5 elseif rope.pulling then goal+=away*1.2 end
  move(d,goal,dt)
  d.digPoint=at
- rope.crewSeen[d.id]=now
+ if roped then rope.crewSeen[d.id]=now end
  return true
 end
 -- A yielding save freezes dig work: shift the job's clocks so no charge,
@@ -7844,7 +7869,7 @@ local function snapshotDrone(d)
   BatteryPowered=scene.chargingStation~=nil and d.stats.batteryCapacity>0,
   HideBattery=scene.insideSquareField(d.pos) or profiles[d.owner].digging==true,
   DigCell=d.digCell or 0,DigChunk=d.digJob and (d.digJob.ch or scene.dig).key or '',DigOp=d.digJob and ('c'..d.digJob.key..'~'..d.digJob.code) or '',DigChunkSize=d.digJob and d.digJob.size or '',DigPoint=d.digPoint or d.pos,DigProgress=d.digProgress or 0,
-  GeodeRope=d.geodeRope or '',
+  GeodeRope=d.geodeRope or '',GeodeWait=d.geodeWait or '',
   DigMining=d.digJob~=nil and d.digJob.kernel=='beam' and d.mining==true and not profiles[d.owner].busy,
   InMiningPlot=profiles[d.owner].miningSquare~=nil and Mining.selectorContains(profiles[d.owner].miningSquare.center,profiles[d.owner].miningSquare.half,d.pos),
   BatteryWorking=(d.role=='Compactor' and d.state=='Press') or scene.committedWork(d) or combatId~='',

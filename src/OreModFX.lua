@@ -185,7 +185,9 @@ return function(Mods)
  -- it lands, then it settles into the small label (FX.label). No box: the
  -- ore's name big and lit in its colour, its modifier tiles, its odds in the
  -- tier colour, its weight and what it sells for. info: name, kg, value,
- -- odds, color. Returns the BillboardGui.
+ -- odds, color, stars and starMax (owner, Nov 28 latest: "the final ui
+ -- should show the stars and all the modifiers": the stars your drones gave
+ -- over the name, gold, the ones missed hollow). Returns the BillboardGui.
  function FX.catch(adornee,mask,info)
   local F=FX.flat
   local mods=Mods.ofMask(mask)
@@ -199,6 +201,25 @@ return function(Mods)
    local holder=Instance.new('Frame');holder.BackgroundTransparency=1;holder.Position=UDim2.fromOffset(0,y);holder.Size=UDim2.new(1,0,0,h);holder.Parent=root
    y+=h+4
    return holder
+  end
+  local starMax=math.clamp(math.floor(tonumber(info.starMax) or 0),0,12)
+  if starMax>0 then
+   local row=line(38)
+   local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.HorizontalAlignment=Enum.HorizontalAlignment.Center
+   list.Padding=UDim.new(0,2);list.SortOrder=Enum.SortOrder.LayoutOrder;list.Parent=row
+   local given=math.clamp(math.floor(tonumber(info.stars) or 0),0,starMax)
+   for i=1,starMax do
+    local holder=Instance.new('Frame');holder.BackgroundTransparency=1;holder.Size=UDim2.fromOffset(38,38);holder.LayoutOrder=i;holder.Parent=row
+    local star=FX.word(holder,'★',36,i<=given and WHITE or Color3.fromRGB(58,50,76))
+    if i<=given then
+     local grad=Instance.new('UIGradient');grad.Rotation=90
+     grad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,244,214)),ColorSequenceKeypoint.new(.5,Color3.fromRGB(255,214,120)),ColorSequenceKeypoint.new(1,Color3.fromRGB(255,184,40))})
+     grad.Parent=star
+    else
+     star.TextTransparency=.1
+     local ink=star:FindFirstChild('Ink');if ink then ink.Color=Color3.fromRGB(246,242,255);ink.Transparency=.45 end
+    end
+   end
   end
   local name=FX.word(line(48),string.upper(info.name or 'Ore'),44,WHITE)
   if F and info.color then F.shine(name,info.color) end

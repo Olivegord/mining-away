@@ -16,12 +16,14 @@
 --  * Grip 2 (two cells left holding it): it shivers in the rock.
 --  * Roped and pulled (GeodeRope, embedded below): it shakes harder as the
 --    pull builds, leans and creeps toward you, its cracks burn brighter.
---  * The OLD three stages (Stage): each knocks a third of the shell off (the
---    side toward you first), the pieces tumble down the pit, with dust,
---    sparkles, the crack sound and a jolt; the last bares the crystal.
---  * It flies (FlyAt): an arc to just short of your feet, tumbling, a trail
---    of glitter; it lands (LandAt) with a thump, a camera shake, a short
---    freeze, dust, and rock slabs and chunks knocked out of the ground.
+--  * Stars (since Nov 28 latest, in place of the old three stages): each
+--    star a drone gives knocks a few pieces of the shell off, with dust and
+--    sparkles, and its cracks burn brighter with the stars it has.
+--  * It flies (FlyAt): a slow, high arc to just short of your feet,
+--    tumbling, cycling sizes, outlines and effects (GeodeLook.lookCycle); it
+--    lands (LandAt) with a thump, a camera shake, a short freeze, dust, and
+--    rock slabs and chunks knocked out of the ground. Then one modifier a
+--    star lands on it in turn (Nodes.revealAt), each with its look.
 --  * The break (BrokenAt), a moment later: the client freeze while the
 --    crystal shakes and blazes (Nodes.breakHold), then a camera shake, a
 --    flash that lights the ground and a burst of sparks and glass shards, as
@@ -173,8 +175,6 @@ function GV:build(rec)
  self:buildShell(rec)
  -- Its modifiers' looks (none yet; a late join sees the rolled ones at once).
  rec.modFX=ModFX.attach(gem,0,{size=gem.Size})
- rec.modSeen={}
- for k in ipairs(Mods.parse(part:GetAttribute('Mods'))) do rec.modSeen[k]=0 end
  -- Stages it is already past (a late join sees them off, quietly).
  local stage=part:GetAttribute('Stage') or 0
  for s=1,stage do self:shellStage(rec,s,true) end
@@ -344,16 +344,47 @@ function GV:heave(rec,strength)
  end
  if rec.dust then rec.dust:Emit(math.floor(14*strength)) end
 end
--- The modifiers it shows: each one once its carousel has landed (the spin
--- for break k lasts Mods.spinTime(k) from when this client saw the break).
-function GV:modsShown(rec,clock)
+-- The modifiers it shows (owner, Nov 28 latest: "when it lands the cycling
+-- stops and it just has the star ui, then in multiple stages based on the
+-- stars it collects modifiers"): none until it has landed, then modifier k
+-- from Nodes.revealAt(k) after LandAt (server time, so every client shows
+-- the same stage at the same moment).
+function GV:modsShown(rec,serverNow)
+ local part=rec.part
+ local landAt=part:GetAttribute('LandAt') or 0
+ if (part:GetAttribute('FlyAt') or 0)<=0 or landAt<=0 or serverNow<landAt then return 0 end
  local mask=0
- rec.modSeen=rec.modSeen or {}
- for k,b in ipairs(Mods.parse(rec.part:GetAttribute('Mods'))) do
-  if not rec.modSeen[k] then rec.modSeen[k]=clock+Mods.spinTime(k) end
-  if clock>=rec.modSeen[k] then mask=bit32.bor(mask,b) end
+ for k,b in ipairs(Mods.parse(part:GetAttribute('Mods'))) do
+  if serverNow>=landAt+Nodes.revealAt(k) then mask=bit32.bor(mask,b) else break end
  end
  return mask
+end
+-- A star given (all clients): a few pieces of the shell knocked off, the
+-- side toward the puller first, a knock, dust and sparkles. No pause.
+function GV:starChip(rec,stars,starMax)
+ if rec.inner then rec.inner:Destroy();rec.inner=nil end
+ local alive={}
+ for _,pc in ipairs(rec.pieces) do if not pc.gone then table.insert(alive,pc) end end
+ -- (Over all its stars about half the shell goes; the rest bursts off as
+ -- it flies.)
+ local count=math.min(#alive,math.max(1,math.floor(#alive*.5/math.max(1,starMax-stars+1)+.5)))
+ local frame=rec.frame or rec.part.CFrame
+ local toward=self:pullDir(rec) or Vector3.xAxis
+ local aim=(toward*.65+Vector3.yAxis*.35).Unit
+ local R=Random.new(math.floor(rec.seed*100)+stars*53)
+ for _,pc in ipairs(alive) do pc.score=frame:VectorToWorldSpace(pc.normal):Dot(aim)+R:NextNumber(0,.45) end
+ table.sort(alive,function(a,b) return a.score>b.score end)
+ for i=1,count do self:dropPiece(rec,alive[i],frame,false,R) end
+ self:kick(rec,.16,.25)
+ local reduced=self:reduced()
+ if rec.dust and not reduced then rec.dust:Emit(8) end
+ if rec.sparkle then rec.sparkle:Emit(reduced and 4 or 12) end
+ rec.flashAt=os.clock()
+ if self.ctx.audio then
+  local at=frame.Position
+  self.ctx.audio:play('geode_crack',at,{level=.55,pitch=1+.06*stars})
+  self.ctx.audio:play('shovel_break',at,{level=.4,pitch=1.05})
+ end
 end
 function GV:dropPiece(rec,pc,frame,quiet,R)
  pc.gone=true
@@ -432,13 +463,31 @@ function GV:step(rec,clock,dt,serverNow,reduced)
  if part:GetAttribute('Ready')==true and not rec.ready then rec.ready=true;self:reveal(rec) end
  local stage=part:GetAttribute('Stage') or 0
  while rec.stage<stage do rec.stage+=1;self:shellStage(rec,rec.stage,false) end
+ -- Stars given (each knocks a few pieces off; a late join sees them off quietly).
+ local stars=part:GetAttribute('Stars') or 0
+ local starMax=part:GetAttribute('StarMax') or 0
+ if (rec.stars or 0)<stars then
+  if rec.stars==nil and stars>0 then
+   -- (Built after its stars were given: their pieces are simply gone.)
+   for s=1,stars do
+    local alive={}
+    for _,pc in ipairs(rec.pieces) do if not pc.gone then table.insert(alive,pc) end end
+    local n=math.min(#alive,math.max(1,math.floor(#alive*.5/math.max(1,starMax-s+1)+.5)))
+    for i=1,n do self:dropPiece(rec,alive[i],rec.part.CFrame,true) end
+   end
+   if rec.inner then rec.inner:Destroy();rec.inner=nil end
+  else
+   for s=(rec.stars or 0)+1,stars do self:starChip(rec,s,starMax) end
+  end
+ end
+ rec.stars=stars
  local roped=(part:GetAttribute('RopedBy') or 0)~=0
  local pulling=roped and part:GetAttribute('Pulling')==true
  local paused=serverNow<(part:GetAttribute('PauseUntil') or 0)
  -- How hard it fights: your own pull's bar (GeodeGame), else half while
  -- someone pulls it; the last charge shakes it hardest.
  local chargeAt=part:GetAttribute('ChargeAt') or 0
- local charge=chargeAt>0 and math.clamp((serverNow-chargeAt)/R_CHARGE,0,1) or 0
+ local charge=chargeAt>0 and math.clamp((serverNow-chargeAt)/(part:GetAttribute('ChargeFor') or R_CHARGE),0,1) or 0
  local target=charge>0 and 1 or rec.localTension or (pulling and .5 or 0)
  rec.tension+=(target-rec.tension)*math.min(1,dt*(pulling and 6 or 3))
  rec.pulling=pulling
@@ -467,7 +516,7 @@ function GV:step(rec,clock,dt,serverNow,reduced)
   local out=R:NextUnitVector()*Vector3.new(1,0,1)
   self:fling(bit,CFrame.new(at+out*rec.r),out*R:NextNumber(3,7)+Vector3.yAxis*R:NextNumber(5,9),R,1)
  end
- local shown=self:modsShown(rec,clock)
+ local shown=self:modsShown(rec,serverNow)
  if rec.modFX then rec.modFX.set(shown) end
  self:lookStep(rec,clock,dt,shown)
  -- The knock springs back (stiff, a little bounce).
@@ -491,8 +540,9 @@ function GV:step(rec,clock,dt,serverNow,reduced)
   end
   local wobble=CFrame.identity
   if (pulling and not paused) or charge>0 then
-   -- Pulled: a hard shake that grows as the bar fills, hardest in the charge.
-   local t=clock*38+rec.seed
+   -- Pulled: a hard shake that grows as the bar fills, hardest in the
+   -- charge (on the time-scaled clock: it slows in the slow moment).
+   local t=(self.tclock or clock)*38+rec.seed
    local amp=(.014+.05*rec.tension+.12*charge)*(reduced and .3 or 1)
    wobble=CFrame.new(math.noise(t,.5)*amp*rec.r,math.noise(.9,t)*amp*rec.r*.6,math.noise(t,2.3)*amp*rec.r)
     *CFrame.Angles(math.noise(t,1.3)*amp,math.noise(2.7,t)*amp,math.noise(t,4.1)*amp)
@@ -518,7 +568,8 @@ function GV:step(rec,clock,dt,serverNow,reduced)
  local glow=GV.GLOW
  local flash=math.max(0,1-(clock-(rec.flashAt or -10))/.35)
  local breathe=.5+.5*math.sin(clock*(2+stage*1.6)+rec.seed)
- local lit=math.min(stage,3)
+ -- (Lit by its stars: a third of them, two thirds, all.)
+ local lit=math.max(math.min(stage,3),starMax>0 and math.min(3,math.ceil(stars/starMax*3-1e-6)) or 0)
  local bright=glow.light[lit+1]*(.8+.2*breathe)+flash*2.5*(lit+1)/2+rec.tension*2+charge*6
  rec.pl.Enabled=bright>.02
  rec.pl.Brightness=bright
@@ -547,9 +598,8 @@ function GV:stepFlight(rec,clock,serverNow)
  if typeof(from)~='Vector3' or typeof(to)~='Vector3' then return end
  -- The rest of the shell bursts off as it leaves (quietly for a late join).
  if not rec.flight then self:shellStage(rec,rec.stage+1,(serverNow-flyAt)>.5,true) end
- local shown=self:modsShown(rec,clock)
+ local shown=self:modsShown(rec,serverNow)
  if rec.modFX then rec.modFX.set(shown) end
- self:lookStep(rec,clock,dt,shown)
  local land=Nodes.landFrame(rec.seed,to)
  local u=(serverNow-flyAt)/flyFor
  if not rec.flight then
@@ -559,6 +609,8 @@ function GV:stepFlight(rec,clock,serverNow)
  end
  local f=rec.flight
  if u<1 then
+  -- In the air it cycles sizes, outlines and effects (GeodeLook).
+  self:lookCycle(rec,clock,dt,math.max(0,u))
   local pos=Nodes.arc(from,to,part:GetAttribute('FlyApex') or 8,math.max(0,u))
   local rot=f.start:Lerp(land.Rotation,ease(u))*CFrame.fromAxisAngle(f.axis,math.pi*2*f.turns*math.max(0,u))
   self:place(rec,CFrame.new(pos)*rot)
@@ -566,14 +618,16 @@ function GV:stepFlight(rec,clock,serverNow)
   rec.pl.Enabled=true;rec.pl.Brightness=4.5
   rec.core.Transparency=.35
  else
-  if not rec.landed then rec.landed=true;self:land(rec,to) end
+  -- Landed: the cycling stops; then its modifiers land one by one.
+  if not rec.landed then rec.landed=true;self:lookCycleEnd(rec);self:land(rec,to) end
+  self:lookStep(rec,clock,dt,shown)
   -- The knock of the landing springs out.
   local dt=math.min(.1,clock-(rec.lastLand or clock));rec.lastLand=clock
   rec.joltV+=(-rec.jolt*220-rec.joltV*15)*dt;rec.jolt+=rec.joltV*dt
   rec.hopV+=(-rec.hop*260-rec.hopV*16)*dt;rec.hop+=rec.hopV*dt
   self:place(rec,CFrame.new(0,rec.hop,0)*land*CFrame.Angles(rec.jolt.X,rec.jolt.Y,rec.jolt.Z))
-  -- It hums, brighter and faster, until it bursts.
-  local hum=.5+.5*math.sin(clock*(9+6*math.clamp(serverNow-(flyAt+flyFor),0,1)))
+  -- It hums, brighter and faster, until it becomes the ore.
+  local hum=.5+.5*math.sin(clock*(6+3*math.clamp(serverNow-(flyAt+flyFor),0,3)))
   rec.sparkle.Rate=self:reduced() and 0 or 18
   rec.pl.Enabled=true;rec.pl.Brightness=4+2.5*hum
   rec.core.Transparency=.38-.18*hum
@@ -776,6 +830,8 @@ end
 function GV:update()
  local clock=os.clock()
  local dt=math.min(.1,clock-(self.last or clock));self.last=clock
+ -- (A clock that runs slow in the pull's slow moment: GeodeGame sets timeScale.)
+ self.tclock=(self.tclock or clock)+dt*(self.timeScale or 1)
  local serverNow=workspace:GetServerTimeNow()
  local camera=workspace.CurrentCamera
  local eye=camera and camera.CFrame.Position or Vector3.zero

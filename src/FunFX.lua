@@ -708,11 +708,48 @@ function Fun.setPitShade(fill,exposure)
  lightState.pitFill=fill or 1;lightState.pitExposure=exposure or 0
  if lightState.last then Fun.writeLight(lightState.last) end
 end
+-- Focus (owner, Nov 28 latest: "make the player "focused" when pulling an
+-- ore. make everything else fade to black for a second and then its just
+-- the rock and you and the drones ... everything else is like super greyed
+-- out and darkened and really in the bg"): `f` 0 (off) .. 1 (focused), a
+-- little past 1 for the dip to black as it starts. The sun, sky light and
+-- fill all but go, the air thickens into a dark grey that swallows the
+-- distance and the sky, the colour drains a little. What stays lit is what
+-- GeodeGame lights itself (stage lights on you, the rock and your drones,
+-- the rock's own glow). Laid over whatever the day, weather and pit set.
+function Fun.focusLight(v,f)
+ if f<=0 then return v end
+ local k=math.min(f,1)
+ local out=table.clone(v)
+ local DARK=Color3.fromRGB(12,11,18)
+ out.brightness=v.brightness*math.max(0,1-.9*f)
+ out.ambient=v.ambient:Lerp(DARK,math.min(1,.8*f))
+ out.outdoor=v.outdoor:Lerp(DARK,math.min(1,.86*f))
+ out.diffuse=v.diffuse*math.max(0,1-f)
+ out.specular=v.specular*math.max(0,1-f)
+ out.exposure=v.exposure-.3*f
+ out.haze=v.haze+(2.8-v.haze)*k
+ out.density=v.density+(.66-v.density)*k
+ out.airColor=v.airColor:Lerp(Color3.fromRGB(26,24,34),k)
+ out.airDecay=v.airDecay:Lerp(Color3.fromRGB(10,10,16),k)
+ out.glare=v.glare*(1-k)
+ out.saturation=v.saturation-.4*k
+ out.contrast=v.contrast+.1*k
+ out.sunTint=v.sunTint:Lerp(Color3.new(0,0,0),k*.6)
+ return out
+end
+function Fun.setFocus(f)
+ f=math.max(0,f or 0)
+ if math.abs(f-(lightState.focus or 0))<1e-3 then return end
+ lightState.focus=f
+ if lightState.last then Fun.writeLight(lightState.last) end
+end
 function Fun.writeLight(v)
  local lighting=game:GetService('Lighting')
  local s=lightState
  local b=Fun.snapshotLight()
  s.last=v
+ if (s.focus or 0)>0 then v=Fun.focusLight(v,s.focus) end
  local fill=s.pitFill or 1
  local written={brightness=v.brightness,clock=v.clock%24}
  s.writing=true

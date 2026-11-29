@@ -24,6 +24,9 @@
 --  * flawless (Flawless): the shell turns a glossy pearl white.
 --  * prism (Prismatic): the outline runs the rainbow.
 -- The ore it becomes is drawn at the same size (PickupView, OreMods.sizeOf).
+-- Since Nov 28 latest they land one by one on the landed rock (one a star,
+-- GemNodes.revealAt), not during the pull; in the air it cycles through
+-- sizes, outlines and effects first (GV:lookCycle).
 return function(GV,Mods)
  local TweenService=game:GetService('TweenService')
  local WHITE=Color3.new(1,1,1)
@@ -82,6 +85,8 @@ return function(GV,Mods)
   end
   local reduced=self:reduced()
   if mask~=L.mask then
+   -- (Its first: the size springs from where it is drawn now.)
+   if L.mask==0 then L.scale=rec.scale or 1;L.scaleV=0 end
    local added=bit32.band(mask,bit32.bnot(L.mask))
    L.mask=mask
    for _,m in ipairs(Mods.ofMask(added)) do self:lookLand(rec,m,clock) end
@@ -274,6 +279,61 @@ return function(GV,Mods)
    if audio then audio:play('gem_reveal',at,{level=.7,pitch=1.5}) end
   end
  end
+ -- In the air (owner, Nov 28 latest: "in the air it cycles through various
+ -- sizes and outlines and effects"): like a slot machine, a quick pick of
+ -- one modifier after another, slowing as it comes down (u: 0 .. 1 of the
+ -- flight): springing to a size, its outline and a flash in that colour, a
+ -- burst of sparkles in it, a tick; a bolt now and then.
+ local SIZES={.82,1,1.18,1.36,1.6}
+ function GV:lookCycle(rec,clock,dt,u)
+  if not rec.gem or not rec.model then return end
+  local C=rec.cycle
+  if not C then
+   C={next=clock,scale=rec.scale or 1,scaleV=0,goal=1,color=WHITE,flashAt=clock}
+   rec.cycle=C
+   local hl=Instance.new('Highlight');hl.Name='GeodeCycle';hl.Adornee=rec.model;hl.DepthMode=Enum.HighlightDepthMode.Occluded
+   hl.OutlineTransparency=0;hl.FillTransparency=1;hl.Parent=rec.model
+   C.hl=hl
+   local e=Instance.new('ParticleEmitter');e.Name='CycleBurst';e.Texture='rbxasset://textures/particles/sparkles_main.dds';e.Rate=0
+   e.LightEmission=1;e.LightInfluence=0;e.Brightness=2;e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.4),NumberSequenceKeypoint.new(1,0)})
+   e.Lifetime=NumberRange.new(.25,.5);e.Speed=NumberRange.new(6,14);e.SpreadAngle=Vector2.new(180,180);e.Drag=4
+   e.Shape=Enum.ParticleEmitterShape.Sphere;e.Parent=rec.core
+   C.burst=e
+  end
+  local reduced=self:reduced()
+  if clock>=C.next then
+   -- (Fast at first, dragging as it comes down.)
+   C.next=clock+.07+.3*u*u
+   local m=Mods.LIST[math.random(1,#Mods.LIST)]
+   if m==C.mod then m=Mods.LIST[(m.index%#Mods.LIST)+1] end
+   C.mod=m
+   C.color=Mods.color(m);C.flashAt=clock
+   local goal=SIZES[math.random(1,#SIZES)]
+   if goal==C.goal then goal=SIZES[(table.find(SIZES,goal) or 1)%#SIZES+1] end
+   C.goal=goal
+   if C.burst and not reduced then C.burst.Color=ColorSequence.new(WHITE,C.color);C.burst:Emit(6) end
+   if m.fx=='spark' and rec.look and not reduced then self:lookBolt(rec,clock) end
+   local audio=self.ctx.audio
+   if audio then audio:play('click',nil,{level=.25+.15*(1-u),pitch=1.5-.5*u}) end
+  end
+  if reduced then C.scale=1 else
+   C.scaleV+=((C.goal-C.scale)*220-C.scaleV*14)*math.min(dt,1/20);C.scale+=C.scaleV*math.min(dt,1/20)
+  end
+  if math.abs(C.scale-(rec.scale or 1))>.002 then self:setScale(rec,C.scale) end
+  local color=C.mod and C.mod.fx=='prism' and rainbowAt(clock*1.5) or C.color
+  local flash=math.max(0,1-(clock-C.flashAt)/.18)
+  C.hl.OutlineColor=color:Lerp(WHITE,flash*.6);C.hl.FillColor=color;C.hl.FillTransparency=1-.45*flash
+ end
+ -- It lands: the cycling stops, back to its own size (the landing's dust
+ -- and knock cover the step).
+ function GV:lookCycleEnd(rec)
+  local C=rec.cycle
+  if not C then return end
+  rec.cycle=nil
+  if C.hl then C.hl:Destroy() end
+  if C.burst then C.burst:Destroy() end
+  if rec.gem and (rec.scale or 1)~=1 then self:setScale(rec,1) end
+ end
  -- Windswept: a sway it carries (GV:place turns it by this).
  function GV:lookTurn(rec,clock)
   local L=rec.look
@@ -281,6 +341,7 @@ return function(GV,Mods)
   return CFrame.Angles(math.sin(clock*2.3+rec.seed)*.09,0,math.sin(clock*1.7+rec.seed*2)*.12)
  end
  function GV:lookClear(rec)
+  self:lookCycleEnd(rec)
   local L=rec.look
   if not L then return end
   for _,x in ipairs(L.extras) do x.part:Destroy() end

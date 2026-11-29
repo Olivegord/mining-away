@@ -1,10 +1,9 @@
 --!strict
--- Ore modifiers rolled while pulling a geode (owner, Nov 28: "the three
--- pauses are also when the modifiers are applied. after each break there is
--- a ui that appears that is all the modifiers in a clippped carasol ... as
--- soon as the modifier lands, you also have text beneath it that says the
--- odds ... each modifier should have a shorthand ui icon for it, and the
--- final odds of the ore too").
+-- Ore modifiers rolled while pulling a geode (owner, Nov 28: "as soon as the
+-- modifier lands, you also have text beneath it that says the odds ... each
+-- modifier should have a shorthand ui icon for it, and the final odds of the
+-- ore too"; Nov 28 latest: one for each star your drones give, revealed on
+-- the landed rock "in multiple stages based on the stars").
 --
 -- The modifiers are the economy's own (Workshop payout modifiers: one bit
 -- of the ore's mask each, priced by Workshop.saleCargo), so a rolled ore
@@ -55,19 +54,10 @@ function M.tierColor(n: number): (Color3,boolean)
 end
 M.BY_BIT={}
 for i,m in ipairs(M.LIST) do m.index=i;M.BY_BIT[m.bit]=m end
--- How many breaks a pull can have at most, and how long each break's
--- carousel spins (each one a little longer: "each consectutive break this
--- ui effect lasts a little longer"), then holds on the result.
-M.MAX_BREAKS=6
-M.SPIN={first=1.1,step=.35}
-M.HOLD=1.05
-function M.spinTime(breakNumber: number): number
- return M.SPIN.first+M.SPIN.step*math.max(0,breakNumber-1)
-end
--- The whole pause a break holds the pull for (spin, hold, a beat).
-function M.pauseTime(breakNumber: number): number
- return M.spinTime(breakNumber)+M.HOLD+.35
-end
+-- (Since Nov 28 latest there is no carousel and no pause in the pull: "it
+-- is far too confusing giving modifers and pausign the game during it".
+-- Each star a drone gives rolls one, and they are shown once the ore has
+-- landed, one at a time: GemNodes.revealAt.)
 -- Weight of `m` at `luck` (1 plain; a perfect round 2): luck favours the
 -- rare ones (it scales a weight by luck^rarity, rarity 0 common .. 1 rarest).
 local function rarity(m: any): number
