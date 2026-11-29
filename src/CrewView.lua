@@ -81,6 +81,11 @@ local VACUUM_COLOR=Color3.fromRGB(120,226,214)
 local TOOLS={
  {id='vacuum',name='VACUUM',color=VACUUM_COLOR,keys={Enum.KeyCode.One,Enum.KeyCode.V,Enum.KeyCode.DPadLeft},hint='1'},
  {id='shovel',name='PICKAXE',color=PLOT_COLOR,keys={Enum.KeyCode.Two,Enum.KeyCode.E,Enum.KeyCode.DPadDown},hint='2'},
+ -- The item loop (Items; docs/ITEM_LOOP.md): one-use items found in rock.
+ -- The slot shows once you have found your first. Take it out (3), click
+ -- where it should go (within Items.THROW) and it flies there, sticks and
+ -- goes off (server UseItem). Its count is in the corner.
+ {id='sticky',name='STICKY',color=Color3.fromRGB(120,220,90),keys={Enum.KeyCode.Three,Enum.KeyCode.DPadRight},hint='3',item='Sticky'},
 }
 local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
@@ -474,7 +479,14 @@ function View:buildTools()
   band.AnchorPoint=Vector2.new(0,1);band.Position=UDim2.new(0,8,1,-8);band.Size=UDim2.new(1,-16,0,4);band.Visible=false;band.Parent=ring
   ring.Activated:Connect(function() self:equip(tool.id) end)
   name.ZIndex=ring.ZIndex+2;key.ZIndex=ring.ZIndex+2;band.ZIndex=ring.ZIndex+2
-  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band,mesh=mesh}
+  local count
+  if tool.item then
+   -- How many you hold, in the corner opposite the key; lit in the item's colour.
+   count=label(ring,'0',18,tool.color);count.Name='Count';count.AnchorPoint=Vector2.new(1,0)
+   count.Position=UDim2.new(1,-8,0,4);count.Size=UDim2.fromOffset(24,20);count.TextXAlignment=Enum.TextXAlignment.Right
+   count.ZIndex=ring.ZIndex+2
+  end
+  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band,mesh=mesh,count=count}
  end
  local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
  local dots={}
@@ -488,10 +500,29 @@ function View:buildTools()
  self.plot={folder=folder,dots=dots,landing=landing,fill=fill,
   held=stake(folder,false,true),throws={}}
 end
+-- Items held of `kind` (Items, the profile's toolbar), and whether you
+-- have ever found one (the slot shows from then on).
+function View:itemCount(kind)
+ local profile=self.refs.profile and self.refs.profile()
+ local Items=Shops and Shops.Items
+ if not Items or not profile then return 0,false end
+ return Items.count(profile,kind),type(profile.items)=='table' and ((profile.items.found or 0)>0 or Items.totalSources(profile)>0)
+end
 -- Take a tool out, or put it away (pressing the one in your hand).
 function View:equip(id)
  if not self.bar or not self.bar.Visible or self.throwAnim then return end
  if os.clock()<(self.equipAt or -10)+.12 then return end
+ local slot=self.slots[id]
+ if slot and slot.tool.item and self.tool~=id then
+  local n,known=self:itemCount(slot.tool.item)
+  if not known then return end
+  if n<1 then
+   -- None left: the block shakes no.
+   self.denyItemAt=os.clock()
+   self.refs.audio:play('click',nil,{level=.5,pitch=.55})
+   return
+  end
+ end
  self.equipAt=os.clock()
  local was=self.tool
  self.tool=(was~=id) and id or nil
@@ -567,6 +598,11 @@ end
 function View:press(screen)
  -- (Reeling a geode in, GeodeGame: a click is your grip, not a swing.)
  if Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_Reeling')==true then return true end
+ local held=self.tool and self.slots[self.tool]
+ if held and held.tool.item and self.bar and self.bar.Visible and self.root then
+  self:throwItem(held.tool.item,screen and Vector2.new(screen.X,screen.Y) or nil)
+  return true
+ end
  if self.tool~='shovel' or not self.bar or not self.bar.Visible or not self.root or self.throwAnim then return false end
  self.down=os.clock();self.downScreen=screen and Vector2.new(screen.X,screen.Y) or nil
  if self:shovelOut() then
@@ -604,6 +640,8 @@ end
 -- A world tap / click while the shovel is out belongs to it (Client asks
 -- first so it does not also command drones).
 function View:click()
+ local held=self.tool and self.slots and self.slots[self.tool]
+ if held and held.tool.item and self.bar~=nil and self.bar.Visible then return true end
  return (self.tool=='shovel' and self.bar~=nil and self.bar.Visible) or self.throwAnim~=nil or os.clock()<(self.plot and self.plot.firedAt or -10)+.3
 end
 -- Where a scoop goes: the rock under the cursor (or the touch) when it is
@@ -695,6 +733,49 @@ function View:digTarget(root,screen)
  local at=root.Position+(toward or self:heading(root))*3.5
  local y=self:rockY(at) or self.ground or (root.Position.Y-3)
  return Vector3.new(at.X,y-.3,at.Z)
+end
+-- Where a thrown item lands: whatever the cursor (or touch) points at within
+-- Items.THROW, else that way at full reach, dropped onto the ground there;
+-- with no pointer (gamepad), straight ahead at two thirds of the reach.
+function View:itemTarget(root,screen)
+ local Items=Shops and Shops.Items
+ local range=Items and Items.THROW or 46
+ local camera=workspace.CurrentCamera
+ local ray
+ if camera then
+  if screen then ray=camera:ScreenPointToRay(screen.X,screen.Y)
+  elseif UIS.MouseEnabled then local m=UIS:GetMouseLocation();ray=camera:ViewportPointToRay(m.X,m.Y) end
+ end
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+ local skip={self.refs.player.Character,self.plot and self.plot.folder}
+ if self.refs.localFX then table.insert(skip,self.refs.localFX) end
+ local drops=workspace:FindFirstChild('ItemDrops');if drops then table.insert(skip,drops) end
+ params.FilterDescendantsInstances=skip
+ local toward
+ if ray then
+  local hit=workspace:Raycast(ray.Origin,ray.Direction*400,params)
+  if hit then
+   local d=hit.Position-root.Position
+   if Vector3.new(d.X,0,d.Z).Magnitude<=range and math.abs(d.Y)<36 then return hit.Position+hit.Normal*.3 end
+  end
+  local f=Vector3.new(ray.Direction.X,0,ray.Direction.Z)
+  toward=f.Magnitude>1e-3 and f.Unit or nil
+ end
+ local at=root.Position+(toward or self:heading(root))*(toward and range-1 or range*.66)
+ local r=workspace:Raycast(Vector3.new(at.X,root.Position.Y+30,at.Z),Vector3.new(0,-120,0),params)
+ return Vector3.new(at.X,r and r.Position.Y+.3 or root.Position.Y-2.7,at.Z)
+end
+function View:throwItem(kind,screen)
+ local clock=os.clock()
+ if clock<(self.itemThrowAt or -10)+.4 then return end
+ local n=self:itemCount(kind)
+ if n<1 then self.denyItemAt=clock;return end
+ self.itemThrowAt=clock
+ local to=self:itemTarget(self.root,screen)
+ self.refs.command:FireServer('UseItem',{kind=kind,point=to})
+ self.refs.audio:play('flag_throw',nil,{level=.45,pitch=1.4})
+ -- The last one leaves your hand with the pickaxe back in it.
+ if n<=1 then self.tool='shovel';self.equipAt=clock end
 end
 function View:swingShovel(screen)
  local root=self.root
@@ -880,17 +961,56 @@ function View:stepPlot(now,root)
   local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
   self.bar.Position=UDim2.new(.5,0,1,(touch and -20 or -14)+math.floor(90*(1-barK)+.5))
  end
+ -- An item's slot joins the bar once you have found one (Items); it turns
+ -- in on its own the first time.
+ local placed=0
+ for _,tool in ipairs(TOOLS) do
+  local slot=self.slots[tool.id]
+  local known=true
+  if tool.item then known=select(2,self:itemCount(tool.item)) end
+  if known and not slot.shownAt then slot.shownAt=clock end
+  slot.holder.Visible=known
+  if known then placed+=1 end
+ end
+ self.bar.Size=UDim2.fromOffset(math.max(1,placed)*(SLOT+4)-4,SLOT+8)
+ local n=0
  for i,tool in ipairs(TOOLS) do
   local slot=self.slots[tool.id]
+  if slot.holder.Visible then n+=1 end
   local ks=show and expoOut((since-.07*(i-1))/.5) or 1-expoIn((since-.04*(#TOOLS-i))/.26)
+  if tool.item and slot.shownAt then ks=math.min(ks,show and expoOut((clock-slot.shownAt)/.5) or ks) end
   if reducedUI then ks=show and 1 or 0 end
   slot.ring.Rotation=30*(1-ks)
-  slot.holder.Position=UDim2.fromOffset((i-1)*(SLOT+4),math.floor(26*(1-ks)+.5))
+  slot.holder.Position=UDim2.fromOffset(math.max(0,n-1)*(SLOT+4),math.floor(26*(1-ks)+.5))
   slot.ring.BackgroundTransparency=1-ks
   if slot.mesh then slot.mesh.ImageTransparency=1-ks end
   slot.name.TextTransparency=1-ks
   slot.key.TextTransparency=1-ks
+  if slot.count then slot.count.TextTransparency=1-ks end
  end
+ -- An item came in (picked up, or dropped to you by a research drone).
+ local got=player:GetAttribute('MA_ItemGot')
+ if got~=self.itemGot then
+  if self.itemGot~=nil and type(got)=='string' then
+   self.itemGotAt=clock
+   self.refs.audio:play('sale_credit',nil,{level=.55,pitch=1.7})
+  end
+  self.itemGot=got
+ end
+ -- The item in hand: a ring where it would land. None left: back to the pickaxe.
+ local heldSlot=self.tool and self.slots[self.tool]
+ if heldSlot and heldSlot.tool.item and self:itemCount(heldSlot.tool.item)<1 and clock>(self.itemThrowAt or -10)+.6 then self.tool=nil end
+ if heldSlot and heldSlot.tool.item and show and root and self.tool==heldSlot.tool.id then
+  local mark=self.itemMark
+  if not mark then
+   mark=fxPart(self.plot.folder,'ItemAim',heldSlot.tool.color,Enum.PartType.Cylinder);self.itemMark=mark
+  end
+  local Items=Shops and Shops.Items
+  local item=Items and Items.ITEMS[heldSlot.tool.item]
+  local to=self:itemTarget(root,nil)
+  flatRing(mark,to+Vector3.yAxis*.12,2*(item and item.radius or 6)*(1+.04*math.sin(now*8)))
+  mark.Transparency=.72
+ elseif self.itemMark then self.itemMark.Transparency=1 end
  -- A tool stays in hand through a short hide (a menu, a step off the field
  -- edge): it pauses and picks up again (owner, Nov 24: the vacuum should
  -- "not randomly pause"). Away longer than 2.5 s, it is put away.
@@ -905,6 +1025,12 @@ function View:stepPlot(now,root)
 
   for id,s in pairs(self.slots) do
    local out=self.tool==id
+   if s.count then
+    local n=self:itemCount(s.tool.item)
+    s.count.Text=tostring(n)
+    s.name.TextTransparency=math.max(n<1 and .55 or 0,s.name.TextTransparency)
+    s.count.TextTransparency=s.name.TextTransparency
+   end
    s.key.Visible=not touch
    s.ring.BackgroundColor3=out and BONE or INK
    if s.mesh then Shops.Flat.setMesh(s.mesh,out and 'paper' or 'dusk') end
@@ -912,6 +1038,11 @@ function View:stepPlot(now,root)
    if s.band then s.band.Visible=out end
    local pop=pulse(clock-(self.equipAt or -10),.22)
    s.scale.Scale=1+(out and .05*pop or 0)
+   if s.tool.item then
+    -- A new one in it: the block jumps; none left: it shakes no.
+    s.scale.Scale+=.16*pulse(clock-(self.itemGotAt or -10),.32)
+    s.ring.Rotation+=6*math.sin((clock-(self.denyItemAt or -10))*40)*(1-math.clamp((clock-(self.denyItemAt or -10))/.3,0,1))
+   end
   end
   if self.tool=='vacuum' then self.slots.vacuum.scale.Scale=1+.01*math.sin(now*30) end
  end

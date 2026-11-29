@@ -5988,6 +5988,176 @@ function scene.geodeOre(node)
   chipSize=G.oreSize(node.r),oreOdds=node.odds or 1,oreMods=part:GetAttribute('Mods') or '',oreName=ore.name,oreStars=part:GetAttribute('Stars') or 0,oreStarMax=part:GetAttribute('StarMax') or 0,returnUntil=now+DigCube.PLOT.gemWait},
   at,Vector3.zero,color)
  p.dirty=true;p.publishDirty=true
+ -- (The item loop: the geode also holds a source, Items.)
+ scene.itemSource(p,part)
+end
+------------------------------------------------------------------ items
+-- The item loop's first build (Items; docs/ITEM_LOOP.md section 9): rock
+-- knocks loose a Sticky Bomb now and then (scene.itemRoll, from digBreak);
+-- walk over it to take it into the toolbar (scene.itemStep); throw it
+-- (UseItem, scene.itemUse) and it sticks, ticks and blows out a small
+-- crater (scene.itemBoom). Each geode also gives its source, the Sticky
+-- Formula (scene.itemSource, from geodeOre), which a research drone
+-- (Helpers 'Research') copies into a bomb every minute.
+-- Loose items and bombs in flight are parts in workspace.ItemDrops; the
+-- client's ItemView bobs, arcs, ticks and bursts them from their attributes.
+scene.itemLoose={}
+scene.itemBombs={}
+scene.itemSerial=0
+function scene.itemFolder()
+ local f=scene.itemDropsFolder
+ if f and f.Parent then return f end
+ f=workspace:FindFirstChild('ItemDrops')
+ if not f then f=Instance.new('Folder');f.Name='ItemDrops';f.Parent=workspace end
+ scene.itemDropsFolder=f
+ return f
+end
+-- Items of `kind` already on their way to `owner` (lying loose for them).
+function scene.itemComing(owner,kind)
+ local n=0
+ for _,r in pairs(scene.itemLoose) do if r.owner==owner and r.kind==kind then n+=1 end end
+ return n
+end
+-- Into the toolbar; MA_ItemGot ('kind|serial|how') lets the slot pulse.
+function scene.itemGive(p,kind,how)
+ local Items=Shops.Items
+ if not p or not p.session or not Items.add(data(p),kind) then return false end
+ p.dirty=true;p.publishDirty=true
+ scene.itemSerial+=1
+ p.player:SetAttribute('MA_ItemGot',kind..'|'..scene.itemSerial..'|'..(how or 'drop'))
+ return true
+end
+function scene.itemPart(kind,size,position)
+ local item=Shops.Items.ITEMS[kind]
+ local part=Instance.new('Part');part.Name=item.short;part.Shape=Enum.PartType.Ball;part.Size=Vector3.one*size
+ part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
+ part.Material=Enum.Material.SmoothPlastic;part.Color=Color3.fromRGB(item.color[1],item.color[2],item.color[3])
+ part.Position=position;part:SetAttribute('ItemKind',kind)
+ return part
+end
+-- A break: maybe an item pops out of it for its owner.
+function scene.itemRoll(p,d,center,dig)
+ if not p or not p.session or p.leaving then return end
+ local Items=Shops.Items
+ local mine=type(d.id)=='string' and d.id:sub(1,6)=='shovel'
+ local profile=data(p)
+ local kind=Items.roll(profile,mine,dig.random:NextNumber(),scene.itemComing(p.player.UserId,Items.ORDER[1]))
+ if mine then p.dirty=true end
+ if not kind then return end
+ local part=scene.itemPart(kind,1.3,center+Vector3.yAxis*1.4)
+ part:SetAttribute('Owner',p.player.UserId);part:SetAttribute('BornAt',now);part:SetAttribute('From',center)
+ part.Parent=scene.itemFolder()
+ scene.itemLoose[part]={part=part,owner=p.player.UserId,kind=kind,at=now}
+end
+function scene.itemUse(p,payload)
+ local Items=Shops.Items
+ if type(payload)~='table' then return end
+ local kind,point=payload.kind,payload.point
+ local item=Items.ITEMS[kind]
+ if not item or typeof(point)~='Vector3' or point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z then return end
+ local root=characterRoot(p)
+ if not root or p.busy or now<(p.itemAt or 0) then return end
+ local flat=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z).Magnitude
+ if flat>Items.THROW+2 or math.abs(point.Y-root.Position.Y)>40 then return end
+ if not Items.take(data(p),kind) then notice(p,'No '..item.name..' left');return end
+ p.itemAt=now+.35;p.dirty=true;p.publishDirty=true
+ local from=root.Position+Vector3.yAxis*1.5
+ local land=now+.45+.012*flat
+ local part=scene.itemPart(kind,1.1,point)
+ part:SetAttribute('Owner',p.player.UserId);part:SetAttribute('Bomb',true)
+ part:SetAttribute('From',from);part:SetAttribute('To',point)
+ part:SetAttribute('ThrowAt',now);part:SetAttribute('LandAt',land);part:SetAttribute('BoomAt',land+item.fuse)
+ part:SetAttribute('Radius',item.radius)
+ part.Parent=scene.itemFolder()
+ table.insert(scene.itemBombs,{part=part,owner=p.player.UserId,kind=kind,point=point,boomAt=land+item.fuse})
+end
+-- The bang: every cell within the bomb's reach that is open to the air (or
+-- whose cover goes with it) breaks, two layers deep at the middle and one
+-- at the edge. Its rock pays like any break.
+function scene.itemBoom(b)
+ local item=Shops.Items.ITEMS[b.kind]
+ b.part:SetAttribute('BoomedAt',now)
+ Debris:AddItem(b.part,2)
+ local p=profiles[b.owner]
+ if not p or not p.session or p.leaving or not scene.digField then return end
+ local point=b.point
+ local style=DigCube.STYLES.Shovel
+ local digger={owner=b.owner,role=style.role,id='item'..b.owner}
+ for _,c in ipairs(DigCube.chunksNear(point.X,point.Z,item.radius)) do
+  local i,j=c[1],c[2]
+  local dig=scene.digField.chunks[DigCube.chunkKey(i,j)]
+  if dig and dig.ready and dig.cube and not scene.digBlocked(i,j) then
+   local cube=dig.cube
+   local lx,lz,ly=point.X-dig.origin.X,point.Z-dig.origin.Z,point.Y-dig.origin.Y
+   local depth,ids={},{}
+   for L=1,#cube.layers do
+    for _,id in ipairs(cube.layers[L].cells) do
+     local cell=cube.cells[id]
+     local dist=math.sqrt((cell.cx-lx)^2+(cell.cz-lz)^2)
+     if dist<=item.radius and not cube.removed[id] and not (cube.fixed and cube.fixed[id])
+      and not (cube.sealed and cube.sealed[id]) and not dig.geodes[id] and cell.y1>=ly-8 then
+      local over,ok=0,true
+      for _,upper in ipairs(DigCube.above(cube,id)) do
+       if depth[upper] then over=math.max(over,depth[upper])
+       elseif not cube.removed[upper] then ok=false;break end
+      end
+      local reach=dist<=item.radius*.55 and item.depth or 1
+      if ok and over+1<=reach then depth[id]=over+1;table.insert(ids,id) end
+     end
+    end
+   end
+   if #ids>0 then scene.digBreak({ch=dig,ids=ids,left=table.clone(ids),style=style,code=style.code},digger,p) end
+  end
+ end
+end
+-- Every geode also holds a source: the formula comes once the reveal is
+-- over (a research drone flies in for it then), with a word.
+function scene.itemSource(p,part)
+ local Items=Shops.Items
+ local kind=Items.ORDER[1]
+ part:SetAttribute('Source',kind)
+ local wait=2.5+1.05*(tonumber(part:GetAttribute('Stars')) or 0)
+ task.delay(wait,function()
+  if p.leaving or not p.session or not p.player.Parent or profiles[p.player.UserId]~=p then return end
+  local profile=data(p)
+  local first=Items.totalSources(profile)==0
+  if not Items.grantSource(profile,kind) then return end
+  p.dirty=true;p.publishDirty=true
+  scene.itemSerial+=1
+  p.player:SetAttribute('MA_SourceGot',kind..'|'..scene.itemSerial)
+  local item=Items.ITEMS[kind]
+  notice(p,first and (item.source..'! A research drone will copy it into a '..item.name..' every minute')
+   or (item.source..' #'..Items.sources(profile,kind)..(Items.sources(profile,kind)>1+Shops.gearLevel(profile,'research') and ' (buy a Research Shell to put it to work)' or '')))
+ end)
+end
+function scene.itemStep()
+ local Items=Shops.Items
+ for part,r in pairs(scene.itemLoose) do
+  local p=profiles[r.owner]
+  if not part.Parent or not p or p.leaving then
+   scene.itemLoose[part]=nil;part:Destroy()
+  else
+   local root=characterRoot(p)
+   local age=now-r.at
+   if root and age>.7 and not p.busy then
+    local near=(root.Position-part.Position).Magnitude<=Items.PICKUP or age>=Items.LOOSE_LIFE
+    if near and Items.room(data(p),r.kind) then
+     scene.itemLoose[part]=nil
+     scene.itemGive(p,r.kind,'drop')
+     part:SetAttribute('TakenAt',now);part:SetAttribute('TakenBy',r.owner)
+     Debris:AddItem(part,.6)
+    end
+   end
+  end
+ end
+ for k=#scene.itemBombs,1,-1 do
+  local b=scene.itemBombs[k]
+  if now>=b.boomAt then
+   table.remove(scene.itemBombs,k)
+   local ok,err=pcall(scene.itemBoom,b)
+   if not ok then warn('[Items] boom failed: '..tostring(err));if b.part then b.part:Destroy() end end
+  end
+ end
 end
 -- A worker of a player with a geode on a rope holds a rope too: it drops
 -- its rock and hangs in a fan round its owner, on the far side from the
@@ -6636,6 +6806,8 @@ function scene.digBreak(job,d,p)
   if style.chain and not job.link then scene.digChain(job,d,p,broken) end
  end
  if style.hints then scene.digHint(d,cells,dig) end
+ -- (The item loop: now and then an item pops out of the rock, Items.)
+ if #broken>0 and p then scene.itemRoll(p,d,center,dig) end
  return #sealed
 end
 -- Frostbite: the cells around and under a break turn brittle for a while
@@ -9241,6 +9413,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   logistics:command(p,action,payload)
  elseif action=='MiningAbility' then
   miningAbility(p,payload)
+ elseif action=='UseItem' then
+  scene.itemUse(p,payload)
  elseif action=='PlaceConsumable' then
   if consumableService then consumableService:command(p,payload) end
  elseif action=='EquipFieldTool' or action=='UseFieldTool' then
@@ -9657,6 +9831,13 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  root=characterRoot,healthy=healthy,
  ready=function(p) return p.characterReady==true and p.drones~=nil and p.session~=nil and p.session.data~=nil end,
  gearLevel=function(p,id) return Shops.gearLevel(data(p),id) end,
+ -- Research drones (the item loop, Items): formulas held, which one shell
+ -- `index` copies, room in the toolbar, and the copy itself.
+ sources=function(p) return Shops.Items.totalSources(data(p)) end,
+ sourceFor=function(p,index) return Shops.Items.sourceFor(data(p),index) end,
+ itemRoom=function(p,kind) return Shops.Items.room(data(p),kind,scene.itemComing(p.player.UserId,kind)) end,
+ giveItem=function(p,kind) return healthy(p) and scene.itemGive(p,kind,'research') end,
+ researchTime=function() return Shops.Items.RESEARCH end,
  -- (No automation drones before a new player's first miner: pickaxe and vacuum only.)
  starting=function(p) return scene.tutorialActive(p) and Shops.gearLevel(data(p),'miner')<1 end,
  dust=function() return scene.digField and scene.digField.dust or {} end,
@@ -9736,6 +9917,7 @@ RunService.Heartbeat:Connect(function(dt: number)
  now=workspace:GetServerTimeNow()
  scene.zoneStep(math.min(dt,.1))
  scene.helpers:step(math.min(dt,.1))
+ scene.itemStep()
  scene.stepClusterShots()
  discoveries:Step()
  scene.weather:step(now)

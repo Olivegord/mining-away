@@ -75,6 +75,12 @@ H.FLOCK=.8
 -- feed, letting go, and how heavy the drone is on the rope.
 H.XFER={ROPE=7,BEHIND=3.6,ABOVE=5,SIDE=2.6,HOOK=.34,PULL=4.6,FAST=2.2,AWAY=12,FEED=3.6,RELEASE=.45,DRAG=7,LIMIT=1.3}
 H.CHARGE={HOVER=5.6,SIDE=3,PLUG=.42,UNPLUG=.5,BOOST=4,HEIGHT=8.2}
+-- A research drone (the item loop, Items; docs/ITEM_LOOP.md): it keeps you
+-- company holding one formula, and every Items.RESEARCH seconds of study it
+-- drops down over your head (ABOVE) and lets the item fall into your hands
+-- (DROP seconds there). With your toolbar full it waits, done, until there
+-- is room.
+H.RESEARCH={HEIGHT=8.8,ABOVE=3.2,DROP=.7}
 H.PUBLISH=.1
 H.COUNT_EVERY=1
 -- Batteries and naps, the miners' own (Server scene.napStep, scene.NAP, via
@@ -84,7 +90,8 @@ H.COUNT_EVERY=1
 -- and z's float up; a Charger drone can cable it) and wakes with a hop.
 H.WORKING={Vacuum={Fly=true,Suck=true,Approach=true,Hook=true,Feed=true},
  Seller={Approach=true,Hook=true,Pull=true,Pop=true,Reel=true,Carry=true,Drop=true,Back=true},
- Charger={Fly=true,Plug=true,Charge=true}}
+ Charger={Fly=true,Plug=true,Charge=true},
+ Research={Study=true,Drop=true}}
 
 function H.new(ctx: any)
  local self=setmetatable({ctx=ctx,players={},publishAt=0,countAt=0},H)
@@ -98,16 +105,19 @@ end
 function H:counts(p: any): {[string]:number}
  local gear=self.ctx.gearLevel
  -- (A new player has none until their first Mining Drone: Server ctx.starting.)
- if self.ctx.starting and self.ctx.starting(p) then return {Vacuum=0,Seller=0,Charger=0} end
- return {Vacuum=1+gear(p,'vacbot'),Seller=1+gear(p,'seller'),Charger=gear(p,'charger')}
+ if self.ctx.starting and self.ctx.starting(p) then return {Vacuum=0,Seller=0,Charger=0,Research=0} end
+ -- (Research shells: one free, more bought; each works only with a formula in
+ -- it, so they come out one by one as you pull formulas from geodes.)
+ local sources=self.ctx.sources and self.ctx.sources(p) or 0
+ return {Vacuum=1+gear(p,'vacbot'),Seller=1+gear(p,'seller'),Charger=gear(p,'charger'),Research=math.min(1+gear(p,'research'),sources)}
 end
 
-local ORDER={'Vacuum','Seller','Charger'}
+local ORDER={'Vacuum','Seller','Charger','Research'}
 function H:sync(p: any)
  local rec=self.players[p]
  if not rec then rec={p=p,list={}};self.players[p]=rec end
  local want=self:counts(p)
- local have={Vacuum=0,Seller=0,Charger=0}
+ local have={Vacuum=0,Seller=0,Charger=0,Research=0}
  for i=#rec.list,1,-1 do
   local h=rec.list[i]
   have[h.kind]+=1
@@ -597,6 +607,40 @@ function H:swarmRecords(into: {any}): {any}
  return into
 end
 
+------------------------------------------------------------------ research
+function H:stepResearch(h: any,root: BasePart?,now: number,dt: number)
+ local R=H.RESEARCH
+ local ctx=self.ctx
+ local p=h.p
+ h.source=ctx.sourceFor and ctx.sourceFor(p,h.index) or nil
+ h.research=h.research or 0;h.drops=h.drops or 0
+ if not h.source or not root then
+  h.state='Follow'
+  if root then self:fly(h,self:followPoint(h,root,R,now),dt,1,false,true) end
+  return
+ end
+ if h.state=='Drop' then
+  -- Down over your head; the item falls from it into your hands.
+  local over=root.Position+Vector3.yAxis*R.ABOVE
+  self:fly(h,over,dt,H.ERRAND,true)
+  if (h.pos-over).Magnitude<1.6 and now-h.phaseAt>=R.DROP or now-h.phaseAt>6 then
+   if ctx.giveItem(p,h.source) then h.drops+=1;h.research=0 end
+   h.state='Study';h.phaseAt=now
+  end
+  return
+ end
+ self:fly(h,self:followPoint(h,root,R,now),dt,1,false,true)
+ if h.research<1 then
+  if h.state~='Study' then h.state='Study';h.phaseAt=now end
+  h.research=math.min(1,h.research+dt/ctx.researchTime(p))
+ elseif ctx.itemRoom(p,h.source) then
+  h.state='Drop';h.phaseAt=now
+ elseif h.state~='Ready' then
+  -- Done, and your toolbar is full: it waits (no battery spent) for room.
+  h.state='Ready';h.phaseAt=now
+ end
+end
+
 ------------------------------------------------------------------ step
 function H:step(dt: number)
  local ctx=self.ctx
@@ -619,6 +663,7 @@ function H:step(dt: number)
    if self:napStep(h,root,now,dt) then
    elseif h.kind=='Vacuum' then self:stepVacuum(h,root,now,dt)
    elseif h.kind=='Seller' then self:stepSeller(h,root,now,dt)
+   elseif h.kind=='Research' then self:stepResearch(h,root,now,dt)
    else self:stepCharger(h,root,now,dt) end
    -- Never left far behind (a respawn, a teleport); a nap there is cut short.
    if root and (h.pos-root.Position).Magnitude>400 and not h.station then
@@ -641,7 +686,10 @@ function H:publish(h: any,now: number)
   -- Its flight, for the client to fly it the miners' way between snapshots
   -- (HelperView:move, as Client does a crew drone's).
   Goal=h.goal or h.pos,Step=h.step or 0,Response=h.response or 1,Mass=H.MASS,Work=h.work==true,Steer=h.steer or Vector3.zero,
-  Battery=math.floor(h.battery*100+.5)/100}
+  Battery=math.floor(h.battery*100+.5)/100,
+  -- (A research drone: its formula, how far along its copy is, and a count
+  -- of the items it has dropped, which HelperView pulses on.)
+  Source=h.source or '',Research=math.floor((h.research or 0)*50+.5)/50,Drops=h.drops or 0}
  local published=h.published
  for k,v in pairs(values) do
   -- (Position and velocity always go out: they carry the time stamp.)

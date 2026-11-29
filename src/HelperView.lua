@@ -316,6 +316,18 @@ function HV:build(conf: Configuration): any
   v.cell=part(model,'Cell',Vector3.one*CELL,GREY)
   v.cell.Transparency=1;v.cell.CastShadow=false
   v.free=1.3
+ elseif kind=='Research' then
+  -- The research shell (the item loop, Items): the plain grey cube with a
+  -- glass vial set in its top holding the formula, which fills with the
+  -- item's colour as the copy comes along (HV:stepResearch).
+  v.wedges={}
+  local glass=part(hull,'Vial',Vector3.new(.9,.7,.9),Color3.fromRGB(220,236,232))
+  glass.Material=Enum.Material.Glass;glass.Transparency=.55;glass.CastShadow=false
+  table.insert(v.wedges,{part=glass,offset=CFrame.new(0,CUBE*.5+.35,0)})
+  v.fill=part(hull,'Formula',Vector3.new(.7,.05,.7),Color3.fromRGB(120,220,90))
+  v.fill.Material=Enum.Material.Neon;v.fill.CastShadow=false
+  v.drops=conf:GetAttribute('Drops') or 0
+  v.free=1.6
  else
   v.rope=Rope.new(model,{nodes=10,width=.18,color=CABLE,name='Cable',damp=.94})
   v.rope:show(false)
@@ -344,7 +356,7 @@ end
 -- into sustained thrust and hovers on the miners' slow bob (FunFX.MOTION's
 -- Striker) while it keeps you company; asleep, DroneNap drops it.
 local TIED={Hook=true,Pull=true,Feed=true}
-local CALM={Follow=true,Back=true,Release=true,Unplug=true}
+local CALM={Follow=true,Back=true,Release=true,Unplug=true,Study=true,Ready=true}
 local STEADY={Suck=true,Hook=true,Pull=true,Feed=true,Plug=true,Charge=true,Drop=true,Drowsy=true,Sleep=true,Wake=true}
 local BOB,BOB_HZ=.12,.14
 local ROPE_LIMIT=1.3 -- Helpers.XFER.LIMIT: a towed drone hangs at most this many rope lengths off you.
@@ -508,6 +520,10 @@ function HV:stepBeads()
   if u>=1 or not b.v.model.Parent then
    b.part:Destroy();table.remove(self.beads,i)
    if b.done and b.v.model.Parent then b.done() end
+  elseif b.fall then
+   local head=b.fall.head
+   local to=head and head.Parent and head.Position+Vector3.yAxis*.8 or b.fall.from-Vector3.yAxis*3
+   b.part.Position=b.fall.from:Lerp(to,u*u)
   else
    local t=b.from+(b.to-b.from)*u
    b.part.Position=b.v.rope:at(t)
@@ -806,6 +822,38 @@ function HV:stepTexts()
  end
 end
 
+-- A research drone: its vial fills as it studies, glows when done, and as it
+-- drops an item a little copy of it falls from under the drone into its
+-- owner's hands.
+function HV:stepResearch(v: any,serverNow: number,dt: number)
+ local conf=v.conf
+ local Items=self.ctx.items
+ local kind=conf:GetAttribute('Source') or ''
+ local item=Items and Items.ITEMS[kind]
+ local color=item and Color3.fromRGB(item.color[1],item.color[2],item.color[3]) or GREY
+ v.shown=(v.shown or 0)+((conf:GetAttribute('Research') or 0)-(v.shown or 0))*math.min(1,dt*4)
+ local level=math.clamp(v.shown,0,1)
+ local ready=v.state=='Ready' or v.state=='Drop'
+ local h=.05+.55*level
+ v.fill.Color=color
+ v.fill.Size=Vector3.new(.7,h,.7)
+ v.fill.Transparency=item and (ready and .1*math.sin(os.clock()*8) or 0) or 1
+ v.fill.CFrame=v.body.CFrame*CFrame.new(0,CUBE*.5+.35-.3+h*.5,0)
+ local drops=conf:GetAttribute('Drops') or 0
+ if drops~=v.drops then
+  if drops>v.drops and item then
+   local owner=Players:GetPlayerByUserId(v.owner)
+   local character=owner and owner.Character
+   local head=character and character:FindFirstChild('Head')
+   local from=v.body.Position-Vector3.yAxis*(CUBE*.5+.4)
+   local ball=part(self.fx,'Copy',Vector3.one*.9,color,Enum.PartType.Ball);ball.CastShadow=false
+   ball.Position=from
+   table.insert(self.beads,{part=ball,v=v,at=os.clock(),time=.35,fall={from=from,head=head}})
+   self:play('crystal_release_tink',from,{level=self:mine(v) and .6 or .25,pitch=1.3})
+  end
+  v.drops=drops
+ end
+end
 function HV:stepCharger(v: any,serverNow: number,dt: number)
  local conf=v.conf
  local state=v.state
@@ -1115,6 +1163,7 @@ function HV:update()
    if self.ctx.hoses then self.ctx.hoses[v.key]=nil end
   elseif v.kind=='Vacuum' then self:stepVacuum(v,serverNow,dt)
   elseif v.kind=='Seller' then self:stepSeller(v,serverNow,dt)
+  elseif v.kind=='Research' then self:stepResearch(v,serverNow,dt)
   else self:stepCharger(v,serverNow,dt) end
  end
  self:stepHeft(dt)

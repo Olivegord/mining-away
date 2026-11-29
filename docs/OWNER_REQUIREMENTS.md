@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest) — build the item loop
+
+"docs/ITEM_LOOP.md. implement this"
+
+Read: the item loop proposal (the owner's idea, Nov 29: items drop from rock into the toolbar and are used once; a geode gives the item's source; a research shell given a source drops the item every minute). Its section 4 additions are not agreed and section 6 is open, so this builds section 9, the first build: one item, its source and the research shell, end to end, for the owner to feel in Play before anything else changes. Built in PROJECT_STATE.
+
 ## November 28 (latest, fourth follow-up) — play it and fix what looks wrong; the old bar shape back
 
 "now play and fix issues; things that look unrealistic/bad. just make this thing amazing. and get the old ui shape back"

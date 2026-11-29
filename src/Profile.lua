@@ -2,6 +2,7 @@ local Workshop=require('./Workshop')
 local Shops=require('./Shops')
 local DroneCatalog=require('./DroneCatalog')
 local Consumables=require('./Consumables')
+local Items=require('./Items')
 -- Pure permanent ownership and run transactions. Durable storage commits working copies.
 local P={SCHEMA=13,CONTENT=1}
 local STARTER_COUNT=3
@@ -159,6 +160,8 @@ function P.validate(p,uid)
  if type(p)~='table' or p.schemaVersion~=P.SCHEMA or p.userId~=uid then return false,'Unsupported profile schema or owner' end
  local toolsOK,toolsError=Consumables.validate(p.consumables);if not toolsOK then return false,toolsError end
  local gearOK,gearError=Shops.validateGear(p.gear);if not gearOK then return false,gearError end
+ -- (The item loop's toolbar and sources, Items; optional: made on the first find.)
+ local itemsOK,itemsError=Items.validate(p.items);if not itemsOK then return false,itemsError end
  if p.artifacts~=nil and not integer(p.artifacts) then return false,'Invalid artifact count' end
  -- (Every ore modifier you have ever rolled, one bit each (OreMods): the pull's
  -- carousel marks a first one NEW. Optional; older saves have none.)

@@ -2198,13 +2198,24 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
  local helpers=pickupView.helpers
  if helpers==nil then
   local ok,made=pcall(Presentation.Helpers.new,{net=command.Parent,parent=localFX,audio=soundscape,reduced=CrystalImpactView.reducedMotion,
-   darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,feel=Feel,nap=Presentation.Nap,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells})
+   darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,feel=Feel,nap=Presentation.Nap,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells,items=Shops.Items})
   if not ok then warn('[Helpers] '..tostring(made)) end
   helpers=ok and made or false;pickupView.helpers=helpers
  end
  if helpers then
   local ok,err=pcall(helpers.update,helpers)
   if not ok and not helpers.warned then helpers.warned=true;warn('[Helpers] '..tostring(err)) end
+ end
+ -- The item loop's loose items and thrown bombs (Presentation.Items, ItemView).
+ local items=pickupView.items
+ if items==nil then
+  local ok,made=pcall(Presentation.Items.new,{parent=localFX,audio=soundscape,items=Shops.Items,reduced=CrystalImpactView.reducedMotion})
+  if not ok then warn('[Items] '..tostring(made)) end
+  items=ok and made or false;pickupView.items=items
+ end
+ if items then
+  local ok,err=pcall(items.update,items)
+  if not ok and not items.warned then items.warned=true;warn('[Items] '..tostring(err)) end
  end
 end)
 logisticsView=LogisticsView.start({interface=U,parent=safeRoot,world=world,localFX=localFX,command=command,dock=tacticalHUD.dock,context=context,
