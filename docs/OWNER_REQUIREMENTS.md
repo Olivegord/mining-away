@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 28 (latest) — rework the pull UI: not fun, too much going on; gradient text, better text animation
+
+"completely rework the "fishing" ui for pulling. it is not satisfying adn not fun. look up examples please please and change the colors and everything. TOO much is going on" — then, mid-task: "but it should also be colorful gradient text and better text animations. it is the sum of the parts"
+
+Read: replace the Fisch-style hold-and-track reel, not just restyle it. Research real games (findings in [LUCK_UI_RESEARCH](LUCK_UI_RESEARCH.md), Nov 28 rework). Far fewer things on screen at once, new colours, every word a colourful gradient that animates letter by letter, and the feel built from many small parts (sound, jolt, camera, word, burst) working together. Supersedes the Nov 28 reel (bar, fill, grip zone, diamond, ticks, strain line, "+ DRONE" over the bar, tile carousel). Built in PROJECT_STATE.
+
 ## November 28 (latest) — rubble shrinks away: lag from running round breaking rock
 
 "so there is lag if you just run around breaking pieces. make it so all rock parts slowly shrink over time with a curve that gets faster"

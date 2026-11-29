@@ -32,3 +32,25 @@ Owner: "research and make game more satisfying and fun and fix issues more". Rea
 - **Skill was rewarded only in secret.** A clean round already rolled with luck x2, but nothing said so when you earned it. Fish It's cast shouts "PERFECT!"; now a gold PERFECT pops over the bar at a clean break.
 - **The catch had no moment.** Fish It holds the fish over your head with "1 in N" in its rarity colour and its weight; Throw Food stacks name, size and value. Now your pulled ore lands with a catch card for 4.5 s: its ore's name lit in its colour, its tiles, its odds in the tier colour, its weight and its price; then the small label.
 - **Nothing to collect.** Fish It and Throw Food mark a first catch NEW and keep an index. The twelve modifiers are now remembered per profile (`modsSeen`); the first time you roll one the carousel tag says NEW (green) with a chime.
+
+## Nov 28 (rework): the pull was not fun; what the satisfying ones do
+
+Owner: "completely rework the "fishing" ui for pulling. it is not satisfying adn not fun. look up examples please please and change the colors and everything. TOO much is going on" and "it should also be colorful gradient text and better text animations. it is the sum of the parts".
+
+Looked at:
+
+- **Dredge** (gameskinny and Mashable review screenshots): the catch is one small ring with a needle sweeping round it and a few lit segments on it; press as the needle crosses one and it is used up, clear them all and the fish is caught. One object, one action, a hit or a miss you feel at once. Reviewers call it simple, engaging, "breezy".
+- **Stardew Valley's tracking bar** (the Fisch reel is the same idea): its own designer says it starts too hard, and design writers say it is not much fun until the player gets better tools, and that the Stardew-style slider has become the stale default. This is what the pull was: hold to float a zone over a jerking marker, plus a fill, a strain line and ticks to read at once.
+- **Fish It**: one input ("Click Fast!") on one green bar; mashing is less relaxing, but the count is easy to tune.
+- **Sol's RNG** (wiki and roll screenshots): the roll is a wheel of aura names cycling in the middle of the screen, dragging to a stop; the landed aura shows its name in a big gradient face with "1 in N" in small type near it, with more ceremony the rarer it is.
+- The fishing-minigame write-ups (Game Developer's taxonomy, the Game Dev's Guide): the catch should be simple to learn, give tension inside a calm game, and make the physical act felt; the difficulty curve should start easy and come from speed and count.
+
+Rules taken:
+
+1. **One action you feel, not a state you manage.** A tap that is a hit or a miss beats holding to keep two moving things overlapped.
+2. **Progress is the targets themselves** (Dredge): the spots you clear are the bar's progress; no separate fill.
+3. **Every hit is several small parts together** (owner: "it is the sum of the parts"): a sound that climbs with your streak, the bar jolting down and springing back, a step back on the rope, the geode lurching, a camera kick, the spot bursting into squares, one word slammed in.
+4. **Words are the decoration.** Gradient-lit, letter-by-letter entrances (slam, drop), waves, a glint, a rainbow that flows along the rarest; one word at a time.
+5. **The roll is a word, not a row of tiles** (Sol's RNG): names run through a clipped window; the landed one slams in; its odds count up through the rarity colours.
+
+Applied: see PROJECT_STATE (Nov 28, the pull reworked as a heave).
