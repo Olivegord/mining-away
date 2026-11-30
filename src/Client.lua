@@ -1229,7 +1229,8 @@ local function registerDrone(source)
  d.cubeLook=cubeLook
  d.shotMuzzle=clone:FindFirstChild('ShotMuzzle',true)
  d.specialMotion=SpecialDroneMotion.new(clone,source:GetAttribute('Role'))
- d.updateStatus=not cube and SpecialDroneMotion.status.draw or nil
+ -- (Every drone, the grey cubes too: owner, Nov 29 "drone uis are coming back".)
+ d.updateStatus=SpecialDroneMotion.status.draw
  if role=='Ramiel' then d.ramiel=DroneConfig.ramielRig(clone)
  elseif role=='Nomad' then d.nomadProjectors=clone:FindFirstChild('NomadProjectors') end
  drones[source]=d;droneIndex[tostring(id)]=d
@@ -2204,7 +2205,7 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
  local helpers=pickupView.helpers
  if helpers==nil then
   local ok,made=pcall(Presentation.Helpers.new,{net=command.Parent,parent=localFX,audio=soundscape,reduced=CrystalImpactView.reducedMotion,
-   darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,feel=Feel,nap=Presentation.Nap,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells,items=Shops.Items})
+   darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,feel=Feel,nap=Presentation.Nap,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells,items=Shops.Items,status=SpecialDroneMotion.status.draw})
   if not ok then warn('[Helpers] '..tostring(made)) end
   helpers=ok and made or false;pickupView.helpers=helpers
  end

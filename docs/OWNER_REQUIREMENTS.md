@@ -4,6 +4,16 @@
 
 # Owner requirements
 
+## November 29 (latest, fifth follow-up) — drone status UI back; research drones fed with rock; one segmented bar; fishing lines; ore per second
+
+"drone uis are coming back! get back the old thinking ui and the bars, now with gradients of course. when you first mark a plot, drones should get an exclamation mark above them signifying they understood the prompt. when you walk away, they should start thinking for a bit, then exclamation mark, then they start following you. any time they have exclamation mark the drone should not be accelerating, so use it decently sparingly in situations i have not outlined. they should also only have a low battery symbol, and when they go to sleep, they dont have a unique icon, it just shows the battery thing filling up, when its full, it flashes white then, it fades away. also start each drone off with random battery so they dont all sleep at once"
+
+"the reserach drones dont just have a timer, they are now fed with rock! this means they take it from your backpack! to rework the ui for all these ins and outs, it will still have the segments, but it will be one bar now, divided with lines. each individual square can animate on its own still, but now they are all together. to show in and out, lets say a drone is taking out, it marks the first segement, and pulls its ui square a little bit downwards, off center from the rest of the bar. for going it, same thing but its up, and at the front. if there are two drones going in, then there are two segments. this removes the reserving squares system. its just additive"
+
+"this mean there will now be a lot of lines going in and out of the backpack. i want them to look sort of like fishing lines. theyre pretty thing and hard to see, but sometimes glint in sections occasionally. when they are being attatched or removed they should flash though. also no more pulling or pushing in with these ropes. they should all look the same and all connect, and either be red or green. DUH. also below your bar ui it should have like +5 ore / sec | -10 ore / sec averageed over a few seconds just so you can see what is happening"
+
+Read: "no more pulling or pushing" is taken as: nothing is towed on a line, your walk is never slowed, a seller pulls at one pace (walking away no longer speeds it), and cells no longer slide along the rope. Built in PROJECT_STATE.
+
 ## November 29 (latest, fourth follow-up) — lag, shells come off, test items
 
 "viewport models are VERY laggy. also make sure you can drag off shells, and start the inventory out with a few test items"

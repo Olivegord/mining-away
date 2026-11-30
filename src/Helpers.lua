@@ -30,14 +30,14 @@
 --    to full size, is reeled up and carried swinging under the drone to the
 --    nearest sell counter, dropped in and sold (Appraiser bonus included),
 --    then the drone flies back.
---  * While a rope is tied to you the drone is towed (owner: "walking around
---    pulls the drones so make sure the drones feel hefty"): it follows
---    slowly (XFER.DRAG) and is dragged at the rope's end (ROPE * LIMIT); your
---    client slows your walk while the rope is taut (HelperView). Walking away
---    from a grabber pulls the cell out faster (owner: "if you pull the
---    opposite was of a grabber, it comes out faster"; XFER.FAST).
---  * One rope at a time per player (rec.xfer), so the bag's squares always
---    show one cell going or coming (TacticalHUD).
+--  * Lines, not tow ropes (owner, Nov 29: "no more pulling or pushing in
+--    with these ropes"): a drone on a line flies at its spot behind you;
+--    nothing is dragged and your walk is never slowed. Any number of lines
+--    at once (additive: H:coming, H:going), each published as Line 'In' or
+--    'Out' for the bar's segments (TacticalHUD BagCells) and the drawn
+--    fishing lines (HelperView).
+--  * Research drones are fed rock down a line (stepResearch): a copy eats a
+--    cell of your bag over its study time; with the bag empty they wait.
 --  * Charger drones (Crew shop) look for a crew drone napping on an empty
 --    battery, hover over it, shoot a cable onto it and charge it BOOST times
 --    as fast as a nap alone, then reel the cable back in.
@@ -142,7 +142,7 @@ function H:spawn(p: any,kind: string,index: number): any
  return {p=p,kind=kind,index=index,rank=index,key=key,conf=conf,pile=pile,pos=at,vel=Vector3.zero,state='Follow',phaseAt=0,
   hopper={},load=0,published={},target=nil,lookAt=0,idleSince=nil,serial=0,sales=0,
   xferSerial=0,xfer='',xferKind='',xferSlot=0,progress=0,rate=0,progAt=0,xferResult='',
-  traits=self.ctx.feel.swarmTraits(key),steer=Vector3.zero,battery=1,stamina=stamina[n%#stamina+1],
+  traits=self.ctx.feel.swarmTraits(key),steer=Vector3.zero,battery=.35+.65*math.random(),stamina=stamina[n%#stamina+1],
   swarm={id=key,pos=at,velocity=Vector3.zero,owner='helpers:'..tostring(p.player.UserId)}}
 end
 
@@ -266,16 +266,39 @@ function H:tow(h: any,goal: Vector3,dt: number)
   if o>0 then h.vel-=out*o end
  end
 end
--- One rope at a time per player: the bag's squares show one cell moving.
-function H:claim(h: any): boolean
+-- Lines are additive (owner, Nov 29: "if there are two drones going in,
+-- then there are two segments. this removes the reserving squares
+-- system"): any number tie on at once. Room is counted with the cells
+-- already on their way in, and a seller only goes for a cell no other
+-- seller is already pulling.
+function H:claim(h: any): boolean return self.players[h.p]~=nil end
+function H:unclaim(_h: any) end
+local IN={Approach=true,Hook=true,Feed=true}
+local OUT={Approach=true,Hook=true,Pull=true}
+function H:coming(h: any): number
  local rec=self.players[h.p]
- if not rec or (rec.xfer and rec.xfer~=h.key) then return false end
- rec.xfer=h.key
- return true
+ local n=0
+ for _,o in ipairs(rec and rec.list or {}) do
+  if o~=h and o.kind=='Vacuum' and IN[o.state] then n+=o.load end
+ end
+ return n
 end
-function H:unclaim(h: any)
+function H:going(h: any): number
  local rec=self.players[h.p]
- if rec and rec.xfer==h.key then rec.xfer=nil end
+ local n=0
+ for _,o in ipairs(rec and rec.list or {}) do
+  if o~=h and o.kind=='Seller' and OUT[o.state] then n+=1 end
+ end
+ return n
+end
+-- What the drone's line is doing, for every client's rope and bar: 'In'
+-- (green, rock going into the pack), 'Out' (red, rock coming out) or ''.
+function H:line(h: any): string
+ local s=h.state
+ if h.kind=='Vacuum' and (s=='Hook' or s=='Feed') then return 'In' end
+ if h.kind=='Seller' and (s=='Hook' or s=='Pull') then return 'Out' end
+ if h.kind=='Research' and s=='Study' then return 'Out' end
+ return ''
 end
 function H:startXfer(h: any,kind: string,slot: number)
  h.xferSerial+=1
@@ -310,7 +333,7 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
   -- A whole cell in the mini vacuum: up behind you to feed it into the
   -- pack, once a cell fits and no other rope is on you.
   if state=='Follow' and full and root and healthy and now>=h.lookAt
-   and self.ctx.bagUnits(p)+cell<=self.ctx.capacity(p) and self:claim(h) then state='Approach' end
+   and self.ctx.bagUnits(p)+self:coming(h)+cell<=self.ctx.capacity(p) and self:claim(h) then state='Approach' end
   if state=='Follow' and full and now>=h.lookAt then h.lookAt=now+.5 end
  elseif state=='Fly' then
   local goal=h.dust.position+Vector3.yAxis*V.HOVER
@@ -336,21 +359,22 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
    end
   end
  elseif state=='Approach' or state=='Hook' or state=='Feed' then
-  local room=self.ctx.bagUnits(p)+cell<=self.ctx.capacity(p)
+  local room=self.ctx.bagUnits(p)+self:coming(h)+cell<=self.ctx.capacity(p)
   if not root or not healthy then
    self:endXfer(h,'cancel');self:unclaim(h);state='Release'
   elseif state=='Approach' then
    -- (An errand's pace, so it can catch you while you walk.)
    local goal=self:xferPoint(h,root)
    self:fly(h,goal,dt,H.ERRAND,true)
-   if not room then self:unclaim(h);state='Follow';h.lookAt=now+1
+   if not room then self:unclaim(h);state='Follow';h.lookAt=now+1+math.random()
    elseif (goal-h.pos).Magnitude<2.4 then
     state='Hook'
     -- The square it fills: the one after the bag's whole cells.
     self:startXfer(h,'In',math.min(H.CELLS,math.floor(self.ctx.bagUnits(p)/cell)+1))
    end
   else
-   self:tow(h,self:xferPoint(h,root),dt)
+   -- (No towing: the line pulls nothing, owner Nov 29.)
+   self:fly(h,self:xferPoint(h,root),dt,H.ERRAND,true)
    if state=='Hook' and now-h.phaseAt>=X.HOOK then
     state='Feed';h.progress=0;h.rate=1/X.FEED;h.progAt=now
    elseif state=='Feed' then
@@ -407,7 +431,7 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
   if root then self:fly(h,self:followPoint(h,root,S,now),dt,1,false,true) end
   if root and healthy and now>=(h.lookAt or 0) then
    h.lookAt=now+.5
-   if self.ctx.bagUnits(p)>=cell and self:claim(h) then state='Approach' end
+   if self.ctx.bagUnits(p)>=cell*(self:going(h)+1) and self:claim(h) then state='Approach' end
   end
  elseif state=='Approach' or state=='Hook' or state=='Pull' then
   local has=self.ctx.bagUnits(p)
@@ -423,19 +447,12 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
     self:startXfer(h,'Out',math.random(1,math.max(1,math.min(H.CELLS,math.floor(has/cell)))))
    end
   else
-   self:tow(h,self:xferPoint(h,root),dt)
+   self:fly(h,self:xferPoint(h,root),dt,H.ERRAND,true)
    if state=='Hook' and now-h.phaseAt>=X.HOOK then
     state='Pull';h.progress=0;h.progAt=now
    elseif state=='Pull' then
-    -- Slowly out; faster while you walk away from the drone.
-    local back=self:backOf(p) or root.Position
-    local d=Vector3.new(back.X-h.pos.X,0,back.Z-h.pos.Z)
-    local away=0
-    if d.Magnitude>.1 then
-     local v=root.AssemblyLinearVelocity
-     away=math.clamp(Vector3.new(v.X,0,v.Z):Dot(d.Unit)/X.AWAY,0,1)
-    end
-    h.rate=(1+X.FAST*away)/X.PULL
+    -- Slowly out, at one pace (no more pulling: owner, Nov 29).
+    h.rate=1/X.PULL
     h.progress=math.min(1,h.progress+h.rate*dt);h.progAt=now
     if h.progress>=1 then
      -- All the way out: the cell leaves the bag here.
@@ -631,8 +648,23 @@ function H:stepResearch(h: any,root: BasePart?,now: number,dt: number)
  end
  self:fly(h,self:followPoint(h,root,R,now),dt,1,false,true)
  if h.research<1 then
-  if h.state~='Study' then h.state='Study';h.phaseAt=now end
-  h.research=math.min(1,h.research+dt/ctx.researchTime(p))
+  -- Fed with rock from your backpack down its line (owner, Nov 29: "the
+  -- reserach drones dont just have a timer, they are now fed with rock!
+  -- this means they take it from your backpack"): a copy eats one cell of
+  -- rock over its study time, a unit at a time. An empty bag: it waits,
+  -- hungry, line off, no study and no battery spent.
+  local time=ctx.researchTime(p)
+  local per=self:cellUnits(p)/time
+  if ctx.bagUnits(p)>=1 then
+   if h.state~='Study' then h.state='Study';h.phaseAt=now end
+   h.eatDebt=(h.eatDebt or 0)+per*dt
+   if h.eatDebt>=1 then
+    local want=math.floor(h.eatDebt)
+    local got=ctx.eatCargo(p,want)
+    h.eatDebt=math.min(1,h.eatDebt-got)
+   end
+   h.research=math.min(1,h.research+dt/time)
+  elseif h.state~='Hungry' then h.state='Hungry';h.phaseAt=now end
  elseif ctx.itemRoom(p,h.source) then
   h.state='Drop';h.phaseAt=now
  elseif h.state~='Ready' then
@@ -690,7 +722,7 @@ function H:publish(h: any,now: number)
   -- Its flight, for the client to fly it the miners' way between snapshots
   -- (HelperView:move, as Client does a crew drone's).
   Goal=h.goal or h.pos,Step=h.step or 0,Response=h.response or 1,Mass=H.MASS,Work=h.work==true,Steer=h.steer or Vector3.zero,
-  Battery=math.floor(h.battery*100+.5)/100,
+  Battery=math.floor(h.battery*100+.5)/100,MaxBattery=1,Line=self:line(h),
   -- (A research drone: its formula, how far along its copy is, and a count
   -- of the items it has dropped, which HelperView pulses on.)
   Source=h.source or '',Research=math.floor((h.research or 0)*50+.5)/50,Drops=h.drops or 0}

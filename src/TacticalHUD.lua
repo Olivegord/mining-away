@@ -24,7 +24,7 @@ local C = {
 -- dusk block and gold strip are gone. Its words float on the world outlined
 -- in ink, cash a big gold number, guidance gold, and the bag's five cells
 -- are the only blocks (see-through ink slots filling in strong colour).
-local V={ink=Color3.fromRGB(34,24,44),cash=Color3.fromRGB(255,204,51),luck=Color3.fromRGB(255,184,40),go=Color3.fromRGB(64,226,120),
+local V={ink=Color3.fromRGB(34,24,44),cash=Color3.fromRGB(255,204,51),luck=Color3.fromRGB(255,184,40),go=Color3.fromRGB(64,226,120),strain=Color3.fromRGB(255,84,92),
  white=Color3.new(1,1,1)}
 local function ink(o: GuiObject, thick: number?)
  local s=o:FindFirstChild('Ink') :: UIStroke?
@@ -48,7 +48,6 @@ local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeigh
 -- units each. Twenty now, in two rows, each 5% of the bag.)
 -- (Nov 26 later: five, much larger: "there should only be 5 squares".)
 local BAG_CELLS=5
-local LINES,LINE_GAP=12,9
 -- A whole cell in the bag: one plain colour (owner, Nov 29).
 local CELL_PLAIN=Color3.fromRGB(206,200,212)
 local WIDTH=248
@@ -137,25 +136,24 @@ local function compact(value)
  if value>=1e9 then return string.format('%.1fB',value/1e9) elseif value>=1e6 then return string.format('%.1fM',value/1e6) elseif value>=10000 then return string.format('%.1fk',value/1000) end
  return tostring(math.floor(value))
 end
--- The bag's five cells, as a row on the HUD and as drawers on the pack on
--- your back (owner, Nov 26 later: "there should only be 5 squares. keep the
--- same total backpack storage so the squares, or cells are much larger").
--- One tracker per bag turns the bag's units and the transfers of its owner's
--- automation drones (Helpers: Xfer, XferKind, XferSlot, Progress, Rate,
--- ProgAt, XferResult on each drone's Configuration) into what each of the
--- five places shows, and keeps a spring per place so cells slide and jiggle:
---  * coming (a vacuumer feeding a cell in): the place after the whole cells
---    is reserved (the cells after it slide over), shows diagonal lines and
---    fills with white from the bottom as the cell goes down the rope; in, it
---    is a whole cell and springs (owner: "when done, the cell has a nice
---    spring animation signicying the square is filled").
---  * going (a grabber pulling one out): the server's random whole cell shows
---    the lines and drains; out, it is gone and the cells after it slide down
---    into the gap with a jiggle (owner: "the other cells slide down with a
---    nice jiggle physicsy animation as they fill the gap").
--- items[k]: kind 'empty' | 'full' | 'part' | 'in' | 'out', fill (0..1),
--- cell (which of the bag's cells, for its colour). st[k]: off (places away
--- from home, springing to 0), vel, scale (springing to 1), svel.
+-- The bag: one bar of five segments (owner, Nov 26 later: "there should
+-- only be 5 squares"; Nov 29: "it will still have the segments, but it will
+-- be one bar now, divided with lines. each individual square can animate on
+-- its own still, but now they are all together"), drawn on the HUD and as
+-- drawers on the pack on your back (HelperView).
+-- Lines in and out of the pack (Helpers publish Line 'In'|'Out', and for a
+-- cell moving whole Progress, Rate, ProgAt): "lets say a drone is taking
+-- out, it marks the first segement, and pulls its ui square a little bit
+-- downwards, off center from the rest of the bar. for going in, same thing
+-- but its up, and at the front. if there are two drones going in, then
+-- there are two segments ... its just additive". So each line out marks
+-- the next segment from the start (pulled down; a seller's drains as its
+-- cell comes out, a research drone's ticks as it eats), and each line in
+-- the next segment past the rock (pulled up, white filling in as the cell
+-- comes). Each segment has its own springs (off: its pull, -1 up .. 1 down;
+-- scale: a kick as a line ties on or lets go).
+-- items[k]: kind 'full'|'part'|'empty', fill (0..1 of rock), cell (k),
+-- line nil|'in'|'out', lineP (0..1), lineKind (the drone's Kind).
 local Cells={}
 Cells.__index=Cells
 Cells.N=5
@@ -166,7 +164,7 @@ end
 function Cells.new()
  local st={}
  for k=1,Cells.N do st[k]={off=0,vel=0,scale=1,svel=0} end
- return setmetatable({st=st,last={},active={},items={},part=0},Cells)
+ return setmetatable({st=st,order={},serial=0,items={}},Cells)
 end
 -- Where a transfer is now: the server's progress carried forward at its rate.
 function Cells.progress(conf: Instance,serverNow: number): number
@@ -175,92 +173,75 @@ function Cells.progress(conf: Instance,serverNow: number): number
  local at=tonumber(conf:GetAttribute('ProgAt')) or serverNow
  return math.clamp(p+rate*math.clamp(serverNow-at,0,.3),0,1)
 end
-function Cells:shift(from: number,dir: number)
- local st,N=self.st,Cells.N
- if dir<0 then
-  -- Everything after `from` moves one place down (into the gap).
-  for k=from,N-1 do local s=st[k+1];st[k]={off=s.off+1,vel=s.vel,scale=s.scale,svel=s.svel} end
-  st[N]={off=0,vel=0,scale=1,svel=0}
- else
-  -- Everything from `from` moves one place up; `from` opens from nothing.
-  for k=N,from+1,-1 do local s=st[k-1];st[k]={off=s.off-1,vel=s.vel,scale=s.scale,svel=s.svel} end
-  st[from]={off=0,vel=0,scale=.2,svel=0}
- end
- -- (A shove for the jiggle.)
- for k=from,N do st[k].vel+=dir*-1.5 end
-end
 -- confs: the owner's drone Configurations. Returns items.
 function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: number,now: number,dt: number,reduced: boolean?): {any}
  local N=Cells.N
  local cell=Cells.size(capacity)
- local whole=math.floor(units/cell+1e-6)
- local lastWhole=self.whole or whole
- local xin,xout=nil,nil
+ local level=math.clamp(units/cell,0,N)
+ -- The lines, in the order they tied on (a segment keeps its line).
+ local live={}
  for _,conf in ipairs(confs) do
-  local id=conf:GetAttribute('Xfer') or ''
-  local prev=self.last[conf]
-  if prev and prev.id~=id then
-   -- A transfer ended: in or out (the bag's units may land a moment later).
-   local ok=conf:GetAttribute('XferResult')==prev.id..':ok'
-   if prev.kind=='In' then
-    if ok then
-     if whole<=lastWhole then self.pendIn={whole=whole,at=now} end
-     self.st[math.clamp(prev.slot,1,N)].svel+=reduced and 0 or 11
-    else self:shift(prev.slot,-1) end
-   elseif prev.kind=='Out' and ok then
-    if whole>=lastWhole then self.pendOut={whole=whole,at=now} end
-    if not reduced then self:shift(prev.slot,-1) end
+  local dir=conf:GetAttribute('Line') or ''
+  if dir=='In' or dir=='Out' then
+   live[conf]=dir
+   local rec=self.order[conf]
+   if not rec or rec.dir~=dir then
+    self.serial+=1
+    self.order[conf]={dir=dir,at=self.serial}
    end
-   self.last[conf]=nil;prev=nil
-  end
-  if id~='' then
-   local kind=conf:GetAttribute('XferKind')
-   if not prev then
-    prev={id=id,kind=kind,slot=0}
-    if kind=='In' then
-     prev.slot=math.min(N,whole+1)
-     if not reduced then self:shift(prev.slot,1) end
-    else prev.slot=math.clamp(tonumber(conf:GetAttribute('XferSlot')) or 1,1,N) end
-    self.last[conf]=prev
-   end
-   if kind=='In' then xin={slot=prev.slot,p=Cells.progress(conf,serverNow)}
-   else xout={slot=prev.slot,p=Cells.progress(conf,serverNow)} end
   end
  end
- for conf in pairs(self.last) do if not conf.Parent then self.last[conf]=nil end end
- -- A whole cell from your own rock (not a drone's): a small spring too.
- if whole>lastWhole and not self.pendIn and whole<=N and not reduced then self.st[whole].svel+=6 end
- self.whole=whole
- -- The server's result can beat the bag's units here by a moment.
- local shown=whole
- if self.pendOut then
-  if whole<self.pendOut.whole or now-self.pendOut.at>2 then self.pendOut=nil else shown-=1 end
+ for conf,rec in pairs(self.order) do
+  if live[conf]~=rec.dir then self.order[conf]=nil end
  end
- if self.pendIn then
-  if whole>self.pendIn.whole or now-self.pendIn.at>2 then self.pendIn=nil else shown+=1 end
- end
- shown=math.clamp(shown,0,N)
- local part=math.clamp(units/cell-whole,0,1)
- if self.pendOut or self.pendIn then part=self.part end
- self.part+=(part-self.part)*math.min(1,dt*14)
- if math.abs(part-self.part)<.003 then self.part=part end
+ local outs,ins={},{}
+ for conf,rec in pairs(self.order) do table.insert(rec.dir=='Out' and outs or ins,{conf=conf,at=rec.at}) end
+ table.sort(outs,function(a,b) return a.at<b.at end)
+ table.sort(ins,function(a,b) return a.at<b.at end)
  local items={}
- for i=1,shown do items[i]={kind='full',fill=1,cell=i} end
- if xout and xout.slot<=shown then items[xout.slot]={kind='out',fill=1-xout.p,cell=xout.slot} end
- if xin then table.insert(items,math.min(#items+1,xin.slot),{kind='in',fill=xin.p,cell=0}) end
- if self.part>.004 and #items<N then table.insert(items,{kind='part',fill=self.part,cell=shown+1}) end
- for k=#items+1,N do items[k]={kind='empty',fill=0,cell=0} end
- for k=N+1,#items do items[k]=nil end
+ for k=1,N do
+  local fill=math.clamp(level-(k-1),0,1)
+  items[k]={kind=fill>=.999 and 'full' or fill>.004 and 'part' or 'empty',fill=fill,cell=k}
+ end
+ -- Out: from the first segment on.
+ for i,o in ipairs(outs) do
+  if i>N then break end
+  local kind=o.conf:GetAttribute('Kind')
+  items[i].line='out';items[i].lineKind=kind
+  items[i].lineP=kind=='Seller' and Cells.progress(o.conf,serverNow) or 0
+ end
+ -- In: at the front, the segments past the rock (whole ones first).
+ local front=math.floor(level+1e-6)+1
+ for i,o in ipairs(ins) do
+  local k=front+i-1
+  if k>N then break end
+  if items[k].line==nil then
+   items[k].line='in';items[k].lineKind=o.conf:GetAttribute('Kind')
+   items[k].lineP=Cells.progress(o.conf,serverNow)
+  end
+ end
+ -- A segment's line ties on or lets go: a kick.
+ local was=self.items
+ for k=1,N do
+  local before=was[k] and was[k].line
+  if items[k].line~=before and not reduced then self.st[k].svel+=items[k].line and 7 or -5 end
+ end
+ -- A whole segment from your own rock: a small spring too.
+ if self.whole and math.floor(level+1e-6)>self.whole and not reduced then
+  local k=math.clamp(math.floor(level+1e-6),1,N);self.st[k].svel+=5
+ end
+ self.whole=math.floor(level+1e-6)
  self.items=items
  -- Springs: soft enough to overshoot (the jiggle), quick to settle.
- local w,z,ws,zs=17,.38,20,.32
+ local w,z,ws,zs=15,.42,20,.32
  for k=1,N do
   local s=self.st[k]
-  if reduced then s.off=0;s.vel=0;s.scale=1;s.svel=0
+  local want=items[k].line=='out' and 1 or items[k].line=='in' and -1 or 0
+  if reduced then s.off=want;s.vel=0;s.scale=1;s.svel=0
   else
-   s.vel+=(-s.off*w*w-s.vel*2*z*w)*dt;s.off+=s.vel*dt
+   s.vel+=(-(s.off-want)*w*w-s.vel*2*z*w)*dt;s.off+=s.vel*dt
    s.svel+=(-(s.scale-1)*ws*ws-s.svel*2*zs*ws)*dt;s.scale+=s.svel*dt
-   if math.abs(s.off)<.002 and math.abs(s.vel)<.01 then s.off=0;s.vel=0 end
+   if math.abs(s.off-want)<.002 and math.abs(s.vel)<.01 then s.off=want;s.vel=0 end
   end
  end
  return items
@@ -315,32 +296,31 @@ function HUD.new(refs: any)
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
  self.bagCells=Cells.new()
- -- The bag's five squares (BagCells). Each is a canvas so it can jiggle
- -- (turn and squash) and still clip what is in it: the rock in it, the
- -- diagonal lines of a cell on its way, the white of a cell coming in,
- -- and live grain when the bag is full.
+ -- The bag's bar (BagCells): one ink track, its five segments set in it
+ -- with a thin line between each. Each segment is a canvas so it can be
+ -- pulled up or down, squash and kick on its own and still clip what is in
+ -- it: the rock (a gradient), and the white of a cell coming in.
+ self.bagTrack=frame(self.cargo,'BagBar',V.ink);self.bagTrack.BackgroundTransparency=.45
  for i=1,BAG_CELLS do
-  -- (Owner, Nov 29: "each cell that moves in the animation is this white
-  -- cell. the bg does not move with it". The ink square stays in its place;
-  -- only what is in it slides, jiggles and squashes.)
-  local back=frame(self.cargo,'Slot'..i,V.ink);back.BackgroundTransparency=.45;back.AnchorPoint=Vector2.new(.5,.5)
-  local slot=Instance.new('CanvasGroup');slot.Name='Capacity'..i;slot.BackgroundColor3=V.ink;slot.BackgroundTransparency=1;slot.BorderSizePixel=0
+  local slot=Instance.new('CanvasGroup');slot.Name='Capacity'..i;slot.BackgroundColor3=V.ink;slot.BackgroundTransparency=.3;slot.BorderSizePixel=0
   slot.AnchorPoint=Vector2.new(.5,.5);slot.ZIndex=self.cargo.ZIndex+2;slot.Parent=self.cargo
   local fill=frame(slot,'Filled',C.blue)
-  fill.Size=UDim2.fromScale(0,1)
-  local lines=frame(slot,'Lines',V.ink);lines.BackgroundTransparency=1;lines.Size=UDim2.fromScale(1,1);lines.Visible=false
-  for j=1,LINES do
-   local line=frame(lines,'Line',C.ash);line.AnchorPoint=Vector2.new(.5,.5);line.Rotation=45
-   line.Size=UDim2.new(0,3,1.6,0)
-  end
-  local white=frame(slot,'Coming',C.text);white.AnchorPoint=Vector2.new(0,1);white.Position=UDim2.fromScale(0,1);white.Size=UDim2.fromScale(1,0)
-  -- (Lines under what is in the square: they show where it is empty.)
-  lines.ZIndex=slot.ZIndex+1;fill.ZIndex=slot.ZIndex+2;white.ZIndex=slot.ZIndex+3
-  for _,line in ipairs(lines:GetChildren()) do if line:IsA('GuiObject') then line.ZIndex=slot.ZIndex+1 end end
-  local grain=self.flat and select(2,self.flat.grain(slot,0,slot.ZIndex+4)) or nil
+  fill.Size=UDim2.fromScale(0,1);fill.ZIndex=slot.ZIndex+1
+  local shade=Instance.new('UIGradient');shade.Rotation=90
+  shade.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(200,196,214));shade.Parent=fill
+  local white=frame(slot,'Coming',C.text);white.Size=UDim2.fromScale(0,1);white.ZIndex=slot.ZIndex+2
+  local glow=Instance.new('UIGradient');glow.Rotation=90
+  glow.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(200,255,214));glow.Parent=white
+  local edge=Instance.new('UIStroke');edge.Color=V.ink;edge.Thickness=2;edge.Transparency=1;edge.Parent=slot
   local scale=Instance.new('UIScale');scale.Parent=slot
-  self.cargoSlots[i]={track=slot,back=back,fill=fill,lines=lines,white=white,grain=grain,scale=scale}
+  self.cargoSlots[i]={track=slot,fill=fill,shade=shade,white=white,edge=edge,scale=scale}
  end
+ -- What flows in and out of the bag, averaged over a few seconds (owner,
+ -- Nov 29: "below your bar ui it should have like +5 ore / sec | -10 ore /
+ -- sec averaged over a few seconds just so you can see what is happening").
+ self.flowText=text(self.cargo,'Flow',0,60,WIDTH,20,16,V.white);self.flowText.FontFace=HEAVY;self.flowText.RichText=true
+ self.flowText.TextXAlignment=Enum.TextXAlignment.Left;ink(self.flowText);self.flowText.TextTransparency=1
+ self.flow={ins={},outs={}}
  self.sellGuide=text(self.cargo,'SellGuide',22,34,158,22,18,V.luck);self.sellGuide.FontFace=HEAVY;ink(self.sellGuide)
  self.sellArrow=text(self.cargo,'SellDirection',0,34,18,22,18,V.luck);ink(self.sellArrow)
  self.sellArrow.Text='▲';self.sellArrow.TextXAlignment=Enum.TextXAlignment.Center
@@ -781,11 +761,12 @@ function HUD:animate(dt)
  end
  self.bagShown=shownRatio
  local lowFlash=Players.LocalPlayer:GetAttribute('ReducedFlashing')==true
- -- The five squares in a row (BagCells): whole cells, the one filling,
- -- a cell coming in (lines, then white from the bottom) or going out
- -- (lines as it drains), each on its spring.
- local gap=7
+ -- The bar (BagCells): five segments side by side with a thin ink line
+ -- between, rock filling them left to right; a line out pulls its segment
+ -- down, a line in pulls its segment up, each on its own spring.
+ local gap=3
  local cell=math.floor((t.width-gap*(BAG_CELLS-1))/BAG_CELLS)
+ local barY,barH,lift=32,24,6
  local helpers=self.helperFolder
  if not helpers or not helpers.Parent then
   local net=game:GetService('ReplicatedStorage'):FindFirstChild('MiningAway')
@@ -798,75 +779,102 @@ function HUD:animate(dt)
   end
  end
  local items=self.bagCells:step(t.limitless and 0 or live,t.capacity,confs,workspace:GetServerTimeNow(),now,dt,reduced)
- local phase=(now*14)%LINE_GAP
- -- (Owner, Nov 29: "each cell in the backpack ui should not have its own
- -- color unless it is being filled up. when it is filled, the cell should
- -- flash white, which should fade over 2 seconds"; "each cell that moves in
- -- the animation is this white cell".) A whole cell is one plain colour;
- -- only the cell filling wears the colour of the rock going in; a cell that
- -- has just filled flashes white and fades to plain over two seconds; and a
- -- cell on the move (sliding, coming in, going out) is white.
+ -- (Owner, Nov 29: a whole cell is one plain colour; the segment filling
+ -- wears the colour of the rock going in; one that has just filled flashes
+ -- white and fades to plain over two seconds.)
  self.cellFlash=self.cellFlash or {}
- local whole={}
- for _,item in ipairs(items) do if item.kind=='full' and item.cell>0 then whole[item.cell]=true end end
- local wasWhole=self.cellWhole or whole
  for k=1,BAG_CELLS do
-  if whole[k] and not wasWhole[k] then self.cellFlash[k]=now end
-  if not whole[k] then self.cellFlash[k]=nil end
+  local whole=items[k].kind=='full'
+  if whole and not (self.cellWhole and self.cellWhole[k]) then self.cellFlash[k]=now end
+  if not whole then self.cellFlash[k]=nil end
  end
- self.cellWhole=whole
+ self.cellWhole={}
+ for k=1,BAG_CELLS do self.cellWhole[k]=items[k].kind=='full' end
+ self.bagTrack.Visible=not t.limitless
+ self.bagTrack.Position=UDim2.fromOffset(-2,barY-2);self.bagTrack.Size=UDim2.fromOffset(cell*BAG_CELLS+gap*(BAG_CELLS-1)+4,barH+4)
  for i,slot in ipairs(self.cargoSlots) do
   local item=items[i]
   local st=self.bagCells.st[i]
   local track=slot.track
   track.Visible=not t.limitless
-  slot.back.Visible=not t.limitless
-  local home=UDim2.fromOffset(math.floor((i-1)*(cell+gap)+cell/2+.5),28+cell/2)
-  slot.back.Position=home;slot.back.Size=UDim2.fromOffset(cell,cell)
-  -- Its place (sliding), a squash along the way it moves and a little turn.
   local speed=math.clamp(st.vel,-6,6)
-  local squash=math.clamp(math.abs(speed)*.05,0,.22)
-  track.Position=UDim2.fromOffset(math.floor((i-1+st.off)*(cell+gap)+cell/2+.5),28+cell/2)
-  track.Size=UDim2.fromOffset(math.floor(cell*(1+squash)+.5),math.floor(cell*(1-squash*.7)+.5))
-  track.Rotation=math.clamp(speed*2.2,-9,9)
+  local squash=math.clamp(math.abs(speed)*.04,0,.18)
+  track.Position=UDim2.fromOffset(math.floor((i-1)*(cell+gap)+cell/2+.5),math.floor(barY+barH/2+st.off*lift+.5))
+  track.Size=UDim2.fromOffset(math.floor(cell*(1-squash*.5)+.5),math.floor(barH*(1+squash)+.5))
+  track.Rotation=0
   slot.scale.Scale=math.max(0,st.scale)
-  local kind=item.kind
-  local moving=kind=='in' or kind=='out' or math.abs(st.off)>.03 or math.abs(st.scale-1)>.06
-  slot.fill.Visible=kind=='full' or kind=='part' or kind=='out'
-  slot.fill.AnchorPoint=Vector2.new(0,1);slot.fill.Position=UDim2.fromScale(0,1)
-  slot.fill.Size=UDim2.fromScale(1,kind=='empty' and 0 or kind=='in' and 0 or math.clamp(item.fill,0,1))
+  local line=item.line
+  -- Pulled off the bar, a segment shows its ink edge.
+  slot.edge.Transparency=1-math.clamp(math.abs(st.off),0,1)
+  local fill=item.fill
+  if line=='out' and item.lineKind=='Seller' then fill=math.min(fill,1-(item.lineP or 0)) end
+  slot.fill.Visible=fill>.004
+  slot.fill.Size=UDim2.fromScale(math.clamp(fill,0,1),1)
   local color
-  if moving then color=V.white
-  elseif kind=='part' then
+  if item.kind=='part' and not line then
    -- The rock going in: plain rock along the ground's pastel spectrum,
    -- marked ore in its own colour.
-   local index=math.clamp(item.cell>0 and item.cell or i,1,BAG_CELLS)
-   local base=t.colors[index]
-   if base==C.blue and self.flat then base=self.flat.spectrum((index-1)/(BAG_CELLS-1)) end
+   local base=t.colors[i]
+   if base==C.blue and self.flat then base=self.flat.spectrum((i-1)/(BAG_CELLS-1)) end
    color=strong(base)
   else
-   local at=item.cell>0 and self.cellFlash[item.cell]
+   local at=self.cellFlash[i]
    local k=(at and not lowFlash) and math.clamp((now-at)/2,0,1) or 1
    -- (Eased: bright for a beat, then a long fade.)
    color=V.white:Lerp(CELL_PLAIN,1-(1-k)^2)
   end
-  slot.fill.BackgroundColor3=color
-  -- The lines crawl: up while a cell comes in, down while one goes.
-  slot.lines.Visible=kind=='in' or kind=='out'
-  if slot.lines.Visible then
-   local dir=kind=='in' and -1 or 1
-   local k=0
-   for _,line in ipairs(slot.lines:GetChildren()) do
-    if line:IsA('Frame') then
-     k+=1
-     line.Position=UDim2.fromOffset(math.floor(-cell*.5+(k-1)*LINE_GAP+dir*phase+.5),math.floor(cell/2))
-    end
-   end
+  if line=='out' then
+   -- Rock leaving: red. A research drone eats at a steady tick.
+   local beat=item.lineKind=='Research' and not reduced and (.5+.5*math.sin(now*6)) or 1
+   color=color:Lerp(V.strain,.55+.25*beat)
   end
-  slot.white.Visible=kind=='in'
-  if kind=='in' then slot.white.Size=UDim2.fromScale(1,math.clamp(item.fill,0,1)) end
-  if slot.grain then slot.grain.ImageTransparency=1 end
+  slot.fill.BackgroundColor3=color
+  -- A cell coming in: white (green-lit) from the left.
+  slot.white.Visible=line=='in'
+  if line=='in' then slot.white.Size=UDim2.fromScale(math.clamp(item.lineP or 0,0,1),1) end
  end
+ -- In and out per second, over the last few seconds.
+ self:stepFlow(live,t.capacity,now,reduced,dt)
+end
+-- The flow under the bar: every rise and fall of the bag over the last
+-- FLOW seconds, split into what came in and what went out. A sale at the
+-- counter (the bag emptied at once) is not a flow.
+local FLOW=4
+local function rate(n: number): string
+ if n<10 then return string.format('%.1f',n) end
+ return tostring(math.floor(n+.5))
+end
+function HUD:stepFlow(live: number,capacity: number,now: number,reduced: boolean,dt: number)
+ local flow=self.flow
+ local last=flow.last
+ flow.last=live
+ if last then
+  local delta=live-last
+  local cell=Cells.size(capacity)
+  if delta>1e-3 then table.insert(flow.ins,{at=now,n=delta})
+  elseif delta<-1e-3 and -delta<=cell*1.25 then table.insert(flow.outs,{at=now,n=-delta}) end
+ end
+ local function sum(list)
+  local total=0
+  for i=#list,1,-1 do
+   if now-list[i].at>FLOW then table.remove(list,i) else total+=list[i].n end
+  end
+  return total/FLOW
+ end
+ local gain,loss=sum(flow.ins),sum(flow.outs)
+ local parts={}
+ if gain>=.05 then table.insert(parts,'<font color="#40E278">+'..rate(gain)..' ore/s</font>') end
+ if loss>=.05 then table.insert(parts,'<font color="#FF545C">-'..rate(loss)..' ore/s</font>') end
+ local text=table.concat(parts,'  |  ')
+ if text~='' then flow.text=text;flow.seen=now end
+ local shown=flow.seen and now-flow.seen<1.2
+ if flow.text and self.flowText.Text~=flow.text then self.flowText.Text=flow.text end
+ local want=shown and 0 or 1
+ local cur=self.flowText.TextTransparency
+ local next_=reduced and want or cur+(want-cur)*math.min(1,dt*8)
+ self.flowText.TextTransparency=next_
+ local stroke=self.flowText:FindFirstChild('Ink')
+ if stroke and stroke:IsA('UIStroke') then stroke.Transparency=next_ end
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local r=self.refs;local w=view.X

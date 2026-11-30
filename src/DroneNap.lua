@@ -460,7 +460,8 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
    end
   elseif now>=nap.nextZ then
    nap.count+=1;nap.nextZ=now+1.25
-   puff(nap,hull,nap.count)
+   -- (No z's: asleep it only shows its battery filling, DroneStatus;
+   -- owner, Nov 29: "they dont have a unique icon".)
    play(audio,'snore',hull.Position,Nap.voice(source),d)
   end
   d.pos=hull.Position;d.velocity=Vector3.zero

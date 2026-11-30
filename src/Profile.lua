@@ -654,6 +654,25 @@ function P.takeCell(p,droneId,units,id)
  p.run.deliveries[droneId]={id=id,droneId=droneId,runId=p.run.id,cargo=bag}
  return bag
 end
+-- A research drone's meal (owner, Nov 29: research drones "are now fed with
+-- rock! this means they take it from your backpack"): up to `units` of the
+-- bag, from its biggest stacks, gone. Returns how many it took.
+function P.eatCargo(p,units)
+ if type(units)~='number' or units~=units or units<1 then return 0 end
+ local want=math.min(math.floor(units),1000)
+ local left=want
+ local cargo=p.run.cargo
+ while left>0 do
+  local best,bestN=nil,0
+  for material,n in pairs(cargo) do if n>bestN then best,bestN=material,n end end
+  if not best then break end
+  local take=math.min(left,bestN)
+  local rest=bestN-take
+  cargo[best]=rest>0 and rest or nil
+  left-=take
+ end
+ return want-left
+end
 function P.sellCell(p,droneId,prices)
  local manifest=p.run.deliveries[droneId]
  if type(manifest)~='table' or manifest.runId~=p.run.id then return false,'No cell in flight' end

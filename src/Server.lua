@@ -520,7 +520,9 @@ local function spawnDrone(p,owned,slot,origin)
  end
  model.Name='Drone_'..owned.id
  local d={id=owned.id,owner=p.player.UserId,owned=owned,name=owned.name,role=owned.role or owned.type,flightHeight=flightHeight,model=model,body=body,emitter=emitter,slot=slot,
-  pos=pos,goal=pos,velocity=Vector3.zero,yaw=0,life=1,state='Follow',hp=stats.maxHealth,stats=stats,field=nil,target=nil,mining=false,battery=stats.batteryCapacity,
+  pos=pos,goal=pos,velocity=Vector3.zero,yaw=0,life=1,state='Follow',hp=stats.maxHealth,stats=stats,field=nil,target=nil,mining=false,
+  -- (A random charge to start, so the crew never naps all at once: owner, Nov 29.)
+  battery=stats.batteryCapacity*(.35+.65*math.random()),
   beamSince=0,readyAt=0,shotAt=0,shield=0,evade=0,commandOutAt=nil,shotSerial=0,lastShotAt=0,lastCritAt=0,forkUntil=0,chainUntil=0,
   mineCharge=0,minePulseSerial=0,minePulseAt=0,minePulseTargetId='',mineBreakSerial=0,healAt=0,chargeAt=nil,swarmTraits=Feel.swarmTraits(owned.id)}
  if roleName=='Vacuum' and not p.vacuum then p.vacuum=d end
@@ -5154,6 +5156,41 @@ function scene.digRelease(p)
   local s=d.state
   if s=='Mine' or s=='Warmup' or s=='Travel' or s=='SpecialMine' or string.sub(s,1,7)=='Breaker' then d.state='Follow';d.mining=false end
  end
+ -- You walked off: they think about it, "!", then follow.
+ scene.alertCrew(p,scene.ALERT.THINK)
+end
+-- "!" and thinking (owner, Nov 29: "when you first mark a plot, drones should
+-- get an exclamation mark above them signifying they understood the prompt.
+-- when you walk away, they should start thinking for a bit, then
+-- exclamation mark, then they start following you. any time they have
+-- exclamation mark the drone should not be accelerating, so use it decently
+-- sparingly"). Drawn by DroneStatus from ThinkUntil, AlertFrom and
+-- AlertUntil; the drone is held where it is (scene.alertHold) until both
+-- are over. SHOW: how long "!" stays; STAGGER: one drone after another;
+-- THINK: how long each one thinks first (a range, so they don't all
+-- decide on the same frame).
+scene.ALERT={SHOW=.6,STAGGER=.08,THINK={.7,1.3}}
+function scene.alertCrew(p,think)
+ local A=scene.ALERT
+ local i=0
+ for _,d in ipairs(p.drones) do
+  if d.hp>0 and not d.nap and DroneRoles.isWorker(d.role) then
+   local start=now+i*A.STAGGER
+   i+=1
+   if think then d.thinkUntil=start+think[1]+math.random()*(think[2]-think[1]);start=d.thinkUntil else d.thinkUntil=nil end
+   d.alertFrom=start;d.alertUntil=start+A.SHOW
+   d.thinkPosition=d.pos;d.digDirty=true
+  end
+ end
+end
+-- Held still while it thinks or shows "!". True while held.
+function scene.alertHold(d,dt)
+ if now>=math.max(d.thinkUntil or 0,d.alertUntil or 0) then return false end
+ d.thinkPosition=d.thinkPosition or d.pos
+ if d.state~='Thinking' then d.state='Thinking';d.digDirty=true end
+ d.mining=false
+ move(d,d.thinkPosition,dt)
+ return true
 end
 -- Destroy a job's shot records (MiningShot) that never made contact; with
 -- `all`, every one (a new cube).
@@ -5441,8 +5478,16 @@ function scene.digWork(d,p,dt)
   local x,z=hr.Position.X,hr.Position.Z
   local out=Vector2.new(math.max(plot.x0-x,0,x-plot.x1),math.max(plot.z0-z,0,z-plot.z1)).Magnitude
   if out<=4 then plot.reached=true;plot.away=false
-  elseif plot.reached and out>12 then plot.away=true end
+  elseif plot.reached and out>12 and not plot.away then
+   -- Walked off the plot: the crew thinks, "!", then follows.
+   plot.away=true;scene.alertCrew(p,scene.ALERT.THINK)
+  end
   away=plot.away or Vector2.new(x-plot.cx,z-plot.cz).Magnitude>(plot.x1-plot.x0)*.71+24
+ end
+ if now<math.max(d.thinkUntil or 0,d.alertUntil or 0) and not d.slamRecover then
+  if d.digJob then scene.digDrop(d) end
+  d.digging=false;d.digPickAt=0
+  scene.alertHold(d,dt);return
  end
  if (p.vacuuming and p.digging) or away then
   scene.digDrop(d);d.state='Follow';d.mining=false;d.digPickAt=0;d.digging=false
@@ -7244,6 +7289,9 @@ function scene.digSetFlag(p,at,thrown)
  local cx,cz=math.floor(at.X/2+.5)*2,math.floor(at.Z/2+.5)*2
  if thrown then p.digPlotAt=now+DigCube.PLOT.cooldown end
  p.digPlotSerial=(p.digPlotSerial or 0)+1
+ -- A plot marked (thrown), or the first one: the crew shows "!" (it got
+ -- it); a quiet move of the flag while you dig says nothing.
+ local told=thrown or not p.digPlot
  -- Marking again ends the plot before it: its haul is paid out first.
  if p.digPlot then p.digPlotPay=true else p.digHaul=0 end
  p.digPlot={x0=cx-half,z0=cz-half,x1=cx+half,z1=cz+half,cx=cx,cz=cz,at=now,busyAt=now,cells={}}
@@ -7257,6 +7305,7 @@ function scene.digSetFlag(p,at,thrown)
   if thrown then scene.digDrop(d) end
   d.digPickAt=0
  end
+ if told then scene.alertCrew(p) end
 end
 -- The shovel (owner, Nov 26: "when the game starts out you just start
 -- digging with the shovel, and your drones then help you"). payload.point is
@@ -8035,7 +8084,7 @@ local function droneStep(d: any,dt: number)
    return
   end
  end
- if now<(d.thinkUntil or 0) and not d.oreDock and not d.oreSeatUntil
+ if now<math.max(d.thinkUntil or 0,d.alertUntil or 0) and not d.oreDock and not d.oreSeatUntil
   and not (d.pressJob and d.pressJob.startedAt) and not data(p).run.deliveries[d.id] then
   d.thinkPosition=d.thinkPosition or d.pos
   d.state='Thinking';d.mining=false;d.descentOrigin=nil;d.lastMoveFormation=false
@@ -8221,7 +8270,7 @@ local function snapshotDrone(d)
  local mining=not profiles[d.owner].busy and d.state=='Mine' and d.mining and target~=nil
  local values={Owner=d.owner,DroneId=d.id,DroneName=d.name,Name=d.name,Type=d.owned.type,Role=d.role,FlightHeight=d.flightHeight or Feel.FollowHeight,Life=d.life,State=d.state,HP=d.hp,MaxHP=d.stats.maxHealth,ChargeAt=d.chargeAt or 0,Firing=combatId~='',
   Battery=math.round((d.battery or 0)*10)/10,MaxBattery=d.stats.batteryCapacity,
-  ThinkUntil=d.thinkUntil or 0,PressStarted=d.pressJob and d.pressJob.startedAt or 0,
+  ThinkUntil=d.thinkUntil or 0,AlertFrom=d.alertFrom or 0,AlertUntil=d.alertUntil or 0,PressStarted=d.pressJob and d.pressJob.startedAt or 0,
   PressFinish=d.pressJob and d.pressJob.finishAt or 0,
   BatteryPowered=scene.chargingStation~=nil and d.stats.batteryCapacity>0,
   HideBattery=scene.insideSquareField(d.pos) or profiles[d.owner].digging==true,
@@ -9962,6 +10011,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  end,
  capacity=function(p) return scene.bagCapacity(p) end,
  bagUnits=function(p) return Pro.cargoUnits(data(p)) end,
+ eatCargo=function(p,units) local n=Pro.eatCargo(data(p),units);if n>0 then p.dirty=true;p.publishDirty=true end;return n end,
  takeCell=function(p,h,units)
   local profile=data(p)
   local id=Workshop.emptierId(profile.run.id,h.index)
