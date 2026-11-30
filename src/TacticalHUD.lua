@@ -136,24 +136,17 @@ local function compact(value)
  if value>=1e9 then return string.format('%.1fB',value/1e9) elseif value>=1e6 then return string.format('%.1fM',value/1e6) elseif value>=10000 then return string.format('%.1fk',value/1000) end
  return tostring(math.floor(value))
 end
--- The bag: one bar of five segments (owner, Nov 26 later: "there should
--- only be 5 squares"; Nov 29: "it will still have the segments, but it will
--- be one bar now, divided with lines. each individual square can animate on
--- its own still, but now they are all together"), drawn on the HUD and as
--- drawers on the pack on your back (HelperView).
--- Lines in and out of the pack (Helpers publish Line 'In'|'Out', and for a
--- cell moving whole Progress, Rate, ProgAt): "lets say a drone is taking
--- out, it marks the first segement, and pulls its ui square a little bit
--- downwards, off center from the rest of the bar. for going in, same thing
--- but its up, and at the front. if there are two drones going in, then
--- there are two segments ... its just additive". So each line out marks
--- the next segment from the start (pulled down; a seller's drains as its
--- cell comes out, a research drone's ticks as it eats), and each line in
--- the next segment past the rock (pulled up, white filling in as the cell
--- comes). Each segment has its own springs (off: its pull, -1 up .. 1 down;
--- scale: a kick as a line ties on or lets go).
--- items[k]: kind 'full'|'part'|'empty', fill (0..1 of rock), cell (k),
--- line nil|'in'|'out', lineP (0..1), lineKind (the drone's Kind).
+-- The bag: one bar (owner, Nov 29 later: "so the mega ui bar is currently
+-- seperated into chunks like earlier. i mispoke. there should be no
+-- dividing lines and no outline! instead each drone takes a chunk out of
+-- the bar when it moves it up or down"). Rock fills it left to right. Each
+-- line in or out of the pack (Helpers publish Line 'In'|'Out', Chunk: how
+-- much rock, and Progress, Rate, ProgAt) lifts a chunk that size out of the
+-- bar: a line out takes it from the start and pulls it down, draining as
+-- the rock leaves; a line in sits at the front, pulled up, filling white.
+-- Additive: two lines, two chunks. Each chunk has its own springs (off:
+-- -1 up .. 1 down; scale). The pack's five drawers (HelperView) read the
+-- same state through items (five segments).
 local Cells={}
 Cells.__index=Cells
 Cells.N=5
@@ -164,7 +157,7 @@ end
 function Cells.new()
  local st={}
  for k=1,Cells.N do st[k]={off=0,vel=0,scale=1,svel=0} end
- return setmetatable({st=st,order={},serial=0,items={}},Cells)
+ return setmetatable({st=st,order={},serial=0,items={},chunks={},springs={}},Cells)
 end
 -- Where a transfer is now: the server's progress carried forward at its rate.
 function Cells.progress(conf: Instance,serverNow: number): number
@@ -173,12 +166,21 @@ function Cells.progress(conf: Instance,serverNow: number): number
  local at=tonumber(conf:GetAttribute('ProgAt')) or serverNow
  return math.clamp(p+rate*math.clamp(serverNow-at,0,.3),0,1)
 end
--- confs: the owner's drone Configurations. Returns items.
+local function spring(s: any,want: number,dt: number,reduced: boolean?)
+ local w,z,ws,zs=15,.42,20,.32
+ if reduced then s.off=want;s.vel=0;s.scale=1;s.svel=0;return end
+ s.vel+=(-(s.off-want)*w*w-s.vel*2*z*w)*dt;s.off+=s.vel*dt
+ s.svel+=(-(s.scale-1)*ws*ws-s.svel*2*zs*ws)*dt;s.scale+=s.svel*dt
+ if math.abs(s.off-want)<.002 and math.abs(s.vel)<.01 then s.off=want;s.vel=0 end
+end
+-- confs: the owner's drone Configurations. Sets self.chunks (each {conf,
+-- dir, kind, from, to (units), p, spring}) and returns the five segments
+-- as items (kind 'full'|'part'|'empty', fill, cell, line, lineP).
 function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: number,now: number,dt: number,reduced: boolean?): {any}
  local N=Cells.N
  local cell=Cells.size(capacity)
- local level=math.clamp(units/cell,0,N)
- -- The lines, in the order they tied on (a segment keeps its line).
+ units=math.clamp(units,0,capacity)
+ -- The lines, in the order they tied on (a chunk keeps its place).
  local live={}
  for _,conf in ipairs(confs) do
   local dir=conf:GetAttribute('Line') or ''
@@ -188,62 +190,63 @@ function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: 
    if not rec or rec.dir~=dir then
     self.serial+=1
     self.order[conf]={dir=dir,at=self.serial}
+    -- A chunk lifts out of the bar: a kick.
+    self.springs[conf]={off=0,vel=0,scale=1,svel=reduced and 0 or 6}
    end
   end
  end
  for conf,rec in pairs(self.order) do
-  if live[conf]~=rec.dir then self.order[conf]=nil end
+  if live[conf]~=rec.dir then self.order[conf]=nil;self.springs[conf]=nil end
  end
  local outs,ins={},{}
  for conf,rec in pairs(self.order) do table.insert(rec.dir=='Out' and outs or ins,{conf=conf,at=rec.at}) end
  table.sort(outs,function(a,b) return a.at<b.at end)
  table.sort(ins,function(a,b) return a.at<b.at end)
+ local chunks={}
+ -- Out: from the start of the rock.
+ local at=0
+ for _,o in ipairs(outs) do
+  local size=math.max(0,tonumber(o.conf:GetAttribute('Chunk')) or cell)
+  local to=math.min(units,at+size)
+  if to>at then
+   table.insert(chunks,{conf=o.conf,dir='out',kind=o.conf:GetAttribute('Kind'),from=at,to=to,p=Cells.progress(o.conf,serverNow),spring=self.springs[o.conf]})
+   at=to
+  end
+ end
+ self.taken=at
+ -- In: at the front, past the rock.
+ local front=units
+ for _,o in ipairs(ins) do
+  local size=math.max(0,tonumber(o.conf:GetAttribute('Chunk')) or cell)
+  local to=math.min(capacity,front+size)
+  if to>front then
+   table.insert(chunks,{conf=o.conf,dir='in',kind=o.conf:GetAttribute('Kind'),from=front,to=to,p=Cells.progress(o.conf,serverNow),spring=self.springs[o.conf]})
+   front=to
+  end
+ end
+ for _,c in ipairs(chunks) do
+  if c.spring then spring(c.spring,c.dir=='out' and 1 or -1,dt,reduced) end
+ end
+ self.chunks=chunks
+ -- The five segments (for the pack's drawers).
+ local level=units/cell
  local items={}
  for k=1,N do
   local fill=math.clamp(level-(k-1),0,1)
   items[k]={kind=fill>=.999 and 'full' or fill>.004 and 'part' or 'empty',fill=fill,cell=k}
- end
- -- Out: from the first segment on.
- for i,o in ipairs(outs) do
-  if i>N then break end
-  local kind=o.conf:GetAttribute('Kind')
-  items[i].line='out';items[i].lineKind=kind
-  items[i].lineP=kind=='Seller' and Cells.progress(o.conf,serverNow) or 0
- end
- -- In: at the front, the segments past the rock (whole ones first).
- local front=math.floor(level+1e-6)+1
- for i,o in ipairs(ins) do
-  local k=front+i-1
-  if k>N then break end
-  if items[k].line==nil then
-   items[k].line='in';items[k].lineKind=o.conf:GetAttribute('Kind')
-   items[k].lineP=Cells.progress(o.conf,serverNow)
+  local mid=(k-.5)*cell
+  for _,c in ipairs(chunks) do
+   if mid>=c.from and mid<c.to or (c.to-c.from<cell and c.from>=(k-1)*cell and c.from<k*cell) then
+    items[k].line=c.dir;items[k].lineP=c.p;items[k].lineKind=c.kind;break
+   end
   end
  end
- -- A segment's line ties on or lets go: a kick.
- local was=self.items
  for k=1,N do
-  local before=was[k] and was[k].line
+  local before=self.items[k] and self.items[k].line
   if items[k].line~=before and not reduced then self.st[k].svel+=items[k].line and 7 or -5 end
+  spring(self.st[k],items[k].line=='out' and 1 or items[k].line=='in' and -1 or 0,dt,reduced)
  end
- -- A whole segment from your own rock: a small spring too.
- if self.whole and math.floor(level+1e-6)>self.whole and not reduced then
-  local k=math.clamp(math.floor(level+1e-6),1,N);self.st[k].svel+=5
- end
- self.whole=math.floor(level+1e-6)
  self.items=items
- -- Springs: soft enough to overshoot (the jiggle), quick to settle.
- local w,z,ws,zs=15,.42,20,.32
- for k=1,N do
-  local s=self.st[k]
-  local want=items[k].line=='out' and 1 or items[k].line=='in' and -1 or 0
-  if reduced then s.off=want;s.vel=0;s.scale=1;s.svel=0
-  else
-   s.vel+=(-(s.off-want)*w*w-s.vel*2*z*w)*dt;s.off+=s.vel*dt
-   s.svel+=(-(s.scale-1)*ws*ws-s.svel*2*zs*ws)*dt;s.scale+=s.svel*dt
-   if math.abs(s.off-want)<.002 and math.abs(s.vel)<.01 then s.off=want;s.vel=0 end
-  end
- end
  return items
 end
 HUD.BagCells=Cells
@@ -296,25 +299,16 @@ function HUD.new(refs: any)
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
  self.bagCells=Cells.new()
- -- The bag's bar (BagCells): one ink track, its five segments set in it
- -- with a thin line between each. Each segment is a canvas so it can be
- -- pulled up or down, squash and kick on its own and still clip what is in
- -- it: the rock (a gradient), and the white of a cell coming in.
+ -- The bag's bar (BagCells): one see-through ink track, no outline, no
+ -- lines; the rock in it one gradient fill; each chunk a line is moving
+ -- its own block lifted out of the bar (made as lines tie on).
  self.bagTrack=frame(self.cargo,'BagBar',V.ink);self.bagTrack.BackgroundTransparency=.45
- for i=1,BAG_CELLS do
-  local slot=Instance.new('CanvasGroup');slot.Name='Capacity'..i;slot.BackgroundColor3=V.ink;slot.BackgroundTransparency=.3;slot.BorderSizePixel=0
-  slot.AnchorPoint=Vector2.new(.5,.5);slot.ZIndex=self.cargo.ZIndex+2;slot.Parent=self.cargo
-  local fill=frame(slot,'Filled',C.blue)
-  fill.Size=UDim2.fromScale(0,1);fill.ZIndex=slot.ZIndex+1
+ self.bagFill=frame(self.bagTrack,'Filled',CELL_PLAIN);self.bagFill.Size=UDim2.fromScale(0,1)
+ do
   local shade=Instance.new('UIGradient');shade.Rotation=90
-  shade.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(200,196,214));shade.Parent=fill
-  local white=frame(slot,'Coming',C.text);white.Size=UDim2.fromScale(0,1);white.ZIndex=slot.ZIndex+2
-  local glow=Instance.new('UIGradient');glow.Rotation=90
-  glow.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(200,255,214));glow.Parent=white
-  local edge=Instance.new('UIStroke');edge.Color=V.ink;edge.Thickness=2;edge.Transparency=1;edge.Parent=slot
-  local scale=Instance.new('UIScale');scale.Parent=slot
-  self.cargoSlots[i]={track=slot,fill=fill,shade=shade,white=white,edge=edge,scale=scale}
+  shade.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(196,190,214));shade.Parent=self.bagFill
  end
+ self.bagChunks={}
  -- What flows in and out of the bag, averaged over a few seconds (owner,
  -- Nov 29: "below your bar ui it should have like +5 ore / sec | -10 ore /
  -- sec averaged over a few seconds just so you can see what is happening").
@@ -761,12 +755,11 @@ function HUD:animate(dt)
  end
  self.bagShown=shownRatio
  local lowFlash=Players.LocalPlayer:GetAttribute('ReducedFlashing')==true
- -- The bar (BagCells): five segments side by side with a thin ink line
- -- between, rock filling them left to right; a line out pulls its segment
- -- down, a line in pulls its segment up, each on its own spring.
- local gap=3
- local cell=math.floor((t.width-gap*(BAG_CELLS-1))/BAG_CELLS)
- local barY,barH,lift=32,24,6
+ -- The bar (BagCells): the rock as one fill, the chunks on the move
+ -- lifted out of it (up: coming in at the front; down: going out from the
+ -- start), each on its own spring.
+ local barY,barH,lift=32,24,7
+ local barW=t.width
  local helpers=self.helperFolder
  if not helpers or not helpers.Parent then
   local net=game:GetService('ReplicatedStorage'):FindFirstChild('MiningAway')
@@ -778,60 +771,58 @@ function HUD:animate(dt)
    if conf:GetAttribute('Owner')==me.UserId then table.insert(confs,conf) end
   end
  end
- local items=self.bagCells:step(t.limitless and 0 or live,t.capacity,confs,workspace:GetServerTimeNow(),now,dt,reduced)
- -- (Owner, Nov 29: a whole cell is one plain colour; the segment filling
- -- wears the colour of the rock going in; one that has just filled flashes
- -- white and fades to plain over two seconds.)
- self.cellFlash=self.cellFlash or {}
- for k=1,BAG_CELLS do
-  local whole=items[k].kind=='full'
-  if whole and not (self.cellWhole and self.cellWhole[k]) then self.cellFlash[k]=now end
-  if not whole then self.cellFlash[k]=nil end
- end
- self.cellWhole={}
- for k=1,BAG_CELLS do self.cellWhole[k]=items[k].kind=='full' end
+ local cells=self.bagCells
+ cells:step(t.limitless and 0 or live,t.capacity,confs,workspace:GetServerTimeNow(),now,dt,reduced)
  self.bagTrack.Visible=not t.limitless
- self.bagTrack.Position=UDim2.fromOffset(-2,barY-2);self.bagTrack.Size=UDim2.fromOffset(cell*BAG_CELLS+gap*(BAG_CELLS-1)+4,barH+4)
- for i,slot in ipairs(self.cargoSlots) do
-  local item=items[i]
-  local st=self.bagCells.st[i]
-  local track=slot.track
-  track.Visible=not t.limitless
-  local speed=math.clamp(st.vel,-6,6)
-  local squash=math.clamp(math.abs(speed)*.04,0,.18)
-  track.Position=UDim2.fromOffset(math.floor((i-1)*(cell+gap)+cell/2+.5),math.floor(barY+barH/2+st.off*lift+.5))
-  track.Size=UDim2.fromOffset(math.floor(cell*(1-squash*.5)+.5),math.floor(barH*(1+squash)+.5))
-  track.Rotation=0
-  slot.scale.Scale=math.max(0,st.scale)
-  local line=item.line
-  -- Pulled off the bar, a segment shows its ink edge.
-  slot.edge.Transparency=1-math.clamp(math.abs(st.off),0,1)
-  local fill=item.fill
-  if line=='out' and item.lineKind=='Seller' then fill=math.min(fill,1-(item.lineP or 0)) end
-  slot.fill.Visible=fill>.004
-  slot.fill.Size=UDim2.fromScale(math.clamp(fill,0,1),1)
-  local color
-  if item.kind=='part' and not line then
-   -- The rock going in: plain rock along the ground's pastel spectrum,
-   -- marked ore in its own colour.
-   local base=t.colors[i]
-   if base==C.blue and self.flat then base=self.flat.spectrum((i-1)/(BAG_CELLS-1)) end
-   color=strong(base)
+ self.bagTrack.Position=UDim2.fromOffset(0,barY);self.bagTrack.Size=UDim2.fromOffset(barW,barH)
+ local cap=math.max(1,t.capacity)
+ -- The rock left in the bar: from the out chunks' end to the level, both
+ -- edges eased, so the rock slides over when a chunk has gone.
+ local wantL=math.clamp((cells.taken or 0)/cap,0,1)
+ local wantR=math.clamp(live/cap,0,1)
+ local k=reduced and 1 or math.min(1,dt*12)
+ self.bagL=(self.bagL or wantL)+(wantL-(self.bagL or wantL))*k
+ self.bagR=(self.bagR or wantR)+(wantR-(self.bagR or wantR))*k
+ self.bagFill.Visible=self.bagR-self.bagL>.002
+ self.bagFill.Position=UDim2.fromScale(self.bagL,0);self.bagFill.Size=UDim2.fromScale(math.max(0,self.bagR-self.bagL),1)
+ -- (Rock coming in flashes the fill white for a moment.)
+ local flash=(lowFlash or reduced) and 0 or math.clamp(1-(now-(self.bagPickupAt or -10))/.5,0,1)
+ self.bagFill.BackgroundColor3=CELL_PLAIN:Lerp(V.white,flash*flash)
+ local seen={}
+ for _,c in ipairs(cells.chunks) do
+  seen[c.conf]=true
+  local b=self.bagChunks[c.conf]
+  if not b then
+   local block=frame(self.cargo,'Chunk',V.ink);block.BackgroundTransparency=.45;block.AnchorPoint=Vector2.new(0,.5)
+   block.ZIndex=self.cargo.ZIndex+3
+   local fill=frame(block,'Rock',CELL_PLAIN);fill.ZIndex=block.ZIndex+1
+   local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
+   local scale=Instance.new('UIScale');scale.Parent=block
+   b={block=block,fill=fill,gradient=g,scale=scale};self.bagChunks[c.conf]=b
+  end
+  local s=c.spring or {off=c.dir=='out' and 1 or -1,scale=1}
+  local x0=math.floor(barW*c.from/cap+.5)
+  local x1=math.max(x0+2,math.floor(barW*c.to/cap+.5))
+  b.block.Visible=not t.limitless
+  b.block.Position=UDim2.fromOffset(x0,math.floor(barY+barH/2+s.off*lift+.5))
+  b.block.Size=UDim2.fromOffset(x1-x0,barH)
+  b.scale.Scale=math.max(0,s.scale)
+  if c.dir=='out' then
+   -- Rock leaving: red, draining toward the bar as it goes.
+   b.fill.AnchorPoint=Vector2.new(0,0);b.fill.Position=UDim2.fromScale(0,0)
+   b.fill.Size=UDim2.fromScale(math.clamp(1-c.p,0,1),1)
+   b.fill.BackgroundColor3=V.white
+   b.gradient.Color=ColorSequence.new(Color3.fromRGB(255,170,170),V.strain)
   else
-   local at=self.cellFlash[i]
-   local k=(at and not lowFlash) and math.clamp((now-at)/2,0,1) or 1
-   -- (Eased: bright for a beat, then a long fade.)
-   color=V.white:Lerp(CELL_PLAIN,1-(1-k)^2)
+   -- Rock coming in: white with a green light, filling from the left.
+   b.fill.AnchorPoint=Vector2.new(0,0);b.fill.Position=UDim2.fromScale(0,0)
+   b.fill.Size=UDim2.fromScale(math.clamp(c.p,0,1),1)
+   b.fill.BackgroundColor3=V.white
+   b.gradient.Color=ColorSequence.new(V.white,Color3.fromRGB(170,255,196))
   end
-  if line=='out' then
-   -- Rock leaving: red. A research drone eats at a steady tick.
-   local beat=item.lineKind=='Research' and not reduced and (.5+.5*math.sin(now*6)) or 1
-   color=color:Lerp(V.strain,.55+.25*beat)
-  end
-  slot.fill.BackgroundColor3=color
-  -- A cell coming in: white (green-lit) from the left.
-  slot.white.Visible=line=='in'
-  if line=='in' then slot.white.Size=UDim2.fromScale(math.clamp(item.lineP or 0,0,1),1) end
+ end
+ for conf,b in pairs(self.bagChunks) do
+  if not seen[conf] then b.block:Destroy();self.bagChunks[conf]=nil end
  end
  -- In and out per second, over the last few seconds.
  self:stepFlow(live,t.capacity,now,reduced,dt)

@@ -23,7 +23,11 @@ local GOLD_TOP,GOLD_BOTTOM=Color3.fromRGB(255,236,120),Color3.fromRGB(255,150,30
 local TICK_TOP,TICK_BOTTOM=Color3.fromRGB(255,255,255),Color3.fromRGB(170,214,255)
 local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
 local BARS=4
-local LOW=.22
+local LOW=.3
+-- (Nov 29 later: "it should show the battery draining, but only appear when
+-- the battery is low, instead of just appearing": it grows and fades in,
+-- the charge eases down smoothly, gold turning red as it empties; no blink.)
+local APPEAR=.35
 -- The white flash and the fade after a full charge (seconds).
 local FLASH,FADE=.22,.7
 local NAPPING={Drowsy=true,Sleep=true}
@@ -120,6 +124,9 @@ function Status.draw(drone,source,state,role,alive,now,reducedMotion,reducedFlas
  local level=cap>0 and math.clamp((tonumber(source:GetAttribute('Battery')) or cap)/cap,0,1) or 1
  local rig=drone.workStatus
  local clock=os.clock()
+ -- The charge as drawn: eased, so a drain reads as a drain.
+ drone.statusLevel=drone.statusLevel and drone.statusLevel+(level-drone.statusLevel)*math.min(1,(clock-(drone.statusAt or clock))*3) or level
+ drone.statusAt=clock
 
  -- Nap memory: asleep it shows the charge; the moment it is full (or wakes)
  -- the flash starts, then the fade.
@@ -140,9 +147,10 @@ function Status.draw(drone,source,state,role,alive,now,reducedMotion,reducedFlas
  if not show then hide(drone);rig=drone.workStatus;if rig then rig.shown=nil end;return end
 
  if not rig then rig=new(adornee);drone.workStatus=rig end
+ rig.drawn=drone.statusLevel or level
  if rig.gui.Adornee~=adornee then rig.gui.Adornee=adornee;rig.gui.Parent=adornee end
  rig.gui.Enabled=true
- rig.gui.StudsOffsetWorldSpace=Vector3.yAxis*(adornee.Size.Y*.5+1.9)
+ rig.gui.StudsOffsetWorldSpace=Vector3.yAxis*(adornee.Size.Y*.5+1.9+(drone.statusLift or 0))
  if rig.shown~=show then rig.shown=show;rig.shownAt=clock end
  local age=clock-(rig.shownAt or clock)
  rig.alert.Visible=show=='alert'
@@ -181,11 +189,14 @@ function Status.draw(drone,source,state,role,alive,now,reducedMotion,reducedFlas
   end
   paintBattery(rig,level,GO_TOP,GO_BOTTOM,fade,white)
  else
-  -- Low: one red bar, blinking.
-  rig.batteryScale.Scale=1
-  local blink=(reducedMotion or reducedFlashing) and 0 or (math.sin(clock*6)>0 and 0 or .55)
-  paintBattery(rig,math.max(level,1/BARS*.5),LOW_TOP,LOW_BOTTOM,0,0)
-  for _,bar in ipairs(rig.bars) do bar.frame.BackgroundTransparency=blink end
+  -- Low: it comes in (grows and fades in), then drains smoothly.
+  local k=reducedMotion and 1 or math.clamp(age/APPEAR,0,1)
+  local e=1-(1-k)^3
+  rig.batteryScale.Scale=.4+.6*e+(reducedMotion and 0 or .15*math.sin(k*math.pi))
+  local u=math.clamp(level/LOW,0,1)
+  local top=LOW_TOP:Lerp(GOLD_TOP,u)
+  local bottom=LOW_BOTTOM:Lerp(GOLD_BOTTOM,u)
+  paintBattery(rig,rig.drawn,top,bottom,1-e,0)
  end
 end
 return Status

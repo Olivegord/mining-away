@@ -1,3 +1,17 @@
+## November 29 (latest, later) — vivid lines, one bar with chunks, research gulps/studies/drops, a draining low battery, mining while vacuuming, audible beeps
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, sixth follow-up). On `main`. Supersedes parts of the entry below.
+
+- **Lines** (`HelperView` LINE): opaque and vivid (no transparency, lit, .06 wide; green 40,240,110 in, red 255,56,80 out). Glints run the way the rock goes (in: drone to pack; out: pack to drone), end to end in .2 s, about a third of the line long, at random gaps (exponential, mean 1.5 s, at least .25 s). The tie-on and let-go flashes stay.
+- **One bar** (`TacticalHUD` BagCells and the bar drawing): no segments, no dividing lines, no outline. One see-through track, the rock one gradient fill. Each helper publishes `Chunk` (vacuum: its load; seller: a cell; research: its meal). A line out lifts a chunk that size from the start of the rock and pulls it down, red, draining as it goes; a line in sits at the front pulled up, filling white-green. Chunks stack (additive), each on its own spring; the rock's edges ease, so it slides over when a chunk has gone. The pack's drawers read the same chunks.
+- **Research** (`Helpers.stepResearch`): Hungry (waits for one cell of rock in the bag) → Take (line on, the meal marked on your bar, sucked out in 2.6 s, eaten at the end) → Study (no line; 60 s) → Drop (it dips 1.6 studs and after .7 s the item falls from it to the ground: `scene.itemDropAt`, a loose item only you can take, arcing from the drone in `ItemView`) → Hungry. Toolbar full: it waits (Ready). Over it (`HV:stepStudyBar`) a thin bar grows up out of nothing during Take, then fills in the item's colour during Study, glows when Ready, and shrinks away on the drop; its status icon sits above that (`statusLift`).
+- **Low battery** (`DroneStatus`): shows at 30% and under; grows and fades in over .35 s, the charge drawn eased so it visibly drains, gold turning red as it empties; no blink.
+- **Mining while vacuuming** (`digWork`): only walking away stops the crew now.
+- **Beeps** (`Soundscape` beep cue): were .15 loud and faded out 50 ms in (a .15 s cue minus a .22 s tail), and dropped whenever 22 voices were busy. Now .5 loud, held to each note's end (.2 s, natural tail), range 90 / near 30, 10 voices, allowed into the reserved voices. The asset fetches (PreloadAsync Success in Studio).
+- **Checked:** all seven Sources compile; the chunk tracker in Studio's Luau (9 checks: chunk order and sizes, the in chunk at the front, springs, out chunks clipped to the rock, a research chunk moving to the start when the seller lets go, drawers): all pass.
+
+**Not verified (the owner tests gameplay):** all of it in Play, including whether the beeps are now audible over the music and how the drop lands on uneven ground.
+
 ## November 29 (latest) — drone status back ("!", thinking, battery), research drones eat rock, one segmented bag bar, fishing lines, ore per second
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29 latest, fifth follow-up). On `main`.

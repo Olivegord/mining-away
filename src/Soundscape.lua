@@ -211,7 +211,11 @@ local CUES = {
  -- sleep, etc."): one clean tone, "Nasa Transmission Beep 2 (SFX)"
  -- (ProSoundEffects), pitched down into soft notes. exact: no pitch spread,
  -- so every melody (Soundscape:beeps) is the same each time.
- beep={id='9117060349',volume=.15,duration=.15,attack=.006,cooldown=0,range=70,nearDistance=16,maxVoices=8,exact=true,skipMissing=true},
+ -- (Nov 29 later: "i cannot hear the cute drone beeps. fix this". They were
+ -- .15 loud, fading out 50 ms in (a .15 s cue minus the .22 s tail), and
+ -- dropped whenever the busy mix had 22 voices. Now louder, held to the
+ -- end of each note, carrying farther, and allowed into the reserved voices.)
+ beep={id='9117060349',volume=.5,duration=.2,naturalTail=true,attack=.006,cooldown=0,range=90,nearDistance=30,maxVoices=10,exact=true,skipMissing=true,reserved=true},
 }
 -- Owner-provided WAVs, cuts and measurements: assets/audio/downloads/manifest.json.
 -- Completed Roblox upload receipts, owned by this experience's creator.

@@ -95,8 +95,15 @@ local HEFT=0
 -- ropes. they should all look the same and all connect, and either be red
 -- or green"): one look for every drone, green for rock going in, red for
 -- rock coming out, all tied to one knot on the back of the pack.
-local LINE={width=.045,flashWidth=.16,base=.62,nodes=10,glint={1.4,4.2},glintTime=.55,glintSpan=.14,flash=.42,
- IN=Color3.fromRGB(64,226,120),OUT=Color3.fromRGB(255,84,92)}
+-- (Nov 29 later: "the glint should always go in the direction of the rope,
+-- be much faster and larger, and come in random intervals to be more real;
+-- the fishign line should not be transparent at all. just make it vivid".)
+-- Glints run the way the rock goes (in: drone to pack; out: pack to drone),
+-- GLINT_TIME seconds end to end, GLINT_SPAN of the line long, at random
+-- gaps (mostly short, now and then long: an exponential, mean GLINT_MEAN,
+-- never under GLINT_MIN).
+local LINE={width=.06,flashWidth=.2,nodes=12,glintMean=1.5,glintMin=.25,glintTime=.2,glintSpan=.32,flash=.42,
+ IN=Color3.fromRGB(40,240,110),OUT=Color3.fromRGB(255,56,80)}
 
 local function part(parent: Instance,name: string,size: Vector3,color: Color3,shape: Enum.PartType?): BasePart
  local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
@@ -382,6 +389,8 @@ function HV:build(conf: Configuration): any
   v.fill.Material=Enum.Material.Neon;v.fill.CastShadow=false
   v.drops=conf:GetAttribute('Drops') or 0
   v.line=self:newLine(model)
+  -- Its copy's bar over it (HV:stepStudyBar); its status sits above that.
+  v.statusLift=1.3
   v.free=1.6
  elseif kind=='Bare' then
   -- A body with no shell (the drone bay): the small dark core every drone
@@ -624,6 +633,9 @@ end
 
 ------------------------------------------------------------------ lines
 -- The rope flying out to a backpack drawer on a little arc (u 0..1).
+local function glintGap(): number
+ return LINE.glintMin-math.log(1-math.random()*.999)*LINE.glintMean
+end
 local function arc(top: Vector3,to: Vector3,u: number): Vector3
  local d=(to-top).Magnitude
  return top:Lerp(to,ease(u))+Vector3.yAxis*math.sin(u*math.pi)*math.min(2.5,d*.2)
@@ -632,11 +644,9 @@ end
 -- glints along a short stretch, and flashes bright as it ties on and as it
 -- lets go.
 function HV:newLine(model: Instance): any
- local rope=Rope.new(model,{nodes=LINE.nodes,width=LINE.width,color=LINE.IN,name='Line',damp=.9,lightInfluence=.2,emission=.4})
+ local rope=Rope.new(model,{nodes=LINE.nodes,width=LINE.width,color=LINE.IN,name='Line',damp=.9,lightInfluence=0,emission=.6})
  rope:show(false)
- local seq=NumberSequence.new(LINE.base)
- for _,b in ipairs(rope.beams) do b.Transparency=seq end
- return {rope=rope,on=false,shown=false,glintNext=os.clock()+math.random()*LINE.glint[2],paint={}}
+ return {rope=rope,on=false,shown=false,glintNext=os.clock()+glintGap(),paint={}}
 end
 -- Each frame: the line's direction from the drone's published Line ('In',
 -- 'Out' or ''), shot out to the knot on its owner's pack on a little arc,
@@ -683,8 +693,7 @@ function HV:stepLine(v: any,dt: number)
  local reduced=self:reduced()
  local flash=L.flashAt and math.clamp(1-(now-L.flashAt)/LINE.flash,0,1) or 0
  if now>=L.glintNext then
-  L.glintAt=now;L.glintNext=now+LINE.glint[1]+math.random()*(LINE.glint[2]-LINE.glint[1])
-  L.glintDir=math.random()<.5 and 1 or -1
+  L.glintAt=now;L.glintNext=now+LINE.glintTime+glintGap()
  end
  local g=L.glintAt and (now-L.glintAt)/LINE.glintTime or 2
  local beams=L.rope.beams
@@ -692,17 +701,20 @@ function HV:stepLine(v: any,dt: number)
   local u=(i-.5)/#beams
   local glint=0
   if g<1 and not reduced then
-   local at=L.glintDir==1 and g or 1-g
-   glint=math.max(0,1-math.abs(u-(at*1.3-.15))/LINE.glintSpan)
+   -- (Node 1 is the drone, the last the knot on the pack.)
+   local head=g*(1+2*LINE.glintSpan)-LINE.glintSpan
+   local at=L.dir=='Out' and 1-head or head
+   glint=math.max(0,1-math.abs(u-at)/LINE.glintSpan)
+   glint=glint*glint*(3-2*glint)
   end
-  local k=math.max(reduced and flash*.5 or flash,glint*.85)
+  local k=math.max(reduced and flash*.5 or flash,glint)
   local key=math.floor(k*20+.5)
   if L.paint[i]~=key or L.paintColor~=color then
    L.paint[i]=key
-   b.Transparency=NumberSequence.new(LINE.base*(1-k))
-   b.Color=ColorSequence.new(color:Lerp(Color3.new(1,1,1),k*.75))
-   b.LightEmission=.4+.6*k
-   local w=LINE.width+(LINE.flashWidth-LINE.width)*math.max(flash,glint*.3)
+   b.Transparency=NumberSequence.new(0)
+   b.Color=ColorSequence.new(color:Lerp(Color3.new(1,1,1),k*.8))
+   b.LightEmission=.6+.4*k
+   local w=LINE.width+(LINE.flashWidth-LINE.width)*math.max(flash,glint*.6)
    b.Width0=w;b.Width1=w
   end
  end
@@ -971,6 +983,7 @@ function HV:stepResearch(v: any,serverNow: number,dt: number)
  v.shown=(v.shown or 0)+((conf:GetAttribute('Research') or 0)-(v.shown or 0))*math.min(1,dt*4)
  local level=math.clamp(v.shown,0,1)
  local ready=v.state=='Ready' or v.state=='Drop'
+ self:stepStudyBar(v,serverNow,dt,item and color or Color3.fromRGB(120,220,90))
  v.fill.Color=color
  v.fill.Transparency=item and (ready and .1*math.sin(os.clock()*8) or 0) or 1
  if v.twin then
@@ -992,17 +1005,50 @@ function HV:stepResearch(v: any,serverNow: number,dt: number)
  local drops=conf:GetAttribute('Drops') or 0
  if drops~=v.drops then
   if drops>v.drops and item then
-   local owner=Players:GetPlayerByUserId(v.owner)
-   local character=owner and owner.Character
-   local head=character and character:FindFirstChild('Head')
+   -- (The item itself falls to the ground from it: a loose item, ItemView.)
    local from=v.twin and v.glass.Position or v.body.Position-Vector3.yAxis*(v.height*.5+.4)
-   local ball=part(self.fx,'Copy',Vector3.one*.9,color,Enum.PartType.Ball);ball.CastShadow=false
-   ball.Position=from
-   table.insert(self.beads,{part=ball,v=v,at=os.clock(),time=.35,fall={from=from,head=head}})
    self:play('crystal_release_tink',from,{level=self:mine(v) and .6 or .25,pitch=1.3})
   end
   v.drops=drops
  end
+end
+-- A research drone's thin bar over it (owner, Nov 29 later: it sucks its
+-- meal out "EXANDING up a NEW thinner progress bar above that drone. as
+-- soon as that bar is materialized, the rope detaches and the bar starts to
+-- fill for the formulatng the thing it will give you"): it grows up out of
+-- nothing as the meal comes down the line (Take), fills in the item's
+-- colour as it studies, glows done (Ready), and shrinks away on the drop.
+local STUDY={w=64,h=9}
+function HV:stepStudyBar(v: any,serverNow: number,dt: number,color: Color3)
+ local state=v.state
+ local grow
+ if state=='Take' then grow=self.ctx.cells and self.ctx.cells.progress(v.conf,serverNow) or 0
+ elseif state=='Study' or state=='Ready' then grow=1
+ else grow=0 end
+ v.barGrow=(v.barGrow or 0)+(grow-(v.barGrow or 0))*math.min(1,dt*(grow>(v.barGrow or 0) and 14 or 8))
+ if v.barGrow<.01 and grow==0 then
+  if v.studyBar then v.studyBar.gui.Enabled=false end
+  return
+ end
+ local b=v.studyBar
+ if not b then
+  local gui=Instance.new('BillboardGui');gui.Name='StudyBar';gui.Size=UDim2.fromOffset(STUDY.w+6,STUDY.h+6)
+  gui.LightInfluence=0;gui.MaxDistance=90;gui.Adornee=v.body;gui.Parent=v.model
+  local track=Instance.new('Frame');track.Name='Track';track.BorderSizePixel=0;track.BackgroundColor3=Color3.fromRGB(34,24,44)
+  track.BackgroundTransparency=.3;track.AnchorPoint=Vector2.new(.5,1);track.Position=UDim2.new(.5,0,1,-3);track.Parent=gui
+  local fill=Instance.new('Frame');fill.Name='Fill';fill.BorderSizePixel=0;fill.BackgroundColor3=Color3.new(1,1,1);fill.Size=UDim2.fromScale(0,1);fill.Parent=track
+  local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
+  b={gui=gui,track=track,fill=fill,gradient=g};v.studyBar=b
+ end
+ b.gui.Enabled=true
+ b.gui.StudsOffsetWorldSpace=Vector3.yAxis*(v.height*.5+1.1)
+ -- (It grows up from its foot, then fills.)
+ b.track.Size=UDim2.fromOffset(STUDY.w,math.max(1,math.floor(STUDY.h*v.barGrow+.5)))
+ local level=(state=='Study' or state=='Ready') and math.clamp(v.shown or 0,0,1) or 0
+ b.fill.Size=UDim2.fromScale(level,1)
+ local glow=state=='Ready' and not self:reduced() and (.5+.5*math.sin(os.clock()*8)) or 0
+ local top=color:Lerp(Color3.new(1,1,1),.45+.4*glow)
+ b.gradient.Color=ColorSequence.new(top,color)
 end
 function HV:stepCharger(v: any,serverNow: number,dt: number)
  local conf=v.conf

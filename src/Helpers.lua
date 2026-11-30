@@ -80,7 +80,10 @@ H.CHARGE={HOVER=5.6,SIDE=3,PLUG=.42,UNPLUG=.5,BOOST=4,HEIGHT=8.2}
 -- drops down over your head (ABOVE) and lets the item fall into your hands
 -- (DROP seconds there). With your toolbar full it waits, done, until there
 -- is room.
-H.RESEARCH={HEIGHT=8.8,ABOVE=3.2,DROP=.7}
+-- (Nov 29 later: it eats one cell, a meal, quickly down its line in TAKE
+-- seconds, then studies with no line; done, it dips DIP studs and lets the
+-- item fall to the ground beside you after DROP seconds.)
+H.RESEARCH={HEIGHT=8.8,ABOVE=3.2,DROP=.7,TAKE=2.6,DIP=1.6}
 H.PUBLISH=.1
 H.COUNT_EVERY=1
 -- Batteries and naps, the miners' own (Server scene.napStep, scene.NAP, via
@@ -91,7 +94,7 @@ H.COUNT_EVERY=1
 H.WORKING={Vacuum={Fly=true,Suck=true,Approach=true,Hook=true,Feed=true},
  Seller={Approach=true,Hook=true,Pull=true,Pop=true,Reel=true,Carry=true,Drop=true,Back=true},
  Charger={Fly=true,Plug=true,Charge=true},
- Research={Study=true,Drop=true},
+ Research={Take=true,Study=true,Drop=true},
  Bare={}}
 
 function H.new(ctx: any)
@@ -293,11 +296,18 @@ function H:going(h: any): number
 end
 -- What the drone's line is doing, for every client's rope and bar: 'In'
 -- (green, rock going into the pack), 'Out' (red, rock coming out) or ''.
+-- How much rock its line moves (the bar marks a chunk that size).
+function H:chunk(h: any): number
+ if h.kind=='Vacuum' then return h.load end
+ if h.kind=='Seller' then return self:cellUnits(h.p) end
+ if h.kind=='Research' then return h.meal or 0 end
+ return 0
+end
 function H:line(h: any): string
  local s=h.state
  if h.kind=='Vacuum' and (s=='Hook' or s=='Feed') then return 'In' end
  if h.kind=='Seller' and (s=='Hook' or s=='Pull') then return 'Out' end
- if h.kind=='Research' and s=='Study' then return 'Out' end
+ if h.kind=='Research' and s=='Take' then return 'Out' end
  return ''
 end
 function H:startXfer(h: any,kind: string,slot: number)
@@ -622,51 +632,72 @@ function H:swarmRecords(into: {any}): {any}
 end
 
 ------------------------------------------------------------------ research
+-- Owner, Nov 29 later: "it should no suck forever. instead, it should mark
+-- what it needs to take, and suck it out pretty quick, in a few seconds,
+-- EXANDING up a NEW thinner progress bar above that drone. as soon as that
+-- bar is materialized, the rope detaches and the bar starts to fill for the
+-- formulatng the thing it will give you. it should also drop it instead of
+-- like putting it into your inventory". So: Hungry (waits for a meal, one
+-- cell, in your bag) -> Take (its line on, the meal marked on your bar and
+-- sucked out over TAKE seconds; eaten at the end) -> Study (no line, the
+-- copy) -> Drop (it dips and the item falls to the ground under it, a
+-- loose item you walk over) -> Hungry. With your toolbar full it waits
+-- (Ready) before the drop.
 function H:stepResearch(h: any,root: BasePart?,now: number,dt: number)
  local R=H.RESEARCH
  local ctx=self.ctx
  local p=h.p
  local source=ctx.sourceFor and ctx.sourceFor(p,h.index) or nil
- -- (A new formula in its slot starts a fresh copy.)
- if source~=h.source then h.research=0;if h.state=='Drop' or h.state=='Ready' then h.state='Study';h.phaseAt=now end end
+ -- (A new formula in its slot starts afresh.)
+ if source~=h.source then h.research=0;h.fed=false;if h.state~='Follow' then h.state='Hungry';h.phaseAt=now end end
  h.source=source
  h.research=h.research or 0;h.drops=h.drops or 0
+ local function idle() h.progress=0;h.rate=0;h.progAt=now;h.meal=0 end
  if not h.source or not root then
+  idle()
   h.state='Follow'
   if root then self:fly(h,self:followPoint(h,root,R,now),dt,1,false,true) end
   return
  end
+ local meal=self:cellUnits(p)
  if h.state=='Drop' then
-  -- Down over your head; the item falls from it into your hands.
-  local over=root.Position+Vector3.yAxis*R.ABOVE
-  self:fly(h,over,dt,H.ERRAND,true)
-  if (h.pos-over).Magnitude<1.6 and now-h.phaseAt>=R.DROP or now-h.phaseAt>6 then
-   if ctx.giveItem(p,h.source) then h.drops+=1;h.research=0 end
-   h.state='Study';h.phaseAt=now
+  -- Down a little where it is; the item falls from it to the ground.
+  local at=h.dropAt or h.pos
+  self:fly(h,at-Vector3.yAxis*R.DIP,dt,1,true)
+  if now-h.phaseAt>=R.DROP then
+   if ctx.dropItem(p,h.source,h.pos) then h.drops+=1 end
+   h.research=0;h.fed=false;h.dropAt=nil
+   h.state='Hungry';h.phaseAt=now
   end
   return
  end
  self:fly(h,self:followPoint(h,root,R,now),dt,1,false,true)
- if h.research<1 then
-  -- Fed with rock from your backpack down its line (owner, Nov 29: "the
-  -- reserach drones dont just have a timer, they are now fed with rock!
-  -- this means they take it from your backpack"): a copy eats one cell of
-  -- rock over its study time, a unit at a time. An empty bag: it waits,
-  -- hungry, line off, no study and no battery spent.
-  local time=ctx.researchTime(p)
-  local per=self:cellUnits(p)/time
-  if ctx.bagUnits(p)>=1 then
-   if h.state~='Study' then h.state='Study';h.phaseAt=now end
-   h.eatDebt=(h.eatDebt or 0)+per*dt
-   if h.eatDebt>=1 then
-    local want=math.floor(h.eatDebt)
-    local got=ctx.eatCargo(p,want)
-    h.eatDebt=math.min(1,h.eatDebt-got)
+ if not h.fed then
+  if h.state=='Take' then
+   if ctx.bagUnits(p)<meal then
+    -- The bag was emptied under it: the line lets go.
+    idle();h.state='Hungry';h.phaseAt=now
+   else
+    h.meal=meal;h.rate=1/R.TAKE
+    h.progress=math.min(1,h.progress+dt/R.TAKE);h.progAt=now
+    if h.progress>=1 then
+     ctx.eatCargo(p,meal)
+     idle();h.fed=true;h.research=0
+     h.state='Study';h.phaseAt=now
+    end
    end
-   h.research=math.min(1,h.research+dt/time)
-  elseif h.state~='Hungry' then h.state='Hungry';h.phaseAt=now end
+  elseif ctx.bagUnits(p)>=meal and ctx.healthy(p) then
+   h.state='Take';h.phaseAt=now;h.progress=0;h.rate=1/R.TAKE;h.progAt=now;h.meal=meal
+  elseif h.state~='Hungry' then
+   idle();h.state='Hungry';h.phaseAt=now
+  end
+  return
+ end
+ if h.research<1 then
+  if h.state~='Study' then h.state='Study';h.phaseAt=now end
+  h.research=math.min(1,h.research+dt/ctx.researchTime(p))
  elseif ctx.itemRoom(p,h.source) then
-  h.state='Drop';h.phaseAt=now
+  h.state='Drop';h.phaseAt=now;h.dropAt=h.pos
  elseif h.state~='Ready' then
   -- Done, and your toolbar is full: it waits (no battery spent) for room.
   h.state='Ready';h.phaseAt=now
@@ -722,7 +753,7 @@ function H:publish(h: any,now: number)
   -- Its flight, for the client to fly it the miners' way between snapshots
   -- (HelperView:move, as Client does a crew drone's).
   Goal=h.goal or h.pos,Step=h.step or 0,Response=h.response or 1,Mass=H.MASS,Work=h.work==true,Steer=h.steer or Vector3.zero,
-  Battery=math.floor(h.battery*100+.5)/100,MaxBattery=1,Line=self:line(h),
+  Battery=math.floor(h.battery*100+.5)/100,MaxBattery=1,Line=self:line(h),Chunk=self:chunk(h),
   -- (A research drone: its formula, how far along its copy is, and a count
   -- of the items it has dropped, which HelperView pulses on.)
   Source=h.source or '',Research=math.floor((h.research or 0)*50+.5)/50,Drops=h.drops or 0}

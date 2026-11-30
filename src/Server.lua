@@ -5489,7 +5489,9 @@ function scene.digWork(d,p,dt)
   d.digging=false;d.digPickAt=0
   scene.alertHold(d,dt);return
  end
- if (p.vacuuming and p.digging) or away then
+ -- (Owner, Nov 29 later: "drones should keep mining while vacuuming for
+ -- now": only walking away stops them.)
+ if away then
   scene.digDrop(d);d.state='Follow';d.mining=false;d.digPickAt=0;d.digging=false
   if hr then move(d,scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt),dt) end
   return
@@ -6121,6 +6123,25 @@ function scene.itemPart(kind,size,position)
  part.Material=Enum.Material.SmoothPlastic;part.Color=Color3.fromRGB(item.color[1],item.color[2],item.color[3])
  part.Position=position;part:SetAttribute('ItemKind',kind)
  return part
+end
+-- A research drone's copy (Helpers stepResearch; owner, Nov 29 later: "it
+-- should also drop it instead of like putting it into your inventory"):
+-- it falls from the drone at `from` to the ground under it, a loose item
+-- only its owner can take, like one from rock.
+function scene.itemDropAt(p,kind,from)
+ if not p or not p.session or p.leaving or not Shops.Items.ITEMS[kind] then return false end
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+ local skip={scene.itemFolder()}
+ if p.player.Character then table.insert(skip,p.player.Character) end
+ params.FilterDescendantsInstances=skip
+ local hit=workspace:Raycast(from,Vector3.yAxis*-80,params)
+ local root=characterRoot(p)
+ local ground=hit and hit.Position or (root and root.Position-Vector3.yAxis*3) or from-Vector3.yAxis*6
+ local part=scene.itemPart(kind,1.3,ground+Vector3.yAxis*.7)
+ part:SetAttribute('Owner',p.player.UserId);part:SetAttribute('BornAt',now);part:SetAttribute('From',from)
+ part.Parent=scene.itemFolder()
+ scene.itemLoose[part]={part=part,owner=p.player.UserId,kind=kind,at=now}
+ return true
 end
 -- A break: maybe an item pops out of it for its owner.
 function scene.itemRoll(p,d,center,dig)
@@ -9995,6 +10016,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  bodies=function(p) return scene.itemBodies(p) end,
  itemRoom=function(p,kind) return Shops.Items.room(data(p),kind,scene.itemComing(p.player.UserId,kind)) end,
  giveItem=function(p,kind) return healthy(p) and scene.itemGive(p,kind,'research') end,
+ dropItem=function(p,kind,at) return scene.itemDropAt(p,kind,at) end,
  researchTime=function() return Shops.Items.RESEARCH end,
  -- (No automation drones before a new player's first miner: pickaxe and vacuum only.)
  starting=function(p) return scene.tutorialActive(p) and Shops.gearLevel(data(p),'miner')<1 end,
