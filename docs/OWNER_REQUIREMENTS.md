@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest, tenth follow-up) — seconds on the research bar
+
+"also add timers to the research thing. in seconds"
+
+Built in PROJECT_STATE.
+
 ## November 29 (latest, ninth follow-up) — a larger card, a thicker bar, lines on top, research 2x faster, sparkles when full, no "Bag"
 
 "also make sure that the backpack ui is larger overall, and the bar is thicker. make sure the diagonal lines pattern is on top always. make the research process 2x faster. also when the bar is full it should have little sparkles instead of like turning grey" "and remove the text "bag""

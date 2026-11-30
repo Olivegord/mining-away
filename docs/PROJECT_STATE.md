@@ -7,7 +7,10 @@ Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, ninth foll
 - **Full bag**: the rock turns a warm white and little four-point sparkles (white, some gold) pop, twinkle and fade at random places on it (`HUD:stepSparkles`), instead of staying plain grey.
 - **Research 2x faster**: `Items.RESEARCH` 30 s (was 60), the meal taken in 1.3 s (was 2.6).
 
-**Not verified:** in Play (see the check line below if one was taken).
+- **Research timer** (tenth follow-up; `HelperView` stepStudyBar/drawBar): seconds left over the research drone's gold bar, white with an ink outline: the meal's (1.3 s) while it takes it, the copy's (`Items.RESEARCH`) while it studies, 0s while it waits on a full toolbar.
+- **Checked:** compiles; one muted Play with a full bag and a chunk going out on the client: the card 1.25×, the 40 px bar, warm white rock with sparkles, the chunk's lines over its red fill, no "Bag" word.
+
+**Not verified:** the research timer and the helper bars in Play.
 
 ## November 29 (latest, after the card) — vacuumer bar, yellow research bar, thicker lines, line drones higher and further
 

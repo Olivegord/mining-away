@@ -392,7 +392,7 @@ function HV:build(conf: Configuration): any
   v.drops=conf:GetAttribute('Drops') or 0
   v.line=self:newLine(model)
   -- Its copy's bar over it (HV:stepStudyBar); its status sits above that.
-  v.statusLift=1.3
+  v.statusLift=2
   v.free=1.6
  elseif kind=='Bare' then
   -- A body with no shell (the drone bay): the small dark core every drone
@@ -1033,7 +1033,17 @@ function HV:stepStudyBar(v: any,serverNow: number,dt: number,_color: Color3)
  else grow=0 end
  local level=(state=='Study' or state=='Ready') and math.clamp(v.shown or 0,0,1) or 0
  local glow=state=='Ready' and not self:reduced() and (.5+.5*math.sin(os.clock()*8)) or 0
- self:drawBar(v,grow,level,GOLD,glow,dt)
+ -- Seconds left (owner, Nov 29: "add timers to the research thing. in
+ -- seconds"): of the meal while it takes it, of the copy while it studies.
+ local items=self.ctx.items
+ local label=nil
+ if state=='Take' then
+  label=tostring(math.max(0,math.ceil((1-grow)*1.3)))..'s'
+ elseif state=='Study' then
+  local total=items and items.RESEARCH or 30
+  label=tostring(math.max(1,math.ceil((1-(tonumber(v.conf:GetAttribute('Research')) or 0))*total-.05)))..'s'
+ elseif state=='Ready' then label='0s' end
+ self:drawBar(v,grow,level,GOLD,glow,dt,label)
 end
 -- A vacuumer's bar: grows in as it starts filling its hopper, fills with
 -- the rock it has sipped toward a whole cell, drains as it feeds the cell
@@ -1051,7 +1061,7 @@ function HV:stepVacuumBar(v: any,serverNow: number,dt: number)
  v.shownLoad=(v.shownLoad or level)+(level-(v.shownLoad or level))*math.min(1,dt*8)
  self:drawBar(v,grow,v.shownLoad,VAC_GREEN,level>=1 and v.state~='Feed' and not self:reduced() and (.5+.5*math.sin(os.clock()*6)) or 0,dt)
 end
-function HV:drawBar(v: any,grow: number,level: number,color: Color3,glow: number,dt: number)
+function HV:drawBar(v: any,grow: number,level: number,color: Color3,glow: number,dt: number,label: string?)
  local state=v.state
  v.barGrow=(v.barGrow or 0)+(grow-(v.barGrow or 0))*math.min(1,dt*(grow>(v.barGrow or 0) and 14 or 8))
  if v.barGrow<.01 and grow==0 then
@@ -1060,13 +1070,18 @@ function HV:drawBar(v: any,grow: number,level: number,color: Color3,glow: number
  end
  local b=v.studyBar
  if not b then
-  local gui=Instance.new('BillboardGui');gui.Name='StudyBar';gui.Size=UDim2.fromOffset(STUDY.w+6,STUDY.h+6)
+  local gui=Instance.new('BillboardGui');gui.Name='StudyBar';gui.Size=UDim2.fromOffset(STUDY.w+6,STUDY.h+26)
   gui.LightInfluence=0;gui.MaxDistance=90;gui.Adornee=v.body;gui.Parent=v.model
   local track=Instance.new('Frame');track.Name='Track';track.BorderSizePixel=0;track.BackgroundColor3=Color3.fromRGB(34,24,44)
   track.BackgroundTransparency=.3;track.AnchorPoint=Vector2.new(.5,1);track.Position=UDim2.new(.5,0,1,-3);track.Parent=gui
   local fill=Instance.new('Frame');fill.Name='Fill';fill.BorderSizePixel=0;fill.BackgroundColor3=Color3.new(1,1,1);fill.Size=UDim2.fromScale(0,1);fill.Parent=track
   local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
-  b={gui=gui,track=track,fill=fill,gradient=g};v.studyBar=b
+  -- (Seconds left, over the bar's middle.)
+  local timer=Instance.new('TextLabel');timer.Name='Timer';timer.BackgroundTransparency=1;timer.AnchorPoint=Vector2.new(.5,0)
+  timer.Position=UDim2.fromScale(.5,0);timer.Size=UDim2.new(1,0,0,18);timer.TextSize=16;timer.TextColor3=Color3.new(1,1,1)
+  timer.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold);timer.Text='';timer.Parent=gui
+  local ink=Instance.new('UIStroke');ink.Color=Color3.fromRGB(34,24,44);ink.Thickness=2;ink.LineJoinMode=Enum.LineJoinMode.Round;ink.Parent=timer
+  b={gui=gui,track=track,fill=fill,gradient=g,timer=timer};v.studyBar=b
  end
  b.gui.Enabled=true
  b.gui.StudsOffsetWorldSpace=Vector3.yAxis*(v.height*.5+1.1)
@@ -1075,6 +1090,8 @@ function HV:drawBar(v: any,grow: number,level: number,color: Color3,glow: number
  b.fill.Size=UDim2.fromScale(math.clamp(level,0,1),1)
  local top=color:Lerp(Color3.new(1,1,1),.45+.4*glow)
  b.gradient.Color=ColorSequence.new(top,color)
+ b.timer.Visible=label~=nil and v.barGrow>.6
+ if label and b.timer.Text~=label then b.timer.Text=label end
 end
 function HV:stepCharger(v: any,serverNow: number,dt: number)
  local conf=v.conf
