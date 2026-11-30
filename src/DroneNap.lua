@@ -13,7 +13,8 @@
 --    falls and tumbles with real physics until it settles, then z's float
 --    up out of it; on Wake it hops back up, upright, and flies off.
 --  * observe: fixed beep melodies per drone (each drone has its own voice)
---    when it goes to work, heads off for a nap, falls asleep and wakes.
+--    when it goes to work, starts and stops digging, heads off for a nap,
+--    falls asleep, murmurs asleep and wakes; each only by chance (CHANCE).
 local TweenService=game:GetService('TweenService')
 local Nap={}
 
@@ -35,7 +36,19 @@ Nap.SONGS={
  drowsy={{1,0},{.89,.24,.9},{.75,.52,.75}},    -- yawning down
  sleep={{.75,0,.7},{.56,.38,.55}},             -- settled: soft and low
  wake={{.75,0},{1,.09},{1.26,.18},{1.5,.27}},  -- up and at it
+ dig={{1.26,0,.8},{1.5,.07,.85}},              -- bip-bip: beam on
+ dug={{1.5,0,.75},{1.12,.09,.6}},              -- bip-boo: beam off
+ snore={{.56,0,.4},{.5,.3,.3}},                -- a murmur in its sleep
 }
+-- Beeps are a chance, not a rule (owner, Nov 29: "have it only have a chance
+-- of happening so its not just constant beeps"): each moment has its odds,
+-- the song itself never changes. The rare, big moments are likelier than the
+-- busy ones a drone does every few seconds.
+Nap.CHANCE={work=.35,done=.35,drowsy=.6,sleep=.7,wake=.6,dig=.18,dug=.14,snore=.06}
+-- One drone stays quiet for a while after it beeps, and the whole fleet
+-- never beeps on top of itself.
+Nap.QUIET={drone=5,fleet=.45}
+local lastAny=-math.huge
 Nap.ASLEEP={Drowsy=true,Sleep=true,Wake=true}
 local RESTING={Follow=true,Return=true,Idle=true,Waiting=true,Drowsy=true,Sleep=true,Wake=true,
  Destroyed=true,Reprinting=true,Docked=true}
@@ -197,11 +210,20 @@ function Nap.stepBody(look,state,dt)
  for _,leg in ipairs(look.legs) do leg.part.CFrame=at*legFrame(leg.a,angle) end
 end
 
-local function play(audio,song,position,voice)
- if audio and audio.beeps then audio:beeps(position,Nap.SONGS[song],voice) end
+local function play(audio,song,position,voice,d)
+ if not (audio and audio.beeps) then return end
+ if math.random()>(Nap.CHANCE[song] or 1) then return end
+ -- (Callers pass different clocks; the fleet's gap keeps its own.)
+ local clock=os.clock()
+ if clock-lastAny<Nap.QUIET.fleet then return end
+ if d and clock-(d.napBeepAt or -math.huge)<Nap.QUIET.drone then return end
+ lastAny=clock
+ if d then d.napBeepAt=clock end
+ audio:beeps(position,Nap.SONGS[song],voice)
 end
 
--- Beeps on the moments that matter, never at random.
+-- Beeps on the moments that matter (each with its own odds, see CHANCE).
+local DIGGING={Mine=true,SpecialMine=true,Warmup=true}
 function Nap.observe(d,source,state,now,audio)
  local previous=d.napSeen
  if previous==state then return end
@@ -209,15 +231,18 @@ function Nap.observe(d,source,state,now,audio)
  if previous==nil then d.napRestSince=RESTING[state] and now or nil;return end
  local hull=d.view.PrimaryPart;if not hull then return end
  local voice=Nap.voice(source)
- if state=='Drowsy' then play(audio,'drowsy',hull.Position,voice)
- elseif state=='Wake' then play(audio,'wake',hull.Position,voice)
+ local at=hull.Position
+ if state=='Drowsy' then play(audio,'drowsy',at,voice,d)
+ elseif state=='Wake' then play(audio,'wake',at,voice,d)
  elseif RESTING[previous] and not RESTING[state] then
   -- Off to work after a real rest (not every rock it picks).
-  if not Nap.ASLEEP[previous] and now-(d.napRestSince or 0)>1.5 then play(audio,'work',hull.Position,voice) end
+  if not Nap.ASLEEP[previous] and now-(d.napRestSince or 0)>1.5 then play(audio,'work',at,voice,d) end
   d.napWorkSince=now;d.napRestSince=nil
  elseif not RESTING[previous] and RESTING[state] then
-  if state=='Follow' and now-(d.napWorkSince or now)>4 then play(audio,'done',hull.Position,voice) end
+  if state=='Follow' and now-(d.napWorkSince or now)>4 then play(audio,'done',at,voice,d) end
   d.napRestSince=now
+ elseif DIGGING[state] and not DIGGING[previous] then play(audio,'dig',at,voice,d)
+ elseif DIGGING[previous] and not DIGGING[state] then play(audio,'dug',at,voice,d)
  end
 end
 
@@ -351,11 +376,12 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
     if lost then hull.AssemblyLinearVelocity=Vector3.zero;d.view:PivotTo(CFrame.new(logical)) end
     pin(d,nap)
     nap.phase='asleep';nap.nextZ=now+.7
-    play(audio,'sleep',hull.Position,Nap.voice(source))
+    play(audio,'sleep',hull.Position,Nap.voice(source),d)
    end
   elseif now>=nap.nextZ then
    nap.count+=1;nap.nextZ=now+1.25
    puff(nap,hull,nap.count)
+   play(audio,'snore',hull.Position,Nap.voice(source),d)
   end
   d.pos=hull.Position;d.velocity=Vector3.zero
   return hull.CFrame,true
