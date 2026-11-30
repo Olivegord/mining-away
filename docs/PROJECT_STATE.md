@@ -1,3 +1,15 @@
+## November 29 (latest, terraces) — locked zones are plateaus; you mine in a valley
+
+Owner request (Nov 29): "running into the walls are abrupt. the issue is the ground is all flat ... what if each zone was one layer taller then the last! so you are in like a valley. try this out"; then "no keep the veil". Branch `codex/zone-terraces`, merged into `main`.
+
+- **Terraces** (`BorderField`, client-side, built 2 a frame nearest first): every locked biome is a solid plateau `DigCube.terraceLift` over the ground: `TERRACE_STEP` (14 studs, about two jumps) per ore past `UNLOCKED_ORE`. With Ruby the last unlocked: Quartz 14, Violet 28, Diamond 42. The cliff shows one rock band per step (tinted by the biome, darker going down), a lip in a deeper shade of the biome, the biome's own patchwork on top, and a plain block underground past the dig's depth.
+- **Open ground is unchanged** (flat at `GROUND`, where the dig works). `BorderField.refresh()` after an unlock eases each terrace down to its new height over 2.6 s; one reaching 0 settles into the valley floor and goes. No unlock flow calls it yet (`UNLOCKED_ORE` is still one constant).
+- **Veil kept**, 0.3 studs out from the cliff face so they never z-fight. The invisible solid walls are set into the locked side, their face on the border.
+- **On top of terraces**: the landmarks (`DigCube.landmarkMove`, so the StarSpires stand 42 up in Diamond), the decor (`BiomeDecor` settle; its ground check uses each bit's own height) and the deposit glints.
+
+**Not verified:** no Play (the owner tests gameplay). Not seen: the cliffs' look, the client cost of the terrace parts (roughly 150 per locked biome), decor that stays lifted when a terrace sinks.
+- **Stock Shop crash fixed** (same install): `ShopStands.stockStation` reused anything named `StockShop`, which is now the authored Folder holding `StockSlab`; setting `Anchored` on it stopped the server at start (the owner saw bare stud ground). The station is its own part, `StockStation` (Client looks it up by that name).
+
 ## November 29 (latest, Drones panel tiles) — a quieter Drones panel; the top of the card tested
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, thirteenth follow-up). On `main`, installed as `9c6cdac` (not published).
