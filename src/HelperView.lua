@@ -190,10 +190,10 @@ local MESHES={Seller={name='Puller',scale=1,origin=CFrame.new(0,.053,0),box=Vect
  Vacuum={name='Vacuum',scale=1,origin=CFrame.new(0,-.45,-.331),box=Vector3.new(3.32,2.75,2.89)},
  Twin={name='Twin',scale=1,origin=CFrame.new(0,.345,0),box=Vector3.new(2.61,3.3,2.61)}}
 local SHAPE={Seller='Seller',Vacuum='Vacuum',Research='Twin',Charger='Twin'}
--- The vacuum's iris (tools/blender_vacuum_tetra.py): six blades, blade i
+-- The vacuum's iris (tools/blender_vacuum_tetra.py): N blades, blade i
 -- turning OPEN radians about its pivot on a ring of R at Y (each a little
 -- higher, DY); its mouth is MOUTH under the model's origin.
-local IRIS={r=.5062,y=-.6327,dy=.00723,open=-1.0472,mouth=-.95}
+local IRIS={n=12,r=.6869,y=-.6327,dy=.00723,open=-1.0472,mouth=-.95}
 -- The twin (owner, Nov 29: "the bottom half is the drone itself, while the
 -- top is an auxillery part, so when the drone changes directions vertically,
 -- the top part should lag a bit"; "twin halves works by holding in the space
@@ -236,7 +236,7 @@ local function buildMesh(model: Instance,list: {any},kind: string): {[string]: a
    local entry={part=p,offset=spec.origin*off,pre=spec.origin,off=off}
    local blade=tonumber(src.Name:match('^Vacuum_Blade(%d+)$'))
    if blade then
-    local phi=(blade-1)*math.pi/3
+    local phi=(blade-1)*math.pi*2/IRIS.n
     entry.pivot=Vector3.new(-IRIS.r*math.cos(phi),IRIS.y+(blade-1)*IRIS.dy,IRIS.r*math.sin(phi))
    end
    -- The twin's two halves (each its own Model in the template) drift
@@ -321,6 +321,13 @@ function HV:build(conf: Configuration): any
    v.mouthAt=CFrame.new(0,-v.height*.5-.1,0)
   end
   v.iris=0
+  -- The vacuum's own cone, specks and swirl (DigVacuum), from its iris to
+  -- the pile while it sucks, and its hum (owner, Nov 29: "while it should not
+  -- have the vacuum part itself, it should still have the actual particle
+  -- effects etc of the vacuum").
+  local Vac=self.ctx.dig and self.ctx.dig.VACUUM
+  v.cone=Vac and Vac.newCone(model) or nil
+  v.hum={}
   v.rope=Rope.new(model,{nodes=9,width=.15,color=GREEN,name='Cord',damp=.93})
   v.rope:show(false)
   v.cell=part(model,'Cell',Vector3.one*CELL,GREY)
@@ -383,6 +390,7 @@ function HV:build(conf: Configuration): any
 end
 function HV:drop(v: any)
  if v.rope then v.rope:destroy() end
+ if v.hum and self.ctx.audio and self.ctx.audio.stopLoop then self.ctx.audio:stopLoop(v.hum) end
  local hoses=self.ctx.hoses
  if hoses then hoses[v.key]=nil end
  v.model:Destroy()
@@ -490,6 +498,38 @@ function HV:move(v: any,serverNow: number,dt: number)
    elseif w.pivot then w.part.CFrame=frame*w.pre*CFrame.new(w.pivot)*CFrame.Angles(0,iris,0)*CFrame.new(-w.pivot)*w.off
    else w.part.CFrame=frame*w.offset end
   end
+ end
+end
+-- A vacuum drone's cone: the player vacuum's (DigVacuum.drawConeAt), from
+-- the iris to the pile it sucks, eased in and out (VAC_CONE: the iris's
+-- radius, the cone's half-angle, the furthest from the camera it is drawn
+-- for someone else's drone), and the vacuum's hum, quieter.
+local VAC_CONE={lip=.65,angle=math.rad(18),far=90}
+function HV:stepVacuumCone(v: any,state: string,mine: boolean,dt: number)
+ local Vac=self.ctx.dig and self.ctx.dig.VACUUM
+ if not (v.cone and Vac) then return end
+ local at=nil
+ if state=='Suck' then
+  local pile=v.conf:FindFirstChild('Pile')
+  at=pile and pile.Value and pile.Value:IsA('BasePart') and pile.Value.Position or v.conf:GetAttribute('Target')
+  if typeof(at)~='Vector3' or (at-v.mouth).Magnitude<1 then at=nil end
+ end
+ if at then v.coneAt=at end
+ v.coneW=(v.coneW or 0)+((at and 1 or 0)-(v.coneW or 0))*math.min(1,dt*(at and 5 or 3))
+ local camera=workspace.CurrentCamera
+ local near=mine or (camera~=nil and (v.mouth-camera.CFrame.Position).Magnitude<VAC_CONE.far)
+ local w=(near and v.coneAt) and v.coneW or 0
+ if w<=.01 and not v.coneShown then return end
+ local to=(v.coneAt or v.mouth-Vector3.yAxis*4)-v.mouth
+ local aim=to.Magnitude>.1 and to.Unit or -Vector3.yAxis
+ local power=.45+.55*(v.gulp or 0)
+ Vac.drawConeAt(v.cone,v.mouth,aim,os.clock(),self:reduced(),w>.01 and w or 0,power,
+  (v.coneAt or v.mouth).Y-1.2,math.max(3,to.Magnitude+1.5),VAC_CONE.lip,VAC_CONE.angle)
+ v.coneShown=w>.01
+ local audio=self.ctx.audio
+ if audio and audio.setLoop then
+  if w>.02 then audio:setLoop(v.hum,'vac_loop',v.mouth,w*(mine and .4 or .18),(1.08+.1*power)*(.7+.3*w))
+  else audio:stopLoop(v.hum) end
  end
 end
 -- The twin's top half: where it wants to be (the gap open for what it
@@ -643,6 +683,7 @@ function HV:stepVacuum(v: any,serverNow: number,dt: number)
   or (v.hoseUntil~=nil and os.clock()<v.hoseUntil)) and 1 or 0
  v.iris+=(open-v.iris)*math.min(1,dt*(open>v.iris and 6 or 4))
  v.mouth=v.body.CFrame*v.mouthAt.Position
+ self:stepVacuumCone(v,state,mine,dt)
  local top=self:anchor(v)
  local tied=nil
  if state=='Hook' or state=='Feed' then
@@ -1223,6 +1264,7 @@ function HV:update()
    -- Asleep on the ground under physics: nothing of it moves but the cube.
    self:ropeOn(v,false)
    if v.cell and not v.falling then v.cell.Transparency=1 end
+   if v.cone and v.coneShown then v.coneAt=nil;v.coneW=0;self:stepVacuumCone(v,'Sleep',false,0) end
    if self.ctx.hoses then self.ctx.hoses[v.key]=nil end
   elseif v.kind=='Vacuum' then self:stepVacuum(v,serverNow,dt)
   elseif v.kind=='Seller' then self:stepSeller(v,serverNow,dt)

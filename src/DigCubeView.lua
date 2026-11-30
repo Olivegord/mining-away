@@ -623,6 +623,9 @@ V.TOUCH_RUBBLE=true
 -- is called as each piece goes in.
 V.HOSES={} :: {[string]:{mouth:Vector3}}
 V.onHose=nil :: ((string,Color3,Vector3) -> ())?
+-- (HelperView draws each vacuum drone's cone, specks and swirl with the
+-- player vacuum's own: DigVacuum.newCone, drawConeAt.)
+V.VACUUM=DigVacuum
 -- Owner, Nov 24: only the vacuum takes rubble, and a paid pile's pieces are
 -- not flown to the backpack when the vacuum is off; they wait for it.
 V.VACUUM_ONLY=true

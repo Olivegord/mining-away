@@ -12,6 +12,12 @@
   - A research twin holds its formula's vial floating in the middle of the gap. The gap opens to the vial's height plus a margin; each item sets its own vial size (`Items.ITEMS[kind].vial`, Sticky 0.85×1×0.85). With no formula in it the halves close to rest.
   - Copies drop from the vial.
   - The bay draws the research twin open around a vial.
+- **Vacuum follow-up** (owner: "the bottom is completely dark ... make the hole light grey"; "it should still have the actual particle effects etc of the vacuum").
+  - The hollow inside the iris is light grey (`Drone_LightGrey`, painted `LightGrey`).
+  - It is now a dish that slopes inward (owner: "more of a dish ... so it slopes inward ... and is overall wider"): straight past the blades, then curving in like the inside of a bowl.
+  - The hole is 0.72 wide (was 0.52), with twelve narrower blades. Every blade corner was ray-cast against the body: they cover the hole shut, clear it open and stay inside the body.
+  - Re-uploaded as Vacuum **137681358801534**; 109511417860769 and 106311528688015 are now unused.
+  - A sucking vacuum drone draws the player vacuum's own cone, specks and swirl from its iris to the pile, plus a quieter vac hum (`DigVacuum.newCone` and `drawConeAt`, reached through `DigCubeView.VACUUM`; `HelperView:stepVacuumCone`). Other players' drones draw it only within 90 studs of the camera.
 - **Not verified in Play** (owner tests gameplay).
 
 ## November 29 (latest) — the bay moves into a green block in the hub; a pared hub; the bay restyled like the shop; the HUD bag's cells plain until filling

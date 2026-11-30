@@ -165,6 +165,51 @@ local function beam(parent: Instance,a0: Attachment,a1: Attachment,width: number
  return b
 end
 
+-- The cone's pieces (its layered shells, a rim round the end of the reach,
+-- specks and clouds pulled in), parented under `model`. Your own vacuum
+-- has one, and so does every vacuum drone (HelperView, Vac.drawConeAt).
+local function newCone(model: Instance): any
+ local anchor=part(model,'ConeAnchor',AIR);anchor.Transparency=1;anchor.Size=Vector3.one*.1;anchor.CFrame=CFrame.new()
+ local shells={}
+ for i,spec in ipairs(SHELLS) do
+  local sh={spec=spec,rim={},mouth={},beams={}}
+  for k=1,spec.n do
+   -- (Attachment0 at the rim, so a cloud texture flows in to the mouth.)
+   local a0=Instance.new('Attachment');a0.Name='ShellRim';a0.Parent=anchor
+   local a1=Instance.new('Attachment');a1.Name='ShellMouth';a1.Parent=anchor
+   local b=Instance.new('Beam');b.Name='Shell'..i;b.Attachment0=a0;b.Attachment1=a1;b.FaceCamera=false;b.Segments=4
+   b.LightEmission=.35;b.LightInfluence=0;b.Enabled=false
+   if spec.cloud then b.Texture=CLOUD_TEX;b.TextureMode=Enum.TextureMode.Wrap;b.TextureLength=spec.len end
+   b.Parent=anchor
+   sh.rim[k]=a0;sh.mouth[k]=a1;sh.beams[k]=b
+  end
+  shells[i]=sh
+ end
+ local rimAt,rimBeams={},{}
+ for n=1,RIM do
+  local a=Instance.new('Attachment');a.Name='ConeRim';a.Parent=anchor;rimAt[n]=a
+ end
+ for n=1,RIM do rimBeams[n]=beam(anchor,rimAt[n],rimAt[n%RIM+1],.13,.6) end
+ local motes={}
+ for n=1,MOTES do
+  local p=part(model,'Mote',AIR);p.Material=Enum.Material.Neon;p.Transparency=1;p.Size=Vector3.new(.08,.08,.3)
+  motes[n]={part=p,s=.06+.06*((n*.377)%1)}
+ end
+ local clouds={}
+ for n=1,CLOUDS do
+  local carrier=part(model,'Cloud',AIR);carrier.Transparency=1;carrier.Size=Vector3.one*.2
+  local e=Instance.new('ParticleEmitter');e.Texture=CLOUD_TEX;e.LockedToPart=true;e.Rate=16;e.Enabled=false
+  e.Lifetime=NumberRange.new(.45,.8);e.Speed=NumberRange.new(.3,1.2);e.SpreadAngle=Vector2.new(180,180)
+  e.Rotation=NumberRange.new(0,360);e.RotSpeed=NumberRange.new(-60,60);e.LightEmission=.25;e.LightInfluence=.4
+  e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,2.2)})
+  e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.3,.72),NumberSequenceKeypoint.new(1,1)})
+  e.Color=ColorSequence.new(AIR);e.Parent=carrier
+  clouds[n]={part=carrier,emitter=e}
+ end
+ return {anchor=anchor,shells=shells,rimAt=rimAt,rimBeams=rimBeams,motes=motes,clouds=clouds}
+end
+Vac.newCone=newCone
+
 function Vac:rig(player: Player): any
  local r=self.rigs[player]
  if r then return r end
@@ -185,47 +230,7 @@ function Vac:rig(player: Player): any
  local glow=part(model,'Glow',MOUTH,true);glow.Material=Enum.Material.Neon;glow.Size=Vector3.new(.5,.84,.84)
  -- The cone (your own only): its layered shells, a rim round the end of
  -- the reach, specks and clouds pulled in; and the gem's sparkles.
- local cone
- if player==Players.LocalPlayer then
-  local anchor=part(model,'ConeAnchor',AIR);anchor.Transparency=1;anchor.Size=Vector3.one*.1;anchor.CFrame=CFrame.new()
-  local shells={}
-  for i,spec in ipairs(SHELLS) do
-   local sh={spec=spec,rim={},mouth={},beams={}}
-   for k=1,spec.n do
-    -- (Attachment0 at the rim, so a cloud texture flows in to the mouth.)
-    local a0=Instance.new('Attachment');a0.Name='ShellRim';a0.Parent=anchor
-    local a1=Instance.new('Attachment');a1.Name='ShellMouth';a1.Parent=anchor
-    local b=Instance.new('Beam');b.Name='Shell'..i;b.Attachment0=a0;b.Attachment1=a1;b.FaceCamera=false;b.Segments=4
-    b.LightEmission=.35;b.LightInfluence=0;b.Enabled=false
-    if spec.cloud then b.Texture=CLOUD_TEX;b.TextureMode=Enum.TextureMode.Wrap;b.TextureLength=spec.len end
-    b.Parent=anchor
-    sh.rim[k]=a0;sh.mouth[k]=a1;sh.beams[k]=b
-   end
-   shells[i]=sh
-  end
-  local rimAt,rimBeams={},{}
-  for n=1,RIM do
-   local a=Instance.new('Attachment');a.Name='ConeRim';a.Parent=anchor;rimAt[n]=a
-  end
-  for n=1,RIM do rimBeams[n]=beam(anchor,rimAt[n],rimAt[n%RIM+1],.13,.6) end
-  local motes={}
-  for n=1,MOTES do
-   local p=part(model,'Mote',AIR);p.Material=Enum.Material.Neon;p.Transparency=1;p.Size=Vector3.new(.08,.08,.3)
-   motes[n]={part=p,s=.06+.06*((n*.377)%1)}
-  end
-  local clouds={}
-  for n=1,CLOUDS do
-   local carrier=part(model,'Cloud',AIR);carrier.Transparency=1;carrier.Size=Vector3.one*.2
-   local e=Instance.new('ParticleEmitter');e.Texture=CLOUD_TEX;e.LockedToPart=true;e.Rate=16;e.Enabled=false
-   e.Lifetime=NumberRange.new(.45,.8);e.Speed=NumberRange.new(.3,1.2);e.SpreadAngle=Vector2.new(180,180)
-   e.Rotation=NumberRange.new(0,360);e.RotSpeed=NumberRange.new(-60,60);e.LightEmission=.25;e.LightInfluence=.4
-   e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,2.2)})
-   e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.3,.72),NumberSequenceKeypoint.new(1,1)})
-   e.Color=ColorSequence.new(AIR);e.Parent=carrier
-   clouds[n]={part=carrier,emitter=e}
-  end
-  cone={anchor=anchor,shells=shells,rimAt=rimAt,rimBeams=rimBeams,motes=motes,clouds=clouds}
- end
+ local cone=player==Players.LocalPlayer and newCone(model) or nil
  r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false,hum={},whine={}}
  if player==Players.LocalPlayer then
   -- The run counter over the tool.
@@ -551,7 +556,7 @@ end
 -- Moves a speck or cloud one step: pulled to the mouth (harder the closer
 -- it is) and swirled round the cone's axis (faster near the mouth), with
 -- drag. False once it has gone in.
-local function pull(m: any,mouth: Vector3,aim: Vector3,dt: number,suck: number,swirl: number,drag: number): boolean
+local function pull(m: any,mouth: Vector3,aim: Vector3,dt: number,suck: number,swirl: number,drag: number,range: number): boolean
  local to=mouth-m.pos
  local d=to.Magnitude
  if d<.6 then return false end
@@ -560,7 +565,7 @@ local function pull(m: any,mouth: Vector3,aim: Vector3,dt: number,suck: number,s
  local radial=rel-aim*along
  local tangent=aim:Cross(radial)
  tangent=tangent.Magnitude>1e-3 and tangent.Unit or Vector3.zero
- local close=1/(.25+math.max(0,along)/Vac.RANGE)
+ local close=1/(.25+math.max(0,along)/range)
  local acc=(to/d)*suck*close+tangent*swirl*math.min(3,close)
  m.vel=m.vel*math.exp(-dt*drag)+acc*dt
  m.pos+=m.vel*dt
@@ -571,9 +576,10 @@ end
 -- and clouds pulled in on a swirl. Brighter and faster with power; red and
 -- stuttering with a full backpack. Its floor fades where it goes into the
 -- ground.
-function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: number,reduced: boolean,w: number,power: number,choke: boolean?)
- local cone=r.cone
- if not cone then return end
+-- (For any cone: `floor` is the ground under it, `range` its reach, `lip`
+-- the mouth's radius, `angle` its half-angle.)
+local function drawCone(cone: any,mouth: Vector3,aim: Vector3,now: number,reduced: boolean,w: number,power: number,choke: boolean?,
+ floor: number,range: number,lip: number,angle: number)
  local dt=math.clamp(now-(cone.t or now),0,.05);cone.t=now
  local show=not reduced and w>.02
  for _,sh in ipairs(cone.shells) do for _,b in ipairs(sh.beams) do b.Enabled=show end end
@@ -587,10 +593,8 @@ function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: numb
  side=side.Magnitude>1e-3 and side.Unit or Vector3.xAxis
  local upv=side:Cross(aim).Unit
  local grow=1-(1-math.min(1,w))^3
- local len=Vac.RANGE*grow
- local radius=len*math.tan(CONE_ANGLE)
- local lip=FUNNEL[#FUNNEL].d*TOOL*.5
- local floor=(self.feet or mouth.Y-2.6)
+ local len=range*grow
+ local radius=len*math.tan(angle)
  local color=choke and CHOKE or AIR
  local inner=choke and CHOKE or MOUTH:Lerp(AIR,.4)
  local bright=(.7+.6*power)*w*(choke and (.6+.4*math.sin(now*12)) or 1)
@@ -645,7 +649,7 @@ function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: numb
  local suck=choke and 4 or (18+40*power)
  local swirl=(choke and 2 or (5+12*power))
  for _,m in ipairs(cone.motes) do
-  if not m.pos or not pull(m,mouth,aim,dt,suck,swirl,2.4) or (m.pos-mouth).Magnitude>Vac.RANGE+6 then
+  if not m.pos or not pull(m,mouth,aim,dt,suck,swirl,2.4,range) or (m.pos-mouth).Magnitude>range+6 then
    m.pos=conePoint(mouth,aim,side,upv,len,radius,floor,.35)
    m.vel=(mouth-m.pos).Unit*(2+3*power)
    m.born=now
@@ -664,7 +668,7 @@ function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: numb
  end
  -- Clouds: soft puffs carried in on the same forces, slower and wider.
  for _,c in ipairs(cone.clouds) do
-  if not c.pos or not pull(c,mouth,aim,dt,suck*.45,swirl*1.3,1.6) or (c.pos-mouth).Magnitude<1.6 then
+  if not c.pos or not pull(c,mouth,aim,dt,suck*.45,swirl*1.3,1.6,range) or (c.pos-mouth).Magnitude<1.6 then
    c.emitter:Clear()
    c.pos=conePoint(mouth,aim,side,upv,len,radius,floor,.6)
    c.vel=Vector3.zero
@@ -676,6 +680,16 @@ function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: numb
   c.emitter.Rate=choke and 4 or (10+14*power)
   if not c.emitter.Enabled then c.emitter.Enabled=true end
  end
+end
+
+function Vac:drawCone(r: any,mouth: Vector3,flat: Vector3,aim: Vector3,now: number,reduced: boolean,w: number,power: number,choke: boolean?)
+ if not r.cone then return end
+ drawCone(r.cone,mouth,aim,now,reduced,w,power,choke,self.feet or mouth.Y-2.6,Vac.RANGE,FUNNEL[#FUNNEL].d*TOOL*.5,CONE_ANGLE)
+end
+-- A vacuum drone's cone (HelperView): the same layers, specks and swirl as
+-- yours, from its mouth along `aim`, `range` studs long; w 0 hides it.
+function Vac.drawConeAt(cone: any,mouth: Vector3,aim: Vector3,now: number,reduced: boolean,w: number,power: number,floor: number,range: number,lip: number,angle: number)
+ drawCone(cone,mouth,aim,now,reduced,w,power,nil,floor,range,lip,angle)
 end
 
 function Vac:destroy()

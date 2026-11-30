@@ -12,14 +12,17 @@
 #  * Each side: a deep-set rounded-triangle window, inset and black (owner:
 #    "just keep the sides inset and black", no bag, no animation).
 #  * Bottom face: an iris aperture (ring + six blades pivoting on the ring);
-#    behind it a black hollow pocket deep up into the body. The whole
+#    behind it a light grey hollow, a dish that slopes inward up into the body. The whole
 #    underside (face, its edge strips and corners), ring and blades: black.
 # Origin: the drone's centre line, the base's flat face DROP below it.
 exec(open('/Users/sorenwidman/Projects/ChatGPT/Get Rich Quick/tools/blender_drone_kit.py').read())
 
+# (Owner, Nov 29: the hole "overall wider than rn": 0.72 from 0.52, with
+# twelve narrower blades so opened they still stay inside the body; checked
+# by ray-casting every blade corner, open and shut.)
 T = dict(edge=2.4, round=.5, drop=1.0, chamfer=.5,
          window=1.18, window_round=.3, pocket=.26,
-         hole=.52, ring=.13, cavity=1.7, blades=6, blade_open=math.radians(-60), blade_sweep=1.2, iris_up=.3)
+         hole=.72, ring=.13, cavity=1.7, dish=(.36, .95), blades=12, blade_open=math.radians(-60), blade_sweep=1.2, iris_up=.3)
 
 def tetra():
     """Inner (sharp) tetrahedron: base triangle and apex, base at drop-round."""
@@ -80,6 +83,32 @@ def apply_all(ob):
     with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob], selected_editable_objects=[ob]):
         for mod in list(ob.modifiers):
             bpy.ops.object.modifier_apply(modifier=mod.name)
+
+def dish_cutter(z0, sides=16, steps=6):
+    """The hollow behind the iris (owner, Nov 29: "make the hole not just a
+    direct hole but more of a dish ... so it slopes inward"): straight up
+    from the base past the blades (dish[0]), then curving inward like the
+    inside of a bowl to a point dish[1] higher."""
+    r, (straight, deep) = T['hole'], T['dish']
+    prof = [(r, z0 - .2), (r, z0 + straight)]
+    for k in range(1, steps):
+        a = k / steps * math.pi / 2
+        prof.append((r * math.cos(a), z0 + straight + deep * math.sin(a)))
+    bm = bmesh.new()
+    rings = []
+    for rr, z in prof:
+        rings.append([bm.verts.new((rr * math.cos(i * math.tau / sides), rr * math.sin(i * math.tau / sides), z))
+                      for i in range(sides)])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            bm.faces.new([a[i], a[j], b[j], b[i]])
+    tip = bm.verts.new((0, 0, z0 + straight + deep))
+    for i in range(sides):
+        bm.faces.new([rings[-1][i], rings[-1][(i + 1) % sides], tip])
+    bm.faces.new(list(reversed(rings[0])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
 
 def cutter(name, bm, coll, parent, mat='Black'):
     ob = finish(name, bm, mat, coll)
@@ -147,11 +176,8 @@ def build_vacuum(at=(6, 0, 0)):
             j = (i + 1) % len(outline)
             bm.faces.new([vt[i], vb[i], vb[j], vt[j]])
         cuts.append(cutter(f'_CutWindow{k + 1}', bm, coll, rig, 'Black'))
-    bm = bmesh.new()
     z0 = -T['drop']
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=16, radius1=T['hole'], radius2=T['hole'], depth=T['cavity'] + .4,
-                          matrix=Matrix.Translation((0, 0, z0 + T['cavity'] / 2 - .2)))
-    cuts.append(cutter('_CutCavity', bm, coll, rig))
+    cuts.append(cutter('_CutCavity', dish_cutter(z0), coll, rig))
     body.data.materials.append(material('Black'))
     for cut in cuts:
         mod = body.modifiers.new(cut.name, 'BOOLEAN')
@@ -170,13 +196,23 @@ def build_vacuum(at=(6, 0, 0)):
         p.use_smooth = False
         if p.normal.z < -.01:
             p.material_index = black
+    # The hollow inside the iris light grey (owner, Nov 29: "the bottom is
+    # completely dark. in blender perhaps make the hole light grey so it is
+    # clear what is there"): every face of the cavity (all its corners within
+    # the hole's radius, above the base).
+    body.data.materials.append(material('LightGrey'))
+    grey = len(body.data.materials) - 1
+    vs = body.data.vertices
+    for p in body.data.polygons:
+        if p.center.z > z0 + .01 and all(math.hypot(vs[v].co.x, vs[v].co.y) <= T['hole'] + .005 for v in p.vertices):
+            p.material_index = grey
     # Every edge softly rounded like the other drones' (owner: "make sure the
     # hard edges of the vacuum drone are rounded like all other edges").
     # Only the outer shell's edges (both faces white); the window insets and
     # the cavity keep crisp edges (owner: "the inset edges do not need to be
     # rounded"). The bevel takes edges by weight.
     me = body.data
-    white = [m.name != 'Drone_Black' for m in me.materials]
+    white = [m.name == 'Drone_White' for m in me.materials]
     att = me.attributes.get('bevel_weight_edge') or me.attributes.new('bevel_weight_edge', 'FLOAT', 'EDGE')
     faces_of = {}
     for p in me.polygons:
@@ -192,7 +228,7 @@ def build_vacuum(at=(6, 0, 0)):
     # White shell smooth-shaded so the bevels read round; black pockets and
     # underside flat (smooth, the viewport light glints off the black).
     for p in body.data.polygons:
-        p.use_smooth = body.data.materials[p.material_index].name != 'Drone_Black'
+        p.use_smooth = body.data.materials[p.material_index].name == 'Drone_White'
 
     # Aperture: a ring in the base and six iris blades pivoting on it.
     ring = lathe('Vacuum_ApertureRing', [(T['hole'] - .02, z0 - .02), (T['hole'] + T['ring'], z0 - .02),

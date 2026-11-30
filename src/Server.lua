@@ -45,11 +45,11 @@ end
 do
  local folder=Instance.new('Folder');folder.Name='DroneMeshes';folder.Parent=RS
  local COLOURS={White=Color3.fromRGB(238,238,236),Black=Color3.fromRGB(14,14,16),Dark=Color3.fromRGB(36,37,41),
-  MidGrey=Color3.fromRGB(92,94,98)}
+  MidGrey=Color3.fromRGB(92,94,98),LightGrey=Color3.fromRGB(184,184,180)}
  local PIVOTS={Twin_Top=Vector3.new(0,.812,0),Twin_Bottom=Vector3.new(0,-.812,0)}
  task.spawn(function()
   local insert=game:GetService('InsertService')
-  for _,entry in ipairs({{'Laser',128537400293173},{'Puller',122603487299706},{'Vacuum',109511417860769},{'Twin',101535229792307}}) do
+  for _,entry in ipairs({{'Laser',128537400293173},{'Puller',122603487299706},{'Vacuum',137681358801534},{'Twin',101535229792307}}) do
    local ok,asset=pcall(insert.LoadAsset,insert,entry[2])
    local root=ok and asset and asset:FindFirstChildWhichIsA('Model')
    if root then
