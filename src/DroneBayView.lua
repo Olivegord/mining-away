@@ -121,9 +121,15 @@ local function shell(kind)
  local t=meshes and SHELL_MODEL[kind] and meshes:FindFirstChild(SHELL_MODEL[kind])
  local m=t and copyParts(t)
  if m then
-  -- The research formula's vial, in the twin's bottom bowl.
+  -- The research formula's vial held between the twin's halves, the top
+  -- lifted to fit it (as HelperView does, here for a Sticky Formula's).
   if kind=='Research' then
-   block(m,Vector3.new(.9,.7,.9),Color3.fromRGB(220,236,232),t:GetPivot()*CFrame.new(0,-.515,0),Enum.Material.Glass,.5)
+   local vial=Vector3.new(.85,1,.85)
+   local open=math.max(0,vial.Y+.16-.68)
+   for _,p in ipairs(m:GetChildren()) do
+    if p:IsA('BasePart') and p.Name=='Twin_Top_Shell' then p.CFrame+=Vector3.yAxis*open end
+   end
+   block(m,vial,Color3.fromRGB(220,236,232),t:GetPivot()*CFrame.new(0,open*.5,0),Enum.Material.Glass,.5)
   end
   return m
  end

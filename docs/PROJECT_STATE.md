@@ -7,6 +7,11 @@
   - The research and charger helpers wear the twin instead of the grey cube ("the twins one replaces the placeholder square drone"). The halves drift apart and back. The research vial sits in the bottom bowl. The bay shows the same.
   - Puller and vacuum are now their modelled size (the puller is no longer scaled 1.1).
   - Laser motion constants are scaled to its .995 size.
+- **Twin follow-up** (owner: "twin halves works by holding in the space between the two objects the research item ... the bottom half is the drone itself, while the top is an auxillery part ... the top part should lag a bit").
+  - The bottom half is the body. The top half follows it on a spring (`HelperView` `TWIN`, `stepTwinTop`), so it trails when the drone rises or drops.
+  - A research twin holds its formula's vial floating in the middle of the gap. The gap opens to the vial's height plus a margin; each item sets its own vial size (`Items.ITEMS[kind].vial`, Sticky 0.85×1×0.85). With no formula in it the halves close to rest.
+  - Copies drop from the vial.
+  - The bay draws the research twin open around a vial.
 - **Not verified in Play** (owner tests gameplay).
 
 ## November 29 (latest) — the bay moves into a green block in the hub; a pared hub; the bay restyled like the shop; the HUD bag's cells plain until filling

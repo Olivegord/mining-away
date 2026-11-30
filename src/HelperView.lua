@@ -194,11 +194,17 @@ local SHAPE={Seller='Seller',Vacuum='Vacuum',Research='Twin',Charger='Twin'}
 -- turning OPEN radians about its pivot on a ring of R at Y (each a little
 -- higher, DY); its mouth is MOUTH under the model's origin.
 local IRIS={r=.5062,y=-.6327,dy=.00723,open=-1.0472,mouth=-.95}
--- The twin's two halves drift on their own, apart and back (the top FLOAT
--- studs, the bottom less, FLOAT_HZ); the research formula's vial sits in the bottom bowl (VIAL, from
--- the body's middle; the cube's is on its top).
-local FLOAT,FLOAT_HZ=.07,.35
-local TWIN_VIAL=-.17
+-- The twin (owner, Nov 29: "the bottom half is the drone itself, while the
+-- top is an auxillery part, so when the drone changes directions vertically,
+-- the top part should lag a bit"; "twin halves works by holding in the space
+-- between the two objects the research item. so if the item is big or small
+-- it reacts accordingly"). The bottom half is the body. The top half hangs
+-- on a spring (LAG: stiffness, damping ratio, furthest it trails) above it,
+-- drifting FLOAT studs at FLOAT_HZ. The item it holds floats in the middle
+-- of the gap between the bowls' rims (RIM from the model's origin; the
+-- model's origin is ORIGIN above the body's middle); the gap opens from
+-- its resting 2*RIM to fit the item and MARGIN.
+local TWIN={rim=.34,origin=.345,margin=.16,float=.05,floatHz=.35,lag={w=10,z=.42,max=.9}}
 local function meshFolder(): Instance? return game:GetService('ReplicatedStorage'):FindFirstChild('DroneMeshes') end
 -- Ready to build: the model is there, or the server is done trying (a
 -- failed load keeps the old shape).
@@ -235,7 +241,7 @@ local function buildMesh(model: Instance,list: {any},kind: string): {[string]: a
    end
    -- The twin's two halves (each its own Model in the template) drift
    -- apart and back, the top more than the bottom.
-   entry.float=(src.Parent.Name=='Twin_Top' and 1) or (src.Parent.Name=='Twin_Bottom' and -.4) or nil
+   entry.top=src.Parent.Name=='Twin_Top'
    table.insert(list,entry)
    named[src.Name]=entry
   end
@@ -340,15 +346,17 @@ function HV:build(conf: Configuration): any
   v.cell.Transparency=1;v.cell.CastShadow=false
   v.free=1.3
  elseif kind=='Research' then
-  -- The research shell (the item loop, Items): the plain grey cube with a
-  -- glass vial set in its top holding the formula, which fills with the
-  -- item's colour as the copy comes along (HV:stepResearch).
+  -- The research shell (the item loop, Items): the twin holding its
+  -- formula's glass vial between its halves (else the grey cube with the
+  -- vial set in its top), which fills with the item's colour as the copy
+  -- comes along (HV:stepResearch).
   v.wedges={}
-  v.vialY=modelled and buildMesh(hull,v.wedges,'Twin') and TWIN_VIAL or CUBE*.5+.35
+  v.twin=modelled and buildMesh(hull,v.wedges,'Twin')~=nil
+  v.vialY=CUBE*.5+.35
   local glass=part(hull,'Vial',Vector3.new(.9,.7,.9),Color3.fromRGB(220,236,232))
   glass.Material=Enum.Material.Glass;glass.Transparency=.55;glass.CastShadow=false
-  -- (In the twin it rides with the bottom bowl.)
-  table.insert(v.wedges,{part=glass,offset=CFrame.new(0,v.vialY,0),float=v.vialY==TWIN_VIAL and -.4 or nil})
+  v.glass=glass
+  if not v.twin then table.insert(v.wedges,{part=glass,offset=CFrame.new(0,v.vialY,0)}) end
   v.fill=part(hull,'Formula',Vector3.new(.7,.05,.7),Color3.fromRGB(120,220,90))
   v.fill.Material=Enum.Material.Neon;v.fill.CastShadow=false
   v.drops=conf:GetAttribute('Drops') or 0
@@ -362,7 +370,7 @@ function HV:build(conf: Configuration): any
   table.insert(v.wedges,{part=slit,offset=CFrame.new(0,.15,-.66)})
   v.free=1.2
  else
-  if modelled then v.wedges={};buildMesh(hull,v.wedges,'Twin') end
+  if modelled then v.wedges={};v.twin=buildMesh(hull,v.wedges,'Twin')~=nil end
   v.rope=Rope.new(model,{nodes=10,width=.18,color=CABLE,name='Cable',damp=.94})
   v.rope:show(false)
   v.tool=part(model,'Plug',Vector3.new(.5,.5,.5),SOOT)
@@ -471,19 +479,37 @@ function HV:move(v: any,serverNow: number,dt: number)
   local frame=v.body.CFrame
   -- The puller's rectangle turns steadily, faster while it hauls.
   v.turn=(v.turn or 0)+dt*(2+8*v.taut)
-  -- The twin's halves drift on their own; the vacuum's iris blades turn
-  -- about their pivots as it opens.
-  local lift=self:reduced() and 0 or math.sin(t0*math.pi*2*FLOAT_HZ+#v.key*2.3)*FLOAT
-  v.lift=lift
+  -- The twin's top half trails the body up and down on its spring; the
+  -- vacuum's iris blades turn about their pivots as it opens.
+  if v.twin then self:stepTwinTop(v,t0,dt) end
   -- (Each piece it swallows makes the blades gulp shut a little.)
   local iris=IRIS.open*(v.iris or 0)*(1-.18*(v.gulp or 0))
   for _,w in ipairs(v.wedges) do
    if w.spin then w.part.CFrame=frame*w.offset*CFrame.Angles(0,v.turn,0)
-   elseif w.float then w.part.CFrame=frame*CFrame.new(0,lift*w.float,0)*w.offset
+   elseif w.top then w.part.CFrame=frame*CFrame.new(0,v.topOff,0)*w.offset
    elseif w.pivot then w.part.CFrame=frame*w.pre*CFrame.new(w.pivot)*CFrame.Angles(0,iris,0)*CFrame.new(-w.pivot)*w.off
    else w.part.CFrame=frame*w.offset end
   end
  end
+end
+-- The twin's top half: where it wants to be (the gap open for what it
+-- holds, v.gapOpen, plus its drift) above the body, followed on a spring in
+-- the world's up and down, so it lags when the drone rises or drops and
+-- settles with a little bob. v.topOff: its height over its resting place.
+function HV:stepTwinTop(v: any,t0: number,dt: number)
+ local y=v.body.Position.Y
+ local want=(v.gapOpen or 0)+(self:reduced() and 0 or math.sin(t0*math.pi*2*TWIN.floatHz+#v.key*2.3)*TWIN.float)
+ if not v.topY or self:reduced() then v.topY=y+want;v.topVel=0 end
+ local lag=TWIN.lag
+ local left=math.min(dt,.1)
+ while left>0 do
+  local h=math.min(left,1/120);left-=h
+  v.topVel+=((y+want-v.topY)*lag.w*lag.w-v.topVel*2*lag.z*lag.w)*h
+  v.topY+=v.topVel*h
+ end
+ local off=math.clamp(v.topY-y,want-lag.max,want+lag.max)
+ if off~=v.topY-y then v.topY=y+off;v.topVel=0 end
+ v.topOff=off
 end
 -- The rope's top: the drone's underside (the puller's strut point, the
 -- vacuumer's base).
@@ -858,18 +884,31 @@ function HV:stepResearch(v: any,serverNow: number,dt: number)
  v.shown=(v.shown or 0)+((conf:GetAttribute('Research') or 0)-(v.shown or 0))*math.min(1,dt*4)
  local level=math.clamp(v.shown,0,1)
  local ready=v.state=='Ready' or v.state=='Drop'
- local h=.05+.55*level
  v.fill.Color=color
- v.fill.Size=Vector3.new(.7,h,.7)
  v.fill.Transparency=item and (ready and .1*math.sin(os.clock()*8) or 0) or 1
- v.fill.CFrame=v.body.CFrame*CFrame.new(0,v.vialY-.3+h*.5+(v.vialY==TWIN_VIAL and -.4*(v.lift or 0) or 0),0)
+ if v.twin then
+  -- Held between the halves: the gap opens to fit the vial (closed with no
+  -- formula in it), and the vial floats in the middle of the gap.
+  local size=item and item.vial and Vector3.new(item.vial[1],item.vial[2],item.vial[3]) or Vector3.new(.9,.7,.9)
+  v.gapOpen=item and math.max(0,size.Y+TWIN.margin-2*TWIN.rim) or 0
+  local middle=v.body.CFrame*CFrame.new(0,TWIN.origin+(v.topOff or 0)*.5,0)
+  v.glass.Size=size;v.glass.CFrame=middle
+  v.glass.Transparency=item and .55 or 1
+  local h=.05+(size.Y-.15)*level
+  v.fill.Size=Vector3.new(size.X*.78,h,size.Z*.78)
+  v.fill.CFrame=middle*CFrame.new(0,-size.Y*.5+.05+h*.5,0)
+ else
+  local h=.05+.55*level
+  v.fill.Size=Vector3.new(.7,h,.7)
+  v.fill.CFrame=v.body.CFrame*CFrame.new(0,v.vialY-.3+h*.5,0)
+ end
  local drops=conf:GetAttribute('Drops') or 0
  if drops~=v.drops then
   if drops>v.drops and item then
    local owner=Players:GetPlayerByUserId(v.owner)
    local character=owner and owner.Character
    local head=character and character:FindFirstChild('Head')
-   local from=v.body.Position-Vector3.yAxis*(v.height*.5+.4)
+   local from=v.twin and v.glass.Position or v.body.Position-Vector3.yAxis*(v.height*.5+.4)
    local ball=part(self.fx,'Copy',Vector3.one*.9,color,Enum.PartType.Ball);ball.CastShadow=false
    ball.Position=from
    table.insert(self.beads,{part=ball,v=v,at=os.clock(),time=.35,fall={from=from,head=head}})

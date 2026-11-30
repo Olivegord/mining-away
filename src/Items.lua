@@ -25,7 +25,8 @@ I.ITEMS={
  Sticky={name='Sticky Bomb',short='Sticky',source='Sticky Formula',color={120,220,90},
   radius=7.5, -- studs round where it sticks: the crater's reach
   depth=2,    -- layers it can blow through at its middle (one at its edge)
-  fuse=1.6},  -- seconds from sticking to the bang
+  fuse=1.6,   -- seconds from sticking to the bang
+  vial={.85,1,.85}}, -- its formula's vial (studs, w h d): a research twin opens to hold it
 }
 I.STACK=5          -- a few at most: they are for using, not hoarding
 I.RESEARCH=60      -- seconds a research drone takes to copy one item
