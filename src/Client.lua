@@ -2246,6 +2246,7 @@ local function stationAction(station)
   return nil
  elseif kind=='Stars' then
   return function() ShopView.shop:open('Crew') end
+ elseif kind=='Bay' then return function() ShopView.bay:openBay(station) end
  elseif kind=='Printer' then return function() logisticsView:toggle() end,'Drone yard','Manage your permanent fleet and transport','Browse'
  elseif kind=='Prestige' then return openPrestige,'Prestige','Keep your drones · gain permanent mining power','Review'
  elseif kind=='Sell' then

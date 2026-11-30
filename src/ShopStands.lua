@@ -110,6 +110,54 @@ function Stands.sellKiosk(map,converter)
  retire(map,converter,'Sell')
  converter.CFrame=kiosk:GetPivot()*CFrame.new(0,converter.Size.Y/2,-4.4*SELL_SCALE)
 end
+-- The hub, pared down (owner, Nov 29: "remove all other buildings so there
+-- should only be shop, seller, and this one along with testing stuff but no
+-- more pack seller or prestige reviewer, or orbital launch stuff"): the Pack
+-- Counter, the Prestige station and the Drone Yard go quiet and invisible
+-- (their parts stay as the server's anchor points: deliveries, reprints),
+-- and the Drone Yard's slab holds the drone bay: a green block for now,
+-- opening DroneBayView (Interaction 'Bay').
+local BAY_GREEN=Color3.fromRGB(64,190,110)
+local function quiet(map,station,decorName)
+ if not station then return end
+ for _,c in ipairs(station:GetChildren()) do
+  if c:IsA('ProximityPrompt') then c.Enabled=false;c:Destroy()
+  elseif c:IsA('BillboardGui') or c:IsA('SurfaceGui') or c.Name=='ShopSign' or c.Name=='TestLabel' then c:Destroy() end
+ end
+ station:SetAttribute('Interaction',nil)
+ retire(map,station,decorName or '')
+ -- (Its glow is lit after the stands are mounted.)
+ task.delay(1,function()
+  local lights=map:FindFirstChild('QuarryLights');local glow=lights and lights:FindFirstChild(station.Name..'Glow');if glow then glow:Destroy() end
+ end)
+end
+local function bayBlock(map,printer)
+ local slab=map:FindFirstChild('PrinterSlab',true)
+ local centre=slab and slab.Position or printer and printer.Position
+ if not centre then return nil end
+ local ground=slab and slab.Position.Y+slab.Size.Y/2 or centre.Y-1.5
+ local bay=map:FindFirstChild('DroneBay') or Instance.new('Part')
+ bay.Name='DroneBay';bay.Anchored=true;bay.CanCollide=true;bay.CanTouch=false;bay.CastShadow=true
+ bay.Material=Enum.Material.SmoothPlastic;bay.Color=BAY_GREEN;bay.Size=Vector3.new(12,9,8)
+ bay.TopSurface=Enum.SurfaceType.Smooth;bay.BottomSurface=Enum.SurfaceType.Smooth
+ -- Long side toward the plaza.
+ bay.CFrame=CFrame.lookAt(Vector3.new(centre.X,ground+bay.Size.Y/2,centre.Z),Vector3.new(0,ground+bay.Size.Y/2,0))
+ bay:SetAttribute('Interaction','Bay')
+ local prompt=bay:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
+ prompt.ActionText='Open';prompt.ObjectText='Drone bay';prompt.HoldDuration=0;prompt.MaxActivationDistance=14
+ prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
+ prompt.Parent=bay
+ bay.Parent=map
+ return bay
+end
+Stands.BAY_GREEN=BAY_GREEN
+function Stands.hub(map,template)
+ local printer=map:FindFirstChild('Printer',true)
+ quiet(map,template,'Pack')
+ quiet(map,map:FindFirstChild('PrestigeStation',true))
+ quiet(map,printer)
+ return bayBlock(map,printer)
+end
 function Stands.mount(map,home,template)
  local stations={}
  local prestige=map:FindFirstChild('PrestigeStation',true)

@@ -271,7 +271,10 @@ function L.new(ctx: any): any
   local rt={base=base,slot=slot,carriers={},runId=profile(p).run.id,nextPublish=0}
   runtime[p.player.UserId]=rt
   local metadata=Instance.new('Folder');metadata.Name='MA_Logistics';metadata.Parent=p.player;rt.metadata=metadata
-  local building=model('OrbitalStorage_'..p.player.UserId,p.player.UserId,'Storage');rt.building=building
+  -- (Owner, Nov 29: no more orbital launch stuff. The pad and its capsule
+  -- are built but never placed in the world: no building, no prompts, no
+  -- launch; deliveries still come home to this spot.)
+  local building=model('OrbitalStorage_'..p.player.UserId,p.player.UserId,'Storage');rt.building=building;building.Parent=nil
   local pad=part(building,'LaunchPad',base,v(18,1,18),ink,Enum.Material.Metal);pad.CanCollide=true;pad.CanQuery=true;building.PrimaryPart=pad
   for _,x in ipairs({-7.5,7.5}) do
    for _,z in ipairs({-7.5,7.5}) do
@@ -288,7 +291,7 @@ function L.new(ctx: any): any
   end
   part(building,'Crossbar',base+v(0,8.4,-6),v(11,.5,.5),ink,Enum.Material.Metal)
   rt.label=W.label(pad,'ORBITAL STORAGE',v(0,10,0));rt.label.Parent.MaxDistance=42
-  local cm=model('LaunchCapsule_'..p.player.UserId,p.player.UserId,'Capsule');rt.capsule=cm;rt.capsuleBase=base+v(0,3.7,0)
+  local cm=model('LaunchCapsule_'..p.player.UserId,p.player.UserId,'Capsule');rt.capsule=cm;cm.Parent=nil;rt.capsuleBase=base+v(0,3.7,0)
   local body=part(cm,'CargoPod',rt.capsuleBase,v(4.4,5,4.4),pale,Enum.Material.Metal);cm.PrimaryPart=body
   local nose=part(cm,'Nose',rt.capsuleBase+v(0,2.6,0),v(4.4,4.4,4.4),gold,Enum.Material.Metal);nose.Shape=Enum.PartType.Ball
   rt.jet=part(cm,'Exhaust',rt.capsuleBase+v(0,-3.7,0),v(2,3,2),cyan,Enum.Material.Neon);rt.jet.Transparency=1

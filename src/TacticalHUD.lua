@@ -30,7 +30,9 @@ local function ink(o: GuiObject, thick: number?)
  local s=o:FindFirstChild('Ink') :: UIStroke?
  if not s then local made=Instance.new('UIStroke');made.Name='Ink';made.Parent=o;s=made end
  local stroke=s :: UIStroke
- stroke.Color=V.ink;stroke.Thickness=thick or 2;stroke.LineJoinMode=Enum.LineJoinMode.Miter
+ -- (Round joins: mitred corners spiked into the next letter and the
+ -- heavy words read as one smudge; owner, Nov 29: "some text is unreadible".)
+ stroke.Color=V.ink;stroke.Thickness=thick or 2;stroke.LineJoinMode=Enum.LineJoinMode.Round
  return stroke
 end
 -- The ground's pastels, made strong for the bag's cells.
@@ -47,6 +49,8 @@ local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeigh
 -- (Nov 26 later: five, much larger: "there should only be 5 squares".)
 local BAG_CELLS=5
 local LINES,LINE_GAP=12,9
+-- A whole cell in the bag: one plain colour (owner, Nov 29).
+local CELL_PLAIN=Color3.fromRGB(206,200,212)
 local WIDTH=248
 local function frame(parent: Instance, name: string, color: Color3): Frame
  local f = Instance.new('Frame')
@@ -304,7 +308,7 @@ function HUD.new(refs: any)
  self.cargo=frame(refs.resources,'CargoCounter',C.panel);plain(self.cargo)
  local name=text(self.cargo,'Caption',0,0,40,24,18,V.white);name.Text='Bag';name.FontFace=HEAVY;ink(name)
  -- What the bag would sell for now (marks included): the reason to go sell.
- self.worth=text(self.cargo,'Worth',46,0,90,24,18,V.cash);self.worth.FontFace=HEAVY;ink(self.worth)
+ self.worth=text(self.cargo,'Worth',46,0,90,24,18,V.white);self.worth.FontFace=HEAVY;ink(self.worth)
  refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=HEAVY
  refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText)
  refs.cargoText.TextXAlignment=Enum.TextXAlignment.Right;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
@@ -316,8 +320,12 @@ function HUD.new(refs: any)
  -- diagonal lines of a cell on its way, the white of a cell coming in,
  -- and live grain when the bag is full.
  for i=1,BAG_CELLS do
-  local slot=Instance.new('CanvasGroup');slot.Name='Capacity'..i;slot.BackgroundColor3=V.ink;slot.BackgroundTransparency=.45;slot.BorderSizePixel=0
-  slot.AnchorPoint=Vector2.new(.5,.5);slot.ZIndex=self.cargo.ZIndex+1;slot.Parent=self.cargo
+  -- (Owner, Nov 29: "each cell that moves in the animation is this white
+  -- cell. the bg does not move with it". The ink square stays in its place;
+  -- only what is in it slides, jiggles and squashes.)
+  local back=frame(self.cargo,'Slot'..i,V.ink);back.BackgroundTransparency=.45;back.AnchorPoint=Vector2.new(.5,.5)
+  local slot=Instance.new('CanvasGroup');slot.Name='Capacity'..i;slot.BackgroundColor3=V.ink;slot.BackgroundTransparency=1;slot.BorderSizePixel=0
+  slot.AnchorPoint=Vector2.new(.5,.5);slot.ZIndex=self.cargo.ZIndex+2;slot.Parent=self.cargo
   local fill=frame(slot,'Filled',C.blue)
   fill.Size=UDim2.fromScale(0,1)
   local lines=frame(slot,'Lines',V.ink);lines.BackgroundTransparency=1;lines.Size=UDim2.fromScale(1,1);lines.Visible=false
@@ -331,7 +339,7 @@ function HUD.new(refs: any)
   for _,line in ipairs(lines:GetChildren()) do if line:IsA('GuiObject') then line.ZIndex=slot.ZIndex+1 end end
   local grain=self.flat and select(2,self.flat.grain(slot,0,slot.ZIndex+4)) or nil
   local scale=Instance.new('UIScale');scale.Parent=slot
-  self.cargoSlots[i]={track=slot,fill=fill,lines=lines,white=white,grain=grain,scale=scale}
+  self.cargoSlots[i]={track=slot,back=back,fill=fill,lines=lines,white=white,grain=grain,scale=scale}
  end
  self.sellGuide=text(self.cargo,'SellGuide',22,34,158,22,18,V.luck);self.sellGuide.FontFace=HEAVY;ink(self.sellGuide)
  self.sellArrow=text(self.cargo,'SellDirection',0,34,18,22,18,V.luck);ink(self.sellArrow)
@@ -566,7 +574,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   local delta=target-root.Position
   local distance=math.floor(delta.Magnitude+.5)
   self.sellGuide.Text=distance<=18 and 'Sell here' or (full and 'Full · sell ' or 'Sell ')..distance..'m'
-  self.sellGuide.TextColor3=full and V.luck or V.white
+  self.sellGuide.TextColor3=V.white
   local camera=workspace.CurrentCamera
   if camera and distance>18 then
    local forward=Vector3.new(camera.CFrame.LookVector.X,0,camera.CFrame.LookVector.Z)
@@ -773,14 +781,11 @@ function HUD:animate(dt)
  end
  self.bagShown=shownRatio
  local lowFlash=Players.LocalPlayer:GetAttribute('ReducedFlashing')==true
- local glow=not lowFlash and math.clamp(1-(now-(self.bagPickupAt or -10))/.4,0,1) or 0
- local fullPulse=(t.amount>=t.capacity and not lowFlash) and (.5+.5*math.sin(now*6)) or 0
  -- The five squares in a row (BagCells): whole cells, the one filling,
  -- a cell coming in (lines, then white from the bottom) or going out
  -- (lines as it drains), each on its spring.
  local gap=7
  local cell=math.floor((t.width-gap*(BAG_CELLS-1))/BAG_CELLS)
- local full=t.amount>=t.capacity
  local helpers=self.helperFolder
  if not helpers or not helpers.Parent then
   local net=game:GetService('ReplicatedStorage'):FindFirstChild('MiningAway')
@@ -794,11 +799,30 @@ function HUD:animate(dt)
  end
  local items=self.bagCells:step(t.limitless and 0 or live,t.capacity,confs,workspace:GetServerTimeNow(),now,dt,reduced)
  local phase=(now*14)%LINE_GAP
+ -- (Owner, Nov 29: "each cell in the backpack ui should not have its own
+ -- color unless it is being filled up. when it is filled, the cell should
+ -- flash white, which should fade over 2 seconds"; "each cell that moves in
+ -- the animation is this white cell".) A whole cell is one plain colour;
+ -- only the cell filling wears the colour of the rock going in; a cell that
+ -- has just filled flashes white and fades to plain over two seconds; and a
+ -- cell on the move (sliding, coming in, going out) is white.
+ self.cellFlash=self.cellFlash or {}
+ local whole={}
+ for _,item in ipairs(items) do if item.kind=='full' and item.cell>0 then whole[item.cell]=true end end
+ local wasWhole=self.cellWhole or whole
+ for k=1,BAG_CELLS do
+  if whole[k] and not wasWhole[k] then self.cellFlash[k]=now end
+  if not whole[k] then self.cellFlash[k]=nil end
+ end
+ self.cellWhole=whole
  for i,slot in ipairs(self.cargoSlots) do
   local item=items[i]
   local st=self.bagCells.st[i]
   local track=slot.track
   track.Visible=not t.limitless
+  slot.back.Visible=not t.limitless
+  local home=UDim2.fromOffset(math.floor((i-1)*(cell+gap)+cell/2+.5),28+cell/2)
+  slot.back.Position=home;slot.back.Size=UDim2.fromOffset(cell,cell)
   -- Its place (sliding), a squash along the way it moves and a little turn.
   local speed=math.clamp(st.vel,-6,6)
   local squash=math.clamp(math.abs(speed)*.05,0,.22)
@@ -807,27 +831,29 @@ function HUD:animate(dt)
   track.Rotation=math.clamp(speed*2.2,-9,9)
   slot.scale.Scale=math.max(0,st.scale)
   local kind=item.kind
-  -- Plain rock fills the bag along the ground's pastel spectrum (a linear
-  -- gradient across the squares: it changes, so it is linear); marked ore
-  -- keeps its own colour.
-  local index=math.clamp(item.cell>0 and item.cell or i,1,BAG_CELLS)
-  local base=t.colors[index]
-  if base==C.blue and self.flat then
-   base=self.flat.spectrum((index-1)/(BAG_CELLS-1))
-   if not slot.linear then
-    slot.linear=true
-    self.flat.linear(slot.fill,{Color3.new(1,1,1),Color3.fromRGB(226,216,228)},90)
-   end
-  end
-  local moving=kind=='in' or kind=='out'
+  local moving=kind=='in' or kind=='out' or math.abs(st.off)>.03 or math.abs(st.scale-1)>.06
   slot.fill.Visible=kind=='full' or kind=='part' or kind=='out'
   slot.fill.AnchorPoint=Vector2.new(0,1);slot.fill.Position=UDim2.fromScale(0,1)
   slot.fill.Size=UDim2.fromScale(1,kind=='empty' and 0 or kind=='in' and 0 or math.clamp(item.fill,0,1))
-  local newFill=kind=='part' or (kind=='full' and i>math.floor((self.bagBefore or t.amount)/Cells.size(t.capacity)))
-  slot.fill.BackgroundColor3=strong(base):Lerp(C.text,newFill and glow*.8 or 0)
+  local color
+  if moving then color=V.white
+  elseif kind=='part' then
+   -- The rock going in: plain rock along the ground's pastel spectrum,
+   -- marked ore in its own colour.
+   local index=math.clamp(item.cell>0 and item.cell or i,1,BAG_CELLS)
+   local base=t.colors[index]
+   if base==C.blue and self.flat then base=self.flat.spectrum((index-1)/(BAG_CELLS-1)) end
+   color=strong(base)
+  else
+   local at=item.cell>0 and self.cellFlash[item.cell]
+   local k=(at and not lowFlash) and math.clamp((now-at)/2,0,1) or 1
+   -- (Eased: bright for a beat, then a long fade.)
+   color=V.white:Lerp(CELL_PLAIN,1-(1-k)^2)
+  end
+  slot.fill.BackgroundColor3=color
   -- The lines crawl: up while a cell comes in, down while one goes.
-  slot.lines.Visible=moving
-  if moving then
+  slot.lines.Visible=kind=='in' or kind=='out'
+  if slot.lines.Visible then
    local dir=kind=='in' and -1 or 1
    local k=0
    for _,line in ipairs(slot.lines:GetChildren()) do
@@ -839,7 +865,7 @@ function HUD:animate(dt)
   end
   slot.white.Visible=kind=='in'
   if kind=='in' then slot.white.Size=UDim2.fromScale(1,math.clamp(item.fill,0,1)) end
-  if slot.grain then slot.grain.ImageTransparency=(full and kind=='full') and (.55-fullPulse*.25) or 1 end
+  if slot.grain then slot.grain.ImageTransparency=1 end
  end
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
@@ -1031,7 +1057,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- playtest: the bar read "Next drone · Ready" with no word of where to go;
  -- the hint above only runs in the old crystal run).
  if not guidance and not fighting and growthVisible and growth.eligible and Players.LocalPlayer:GetAttribute('MA_Digging')~=true then
-  guidance='Claim at PRESTIGE stand'
+  guidance=nil -- (the Prestige stand left the hub, Nov 29)
  end
  local statusText=guidance or (pinned and type(status)=='string' and selectorText[status]) or nil
  local showRecall=working>0 or delivering>0 or pinned
@@ -1048,7 +1074,9 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  r.evade.Visible=fighting;r.evade.Position=UDim2.fromOffset(0,showStatusRow and buttonHeight or 0);r.evade.Size=UDim2.fromOffset(width,buttonHeight)
  self.selectorStatus.Visible=statusText~=nil
  self.selectorStatus.Text=statusText or ''
- self.selectorStatus.TextColor3=(guidance or status=='Working' or status=='SharedCut' or status=='BagFull' or status=='Surge' or status=='SurgeReady') and V.luck or V.white
+ -- (Owner, Nov 29: "too many things are highlighted". Gold is for cash and
+ -- for the one thing to do now: a full bag. Every other line is white.)
+ self.selectorStatus.TextColor3=(guidance=='Bag full  ·  sell' or status=='BagFull') and V.luck or V.white
  local statusX=showRecall and recallWidth+4 or 0
  self.selectorStatus.Position=UDim2.fromOffset(statusX,0)
  self.selectorStatus.Size=UDim2.fromOffset(math.max(0,dockWidth-statusX),buttonHeight)
