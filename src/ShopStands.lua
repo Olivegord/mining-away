@@ -111,8 +111,12 @@ function Stands.stockStation(map)
  local a=math.rad(67.5)
  local centre=slab and slab.Position or Vector3.new(math.cos(a)*40,4,math.sin(a)*40)
  local top=slab and slab.Position.Y+slab.Size.Y/2 or 4
- local station=map:FindFirstChild('StockShop') or Instance.new('Part')
- station.Name='StockShop';station.Anchored=true;station.CanCollide=true;station.CanTouch=false;station.CastShadow=true
+ -- (Map.StockShop is the authored Folder holding StockSlab, so the station
+ -- is its own part, StockStation: reusing anything named StockShop took the
+ -- Folder, and setting Anchored on it stopped the server's start.)
+ local found=map:FindFirstChild('StockStation')
+ local station=(found and found:IsA('BasePart')) and found or Instance.new('Part')
+ station.Name='StockStation';station.Anchored=true;station.CanCollide=true;station.CanTouch=false;station.CastShadow=true
  station.Material=Enum.Material.SmoothPlastic;station.Color=STOCK_BLUE;station.Size=Vector3.new(6,3,4)
  station.TopSurface=Enum.SurfaceType.Smooth;station.BottomSurface=Enum.SurfaceType.Smooth
  station.CFrame=CFrame.lookAt(Vector3.new(centre.X,top+1.5,centre.Z),Vector3.new(0,top+1.5,0))

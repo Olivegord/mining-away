@@ -745,7 +745,7 @@ ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=sound
 ShopView.stockShop=ShopView.stock({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
  profile=function() return profile end,
  root=function() return player.Character and player.Character:FindFirstChild('HumanoidRootPart') end,
- station=function() return world.Map:FindFirstChild('StockShop') end,
+ station=function() return world.Map:FindFirstChild('StockStation') end,
  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
  onVisibility=function() syncModalTouch() end,
  send=function(id,round)
