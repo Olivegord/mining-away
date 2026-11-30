@@ -19,17 +19,10 @@
 -- frosted fill and fine diagonal lines of light drifting slowly along,
 -- tinted a pale shade of the locked biome's colour. Coming into reach all at
 -- once (a respawn) fades it in rather than popping.
--- Now (owner, Nov 29: "running into the walls are abrupt. the issue is the
--- ground is all flat ... what if each zone was one layer taller than the
--- last! so you are in like a valley"; then "no keep the veil"): the veil
--- stays, a hair out from the cliff (VEIL_OUT), and locked
--- ground is a terrace (TERRACES): each locked biome a solid plateau,
--- DigCube.terraceLift over the ground, one TERRACE_STEP higher for every ore
--- past the last unlocked. Its cliff shows a band of rock per step and its
--- top is the biome's own patchwork, so the next ring is a cliff you look up
--- at and the ones past it rise behind it. Built a few a frame, nearest
--- first. refresh() after an unlock lowers each terrace to its new height
--- (all the way down: it settles into the valley floor and goes).
+-- Since Nov 29 the ground is terraced (DigCube.terraceLift, the server's
+-- risers): each ore ring a step over the one inside it, so a locked ring's
+-- border is a step up; the veil stands on the lower ring's ground there,
+-- a hair out from the step's face (VEIL_OUT), "no keep the veil".
 -- Every border also has an invisible solid wall (built once, BLOCK studs
 -- tall, deep under the ground so a pit can't get under it) that stops your
 -- character: it is simulated here, so these local parts stop it. The server
@@ -39,15 +32,8 @@ local RunService=game:GetService('RunService')
 
 local B={}
 B.ENABLED=true
-B.VEIL=true -- the glowing veil by the border (Nov 28; owner, Nov 29: "no keep the veil"), now over the cliff's foot
-B.VEIL_OUT=.3 -- studs out from the cliff face into open ground, so the two never z-fight
-B.TERRACES=true
-B.BUILD_PER_FRAME=2 -- terraces built a frame
-B.SETTLE=2.6 -- seconds a terrace takes to sink to its new height
-B.LIP=1.4 -- studs: the top's coloured edge before the rock bands start
-B.ROCK=Color3.fromRGB(128,112,104) -- the cliff rock, tinted by the biome
-B.ROCK_TINT=.42 -- share of the biome's colour in its rock
-B.BAND_DARK=.09 -- each band down is this much darker
+B.VEIL=true -- the glowing veil by the border (Nov 28; owner, Nov 29: "no keep the veil")
+B.VEIL_OUT=.3 -- studs out from the step's face into open ground, so the two never z-fight
 B.REACH=30 -- studs: the bubble's radius; a border farther than this shows nothing
 B.WALL=20 -- studs tall (its upper part fades); keep in step with tools/border_veil.py
 B.SINK=1 -- studs of it below the ground's top; also in tools/border_veil.py
@@ -68,7 +54,6 @@ B.GLOW=.5 -- LightEmission: lines read as light over any ground
 -- width runs along their Y, and the texture's last column is at -Y.
 B.UP=-Vector3.yAxis
 
-type Terrace={k:number,model:Model,lift:number,from:number,goal:number,t:number}
 type Wall={beam:Beam,ax:number,az:number,ex:number,ez:number,len:number,level:number,c:number,d:number,shown:number}
 
 local D: any=nil
@@ -77,100 +62,6 @@ local blocks: {Part}={}
 local root: Folder?=nil
 local holder: Part?=nil
 local running=false
-local terraces: {[number]:Terrace}={}
-local queue: {number}={} -- biomes waiting to be built
-local tfolder: Folder?=nil
-
-local function wedgeParts(poly: {{number}},y0: number,y1: number,color: Color3,parent: Instance,solid: boolean,reflect: number?)
- if #poly<3 or y1-y0<.01 then return end
- for _,w in ipairs(D.polyWedges(poly,y0,y1)) do
-  local p=Instance.new('WedgePart');p.Name='Terrace';p.Anchored=true;p.CanCollide=solid;p.CanQuery=true;p.CanTouch=false
-  p.CastShadow=solid;p.Material=Enum.Material.SmoothPlastic;p.Color=color;p.Reflectance=reflect or 0
-  p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
-  p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
-  p.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
-   Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
-  p.Parent=parent
- end
-end
-
--- Biome k's terrace standing `lift` studs over the ground: under the
--- ground a plain block down past the dig's depth (a pit dug beside it
--- shows rock, not sky), then a band per step (lighter up top), a lip in a
--- deeper shade of the biome, and the biome's patches on top.
-local function buildTerrace(k: number,lift: number): Model
- local seed=(D.BIOME_SEEDS :: {{number}})[k]
- local base=Color3.fromRGB(seed[5],seed[6],seed[7])
- local rock=B.ROCK:Lerp(base,B.ROCK_TINT)
- local poly=D.biomePoly(k)
- local m=Instance.new('Model');m.Name='Terrace'..k
- local g=D.GROUND
- local top=g+lift
- local steps=math.max(1,math.floor(lift/D.TERRACE_STEP+.5))
- local bandH=(lift-B.LIP)/steps
- local dark=Color3.new(0,0,0)
- wedgeParts(poly,g-D.HEIGHT-2,g,rock:Lerp(dark,B.BAND_DARK*(steps+1)),m,true)
- for i=1,steps do -- i=1 the bottom band
-  local y0=g+(i-1)*bandH
-  wedgeParts(poly,y0,y0+bandH,rock:Lerp(dark,B.BAND_DARK*(steps-i)),m,true)
- end
- wedgeParts(poly,top-B.LIP,top-D.SKIN_THICK,base:Lerp(dark,.16),m,true)
- local sheen=D.BIOMES[seed[3]].reflect or 0
- for _,pt in ipairs(D.biomePatches(k)) do
-  wedgeParts(pt.poly,top-D.SKIN_THICK,top+D.SKIN_LIFT,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),m,false,sheen)
- end
- m.Parent=tfolder
- return m
-end
-
--- What every biome's terrace should stand at now.
-local function wantedLifts(): {[number]:number}
- local out={}
- local seeds=D.BIOME_SEEDS :: {{number}}
- for k=1,#seeds do
-  if k~=D.HUB_K then
-   local b=D.BIOMES[seeds[k][3]]
-   if b and b.ore and b.ore>D.UNLOCKED_ORE then out[k]=(b.ore-D.UNLOCKED_ORE)*D.TERRACE_STEP end
-  end
- end
- return out
-end
-
--- Build the queue a few a frame, nearest first; sink the ones settling.
-local function stepTerraces(dt: number,at: Vector3?)
- if #queue>0 then
-  if at then
-   local seeds=D.BIOME_SEEDS :: {{number}}
-   table.sort(queue,function(a,b)
-    local sa,sb=seeds[a],seeds[b]
-    return (sa[1]-at.X)^2+(sa[2]-at.Z)^2>(sb[1]-at.X)^2+(sb[2]-at.Z)^2 -- nearest last
-   end)
-  end
-  local want=wantedLifts()
-  for _=1,math.min(B.BUILD_PER_FRAME,#queue) do
-   local k=table.remove(queue) :: number
-   local lift=want[k]
-   if lift and not terraces[k] then
-    terraces[k]={k=k,model=buildTerrace(k,lift),lift=lift,from=lift,goal=lift,t=1}
-   end
-  end
- end
- for k,tr in pairs(terraces) do
-  if tr.t<1 then
-   tr.t=math.min(1,tr.t+dt/B.SETTLE)
-   -- slow start, heavy finish: a great slab easing down
-   local e=tr.t*tr.t*(3-2*tr.t)
-   local y=tr.from+(tr.goal-tr.from)*e
-   tr.model:PivotTo(tr.model:GetPivot()+Vector3.new(0,y-tr.lift,0))
-   tr.lift=y
-   if tr.t>=1 and tr.goal<=0 then
-    tr.model:Destroy()
-    terraces[k]=nil
-   end
-  end
- end
-end
-
 local function tint(k: number?): Color3
  local s=k and D.BIOME_SEEDS and (D.BIOME_SEEDS :: {{number}})[k]
  local c=s and Color3.fromRGB(s[5],s[6],s[7]) or Color3.new(.85,.9,1)
@@ -178,14 +69,16 @@ local function tint(k: number?): Color3
 end
 
 local function wall(s: {number}): Wall
- local y=D.GROUND-B.SINK+B.WALL/2
- local a=Vector3.new(s[1],y,s[2])
- local b=Vector3.new(s[3],y,s[4])
- -- off the cliff face, out into open ground (away from the locked seed)
+ local a=Vector3.new(s[1],0,s[2])
+ local b=Vector3.new(s[3],0,s[4])
+ -- off the step's face, out into open ground (away from the locked seed),
+ -- standing on that ground (its terrace)
  local seed=(D.BIOME_SEEDS :: {{number}})[s[5]]
  local out=Vector3.new(b.Z-a.Z,0,a.X-b.X).Unit
- if seed and out:Dot(Vector3.new(seed[1],y,seed[2])-(a+b)/2)>0 then out=-out end
- a+=out*B.VEIL_OUT;b+=out*B.VEIL_OUT
+ if seed and out:Dot(Vector3.new(seed[1],0,seed[2])-(a+b)/2)>0 then out=-out end
+ local m=(a+b)/2+out*3
+ local y=D.GROUND+(D.terraceLift and D.terraceLift(m.X,m.Z) or 0)-B.SINK+B.WALL/2
+ a+=out*B.VEIL_OUT+Vector3.new(0,y,0);b+=out*B.VEIL_OUT+Vector3.new(0,y,0)
  local len=(b-a).Magnitude
  local frame=CFrame.fromMatrix(Vector3.zero,(b-a).Unit,B.UP)
  local a0=Instance.new('Attachment');a0.Name='A';a0.Parent=holder;a0.WorldCFrame=frame+a
@@ -298,7 +191,7 @@ function B.refresh()
   if B.VEIL then table.insert(walls,wall(s)) end
   local a=Vector3.new(s[1],D.GROUND,s[2])
   local b=Vector3.new(s[3],D.GROUND,s[4])
-  -- set into the locked side, its face on the border (the cliff's face)
+  -- set into the locked side, its face on the border (the step's face)
   local seed=(D.BIOME_SEEDS :: {{number}})[s[5]]
   local into=Vector3.new(b.Z-a.Z,0,a.X-b.X).Unit
   if seed and into:Dot(Vector3.new(seed[1],D.GROUND,seed[2])-(a+b)/2)<0 then into=-into end
@@ -311,20 +204,6 @@ function B.refresh()
   p.CFrame=CFrame.lookAt(mid,mid+into)
   p.Parent=root
   table.insert(blocks,p)
- end
- if B.TERRACES and tfolder then
-  local want=wantedLifts()
-  for k,tr in pairs(terraces) do
-   local goal=want[k] or 0
-   if goal>tr.lift+.01 then
-    -- higher than it stands (not a thing an unlock does): built again
-    tr.model:Destroy();terraces[k]=nil
-   elseif math.abs(goal-tr.goal)>.01 then
-    tr.from,tr.goal,tr.t=tr.lift,goal,0
-   end
-  end
-  queue={}
-  for k in pairs(want) do if not terraces[k] then table.insert(queue,k) end end
  end
 end
 
@@ -340,8 +219,6 @@ function B.start(ctx: any)
  p.Name='BorderHolder';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
  p.Transparency=1;p.Size=Vector3.one;p.CFrame=CFrame.new();p.Parent=folder
  holder=p
- local tf=Instance.new('Folder');tf.Name='Terraces';tf.Parent=folder
- tfolder=tf
  B.refresh()
  local warned=false
  local conn: RBXScriptConnection
@@ -349,7 +226,6 @@ function B.start(ctx: any)
   if not folder.Parent then conn:Disconnect();return end
   local ok,why=pcall(function()
    if B.VEIL then step(dt) end
-   if B.TERRACES then stepTerraces(dt,focus()) end
   end)
   if not ok and not warned then warned=true;warn('[Border] '..tostring(why)) end
  end)

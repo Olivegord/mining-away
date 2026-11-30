@@ -5162,8 +5162,9 @@ end
 -- its middle (the cell's own top once it is open).
 function V:surfaceOver(id: number,params: RaycastParams,rock: Instance?): Vector3
  local c=self.cube.cells[id]
- local top=self.origin+Vector3.new(c.cx,self.cube.height+8,c.cz)
- local hit=rock and workspace:Raycast(top,Vector3.new(0,-(self.cube.height+12),0),params)
+ -- (From over its own top: a terrace's top cells stand taller, DigCube.terraceLift.)
+ local top=self.origin+Vector3.new(c.cx,math.max(self.cube.height,c.y1)+8,c.cz)
+ local hit=rock and workspace:Raycast(top,Vector3.new(0,-(math.max(self.cube.height,c.y1)+12),0),params)
  return hit and hit.Position or self.origin+Vector3.new(c.cx,c.y1,c.cz)
 end
 -- Gold sparkles on the rock surface above each treasure pocket still in the

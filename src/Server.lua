@@ -4135,6 +4135,28 @@ function scene.digGroundUpdate(extra)
  end
  -- (The biome slabs lying on the plates are no longer touched here: see
  -- scene.biomeGround.)
+ -- Terrace risers: gone under rendered chunks (their columns stand as tall),
+ -- back where a chunk went.
+ local R=F.risers
+ if R then
+  for key,list in pairs(R.byKey) do
+   local ch=F.chunks[key]
+   if ch and ch.rendered then
+    for _,p in ipairs(list) do table.insert(old,p) end
+    R.byKey[key]=nil;R.gone[key]=true
+   end
+  end
+  for key in pairs(R.gone) do
+   local ch=F.chunks[key]
+   if not (ch and ch.rendered) then
+    R.gone[key]=nil
+    local i,j=DigCube.parseChunkKey(key)
+    if i and j then
+     for _,p in ipairs(scene.digRiserBuild(i,j)) do p.Parent=R.folder;table.insert(new,p) end
+    end
+   end
+  end
+ end
  return scene.rockSwap(old,new)
 end
 -- The biome ground (owner, Nov 26: "NO VORONOI GIANT TEXTURE PLEASE. IT
@@ -4171,6 +4193,27 @@ local function skinSlab(poly,color,parent,list,lift,reflect,thick)
  end
 end
 scene.biomeSlab=skinSlab
+-- A terrace riser (DigCube.biomeRise; owner, Nov 29: every ring a step
+-- higher than the one inside it): solid rock from y0 to y1 (world) under a
+-- lifted skin. Tagged Riser: a cut through it keeps its collision exact
+-- (scene.digCutSkins), where a skin's is only a box.
+local function riserSlab(poly,color,parent,list,y0,y1)
+ if #poly<3 or y1-y0<.01 then return end
+ for _,w in ipairs(DigCube.polyWedges(poly,y0,y1)) do
+  local p=Instance.new('WedgePart');p.Name='TerraceRiser';p.Anchored=true;p.CanCollide=true;p.CanQuery=true;p.CanTouch=false
+  p.CastShadow=DigCube.ROCK_SHADOWS;p.Material=Enum.Material.SmoothPlastic;p.Color=color
+  p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
+  p.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
+   Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
+  p:SetAttribute('Riser',true)
+  if parent then p.Parent=parent end
+  table.insert(list,p)
+ end
+end
+scene.riserSlab=riserSlab
+-- A riser's rock: its ground's colour, a shade deeper on the step's face.
+local function riserColor(c) return Color3.fromRGB(c[1],c[2],c[3]):Lerp(Color3.new(0,0,0),.1) end
 function scene.biomeGround()
  if not DigCube.GROUND_GRADIENT or not DigCube.BIOME_SEEDS then return end
  local F=scene.digField
@@ -4185,7 +4228,8 @@ function scene.biomeGround()
   local region=Instance.new('Folder');region.Name='R'..k
   for n,pt in ipairs(patches) do
    local parts={}
-   skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),region,parts,pt.lift,sheen)
+   -- (On its terrace: DigCube.biomeRise.)
+   skinSlab(pt.poly,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),region,parts,(pt.lift or 0)+DigCube.biomeRise(k),sheen)
    for _,p in ipairs(parts) do p:SetAttribute('BiomeK',k);p:SetAttribute('BiomePatch',n) end
   end
   region.Parent=folder
@@ -4193,6 +4237,56 @@ function scene.biomeGround()
 end
 -- The whole map at once at startup (before any chunk renders).
 task.defer(scene.biomeGround)
+-- Terrace risers on ground with no chunk rendered over it: per chunk
+-- square, each lifted biome's piece of it, from under the plates' top up to
+-- its rise (the biome skin lies on top). A rendered chunk's own columns
+-- stand that tall (scene.digBuildRock), so its risers go in
+-- scene.digGroundUpdate and come back when the chunk goes.
+function scene.digRiserBuild(i,j)
+ local F=scene.digField;local R=F.risers
+ local key=DigCube.chunkKey(i,j)
+ if R.byKey[key] then return {} end
+ local x0,z0=DigCube.chunkCorner(i,j);local W=DigCube.WIDTH
+ local list={}
+ for _,b in ipairs(DigCube.biomePieces(x0,z0,x0+W,z0+W)) do
+  local rise=DigCube.biomeRise(b.k)
+  if rise>0 then
+   local s=DigCube.BIOME_SEEDS[b.k]
+   riserSlab(b.poly,riserColor({s[5],s[6],s[7]}),nil,list,DigCube.GROUND-1,DigCube.GROUND+rise)
+  end
+ end
+ R.byKey[key]=list
+ return list
+end
+function scene.digRisers()
+ if not DigCube.GROUND_GRADIENT or not DigCube.BIOME_SEEDS then return end
+ local F=scene.digField
+ if F.risers then return end
+ local folder=Instance.new('Folder');folder.Name='TerraceRisers';folder.Parent=F.folder.Parent
+ F.risers={folder=folder,byKey={},gone={}}
+ local H=DigCube.GROUND_HALF
+ local i0,j0=DigCube.chunkAt(-H,-H)
+ local i1,j1=DigCube.chunkAt(H-.01,H-.01)
+ local n=0
+ for i=i0,i1 do
+  for j=j0,j1 do
+   local key=DigCube.chunkKey(i,j)
+   local ch=F.chunks[key]
+   if ch and ch.rendered then F.risers.gone[key]=true
+   else
+    local list=scene.digRiserBuild(i,j)
+    if #list>0 then
+     local bundle=Instance.new('Folder');bundle.Name=key
+     for _,p in ipairs(list) do p.Parent=bundle end
+     bundle.Parent=folder
+     n+=1
+     if n%12==0 then task.wait() end
+    end
+   end
+  end
+ end
+end
+task.defer(function() local ok,why=pcall(scene.digRisers) if not ok then warn('[Terraces] '..tostring(why)) end end)
 -- The round hub's top (owner, Nov 26 it was a lawn; Nov 27: "radial plots
 -- should be grey, as should the entire circular base"): a thin grey
 -- disc over the authored HubPad, DigCube.HUB_COLOR, same footprint, no collision or query, so
@@ -4394,7 +4488,7 @@ function scene.digReset(ch)
   if ch.pinned or ch.rendered then scene.digRender(ch,true) end
   for _,p in pairs(profiles) do
    local hr=characterRoot(p)
-   if hr and scene.digInsideChunk(ch,hr.Position,0) then hr.CFrame=CFrame.new(hr.Position.X,ch.origin.Y+cube.height+4,hr.Position.Z) end
+   if hr and scene.digInsideChunk(ch,hr.Position,0) then hr.CFrame=CFrame.new(hr.Position.X,ch.origin.Y+cube.height+DigCube.terraceLift(hr.Position.X,hr.Position.Z)+4,hr.Position.Z) end
   end
  end
  if ch.pinned then
@@ -4641,7 +4735,7 @@ function scene.digBuildRock(ch)
    -- round it (owner, Nov 28, first-dig glitches: a bare top lay .03 under
    -- its skinned neighbours, and that step drew dark lines along the tiles
    -- the moment a chunk rendered).
-   local pieces,lift={},0
+   local pieces,lift,low={},0,0
    if DigCube.GROUND_GRADIENT then
     local o=ch.origin
     pieces=DigCube.groundPieces(o.X+x0,o.Z+z0,o.X+x1,o.Z+z1)
@@ -4660,8 +4754,16 @@ function scene.digBuildRock(ch)
     end
     -- (A plot over the whole column: flush with the plot, laid a hair over
     -- the hub green that runs under it.)
+    -- Terraces (DigCube.biomeRise): a column in one ring is that much
+    -- taller; across a step its top is the lower ring's, and the higher
+    -- ring's pieces get risers up to theirs (on block.skin: they ride its
+    -- top block and are cut with it).
+    low=math.huge
+    for _,piece in ipairs(pieces) do low=math.min(low,piece.rise or 0) end
+    if low==math.huge then low=0 end
     if lifted>=(x1-x0)*(z1-z0)*.999 then lift=DigCube.SKIN_LIFT+most;pieces={}
-    elseif #pieces<=1 then lift=DigCube.SKIN_LIFT end
+    elseif #pieces<=1 then lift=DigCube.SKIN_LIFT+low
+    else lift=low end
    end
    local part=rockBlock(ch,x0,x1,0,cube.height+lift,z0,z1,1)
    part.Parent=rock
@@ -4677,7 +4779,11 @@ function scene.digBuildRock(ch)
       local sheen=DigCube.groundReflect(mx/#piece.poly,mz/#piece.poly)
       -- Thin (into the rock only a hair): a cut trims it with the rock under
       -- it, and a thick skin's cut edge would share the hole wall's plane.
-      scene.biomeSlab(piece.poly,Color3.fromRGB(piece.color[1],piece.color[2],piece.color[3]),rock,block.skin,piece.lift,sheen,DigCube.SKIN_LIFT+.02)
+      local rise=piece.rise or 0
+      if rise>low+.01 then
+       riserSlab(piece.poly,riserColor(piece.color),rock,block.skin,DigCube.GROUND+low,DigCube.GROUND+rise)
+      end
+      scene.biomeSlab(piece.poly,Color3.fromRGB(piece.color[1],piece.color[2],piece.color[3]),rock,block.skin,(piece.lift or 0)+rise,sheen,DigCube.SKIN_LIFT+.02)
      end
     end
    end
@@ -4836,12 +4942,14 @@ function scene.digCutSkins(dig,block,ids,stageParts,wedgesFor,old,new)
    end
    if #negatives>0 then
     scene.digField.stats.calls+=1
-    local ok,result=pcall(function() return s:SubtractAsync(negatives,Enum.CollisionFidelity.Box,Enum.RenderFidelity.Precise) end)
+    local riser=s:GetAttribute('Riser')==true
+    local ok,result=pcall(function() return s:SubtractAsync(negatives,riser and Enum.CollisionFidelity.PreciseConvexDecomposition or Enum.CollisionFidelity.Box,Enum.RenderFidelity.Precise) end)
     if dig.dropped then if ok and result then result:Destroy() end;return end
     table.insert(old,s)
     if ok and result then
-     result.Anchored=true;result.CanCollide=false;result.CanQuery=false;result.CanTouch=false;result.CastShadow=false
-     result.UsePartColor=true;result.Color=s.Color;result.Material=s.Material;result.Reflectance=s.Reflectance;result.Name='BiomeGround'
+     result.Anchored=true;result.CanCollide=riser;result.CanQuery=riser;result.CanTouch=false;result.CastShadow=riser and DigCube.ROCK_SHADOWS
+     result.UsePartColor=true;result.Color=s.Color;result.Material=s.Material;result.Reflectance=s.Reflectance;result.Name=riser and 'TerraceRiser' or 'BiomeGround'
+     if riser then result:SetAttribute('Riser',true) end
      table.insert(new,result);block.skin[k]=result
     else
      -- Nothing left of it (or the cut failed: it goes rather than float).
@@ -5103,6 +5211,7 @@ function scene.digFloorAt(x,z,fromY)
  local include={}
  for _,ch in pairs(scene.digField.chunks) do if ch.rock then table.insert(include,ch.rock) end end
  for _,pl in ipairs(scene.digField.ground.plates) do for _,piece in ipairs(pl.pieces) do if piece.part.Parent then table.insert(include,piece.part) end end end
+ if scene.digField.risers then table.insert(include,scene.digField.risers.folder) end
  local base=workspace:FindFirstChild('Baseplate');if base then table.insert(include,base) end
  if #include==0 or not RaycastParams then return nil end
  local query=RaycastParams.new();query.FilterType=Enum.RaycastFilterType.Include;query.FilterDescendantsInstances=include
@@ -5119,7 +5228,7 @@ function scene.digSurface(x,z)
   local top=DigCube.surfaceAt(ch.cube,x-ch.origin.X,z-ch.origin.Z)
   if top then return ch.origin.Y+top end
  end
- if not scene.digBlocked(i,j) and not scene.digInBlocked(x,z,0) then return DigCube.GROUND end
+ if not scene.digBlocked(i,j) and not scene.digInBlocked(x,z,0) then return DigCube.GROUND+DigCube.terraceLift(x,z) end
  return nil
 end
 function scene.digInsideChunk(ch,position,margin)
@@ -5844,7 +5953,7 @@ function scene.artifactStep()
     if Config.GemNodes.grip(ch.cube,a.cells)<=A.FREE then
      -- Up out of the pit to just over the ground (or over where it was).
      local from=part.Position
-     local ground=ch.origin.Y+ch.cube.height
+     local ground=ch.origin.Y+ch.cube.height+DigCube.terraceLift(from.X,from.Z)
      local hover=Vector3.new(from.X,math.max(from.Y,ground)+A.HOVER+A.HEIGHT*.5,from.Z)
      a.free=true;a.freeAt=now
      part:SetAttribute('From',from);part:SetAttribute('FreeAt',now);part:SetAttribute('Free',true)
@@ -5971,7 +6080,7 @@ end
 -- hole"): standing on the ground's top, no dug cell within ROPE.CLEAR.
 function scene.geodeClear(position)
  local R=Config.GemNodes.ROPE
- local ground=DigCube.GROUND
+ local ground=DigCube.GROUND+DigCube.terraceLift(position.X,position.Z)
  if position.Y<ground+1.2 then return false end
  for _,ring in ipairs({0,R.CLEAR*.4,R.CLEAR*.75,R.CLEAR}) do
   local n=ring==0 and 1 or 10
@@ -7622,7 +7731,7 @@ function scene.digLaunch(p,owner,cargo,material,stone,rareGem,position,color,nod
  local function floorAt(x,z)
   local top=scene.digSurface(x,z)
   if top then return top end
-  return scene.digFloorAt(x,z,DigCube.GROUND+6)
+  return scene.digFloorAt(x,z,DigCube.GROUND+DigCube.terraceLift(x,z)+6)
  end
  local arc=OreDrops.rawArc(position.X,position.Y,position.Z,vx,vy,vz,guess)
  local floor=floorAt(arc.landX,arc.landZ)

@@ -952,6 +952,9 @@ function View:stepPlot(now,root)
   x0,z0,x1,z1,serial=tonumber(a),tonumber(b),tonumber(c),tonumber(d),tonumber(e)
  end
  local show=digging and size~=nil and root~=nil and not self.refs.hidden()
+ -- (Standing on a terrace, DigCube.terraceLift, the ground is under your
+ -- feet, not the field's base height; in a pit it stays the base height.)
+ if ground and root then ground=math.max(ground,root.Position.Y-3) end
  self.root=root;self.ground=ground
  -- In and out on the film's curves (owner, Nov 26: "ui should animate in
  -- and out"): the bar rises from below, its slots turning in from 30
