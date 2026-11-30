@@ -328,6 +328,14 @@ function HV:build(conf: Configuration): any
   v.fill.Material=Enum.Material.Neon;v.fill.CastShadow=false
   v.drops=conf:GetAttribute('Drops') or 0
   v.free=1.6
+ elseif kind=='Bare' then
+  -- A body with no shell (the drone bay): the small dark core every drone
+  -- is under its shell, with a lit slit.
+  body.Size=Vector3.one*1.3;body.Color=SOOT;v.height,v.size=1.3,1.3
+  v.wedges={}
+  local slit=part(hull,'Slit',Vector3.new(.9,.12,.05),Color3.fromRGB(150,236,200));slit.Material=Enum.Material.Neon;slit.CastShadow=false
+  table.insert(v.wedges,{part=slit,offset=CFrame.new(0,.15,-.66)})
+  v.free=1.2
  else
   v.rope=Rope.new(model,{nodes=10,width=.18,color=CABLE,name='Cable',damp=.94})
   v.rope:show(false)
@@ -1164,6 +1172,7 @@ function HV:update()
   elseif v.kind=='Vacuum' then self:stepVacuum(v,serverNow,dt)
   elseif v.kind=='Seller' then self:stepSeller(v,serverNow,dt)
   elseif v.kind=='Research' then self:stepResearch(v,serverNow,dt)
+  elseif v.kind=='Bare' then
   else self:stepCharger(v,serverNow,dt) end
  end
  self:stepHeft(dt)

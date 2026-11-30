@@ -53,16 +53,31 @@ function I.validate(s)
  for k,v in pairs(s.counts) do if not I.ITEMS[k] or not integer(v,I.STACK) then return false,'Invalid item count' end end
  for k,v in pairs(s.sources) do if not I.ITEMS[k] or not integer(v,1e6) then return false,'Invalid item source' end end
  if not integer(s.found) or not integer(s.dry,1e6) then return false,'Invalid item progress' end
- if s.gadgets~=nil then
-  if type(s.gadgets)~='table' then return false,'Invalid gadgets' end
-  local used={}
-  for key,kind in pairs(s.gadgets) do
-   local index=type(key)=='string' and tonumber(string.match(key,'^Research:(%d+)$'))
-   if not index or index<1 or index>I.MAX_SHELLS or not I.ITEMS[kind] then return false,'Invalid gadget' end
-   used[kind]=(used[kind] or 0)+1
+ -- (Old saves from the bay's first day: research slots by index. Read once
+ -- into bodies, I.bodies.)
+ if s.gadgets~=nil and type(s.gadgets)~='table' then return false,'Invalid gadgets' end
+ local used={}
+ if s.bodies~=nil then
+  if type(s.bodies)~='table' or #s.bodies>I.MAX_BODIES then return false,'Invalid drone bodies' end
+  for i,body in pairs(s.bodies) do
+   if type(i)~='number' or i<1 or i>#s.bodies or i%1~=0 or type(body)~='table' then return false,'Invalid drone body' end
+   if body.shell~=nil and not I.HELPER_SHELL[body.shell] then return false,'Invalid shell' end
+   if body.gadget~=nil then
+    if not I.ITEMS[body.gadget] or body.shell~='Research' then return false,'Invalid gadget' end
+    used[body.gadget]=(used[body.gadget] or 0)+1
+   end
   end
-  for kind,n in pairs(used) do if n>(tonumber(s.sources[kind]) or 0) then return false,'Gadget without a formula' end end
  end
+ for kind,n in pairs(used) do if n>(tonumber(s.sources[kind]) or 0) then return false,'Gadget without a formula' end end
+ if s.extra~=nil then
+  if type(s.extra)~='table' then return false,'Invalid spare shells' end
+  for k,n in pairs(s.extra) do if not I.SHELLS[k] or not integer(n,100) then return false,'Invalid spare shell' end end
+ end
+ if s.bare~=nil then
+  if type(s.bare)~='table' then return false,'Invalid bare drones' end
+  for k,v in pairs(s.bare) do if type(k)~='string' or #k>120 or v~=true then return false,'Invalid bare drone' end end
+ end
+ if s.kit~=nil and not integer(s.kit,10) then return false,'Invalid test kit' end
  return true
 end
 -- The profile's item state, made on first use.
@@ -123,61 +138,198 @@ function I.grantSource(profile,kind)
  s.sources[kind]+=1
  return true
 end
--- Gadgets (the drone bay, DroneBayView): each research shell has one gadget
--- slot ('Research:<index>') holding a formula, or nothing; the formulas not
--- in a slot are in the backpack. A save from before the bay has no table:
--- its formulas go into the first shells in order (I.gadgets).
-I.MAX_SHELLS=8
-function I.slotKey(index) return 'Research:'..index end
-function I.gadgets(profile,shells)
+-- Bodies and shells (the drone bay, DroneBayView; owner, Nov 29: "there
+-- are no drone types. all drones are just one body. but you buy them shells
+-- ... make sure you can drag off shells"). Every helper drone is a body in
+-- `items.bodies` ({shell, gadget}); its shell sets its job (Helpers kinds),
+-- a body with none is bare and only follows you. Shells you own come from
+-- the Gear Shop (I.gearShells) plus spares (`items.extra`); the ones on no
+-- body lie in the backpack. Buying one brings a body wearing it. A research
+-- shell's body holds one formula, its gadget. The crew's miners wear mining
+-- shells: one dragged off leaves that miner bare (`items.bare`, its fleet
+-- id) and parked; a mining shell only fits a miner's body, the others only
+-- a helper's.
+I.MAX_BODIES=16
+I.HELPER_ORDER={'Vacuum','Seller','Charger','Research'}
+I.HELPER_SHELL={Vacuum=true,Seller=true,Charger=true,Research=true}
+I.SHELLS={Vacuum={color={124,214,96}},Seller={color={255,196,64}},Charger={color={90,200,255}},Research={color={120,220,90}},Mining={color={174,170,165}}}
+-- Shells bought, per kind: `level(id)` is the Gear Shop level of an entry.
+function I.gearShells(level)
+ return {Vacuum=1+level('vacbot'),Seller=1+level('seller'),Charger=level('charger'),Research=1+level('research')}
+end
+-- Every helper shell owned (bought and spare).
+function I.ownedShells(profile,gear)
  local s=I.state(profile)
- if s.gadgets==nil then
-  s.gadgets={}
-  local index=0
-  for _,k in ipairs(I.ORDER) do
-   for _=1,I.sources(profile,k) do
-    index+=1
-    if index<=math.min(shells or 1,I.MAX_SHELLS) then s.gadgets[I.slotKey(index)]=k end
+ local out={}
+ for _,k in ipairs(I.HELPER_ORDER) do out[k]=(gear[k] or 0)+(type(s.extra)=='table' and s.extra[k] or 0) end
+ return out
+end
+-- The bodies, made to match what was bought: one body per bought shell,
+-- each new one wearing a shell from the backpack. Old saves are laid out
+-- in the order above, their research slots' formulas kept.
+function I.bodies(profile,gear)
+ local s=I.state(profile)
+ local want=0
+ for _,k in ipairs(I.HELPER_ORDER) do want+=gear[k] or 0 end
+ want=math.min(want,I.MAX_BODIES)
+ if type(s.bodies)~='table' then
+  s.bodies={}
+  local research=0
+  for _,k in ipairs(I.HELPER_ORDER) do
+   for _=1,(gear[k] or 0) do
+    if #s.bodies>=want then break end
+    local body={shell=k}
+    if k=='Research' then
+     research+=1
+     local old=type(s.gadgets)=='table' and s.gadgets['Research:'..research]
+     if old and I.ITEMS[old] then body.gadget=old end
+    end
+    table.insert(s.bodies,body)
    end
   end
+  -- (Without the old slots, formulas go into research bodies in order.)
+  if type(s.gadgets)~='table' then
+   for _,kind in ipairs(I.ORDER) do
+    local n=I.sources(profile,kind)
+    for _,body in ipairs(s.bodies) do if n>0 and body.shell=='Research' and not body.gadget then body.gadget=kind;n-=1 end end
+   end
+  end
+  s.gadgets=nil
  end
- return s.gadgets
+ while #s.bodies<want do
+  -- (It wears what was just bought: the kind most bought over worn; else
+  -- any shell in the backpack.)
+  local loose=I.looseShells(profile,gear)
+  local worn={}
+  for _,body in ipairs(s.bodies) do if body.shell then worn[body.shell]=(worn[body.shell] or 0)+1 end end
+  local kind,best=nil,0
+  for _,k in ipairs(I.HELPER_ORDER) do
+   local over=(gear[k] or 0)-(worn[k] or 0)
+   if (loose[k] or 0)>0 and over>best then kind,best=k,over end
+  end
+  if not kind then for _,k in ipairs(I.HELPER_ORDER) do if (loose[k] or 0)>0 then kind=k;break end end end
+  table.insert(s.bodies,{shell=kind})
+ end
+ -- (Fewer bought than bodies: the bare ones go first, then the last.)
+ while #s.bodies>want do
+  local cut=#s.bodies
+  for i=#s.bodies,1,-1 do if s.bodies[i].shell==nil then cut=i;break end end
+  table.remove(s.bodies,cut)
+ end
+ return s.bodies
 end
--- The formula in research shell `index`, if any.
-function I.sourceFor(profile,index,shells)
- return I.gadgets(profile,shells)[I.slotKey(index)]
+-- Shells in the backpack: helper shells owned and on no body, and one mining
+-- shell per bare miner (`fleet`: the fleet's ids, when known).
+function I.looseShells(profile,gear,fleet)
+ local s=I.state(profile)
+ local owned=I.ownedShells(profile,gear)
+ local worn={}
+ for _,body in ipairs(type(s.bodies)=='table' and s.bodies or {}) do if body.shell then worn[body.shell]=(worn[body.shell] or 0)+1 end end
+ local out={}
+ for _,k in ipairs(I.HELPER_ORDER) do out[k]=math.max(0,owned[k]-(worn[k] or 0)) end
+ local mining=0
+ if type(s.bare)=='table' then
+  for id in pairs(s.bare) do if not fleet or fleet[id] then mining+=1 end end
+ end
+ out.Mining=mining
+ return out
 end
--- Formulas of `kind` in the backpack (held, not in a slot).
-function I.free(profile,kind,shells)
+function I.bodyIndex(ref)
+ local i=type(ref)=='string' and tonumber(string.match(ref,'^B(%d+)$'))
+ return i
+end
+function I.crewId(ref)
+ return type(ref)=='string' and string.match(ref,'^C(.+)$') or nil
+end
+-- The formula in helper body `index`, if it wears a research shell.
+function I.gadgetOf(profile,index,gear)
+ local body=I.bodies(profile,gear)[index]
+ return body and body.shell=='Research' and body.gadget or nil
+end
+-- Formulas of `kind` in the backpack (held, in no body).
+function I.free(profile,kind,gear)
  local n=I.sources(profile,kind)
- for _,k in pairs(I.gadgets(profile,shells)) do if k==kind then n-=1 end end
+ for _,body in ipairs(I.bodies(profile,gear)) do if body.gadget==kind then n-=1 end end
  return math.max(0,n)
 end
--- Move a formula (the bay's drag): `from` a slot key or nil (the backpack),
--- `to` a slot key or nil (the backpack), `kind` the formula when it comes
--- from the backpack. Two slots swap; a slot filled from the backpack sends
--- what it held back there. `shells`: research shells the player has.
-function I.move(profile,from,to,kind,shells)
- local g=I.gadgets(profile,shells)
- local function valid(key)
-  local index=type(key)=='string' and tonumber(string.match(key,'^Research:(%d+)$'))
-  return index~=nil and index>=1 and index<=math.min(shells,I.MAX_SHELLS)
- end
- if from~=nil and not valid(from) then return false end
- if to~=nil and not valid(to) then return false end
+-- The bay's drag. what: 'gadget' or 'shell'; from/to: 'B<i>' (a helper
+-- body), 'C<fleet id>' (a miner) or nil (the backpack); kind: what comes
+-- from the backpack. `fleet`: {[id]=true} of the miners you own. True if
+-- it moved.
+function I.move(profile,what,from,to,kind,gear,fleet)
+ local s=I.state(profile)
+ local bodies=I.bodies(profile,gear)
+ local function body(ref) local i=I.bodyIndex(ref);return i and bodies[i] or nil end
+ local function miner(ref) local id=I.crewId(ref);return id and fleet[id] and id or nil end
  if from==nil and to==nil then return false end
- if from~=nil and to~=nil then
-  if from==to or g[from]==nil then return false end
-  g[from],g[to]=g[to],g[from]
+ if from~=nil and from==to then return false end
+ if what=='gadget' then
+  local a,b=from and body(from),to and body(to)
+  if (from and not a) or (to and not b) then return false end
+  if b and b.shell~='Research' then return false end
+  if a and b then
+   if not a.gadget then return false end
+   if a.shell~='Research' then return false end
+   a.gadget,b.gadget=b.gadget,a.gadget
+   return true
+  end
+  if a then if not a.gadget then return false end;a.gadget=nil;return true end
+  if not I.ITEMS[kind] or I.free(profile,kind,gear)<1 then return false end
+  b.gadget=kind
+  return true
+ elseif what=='shell' then
+  s.bare=type(s.bare)=='table' and s.bare or {}
+  local fromBody,toBody=from and body(from),to and body(to)
+  local fromMiner,toMiner=from and miner(from),to and miner(to)
+  if from and not (fromBody or fromMiner) then return false end
+  if to and not (toBody or toMiner) then return false end
+  -- Off into the backpack.
+  if to==nil then
+   if fromBody then if not fromBody.shell then return false end;fromBody.shell=nil;fromBody.gadget=nil;return true end
+   if s.bare[fromMiner] then return false end
+   s.bare[fromMiner]=true;return true
+  end
+  -- Between two bodies: they swap (a miner's only with a miner's: no-op).
+  if from~=nil then
+   if fromBody and toBody then
+    if not fromBody.shell then return false end
+    fromBody.shell,toBody.shell=toBody.shell,fromBody.shell
+    if fromBody.shell~='Research' then fromBody.gadget=nil end
+    if toBody.shell~='Research' then toBody.gadget=nil end
+    return true
+   end
+   if fromMiner and toMiner then
+    if s.bare[fromMiner] or not s.bare[toMiner] then return false end
+    s.bare[fromMiner]=true;s.bare[toMiner]=nil;return true
+   end
+   return false
+  end
+  -- From the backpack.
+  local loose=I.looseShells(profile,gear,fleet)
+  if (loose[kind] or 0)<1 then return false end
+  if kind=='Mining' then
+   if not toMiner or not s.bare[toMiner] then return false end
+   s.bare[toMiner]=nil
+   return true
+  end
+  if not toBody or not I.HELPER_SHELL[kind] then return false end
+  toBody.shell=kind
+  if kind~='Research' then toBody.gadget=nil end
   return true
  end
- if from~=nil then
-  if g[from]==nil then return false end
-  g[from]=nil
-  return true
- end
- if not I.ITEMS[kind] or I.free(profile,kind,shells)<1 then return false end
- g[to]=kind
+ return false
+end
+-- A few things to try the bay with, once per profile (Studio only: Server
+-- scene.itemKit): bombs, formulas and two spare shells.
+I.KIT={counts={Sticky=3},sources={Sticky=2},extra={Research=1,Vacuum=1}}
+function I.kit(profile)
+ local s=I.state(profile)
+ if s.kit then return false end
+ s.kit=1
+ for k,n in pairs(I.KIT.counts) do s.counts[k]=math.min(I.STACK,(s.counts[k] or 0)+n) end
+ for k,n in pairs(I.KIT.sources) do s.sources[k]=(s.sources[k] or 0)+n end
+ s.extra=type(s.extra)=='table' and s.extra or {}
+ for k,n in pairs(I.KIT.extra) do s.extra[k]=(s.extra[k] or 0)+n end
  return true
 end
 return I

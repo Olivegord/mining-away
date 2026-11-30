@@ -91,7 +91,8 @@ H.COUNT_EVERY=1
 H.WORKING={Vacuum={Fly=true,Suck=true,Approach=true,Hook=true,Feed=true},
  Seller={Approach=true,Hook=true,Pull=true,Pop=true,Reel=true,Carry=true,Drop=true,Back=true},
  Charger={Fly=true,Plug=true,Charge=true},
- Research={Study=true,Drop=true}}
+ Research={Study=true,Drop=true},
+ Bare={}}
 
 function H.new(ctx: any)
  local self=setmetatable({ctx=ctx,players={},publishAt=0,countAt=0},H)
@@ -100,31 +101,28 @@ function H.new(ctx: any)
  return self
 end
 
--- How many of each this player has: a free vacuum drone for everyone, the
--- rest from the Crew shop (Shops.GEAR vacbot, seller, charger).
-function H:counts(p: any): {[string]:number}
- local gear=self.ctx.gearLevel
+-- One helper per body (the drone bay, Items.bodies; owner, Nov 29: "all
+-- drones are just one body. but you buy them shells"): its shell is its
+-- kind; a body with no shell is 'Bare' and only keeps you company. A body
+-- whose shell changes is a new helper (it drops in over you).
+function H:wanted(p: any): {string}
  -- (A new player has none until their first Mining Drone: Server ctx.starting.)
- if self.ctx.starting and self.ctx.starting(p) then return {Vacuum=0,Seller=0,Charger=0,Research=0} end
- -- (Research shells: one free, more bought; each copies the formula in its
- -- gadget slot, set in the drone bay.)
- return {Vacuum=1+gear(p,'vacbot'),Seller=1+gear(p,'seller'),Charger=gear(p,'charger'),Research=1+gear(p,'research')}
+ if self.ctx.starting and self.ctx.starting(p) then return {} end
+ return self.ctx.bodies(p)
 end
-
-local ORDER={'Vacuum','Seller','Charger','Research'}
 function H:sync(p: any)
  local rec=self.players[p]
  if not rec then rec={p=p,list={}};self.players[p]=rec end
- local want=self:counts(p)
- local have={Vacuum=0,Seller=0,Charger=0,Research=0}
+ local want=self:wanted(p)
+ local kept={}
  for i=#rec.list,1,-1 do
   local h=rec.list[i]
-  have[h.kind]+=1
-  if have[h.kind]>want[h.kind] then self:retire(h);table.remove(rec.list,i) end
+  if want[h.index]~=h.kind or kept[h.index] then self:retire(h);table.remove(rec.list,i) else kept[h.index]=true end
  end
- for _,kind in ipairs(ORDER) do
-  for index=have[kind]+1,want[kind] do table.insert(rec.list,self:spawn(p,kind,index)) end
+ for index,kind in ipairs(want) do
+  if not kept[index] then table.insert(rec.list,self:spawn(p,kind,index)) end
  end
+ table.sort(rec.list,function(a,b) return a.index<b.index end)
 end
 
 function H:spawn(p: any,kind: string,index: number): any
@@ -666,6 +664,10 @@ function H:step(dt: number)
    elseif h.kind=='Vacuum' then self:stepVacuum(h,root,now,dt)
    elseif h.kind=='Seller' then self:stepSeller(h,root,now,dt)
    elseif h.kind=='Research' then self:stepResearch(h,root,now,dt)
+   elseif h.kind=='Bare' then
+    -- A body with no shell: it only keeps you company.
+    if h.state~='Follow' then h.state='Follow';h.phaseAt=now end
+    if root then self:fly(h,self:followPoint(h,root,H.RESEARCH,now),dt,1,false,true) end
    else self:stepCharger(h,root,now,dt) end
    -- Never left far behind (a respawn, a teleport); a nap there is cut short.
    if root and (h.pos-root.Position).Magnitude>400 and not h.station then

@@ -5,23 +5,30 @@
 -- square from your research thingy inventory into the gadget section, and
 -- they switch spots ... responsive, fun, and simple without ANY explanatory
 -- text"; "use viewport frames to show the actual drones and 3d models of
--- stuff").
+-- stuff"; "viewport models are VERY laggy. also make sure you can drag off
+-- shells, and start the inventory out with a few test items").
 --
 -- One screen in the Flat language (the Gear Shop's: blurred world, ore mesh
 -- panel, dusk head, ember close), no words at all:
---   * the grid: one square per drone you own, each a ViewportFrame with a
---     copy of that drone's real model off the field (the crew's View_<id>,
---     the helpers' hulls), turning slowly. A research drone wears a small
---     square of its formula's colour and a bar of its copy's progress.
---   * the sidebar (press a drone): the drone big, and two slots: its shell
---     (the body it wears) and its gadget (a research shell's formula).
---   * the backpack (scrollable squares): every formula not in a slot, and
---     your items with their count.
--- Drag a formula onto a gadget slot (the sidebar's, or a research drone's
--- square in the grid) and it goes in; what was there comes back. Drag a
--- gadget out onto the backpack to take it off; between two drones they
--- swap. A tap on a backpack formula puts it in the selected drone. Server:
--- SetGadget (Items.move). Opens with its square at the top right, or B.
+--   * the grid: a square per drone body you own, each a ViewportFrame with
+--     a copy of that drone's real model off the field (the crew's View_<id>,
+--     the helpers' hulls). A research drone wears a small square of its
+--     formula's colour and a bar of its copy's progress.
+--   * the sidebar (press a drone): the drone big, its shell and its gadget.
+--   * the backpack (scrollable squares, stacks with counts): shells on no
+--     body, formulas in no drone, and your items.
+-- Drag anything from a slot to a slot (Items.move, server BayMove): a shell
+-- onto a body (a miner's mining shell only onto a miner, the others only
+-- onto a helper), a formula onto a research drone's gadget; what was there
+-- comes back to the backpack, two drones swap, and onto the backpack takes
+-- it off. A tap on a backpack square puts it on the drone in the sidebar; a
+-- tap on a filled sidebar slot takes it off. Opens with its square at the
+-- top right, or B.
+--
+-- Cheap to draw: a ViewportFrame redraws only when its camera or contents
+-- change, so every square stands still at a three-quarter view; only the
+-- big drone in the sidebar and the square in your hand turn. Copies keep
+-- at most MAX_PARTS of a model's largest visible parts.
 local Players=game:GetService('Players')
 local UIS=game:GetService('UserInputService')
 local RS=game:GetService('ReplicatedStorage')
@@ -31,41 +38,45 @@ local HEAD,PAD,GAP=48,16,8
 local CELL=104 -- a drone's square
 local SLOT=68 -- a backpack square
 local SIDE=264 -- the sidebar
+local MAX_PARTS=48
 local GREY=Color3.fromRGB(174,170,165)
 local SOOT=Color3.fromRGB(70,66,66)
-local ORDER={Research=1,Vacuum=2,Seller=3,Charger=4}
+local ORDER={Research=1,Vacuum=2,Seller=3,Charger=4,Bare=5}
 
 ------------------------------------------------------------------ 3d
--- A copy of a live model's visible parts, anchored, with nothing that moves
--- or glows on its own (emitters, beams, scripts).
+-- A copy of a model's visible parts (the largest MAX_PARTS), anchored, with
+-- nothing that moves or glows on its own.
 local function copyParts(src)
+ local list={}
+ for _,p in ipairs(src:IsA('BasePart') and {src} or src:GetDescendants()) do
+  if p:IsA('BasePart') and p.Transparency<.98 and p.Size.Magnitude<40 and p.Size.Magnitude>.08 then table.insert(list,p) end
+ end
+ if #list==0 then return nil end
+ table.sort(list,function(a,b) return a.Size.Magnitude>b.Size.Magnitude end)
  local m=Instance.new('Model')
- local list=src:IsA('BasePart') and {src} or src:GetDescendants()
- for _,p in ipairs(list) do
-  if p:IsA('BasePart') and p.Transparency<.98 and p.Size.Magnitude<40 then
-   local ok,c=pcall(function() return p:Clone() end)
-   if ok and c then
-    for _,ch in ipairs(c:GetChildren()) do
-     if not (ch:IsA('SpecialMesh') or ch:IsA('Decal') or ch:IsA('Texture') or ch:IsA('SurfaceAppearance')) then ch:Destroy() end
-    end
-    c.Anchored=true;c.CanCollide=false;c.LocalTransparencyModifier=0;c.Parent=m
+ for i=1,math.min(#list,MAX_PARTS) do
+  local ok,c=pcall(function() return list[i]:Clone() end)
+  if ok and c then
+   for _,ch in ipairs(c:GetChildren()) do
+    if not (ch:IsA('SpecialMesh') or ch:IsA('Decal') or ch:IsA('Texture') or ch:IsA('SurfaceAppearance')) then ch:Destroy() end
    end
+   c.Anchored=true;c.CanCollide=false;c.CastShadow=false;c.LocalTransparencyModifier=0;c.Parent=m
   end
  end
- return #m:GetChildren()>0 and m or (m:Destroy() or nil)
+ return m
 end
 local function block(parent,size,color,cf,material,transparency,shape)
- local p=Instance.new('Part');p.Anchored=true;p.CanCollide=false;p.Size=size;p.Color=color
+ local p=Instance.new('Part');p.Anchored=true;p.CanCollide=false;p.CastShadow=false;p.Size=size;p.Color=color
  p.Material=material or Enum.Material.SmoothPlastic;p.Transparency=transparency or 0;p.CFrame=cf or CFrame.new()
  if shape then p.Shape=shape end
  p.Parent=parent
  return p
 end
--- The plain grey cube every drone is (DroneNap.plainCube), when no live
--- model is near enough to copy.
-local function cube()
+-- The small dark core every drone is under its shell.
+local function core()
  local m=Instance.new('Model')
- block(m,Vector3.one*2.1,GREY)
+ block(m,Vector3.one*1.3,SOOT)
+ block(m,Vector3.new(.9,.12,.05),Color3.fromRGB(150,236,200),CFrame.new(0,.15,-.66),Enum.Material.Neon)
  return m
 end
 -- A formula: a glass vial, lit inside in its item's colour, a dark cap.
@@ -84,7 +95,23 @@ local function bomb(color)
  block(m,Vector3.one*.26,Color3.fromRGB(255,176,64),CFrame.new(0,1.15,0),Enum.Material.Neon,0,Enum.PartType.Ball)
  return m
 end
--- A ViewportFrame looking at a model, its camera circling it.
+-- A shell on its own: the helpers' modelled ones (DroneMeshes), else the
+-- grey cube, marked by what it does.
+local function shell(kind)
+ local meshes=RS:FindFirstChild('DroneMeshes')
+ local t=meshes and (kind=='Vacuum' or kind=='Seller') and meshes:FindFirstChild(kind=='Seller' and 'Puller' or 'Vacuum')
+ local m=t and copyParts(t)
+ if m then return m end
+ m=Instance.new('Model')
+ block(m,Vector3.one*2.1,GREY)
+ if kind=='Research' then
+  block(m,Vector3.new(.9,.7,.9),Color3.fromRGB(220,236,232),CFrame.new(0,1.4,0),Enum.Material.Glass,.5)
+ elseif kind=='Charger' then
+  block(m,Vector3.new(.5,.5,.5),SOOT,CFrame.new(0,-1.3,0))
+ end
+ return m
+end
+-- A ViewportFrame looking at a model from a three-quarter view.
 local function viewport(parent,z,props)
  local vp=Instance.new('ViewportFrame');vp.BackgroundTransparency=1;vp.BorderSizePixel=0
  vp.Size=UDim2.fromScale(1,1);vp.ZIndex=z;vp.Ambient=Color3.fromRGB(176,170,184);vp.LightColor=Color3.new(1,1,1)
@@ -92,7 +119,12 @@ local function viewport(parent,z,props)
  for k,v in pairs(props or {}) do vp[k]=v end
  local cam=Instance.new('Camera');cam.FieldOfView=28;cam.Parent=vp;vp.CurrentCamera=cam
  vp.Parent=parent
- return {vp=vp,cam=cam,phase=math.random()*6.28,speed=.55}
+ return {vp=vp,cam=cam,angle=.75,speed=.5}
+end
+local function aim(v,tilt)
+ if not v.model then return end
+ local d=v.radius/math.tan(math.rad(14))*1.02
+ v.cam.CFrame=CFrame.lookAt(v.center+Vector3.new(math.sin(v.angle)*d,d*(tilt or .42),math.cos(v.angle)*d),v.center)
 end
 local function show(v,model)
  if v.model then v.model:Destroy() end
@@ -101,37 +133,35 @@ local function show(v,model)
  model.Parent=v.vp
  local cf,size=model:GetBoundingBox()
  v.center=cf.Position;v.radius=math.max(.6,size.Magnitude*.5)
+ aim(v)
 end
-local function turn(v,t,tilt)
+local function turn(v,dt,tilt)
  if not v.model then return end
- local d=v.radius/math.tan(math.rad(14))*1.02
- local a=v.phase+t*v.speed
- v.cam.CFrame=CFrame.lookAt(v.center+Vector3.new(math.sin(a)*d,d*(tilt or .42),math.cos(a)*d),v.center)
+ v.angle+=dt*v.speed
+ aim(v,tilt)
 end
 
 ------------------------------------------------------------------ build
 function B.new(ctx)
  local F=ctx.flat
- local self=setmetatable({ctx=ctx,F=F,cells={},bag={},views={},open=false,shown={}},B)
+ local self=setmetatable({ctx=ctx,F=F,cells={},bag={},open=false},B)
  local gui=F.new('ScreenGui',ctx.parent,{Name='DroneBay',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,
   ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
  self.gui=gui
  local veil=F.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=F.C.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
- veil.Activated:Connect(function()
-  -- (Only a press outside the panel closes it. The screen ignores the top
-  -- bar inset, as GetMouseLocation does.)
-  if not self:inside(self.panel,UIS:GetMouseLocation()) then self:close() end
- end)
+ -- (Only a press outside the panel closes it. The screen ignores the top
+ -- bar inset, as GetMouseLocation does.)
+ veil.Activated:Connect(function() if not self:inside(self.panel,UIS:GetMouseLocation()) then self:close() end end)
  self.veil=veil
  local panel=F.new('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=F.C.bone,ZIndex=2,ClipsDescendants=true})
- F.mesh(panel,'ore')
+ F.mesh(panel,'ore',nil,true)
  self.panel=panel
- local head=F.block(panel,F.C.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3});F.mesh(head,'dusk')
+ local head=F.block(panel,F.C.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3});F.mesh(head,'dusk',nil,true)
  local close=F.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=F.C.soot,mesh='ember',onClick=function() self:close() end})
  close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);F.cross(close.root,F.C.bone,2)
  -- In the head: a square per drone you own, lit for the one in the sidebar.
  self.pips=F.new('Frame',head,{BackgroundTransparency=1,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(1,-HEAD-PAD*2,1,0),ZIndex=4})
- local band=F.grainBlock(panel,Color3.new(1,1,1),.25,{Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,4),ZIndex=3})
+ local band=F.block(panel,Color3.new(1,1,1),{Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,4),ZIndex=3})
  F.linear(band,F.SPECTRUM)
  -- The drones.
  local grid=F.new('ScrollingFrame',panel,{Name='Drones',BackgroundTransparency=1,ZIndex=3,ScrollingDirection=Enum.ScrollingDirection.Y,
@@ -140,16 +170,16 @@ function B.new(ctx)
  F.new('UIPadding',grid,{PaddingLeft=UDim.new(0,PAD),PaddingRight=UDim.new(0,PAD),PaddingTop=UDim.new(0,PAD),PaddingBottom=UDim.new(0,PAD)})
  self.grid=grid
  -- The sidebar: the drone big, its shell and its gadget.
- local side=F.new('Frame',panel,{Name='Side',BackgroundColor3=F.C.soot,ZIndex=6,ClipsDescendants=true})
- F.mesh(side,'dusk')
+ local side=F.new('Frame',panel,{Name='Side',BackgroundColor3=F.C.soot,ZIndex=6,ClipsDescendants=true,Visible=false})
+ F.mesh(side,'dusk',nil,true)
  self.side=side
- self.big=viewport(side,8,{Name='Drone'});self.big.speed=.4
+ self.big=viewport(side,8,{Name='Drone'});self.big.speed=.45
  local function slot(name)
   local s=F.new('TextButton',side,{Name=name,Text='',AutoButtonColor=false,BackgroundColor3=F.C.coal,ZIndex=8,Selectable=false})
   local inner=F.new('Frame',s,{BackgroundColor3=F.C.soot,BackgroundTransparency=.35,Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),ZIndex=8})
   local v=viewport(s,10,{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8)})
-  local scale=F.new('UIScale',s,{})
-  return {button=s,inner=inner,view=v,scale=scale}
+  F.new('UIScale',s,{})
+  return {button=s,inner=inner,view=v}
  end
  self.shellSlot=slot('Shell')
  self.gadgetSlot=slot('Gadget')
@@ -158,21 +188,21 @@ function B.new(ctx)
  for _,c in ipairs(self.gadgetCross:GetChildren()) do c.ZIndex=12 end
  -- The copy's progress, along the gadget slot's foot.
  self.gadgetBar=F.block(self.gadgetSlot.button,F.VIVID.go,{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,4,1,-4),Size=UDim2.new(0,0,0,6),ZIndex=11})
- self:hookDrag(self.gadgetSlot.button,function() return self:gadgetPick() end)
- self.gadgetSlot.button.Activated:Connect(function() end)
+ self:hookDrag(self.shellSlot.button,function() return self:slotPick('shell') end)
+ self:hookDrag(self.gadgetSlot.button,function() return self:slotPick('gadget') end)
  -- The backpack.
  local bag=F.new('ScrollingFrame',panel,{Name='Backpack',BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,ZIndex=3,
   ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=F.C.ash,CanvasSize=UDim2.new(),
   AutomaticCanvasSize=Enum.AutomaticSize.Y,Selectable=false})
- F.grain(bag,.05,3)
  F.new('UIGridLayout',bag,{CellPadding=UDim2.fromOffset(GAP,GAP),CellSize=UDim2.fromOffset(SLOT,SLOT),SortOrder=Enum.SortOrder.LayoutOrder})
  F.new('UIPadding',bag,{PaddingLeft=UDim.new(0,PAD),PaddingRight=UDim.new(0,PAD),PaddingTop=UDim.new(0,PAD),PaddingBottom=UDim.new(0,PAD)})
  self.bagFrame=bag
  -- What you drag, above everything.
- local drag=F.new('Frame',gui,{Name='Held',BackgroundColor3=F.C.soot,Size=UDim2.fromOffset(SLOT,SLOT),AnchorPoint=Vector2.new(.5,.5),Visible=false,ZIndex=40})
- F.mesh(drag,'dusk',{ZIndex=40})
- F.new('UIStroke',drag,{Color=F.C.bone,Thickness=3,LineJoinMode=Enum.LineJoinMode.Miter})
- self.held=drag;self.heldView=viewport(drag,42);self.heldView.speed=2.2
+ local held=F.new('Frame',gui,{Name='Held',BackgroundColor3=F.C.soot,Size=UDim2.fromOffset(SLOT,SLOT),AnchorPoint=Vector2.new(.5,.5),Visible=false,ZIndex=40})
+ F.mesh(held,'dusk',{ZIndex=40},true)
+ F.new('UIStroke',held,{Color=F.C.bone,Thickness=3,LineJoinMode=Enum.LineJoinMode.Miter})
+ F.new('UIScale',held,{})
+ self.held=held;self.heldView=viewport(held,42);self.heldView.speed=2.4
  -- The launcher: a square of four squares beside the sound button.
  if ctx.hud then
   local l=F.new('TextButton',ctx.hud,{Name='DroneBay',Text='',AutoButtonColor=false,BackgroundColor3=F.C.bone,Size=UDim2.fromOffset(40,40),
@@ -198,7 +228,7 @@ function B.new(ctx)
 end
 function B:inside(o,point)
  local p,s=o.AbsolutePosition,o.AbsoluteSize
- return point.X>=p.X and point.X<=p.X+s.X and point.Y>=p.Y and point.Y<=p.Y+s.Y
+ return o.Visible and point.X>=p.X and point.X<=p.X+s.X and point.Y>=p.Y and point.Y<=p.Y+s.Y
 end
 function B:play(name,opts) if self.ctx.audio then self.ctx.audio:play(name,nil,opts) end end
 function B:pop(o,k)
@@ -206,35 +236,46 @@ function B:pop(o,k)
  s.Scale=k or 1.18;self.F.tween(s,.35,{Scale=1},Enum.EasingStyle.Back)
 end
 function B:shake(o)
- local base=o.Rotation
- for i,r in ipairs({8,-6,4,-2,0}) do task.delay(.04*i,function() if o.Parent then o.Rotation=base+r end end) end
+ for i,r in ipairs({8,-6,4,-2,0}) do task.delay(.04*i,function() if o.Parent then o.Rotation=r end end) end
 end
 
 ------------------------------------------------------------------ data
-function B:shells(p)
+function B:gear(p)
  local Shops=self.ctx.shops
- return 1+(Shops and Shops.gearLevel(p,'research') or 0)
+ return self.ctx.items.gearShells(function(id) return Shops.gearLevel(p,id) end)
 end
--- Your drones: research shells first (they hold gadgets), the other
--- helpers, then the crew.
+function B:fleetSet(p)
+ local out={}
+ for _,e in ipairs(p.fleet or {}) do if type(e)=='table' and e.id then out[e.id]=true end end
+ return out
+end
+-- Your drones: the helper bodies (research shells first), then the crew's
+-- miners. ref: what the server calls it ('B<i>' or 'C<id>').
 function B:drones(p)
  local Items=self.ctx.items
  local me=Players.LocalPlayer
  local out={}
+ local bodies=Items.bodies(p,self:gear(p))
  local folder=self.ctx.net and self.ctx.net:FindFirstChild('Helpers')
+ local confs={}
  if folder and me then
   for _,conf in ipairs(folder:GetChildren()) do
-   if conf:GetAttribute('Owner')==me.UserId then
-    local kind=conf:GetAttribute('Kind') or 'Vacuum'
-    local index=conf:GetAttribute('Index') or 1
-    table.insert(out,{key=conf.Name,kind=kind,conf=conf,order=(ORDER[kind] or 5)*100+index,
-     slot=kind=='Research' and Items.slotKey(index) or nil})
-   end
+   if conf:GetAttribute('Owner')==me.UserId then confs[conf:GetAttribute('Index') or 0]=conf end
   end
  end
- local fleet=p and (p.activeFleet or p.fleet) or {}
- for i,e in ipairs(fleet) do
-  if type(e)=='table' and e.id then table.insert(out,{key='crew:'..e.id,crew=true,id=e.id,kind=e.role or 'Miner',order=1000+i}) end
+ for i,body in ipairs(bodies) do
+  local kind=body.shell or 'Bare'
+  local conf=confs[i]
+  table.insert(out,{key='B'..i..':'..kind,ref='B'..i,helper=true,index=i,kind=kind,shell=body.shell,gadget=body.gadget,
+   research=body.shell=='Research',conf=conf and conf:GetAttribute('Kind')==kind and conf or nil,order=(ORDER[kind] or 6)*100+i})
+ end
+ local bare=type(p.items)=='table' and type(p.items.bare)=='table' and p.items.bare or {}
+ for i,e in ipairs(p.fleet or {}) do
+  if type(e)=='table' and e.id then
+   local off=bare[e.id]==true
+   table.insert(out,{key='C'..e.id..(off and ':bare' or ''),ref='C'..e.id,crew=true,id=e.id,kind=off and 'Bare' or 'Mining',
+    shell=not off and 'Mining' or nil,order=1000+i})
+  end
  end
  table.sort(out,function(a,b) return a.order<b.order end)
  return out
@@ -242,31 +283,24 @@ end
 function B:droneModel(d)
  local fx=self.ctx.localFX
  local src
- if fx then
+ if fx and d.shell then
   if d.crew then src=fx:FindFirstChild('View_'..tostring(d.id))
-  else
+  elseif d.conf then
    local f=fx:FindFirstChild('HelperDrones')
-   local m=f and f:FindFirstChild('Helper_'..d.key)
+   local m=f and f:FindFirstChild('Helper_'..d.conf.Name)
    src=m and (m:FindFirstChild('Hull') or m)
   end
  end
  local model=src and copyParts(src)
- if not model and not d.crew then
-  -- (A helper's modelled shell, straight from the meshes the server loads.)
-  local meshes=RS:FindFirstChild('DroneMeshes')
-  local t=meshes and meshes:FindFirstChild(d.kind=='Seller' and 'Puller' or d.kind)
-  model=t and copyParts(t)
- end
- return model or cube()
+ if model then return model end
+ if not d.shell then return core() end
+ return shell(d.shell)
 end
-function B:itemModel(kind,source)
- local Items=self.ctx.items
- local item=Items.ITEMS[kind]
+function B:thingModel(t)
+ if t.what=='shell' then return shell(t.kind) end
+ local item=self.ctx.items.ITEMS[t.kind]
  local color=item and Color3.fromRGB(item.color[1],item.color[2],item.color[3]) or GREY
- return source and vial(color) or bomb(color)
-end
-function B:gadgets(p)
- return self.ctx.items.gadgets(p,self:shells(p))
+ return t.what=='gadget' and vial(color) or bomb(color)
 end
 
 ------------------------------------------------------------------ cells
@@ -275,7 +309,6 @@ function B:cell(d,i)
  local c=self.cells[d.key]
  if not c then
   local b=F.new('TextButton',self.grid,{Name=d.key,Text='',AutoButtonColor=false,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,ZIndex=4,Selectable=false})
-  local _,grain=F.grain(b,0,4)
   local v=viewport(b,5)
   local stroke=F.new('UIStroke',b,{Color=F.VIVID.go,Thickness=0,LineJoinMode=Enum.LineJoinMode.Miter})
   local scale=F.new('UIScale',b,{Scale=0})
@@ -284,9 +317,7 @@ function B:cell(d,i)
   local badge=F.block(b,SOOT,{AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-6,1,-12),Size=UDim2.fromOffset(18,18),ZIndex=7,Visible=false})
   local hole=F.block(badge,F.C.paper,{Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(10,10),ZIndex=8})
   local bar=F.block(b,F.VIVID.go,{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,6,1,-4),Size=UDim2.new(0,0,0,4),ZIndex=7,Visible=false})
-  c={d=d,button=b,view=v,stroke=stroke,scale=scale,grain=grain,badge=badge,hole=hole,bar=bar,born=os.clock()}
-  b.MouseEnter:Connect(function() grain.ImageTransparency=.82 end)
-  b.MouseLeave:Connect(function() grain.ImageTransparency=1 end)
+  c={d=d,button=b,view=v,stroke=stroke,scale=scale,badge=badge,hole=hole,bar=bar}
   self:hookDrag(b,function() return self:cellPick(c) end)
   self.cells[d.key]=c
   show(v,self:droneModel(d))
@@ -297,19 +328,24 @@ function B:cell(d,i)
  c.button.LayoutOrder=i
  return c
 end
-function B:select(key)
- if self.selected==key then return end
- self.selected=key
+function B:selectedCell()
+ for _,c in pairs(self.cells) do if c.d.ref==self.selected then return c end end
+ return nil
+end
+function B:select(ref)
+ if self.selected==ref and self.side.Visible then return end
+ self.selected=ref
  self:play('click',{level=.6,pitch=1.2})
- local c=self.cells[key]
- if c then self:pop(c.button,1.1);show(self.big,self:droneModel(c.d)) end
- self.sideAt=os.clock()
+ self.shownBig=nil
+ self:refresh()
  self:layout()
+ local c=self:selectedCell()
+ if c then self:pop(c.button,1.1) end
 end
 
 ------------------------------------------------------------------ drag
--- Squares you can press (a tap) or pick up (a drag). pick() returns what is
--- under the finger: {tap=fn, drag={kind, from, model}} (either may be nil).
+-- Squares you can press (a tap) or pick up (a drag). pick() returns
+-- {tap=fn, drag={what, kind, from}} (either may be nil).
 function B:hookDrag(button,pick)
  button.InputBegan:Connect(function(input)
   if input.UserInputType~=Enum.UserInputType.MouseButton1 and input.UserInputType~=Enum.UserInputType.Touch then return end
@@ -333,18 +369,18 @@ function B:dragMove(input)
  if not pr.dragging and pr.what.drag and (at-pr.start).Magnitude>6 then
   pr.dragging=true
   self.held.Visible=true
-  show(self.heldView,pr.what.drag.model())
+  show(self.heldView,self:thingModel(pr.what.drag))
   self.held.Rotation=0;self:pop(self.held,1.25)
   self:play('click',{level=.5,pitch=1.5})
  end
  if pr.dragging then
   -- It leans the way it is swung.
   local last=pr.last or at
-  pr.lean=((pr.lean or 0)*.7+(at.X-last.X)*.9)
+  pr.lean=(pr.lean or 0)*.7+(at.X-last.X)*.9
   pr.last=at
   self.held.Position=UDim2.fromOffset(at.X,at.Y)
   self.held.Rotation=math.clamp(pr.lean,-24,24)
-  self.hover=self:dropTarget(at)
+  self.hover=self:dropTarget(at,pr.what.drag)
  end
 end
 function B:dragEnd(input)
@@ -354,72 +390,73 @@ function B:dragEnd(input)
  self.press=nil
  if pr.dragging then
   self.held.Visible=false
-  local at=self:pointer(input)
-  local target=self:dropTarget(at)
+  local target=self:dropTarget(self:pointer(input),pr.what.drag)
   self.hover=nil
-  if not self:drop(pr.what.drag,target) then
-   self:shake(pr.button);self:play('geode_reject',{level=.3})
-  end
+  if not self:drop(pr.what.drag,target) then self:shake(pr.button);self:play('geode_reject',{level=.3}) end
  elseif pr.what.tap and os.clock()-pr.at<.6 then
   pr.what.tap()
  end
 end
--- What lies under the pointer: a gadget slot (a research drone's), the
--- backpack, or nothing. {slot=key} or {bag=true}.
-function B:dropTarget(at)
- local p=at
- if self.side.Visible and self:inside(self.gadgetSlot.button,p) then
-  local c=self.cells[self.selected or '']
-  if c and c.d.slot then return {slot=c.d.slot,button=self.gadgetSlot.button} end
-  return nil
+-- Whether a thing could go on drone d.
+local function fits(t,d)
+ if t.what=='gadget' then return d.research==true end
+ if t.what=='shell' then
+  if t.kind=='Mining' then return d.crew==true end
+  return d.helper==true
  end
- if self:inside(self.bagFrame,p) then return {bag=true,button=self.bagFrame} end
- for _,c in pairs(self.cells) do
-  if c.d.slot and c.button.Parent and self:inside(c.button,p) and self:inside(self.grid,p) then return {slot=c.d.slot,button=c.button} end
+ return false
+end
+-- What lies under the pointer: {ref, button} for a drone (or its sidebar
+-- slot), {bag=true} for the backpack, or nil.
+function B:dropTarget(at,t)
+ if not t then return nil end
+ local sel=self:selectedCell()
+ if self.side.Visible and sel then
+  local slot=t.what=='shell' and self.shellSlot or t.what=='gadget' and self.gadgetSlot or nil
+  if slot and self:inside(slot.button,at) then return fits(t,sel.d) and {ref=sel.d.ref,button=slot.button} or nil end
+  if self:inside(self.side,at) then return nil end
+ end
+ if self:inside(self.bagFrame,at) then return {bag=true,button=self.bagFrame} end
+ if self:inside(self.grid,at) then
+  for _,c in pairs(self.cells) do
+   if self:inside(c.button,at) then return fits(t,c.d) and {ref=c.d.ref,button=c.button} or nil end
+  end
  end
  return nil
 end
--- Carry it out: locally at once (the profile copy), then to the server.
-function B:drop(drag,target)
- if not drag or not target then return false end
+-- Carry it out: on the profile copy at once, then to the server.
+function B:drop(t,target)
+ if not t or not target then return false end
+ if t.what=='item' then return target.bag==true end -- (items stay in the backpack)
  local p=self.ctx.profile()
  if not p then return false end
- if drag.kind==nil then return false end
- local from=drag.from
- local to=target.slot
- if target.bag then to=nil;if from==nil then return true end end
- if to==nil and from==nil then return false end
- if not drag.source then return false end -- (an item, not a formula: it stays in the backpack)
- if from~=nil and from==to then return true end
+ local to=target.ref
+ if target.bag then if t.from==nil then return true end;to=nil end
+ if t.from~=nil and t.from==to then return true end
  local Items=self.ctx.items
- if not Items.move(p,from,to,drag.kind,self:shells(p)) then return false end
- self.ctx.send('SetGadget',{from=from,to=to,kind=drag.kind})
+ if not Items.move(p,t.what,t.from,to,t.kind,self:gear(p),self:fleetSet(p)) then return false end
+ self.ctx.send('BayMove',{what=t.what,from=t.from,to=to,kind=t.kind})
  self:pop(target.button,1.15)
  self:play('parcel_latch',{level=.6,pitch=1.2})
- self:play('crystal_release_tink',{level=.4,pitch=1.4})
- self.dirty=true
+ self:play('crystal_release_tink',{level=.4,pitch=t.what=='shell' and 1 or 1.4})
+ self.shownBig=nil
  self:refresh()
  return true
 end
 function B:cellPick(c)
  local d=c.d
- local what={tap=function() self:select(d.key) end}
- local p=self.ctx.profile()
- if d.slot and p then
-  local kind=self:gadgets(p)[d.slot]
-  if kind then what.drag={kind=kind,from=d.slot,source=true,model=function() return self:itemModel(kind,true) end} end
- end
+ local what={tap=function() self:select(d.ref) end}
+ if d.shell then what.drag={what='shell',kind=d.shell,from=d.ref} end
  return what
 end
-function B:gadgetPick()
- local c=self.cells[self.selected or '']
- local p=self.ctx.profile()
- if not c or not c.d.slot or not p then return nil end
- local kind=self:gadgets(p)[c.d.slot]
+function B:slotPick(which)
+ local c=self:selectedCell()
+ if not c then return nil end
+ local d=c.d
+ local kind=which=='shell' and d.shell or (d.research and d.gadget)
  if not kind then return nil end
- local slot=c.d.slot
- return {drag={kind=kind,from=slot,source=true,model=function() return self:itemModel(kind,true) end},
-  tap=function() self:drop({kind=kind,from=slot,source=true},{bag=true,button=self.bagFrame}) end}
+ local t={what=which,kind=kind,from=d.ref}
+ return {drag=t,tap=function() if not self:drop(t,{bag=true,button=self.bagFrame}) then self:shake(c.button) end end}
 end
 
 ------------------------------------------------------------------ backpack
@@ -428,10 +465,11 @@ function B:bagSquare(i)
  local s=self.bag[i]
  if not s then
   local b=F.new('TextButton',self.bagFrame,{Name='Slot'..i,Text='',AutoButtonColor=false,BackgroundColor3=F.C.soot,LayoutOrder=i,ZIndex=4,Selectable=false})
-  local face=F.mesh(b,'dusk',{ZIndex=4})
+  local face=F.mesh(b,'dusk',{ZIndex=4},true)
   local v=viewport(b,6,{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8)})
   local count=F.label(b,'',16,F.C.white,{AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-5,1,-3),Size=UDim2.fromOffset(30,18),
    TextXAlignment=Enum.TextXAlignment.Right,ZIndex=8})
+  F.new('UIScale',b,{})
   s={button=b,face=face,view=v,count=count}
   self:hookDrag(b,function() return self:bagPick(s) end)
   self.bag[i]=s
@@ -441,29 +479,33 @@ end
 function B:bagPick(s)
  local e=s.entry
  if not e then return nil end
- local what={}
- if e.source then
-  what.drag={kind=e.kind,source=true,model=function() return self:itemModel(e.kind,true) end}
-  -- A tap puts it in the drone in the sidebar.
-  what.tap=function()
-   local c=self.cells[self.selected or '']
-   if c and c.d.slot then self:drop(what.drag,{slot=c.d.slot,button=self.gadgetSlot.button})
-   else self:shake(s.button);self:play('geode_reject',{level=.3}) end
+ local t={what=e.what,kind=e.kind}
+ return {drag=t,tap=function()
+  -- A tap puts it on the drone in the sidebar.
+  local c=self:selectedCell()
+  if t.what~='item' and c and fits(t,c.d) then
+   local slot=t.what=='shell' and self.shellSlot or self.gadgetSlot
+   if self:drop(t,{ref=c.d.ref,button=slot.button}) then return end
   end
- else
-  what.drag={kind=e.kind,source=false,model=function() return self:itemModel(e.kind,false) end}
- end
- return what
+  self:shake(s.button);self:play('geode_reject',{level=.3})
+ end}
 end
+-- Stacks: shells on no body, formulas in no drone, items.
 function B:bagEntries(p)
  local Items=self.ctx.items
+ local gear=self:gear(p)
  local list={}
+ local loose=Items.looseShells(p,gear,self:fleetSet(p))
+ for _,k in ipairs({'Research','Vacuum','Seller','Charger','Mining'}) do
+  if (loose[k] or 0)>0 then table.insert(list,{what='shell',kind=k,count=loose[k]}) end
+ end
  for _,kind in ipairs(Items.ORDER) do
-  for _=1,Items.free(p,kind,self:shells(p)) do table.insert(list,{kind=kind,source=true,key='f'..kind}) end
+  local n=Items.free(p,kind,gear)
+  if n>0 then table.insert(list,{what='gadget',kind=kind,count=n}) end
  end
  for _,kind in ipairs(Items.ORDER) do
   local n=Items.count(p,kind)
-  if n>0 then table.insert(list,{kind=kind,source=false,count=n,key='i'..kind}) end
+  if n>0 then table.insert(list,{what='item',kind=kind,count=n}) end
  end
  return list
 end
@@ -481,20 +523,18 @@ function B:layout()
  local BH=PAD*2+rows*SLOT+(rows-1)*GAP
  local top=HEAD+4
  local TH=H-top-BH
- local hasSide=self.selected~=nil and self.cells[self.selected]~=nil
+ local hasSide=self:selectedCell()~=nil
  -- Narrow: the sidebar lies over the grid instead of beside it.
  local over=W<620
  local sw=over and W or SIDE
  self.grid.Position=UDim2.fromOffset(0,top)
  self.grid.Size=UDim2.fromOffset((hasSide and not over) and W-sw or W,TH)
+ local wasShown=self.side.Visible
  self.side.Visible=hasSide
  self.side.Size=UDim2.fromOffset(sw,TH)
- local k=hasSide and math.clamp((os.clock()-(self.sideAt or 0))/.01,0,1) or 0
- self.side.Position=UDim2.fromOffset(W-sw,top)
- if hasSide and self.sideAt and os.clock()-self.sideAt<.05 then
+ if hasSide and not wasShown then
   self.side.Position=UDim2.fromOffset(W,top);self.F.tween(self.side,.4,{Position=UDim2.fromOffset(W-sw,top)})
- end
- local _=k
+ else self.side.Position=UDim2.fromOffset(W-sw,top) end
  -- In the sidebar: the drone as big as fits over its two slots.
  local slot=math.floor(math.min(104,(sw-PAD*3)/2))
  local big=math.max(80,math.min(sw-PAD*2,TH-PAD*3-slot))
@@ -508,7 +548,6 @@ function B:layout()
  self.bagFrame.Size=UDim2.fromOffset(W,BH)
  self.bagCols=math.max(1,math.floor((W-PAD*2+GAP)/(SLOT+GAP)))
  self.bagRows=rows
- -- On a narrow screen the pips in the head go (they would crowd the close).
  self.pips.Visible=W>=420
 end
 
@@ -522,20 +561,26 @@ function B:refresh()
  local seen={}
  for i,d in ipairs(list) do seen[d.key]=true;self:cell(d,i) end
  for key,c in pairs(self.cells) do
-  if not seen[key] then c.button:Destroy();self.cells[key]=nil;if self.selected==key then self.selected=nil;self:layout() end end
+  if not seen[key] then c.button:Destroy();self.cells[key]=nil end
  end
- local gadgets=self:gadgets(p)
- for key,c in pairs(self.cells) do
+ -- (A drone that came back with a new shell: its copy once it has a body.)
+ for _,c in pairs(self.cells) do
+  if c.d.helper and c.d.conf and not c.live then
+   local fx=self.ctx.localFX;local f=fx and fx:FindFirstChild('HelperDrones')
+   if f and f:FindFirstChild('Helper_'..c.d.conf.Name) then c.live=true;show(c.view,self:droneModel(c.d)) end
+  end
+ end
+ local hasSide=self:selectedCell()~=nil
+ if hasSide~=self.side.Visible then self:layout() end
+ for _,c in pairs(self.cells) do
   local d=c.d
-  c.stroke.Thickness=self.selected==key and 3 or 0
-  c.badge.Visible=d.slot~=nil
-  local kind=d.slot and gadgets[d.slot]
-  local item=kind and Items.ITEMS[kind]
-  if d.slot then
+  c.badge.Visible=d.research==true
+  local item=d.gadget and Items.ITEMS[d.gadget]
+  if d.research then
    c.hole.BackgroundColor3=item and Color3.fromRGB(item.color[1],item.color[2],item.color[3]) or F.C.paper
    c.hole.BackgroundTransparency=item and 0 or .6
   end
-  c.kind=kind
+  c.button.BackgroundTransparency=d.shell and .3 or .6
  end
  -- The head's pips: one per drone.
  local n=0
@@ -543,28 +588,33 @@ function B:refresh()
   n+=1
   local pip=self.pips:FindFirstChild('P'..n) or F.block(self.pips,F.C.bone,{Name='P'..n,Size=UDim2.fromOffset(10,10),AnchorPoint=Vector2.new(0,.5),ZIndex=5})
   pip.Position=UDim2.new(0,(n-1)*14,.5,0)
-  pip.BackgroundColor3=d.key==self.selected and F.VIVID.go or F.C.bone
-  pip.BackgroundTransparency=d.key==self.selected and 0 or .4
+  pip.BackgroundColor3=d.ref==self.selected and F.VIVID.go or F.C.bone
+  pip.BackgroundTransparency=d.ref==self.selected and 0 or (d.shell and .4 or .8)
  end
  for _,pip in ipairs(self.pips:GetChildren()) do
   local i=tonumber(string.match(pip.Name,'^P(%d+)$'))
   if i and i>n then pip:Destroy() end
  end
- -- The sidebar's slots.
- local c=self.cells[self.selected or '']
+ -- The sidebar.
+ local c=self:selectedCell()
  if c then
   local d=c.d
-  if self.shellFor~=d.key then self.shellFor=d.key;show(self.shellSlot.view,self:droneModel(d)) end
-  local kind=d.slot and gadgets[d.slot] or nil
-  if self.gadgetShows~=(d.key..':'..tostring(kind)) then
-   self.gadgetShows=d.key..':'..tostring(kind)
-   show(self.gadgetSlot.view,kind and self:itemModel(kind,true) or nil)
-   if kind then self:pop(self.gadgetSlot.button,1.12) end
+  local key=d.key..':'..tostring(c.live)
+  if self.shownBig~=key then
+   self.shownBig=key
+   show(self.big,self:droneModel(d))
+   show(self.shellSlot.view,d.shell and shell(d.shell) or nil)
+   self.shownGadget=nil
   end
-  self.gadgetCross.Visible=d.slot==nil
-  self.gadgetSlot.inner.BackgroundTransparency=d.slot and .35 or .7
+  local g=d.research and d.gadget or nil
+  if self.shownGadget~=tostring(g)..d.key then
+   self.shownGadget=tostring(g)..d.key
+   show(self.gadgetSlot.view,g and self:thingModel({what='gadget',kind=g}) or nil)
+  end
+  self.gadgetCross.Visible=not d.research
+  self.gadgetSlot.inner.BackgroundTransparency=d.research and .35 or .7
  end
- -- The backpack: its things first, then empty squares to fill the rows.
+ -- The backpack: its stacks first, then empty squares to fill the rows.
  local entries=self:bagEntries(p)
  local cols=self.bagCols or 8
  local total=math.max(#entries,cols*(self.bagRows or 2))
@@ -573,14 +623,14 @@ function B:refresh()
   local s=self:bagSquare(i)
   local e=entries[i]
   s.button.Visible=i<=total
-  local key=e and (e.key..':'..i) or nil
+  local key=e and (e.what..':'..e.kind) or ''
   if s.key~=key then
-   s.key=key;s.entry=e
-   show(s.view,e and self:itemModel(e.kind,e.source) or nil)
+   s.key=key
+   show(s.view,e and self:thingModel(e) or nil)
    if e then self:pop(s.button,1.1) end
-  end
+  elseif e and s.entry and s.entry.count~=e.count then self:pop(s.button,1.08) end
   s.entry=e
-  s.count.Text=(e and not e.source and e.count>1) and tostring(e.count) or ''
+  s.count.Text=(e and e.count>1) and tostring(e.count) or ''
   s.face.ImageTransparency=e and 0 or .55
   s.button.BackgroundTransparency=e and 0 or .45
  end
@@ -590,41 +640,37 @@ end
 function B:update()
  if not self.open then return end
  local now=os.clock()
- if now>=(self.refreshAt or 0) then self.refreshAt=now+.25;self:refresh() end
- local Items=self.ctx.items
+ local dt=math.clamp(now-(self.clock or now),0,.1);self.clock=now
+ if now>=(self.refreshAt or 0) then self.refreshAt=now+.3;self:refresh() end
  for _,c in pairs(self.cells) do
-  turn(c.view,now)
-  -- A research drone's copy: its bar.
   local conf=c.d.conf
-  if c.d.slot and conf then
-   local r=c.kind and (conf:GetAttribute('Research') or 0) or 0
-   c.bar.Visible=c.kind~=nil
+  if c.d.research and conf then
+   local r=c.d.gadget and (conf:GetAttribute('Research') or 0) or 0
+   c.bar.Visible=c.d.gadget~=nil
    c.bar.Size=UDim2.new(r,-12*r,0,4)
-   local ready=conf:GetAttribute('State')=='Ready'
-   c.bar.BackgroundColor3=ready and self.F.VIVID.cash or self.F.VIVID.go
-  end
+   c.bar.BackgroundColor3=conf:GetAttribute('State')=='Ready' and self.F.VIVID.cash or self.F.VIVID.go
+  else c.bar.Visible=false end
  end
- turn(self.big,now,.3)
- turn(self.shellSlot.view,now)
- turn(self.gadgetSlot.view,now)
- for _,s in ipairs(self.bag) do if s.button.Visible then turn(s.view,now) end end
- if self.held.Visible then turn(self.heldView,now) end
- -- The gadget slot's bar, and a glow while something you hold can go in.
- local c=self.cells[self.selected or '']
+ -- Only these two turn (a turning ViewportFrame redraws every frame).
+ turn(self.big,dt,.3)
+ if self.held.Visible then turn(self.heldView,dt) end
+ local c=self:selectedCell()
  local conf=c and c.d.conf
- local r=(c and c.d.slot and c.kind and conf) and (conf:GetAttribute('Research') or 0) or 0
+ local r=(c and c.d.research and c.d.gadget and conf) and (conf:GetAttribute('Research') or 0) or 0
  self.gadgetBar.Size=UDim2.new(r,-8*r,0,6)
+ -- While you hold something, where it can go glows green.
  local pr=self.press
- local holding=pr and pr.dragging and pr.what.drag and pr.what.drag.source
- local glow=holding and .5+.5*math.sin(now*10) or 0
- self.gadgetSlot.button.BackgroundColor3=(holding and c and c.d.slot) and self.F.C.coal:Lerp(self.F.VIVID.go,glow) or self.F.C.coal
+ local t=pr and pr.dragging and pr.what.drag or nil
+ local glow=t and .5+.5*math.sin(now*10) or 0
+ local F=self.F
+ self.shellSlot.button.BackgroundColor3=(t and c and t.what=='shell' and fits(t,c.d)) and F.C.coal:Lerp(F.VIVID.go,glow) or F.C.coal
+ self.gadgetSlot.button.BackgroundColor3=(t and c and t.what=='gadget' and fits(t,c.d)) and F.C.coal:Lerp(F.VIVID.go,glow) or F.C.coal
  for _,cell in pairs(self.cells) do
-  local target=self.hover and self.hover.button==cell.button
-  cell.button.BackgroundTransparency=target and 0 or .3
-  if holding and cell.d.slot then cell.badge.BackgroundColor3=SOOT:Lerp(self.F.VIVID.go,glow) else cell.badge.BackgroundColor3=SOOT end
+  local can=t~=nil and fits(t,cell.d) and cell.d.ref~=t.from
+  cell.stroke.Color=can and F.VIVID.go:Lerp(F.C.white,glow*.5) or F.VIVID.go
+  cell.stroke.Thickness=(cell.d.ref==self.selected or (self.hover and self.hover.button==cell.button)) and 3 or (can and 2 or 0)
  end
  self.bagFrame.BackgroundTransparency=(self.hover and self.hover.bag) and .1 or .3
- local _=Items
 end
 
 ------------------------------------------------------------------ open / close
@@ -636,19 +682,21 @@ function B:openBay()
  local F=self.F
  self.open=true;self.gui.Enabled=true
  if self.launcher then self.launcher.Visible=false end
- self:layout()
- self.veil.BackgroundTransparency=1;F.tween(self.veil,.35,{BackgroundTransparency=.7});F.blur(true,.35)
- self.panel.Position=UDim2.new(.5,0,.5,24);F.tween(self.panel,.32,{Position=UDim2.fromScale(.5,.5)})
  -- (Fresh copies of the drones as they are now.)
  for _,c in pairs(self.cells) do c.button:Destroy() end
  table.clear(self.cells)
- self.shellFor=nil;self.gadgetShows=nil
+ self.shownBig=nil;self.shownGadget=nil
  local was=self.selected
  self.selected=nil
+ self.side.Visible=false
+ self:layout()
+ self.veil.BackgroundTransparency=1;F.tween(self.veil,.35,{BackgroundTransparency=.7});F.blur(true,.35)
+ self.panel.Position=UDim2.new(.5,0,.5,24);F.tween(self.panel,.32,{Position=UDim2.fromScale(.5,.5)})
  self:refresh()
  -- (The drone you had open, else the first.)
- local first=self:drones(p)[1]
- local pick=(was and self.cells[was]) and was or (first and first.key)
+ local list=self:drones(p)
+ local pick=list[1] and list[1].ref
+ for _,d in ipairs(list) do if d.ref==was then pick=was end end
  if pick then self:select(pick) end
  self:play('click',{level=.7,pitch=1})
  if self.ctx.onVisibility then self.ctx.onVisibility() end
