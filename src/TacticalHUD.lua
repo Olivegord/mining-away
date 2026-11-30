@@ -1176,7 +1176,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local charge=math.floor(100*activity.battery/math.max(1,activity.maxBattery)+.5)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'
  self.batteryValue.TextColor3=activity.charging>0 and V.go or charge<25 and V.luck or V.white
- r.cargoText.Position=UDim2.fromOffset(130,0);r.cargoText.Size=UDim2.fromOffset(width-130,24);r.cargoText.TextSize=16
+ r.cargoText.Position=UDim2.fromOffset(0,0);r.cargoText.Size=UDim2.fromOffset(width,24);r.cargoText.TextSize=20
  local working=activity.assigned;local delivering=activity.delivering
  local pin=Players.LocalPlayer:GetAttribute('MA_Selector')
  local pinned=pin~=nil
