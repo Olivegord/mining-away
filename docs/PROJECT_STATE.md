@@ -1,3 +1,17 @@
+## November 29 (latest, every ring a step) — the whole field terraced, one dig grid
+
+Owner (Nov 29, after the locked-only terraces): "EVERY zone should be terraced ... less than a whole chunk tho"; "steps should be a 3rd of their size. for the cells, keep everythign on the same grid ... just have the top cell be shorter or bigger depending on the height difference. so after the top cell everybody is on the same grid again"; "EVERY zone should have a step ... everything past gren". Supersedes the plateau part of the entry below. Branch `codex/zone-terraces`.
+
+- **Heights** (`DigCube.TERRACE_STEP` 14/3 = 4.67 studs, `biomeRise`, `terraceLift`): grass and the hub at `GROUND`; Amber 1 step, Ruby 2, Quartz 3, Violet 4, Diamond 5 (23.3 studs). Locked or not.
+- **Top cells** (`DigCube.build`): a top-layer cell's `y1` grows by the highest rise under it (its corners and middle); every layer below keeps the one grid. Its HP follows its height.
+- **Rendered chunks** (`Server` scene.digBuildRock): a column in one ring is that much taller (`topLift`); a column across a step has the lower ring's top, and the higher ring's pieces get solid **risers** on `block.skin`, so they ride the top block when it splits and are cut with the cells (`digCutSkins` keeps their collision precise, tagged `Riser`).
+- **Unrendered ground** (scene.digRisers, digRiserBuild): solid riser wedges per chunk square under each lifted biome, retired with `rockSwap` when that chunk renders and rebuilt when it goes. The biome skins (server `biomeGround`, client `RockGhost.ground`) lie on their terrace.
+- **Fixed for heights**: digSurface, digFloorAt (rays include the risers), geode clearance, freed artifacts' hover, the in-chunk put-back, DigCubeView surfaceOver, the javelin's aim ground (`CrewView`: the ground under your feet when higher than the field's base).
+- **Veil kept**, standing on the lower ring's ground at each locked border; the BorderField plateaus are removed (the general terraces replace them).
+- **Checked**: compiles; one muted Play: 5,273 riser parts on the server, no errors. The step was not looked at on screen.
+
+**Not verified:** walking up steps, digging across a step, rubble and items landing on terraces, the client cost.
+
 ## November 29 (latest, terraces) — locked zones are plateaus; you mine in a valley
 
 Owner request (Nov 29): "running into the walls are abrupt. the issue is the ground is all flat ... what if each zone was one layer taller then the last! so you are in like a valley. try this out"; then "no keep the veil". Branch `codex/zone-terraces`, merged into `main`.
