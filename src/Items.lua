@@ -53,6 +53,16 @@ function I.validate(s)
  for k,v in pairs(s.counts) do if not I.ITEMS[k] or not integer(v,I.STACK) then return false,'Invalid item count' end end
  for k,v in pairs(s.sources) do if not I.ITEMS[k] or not integer(v,1e6) then return false,'Invalid item source' end end
  if not integer(s.found) or not integer(s.dry,1e6) then return false,'Invalid item progress' end
+ if s.gadgets~=nil then
+  if type(s.gadgets)~='table' then return false,'Invalid gadgets' end
+  local used={}
+  for key,kind in pairs(s.gadgets) do
+   local index=type(key)=='string' and tonumber(string.match(key,'^Research:(%d+)$'))
+   if not index or index<1 or index>I.MAX_SHELLS or not I.ITEMS[kind] then return false,'Invalid gadget' end
+   used[kind]=(used[kind] or 0)+1
+  end
+  for kind,n in pairs(used) do if n>(tonumber(s.sources[kind]) or 0) then return false,'Gadget without a formula' end end
+ end
  return true
 end
 -- The profile's item state, made on first use.
@@ -113,14 +123,61 @@ function I.grantSource(profile,kind)
  s.sources[kind]+=1
  return true
 end
--- Which source research shell `index` holds: the first shells take the
--- first kinds you have a formula of, one formula a shell.
-function I.sourceFor(profile,index)
- local n=0
- for _,k in ipairs(I.ORDER) do
-  n+=I.sources(profile,k)
-  if index<=n then return k end
+-- Gadgets (the drone bay, DroneBayView): each research shell has one gadget
+-- slot ('Research:<index>') holding a formula, or nothing; the formulas not
+-- in a slot are in the backpack. A save from before the bay has no table:
+-- its formulas go into the first shells in order (I.gadgets).
+I.MAX_SHELLS=8
+function I.slotKey(index) return 'Research:'..index end
+function I.gadgets(profile,shells)
+ local s=I.state(profile)
+ if s.gadgets==nil then
+  s.gadgets={}
+  local index=0
+  for _,k in ipairs(I.ORDER) do
+   for _=1,I.sources(profile,k) do
+    index+=1
+    if index<=math.min(shells or 1,I.MAX_SHELLS) then s.gadgets[I.slotKey(index)]=k end
+   end
+  end
  end
- return nil
+ return s.gadgets
+end
+-- The formula in research shell `index`, if any.
+function I.sourceFor(profile,index,shells)
+ return I.gadgets(profile,shells)[I.slotKey(index)]
+end
+-- Formulas of `kind` in the backpack (held, not in a slot).
+function I.free(profile,kind,shells)
+ local n=I.sources(profile,kind)
+ for _,k in pairs(I.gadgets(profile,shells)) do if k==kind then n-=1 end end
+ return math.max(0,n)
+end
+-- Move a formula (the bay's drag): `from` a slot key or nil (the backpack),
+-- `to` a slot key or nil (the backpack), `kind` the formula when it comes
+-- from the backpack. Two slots swap; a slot filled from the backpack sends
+-- what it held back there. `shells`: research shells the player has.
+function I.move(profile,from,to,kind,shells)
+ local g=I.gadgets(profile,shells)
+ local function valid(key)
+  local index=type(key)=='string' and tonumber(string.match(key,'^Research:(%d+)$'))
+  return index~=nil and index>=1 and index<=math.min(shells,I.MAX_SHELLS)
+ end
+ if from~=nil and not valid(from) then return false end
+ if to~=nil and not valid(to) then return false end
+ if from==nil and to==nil then return false end
+ if from~=nil and to~=nil then
+  if from==to or g[from]==nil then return false end
+  g[from],g[to]=g[to],g[from]
+  return true
+ end
+ if from~=nil then
+  if g[from]==nil then return false end
+  g[from]=nil
+  return true
+ end
+ if not I.ITEMS[kind] or I.free(profile,kind,shells)<1 then return false end
+ g[to]=kind
+ return true
 end
 return I

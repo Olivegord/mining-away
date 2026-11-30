@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## November 29 (latest, third follow-up) — the drone bay
+
+"create an intuitive ui for this system. each drone should be in a visual grid in this ui. you can press on a drone for a sidebar with shell and gadget. there is also a scrollable backpack section with all the stuff you have. everythign is squares sort fo like minecraft inventory. you can drag a square from your reseearch thingy inventory into the gadget section, and they switch spots. this ui should be responsive, fun, and simple without ANY explanatory text. it should also look and fit in wioth the game" — and, while it was being built: "make sure to use viewport frames to show the actual drones and 3d models of stuff".
+
 ## November 29 (latest, second follow-up) — no rock show for a formula
 
 "the rock animation and everything still plays! make it just show the stuff"

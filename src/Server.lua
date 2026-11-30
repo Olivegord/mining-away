@@ -6150,18 +6150,35 @@ function scene.itemSource(p,part,node)
  scene.itemLoose[vial]={part=vial,owner=p.player.UserId,kind=kind,at=now,source=true,readyAt=now+wait}
  return true
 end
+function scene.itemShells(p) return 1+Shops.gearLevel(data(p),'research') end
+-- The drone bay's drag (SetGadget {from, to, kind}): a formula between the
+-- backpack and research shells' gadget slots (Items.move).
+function scene.itemSetGadget(p,payload)
+ if type(payload)~='table' then return end
+ local from=type(payload.from)=='string' and payload.from or nil
+ local to=type(payload.to)=='string' and payload.to or nil
+ local kind=type(payload.kind)=='string' and payload.kind or nil
+ if Shops.Items.move(data(p),from,to,kind,scene.itemShells(p)) then p.dirty=true;p.publishDirty=true
+ else p.publishDirty=true end
+end
 function scene.itemTakeSource(p,kind)
  local Items=Shops.Items
  local profile=data(p)
  local first=Items.totalSources(profile)==0
+ Items.gadgets(profile,scene.itemShells(p))
  if not Items.grantSource(profile,kind) then return false end
+ -- (Into the first empty research shell, if there is one; else the backpack.)
+ for index=1,math.min(scene.itemShells(p),Items.MAX_SHELLS) do
+  local key=Items.slotKey(index)
+  if profile.items.gadgets[key]==nil then profile.items.gadgets[key]=kind;break end
+ end
  p.dirty=true;p.publishDirty=true
  scene.itemSerial+=1
  p.player:SetAttribute('MA_SourceGot',kind..'|'..scene.itemSerial)
  local item=Items.ITEMS[kind]
  local have=Items.sources(profile,kind)
  notice(p,first and (item.source..'! A research drone will copy it into a '..item.name..' every minute')
-  or (item.source..' #'..have..(have>1+Shops.gearLevel(profile,'research') and ' (buy a Research Shell to put it to work)' or '')))
+  or (item.source..' #'..have))
  return true
 end
 function scene.itemStep()
@@ -9449,6 +9466,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   miningAbility(p,payload)
  elseif action=='UseItem' then
   scene.itemUse(p,payload)
+ elseif action=='SetGadget' then
+  scene.itemSetGadget(p,payload)
  elseif action=='PlaceConsumable' then
   if consumableService then consumableService:command(p,payload) end
  elseif action=='EquipFieldTool' or action=='UseFieldTool' then
@@ -9868,7 +9887,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  -- Research drones (the item loop, Items): formulas held, which one shell
  -- `index` copies, room in the toolbar, and the copy itself.
  sources=function(p) return Shops.Items.totalSources(data(p)) end,
- sourceFor=function(p,index) return Shops.Items.sourceFor(data(p),index) end,
+ sourceFor=function(p,index) return Shops.Items.sourceFor(data(p),index,scene.itemShells(p)) end,
  itemRoom=function(p,kind) return Shops.Items.room(data(p),kind,scene.itemComing(p.player.UserId,kind)) end,
  giveItem=function(p,kind) return healthy(p) and scene.itemGive(p,kind,'research') end,
  researchTime=function() return Shops.Items.RESEARCH end,

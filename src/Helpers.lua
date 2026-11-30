@@ -106,10 +106,9 @@ function H:counts(p: any): {[string]:number}
  local gear=self.ctx.gearLevel
  -- (A new player has none until their first Mining Drone: Server ctx.starting.)
  if self.ctx.starting and self.ctx.starting(p) then return {Vacuum=0,Seller=0,Charger=0,Research=0} end
- -- (Research shells: one free, more bought; each works only with a formula in
- -- it, so they come out one by one as you pull formulas from geodes.)
- local sources=self.ctx.sources and self.ctx.sources(p) or 0
- return {Vacuum=1+gear(p,'vacbot'),Seller=1+gear(p,'seller'),Charger=gear(p,'charger'),Research=math.min(1+gear(p,'research'),sources)}
+ -- (Research shells: one free, more bought; each copies the formula in its
+ -- gadget slot, set in the drone bay.)
+ return {Vacuum=1+gear(p,'vacbot'),Seller=1+gear(p,'seller'),Charger=gear(p,'charger'),Research=1+gear(p,'research')}
 end
 
 local ORDER={'Vacuum','Seller','Charger','Research'}
@@ -612,7 +611,10 @@ function H:stepResearch(h: any,root: BasePart?,now: number,dt: number)
  local R=H.RESEARCH
  local ctx=self.ctx
  local p=h.p
- h.source=ctx.sourceFor and ctx.sourceFor(p,h.index) or nil
+ local source=ctx.sourceFor and ctx.sourceFor(p,h.index) or nil
+ -- (A new formula in its slot starts a fresh copy.)
+ if source~=h.source then h.research=0;if h.state=='Drop' or h.state=='Ready' then h.state='Study';h.phaseAt=now end end
+ h.source=source
  h.research=h.research or 0;h.drops=h.drops or 0
  if not h.source or not root then
   h.state='Follow'
