@@ -39,15 +39,20 @@ Nap.SONGS={
  dig={{1.26,0,.8},{1.5,.07,.85}},              -- bip-bip: beam on
  dug={{1.5,0,.75},{1.12,.09,.6}},              -- bip-boo: beam off
  snore={{.56,0,.4},{.5,.3,.3}},                -- a murmur in its sleep
+ chirp={{1.5,0,.7},{2,.05,.8},{1.78,.11,.6},{2.24,.16,.75}}, -- a happy trill
+ shake={{1.26,0,.45},{1.5,.07,.5},{1.26,.14,.45},{1.5,.21,.4}}, -- brrrt, shaking off the nap
 }
 -- Beeps are a chance, not a rule (owner, Nov 29: "have it only have a chance
 -- of happening so its not just constant beeps"): each moment has its odds,
 -- the song itself never changes. The rare, big moments are likelier than the
 -- busy ones a drone does every few seconds.
-Nap.CHANCE={work=.35,done=.35,drowsy=.6,sleep=.7,wake=.6,dig=.18,dug=.14,snore=.06}
+Nap.CHANCE={work=.35,done=.35,drowsy=.6,sleep=.7,wake=.6,dig=.18,dug=.14,snore=.06,chirp=1,shake=.8}
 -- One drone stays quiet for a while after it beeps, and the whole fleet
 -- never beeps on top of itself.
 Nap.QUIET={drone=5,fleet=.45}
+-- (A chirp or a shake is already a rare little act: the drone's own gap
+-- doesn't hold it back, so a shake right after the wake-up beep still sounds.)
+Nap.FREE={chirp=true,shake=true}
 local lastAny=-math.huge
 Nap.ASLEEP={Drowsy=true,Sleep=true,Wake=true}
 local RESTING={Follow=true,Return=true,Idle=true,Waiting=true,Drowsy=true,Sleep=true,Wake=true,
@@ -216,7 +221,7 @@ local function play(audio,song,position,voice,d)
  -- (Callers pass different clocks; the fleet's gap keeps its own.)
  local clock=os.clock()
  if clock-lastAny<Nap.QUIET.fleet then return end
- if d and clock-(d.napBeepAt or -math.huge)<Nap.QUIET.drone then return end
+ if d and not Nap.FREE[song] and clock-(d.napBeepAt or -math.huge)<Nap.QUIET.drone then return end
  lastAny=clock
  if d then d.napBeepAt=clock end
  audio:beeps(position,Nap.SONGS[song],voice)
@@ -336,6 +341,80 @@ local function puff(nap,hull,index)
  end)
 end
 
+-- Personality (owner, Nov 29: "just give them more personality! they should
+-- happily chirp sometimes, shake like a dog sometimes when waking up. they
+-- sometimes do tiny hops. they should behave like weird cute abstract
+-- animals"). While a drone is idle with you, now and then it does a little
+-- thing: a hop, two quick hops, a happy chirp with a bounce, a curious head
+-- tilt, a twirl. Each drone has a favourite (by its id), so one is a hopper
+-- and another a chirper. Waking from a nap it usually shakes itself off.
+-- All drawn only: an offset on the pose, never where the drone really is.
+Nap.QUIRKS={
+ {kind='hop',weight=4,len=.42},
+ {kind='hops',weight=2,len=.7},
+ {kind='chirp',weight=3,len=.55},
+ {kind='tilt',weight=2,len=1.2},
+ {kind='twirl',weight=1,len=.8},
+}
+Nap.QUIRK_GAP={5,15}  -- seconds between little things, per drone
+Nap.SHAKE=.85         -- how long the shake-off lasts
+local CALM={Follow=true,Idle=true,Waiting=true}
+local function pick(source)
+ local h=hash(tostring(source:GetAttribute('DroneId') or ''))
+ local favourite=h%#Nap.QUIRKS+1
+ local total=0
+ for i,q in ipairs(Nap.QUIRKS) do total+=q.weight*(i==favourite and 3 or 1) end
+ local r=math.random()*total
+ for i,q in ipairs(Nap.QUIRKS) do
+  r-=q.weight*(i==favourite and 3 or 1)
+  if r<=0 then return q end
+ end
+ return Nap.QUIRKS[1]
+end
+local function nextGap() return Nap.QUIRK_GAP[1]+math.random()*(Nap.QUIRK_GAP[2]-Nap.QUIRK_GAP[1]) end
+local function bump(t) return math.sin(math.pi*math.clamp(t,0,1)) end
+local function quirk(d,source,state,pose,now,audio)
+ if Nap.WORKING[state] then d.quirk=nil;return pose end
+ local q=d.quirk
+ if not q then
+  if not CALM[state] then return pose end
+  d.quirkNext=d.quirkNext or now+math.random()*Nap.QUIRK_GAP[2]
+  if now<d.quirkNext then return pose end
+  d.quirkNext=now+nextGap()
+  local kind=pick(source)
+  q={kind=kind.kind,len=kind.len,at=now,dir=math.random()<.5 and -1 or 1}
+  d.quirk=q
+  if q.kind=='chirp' then
+   local hull=d.view.PrimaryPart
+   if hull then play(audio,'chirp',hull.Position,Nap.voice(source),d) end
+  end
+ end
+ local t=(now-q.at)/q.len
+ if t>=1 then d.quirk=nil;return pose end
+ local up,pitch,roll,yaw=0,0,0,0
+ if q.kind=='hop' then
+  up=.9*bump(t);pitch=-.18*math.sin(2*math.pi*t)
+ elseif q.kind=='hops' then
+  local u=(t*2)%1
+  up=.55*bump(u);roll=.12*q.dir*(t<.5 and 1 or -1)*bump(u)
+ elseif q.kind=='chirp' then
+  up=.35*math.abs(math.sin(3*math.pi*t))*(1-t*.5);roll=.14*math.sin(4*math.pi*t)
+ elseif q.kind=='tilt' then
+  -- Ease in, hold a moment, ease back: a puppy's "hm?"
+  local k=math.clamp(math.min(t/.25,(1-t)/.3),0,1);k=k*k*(3-2*k)
+  roll=.38*q.dir*k;pitch=-.1*k
+ elseif q.kind=='twirl' then
+  local k=t*t*(3-2*t)
+  up=.6*bump(t);yaw=2*math.pi*k*q.dir
+ elseif q.kind=='shake' then
+  -- Like a wet dog: fast side to side, dying away, a little jiggle up.
+  local fade=(1-t)^1.4
+  roll=.42*math.sin(t*math.pi*11)*fade;yaw=.12*math.sin(t*math.pi*11+1)*fade
+  up=.15*math.abs(math.sin(t*math.pi*11))*fade
+ end
+ return CFrame.new(0,up,0)*pose*CFrame.Angles(pitch,yaw,roll)
+end
+
 -- The drawn pose for a drone this frame. Returns pose, held: held means the
 -- cube is under physics (or resting where physics left it) and must not be
 -- moved by the renderer.
@@ -407,13 +486,18 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
   -- Back to normal flight from exactly where it is drawn.
   pin(d,nap);clearZ(nap);d.napView=nil
   d.pos=hull.Position;d.velocity=Vector3.zero
+  -- Shake off the nap, most of the time.
+  if nap.waking and math.random()<.75 then
+   d.quirk={kind='shake',len=Nap.SHAKE,at=now,dir=1};d.quirkNext=now+nextGap()
+   play(audio,'shake',hull.Position,Nap.voice(source),d)
+  end
   return CFrame.new(hull.Position)*CFrame.Angles(0,d.yaw or 0,0),false
  end
  if state=='Drowsy' then
   -- Sleepy: a slow sway and a droop as it drifts down.
   return visiblePose*CFrame.Angles(math.sin(now*1.6)*.1,0,math.sin(now*1.15)*.17),false
  end
- return visiblePose,false
+ return quirk(d,source,state,visiblePose,now,audio),false
 end
 
 return Nap
