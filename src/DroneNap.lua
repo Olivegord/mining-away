@@ -109,7 +109,8 @@ end
 -- same motion as in Blender: the core drops LIFT on its neck first, then
 -- each panel swings SWING outward about its top edge (radius HINGE), which
 -- also slides OUT. ORIGIN puts the model's middle at the hull's.
-local MESH={lift=.28,hinge=1.37,out=.03,swing=.885,origin=CFrame.new(0,.03,0),body=Vector3.new(3.32,1.38,3.32)}
+-- (At its standardised size, .995 of the modelled one.)
+local MESH={lift=.279,hinge=1.363,out=.03,swing=.885,origin=CFrame.new(0,.03,0),body=Vector3.new(3.32,1.38,3.32)}
 local function meshFolder() return game:GetService('ReplicatedStorage'):FindFirstChild('DroneMeshes') end
 -- True once the laser model is there, or the server has finished trying (a
 -- failed load keeps the old body); the client waits for this before drawing.

@@ -31,34 +31,52 @@ do
  shelf.Parent=game:GetService('ServerStorage')
 end
 -- Drone bodies modelled in Blender (owner, Nov 27: "make them the game drones";
--- tools/drone_laser.py, drone_puller.py, drone_vacuum.py; uploaded as Model assets).
+-- owner, Nov 29: "export and upload them all to roblox": tools/blender_drone_*.py,
+-- exported by tools/blender_drone_export.py, assets/drones/export/*.fbx).
 -- Loaded once here and shared in ReplicatedStorage.DroneMeshes as plain anchored
 -- MeshParts, one Model per drone whose pivot is the drone's origin from Blender.
--- The FBX import arrives 100 times too big and default grey, so both are set here.
--- A child 'Done' marks the end; a drone whose model failed keeps its old look.
+-- Each piece arrives as '<Piece>__<Colour>': it is painted that colour and
+-- named after the piece. A drone made of parts that move on their own (the
+-- twin, owner: "export the new two part drone as two parts as they need to
+-- be animated individually") keeps each as its own Model (Twin_Top,
+-- Twin_Bottom) pivoted at that part's origin (PIVOTS, from Blender). The FBX
+-- import arrives 100 times too big, so it is scaled here. A child 'Done' marks the end; a drone whose model failed keeps
+-- its old look.
 do
  local folder=Instance.new('Folder');folder.Name='DroneMeshes';folder.Parent=RS
- local WHITE,BLACK,DARK,MID=Color3.fromRGB(238,238,236),Color3.fromRGB(14,14,16),Color3.fromRGB(36,37,41),Color3.fromRGB(92,94,98)
- local paint={Puller_Shell=WHITE,Puller_Band=MID,Puller_Cage=BLACK,Puller_Panel=DARK,Puller_Socket=DARK,Puller_Spinner=DARK,
-  Laser_Body=WHITE,Laser_Cap=WHITE,Laser_Well=BLACK,Laser_Neck=BLACK,Laser_Core=BLACK,Laser_Ribs=BLACK,Vacuum_Body=WHITE}
+ local COLOURS={White=Color3.fromRGB(238,238,236),Black=Color3.fromRGB(14,14,16),Dark=Color3.fromRGB(36,37,41),
+  MidGrey=Color3.fromRGB(92,94,98)}
+ local PIVOTS={Twin_Top=Vector3.new(0,.812,0),Twin_Bottom=Vector3.new(0,-.812,0)}
  task.spawn(function()
   local insert=game:GetService('InsertService')
-  for _,entry in ipairs({{'Laser',120013837570912},{'Puller',116458128321202},{'Vacuum',119004880283145}}) do
+  for _,entry in ipairs({{'Laser',128537400293173},{'Puller',122603487299706},{'Vacuum',109511417860769},{'Twin',101535229792307}}) do
    local ok,asset=pcall(insert.LoadAsset,insert,entry[2])
    local root=ok and asset and asset:FindFirstChildWhichIsA('Model')
    if root then
     root:ScaleTo(root:GetScale()*.01)
     local m=Instance.new('Model');m.Name=entry[1]
+    local pivot=root:GetPivot()
+    local groups={}
     for _,p in ipairs(root:GetDescendants()) do
      if p:IsA('MeshPart') then
       p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.Massless=true;p.CastShadow=true
       p.Material=Enum.Material.SmoothPlastic
-      p.Color=paint[p.Name] or ((p.Name:find('Leg') or p.Name:find('Knob')) and WHITE) or (p.Name:find('Bag') and DARK)
-       or (p.Name:find('Window') and BLACK) or WHITE
-      p.Parent=m
+      local piece,colour=p.Name:match('^(.-)__(%w+)$')
+      p.Name=piece or p.Name
+      p.Color=COLOURS[colour or 'White'] or COLOURS.White
+      local group=p.Parent and p.Parent.Name:gsub('_Export$','')
+      if group and PIVOTS[group] then
+       if not groups[group] then
+        local g=Instance.new('Model');g.Name=group;g.WorldPivot=pivot*CFrame.new(PIVOTS[group]);g.Parent=m
+        groups[group]=g
+       end
+       p.Parent=groups[group]
+      else
+       p.Parent=m
+      end
      end
     end
-    m.WorldPivot=root:GetPivot()
+    m.WorldPivot=pivot
     asset:Destroy()
     m.Parent=folder
    else

@@ -1,3 +1,14 @@
+## November 29 (latest) — Blender drones re-exported: laser, puller, vacuum with an iris, and the twin for the research and charger shells
+
+- **Models.** Modelled live in the owner's open Blender (`assets/drones/drones.blend`; `tools/blender_drone_kit.py`, `blender_drone_laser.py`, `blender_drone_puller.py`, `blender_vacuum_tetra.py`, `blender_drone_twin.py`) and standardised to about the same size (largest side 3.3 studs). Exported with `tools/blender_drone_export.py` (owner's OK: "export and upload them all to roblox") to `assets/drones/export/{Laser,Puller,Vacuum,Twin}.fbx`. Each piece is split by colour (`<Piece>__<Colour>`), and the twin's halves are separate groups ("export the new two part drone as two parts as they need to be animated individually").
+- **Uploaded** (user 2481980029, all approved): Laser **128537400293173**, Puller **122603487299706**, Vacuum **109511417860769**, Twin **101535229792307**. 115290684766187 is an earlier twin upload without the half groups and is unused.
+- **In game.** `Server.lua` loads all four into `ReplicatedStorage.DroneMeshes` and paints each piece by its colour suffix. The twin arrives as two Models, `Twin_Top` and `Twin_Bottom`, each pivoted at its own origin (±0.812).
+  - The vacuum helper lost the Studio-built mini vacuum ("it already has its own fan now"). Its six iris blades turn open about their pivots while it sucks or its rope is out, and gulp a little per piece. Pieces and the green rope go into the iris.
+  - The research and charger helpers wear the twin instead of the grey cube ("the twins one replaces the placeholder square drone"). The halves drift apart and back. The research vial sits in the bottom bowl. The bay shows the same.
+  - Puller and vacuum are now their modelled size (the puller is no longer scaled 1.1).
+  - Laser motion constants are scaled to its .995 size.
+- **Not verified in Play** (owner tests gameplay).
+
 ## November 29 (latest) — the bay moves into a green block in the hub; a pared hub; the bay restyled like the shop; the HUD bag's cells plain until filling
 
 Owner requests (Nov 29, later): "rework the ui for messing with your drone shells and items" (1–4) and two more mid-task (5–6).

@@ -112,13 +112,21 @@ local function vial(color)
  block(m,Vector3.new(1.25,.3,1.25),SOOT,CFrame.new(0,.92,0))
  return m
 end
--- A shell on its own: the helpers' modelled ones (DroneMeshes), else the
--- grey cube, marked by what it does.
+-- A shell on its own: the helpers' modelled ones (DroneMeshes: the research
+-- and charger shells wear the twin, HelperView), else the grey cube, marked
+-- by what it does.
+local SHELL_MODEL={Vacuum='Vacuum',Seller='Puller',Research='Twin',Charger='Twin'}
 local function shell(kind)
  local meshes=RS:FindFirstChild('DroneMeshes')
- local t=meshes and (kind=='Vacuum' or kind=='Seller') and meshes:FindFirstChild(kind=='Seller' and 'Puller' or 'Vacuum')
+ local t=meshes and SHELL_MODEL[kind] and meshes:FindFirstChild(SHELL_MODEL[kind])
  local m=t and copyParts(t)
- if m then return m end
+ if m then
+  -- The research formula's vial, in the twin's bottom bowl.
+  if kind=='Research' then
+   block(m,Vector3.new(.9,.7,.9),Color3.fromRGB(220,236,232),t:GetPivot()*CFrame.new(0,-.515,0),Enum.Material.Glass,.5)
+  end
+  return m
+ end
  m=Instance.new('Model')
  block(m,Vector3.one*2.1,GREY)
  if kind=='Research' then

@@ -6,9 +6,9 @@
 -- "eahc drone needs a unique shape. vacuumer should be an upside down
 -- pyramid, and the grabber can be a tall skinny rectangle"); what they do is
 -- carried by their ropes (Rope, the gem tether's rope):
---  * Vacuumer (vacuum drone, a tetrahedron since Nov 27): a mini vacuum dangling
---    on its green cord sips rubble piles (each piece flies into its nozzle,
---    DigCubeView V.HOSES, and it swells a little). With a whole cell it
+--  * Vacuumer (vacuum drone, a rounded pyramid since Nov 29): the iris under
+--    it opens and sips rubble piles (each piece flies into it, DigCubeView
+--    V.HOSES, and the blades gulp a little). With a whole cell it
 --    flies up behind you and ties the green rope to your backpack; the cell
 --    under it closes into a little slab, slides down the rope and into its
 --    drawer in the pack (owner: "use green and red ropes to signify these").
@@ -57,23 +57,18 @@ local WARM=Color3.fromRGB(255,214,158)
 --  * Grabber (puller): a hipped roof of four triangle panels on a dark band,
 --    and under it an upside-down pyramid of bare struts whose point holds
 --    the red rope. PULL_W across, PULL_H from roof ridge to strut point.
---  * Vacuumer: a squat tetrahedron standing on its base, a big dark window
---    in each of its three sides; the mini vacuum hangs under its base.
---  * Charger: still the cube.
+--  * Vacuumer: a rounded pyramid with black inset sides; its underside is
+--    an iris that opens while it sucks (no mini vacuum since Nov 29: "it
+--    already has its own fan now").
+--  * Research and Charger: the twin (owner, Nov 29: "the twins one replaces
+--    the placeholder square drone"), two white bowls floating apart; the
+--    research formula sits in the bottom bowl, in the gap.
 local PULL_W,PULL_H=2.4,2.8
 local TETRA_R,TETRA_H,TETRA_DROP=1.6,2.3,1
 local PANEL_GREY=Color3.fromRGB(192,188,182)
 local BAND=Color3.fromRGB(118,114,112)
 local WINDOW=Color3.fromRGB(62,66,78)
 local CUBE=2.1
--- The vacuumer's tool: the player's vacuum, small and simplified (owner:
--- "remove its dongle completely and replace it with just a mini version of
--- the player vacuum"), fixed under its point. Along +X: canister, neck,
--- three widening rings, lip (DigVacuum's FUNNEL colours).
-local MINI={{x=-.5,len=.62,d=.6,c=Color3.fromRGB(58,66,92)},{x=-.12,len=.16,d=.38,c=Color3.fromRGB(255,214,120)},
- {x=.06,len=.2,d=.56,c=Color3.fromRGB(120,226,214)},{x=.24,len=.18,d=.82,c=Color3.fromRGB(120,226,214)},
- {x=.4,len=.16,d=1.08,c=Color3.fromRGB(120,226,214)},{x=.52,len=.09,d=1.22,c=Color3.fromRGB(255,214,120)}}
-local MINI_MOUTH=.58
 local PACK=Color3.fromRGB(150,146,142)
 local UNLIT=Color3.fromRGB(64,61,64)
 local HOLE=Color3.fromRGB(22,20,24)
@@ -184,17 +179,31 @@ local function buildTetra(model: Instance,list: {any})
 end
 
 -- The Blender models (owner, Nov 27: "make them the game drones";
--- tools/drone_puller.py, drone_vacuum.py), loaded by the server into
+-- tools/blender_drone_*.py), loaded by the server into
 -- ReplicatedStorage.DroneMeshes (Server.lua). Each Model's pivot is the
--- drone's origin in Blender. MESHES: per kind, the model, its scale and
--- where that origin sits from the drone's body. The puller is scaled to the
--- old PULL_W; the vacuum's floor is TETRA_DROP under its body, as before.
-local MESHES={Seller={name='Puller',scale=1.1,origin=CFrame.new(0,.06,0)},Vacuum={name='Vacuum',scale=1,origin=CFrame.identity}}
+-- drone's origin in Blender. MESHES: per shape, the model, its scale, where
+-- that origin sits from the drone's body and the body itself (the invisible
+-- box round the model, what lands when it naps). Sizes are the models' own
+-- (owner, Nov 29: "standardize all the drone sizes ... they should be about
+-- the same"). SHAPE: which model each kind wears.
+local MESHES={Seller={name='Puller',scale=1,origin=CFrame.new(0,.053,0),box=Vector3.new(3.3,2.82,2.88)},
+ Vacuum={name='Vacuum',scale=1,origin=CFrame.new(0,-.45,-.331),box=Vector3.new(3.32,2.75,2.89)},
+ Twin={name='Twin',scale=1,origin=CFrame.new(0,.345,0),box=Vector3.new(2.61,3.3,2.61)}}
+local SHAPE={Seller='Seller',Vacuum='Vacuum',Research='Twin',Charger='Twin'}
+-- The vacuum's iris (tools/blender_vacuum_tetra.py): six blades, blade i
+-- turning OPEN radians about its pivot on a ring of R at Y (each a little
+-- higher, DY); its mouth is MOUTH under the model's origin.
+local IRIS={r=.5062,y=-.6327,dy=.00723,open=-1.0472,mouth=-.95}
+-- The twin's two halves drift on their own, apart and back (the top FLOAT
+-- studs, the bottom less, FLOAT_HZ); the research formula's vial sits in the bottom bowl (VIAL, from
+-- the body's middle; the cube's is on its top).
+local FLOAT,FLOAT_HZ=.07,.35
+local TWIN_VIAL=-.17
 local function meshFolder(): Instance? return game:GetService('ReplicatedStorage'):FindFirstChild('DroneMeshes') end
 -- Ready to build: the model is there, or the server is done trying (a
 -- failed load keeps the old shape).
 local function meshesReady(kind: string): boolean
- local spec=MESHES[kind]
+ local spec=MESHES[SHAPE[kind] or '']
  if not spec then return true end
  local folder=meshFolder()
  return folder~=nil and (folder:FindFirstChild(spec.name)~=nil or folder:FindFirstChild('Done')~=nil)
@@ -209,7 +218,7 @@ local function buildMesh(model: Instance,list: {any},kind: string): {[string]: a
  if not template or not template:IsA('Model') then return nil end
  local pivot=template:GetPivot()
  local named={}
- for _,src in ipairs(template:GetChildren()) do
+ for _,src in ipairs(template:GetDescendants()) do
   if src:IsA('BasePart') then
    local p=src:Clone()
    local off=pivot:ToObjectSpace(src.CFrame)
@@ -218,7 +227,15 @@ local function buildMesh(model: Instance,list: {any},kind: string): {[string]: a
     off=CFrame.new(off.Position*spec.scale)*off.Rotation
    end
    p.Parent=model
-   local entry={part=p,offset=spec.origin*off}
+   local entry={part=p,offset=spec.origin*off,pre=spec.origin,off=off}
+   local blade=tonumber(src.Name:match('^Vacuum_Blade(%d+)$'))
+   if blade then
+    local phi=(blade-1)*math.pi/3
+    entry.pivot=Vector3.new(-IRIS.r*math.cos(phi),IRIS.y+(blade-1)*IRIS.dy,IRIS.r*math.sin(phi))
+   end
+   -- The twin's two halves (each its own Model in the template) drift
+   -- apart and back, the top more than the bottom.
+   entry.float=(src.Parent.Name=='Twin_Top' and 1) or (src.Parent.Name=='Twin_Bottom' and -.4) or nil
    table.insert(list,entry)
    named[src.Name]=entry
   end
@@ -267,7 +284,13 @@ function HV:build(conf: Configuration): any
  -- its ropes, hook, plug and the cell it carries stay outside it.
  local hull=Instance.new('Model');hull.Name='Hull';hull.Parent=model
  local body,height,size
- if kind=='Vacuum' then
+ local spec=MESHES[SHAPE[kind] or '']
+ local folder=meshFolder()
+ local modelled=spec~=nil and folder~=nil and folder:FindFirstChild(spec.name)~=nil
+ if modelled then
+  height,size=spec.box.Y,math.max(spec.box.X,spec.box.Z)
+  body=part(hull,'Body',spec.box,GREY);body.Transparency=1;body.CastShadow=false
+ elseif kind=='Vacuum' then
   -- A tetrahedron around an unseen core (its base TETRA_DROP below it).
   height,size=TETRA_DROP*2,TETRA_R*2
   body=part(hull,'Body',Vector3.new(size,height,size),GREY);body.Transparency=1;body.CastShadow=false
@@ -283,15 +306,15 @@ function HV:build(conf: Configuration): any
   yaw=0,bank=0,pitch=0,lean=Vector3.zero,tug=Vector3.zero,taut=0,serial=conf:GetAttribute('Serial') or 0,sales=conf:GetAttribute('Sales') or 0,state='Follow',tipFree=true}
  if kind=='Vacuum' then
   v.wedges={}
-  if not buildMesh(hull,v.wedges,'Vacuum') then buildTetra(hull,v.wedges) end
-  -- The mini vacuum, and the green rope (only while it feeds you a cell).
-  v.mini={}
-  for _,m in ipairs(MINI) do
-   local p=part(hull,'MiniVacuum',Vector3.new(m.len,m.d,m.d),m.c,Enum.PartType.Cylinder)
-   p.CastShadow=false
-   table.insert(v.mini,{part=p,x=m.x,len=m.len,d=m.d})
+  -- Its mouth is the iris under it; the green rope (only while it feeds
+  -- you a cell) comes out of it.
+  if buildMesh(hull,v.wedges,'Vacuum') then
+   v.mouthAt=MESHES.Vacuum.origin*CFrame.new(0,IRIS.mouth,0)
+  else
+   buildTetra(hull,v.wedges)
+   v.mouthAt=CFrame.new(0,-v.height*.5-.1,0)
   end
-  v.aim=-Vector3.yAxis
+  v.iris=0
   v.rope=Rope.new(model,{nodes=9,width=.15,color=GREEN,name='Cord',damp=.93})
   v.rope:show(false)
   v.cell=part(model,'Cell',Vector3.one*CELL,GREY)
@@ -321,9 +344,11 @@ function HV:build(conf: Configuration): any
   -- glass vial set in its top holding the formula, which fills with the
   -- item's colour as the copy comes along (HV:stepResearch).
   v.wedges={}
+  v.vialY=modelled and buildMesh(hull,v.wedges,'Twin') and TWIN_VIAL or CUBE*.5+.35
   local glass=part(hull,'Vial',Vector3.new(.9,.7,.9),Color3.fromRGB(220,236,232))
   glass.Material=Enum.Material.Glass;glass.Transparency=.55;glass.CastShadow=false
-  table.insert(v.wedges,{part=glass,offset=CFrame.new(0,CUBE*.5+.35,0)})
+  -- (In the twin it rides with the bottom bowl.)
+  table.insert(v.wedges,{part=glass,offset=CFrame.new(0,v.vialY,0),float=v.vialY==TWIN_VIAL and -.4 or nil})
   v.fill=part(hull,'Formula',Vector3.new(.7,.05,.7),Color3.fromRGB(120,220,90))
   v.fill.Material=Enum.Material.Neon;v.fill.CastShadow=false
   v.drops=conf:GetAttribute('Drops') or 0
@@ -337,6 +362,7 @@ function HV:build(conf: Configuration): any
   table.insert(v.wedges,{part=slit,offset=CFrame.new(0,.15,-.66)})
   v.free=1.2
  else
+  if modelled then v.wedges={};buildMesh(hull,v.wedges,'Twin') end
   v.rope=Rope.new(model,{nodes=10,width=.18,color=CABLE,name='Cable',damp=.94})
   v.rope:show(false)
   v.tool=part(model,'Plug',Vector3.new(.5,.5,.5),SOOT)
@@ -445,8 +471,17 @@ function HV:move(v: any,serverNow: number,dt: number)
   local frame=v.body.CFrame
   -- The puller's rectangle turns steadily, faster while it hauls.
   v.turn=(v.turn or 0)+dt*(2+8*v.taut)
+  -- The twin's halves drift on their own; the vacuum's iris blades turn
+  -- about their pivots as it opens.
+  local lift=self:reduced() and 0 or math.sin(t0*math.pi*2*FLOAT_HZ+#v.key*2.3)*FLOAT
+  v.lift=lift
+  -- (Each piece it swallows makes the blades gulp shut a little.)
+  local iris=IRIS.open*(v.iris or 0)*(1-.18*(v.gulp or 0))
   for _,w in ipairs(v.wedges) do
-   w.part.CFrame=w.spin and frame*w.offset*CFrame.Angles(0,v.turn,0) or frame*w.offset
+   if w.spin then w.part.CFrame=frame*w.offset*CFrame.Angles(0,v.turn,0)
+   elseif w.float then w.part.CFrame=frame*CFrame.new(0,lift*w.float,0)*w.offset
+   elseif w.pivot then w.part.CFrame=frame*w.pre*CFrame.new(w.pivot)*CFrame.Angles(0,iris,0)*CFrame.new(-w.pivot)*w.off
+   else w.part.CFrame=frame*w.offset end
   end
  end
 end
@@ -538,7 +573,7 @@ function HV:stepBeads()
   end
  end
 end
--- A piece of a pile went in at a vacuum drone's nozzle: a lump up the hose.
+-- A piece of a pile went in at a vacuum drone's iris: a gulp.
 function HV:onHose(key: string,color: Color3,at: Vector3)
  for _,v in pairs(self.views) do
   if v.key==key then
@@ -576,31 +611,12 @@ function HV:stepVacuum(v: any,serverNow: number,dt: number)
  local owner=Players:GetPlayerByUserId(v.owner)
  local mine=self:mine(v)
  v.gulp=math.max(0,(v.gulp or 0)-dt*5)
- -- The mini vacuum, fixed under the tetrahedron's base: it looks down, and at
- -- the pile while it sucks (shaking a little, swelling with each gulp).
- local point=v.body.CFrame:PointToWorldSpace(Vector3.new(0,-v.height*.5,0))
- local aim=-Vector3.yAxis
- if state=='Suck' then
-  local pile=conf:FindFirstChild('Pile')
-  local at=pile and pile.Value and pile.Value:IsA('BasePart') and pile.Value.Position or conf:GetAttribute('Target')
-  if typeof(at)=='Vector3' and (at-point).Magnitude>.5 then aim=((at-point).Unit-Vector3.yAxis*.6).Unit end
- end
- v.aim=v.aim:Lerp(aim,math.min(1,dt*5));if v.aim.Magnitude<.1 then v.aim=-Vector3.yAxis end
- local dir=v.aim.Unit
- local up=math.abs(dir.Y)>.99 and Vector3.new(0,0,-1) or Vector3.yAxis
- local shake=CFrame.identity
- if state=='Suck' and not self:reduced() then
-  local t=os.clock()*38
-  shake=CFrame.Angles(math.sin(t)*.03,math.sin(t*1.3)*.03,0)
- end
- local base=CFrame.lookAt(point,point+dir,up)*CFrame.Angles(0,math.pi/2,0)*CFrame.new(.55,0,0)*shake
- local swell=1+.2*v.gulp
- for _,m in ipairs(v.mini) do
-  local fat=m.x>0 and swell or 1
-  m.part.Size=Vector3.new(m.len,m.d*fat,m.d*fat)
-  m.part.CFrame=base*CFrame.new(m.x,0,0)
- end
- v.mouth=base:PointToWorldSpace(Vector3.new(MINI_MOUTH,0,0))
+ -- The iris under it opens while it sucks or its rope is out (eased); the
+ -- pieces of a pile fly into it.
+ local open=(state=='Suck' or state=='Hook' or state=='Feed' or state=='Release'
+  or (v.hoseUntil~=nil and os.clock()<v.hoseUntil)) and 1 or 0
+ v.iris+=(open-v.iris)*math.min(1,dt*(open>v.iris and 6 or 4))
+ v.mouth=v.body.CFrame*v.mouthAt.Position
  local top=self:anchor(v)
  local tied=nil
  if state=='Hook' or state=='Feed' then
@@ -846,14 +862,14 @@ function HV:stepResearch(v: any,serverNow: number,dt: number)
  v.fill.Color=color
  v.fill.Size=Vector3.new(.7,h,.7)
  v.fill.Transparency=item and (ready and .1*math.sin(os.clock()*8) or 0) or 1
- v.fill.CFrame=v.body.CFrame*CFrame.new(0,CUBE*.5+.35-.3+h*.5,0)
+ v.fill.CFrame=v.body.CFrame*CFrame.new(0,v.vialY-.3+h*.5+(v.vialY==TWIN_VIAL and -.4*(v.lift or 0) or 0),0)
  local drops=conf:GetAttribute('Drops') or 0
  if drops~=v.drops then
   if drops>v.drops and item then
    local owner=Players:GetPlayerByUserId(v.owner)
    local character=owner and owner.Character
    local head=character and character:FindFirstChild('Head')
-   local from=v.body.Position-Vector3.yAxis*(CUBE*.5+.4)
+   local from=v.body.Position-Vector3.yAxis*(v.height*.5+.4)
    local ball=part(self.fx,'Copy',Vector3.one*.9,color,Enum.PartType.Ball);ball.CastShadow=false
    ball.Position=from
    table.insert(self.beads,{part=ball,v=v,at=os.clock(),time=.35,fall={from=from,head=head}})
