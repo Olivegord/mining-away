@@ -130,7 +130,7 @@ function Status.draw(drone,source,state,role,alive,now,reducedMotion,reducedFlas
 
  -- Nap memory: asleep it shows the charge; the moment it is full (or wakes)
  -- the flash starts, then the fade.
- local napping=cap>0 and NAPPING[state]==true
+ local napping=cap>0 and state=='Sleep'
  local mem=drone.statusNap or {}
  drone.statusNap=mem
  if napping and level<.999 then mem.asleep=true;mem.flashAt=nil
@@ -142,7 +142,9 @@ function Status.draw(drone,source,state,role,alive,now,reducedMotion,reducedFlas
  local alertUntil=tonumber(source:GetAttribute('AlertUntil')) or 0
  local alerting=now>=alertFrom and now<alertUntil
  local thinking=state=='Thinking' and now<(tonumber(source:GetAttribute('ThinkUntil')) or 0)
- local low=cap>0 and level<=LOW and not napping and state~='Wake'
+ -- (Owner, Nov 29 later: battery lives in the HUD's Drones list now, so
+ -- the icon only shows AS a drone heads off to recharge, then charges.)
+ local low=cap>0 and (state=='Drowsy' or state=='ToCharge')
  local show=alerting and 'alert' or thinking and 'think' or (napping or flashing) and 'charge' or low and 'low' or nil
  if not show then hide(drone);rig=drone.workStatus;if rig then rig.shown=nil end;return end
 

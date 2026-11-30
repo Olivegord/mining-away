@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest, eleventh follow-up) — a Drones list under the bag; no glints while rock leaves, angular glints; no bag worth, no "Sell at the shop", no Sell billboard; low battery only as they go to recharge; helpers nap mid job
+
+"below the bag, also add a smaller ui that says drones. that shows each of your drones battery life, how full theyre storage is. everything that you need to see that may not be shown. sort it with headings by types of shells. also for the full bag glint, in the image it should not be glinting if something is getting removed, adn the glints should be angular. also remove teh $13 indicator thing and the sell at the shop tex.t also remove the giant billboard gui sell that exists. now that the battery life exists elsewhere. only make the drone low battery appear AS they are going to recharge. not before. also make sure that they can sleep mid job. i had a dead carrier carry all the way to shop and back on a dead battery. it should be able to stop"
+
+Built in PROJECT_STATE.
+
 ## November 29 (latest, tenth follow-up) — seconds on the research bar
 
 "also add timers to the research thing. in seconds"

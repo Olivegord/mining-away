@@ -583,13 +583,31 @@ function H:napStep(h: any,root: BasePart?,now: number,dt: number): boolean
  if not nap then
   if H.WORKING[h.kind][h.state] then h.battery=math.max(0,h.battery-dt/(N.WORK*h.stamina)) end
   if h.battery>0 or not root then return false end
-  -- Empty: off a pile at once (the hopper keeps what it holds); a rope, a
-  -- cell or a cable is seen through first, and it naps from Follow.
-  if h.kind=='Vacuum' and (h.state=='Fly' or h.state=='Suck') then
-   self:releasePile(h);h.state='Follow';h.phaseAt=now;h.target=nil
+  -- Empty: it stops where it is, mid job (owner, Nov 29 later: "make sure
+  -- that they can sleep mid job. i had a dead carrier carry all the way to
+  -- shop and back on a dead battery. it should be able to stop"). Its line
+  -- lets go (a transfer is cancelled; nothing is lost), a pile is left, a
+  -- cable unplugged; what it holds it keeps (the hopper, a seller's cell in
+  -- flight) and after the nap it picks the job up again (resume).
+  local resume=nil
+  local s=h.state
+  if h.kind=='Vacuum' then
+   if s=='Fly' or s=='Suck' then self:releasePile(h) end
+   if h.xfer~='' then self:endXfer(h,'cancel') end
+  elseif h.kind=='Seller' then
+   if h.xfer~='' then self:endXfer(h,'cancel') end
+   if h.cell then resume=h.station and 'Carry' or 'Reel' end
+  elseif h.kind=='Research' then
+   if s=='Take' then h.progress=0;h.rate=0;h.meal=0 end
+  elseif h.kind=='Charger' then
+   local d=h.sleeper
+   if d then if d.chargerKey==h.key then d.chargerKey=nil;d.napBoost=nil end;h.sleeper=nil end
   end
-  if h.state~='Follow' then return false end
-  nap={phase='Drowsy',spot=self.ctx.napSpot(h),at=now};h.nap=nap
+  h.target=nil;h.resume=resume
+  -- Near you, a quiet spot by you; out on an errand, the ground under it.
+  local away=(h.pos-root.Position).Magnitude>30
+  local spot=away and self.ctx.groundBelow and self.ctx.groundBelow(h.pos) or self.ctx.napSpot(h)
+  nap={phase='Drowsy',spot=spot,at=now};h.nap=nap
   h.state='Drowsy';h.phaseAt=now
  end
  h.target=nil;h.steer=Vector3.zero;h.work=true;h.response=1
@@ -612,7 +630,7 @@ function H:napStep(h: any,root: BasePart?,now: number,dt: number): boolean
  else
   h.vel=Vector3.zero
   if now-nap.wakeAt>=N.WAKE then
-   h.nap=nil;h.state='Follow';h.phaseAt=now;h.lookAt=now+.3
+   h.nap=nil;h.state=h.resume or 'Follow';h.resume=nil;h.phaseAt=now;h.lookAt=now+.3
    h.pos+=Vector3.yAxis*2;h.goal=h.pos
    return false
   end

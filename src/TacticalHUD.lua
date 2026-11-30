@@ -302,7 +302,7 @@ function HUD.new(refs: any)
  self.worth=text(self.cargo,'Worth',0,0,140,24,20,V.white);self.worth.FontFace=HEAVY;ink(self.worth,3)
  refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=HEAVY
  refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText,3);refs.cargoText.TextSize=20
- refs.cargoText.TextXAlignment=Enum.TextXAlignment.Right;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
+ refs.cargoText.TextXAlignment=Enum.TextXAlignment.Left;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
  self.bagCells=Cells.new()
@@ -324,6 +324,13 @@ function HUD.new(refs: any)
  do local cap=text(self.battery,'Caption',0,0,90,28,18,V.white);cap.Text='Power';cap.FontFace=HEAVY;ink(cap) end
  self.batteryValue=text(self.battery,'Charge',WIDTH-110,0,110,28,18,C.text);self.batteryValue.TextXAlignment=Enum.TextXAlignment.Right;self.batteryValue.FontFace=HEAVY
  ink(self.batteryValue)
+ -- The Drones list (owner, Nov 29 later: "below the bag, also add a smaller
+ -- ui that says drones. that shows each of your drones battery life, how
+ -- full theyre storage is. everything that you need to see that may not be
+ -- shown. sort it with headings by types of shells"). HUD:updateDrones.
+ self.dronePanel=frame(refs.resources,'DronePanel',C.panel);plain(self.dronePanel);self.dronePanel.BackgroundTransparency=1
+ self.droneTitle=text(self.dronePanel,'Title',0,0,WIDTH,22,18,V.white);self.droneTitle.Text='Drones';self.droneTitle.FontFace=HEAVY;ink(self.droneTitle,3)
+ self.droneHeads={};self.droneRows={}
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
  do local cap=text(self.growth,'Caption',0,0,98,24,18,V.white);cap.Text='Next drone';cap.FontFace=HEAVY;ink(cap) end
  self.growthValue=text(self.growth,'Progress',WIDTH-90,0,90,24,18,C.text);self.growthValue.TextXAlignment=Enum.TextXAlignment.Right;self.growthValue.FontFace=HEAVY
@@ -518,7 +525,8 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   self.bagWorth=worth;self.bagGroups=groups
  end
  local limitless=capacity>=1e8
- self.worth.Text=(self.bagWorth or 0)>0 and ('$'..compact(self.bagWorth)) or ''
+ -- (No bag worth on the card: owner, Nov 29 later, "remove teh $13".)
+ self.worth.Text=''
  local base=C.paper
  -- Cell i shows the rock in its middle: plain rock first, marked ore after.
  local colors={}
@@ -803,7 +811,9 @@ function HUD:animate(dt)
  self.bagFullK=(self.bagFullK or 0)+((full and 1 or 0)-(self.bagFullK or 0))*math.min(1,dt*6)
  local base=CELL_PLAIN:Lerp(Color3.fromRGB(255,244,214),self.bagFullK)
  self.bagFill.BackgroundColor3=base:Lerp(V.white,flash*flash)
- self:stepSparkles(full and not reduced,px(left),barY,math.max(0,px(right)-px(left)),barH,now,dt)
+ local leaving=false
+ for _,c in ipairs(cells.chunks) do if c.dir=='out' then leaving=true;break end end
+ self:stepSparkles(full and not reduced and not leaving,px(left),barY,math.max(0,px(right)-px(left)),barH,now,dt)
  -- A chunk on the move: no box, no outline, just crawling diagonal lines
  -- in its colour where it is, and its rock filling it top down (going out:
  -- the rock's top sinks as it drains; coming in: it pours in from the top).
@@ -868,8 +878,10 @@ function HUD:stepSparkles(on: boolean,x: number,y: number,w: number,h: number,no
   for i=1,7 do
    local holder=frame(self.cargo,'Sparkle',V.white);holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
    holder.Size=UDim2.fromOffset(14,14);holder.ZIndex=self.cargo.ZIndex+5
-   local a=frame(holder,'A',V.white);a.AnchorPoint=Vector2.new(.5,.5);a.Position=UDim2.fromScale(.5,.5);a.Size=UDim2.fromScale(.22,1)
-   local b=frame(holder,'B',V.white);b.AnchorPoint=Vector2.new(.5,.5);b.Position=UDim2.fromScale(.5,.5);b.Size=UDim2.fromScale(1,.22)
+   -- Angular (owner, Nov 29 later: "the glints should be angular"): a
+   -- diamond with a smaller bright diamond in it.
+   local a=frame(holder,'A',V.white);a.AnchorPoint=Vector2.new(.5,.5);a.Position=UDim2.fromScale(.5,.5);a.Size=UDim2.fromScale(.72,.72);a.Rotation=45
+   local b=frame(holder,'B',V.white);b.AnchorPoint=Vector2.new(.5,.5);b.Position=UDim2.fromScale(.5,.5);b.Size=UDim2.fromScale(.34,.34);b.Rotation=45;b.ZIndex=a.ZIndex+1
    local scale=Instance.new('UIScale');scale.Scale=0;scale.Parent=holder
    list[i]={holder=holder,parts={a,b},scale=scale,at=-10,len=.6}
   end
@@ -881,9 +893,10 @@ function HUD:stepSparkles(on: boolean,x: number,y: number,w: number,h: number,no
    if on and w>8 and math.random()<dt*2.2 then
     sp.at=now;sp.len=.45+math.random()*.4;age=0
     sp.holder.Position=UDim2.fromOffset(x+4+math.random()*(w-8),y+4+math.random()*(h-8))
-    sp.holder.Rotation=math.random()<.5 and 0 or 45
-    local tint=math.random()<.4 and Color3.fromRGB(255,222,120) or V.white
-    for _,part in ipairs(sp.parts) do part.BackgroundColor3=tint end
+    sp.holder.Rotation=0
+    local gold=math.random()<.45
+    sp.parts[1].BackgroundColor3=gold and Color3.fromRGB(255,206,90) or Color3.fromRGB(255,236,190)
+    sp.parts[2].BackgroundColor3=V.white
    end
   end
   local u=math.clamp(age/sp.len,0,1)
@@ -891,6 +904,116 @@ function HUD:stepSparkles(on: boolean,x: number,y: number,w: number,h: number,no
   sp.holder.Visible=live
   if live then sp.scale.Scale=math.sin(u*math.pi)*(.7+.5*((i%3)/2)) end
  end
+end
+-- The Drones list: a heading per shell (Mining for the crew), then a row
+-- per drone: its battery (a small bar, red when low, pulsing green while it
+-- naps and charges), what it holds (a vacuumer's rock toward a cell, a
+-- seller's cell, a research drone's meal and copy, a charger's sleeper) and
+-- a word for what it is doing. Rebuilt at the layout's 5 Hz.
+local DRONE_GROUPS={{key='Mining',name='Mining'},{key='Vacuum',name='Vacuum'},{key='Seller',name='Seller'},
+ {key='Research',name='Research'},{key='Charger',name='Charger'},{key='Bare',name='No shell'}}
+local DRONE_WORDS={Follow='following',Idle='idle',Return='coming back',Thinking='thinking',Mine='mining',Warmup='mining',SpecialMine='mining',
+ Travel='flying',Drowsy='tired',Sleep='napping',Wake='waking up',Fly='flying',Suck='vacuuming',Approach='flying over',Hook='tying on',
+ Feed='unloading',Release='letting go',Pull='taking a cell',Pop='taking a cell',Reel='taking a cell',Carry='selling',Drop='dropping',
+ Back='coming back',Plug='plugging in',Charge='charging',Unplug='unplugging',Hungry='needs rock',Take='eating rock',Study='researching',
+ Ready='toolbar full',Recover='resting',ToCharge='to charger',Charging='charging',Destroyed='broken',Reprinting='rebuilding'}
+local HEAD_H,ROW_H,TITLE_H=18,17,24
+local GO_TOP,GO_BOTTOM=Color3.fromRGB(150,255,170),Color3.fromRGB(40,200,104)
+local LOW_TOP,LOW_BOTTOM=Color3.fromRGB(255,150,140),Color3.fromRGB(232,46,70)
+local function miniBar(parent: Instance,x: number,w: number): (Frame,Frame,UIGradient)
+ local track=frame(parent,'Track',V.ink);track.BackgroundTransparency=.4;track.Position=UDim2.fromOffset(x,4);track.Size=UDim2.fromOffset(w,9)
+ local fill=frame(track,'Fill',V.white);fill.Size=UDim2.fromScale(0,1)
+ local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
+ return track,fill,g
+end
+function HUD:updateDrones(world: Instance,width: number): number
+ local me=Players.LocalPlayer
+ local groups={}
+ for _,g in ipairs(DRONE_GROUPS) do groups[g.key]={} end
+ local crew=world:FindFirstChild('Drones')
+ if crew then
+  for _,d in crew:GetChildren() do
+   if d:GetAttribute('Owner')==me.UserId then
+    local cap=tonumber(d:GetAttribute('MaxBattery')) or 0
+    table.insert(groups.Mining,{id=tostring(d:GetAttribute('DroneId') or d.Name),state=d:GetAttribute('State') or 'Follow',
+     battery=cap>0 and math.clamp((tonumber(d:GetAttribute('Battery')) or 0)/cap,0,1) or nil})
+   end
+  end
+ end
+ local helpers=self.helperFolder
+ if not helpers or not helpers.Parent then
+  local net=game:GetService('ReplicatedStorage'):FindFirstChild('MiningAway')
+  helpers=net and net:FindFirstChild('Helpers');self.helperFolder=helpers
+ end
+ local capacity=tonumber(me:GetAttribute('BackpackCapacity')) or 0
+ local cell=capacity>0 and capacity<1e8 and math.ceil(capacity/5) or 0
+ if helpers then
+  for _,conf in ipairs(helpers:GetChildren()) do
+   if conf:GetAttribute('Owner')==me.UserId then
+    local kind=conf:GetAttribute('Kind') or 'Bare'
+    local list=groups[kind] or groups.Bare
+    local state=conf:GetAttribute('State') or 'Follow'
+    local store,storeColor=nil,nil
+    if kind=='Vacuum' then
+     store=cell>0 and math.clamp((tonumber(conf:GetAttribute('Load')) or 0)/cell,0,1) or 0;storeColor=V.go
+    elseif kind=='Seller' then
+     store=(tonumber(conf:GetAttribute('Cell')) or 0)>0 and 1 or (state=='Pull' and (tonumber(conf:GetAttribute('Progress')) or 0)) or 0;storeColor=V.strain
+    elseif kind=='Research' then
+     store=state=='Take' and (tonumber(conf:GetAttribute('Progress')) or 0) or (tonumber(conf:GetAttribute('Research')) or 0);storeColor=V.cash
+    elseif kind=='Charger' then
+     store=tonumber(conf:GetAttribute('Charge')) or 0;storeColor=Color3.fromRGB(120,200,255)
+    end
+    table.insert(list,{id=conf.Name,state=state,battery=math.clamp(tonumber(conf:GetAttribute('Battery')) or 1,0,1),store=store,storeColor=storeColor})
+   end
+  end
+ end
+ local y=TITLE_H
+ local heads,rows=0,0
+ local clock=os.clock()
+ for _,g in ipairs(DRONE_GROUPS) do
+  local list=groups[g.key]
+  if #list>0 then
+   table.sort(list,function(a,b) return a.id<b.id end)
+   heads+=1
+   local head=self.droneHeads[heads]
+   if not head then
+    head=text(self.dronePanel,'Heading',0,0,WIDTH,HEAD_H,14,V.white);head.FontFace=HEAVY;ink(head,2);head.TextTransparency=.15
+    self.droneHeads[heads]=head
+   end
+   head.Visible=true;head.Position=UDim2.fromOffset(0,y);head.Text=g.name..'  '..#list;y+=HEAD_H
+   for _,d in ipairs(list) do
+    rows+=1
+    local row=self.droneRows[rows]
+    if not row then
+     local f=frame(self.dronePanel,'Row',V.ink);f.BackgroundTransparency=1;f.Size=UDim2.fromOffset(WIDTH,ROW_H)
+     local bt,bf,bg=miniBar(f,8,40)
+     local st,sf,sg=miniBar(f,54,70)
+     local word=text(f,'State',132,0,WIDTH-132,ROW_H,13,V.white);word.FontFace=HEAVY;ink(word,2)
+     row={frame=f,battTrack=bt,batt=bf,battG=bg,storeTrack=st,store=sf,storeG=sg,word=word}
+     self.droneRows[rows]=row
+    end
+    row.frame.Visible=true;row.frame.Position=UDim2.fromOffset(0,y);y+=ROW_H
+    local level=d.battery
+    row.battTrack.Visible=level~=nil
+    if level then
+     row.batt.Size=UDim2.fromScale(level,1)
+     local charging=d.state=='Sleep' or d.state=='Charging'
+     local low=level<=.25 and not charging
+     local pulse=charging and (.5+.5*math.sin(clock*5)) or 0
+     row.battG.Color=low and ColorSequence.new(LOW_TOP,LOW_BOTTOM) or ColorSequence.new(GO_TOP:Lerp(V.white,pulse*.5),GO_BOTTOM)
+    end
+    row.storeTrack.Visible=d.store~=nil
+    if d.store then
+     row.store.Size=UDim2.fromScale(math.clamp(d.store,0,1),1)
+     row.storeG.Color=ColorSequence.new(d.storeColor:Lerp(V.white,.45),d.storeColor)
+    end
+    row.word.Text=DRONE_WORDS[d.state] or string.lower(tostring(d.state))
+   end
+  end
+ end
+ for i=heads+1,#self.droneHeads do self.droneHeads[i].Visible=false end
+ for i=rows+1,#self.droneRows do self.droneRows[i].frame.Visible=false end
+ return rows>0 and y or 0
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local r=self.refs;local w=view.X
@@ -947,7 +1070,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  end
  local activity=HUD.activity(world:FindFirstChild('Drones'),Players.LocalPlayer.UserId)
  -- Battery only when it matters: not full, or drones charging or docking.
- local batteryVisible=activity.maxBattery>0 and not Players.LocalPlayer:GetAttribute('MA_InSquareField')
+ -- (The Power row gave way to the Drones list, which shows each battery.)
+ local batteryVisible=false and activity.maxBattery>0 and not Players.LocalPlayer:GetAttribute('MA_InSquareField')
   and not Players.LocalPlayer:GetAttribute('MA_Digging')
   and (activity.battery<activity.maxBattery*.995 or activity.charging>0 or activity.docking>0)
  local growth=p and p.prestigePreview
@@ -988,6 +1112,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local depthLayer=nil
  local depthVisible=false
  local fixed=afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0))*rowHeight
+ do
+  local list=self:updateDrones(world,width)
+  self.dronePanel.Visible=list>0 and not hidden
+  self.dronePanel.Position=UDim2.fromOffset(0,fixed+6);self.dronePanel.Size=UDim2.fromOffset(width,list)
+  if list>0 then fixed+=list+6 end
+ end
  for i,entry in ipairs(extra) do entry.tile.Position=UDim2.fromOffset(0,fixed+(i-1)*rowHeight) end
  local height=fixed+#extra*rowHeight
  local sideY=8 -- Keep the flat list above the mobile movement controls.
@@ -1075,8 +1205,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
     or 'Vacuum rock, then sell') or 'Dig with the pickaxe')
     -- Off the field with a cell or more in the bag: sell it (it said "Walk
     -- out to dig" while the tutorial said to sell).
-    or ((tonumber(Players.LocalPlayer:GetAttribute('BackpackUnits')) or 0)*5>=math.max(1,tonumber(Players.LocalPlayer:GetAttribute('BackpackCapacity')) or 0)
-     and 'Sell at the shop')
+    -- (No "Sell at the shop" line: owner, Nov 29 later.)
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
  end

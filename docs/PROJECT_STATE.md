@@ -1,3 +1,15 @@
+## November 29 (latest, Drones list) — a Drones list on the card; glints; removals; low battery on the way to recharge; helpers nap mid job
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, eleventh follow-up). On `main`.
+
+- **Drones list** (`TacticalHUD` HUD:updateDrones, at the layout's 5 Hz): under the bag, "Drones", then a heading per shell with its count (Mining for the crew, then Vacuum, Seller, Research, Charger, No shell) and a row per drone: a battery bar (green; red at 25% and under; pulsing while it naps), a storage bar (vacuumer: rock toward a cell, green; seller: its cell or the pull, red; research: the meal, then the copy, gold; charger: the sleeper's charge, blue) and a word for what it does (mining, napping, needs rock, researching, selling, ...). The Power row is gone (the list shows each battery).
+- **Glints**: none while a chunk is leaving the bag; each glint is a diamond with a smaller bright diamond in it (some gold).
+- **Removed**: the bag's worth on the card (units/capacity now leads the line), the "Sell at the shop" guidance line, the Sell billboard over the counter (`GemTether` SellWaypoint never shows).
+- **Low battery icon** (`DroneStatus`): only while a drone heads off to nap or charge (Drowsy, ToCharge), then the charge while it sleeps.
+- **Helpers nap mid job** (`Helpers` napStep): empty, a helper stops where it is: its line lets go (the transfer is cancelled, nothing lost), a pile is left, a cable unplugged; it keeps its hopper or its cell in flight. Near you it naps by you; more than 30 studs off (a seller on its way to the counter) it naps on the ground under it (ctx `groundBelow`, a raycast). Waking, a seller with a cell goes back to carrying it (`resume`).
+
+**Not verified:** in Play, beyond the check below if one was taken.
+
 ## November 29 (latest, final) — larger card, thicker bar, lines on top, research 2x faster, sparkles when full, no "Bag"
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, ninth follow-up). On `main`.

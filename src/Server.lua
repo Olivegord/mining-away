@@ -10005,6 +10005,14 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  -- crew's nap (a quiet spot just off your plot, else beside you).
  feel=Feel,nap=scene.NAP,
  swarm=function(pos,id,weight,flock) return Feel.swarmOffset(pos,id,swarmGrid,weight,flock) end,
+ groundBelow=function(at)
+  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+  local skip={droneFolder}
+  for _,pl in ipairs(Players:GetPlayers()) do if pl.Character then table.insert(skip,pl.Character) end end
+  params.FilterDescendantsInstances=skip
+  local hit=workspace:Raycast(at,Vector3.yAxis*-120,params)
+  return hit and hit.Position or nil
+ end,
  napSpot=function(h) return scene.napSpot({pos=h.pos,slot=#(h.p.drones or {})+(h.rank or h.index)},h.p,characterRoot(h.p)) end,
  root=characterRoot,healthy=healthy,
  ready=function(p) return p.characterReady==true and p.drones~=nil and p.session~=nil and p.session.data~=nil end,

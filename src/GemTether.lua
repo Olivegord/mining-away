@@ -545,7 +545,8 @@ function T:stepWaypoint(now: number)
  local capacity=me and me:GetAttribute('BackpackCapacity') or 0
  local bagRatio=(type(units)=='number' and type(capacity)=='number' and capacity>0 and capacity<1e8) and units/capacity or 0
  local worth=me and me:GetAttribute('MA_BagWorth') or 0
- local needed=count>0 or bagRatio>=.8
+ -- (The giant Sell billboard over the counter is gone: owner, Nov 29 later.)
+ local needed=false and (count>0 or bagRatio>=.8)
  local counter=workspace:FindFirstChild('Converter')
  if not self.waypoint then
   if not needed or not counter or not counter:IsA('BasePart') then return end
