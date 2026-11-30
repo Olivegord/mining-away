@@ -1,3 +1,12 @@
+## November 29 (latest, last) — chunks with diagonal lines, filled top down; one cohesive bag card
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, seventh follow-up). On `main`.
+
+- **Chunks** (`TacticalHUD` animate): nothing is left where a chunk was lifted: the empty track runs only from the end of the chunks coming in to the bar's end, and the rock fills from where the chunks going out end (three eased edges). A chunk has no box and no outline: crawling 45° lines in its colour (red out, green in) and its rock filling it top down (going out the rock's top sinks as it drains; coming in it pours in from the top).
+- **The card** (`TacticalHUD`): every word white, Builder Sans heavy, a 3 px ink outline. Cash 40 px, white (it was gold; it flashes green as cash lands), "+$N" just after the number; the coin square is invisible (only the target sale credits fly into). Under it one line, Bag · worth on the left and units/capacity on the right (20 px), then the bar. Gone: the in/out per second line, the Next drone progress row, the sell compass (arrow and distance). The Power row (off the dig field only) is unchanged.
+
+**Not verified:** the card in Play at each screen size.
+
 ## November 29 (latest, later) — vivid lines, one bar with chunks, research gulps/studies/drops, a draining low battery, mining while vacuuming, audible beeps
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, sixth follow-up). On `main`. Supersedes parts of the entry below.

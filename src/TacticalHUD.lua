@@ -224,6 +224,7 @@ function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: 
    front=to
   end
  end
+ self.front=front
  for _,c in ipairs(chunks) do
   if c.spring then spring(c.spring,c.dir=='out' and 1 or -1,dt,reduced) end
  end
@@ -271,10 +272,13 @@ function HUD.new(refs: any)
    name.Visible=false
    local coin=frame(row,'Coin',C.coin);coin.Size=UDim2.fromOffset(10,10);coin.Position=UDim2.fromOffset(0,22)
    local mark=text(coin,'Mark',0,0,8,8,1,C.coin);mark.Text='';mark.Visible=false
-   value.Position=UDim2.fromOffset(22,0);value.Size=UDim2.fromOffset(170,52);value.TextSize=42;value.FontFace=HEAVY
-   value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=V.cash;value.Text='0'
+   -- (Owner, Nov 29 later: the card was "unreidible, money is yellow for
+   -- some reason". Cash is white like every word on the card; the square
+   -- stays only as the unseen target sale credits fly into.)
+   value.Position=UDim2.fromOffset(0,0);value.Size=UDim2.fromOffset(WIDTH,48);value.TextSize=40;value.FontFace=HEAVY
+   value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=V.white;value.Text='0'
    value.TextStrokeTransparency=1;ink(value,3)
-   coin.BackgroundColor3=V.cash;ink(coin,2)
+   coin.BackgroundTransparency=1
    local gain=text(row,'Gain',WIDTH-100,0,100,52,20,V.go);gain.TextXAlignment=Enum.TextXAlignment.Right;gain.FontFace=HEAVY;gain.TextTransparency=1
    ink(gain,2)
    entry.coin=coin;entry.gain=gain;entry.shown=0;entry.gainAmount=0;entry.gainAt=-10
@@ -290,11 +294,11 @@ function HUD.new(refs: any)
  self.goalFill=frame(self.goalTrack,'Fill',C.stone);self.goalFill.Size=UDim2.fromScale(0,1)
  self.goalGrain=self.flat and select(2,self.flat.grain(self.goalFill,.5)) or nil
  self.cargo=frame(refs.resources,'CargoCounter',C.panel);plain(self.cargo)
- local name=text(self.cargo,'Caption',0,0,40,24,18,V.white);name.Text='Bag';name.FontFace=HEAVY;ink(name)
+ local name=text(self.cargo,'Caption',0,0,44,24,20,V.white);name.Text='Bag';name.FontFace=HEAVY;ink(name,3)
  -- What the bag would sell for now (marks included): the reason to go sell.
- self.worth=text(self.cargo,'Worth',46,0,90,24,18,V.white);self.worth.FontFace=HEAVY;ink(self.worth)
+ self.worth=text(self.cargo,'Worth',48,0,110,24,20,V.white);self.worth.FontFace=HEAVY;ink(self.worth,3)
  refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=HEAVY
- refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText)
+ refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText,3);refs.cargoText.TextSize=20
  refs.cargoText.TextXAlignment=Enum.TextXAlignment.Right;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
@@ -303,18 +307,13 @@ function HUD.new(refs: any)
  -- lines; the rock in it one gradient fill; each chunk a line is moving
  -- its own block lifted out of the bar (made as lines tie on).
  self.bagTrack=frame(self.cargo,'BagBar',V.ink);self.bagTrack.BackgroundTransparency=.45
- self.bagFill=frame(self.bagTrack,'Filled',CELL_PLAIN);self.bagFill.Size=UDim2.fromScale(0,1)
+ self.bagFill=frame(self.cargo,'Filled',CELL_PLAIN);self.bagFill.ZIndex=self.bagTrack.ZIndex+1
  do
   local shade=Instance.new('UIGradient');shade.Rotation=90
   shade.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(196,190,214));shade.Parent=self.bagFill
  end
  self.bagChunks={}
- -- What flows in and out of the bag, averaged over a few seconds (owner,
- -- Nov 29: "below your bar ui it should have like +5 ore / sec | -10 ore /
- -- sec averaged over a few seconds just so you can see what is happening").
- self.flowText=text(self.cargo,'Flow',0,60,WIDTH,20,16,V.white);self.flowText.FontFace=HEAVY;self.flowText.RichText=true
- self.flowText.TextXAlignment=Enum.TextXAlignment.Left;ink(self.flowText);self.flowText.TextTransparency=1
- self.flow={ins={},outs={}}
+ -- (The in/out per second line is gone: owner, Nov 29 later.)
  self.sellGuide=text(self.cargo,'SellGuide',22,34,158,22,18,V.luck);self.sellGuide.FontFace=HEAVY;ink(self.sellGuide)
  self.sellArrow=text(self.cargo,'SellDirection',0,34,18,22,18,V.luck);ink(self.sellArrow)
  self.sellArrow.Text='▲';self.sellArrow.TextXAlignment=Enum.TextXAlignment.Center
@@ -542,7 +541,8 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
  -- (Square fields used to cash a full bag out on the spot. Owner, Nov 25:
  -- fill it and walk it to the counter, so the guide shows everywhere.)
  Players.LocalPlayer:SetAttribute('MA_BagWorth',math.floor(self.bagWorth or 0))
- local guide=ratio>=.8 and not fighting and root~=nil and typeof(target)=='Vector3'
+ -- (The sell compass is gone: owner, Nov 29 later.)
+ local guide=false
  self.sellGuide.Visible=guide;self.sellArrow.Visible=false
  if guide then
   local delta=target-root.Position
@@ -563,7 +563,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   self.sellGuide.Size=UDim2.fromOffset(width-(self.sellArrow.Visible and 22 or 0),22)
   self.sellArrow.Position=UDim2.fromOffset(0,84)
  end
- return guide and 110 or 84
+ return 62
 end
 -- Every frame: the cash rolls toward its balance, a gain floats beside it,
 -- and the bag bar eases to its value (fills as rock arrives, drains on a sale).
@@ -696,13 +696,14 @@ function HUD:animate(dt)
   if entry.value.Text~=text then entry.value.Text=text end
   local age=now-entry.gainAt
   entry.gain.TextTransparency=entry.gainAmount>0 and math.clamp((age-1.1)/.5,0,1) or 1
-  entry.gain.Position=UDim2.fromOffset(100,reduced and 0 or math.floor(-6*math.clamp(age/1.6,0,1)+.5))
+  entry.gain.Position=UDim2.fromOffset(math.floor(entry.value.TextBounds.X+12-(WIDTH-100)),reduced and 0 or math.floor(-6*math.clamp(age/1.6,0,1)+.5))
+  entry.gain.TextXAlignment=Enum.TextXAlignment.Left
   local pulse=1-math.clamp((now-(entry.pulseAt or -10))/(entry.pulseDuration or .28),0,1)
   local k=math.floor(4*pulse+.5)
   -- The square sits on the middle of the digits (it read as a stray mark
   -- in the card's top corner), and swells a little when cash lands.
   entry.coin.Size=UDim2.fromOffset(10+k,10+k)
-  entry.coin.Position=UDim2.fromOffset(-math.floor(k/2),22-math.floor(k/2))
+  entry.coin.Position=UDim2.fromOffset(math.floor(entry.value.TextBounds.X*.5),20)
  end
  local t=self.bagTarget
  if not t then return end
@@ -758,7 +759,7 @@ function HUD:animate(dt)
  -- The bar (BagCells): the rock as one fill, the chunks on the move
  -- lifted out of it (up: coming in at the front; down: going out from the
  -- start), each on its own spring.
- local barY,barH,lift=32,24,7
+ local barY,barH,lift=30,24,8
  local barW=t.width
  local helpers=self.helperFolder
  if not helpers or not helpers.Parent then
@@ -773,99 +774,79 @@ function HUD:animate(dt)
  end
  local cells=self.bagCells
  cells:step(t.limitless and 0 or live,t.capacity,confs,workspace:GetServerTimeNow(),now,dt,reduced)
- self.bagTrack.Visible=not t.limitless
- self.bagTrack.Position=UDim2.fromOffset(0,barY);self.bagTrack.Size=UDim2.fromOffset(barW,barH)
  local cap=math.max(1,t.capacity)
- -- The rock left in the bar: from the out chunks' end to the level, both
- -- edges eased, so the rock slides over when a chunk has gone.
- local wantL=math.clamp((cells.taken or 0)/cap,0,1)
- local wantR=math.clamp(live/cap,0,1)
+ -- Three eased edges: where the rock starts (after the chunks going out),
+ -- where it ends, and where the chunks coming in end. Nothing is drawn
+ -- where a chunk was lifted from (owner, Nov 29 later: "the shadow of the
+ -- bar should not remain"): the empty track only runs from the last chunk
+ -- coming in to the end, and the rock fills from the start edge to its end.
  local k=reduced and 1 or math.min(1,dt*12)
- self.bagL=(self.bagL or wantL)+(wantL-(self.bagL or wantL))*k
- self.bagR=(self.bagR or wantR)+(wantR-(self.bagR or wantR))*k
- self.bagFill.Visible=self.bagR-self.bagL>.002
- self.bagFill.Position=UDim2.fromScale(self.bagL,0);self.bagFill.Size=UDim2.fromScale(math.max(0,self.bagR-self.bagL),1)
+ local function ease(key,want) local v=self[key] or want;v+=(want-v)*k;self[key]=v;return v end
+ local left=ease('bagL',math.clamp((cells.taken or 0)/cap,0,1))
+ local right=ease('bagR',math.clamp(live/cap,0,1))
+ local front=ease('bagFront',math.clamp((cells.front or live)/cap,0,1))
+ local function px(u) return math.floor(barW*u+.5) end
+ self.bagTrack.Visible=not t.limitless and front<.999
+ self.bagTrack.Position=UDim2.fromOffset(px(front),barY);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-px(front)),barH)
+ self.bagFill.Visible=not t.limitless and right-left>.002
+ self.bagFill.Position=UDim2.fromOffset(px(left),barY);self.bagFill.Size=UDim2.fromOffset(math.max(0,px(right)-px(left)),barH)
  -- (Rock coming in flashes the fill white for a moment.)
  local flash=(lowFlash or reduced) and 0 or math.clamp(1-(now-(self.bagPickupAt or -10))/.5,0,1)
  self.bagFill.BackgroundColor3=CELL_PLAIN:Lerp(V.white,flash*flash)
+ -- A chunk on the move: no box, no outline, just crawling diagonal lines
+ -- in its colour where it is, and its rock filling it top down (going out:
+ -- the rock's top sinks as it drains; coming in: it pours in from the top).
  local seen={}
+ local crawl=reduced and 0 or (now*14)%9
  for _,c in ipairs(cells.chunks) do
   seen[c.conf]=true
   local b=self.bagChunks[c.conf]
   if not b then
-   local block=frame(self.cargo,'Chunk',V.ink);block.BackgroundTransparency=.45;block.AnchorPoint=Vector2.new(0,.5)
-   block.ZIndex=self.cargo.ZIndex+3
-   local fill=frame(block,'Rock',CELL_PLAIN);fill.ZIndex=block.ZIndex+1
+   local block=Instance.new('CanvasGroup');block.Name='Chunk';block.BackgroundTransparency=1;block.BorderSizePixel=0
+   block.AnchorPoint=Vector2.new(0,.5);block.ZIndex=self.cargo.ZIndex+3;block.Parent=self.cargo
+   local lines={}
+   for j=1,40 do
+    local line=frame(block,'Line',V.white);line.AnchorPoint=Vector2.new(.5,.5);line.Rotation=45
+    line.Size=UDim2.fromOffset(3,60);line.BackgroundTransparency=.35;line.ZIndex=block.ZIndex+1
+    lines[j]=line
+   end
+   local fill=frame(block,'Rock',V.white);fill.ZIndex=block.ZIndex+2
    local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
    local scale=Instance.new('UIScale');scale.Parent=block
-   b={block=block,fill=fill,gradient=g,scale=scale};self.bagChunks[c.conf]=b
+   b={block=block,fill=fill,gradient=g,scale=scale,lines=lines};self.bagChunks[c.conf]=b
   end
-  local s=c.spring or {off=c.dir=='out' and 1 or -1,scale=1}
-  local x0=math.floor(barW*c.from/cap+.5)
-  local x1=math.max(x0+2,math.floor(barW*c.to/cap+.5))
+  local sp=c.spring or {off=c.dir=='out' and 1 or -1,scale=1}
+  local x0=px(c.from/cap)
+  local x1=math.max(x0+3,px(c.to/cap))
+  local w=x1-x0
   b.block.Visible=not t.limitless
-  b.block.Position=UDim2.fromOffset(x0,math.floor(barY+barH/2+s.off*lift+.5))
-  b.block.Size=UDim2.fromOffset(x1-x0,barH)
-  b.scale.Scale=math.max(0,s.scale)
-  if c.dir=='out' then
-   -- Rock leaving: red, draining toward the bar as it goes.
-   b.fill.AnchorPoint=Vector2.new(0,0);b.fill.Position=UDim2.fromScale(0,0)
-   b.fill.Size=UDim2.fromScale(math.clamp(1-c.p,0,1),1)
-   b.fill.BackgroundColor3=V.white
-   b.gradient.Color=ColorSequence.new(Color3.fromRGB(255,170,170),V.strain)
-  else
-   -- Rock coming in: white with a green light, filling from the left.
-   b.fill.AnchorPoint=Vector2.new(0,0);b.fill.Position=UDim2.fromScale(0,0)
-   b.fill.Size=UDim2.fromScale(math.clamp(c.p,0,1),1)
-   b.fill.BackgroundColor3=V.white
-   b.gradient.Color=ColorSequence.new(V.white,Color3.fromRGB(170,255,196))
+  b.block.Position=UDim2.fromOffset(x0,math.floor(barY+barH/2+sp.off*lift+.5))
+  b.block.Size=UDim2.fromOffset(w,barH)
+  b.scale.Scale=math.max(0,sp.scale)
+  local out=c.dir=='out'
+  local tint=out and V.strain or V.go
+  for j,line in ipairs(b.lines) do
+   local x=(j-1)*9-barH+(out and crawl or -crawl)
+   line.Visible=x<w+barH
+   if line.Visible then
+    line.Position=UDim2.fromOffset(math.floor(x+.5),math.floor(barH/2))
+    if line.BackgroundColor3~=tint then line.BackgroundColor3=tint end
+   end
   end
+  local share=math.clamp(out and 1-c.p or c.p,0,1)
+  b.fill.AnchorPoint=Vector2.new(0,1)
+  if out then
+   b.fill.Position=UDim2.fromScale(0,1)
+   b.gradient.Color=ColorSequence.new(Color3.fromRGB(255,176,176),V.strain)
+  else
+   b.fill.AnchorPoint=Vector2.new(0,0);b.fill.Position=UDim2.fromScale(0,0)
+   b.gradient.Color=ColorSequence.new(V.white,Color3.fromRGB(150,250,186))
+  end
+  b.fill.Size=UDim2.fromScale(1,share)
  end
  for conf,b in pairs(self.bagChunks) do
   if not seen[conf] then b.block:Destroy();self.bagChunks[conf]=nil end
  end
- -- In and out per second, over the last few seconds.
- self:stepFlow(live,t.capacity,now,reduced,dt)
-end
--- The flow under the bar: every rise and fall of the bag over the last
--- FLOW seconds, split into what came in and what went out. A sale at the
--- counter (the bag emptied at once) is not a flow.
-local FLOW=4
-local function rate(n: number): string
- if n<10 then return string.format('%.1f',n) end
- return tostring(math.floor(n+.5))
-end
-function HUD:stepFlow(live: number,capacity: number,now: number,reduced: boolean,dt: number)
- local flow=self.flow
- local last=flow.last
- flow.last=live
- if last then
-  local delta=live-last
-  local cell=Cells.size(capacity)
-  if delta>1e-3 then table.insert(flow.ins,{at=now,n=delta})
-  elseif delta<-1e-3 and -delta<=cell*1.25 then table.insert(flow.outs,{at=now,n=-delta}) end
- end
- local function sum(list)
-  local total=0
-  for i=#list,1,-1 do
-   if now-list[i].at>FLOW then table.remove(list,i) else total+=list[i].n end
-  end
-  return total/FLOW
- end
- local gain,loss=sum(flow.ins),sum(flow.outs)
- local parts={}
- if gain>=.05 then table.insert(parts,'<font color="#40E278">+'..rate(gain)..' ore/s</font>') end
- if loss>=.05 then table.insert(parts,'<font color="#FF545C">-'..rate(loss)..' ore/s</font>') end
- local text=table.concat(parts,'  |  ')
- if text~='' then flow.text=text;flow.seen=now end
- local shown=flow.seen and now-flow.seen<1.2
- if flow.text and self.flowText.Text~=flow.text then self.flowText.Text=flow.text end
- local want=shown and 0 or 1
- local cur=self.flowText.TextTransparency
- local next_=reduced and want or cur+(want-cur)*math.min(1,dt*8)
- self.flowText.TextTransparency=next_
- local stroke=self.flowText:FindFirstChild('Ink')
- if stroke and stroke:IsA('UIStroke') then stroke.Transparency=next_ end
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local r=self.refs;local w=view.X
@@ -879,7 +860,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  end
  local hidden=r.hidden()
  local p=r.profile();local wallet=p and p.run and p.run.wallet or {}
- local width=WIDTH;local rowHeight=32;local moneyHeight=52;local shown=0
+ local width=WIDTH;local rowHeight=32;local moneyHeight=48;local shown=0
  local now=os.clock();local resources=p and p.run and p.run.resources or {}
  local saleOffset,saleVisible=self:pendingSaleBalances(p,now)
  local mouse=UIS:GetMouseLocation()-game:GetService('GuiService'):GetGuiInset()
@@ -909,7 +890,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
     if not entry.started and p then entry.started=true;entry.shown=balance end
     entry.target=balance
     entry.tile.Size=UDim2.fromOffset(width,moneyHeight);entry.tile.Position=UDim2.fromOffset(0,0);shown+=1
-    entry.value.TextColor3=V.cash:Lerp(V.white,pulse*.7)
+    entry.value.TextColor3=V.white:Lerp(V.go,pulse*.6)
    else
     entry.tile.Size=UDim2.fromOffset(width,rowHeight);table.insert(extra,entry)
     local value=balance/100
@@ -931,7 +912,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local sold=p and p.run and ((p.run.quartzEarnings or 0)>0 or (growth and (growth.earnings or 0)>0))
  -- (Not during the join tutorial: its "Next drone" is prestige progress, and
  -- beside "Buy your first Mining Drone · $10" it read as the same drone.)
- local growthVisible=growth~=nil and type(growth.saleRequired)=='number' and sold==true and Players.LocalPlayer:GetAttribute('MA_Tutorial')==nil
+ -- (The money-to-next-drone row is gone: owner, Nov 29 later.)
+ local growthVisible=false and growth~=nil and sold==true
  local cargoHeight=self:updateBackpack(p,Players.LocalPlayer,world,now,width,fighting)
  local top=shown>0 and moneyHeight+8 or 0
  -- (Owner, Nov 26: "the main UI ... should not include depth, or the next

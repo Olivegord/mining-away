@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest, seventh follow-up) — chunks with diagonal lines and a vertical fill; one cohesive bag card
+
+"when coming and going and the ui bar is moved up or down, the shadow of the bar should not remain. nor should there be an outline of the part being removed. just give it that diagonal line treatment. also, instead of filling those pieces left and right, fill them vertically (animated down when going out and going in)" "also overhaul the backpack ui. first of all it is unreadible, money is yellow for some reason. remove the in and out per second counters, remove the money to next upgrade thing, and remove the compass ui. then combine everythign else into a cohesive thing"
+
+Read: "the money to next upgrade thing" is the Next drone row (cash earned toward the next drone); "the compass ui" is the sell arrow and distance under the bag. Built in PROJECT_STATE.
+
 ## November 29 (latest, sixth follow-up) — vivid lines with fast glints; one bar with chunks; research gulps then studies and drops; low battery drains; mine while vacuuming; beeps
 
 "ok this is nice. some changes: 1. the glint should always go in the direction of the rope, be much faster and larger, and come in random intervals to be more real; the fishign line should not be transparent at all. just make it vivid 2. so the mega ui bar is currently seperated into chunks like earlier. i mispoke. there should be no dividing lines and no outline! instead each drone takes a chunk out of the bar when it moves it up or down. also it should not be sucking forever. take the research drone -- it should no suck forever. instead, it should mark what it needs to take, and suck it out pretty quick, in a few seconds, EXANDING up a NEW thinner progress bar above that drone. as soon as that bar is materialized, the rope detaches and the bar starts to fill for the formulatng the thing it will give you. it should also drop it instead of like putting it into your inventory 3. the low battery thing is bad rn as an indicator. it should show the battery draining, but only appear when the battery is low, instead of just appearing 4. drones should keep mining while vacuuming for now 5. i cannot hear the cute drone beeps. fix this"
