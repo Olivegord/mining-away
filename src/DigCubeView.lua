@@ -167,16 +167,33 @@ local ROLE_FX={
  -- cracks the cell a step and knocks a chip loose (mesh hits); the last one
  -- heaves it up and it crumbles into loose earth-coloured clods, with a
  -- spray of dirt, a low dust cloud, a spade's thunk and gravel.
- S={proxy={tone=C3(96,82,68),cap=.28,mesh={hits=true}},
+ -- (Owner, Nov 29: "it is also unclear WHAT you are hitting"): the cell
+ -- under the pick heaves up out of the ground blow by blow (lift), so it is
+ -- the one thing moving there.
+ S={proxy={tone=C3(96,82,68),cap=.34,lift={.06,.5},mesh={hits=true}},
   rubble={per=2.6,min=2,max=5,up={6,10},out={2,5},spin={2,5},dark={.02,.06},near=.1,dcap=.2,friction=.7,pattern='crumble',
    trail={{smoke=true,color=C3(200,184,160),tr={.8,1},size={.5,1.3},speed={.3,.8},life={.5,.9},rate=6,accel=.5,most=6,stop=.7}}},
   spray={{color={C3(158,128,98),C3(112,94,80)},tr={0,1},size={.34,0},speed={8,16},life={.35,.7},drag=2,accel=-50,spread=55,count=22},
    {smoke=true,color=C3(214,200,182),tr={.55,1},size={1.2,3.4},speed={1,3},life={.8,1.3},drag=2,accel=.6,spread=140,count=8}},
   sounds={{cue='shovel_break',pitch=.95,level=1},{cue='stone_land',pitch=.78,level=1.1},{cue='gravel_clink',pitch=.9,level=.8}},hold='piece',lift=1,speed=.9},
 }
+-- A thrown item's bang (DigCube Blast; owner, Nov 29: "they should always
+-- explode something, or at least launch parts somewhat with force and have
+-- unique flashes for rock breaks and particle effects"): the crater's rock
+-- is blown up and out, scorched, trailing green sparks and smoke, under a
+-- hot white-green spray, a ring of dust and a green flash on the pit.
+-- ItemView draws the bomb's own fireball, chunks and goo over it.
+ROLE_FX.J={proxy={cap=0,mesh={}},
+ rubble={per=1.8,min=1,max=5,count=30,up={30,44},out={20,32},spin={8,16},dark={.25,.4},near=.5,dcap=.75,scorch=C3(46,70,40),pattern='blast',
+  trail={{color={C3(236,255,214),C3(120,220,90)},tr={0,1},size={.18,0},speed={1,3},life={.3,.6},rate=20,accel=-8,most=12,stop=1,light=1},
+   {smoke=true,color=C3(70,80,62),tr={.72,1},size={.6,1.6},speed={.5,1},life={.6,1},rate=8,accel=2,most=10,stop=1.2}}},
+ spray={{color={C3(255,255,240),C3(150,240,110),C3(60,120,40)},tr={0,1},size={.26,0},speed={30,60},life={.5,1.1},drag=1,accel=-30,spread=80,count=40,light=1},
+  {color={C3(200,255,170),C3(110,210,80)},tr={.15,1},size={.55,0},speed={10,22},life={.5,.9},drag=2,accel=-40,spread=160,count=18},
+  {smoke=true,color=C3(150,160,140),tr={.55,1},size={2,5},speed={2,5},life={1,1.6},drag=1.5,accel=1.5,spread=180,count=8}},
+ sounds={{cue='breaker_fracture',pitch=.9,level=.9},{cue='crystal_split',rock=9}},quake=true,light=true,hold='heavy',lift=1.6,speed=1.6}
 V.ROLE_FX=ROLE_FX
 for code,fx in pairs(ROLE_FX) do fx.code=code end
-local BIG_ATTACK={C=true,P=true,A=true,Y=true}
+local BIG_ATTACK={C=true,P=true,A=true,Y=true,J=true}
 -- Chunk bulk (cube root of its volume, studs): tiny ~4, medium ~6,
 -- large ~7.5, huge ~9. Big formations shake hard; large ones also pause.
 local BIG_BULK=8
@@ -2096,10 +2113,20 @@ local PROXY_GROW=DigCube.CARVE_OVERLAP+.14
 -- rock's top (DigCube.SKIN_LIFT), the two colours fighting where the piece
 -- was grown over its neighbours.
 local PROXY_TOP=DigCube.SKIN_LIFT+.05
+-- The pickaxe's cell (owner, Nov 29: "fix the z fighting when you first
+-- start hand mining"). Its hole is never carved ahead (it breaks on the
+-- last blow), so it needs no rim over its neighbours: grown over them, its
+-- top lay .05 over their biome skins and its shake and chunk pops dipped
+-- through that (the flicker on the very first blow). Now it is the cell
+-- itself (a hair wider, so an open side is not shared) and clearly proud
+-- of the ground, and nothing in a piece's shake moves it down.
+local SHOVEL_GROW=.06
+local SHOVEL_TOP=DigCube.SKIN_LIFT+.12
+local function proxyTop(code: string?): number return code=='S' and SHOVEL_TOP or PROXY_TOP end
 function V:proxyWedges(proxy: any,shapes: {any})
  local o=self.origin
  for _,c in ipairs(shapes) do
-  for _,w in ipairs(DigCube.polyWedges(c.grown,c.y0+.02,c.y1+PROXY_TOP)) do
+  for _,w in ipairs(DigCube.polyWedges(c.grown,c.y0+.02,c.y1+proxyTop(proxy.code))) do
    local part=fxPart(proxy.model,'DigCrack',c.stone,'WedgePart')
    part.CastShadow=true;part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
    part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
@@ -2128,7 +2155,7 @@ function V:buildProxy(piece: any,owned: boolean,chunk: {number},code: string?): 
   local a,mx,mz=middle(poly)
   if a<=.02 then return end
   area+=a;sx+=mx*a;sz+=mz*a;top=math.max(top,c.y1);bottom=math.min(bottom,c.y0)
-  table.insert(shapes,{poly=poly,grown=DigCube.grown(poly,PROXY_GROW),y0=c.y0,y1=c.y1,side=side,stone=self:colorAt(c.y1-.01,mx,mz)})
+  table.insert(shapes,{poly=poly,grown=DigCube.grown(poly,code=='S' and SHOVEL_GROW or PROXY_GROW),y0=c.y0,y1=c.y1,side=side,stone=self:colorAt(c.y1-.01,mx,mz)})
  end
  for _,c in ipairs(piece.shell or piece.parts) do
   if plane then
@@ -2195,7 +2222,7 @@ function V:buildProxy(piece: any,owned: boolean,chunk: {number},code: string?): 
  for _,c in ipairs(shapes) do
   local poly={}
   for _,v in ipairs(c.grown) do table.insert(poly,{o.X+v[1]-pivot.X,o.Z+v[2]-pivot.Z}) end
-  table.insert(meshShapes,{poly=poly,y0=o.Y+c.y0+.02-pivot.Y,y1=o.Y+c.y1+PROXY_TOP-pivot.Y,color=c.stone,side=c.side})
+  table.insert(meshShapes,{poly=poly,y0=o.Y+c.y0+.02-pivot.Y,y1=o.Y+c.y1+proxyTop(code)-pivot.Y,color=c.stone,side=c.side})
  end
  local random=function() return self.random:NextNumber() end
  local sig=proxy.sig
@@ -2251,7 +2278,8 @@ function V:poseProxy(proxy: any,now: number)
   if fx.tremble then amp+=fx.tremble*math.clamp((progress-.7)/.3,0,1) end
   if amp>0 then
    local q=math.floor(now*(FRANTIC_HZ[1]+(FRANTIC_HZ[2]-FRANTIC_HZ[1])*fr))*.37
-   shake=Vector3.new(math.noise(q,proxy.seed,.1),math.noise(.3,q,proxy.seed)*.35,math.noise(proxy.seed,q,.7))*(2*amp)
+   -- (Never down: a dip took the piece's top through the ground skin.)
+   shake=Vector3.new(math.noise(q,proxy.seed,.1),math.abs(math.noise(.3,q,proxy.seed))*.35,math.noise(proxy.seed,q,.7))*(2*amp)
   end
   if fx.vibrate then
    shake+=proxy.vibAxis*((fx.vibrate[1]+(fx.vibrate[2]-fx.vibrate[1])*progress)*math.sin(now*34*2*math.pi))
@@ -5594,6 +5622,7 @@ function Field:shovelBite(at: Vector3,progress: number,final: boolean,toward: Ve
  if self.ctx.reduced and self.ctx.reduced() then return end
  local color=V.rockColorAt(self.views,at) or V.BITS.earth
  V.rockBits(at,color:Lerp(V.BITS.earth,.35),math.floor(4+4*progress),.85+.3*progress,toward)
+ self:hitFlash(at,final and 2.6 or 1.1+.8*progress,final and .14 or .08)
  if not final then return end
  V.SHOVEL_PREDICT={at=os.clock(),point=at}
  local fx=ROLE_FX.S
@@ -5606,6 +5635,107 @@ function Field:shovelBite(at: Vector3,progress: number,final: boolean,toward: Ve
  end
  V.rockBits(at,color,12,1.25,nil)
 end
+-- The pickaxe's target (owner, Nov 29: "hand mining is still not
+-- satisfying. it is also unclear WHAT you are hitting"). The cell a blow at
+-- world `at` lands on, picked exactly as the server's scene.digShovel picks
+-- it: the cell the point is in, else the top cell under it, then whatever
+-- rock still lies over that. (view, cell id, chunk key) or nil.
+function Field:shovelCell(at: Vector3): (any?,number?,string?)
+ local i,j=DigCube.chunkAt(at.X,at.Z)
+ local key=DigCube.chunkKey(i,j)
+ local view=self.views[key]
+ local cube=view and view.cube
+ if not cube or not view.origin then return nil end
+ local o=view.origin
+ local lx,lz=at.X-o.X,at.Z-o.Z
+ local id=DigCube.cellAtPoint(cube,lx,at.Y-o.Y,lz)
+ if not id then
+  for L=1,#cube.layers do
+   local c=DigCube.cellAt(cube,L,lx,lz)
+   if c and not cube.removed[c] then id=c;break end
+  end
+ end
+ if not id then return nil end
+ for _=1,(DigCube.diggable(cube,id) and 0 or 4) do
+  local over
+  for _,u in ipairs(DigCube.above(cube,id)) do if not cube.removed[u] then over=u;break end end
+  if not over then break end
+  id=over
+ end
+ if (cube.fixed and cube.fixed[id]) or (cube.sealed and cube.sealed[id]) or view.sealedIds[id] or (view.geodes[id] and not view.geodes[id].vein) then return nil end
+ return view,id,key
+end
+-- What the next blow does, here and now instead of a round trip later: the
+-- cell's blows so far (this client's own count, else the server's last
+-- MA_ShovelDig for it) plus this one's `power`. Returns the progress after
+-- it (0..1) and whether it breaks the cell; stepShovels draws it at once.
+function Field:predictShovel(at: Vector3,power: number): (number?,boolean)
+ local view,id,key=self:shovelCell(at)
+ if not view or not id then return nil,false end
+ local clock=os.clock()
+ local need=math.max(1,DigCube.shovelHits(view.cube,id))
+ local last=self.predict
+ local hits=0
+ if last and last.key==key and last.id==id and clock-last.at<=DigCube.SHOVEL.forget then hits=last.hits
+ else
+  local raw=Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_ShovelDig')
+  if type(raw)=='string' then
+   local k,c,p,n=string.match(raw,'^([^|]+)|(%d+)|([%d%.]+)|(%d+)$')
+   if k==key and tonumber(c)==id then hits=(tonumber(p) or 0)*(tonumber(n) or need) end
+  end
+ end
+ hits+=power
+ self.predict={key=key,id=id,hits=hits,need=need,at=clock}
+ self.aimKickAt=clock
+ return math.min(1,hits/need),hits>=need-1e-6
+end
+-- The outline round the cell the next blow lands on: thin raised white
+-- strips along its top edges, riding up with the cell as it is worked, a
+-- little thicker for a moment after each blow. `at` nil hides it.
+local AIM_COLOR=Color3.fromRGB(255,251,240)
+local AIM_W,AIM_H=.17,.09
+function Field:aimShovel(at: Vector3?)
+ local aim=self.aim
+ if not aim then
+  local folder=Instance.new('Folder');folder.Name='PickaxeAim';folder.Parent=workspace
+  aim={folder=folder,parts={}};self.aim=aim
+ end
+ local view,id
+ if at then view,id=self:shovelCell(at) end
+ local used=0
+ if view and id then
+  local cube=view.cube;local c=cube.cells[id];local o=view.origin
+  local proxy=view.crackCells[id]
+  local top=DigCube.SKIN_LIFT
+  if proxy and not proxy.dead and proxy.core and proxy.code=='S' then top=SHOVEL_TOP+(proxy.core.CFrame.Position.Y-proxy.pivot.Y) end
+  local y=o.Y+c.y1+top+AIM_H*.5+.03
+  local kick=math.clamp(1-(os.clock()-(self.aimKickAt or -10))/.16,0,1)
+  local w=AIM_W*(1+1.3*kick)
+  local poly=c.poly
+  for k=1,#poly do
+   local a,b=poly[k],poly[k%#poly+1]
+   local pa=Vector3.new(o.X+a[1],y,o.Z+a[2])
+   local pb=Vector3.new(o.X+b[1],y,o.Z+b[2])
+   local len=(pb-pa).Magnitude
+   if len>.05 then
+    used+=1
+    local part=aim.parts[used]
+    if not part then
+     part=fxPart(aim.folder,'AimEdge',AIM_COLOR);part.Material=Enum.Material.SmoothPlastic
+     aim.parts[used]=part
+    end
+    part.Size=Vector3.new(w,AIM_H,len+w)
+    part.CFrame=CFrame.lookAt((pa+pb)*.5,pb)
+    part.Transparency=.05
+   end
+  end
+ end
+ for k=used+1,#aim.parts do
+  local part=aim.parts[k]
+  if part.Transparency<1 then part.Transparency=1;part.CFrame=CFrame.new(0,-500,0) end
+ end
+ return view~=nil
+end
 -- The shovel's toss at the end of a scoop: a few clods off the blade.
 function Field:shovelToss(at: Vector3,toward: Vector3)
  if self.ctx.reduced and self.ctx.reduced() then return end
@@ -5613,6 +5743,29 @@ function Field:shovelToss(at: Vector3,toward: Vector3)
  V.rockBits(at,color:Lerp(V.BITS.earth,.5),3,.7,toward)
 end
 
+-- The pick's contact: a white star of light where it struck, gone in a
+-- tenth of a second (bigger for the blow that breaks the cell).
+function Field:hitFlash(at: Vector3,size: number,life: number)
+ self.hitFlashes=self.hitFlashes or {}
+ local part=fxPart(workspace,'PickFlash',Color3.new(1,1,1))
+ part.Shape=Enum.PartType.Ball;part.Material=Enum.Material.Neon;part.Size=Vector3.one*size*.4;part.CFrame=CFrame.new(at+Vector3.yAxis*.25)
+ local light=Instance.new('PointLight');light.Color=Color3.fromRGB(255,244,220);light.Range=size*4;light.Brightness=2.5;light.Shadows=false;light.Parent=part
+ table.insert(self.hitFlashes,{part=part,light=light,at=os.clock(),size=size,life=life})
+end
+function Field:stepHitFlashes(now: number)
+ local list=self.hitFlashes
+ if not list then return end
+ for k=#list,1,-1 do
+  local f=list[k]
+  local u=(now-f.at)/f.life
+  if u>=1 then f.part:Destroy();table.remove(list,k)
+  else
+   f.part.Size=Vector3.one*f.size*(.4+.6*math.sqrt(u))
+   f.part.Transparency=u*u
+   f.light.Brightness=2.5*(1-u)
+  end
+ end
+end
 function V.newField(ctx: any)
  local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil,keep={}},Field)
  self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat,bagFull=ctx.bagFull,pickups=ctx.pickups})
@@ -5686,6 +5839,7 @@ function Field:update()
  self.tether:step(now)
  for _,view in pairs(self.views) do if view.cube then view:update() end end
  self:stepShovels(now)
+ self:stepHitFlashes(now)
  self:stepShares(now)
  V.stepBits(now)
  self:stepLamp(now)
@@ -5771,9 +5925,27 @@ function Field:stepShovels(now: number)
    if view.cube.removed[cell] then continue end
    local owned=player==me
    if owned then view.mine[cell]=true end
-   view:crackStage(tostring(cell),tonumber(progress) or 0,now,V.primaryColor('S'),owned,now-seen.at<.6,'S',nil)
+   local pr=tonumber(progress) or 0
+   local cutting=now-seen.at<.6
+   -- Your own blow is drawn when it lands (predictShovel), not a round trip later.
+   local guess=owned and self.predict
+   if guess and guess.key==key and guess.id==cell and now-guess.at<=DigCube.SHOVEL.forget then
+    pr=math.max(pr,math.min(.9999,guess.hits/guess.need));cutting=cutting or now-guess.at<.6
+    guess.drawn=true
+   end
+   view:crackStage(tostring(cell),pr,now,V.primaryColor('S'),owned,cutting,'S',nil)
   end
  end
+ -- A blow on a cell the server has not named yet (the first on it).
+ local guess=self.predict
+ if guess and not guess.drawn and now-guess.at<=DigCube.SHOVEL.forget then
+  local view=self.views[guess.key]
+  if view and view.cube and not view.cube.removed[guess.id] then
+   view.mine[guess.id]=true
+   view:crackStage(tostring(guess.id),math.min(.9999,guess.hits/guess.need),now,V.primaryColor('S'),true,now-guess.at<.6,'S',nil)
+  end
+ end
+ if guess then guess.drawn=nil end
 end
 V.TREASURE_SPARKLES=false
 -- (Unused since Nov 26: the old 'Backpack_' pack it decorated is no longer
@@ -6082,6 +6254,7 @@ function Field:inputEnded(input: InputObject,processed: boolean)
  if view and view.cube then view:puff(hit.Position+hit.Normal*.2,Color3.fromRGB(255,226,160),.6,5) end
 end
 function Field:destroy()
+ if self.aim then self.aim.folder:Destroy();self.aim=nil end
  for _,m in pairs(self.markers or {}) do m.part:Destroy() end;self.markers={}
  for _,c in ipairs(self.connections) do c:Disconnect() end
  self.vac:destroy()

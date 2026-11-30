@@ -246,7 +246,7 @@ end
 local function set(list) local s={} for _,id in ipairs(list) do s[id]=true end return s end
 local function merged(a,b) local s={} for k in pairs(a) do s[k]=true end for k in pairs(b) do s[k]=true end return s end
 -- 7.1.1 STYLES: exactly the 14 workers, unique codes, the code table is the inverse, RGB colors.
-local WORKERS={'Striker','Charger','Ballcaster','Needler','Bubbler','Halver','Gridcutter','Singularity','Starforge','Frostbite','Resonator','Ramiel','Nomad','Lancer'}
+local WORKERS={'Striker','Charger','Ballcaster','Needler','Bubbler','Halver','Gridcutter','Singularity','Starforge','Frostbite','Resonator','Ramiel','Nomad','Lancer','Shovel','Blast'}
 do
  local KERNELS=set({'beam','shot','slam','volley','pulse'})
  local PICKS=set({'cone','small','near','wall','deep','ore'})

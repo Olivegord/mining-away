@@ -312,7 +312,7 @@ function M.step(rec: any,now: number,s: any)
   if scale~=1 then offset+=Vector3.new(x*(scale-1),0,z*(scale-1)) end
   if tremble>0 then
    local q=math.floor(now*36)*.71+i*3.1
-   offset+=Vector3.new(math.noise(q,i,.3),math.noise(i,q,.9)*.4,math.noise(.5,i,q))*tremble
+   offset+=Vector3.new(math.noise(q,i,.3),math.abs(math.noise(i,q,.9))*.4,math.noise(.5,i,q))*tremble -- (never down into the ground)
   end
   if frantic and frantic.amp>0 then
    -- Pressure before the break (owner, Nov 23: "more frantic as it gets

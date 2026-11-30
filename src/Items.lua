@@ -9,8 +9,10 @@
 --     scene.itemRoll in digBreak). It pops out of the rock; walk over it to
 --     pick it up, and it goes into the toolbar (key 3).
 --   * Throw it (CrewView: 3, then click): it sticks where it lands, ticks,
---     and blows out a small crater (Server scene.itemBoom), its rock paying
---     like any break and rolling for more bombs.
+--     swells and blows out a small crater (Server scene.itemBoom), its rock
+--     paying like any break and rolling for more bombs. It is never a dud:
+--     with nothing open in reach the nearest rock breaks, and the bang
+--     always throws real chunks and pushes loose rubble (ItemView).
 --   * Every geode you pull also gives a Sticky Formula, the bomb's source
 --     (Server scene.geodeOre).
 --   * A research drone (Helpers 'Research') holds one formula and drops you a
@@ -26,7 +28,17 @@ I.ITEMS={
   radius=7.5, -- studs round where it sticks: the crater's reach
   depth=2,    -- layers it can blow through at its middle (one at its edge)
   fuse=1.6,   -- seconds from sticking to the bang
-  vial={.85,1,.85}}, -- its formula's vial (studs, w h d): a research twin opens to hold it
+  vial={.85,1,.85}, -- its formula's vial (studs, w h d): a research twin opens to hold it
+  -- Never a dud (owner, Nov 29: "they should always explode something, or
+  -- at least launch parts somewhat with force ... even if sticky bomb does
+  -- not break something it should still look cool and do some damage").
+  -- Nothing open in its reach: the nearest `least` cells within `reach`
+  -- studs break instead (Server scene.itemBoom).
+  least=3,reach=12,
+  -- The bang as drawn (ItemView V:burst): flash and goo colours, chunks of
+  -- ground thrown with real physics, goo splats, and how hard loose parts
+  -- round it are pushed (studs/s). A later item gives its own.
+  blast={flash={236,255,214},goo={120,220,90},chunks=16,splats=9,push=48,smoke=9,sparks=46}},
 }
 I.STACK=5          -- a few at most: they are for using, not hoarding
 I.RESEARCH=30      -- seconds a research drone takes to copy one item (owner, Nov 29: "2x faster")

@@ -6181,7 +6181,12 @@ function scene.itemUse(p,payload)
 end
 -- The bang: every cell within the bomb's reach that is open to the air (or
 -- whose cover goes with it) breaks, two layers deep at the middle and one
--- at the edge. Its rock pays like any break.
+-- at the edge. Its rock pays like any break. It breaks with its own style
+-- (DigCube Blast, code J), so the rubble is blown out of the crater with
+-- its own flash instead of crumbling like a pickaxe blow. Never a dud
+-- (Items least/reach): with nothing open in its reach, the nearest rock
+-- that can be dug within `reach` studs breaks instead. BoomBroke tells the
+-- clients how many cells went.
 function scene.itemBoom(b)
  local item=Shops.Items.ITEMS[b.kind]
  b.part:SetAttribute('BoomedAt',now)
@@ -6189,9 +6194,14 @@ function scene.itemBoom(b)
  local p=profiles[b.owner]
  if not p or not p.session or p.leaving or not scene.digField then return end
  local point=b.point
- local style=DigCube.STYLES.Shovel
+ local style=DigCube.STYLES.Blast or DigCube.STYLES.Shovel
  local digger={owner=b.owner,role=style.role,id='item'..b.owner}
- for _,c in ipairs(DigCube.chunksNear(point.X,point.Z,item.radius)) do
+ local broke=0
+ local near={}
+ local function usable(dig,cube,id)
+  return not cube.removed[id] and not (cube.fixed and cube.fixed[id]) and not (cube.sealed and cube.sealed[id]) and not dig.geodes[id]
+ end
+ for _,c in ipairs(DigCube.chunksNear(point.X,point.Z,math.max(item.radius,item.reach or 0))) do
   local i,j=c[1],c[2]
   local dig=scene.digField.chunks[DigCube.chunkKey(i,j)]
   if dig and dig.ready and dig.cube and not scene.digBlocked(i,j) then
@@ -6202,8 +6212,7 @@ function scene.itemBoom(b)
     for _,id in ipairs(cube.layers[L].cells) do
      local cell=cube.cells[id]
      local dist=math.sqrt((cell.cx-lx)^2+(cell.cz-lz)^2)
-     if dist<=item.radius and not cube.removed[id] and not (cube.fixed and cube.fixed[id])
-      and not (cube.sealed and cube.sealed[id]) and not dig.geodes[id] and cell.y1>=ly-8 then
+     if dist<=item.radius and usable(dig,cube,id) and cell.y1>=ly-8 then
       local over,ok=0,true
       for _,upper in ipairs(DigCube.above(cube,id)) do
        if depth[upper] then over=math.max(over,depth[upper])
@@ -6212,11 +6221,35 @@ function scene.itemBoom(b)
       local reach=dist<=item.radius*.55 and item.depth or 1
       if ok and over+1<=reach then depth[id]=over+1;table.insert(ids,id) end
      end
+     -- (For the fallback: rock that can be dug now, near enough.)
+     if item.reach and dist<=item.reach and usable(dig,cube,id) and math.abs(cell.y1-ly)<=10 and DigCube.diggable(cube,id) then
+      table.insert(near,{dig=dig,id=id,d=dist+math.abs(cell.y1-ly)*.5})
+     end
     end
    end
-   if #ids>0 then scene.digBreak({ch=dig,ids=ids,left=table.clone(ids),style=style,code=style.code},digger,p) end
+   if #ids>0 then
+    broke+=#ids
+    scene.digBreak({ch=dig,ids=ids,left=table.clone(ids),style=style,code=style.code},digger,p)
+   end
   end
  end
+ if broke==0 and #near>0 then
+  table.sort(near,function(x,y) return x.d<y.d end)
+  local by={}
+  for k=1,math.min(item.least or 1,#near) do
+   local n=near[k]
+   if not n.dig.cube.removed[n.id] then
+    local list=by[n.dig]
+    if not list then list={};by[n.dig]=list end
+    table.insert(list,n.id)
+   end
+  end
+  for dig,ids in pairs(by) do
+   broke+=#ids
+   scene.digBreak({ch=dig,ids=ids,left=table.clone(ids),style=style,code=style.code},digger,p)
+  end
+ end
+ if b.part.Parent then b.part:SetAttribute('BoomBroke',broke) end
 end
 -- A geode holds a source (owner, Nov 29): where it lands lies the formula,
 -- a glowing vial, for its puller to walk over and take (scene.itemStep).

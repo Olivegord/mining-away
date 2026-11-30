@@ -101,7 +101,7 @@ local TOSS=SWING*.7 -- the clods leave the blade at the top of the toss
 -- plays the rest of the scoop faster, so a scoop still takes SWING and the
 -- rhythm (and the server's pace) is unchanged. Rock that holds rings the
 -- pick in your hands; the blow that breaks it sinks in.
-local HITSTOP={crack=.05,gem=.06,final=.1}
+local HITSTOP={crack=.06,gem=.06,final=.13}
 local HOLD_DRAW=.3 -- seconds held before a Javelin Shovel starts to draw back
 local PICKUP=6.5 -- studs from the thrown shovel to pull it out
 local THROW_MIN=8
@@ -810,22 +810,29 @@ function View:biteShovel(s)
   return
  end
  self.refs.command:FireServer('DigShovel',{point=s.point})
- -- How far into this cell (MA_ShovelDig 'chunk|cell|progress|need'): each
- -- bite sounds a little deeper into the rock and throws a little more dirt;
- -- no camera shake.
+ local dig=self.refs.dig and self.refs.dig()
+ -- How far into this cell after this blow: each bite sounds a little
+ -- deeper into the rock and throws a little more dirt. Counted here as the
+ -- blow lands (DigCubeView Field:predictShovel, the server's own count), so
+ -- the cell cracks, heaves and breaks on the blow itself (owner, Nov 29:
+ -- "hand mining is still not satisfying").
  local raw=self.refs.player:GetAttribute('MA_ShovelDig')
- local pr,need=0,nil
- if type(raw)=='string' then
-  local p,n=string.match(raw,'^[^|]+|%d+|([%d%.]+)|(%d+)$')
-  pr=tonumber(p) or 0;need=tonumber(n)
+ local pr,final,guessed=0,false,false
+ if dig and dig.predictShovel then
+  local ok,p,f=pcall(function() return dig:predictShovel(s.point,1+COMBO.step*(s.combo or 0)) end)
+  if ok and p then pr,final,guessed=p,f==true,true end
  end
- -- The bite that finishes the cell (the one the server is waiting on, on
- -- the same spot): its break plays now (DigCubeView Field:shovelBite),
- -- not a round trip later.
- local final=need~=nil and s.sticky==true and raw~=self.lastDigRaw and pr*need+1+COMBO.step*(s.combo or 0)>=need-1e-3
+ if not guessed then
+  -- (No chunk view here: the server's last word, as before.)
+  local need=nil
+  if type(raw)=='string' then
+   local p,n=string.match(raw,'^[^|]+|%d+|([%d%.]+)|(%d+)$')
+   pr=tonumber(p) or 0;need=tonumber(n)
+  end
+  final=need~=nil and s.sticky==true and raw~=self.lastDigRaw and pr*need+1+COMBO.step*(s.combo or 0)>=need-1e-3
+ end
  self.lastDigRaw=raw
  s.final=final;s.hold=final and HITSTOP.final or HITSTOP.crack;s.holdAt=os.clock()
- local dig=self.refs.dig and self.refs.dig()
  if dig and dig.shovelBite then
   local root=self.root
   local toward=root and Vector3.new(s.point.X-root.Position.X,0,s.point.Z-root.Position.Z) or nil
@@ -836,7 +843,7 @@ function View:biteShovel(s)
  -- Each blow in a run rings a step higher and lands a little heavier.
  audio:play('shovel_bite',s.point,{level=.75+.25*pr,pitch=1.02-.14*pr+.12*combo+math.random()*.05})
  audio:play('gravel_clink',s.point,{level=.3+.2*pr+.2*combo,pitch=.9+.25*combo+math.random()*.12})
- self.cam.kick-=.5+.6*pr+.5*combo
+ self.cam.kick-=.5+.6*pr+.5*combo+(final and 1.1 or 0)
  if self.refs.reduced and self.refs.reduced() then return end
  local puff=fxPart(self.plot.folder,'ShovelDirt',PLOT_COLOR);puff.Size=Vector3.one*.2;puff.CFrame=CFrame.new(s.point+Vector3.yAxis*.4)
  local dirt=Instance.new('ParticleEmitter');dirt.Rate=0;dirt.Speed=NumberRange.new(7,13);dirt.SpreadAngle=Vector2.new(35,35)
@@ -1102,6 +1109,21 @@ function View:stepPlot(now,root)
   elseif self.queued then self:swingShovel(self.queued.screen) end
  end
  if not holding then self.queued=nil end
+ -- The cell the next blow lands on, outlined (DigCubeView Field:aimShovel;
+ -- owner, Nov 29: "it is also unclear WHAT you are hitting"): under the
+ -- cursor (or ahead, on a gamepad); through a swing, the one it is hitting.
+ do
+  local dig=self.refs.dig and self.refs.dig()
+  if dig and dig.aimShovel then
+   local at=nil
+   if holding and not self.charging and root then
+    local cur=self.swing
+    if cur and not cur.gem and clock-cur.at<SWING+.08 then at=cur.point
+    elseif UIS.MouseEnabled or UIS.GamepadEnabled then at=self:digTarget(root,nil) end
+   end
+   pcall(function() dig:aimShovel(at) end)
+  end
+ end
  local sw=self.swing
  if sw and not sw.bit and clock-sw.at>=BITE then
   sw.bit=true

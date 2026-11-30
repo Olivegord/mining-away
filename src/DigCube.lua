@@ -909,6 +909,12 @@ D.STYLES={
  -- shot rocks ... much slower than drones ... unique break effects"). Never
  -- a drone's role; only scene.digShovel breaks with it.
  Shovel={code='S',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={176,160,138},rockCarry=false},
+ -- A thrown item's bang (owner, Nov 29: "sticky grenades have a depressing
+ -- animation. they should always explode something, or at least launch
+ -- parts somewhat with force and have unique flashes for rock breaks").
+ -- Never a drone's role; only Server scene.itemBoom breaks with it, and its
+ -- rubble is blown up and out of the crater (DigCubeView ROLE_FX.J).
+ Blast={code='J',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={120,220,90},rockCarry=false},
  Lancer={code='Z',kernel='pulse',pick='cone',size='medium',pieces='none',early=true,power=1,color={255,236,170},pulse={charge=.45,interval=.7,bite=.36,hover=7}},
 } :: {[string]:any}
 D.STYLES_BY_CODE={} :: {[string]:any} -- code -> style; each style also gets .role=<key>
