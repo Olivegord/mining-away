@@ -85,7 +85,7 @@ H.CHARGE={HOVER=5.6,SIDE=3,PLUG=.42,UNPLUG=.5,BOOST=4,HEIGHT=8.2}
 -- (Nov 29 later: it eats one cell, a meal, quickly down its line in TAKE
 -- seconds, then studies with no line; done, it dips DIP studs and lets the
 -- item fall to the ground beside you after DROP seconds.)
-H.RESEARCH={HEIGHT=8.8,ABOVE=3.2,DROP=.7,TAKE=2.6,DIP=1.6}
+H.RESEARCH={HEIGHT=8.8,ABOVE=3.2,DROP=.7,TAKE=1.3,DIP=1.6} -- (TAKE halved with the study: "2x faster")
 H.PUBLISH=.1
 H.COUNT_EVERY=1
 -- Batteries and naps, the miners' own (Server scene.napStep, scene.NAP, via

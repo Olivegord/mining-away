@@ -51,6 +51,9 @@ local BAG_CELLS=5
 -- A whole cell in the bag: one plain colour (owner, Nov 29).
 local CELL_PLAIN=Color3.fromRGB(206,200,212)
 local WIDTH=248
+-- The card is drawn this much larger (owner, Nov 29: "make sure that the
+-- backpack ui is larger overall").
+local CARD_SCALE=1.25
 local function frame(parent: Instance, name: string, color: Color3): Frame
  local f = Instance.new('Frame')
  f.Name=name; f.BackgroundColor3=color; f.BorderSizePixel=0
@@ -294,9 +297,9 @@ function HUD.new(refs: any)
  self.goalFill=frame(self.goalTrack,'Fill',C.stone);self.goalFill.Size=UDim2.fromScale(0,1)
  self.goalGrain=self.flat and select(2,self.flat.grain(self.goalFill,.5)) or nil
  self.cargo=frame(refs.resources,'CargoCounter',C.panel);plain(self.cargo)
- local name=text(self.cargo,'Caption',0,0,44,24,20,V.white);name.Text='Bag';name.FontFace=HEAVY;ink(name,3)
+ -- (No "Bag" word: owner, Nov 29 later.)
  -- What the bag would sell for now (marks included): the reason to go sell.
- self.worth=text(self.cargo,'Worth',48,0,110,24,20,V.white);self.worth.FontFace=HEAVY;ink(self.worth,3)
+ self.worth=text(self.cargo,'Worth',0,0,140,24,20,V.white);self.worth.FontFace=HEAVY;ink(self.worth,3)
  refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=HEAVY
  refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText,3);refs.cargoText.TextSize=20
  refs.cargoText.TextXAlignment=Enum.TextXAlignment.Right;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
@@ -563,7 +566,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   self.sellGuide.Size=UDim2.fromOffset(width-(self.sellArrow.Visible and 22 or 0),22)
   self.sellArrow.Position=UDim2.fromOffset(0,84)
  end
- return 62
+ return 78
 end
 -- Every frame: the cash rolls toward its balance, a gain floats beside it,
 -- and the bag bar eases to its value (fills as rock arrives, drains on a sale).
@@ -759,7 +762,8 @@ function HUD:animate(dt)
  -- The bar (BagCells): the rock as one fill, the chunks on the move
  -- lifted out of it (up: coming in at the front; down: going out from the
  -- start), each on its own spring.
- local barY,barH,lift=30,24,8
+ -- (Owner, Nov 29: "the bar is thicker".)
+ local barY,barH,lift=30,40,11
  local barW=t.width
  local helpers=self.helperFolder
  if not helpers or not helpers.Parent then
@@ -792,12 +796,19 @@ function HUD:animate(dt)
  self.bagFill.Position=UDim2.fromOffset(px(left),barY);self.bagFill.Size=UDim2.fromOffset(math.max(0,px(right)-px(left)),barH)
  -- (Rock coming in flashes the fill white for a moment.)
  local flash=(lowFlash or reduced) and 0 or math.clamp(1-(now-(self.bagPickupAt or -10))/.5,0,1)
- self.bagFill.BackgroundColor3=CELL_PLAIN:Lerp(V.white,flash*flash)
+ -- Full (owner, Nov 29: "when the bar is full it should have little
+ -- sparkles instead of like turning grey"): the rock turns a warm white
+ -- and little four-point sparkles pop and fade across it.
+ local full=live>=t.capacity-1e-6 and not t.limitless
+ self.bagFullK=(self.bagFullK or 0)+((full and 1 or 0)-(self.bagFullK or 0))*math.min(1,dt*6)
+ local base=CELL_PLAIN:Lerp(Color3.fromRGB(255,244,214),self.bagFullK)
+ self.bagFill.BackgroundColor3=base:Lerp(V.white,flash*flash)
+ self:stepSparkles(full and not reduced,px(left),barY,math.max(0,px(right)-px(left)),barH,now,dt)
  -- A chunk on the move: no box, no outline, just crawling diagonal lines
  -- in its colour where it is, and its rock filling it top down (going out:
  -- the rock's top sinks as it drains; coming in: it pours in from the top).
  local seen={}
- local crawl=reduced and 0 or (now*14)%9
+ local crawl=reduced and 0 or (now*16)%11
  for _,c in ipairs(cells.chunks) do
   seen[c.conf]=true
   local b=self.bagChunks[c.conf]
@@ -807,10 +818,10 @@ function HUD:animate(dt)
    local lines={}
    for j=1,40 do
     local line=frame(block,'Line',V.white);line.AnchorPoint=Vector2.new(.5,.5);line.Rotation=45
-    line.Size=UDim2.fromOffset(3,60);line.BackgroundTransparency=.35;line.ZIndex=block.ZIndex+1
+    line.Size=UDim2.fromOffset(4,90);line.BackgroundTransparency=.3;line.ZIndex=block.ZIndex+3
     lines[j]=line
    end
-   local fill=frame(block,'Rock',V.white);fill.ZIndex=block.ZIndex+2
+   local fill=frame(block,'Rock',V.white);fill.ZIndex=block.ZIndex+1
    local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
    local scale=Instance.new('UIScale');scale.Parent=block
    b={block=block,fill=fill,gradient=g,scale=scale,lines=lines};self.bagChunks[c.conf]=b
@@ -826,7 +837,7 @@ function HUD:animate(dt)
   local out=c.dir=='out'
   local tint=out and V.strain or V.go
   for j,line in ipairs(b.lines) do
-   local x=(j-1)*9-barH+(out and crawl or -crawl)
+   local x=(j-1)*11-barH+(out and crawl or -crawl)
    line.Visible=x<w+barH
    if line.Visible then
     line.Position=UDim2.fromOffset(math.floor(x+.5),math.floor(barH/2))
@@ -848,6 +859,39 @@ function HUD:animate(dt)
   if not seen[conf] then b.block:Destroy();self.bagChunks[conf]=nil end
  end
 end
+-- The full bag's sparkles: a few small four-point stars (two thin crossed
+-- bars) that pop up at random places on the rock, twinkle and fade.
+function HUD:stepSparkles(on: boolean,x: number,y: number,w: number,h: number,now: number,dt: number)
+ local list=self.sparkles
+ if not list then
+  list={}
+  for i=1,7 do
+   local holder=frame(self.cargo,'Sparkle',V.white);holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
+   holder.Size=UDim2.fromOffset(14,14);holder.ZIndex=self.cargo.ZIndex+5
+   local a=frame(holder,'A',V.white);a.AnchorPoint=Vector2.new(.5,.5);a.Position=UDim2.fromScale(.5,.5);a.Size=UDim2.fromScale(.22,1)
+   local b=frame(holder,'B',V.white);b.AnchorPoint=Vector2.new(.5,.5);b.Position=UDim2.fromScale(.5,.5);b.Size=UDim2.fromScale(1,.22)
+   local scale=Instance.new('UIScale');scale.Scale=0;scale.Parent=holder
+   list[i]={holder=holder,parts={a,b},scale=scale,at=-10,len=.6}
+  end
+  self.sparkles=list
+ end
+ for i,sp in ipairs(list) do
+  local age=now-sp.at
+  if age>=sp.len then
+   if on and w>8 and math.random()<dt*2.2 then
+    sp.at=now;sp.len=.45+math.random()*.4;age=0
+    sp.holder.Position=UDim2.fromOffset(x+4+math.random()*(w-8),y+4+math.random()*(h-8))
+    sp.holder.Rotation=math.random()<.5 and 0 or 45
+    local tint=math.random()<.4 and Color3.fromRGB(255,222,120) or V.white
+    for _,part in ipairs(sp.parts) do part.BackgroundColor3=tint end
+   end
+  end
+  local u=math.clamp(age/sp.len,0,1)
+  local live=age<sp.len
+  sp.holder.Visible=live
+  if live then sp.scale.Scale=math.sin(u*math.pi)*(.7+.5*((i%3)/2)) end
+ end
+end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local r=self.refs;local w=view.X
  -- The first layout pass runs once the client is fully built: the boot
@@ -864,7 +908,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local now=os.clock();local resources=p and p.run and p.run.resources or {}
  local saleOffset,saleVisible=self:pendingSaleBalances(p,now)
  local mouse=UIS:GetMouseLocation()-game:GetService('GuiService'):GetGuiInset()
- local at=r.resources.AbsolutePosition;local hover=mouse.X>=at.X and mouse.X<=at.X+width and mouse.Y>=at.Y and mouse.Y<=at.Y+180
+ local at=r.resources.AbsolutePosition;local hover=mouse.X>=at.X and mouse.X<=at.X+width*CARD_SCALE and mouse.Y>=at.Y and mouse.Y<=at.Y+180*CARD_SCALE
  -- Money stays on top; mineral rows that show for a moment after a sale go
  -- under everything else, so the backpack and progress rows never jump.
  local extra={}
@@ -951,6 +995,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local pad=8
  if not self.cardStyled then
   self.cardStyled=true
+  -- (Owner, Nov 29: "make sure that the backpack ui is larger overall".)
+  local grow=Instance.new('UIScale');grow.Name='CardScale';grow.Scale=CARD_SCALE;grow.Parent=r.resources
   -- (Nov 28, vivid: no card. The words float, the cells are the blocks.)
   r.resources.BackgroundTransparency=1;r.resources.BorderSizePixel=0
   for _,v in r.resources:GetChildren() do if v:IsA('UICorner') or v:IsA('UIStroke') or v:IsA('UIGradient') then v:Destroy() end end
@@ -1050,7 +1096,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- Wide enough for the line it carries (deposit and tow lines run long).
  local dockWidth=statusText and math.min(w-24,math.max(width+16,#statusText*9+36)) or width+16
  self.dock.Size=UDim2.fromOffset(dockWidth,actions*buttonHeight)
- self.dock.Position=UDim2.fromOffset(12,sideY+height+pad*2+2)
+ self.dock.Position=UDim2.fromOffset(12,sideY+math.floor((height+pad*2)*CARD_SCALE+.5)+2)
  r.recall.Visible=showRecall;r.recall.Position=UDim2.fromOffset(0,0);r.recall.Size=UDim2.fromOffset(recallWidth,buttonHeight)
  r.evade.Visible=fighting;r.evade.Position=UDim2.fromOffset(0,showStatusRow and buttonHeight or 0);r.evade.Size=UDim2.fromOffset(width,buttonHeight)
  self.selectorStatus.Visible=statusText~=nil

@@ -29,7 +29,7 @@ I.ITEMS={
   vial={.85,1,.85}}, -- its formula's vial (studs, w h d): a research twin opens to hold it
 }
 I.STACK=5          -- a few at most: they are for using, not hoarding
-I.RESEARCH=60      -- seconds a research drone takes to copy one item
+I.RESEARCH=30      -- seconds a research drone takes to copy one item (owner, Nov 29: "2x faster")
 I.THROW=46         -- studs: how far one can be thrown (CrewView aims within it)
 I.PICKUP=6         -- studs: walk this close to a dropped item to take it
 I.LOOSE_LIFE=40    -- seconds before a dropped item flies to you on its own

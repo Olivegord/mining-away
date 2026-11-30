@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest, ninth follow-up) — a larger card, a thicker bar, lines on top, research 2x faster, sparkles when full, no "Bag"
+
+"also make sure that the backpack ui is larger overall, and the bar is thicker. make sure the diagonal lines pattern is on top always. make the research process 2x faster. also when the bar is full it should have little sparkles instead of like turning grey" "and remove the text "bag""
+
+Built in PROJECT_STATE.
+
 ## November 29 (latest, eighth follow-up) — a bar on the vacuumer; the research bar yellow; thicker lines; line drones higher and further back
 
 "also give the vacuumer drone a ui too, make the reseearch drone's ui yellow. make the in out tubes thicker and the drones that use them hover higher and further so you mainly see the lines"

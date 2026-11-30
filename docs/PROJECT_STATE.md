@@ -1,3 +1,14 @@
+## November 29 (latest, final) — larger card, thicker bar, lines on top, research 2x faster, sparkles when full, no "Bag"
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, ninth follow-up). On `main`.
+
+- **Card** (`TacticalHUD`): the whole card drawn 1.25× (`CARD_SCALE`, a UIScale on the resources frame; the dock under it and the hover box follow). The bar 40 px tall (was 24), chunks lifted 11 px. No "Bag" word: the bag's worth leads the line, units/capacity on the right.
+- **Chunks**: the diagonal lines always over the rock filling them (lines 4 px, 11 px apart).
+- **Full bag**: the rock turns a warm white and little four-point sparkles (white, some gold) pop, twinkle and fade at random places on it (`HUD:stepSparkles`), instead of staying plain grey.
+- **Research 2x faster**: `Items.RESEARCH` 30 s (was 60), the meal taken in 1.3 s (was 2.6).
+
+**Not verified:** in Play (see the check line below if one was taken).
+
 ## November 29 (latest, after the card) — vacuumer bar, yellow research bar, thicker lines, line drones higher and further
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, eighth follow-up). On `main`.
