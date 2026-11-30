@@ -401,7 +401,7 @@ local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),pa
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
 local function inspectingFleet() return fleetView and fleetView:isOpen() end
-local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) end
+local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) end
 local selectorView=SelectorView.new({world=world,player=player,parent=localFX,command=command,profile=function() return profile end,
  reducedMotion=CrystalImpactView.reducedMotion,
  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2 end,
@@ -740,6 +740,18 @@ ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=sound
   if not profile or not profile.run or profile.pendingTransaction then return false end
   command:FireServer('BuyGear',{txId=tx(),runId=profile.run.id,upgradeId=id,level=level,count=count or 1});return true
  end})
+-- The Stock Shop (ShopView.stock, Shops.STOCK): shells, restocked every ten
+-- minutes. Also kept on ShopView (no new local).
+ShopView.stockShop=ShopView.stock({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
+ profile=function() return profile end,
+ root=function() return player.Character and player.Character:FindFirstChild('HumanoidRootPart') end,
+ station=function() return world.Map:FindFirstChild('StockShop') end,
+ notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
+ onVisibility=function() syncModalTouch() end,
+ send=function(id,round)
+  if not profile or not profile.run or profile.pendingTransaction then return false end
+  command:FireServer('BuyStock',{txId=tx(),runId=profile.run.id,shellId=id,round=round});return true
+ end})
 -- The drone bay (Presentation.Bay, DroneBayView): your drones, their shells
 -- and gadgets, and the backpack. Kept on ShopView too (no new local).
 ShopView.bay=Presentation.Bay.new({parent=player:WaitForChild('PlayerGui'),hud=safeRoot,localFX=localFX,net=command.Parent,
@@ -1016,6 +1028,7 @@ do
   soundscape:observeProfile(oldProfile,p)
   profile=p
   if ShopView.shop then ShopView.shop:update(p) end
+  if ShopView.stockShop then ShopView.stockShop:update(p) end
   if pickupView.sales then pickupView.sales:receiveProfile(p) end
   if changedRun then closeFleetInspection(false) end
   local access={p.run.id}
@@ -2248,6 +2261,7 @@ local function stationAction(station)
  elseif kind=='Stars' then
   return function() ShopView.shop:open('Crew') end
  elseif kind=='Bay' then return function() ShopView.bay:openBay(station) end
+ elseif kind=='Stock' then return function() ShopView.stockShop:open() end
  elseif kind=='Printer' then return function() logisticsView:toggle() end,'Drone yard','Manage your permanent fleet and transport','Browse'
  elseif kind=='Prestige' then return openPrestige,'Prestige','Keep your drones · gain permanent mining power','Review'
  elseif kind=='Sell' then

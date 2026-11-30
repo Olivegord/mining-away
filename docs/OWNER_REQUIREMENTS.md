@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest, thirteenth follow-up) — a Stock Shop that restocks every 10 minutes; the ring keeps, with square plots
+
+"now that drone shells are deterministic. the player needs a way to .... get them. taking the route of grow a garden, there is a stock shop that updates every 10 mins. with this, there are now enough buildings to warrent a map resturcture" Asked to choose between the circular map with radial plots and a Grow a Garden layout (shops at one end, a 2x3 grid of plots and a central walkway), and told the ring suits this game (the work is out in the ringed biomes, so every plot should be the same distance from the shops and the field) if the wedge plots became squares: "smart. do the ring, with square plots"
+
+Built in PROJECT_STATE.
+
 ## November 29 (latest, twelfth follow-up) — glints fade
 
 "also glints shoudl never abruplty start or stop, they should just fade either way"

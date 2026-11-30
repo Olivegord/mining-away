@@ -237,7 +237,8 @@ S.GEAR={
 }
 S.GEAR_BY_ID={};for _,entry in ipairs(S.GEAR) do S.GEAR_BY_ID[entry.id]=entry end
 -- Whether a profile sees a gear entry in the shop.
-function S.gearShown(entry,p) return not entry.hidden and (entry.show==nil or entry.show(p)) end
+-- (Shells are sold at the Stock Shop now, S.STOCK below, not on the grid.)
+function S.gearShown(entry,p) return not entry.hidden and not entry.stock and (entry.show==nil or entry.show(p)) end
 function S.gearLevel(p,id) local g=p and p.gear;local n=type(g)=='table' and g[id];return type(n)=='number' and n or 0 end
 function S.gearPrice(entry,level) return math.floor(entry.cost*entry.growth^(level or 0)/5+.5)*5 end
 function S.gearValue(p,id) local e=S.GEAR_BY_ID[id];return e.value(math.min(e.max,S.gearLevel(p,id))) end
@@ -261,7 +262,7 @@ function S.buyGear(p,id,level,tx,expectedRun,count)
   end
  end
  local entry=type(id)=='string' and S.GEAR_BY_ID[id]
- if not entry then return false,'Unknown upgrade' end
+ if not entry or entry.hidden or entry.stock then return false,'Unknown upgrade' end
  if entry.show and not entry.show(p) then return false,'Unknown upgrade' end
  p.gear=type(p.gear)=='table' and p.gear or {}
  local owned=S.gearLevel(p,id)
@@ -279,6 +280,99 @@ function S.buyGear(p,id,level,tx,expectedRun,count)
  p.run.wallet.Quartz-=cost;p.run.credits=p.run.wallet.Quartz;p.gear[id]=owned+bought
  local result={id=id,level=owned+bought,levels=bought,cost=cost,title=entry.title,runId=p.run.id}
  table.insert(p.receipts,{operation='Gear',id=tx,runId=p.run.id,result=result})
+ while #p.receipts>64 do table.remove(p.receipts,1) end
+ return true,result
+end
+-- The Stock Shop (owner, Nov 29: "now that drone shells are deterministic.
+-- the player needs a way to .... get them. taking the route of grow a
+-- garden, there is a stock shop that updates every 10 mins"). Shells are
+-- bought here, not on the Gear grid. Every STOCK_EVERY seconds of real time
+-- the shelf restocks; what is on it comes only from the round's number
+-- (os.time() // STOCK_EVERY), so every server, and every client, shows the
+-- same shelf with nothing sent or saved. Each line is rolled: in stock at
+-- all (chance), and how many (qty). The amount is per player: what one
+-- player buys never empties another's shelf. A shell bought raises the same
+-- Gear level it always did (`gear`), so bodies, saves and the per-kind cap
+-- (that entry's max) carry on unchanged.
+S.STOCK_EVERY=600
+S.STOCK_SALT=29112026
+-- Rarest last. tier: its rarity, an index into STOCK_TIERS (the first four
+-- of OreMods.TIERS: odds wear their rarity's colour).
+S.STOCK={
+ {id='Vacuum',gear='vacbot',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1},
+ {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2},
+ {id='Charger',gear='charger',title='Charger Shell',blurb='Cables sleeping drones to charge',price=420,chance=.4,qty={1,2},tier=3},
+ {id='Research',gear='research',title='Research Shell',blurb='Copies a formula into items',price=500,chance=.25,qty={1,1},tier=4},
+}
+S.STOCK_TIERS={{name='Common',color={255,255,255}},{name='Uncommon',color={96,232,110}},{name='Rare',color={76,182,255}},{name='Epic',color={184,110,255}}}
+S.STOCK_BY_ID={};for _,line in ipairs(S.STOCK) do S.STOCK_BY_ID[line.id]=line;S.GEAR_BY_ID[line.gear].stock=line.id end
+function S.stockRound(t) return math.floor((t or os.time())/S.STOCK_EVERY) end
+-- Seconds until the next restock at time t.
+function S.stockLeftIn(t) return S.STOCK_EVERY-(t%S.STOCK_EVERY) end
+-- The shelf of round `round`: {[id]=qty} (0: not in stock). Never empty:
+-- a round that rolls nothing has one of the first line.
+local shelfCache={}
+function S.stockShelf(round)
+ local hit=shelfCache[round]
+ if hit then return hit end
+ local R=Random.new(round*7919+S.STOCK_SALT)
+ local shelf,any={},false
+ for _,line in ipairs(S.STOCK) do
+  local n=0
+  if R:NextNumber()<line.chance then n=R:NextInteger(line.qty[1],line.qty[2]) end
+  shelf[line.id]=n;any=any or n>0
+ end
+ if not any then shelf[S.STOCK[1].id]=1 end
+ table.clear(shelfCache);shelfCache[round]=shelf
+ return shelf
+end
+-- Bought this round, per line (profile.stock = {round, bought}).
+function S.stockBought(p,round,id)
+ local s=p and p.stock
+ if type(s)~='table' or s.round~=round or type(s.bought)~='table' then return 0 end
+ return tonumber(s.bought[id]) or 0
+end
+-- What profile p can still buy of line `id` this round, and why not.
+function S.stockLeft(p,round,id)
+ local line=S.STOCK_BY_ID[id]
+ if not line then return 0,'Unknown' end
+ local left=math.max(0,(S.stockShelf(round)[id] or 0)-S.stockBought(p,round,id))
+ if left<=0 then return 0,(S.stockShelf(round)[id] or 0)>0 and 'Sold out' or 'Not in stock' end
+ local entry=S.GEAR_BY_ID[line.gear]
+ local room=entry.max-S.gearLevel(p,line.gear)
+ if room<=0 then return 0,'You have the most' end
+ return math.min(left,room),nil
+end
+function S.validateStock(s)
+ if s==nil then return true end
+ if type(s)~='table' or not integer(s.round) or type(s.bought)~='table' then return false,'Invalid stock' end
+ for id,n in pairs(s.bought) do if not S.STOCK_BY_ID[id] or not integer(n) or n>99 then return false,'Invalid stock count' end end
+ return true
+end
+-- One shell from the shelf. `round` is the server's own (the client's
+-- must match it: a purchase sent just before a restock is refused).
+function S.buyStock(p,id,round,seenRound,tx,expectedRun)
+ if type(tx)~='string' or #tx<1 or #tx>128 then return false,'Invalid transaction ID' end
+ if expectedRun~=p.run.id then return false,'Stale run' end
+ for i=#p.receipts,1,-1 do local receipt=p.receipts[i]
+  if receipt.operation=='Stock' and receipt.id==tx then
+   if receipt.result.id~=id then return false,'Transaction ID already used' end
+   return true,receipt.result
+  end
+ end
+ local line=type(id)=='string' and S.STOCK_BY_ID[id]
+ if not line then return false,'Unknown shell' end
+ if seenRound~=round then return false,'Restocked; look again' end
+ local left,why=S.stockLeft(p,round,id)
+ if left<1 then return false,why end
+ if S.balance(p,'Quartz')<line.price then return false,'Need $'..line.price end
+ p.gear=type(p.gear)=='table' and p.gear or {}
+ if type(p.stock)~='table' or p.stock.round~=round then p.stock={round=round,bought={}} end
+ p.stock.bought[id]=(tonumber(p.stock.bought[id]) or 0)+1
+ p.run.wallet.Quartz-=line.price;p.run.credits=p.run.wallet.Quartz
+ p.gear[line.gear]=S.gearLevel(p,line.gear)+1
+ local result={id=id,gear=line.gear,level=p.gear[line.gear],cost=line.price,title=line.title,round=round,runId=p.run.id}
+ table.insert(p.receipts,{operation='Stock',id=tx,runId=p.run.id,result=result})
  while #p.receipts>64 do table.remove(p.receipts,1) end
  return true,result
 end

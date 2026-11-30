@@ -9120,6 +9120,20 @@ function scene.buyGear(p,payload)
   p.publishDirty=true
  end)
 end
+-- The Stock Shop (Shops.STOCK): one shell off this round's shelf.
+function scene.buyStock(p,payload)
+ if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
+ if not atStation(p,shopStations.Stock,20) then notice(p,'Visit the Stock Shop.');return end
+ local round=Shops.stockRound(os.time())
+ transact(p,'stock:'..payload.txId,function(copy)
+  local ok,result=Shops.buyStock(copy,payload.shellId,round,payload.round,payload.txId,payload.runId)
+  if ok then return result end;return nil,result
+ end,function(result)
+  refreshStats(p)
+  p.player:SetAttribute('MA_GearBought',result.gear..':'..result.level)
+  p.publishDirty=true
+ end)
+end
 function scene.buyStarUpgrade(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
  if not atStation(p,shopStations.Ruby,12) then notice(p,'Visit the Star Shop.');return end
@@ -9636,6 +9650,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.buyStarUpgrade(p,payload)
  elseif action=='BuyGear' then
   scene.buyGear(p,payload)
+ elseif action=='BuyStock' then
+  scene.buyStock(p,payload)
  elseif action=='PlaceSelector' then
   scene.placeSquare(p,payload)
  elseif action=='FocusResource' then

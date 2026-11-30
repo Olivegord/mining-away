@@ -259,42 +259,50 @@ D.biomeSeed=nil :: number?
 -- kind 7, flat (no wave or patches): grey plots and pad over stone, green
 -- walkways over dirt (HUB_GREEN, hubGreyAt below). It is the last entry of BIOME_SEEDS (index HUB_K, flag 1
 -- in slot 8); every other region is cut round it.
-D.HUB_GROUND_R=184 -- the plots end 176 out (Map.PlotRing PlotOuter)
+D.HUB_GROUND_R=204 -- the plots' outer corners are 196 out (Map.PlotRing PlotOuter)
 D.HUB_COLOR={174,176,178} -- grey; the hub pad's top (Server HubLawn) uses it too
 -- The walkways stay green (owner, Nov 27: "the walkways should still be
--- green"): only the plots (Map.PlotRing's ring wedges: 80..176 out, 8 of
--- them, sides LANE/2 off the spokes between them) and the pad are grey; the
--- lanes between plots and the ring round the pad are the old lawn, grass
--- over dirt.
+-- green"): only the plots and the pad are grey; the lanes between plots and
+-- the ring round the pad are the old lawn, grass over dirt.
 D.HUB_GREEN={126,196,96}
-D.HUB_PLOTS={inner=80,outer=176,lane=12,count=8}
+-- Square plots on the ring (owner, Nov 29: "do the ring, with square
+-- plots"; they were wedges 80..176 out): `count` squares `size` studs a side,
+-- centres `radius` out, each squared to its spoke and facing the hub, so a
+-- base can be built on a plain grid. 80 at 152 is the biggest square that
+-- leaves a 12-stud lane between neighbours at their inner corners; they run
+-- 112 out to 196 (corners). Map.PlotRing (tools/studio_square_plots.lua)
+-- matches these numbers.
+D.HUB_PLOTS={radius=152,size=80,count=8}
+-- Point x,z in plot k's own frame (k from 0; plot k's centre on the spoke at
+-- k*360/count degrees): u out along its spoke from the hub, v across it.
+local function plotFrame(x: number,z: number,k: number): (number,number)
+ local th=k*math.pi*2/D.HUB_PLOTS.count
+ local c,s=math.cos(th),math.sin(th)
+ return x*c+z*s,-x*s+z*c
+end
 -- Grey here (a plot or the pad) rather than a green walkway?
 function D.hubGreyAt(x: number,z: number): boolean
- local r=math.sqrt(x*x+z*z)
- if r<68 then return true end
+ if x*x+z*z<68*68 then return true end
  local P=D.HUB_PLOTS
- if r<P.inner or r>P.outer then return false end
  local step=math.pi*2/P.count
- local a=(math.atan2(z,x)-step/2)%step -- angle past the last spoke
- return r*math.sin(math.min(a,step-a))>=P.lane/2
+ local k=math.floor(math.atan2(z,x)/step+.5)%P.count -- the nearest spoke
+ local u,v=plotFrame(x,z,k)
+ local h=P.size/2
+ return math.abs(u-P.radius)<=h and math.abs(v)<=h
 end
--- The plots as convex slices (inner and outer arcs, sides on the lane lines).
+-- The plots as convex pieces (one square each, corners in world x,z).
 function D.hubPlotPieces(): {{{number}}}
  local P=D.HUB_PLOTS
  local out={}
- local step=math.pi*2/P.count
- local n=16
+ local h=P.size/2
  for k=0,P.count-1 do
-  local th=k*step
-  local i0,i1=th-step/2+math.asin(P.lane/2/P.inner),th+step/2-math.asin(P.lane/2/P.inner)
-  local o0,o1=th-step/2+math.asin(P.lane/2/P.outer),th+step/2-math.asin(P.lane/2/P.outer)
-  for s=0,n-1 do
-   -- Neighbouring slices overlap a hair (same grey): butted exactly, the
-   -- hub green under them showed through the seams as thin radial lines.
-   local t0,t1=math.max(0,s/n-.003),math.min(1,(s+1)/n+.003)
-   local function at(r: number,a: number): {number} return {math.cos(a)*r,math.sin(a)*r} end
-   table.insert(out,{at(P.inner,i0+(i1-i0)*t0),at(P.outer,o0+(o1-o0)*t0),at(P.outer,o0+(o1-o0)*t1),at(P.inner,i0+(i1-i0)*t1)})
+  local th=k*math.pi*2/P.count
+  local c,s=math.cos(th),math.sin(th)
+  local q={}
+  for _,uv in ipairs({{P.radius-h,-h},{P.radius+h,-h},{P.radius+h,h},{P.radius-h,h}}) do
+   table.insert(q,{uv[1]*c-uv[2]*s,uv[1]*s+uv[2]*c})
   end
+  table.insert(out,q)
  end
  return out
 end

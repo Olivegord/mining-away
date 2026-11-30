@@ -112,7 +112,7 @@ function T.new(o: any)
   local flat=Vector3.new(c.X,0,c.Z)
   local dir=flat.Magnitude>1 and flat.Unit or Vector3.xAxis
   local dig=DigCubeView and DigCubeView.DigCube
-  local r=(dig and dig.HUB_GROUND_R or 184)+T.FIELD_OUT
+  local r=(dig and dig.HUB_GROUND_R or 204)+T.FIELD_OUT
   return Vector3.new(dir.X*r,c.Y,dir.Z*r)
  end
  local function shopSpot(): Vector3?

@@ -25,7 +25,7 @@ local S={}
 -- cluster is drawn and no rock is kept for one; the code stays.
 S.ON=false
 S.SEED=26112026
-S.HUB_CLEAR=228 -- studs: none this close to the hub (past the plot ring's corners)
+S.HUB_CLEAR=248 -- studs: none this close to the hub (past the square plots' corners, 196 out)
 S.EDGE=40 -- studs: none this close to the field's edge
 S.DIAMOND_TOUGH=.86 -- toughness (DigCube.groundTough) of plain ground that shows Diamond
 S.HEIGHT={20,42} -- studs: the main crystal's length, soft .. hard

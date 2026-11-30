@@ -92,6 +92,49 @@ local function gearKiosk(map,station)
  kiosk.Parent=map
  retire(map,station,'Vacuum')
  station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
+ return kiosk
+end
+-- The Stock Shop (owner, Nov 29; Shops.STOCK): shells, restocked every ten
+-- minutes. It stands on Map.StockShop's StockSlab, in the hub's free gap
+-- (67.5 degrees, between the Crew stand and the benches), and is the gear
+-- kiosk painted sky blue, set on its slab just as the Gear Shop's is on the
+-- Vacuum slab. Until the model loads (or if it cannot) the station is a
+-- plain blue block. Interaction 'Stock' opens ShopView.stock.
+local STOCK_BLUE=Color3.fromRGB(70,160,240)
+local function hubFrame(slab)
+ local top=slab.Position.Y+slab.Size.Y/2
+ local at=Vector3.new(slab.Position.X,top,slab.Position.Z)
+ return CFrame.lookAt(at,Vector3.new(0,top,0))
+end
+function Stands.stockStation(map)
+ local slab=map:FindFirstChild('StockSlab',true)
+ local a=math.rad(67.5)
+ local centre=slab and slab.Position or Vector3.new(math.cos(a)*40,4,math.sin(a)*40)
+ local top=slab and slab.Position.Y+slab.Size.Y/2 or 4
+ local station=map:FindFirstChild('StockShop') or Instance.new('Part')
+ station.Name='StockShop';station.Anchored=true;station.CanCollide=true;station.CanTouch=false;station.CastShadow=true
+ station.Material=Enum.Material.SmoothPlastic;station.Color=STOCK_BLUE;station.Size=Vector3.new(6,3,4)
+ station.TopSurface=Enum.SurfaceType.Smooth;station.BottomSurface=Enum.SurfaceType.Smooth
+ station.CFrame=CFrame.lookAt(Vector3.new(centre.X,top+1.5,centre.Z),Vector3.new(0,top+1.5,0))
+ station:SetAttribute('Interaction','Stock')
+ local prompt=station:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
+ prompt.ActionText='Shop';prompt.ObjectText='Stock Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=12
+ prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
+ prompt.Parent=station
+ station.Parent=map
+ return station
+end
+local function stockKiosk(map,station,gear)
+ local slab=map:FindFirstChild('StockSlab',true)
+ local vacuum=map:FindFirstChild('VacuumSlab',true)
+ if not (slab and vacuum and gear) then return end
+ local kiosk=loadKiosk('StockKiosk',87719447397925,GEAR_SCALE,{Yellow=STOCK_BLUE,Black=Color3.fromRGB(36,36,40),
+  Glass=Color3.fromRGB(52,62,70),Inside=Color3.fromRGB(96,112,132),Lemon=Color3.fromRGB(240,246,255),Teal=Color3.fromRGB(255,196,64),SignFace=Color3.fromRGB(246,246,240)})
+ if not kiosk then return end
+ kiosk:PivotTo(hubFrame(slab)*hubFrame(vacuum):Inverse()*gear:GetPivot())
+ kiosk.Parent=map
+ station.Transparency=1;station.CanCollide=false;station.CastShadow=false
+ station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
 end
 -- Sell station: the red two-module kiosk (owner, Nov 27: "similar to the other one, but
 -- also different"), its whole footprint centred on the Sell slab, the service bay facing
@@ -199,7 +242,11 @@ function Stands.mount(map,home,template)
    stations[key]=station
   end
   quartzWorkshop(stations)
-  if stations.Quartz then task.spawn(gearKiosk,map,stations.Quartz) end
+  stations.Stock=Stands.stockStation(map)
+  if stations.Quartz then task.spawn(function()
+   local gear=gearKiosk(map,stations.Quartz)
+   stockKiosk(map,stations.Stock,gear)
+  end) end
   return stations
  end
  local pad=map:FindFirstChild('HubPad',true)

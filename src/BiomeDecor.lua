@@ -33,8 +33,8 @@ Decor.CHECKS=200 -- bits checked for ground per step
 -- Never on the hub ground: the round pad and the plot ring round it are one
 -- plain grey stone (owner, Nov 27: the plots "should also just have the same
 -- ground as the middle"; DigCube.HUB_GROUND_R).
-Decor.HUB=184
-Decor.NEAR=230 -- within this of the hub the grass is thicker (welcoming)
+Decor.HUB=204 -- DigCube.HUB_GROUND_R
+Decor.NEAR=250 -- within this of the hub the grass is thicker (welcoming)
 Decor.LUSH=110 -- studs: the size of the lush and bare stretches of grass
 Decor.PATCH=.16 -- share of bits in an ore biome that are a flower patch
 
