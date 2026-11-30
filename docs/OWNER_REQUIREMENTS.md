@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest, thirteenth follow-up) — a quieter Drones panel; test the top of the card
+
+"ok for the ui, the drone panel thing is WAY too much info. there should be no text per drone. also if a drone has two bars they should be stacked. also green red is reserved for battery, use other colors for other bars finnaly, test the main ui at the top. the huge bar and the money amount. and make the text outlines on the drone panel thing less jarring"
+
+Built and tested in PROJECT_STATE.
+
 ## November 29 (latest, thirteenth follow-up) — a Stock Shop that restocks every 10 minutes; the ring keeps, with square plots
 
 "now that drone shells are deterministic. the player needs a way to .... get them. taking the route of grow a garden, there is a stock shop that updates every 10 mins. with this, there are now enough buildings to warrent a map resturcture" Asked to choose between the circular map with radial plots and a Grow a Garden layout (shops at one end, a 2x3 grid of plots and a central walkway), and told the ring suits this game (the work is out in the ringed biomes, so every plot should be the same distance from the shops and the field) if the wedge plots became squares: "smart. do the ring, with square plots"

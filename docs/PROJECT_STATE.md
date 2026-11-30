@@ -1,3 +1,11 @@
+## November 29 (latest, Drones panel tiles) — a quieter Drones panel; the top of the card tested
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, thirteenth follow-up). On `main`, installed as `9c6cdac` (not published).
+
+- **Drones panel** (`TacticalHUD` HUD:updateDrones): no words per drone. Each drone is a 40 px tile: its battery bar (green, red at 25% and under, pulsing while it naps) and, stacked under it if it holds something, a storage bar in its shell's colour (vacuum sky blue, seller violet, research gold, charger teal; green and red are only for battery). Tiles in rows under their shell's heading (no counts). Title and headings with a thin, half-transparent outline.
+- **Cash gain** fixed: "+$N" sits just after the number (it was drawn over the number's left edge, because TextBounds is on screen at CARD_SCALE) and its outline fades with it (it stayed as a dark smudge).
+- **Tested** (muted Play, positions read from the client's GUI and screenshots): cash with a +$250 grant; the bar at 2% (a sliver of rock, the empty track after it), at 15% with a seller-sized chunk going out (the chunk lifted down, the track starting after it, nothing drawn where it was), at 60% with one chunk out and two coming in (rock 60..180 in place, the in chunks lifted up at 180..255, the track only after them), and full (no track, the rock the whole width). The only fault found was the gain's place and outline, fixed above. The Studio cash grant (MA_DevGrantCash) only listens in the test-loadout mode, so the second check of the gain was by its measured position, not a new grant.
+
 ## November 29 (latest, Stock Shop) — shells from a Stock Shop that restocks every 10 minutes; square plots on the ring
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, thirteenth follow-up). On `main`.
