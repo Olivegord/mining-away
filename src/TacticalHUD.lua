@@ -329,7 +329,8 @@ function HUD.new(refs: any)
  -- full theyre storage is. everything that you need to see that may not be
  -- shown. sort it with headings by types of shells"). HUD:updateDrones.
  self.dronePanel=frame(refs.resources,'DronePanel',C.panel);plain(self.dronePanel);self.dronePanel.BackgroundTransparency=1
- self.droneTitle=text(self.dronePanel,'Title',0,0,WIDTH,22,18,V.white);self.droneTitle.Text='Drones';self.droneTitle.FontFace=HEAVY;ink(self.droneTitle,3)
+ self.droneTitle=text(self.dronePanel,'Title',0,0,WIDTH,22,17,V.white);self.droneTitle.Text='Drones';self.droneTitle.FontFace=HEAVY
+ do local s=ink(self.droneTitle,1.5);s.Transparency=.45 end
  self.droneHeads={};self.droneRows={}
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
  do local cap=text(self.growth,'Caption',0,0,98,24,18,V.white);cap.Text='Next drone';cap.FontFace=HEAVY;ink(cap) end
@@ -920,16 +921,20 @@ end
 -- a word for what it is doing. Rebuilt at the layout's 5 Hz.
 local DRONE_GROUPS={{key='Mining',name='Mining'},{key='Vacuum',name='Vacuum'},{key='Seller',name='Seller'},
  {key='Research',name='Research'},{key='Charger',name='Charger'},{key='Bare',name='No shell'}}
-local DRONE_WORDS={Follow='following',Idle='idle',Return='coming back',Thinking='thinking',Mine='mining',Warmup='mining',SpecialMine='mining',
- Travel='flying',Drowsy='tired',Sleep='napping',Wake='waking up',Fly='flying',Suck='vacuuming',Approach='flying over',Hook='tying on',
- Feed='unloading',Release='letting go',Pull='taking a cell',Pop='taking a cell',Reel='taking a cell',Carry='selling',Drop='dropping',
- Back='coming back',Plug='plugging in',Charge='charging',Unplug='unplugging',Hungry='needs rock',Take='eating rock',Study='researching',
- Ready='toolbar full',Recover='resting',ToCharge='to charger',Charging='charging',Destroyed='broken',Reprinting='rebuilding'}
-local HEAD_H,ROW_H,TITLE_H=18,17,24
+-- (Owner, Nov 29 later: "WAY too much info. there should be no text per
+-- drone. also if a drone has two bars they should be stacked. also green
+-- red is reserved for battery, use other colors for other bars"; "make the
+-- text outlines on the drone panel thing less jarring".) Each drone is a
+-- small tile: its battery bar (green, red when low), and under it, if it
+-- holds something, a bar in its shell's own colour. Tiles sit in rows under
+-- their shell's heading; no words per drone.
+local HEAD_H,TITLE_H=18,22
+local TILE_W,BAR_H,BAR_GAP,TILE_GAP=40,6,3,8
 local GO_TOP,GO_BOTTOM=Color3.fromRGB(150,255,170),Color3.fromRGB(40,200,104)
 local LOW_TOP,LOW_BOTTOM=Color3.fromRGB(255,150,140),Color3.fromRGB(232,46,70)
-local function miniBar(parent: Instance,x: number,w: number): (Frame,Frame,UIGradient)
- local track=frame(parent,'Track',V.ink);track.BackgroundTransparency=.4;track.Position=UDim2.fromOffset(x,4);track.Size=UDim2.fromOffset(w,9)
+local STORE={Vacuum=Color3.fromRGB(76,182,255),Seller=Color3.fromRGB(178,124,255),Research=Color3.fromRGB(255,196,40),Charger=Color3.fromRGB(110,232,232)}
+local function miniBar(parent: Instance,y: number): (Frame,Frame,UIGradient)
+ local track=frame(parent,'Track',V.ink);track.BackgroundTransparency=.45;track.Position=UDim2.fromOffset(0,y);track.Size=UDim2.fromOffset(TILE_W,BAR_H)
  local fill=frame(track,'Fill',V.white);fill.Size=UDim2.fromScale(0,1)
  local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
  return track,fill,g
@@ -961,23 +966,24 @@ function HUD:updateDrones(world: Instance,width: number): number
     local kind=conf:GetAttribute('Kind') or 'Bare'
     local list=groups[kind] or groups.Bare
     local state=conf:GetAttribute('State') or 'Follow'
-    local store,storeColor=nil,nil
+    local store=nil
     if kind=='Vacuum' then
-     store=cell>0 and math.clamp((tonumber(conf:GetAttribute('Load')) or 0)/cell,0,1) or 0;storeColor=V.go
+     store=cell>0 and math.clamp((tonumber(conf:GetAttribute('Load')) or 0)/cell,0,1) or 0
     elseif kind=='Seller' then
-     store=(tonumber(conf:GetAttribute('Cell')) or 0)>0 and 1 or (state=='Pull' and (tonumber(conf:GetAttribute('Progress')) or 0)) or 0;storeColor=V.strain
+     store=(tonumber(conf:GetAttribute('Cell')) or 0)>0 and 1 or (state=='Pull' and (tonumber(conf:GetAttribute('Progress')) or 0)) or 0
     elseif kind=='Research' then
-     store=state=='Take' and (tonumber(conf:GetAttribute('Progress')) or 0) or (tonumber(conf:GetAttribute('Research')) or 0);storeColor=V.cash
+     store=state=='Take' and (tonumber(conf:GetAttribute('Progress')) or 0) or (tonumber(conf:GetAttribute('Research')) or 0)
     elseif kind=='Charger' then
-     store=tonumber(conf:GetAttribute('Charge')) or 0;storeColor=Color3.fromRGB(120,200,255)
+     store=tonumber(conf:GetAttribute('Charge')) or 0
     end
-    table.insert(list,{id=conf.Name,state=state,battery=math.clamp(tonumber(conf:GetAttribute('Battery')) or 1,0,1),store=store,storeColor=storeColor})
+    table.insert(list,{id=conf.Name,state=state,battery=math.clamp(tonumber(conf:GetAttribute('Battery')) or 1,0,1),store=store,storeColor=STORE[kind]})
    end
   end
  end
  local y=TITLE_H
- local heads,rows=0,0
+ local heads,tiles=0,0
  local clock=os.clock()
+ local perRow=math.max(1,math.floor((width+TILE_GAP)/(TILE_W+TILE_GAP)))
  for _,g in ipairs(DRONE_GROUPS) do
   local list=groups[g.key]
   if #list>0 then
@@ -985,43 +991,47 @@ function HUD:updateDrones(world: Instance,width: number): number
    heads+=1
    local head=self.droneHeads[heads]
    if not head then
-    head=text(self.dronePanel,'Heading',0,0,WIDTH,HEAD_H,14,V.white);head.FontFace=HEAVY;ink(head,2);head.TextTransparency=.15
+    head=text(self.dronePanel,'Heading',0,0,WIDTH,HEAD_H,14,V.white);head.FontFace=HEAVY;head.TextTransparency=.1
+    local s=ink(head,1.2);s.Transparency=.5
     self.droneHeads[heads]=head
    end
-   head.Visible=true;head.Position=UDim2.fromOffset(0,y);head.Text=g.name..'  '..#list;y+=HEAD_H
-   for _,d in ipairs(list) do
-    rows+=1
-    local row=self.droneRows[rows]
-    if not row then
-     local f=frame(self.dronePanel,'Row',V.ink);f.BackgroundTransparency=1;f.Size=UDim2.fromOffset(WIDTH,ROW_H)
-     local bt,bf,bg=miniBar(f,8,40)
-     local st,sf,sg=miniBar(f,54,70)
-     local word=text(f,'State',132,0,WIDTH-132,ROW_H,13,V.white);word.FontFace=HEAVY;ink(word,2)
-     row={frame=f,battTrack=bt,batt=bf,battG=bg,storeTrack=st,store=sf,storeG=sg,word=word}
-     self.droneRows[rows]=row
+   head.Visible=true;head.Position=UDim2.fromOffset(0,y);head.Text=g.name;y+=HEAD_H
+   local tileH=BAR_H
+   for _,d in ipairs(list) do if d.store then tileH=BAR_H*2+BAR_GAP;break end end
+   for i,d in ipairs(list) do
+    tiles+=1
+    local tile=self.droneRows[tiles]
+    if not tile then
+     local f=frame(self.dronePanel,'Drone',V.ink);f.BackgroundTransparency=1;f.Size=UDim2.fromOffset(TILE_W,BAR_H*2+BAR_GAP)
+     local bt,bf,bg=miniBar(f,0)
+     local st,sf,sg=miniBar(f,BAR_H+BAR_GAP)
+     tile={frame=f,batt=bf,battG=bg,storeTrack=st,store=sf,storeG=sg}
+     self.droneRows[tiles]=tile
     end
-    row.frame.Visible=true;row.frame.Position=UDim2.fromOffset(0,y);y+=ROW_H
-    local level=d.battery
-    row.battTrack.Visible=level~=nil
-    if level then
-     row.batt.Size=UDim2.fromScale(level,1)
-     local charging=d.state=='Sleep' or d.state=='Charging'
-     local low=level<=.25 and not charging
-     local pulse=charging and (.5+.5*math.sin(clock*5)) or 0
-     row.battG.Color=low and ColorSequence.new(LOW_TOP,LOW_BOTTOM) or ColorSequence.new(GO_TOP:Lerp(V.white,pulse*.5),GO_BOTTOM)
-    end
-    row.storeTrack.Visible=d.store~=nil
+    local col=(i-1)%perRow
+    local row=math.floor((i-1)/perRow)
+    tile.frame.Visible=true
+    tile.frame.Position=UDim2.fromOffset(col*(TILE_W+TILE_GAP),y+row*(tileH+TILE_GAP))
+    local level=d.battery or 0
+    tile.batt.Size=UDim2.fromScale(level,1)
+    local charging=d.state=='Sleep' or d.state=='Charging'
+    local low=level<=.25 and not charging
+    local pulse=charging and (.5+.5*math.sin(clock*5)) or 0
+    tile.battG.Color=low and ColorSequence.new(LOW_TOP,LOW_BOTTOM) or ColorSequence.new(GO_TOP:Lerp(V.white,pulse*.5),GO_BOTTOM)
+    tile.storeTrack.Visible=d.store~=nil
     if d.store then
-     row.store.Size=UDim2.fromScale(math.clamp(d.store,0,1),1)
-     row.storeG.Color=ColorSequence.new(d.storeColor:Lerp(V.white,.45),d.storeColor)
+     local c=d.storeColor or V.white
+     tile.store.Size=UDim2.fromScale(math.clamp(d.store,0,1),1)
+     tile.storeG.Color=ColorSequence.new(c:Lerp(V.white,.4),c)
     end
-    row.word.Text=DRONE_WORDS[d.state] or string.lower(tostring(d.state))
    end
+   local rows=math.ceil(#list/perRow)
+   y+=rows*tileH+(rows-1)*TILE_GAP+6
   end
  end
  for i=heads+1,#self.droneHeads do self.droneHeads[i].Visible=false end
- for i=rows+1,#self.droneRows do self.droneRows[i].frame.Visible=false end
- return rows>0 and y or 0
+ for i=tiles+1,#self.droneRows do self.droneRows[i].frame.Visible=false end
+ return tiles>0 and y or 0
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local r=self.refs;local w=view.X
