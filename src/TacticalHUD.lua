@@ -708,8 +708,12 @@ function HUD:animate(dt)
   if entry.value.Text~=text then entry.value.Text=text end
   local age=now-entry.gainAt
   entry.gain.TextTransparency=entry.gainAmount>0 and math.clamp((age-1.1)/.5,0,1) or 1
-  entry.gain.Position=UDim2.fromOffset(math.floor(entry.value.TextBounds.X+12-(WIDTH-100)),reduced and 0 or math.floor(-6*math.clamp(age/1.6,0,1)+.5))
+  -- Just after the number (TextBounds is on screen, so drawn CARD_SCALE
+  -- larger), and its outline fades with it (it stayed as a dark smudge).
+  entry.gain.Position=UDim2.fromOffset(math.floor(entry.value.TextBounds.X/CARD_SCALE+14),reduced and 4 or math.floor(4-6*math.clamp(age/1.6,0,1)+.5))
   entry.gain.TextXAlignment=Enum.TextXAlignment.Left
+  local gainInk=entry.gain:FindFirstChild('Ink')
+  if gainInk and gainInk:IsA('UIStroke') then gainInk.Transparency=entry.gain.TextTransparency end
   local pulse=1-math.clamp((now-(entry.pulseAt or -10))/(entry.pulseDuration or .28),0,1)
   local k=math.floor(4*pulse+.5)
   -- The square sits on the middle of the digits (it read as a stray mark
