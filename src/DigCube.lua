@@ -375,7 +375,7 @@ function D.landmarkMove(name: string): CFrame?
    for _,s in ipairs(D.landmarkSites()) do
     if s.name==name then
      local from=Vector3.new(l.at[1],D.GROUND,l.at[2])
-     local to=Vector3.new(s.x,D.GROUND,s.z)
+     local to=Vector3.new(s.x,D.GROUND+D.terraceLift(s.x,s.z),s.z) -- on its terrace
      -- authored: facing +X (the hub was east of the authored spot)
      local a=CFrame.lookAt(from,from+Vector3.xAxis)
      local b=CFrame.lookAt(to,to+Vector3.new(s.face[1],0,s.face[2]))
@@ -570,6 +570,26 @@ function D.lockedAt(x: number,z: number): boolean
  if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return false end
  local b=D.BIOMES[D.biomeAt(x,z)[3]]
  return b~=nil and b.ore~=nil and b.ore>D.UNLOCKED_ORE
+end
+-- Terraces (owner, Nov 29: "even when testing MYSELF running into the walls
+-- are abrupt. the issue is the ground is all flat ... what if each zone was
+-- one layer taller than the last! so you are in like a valley"). Locked
+-- ground stands up as a plateau, one TERRACE_STEP higher for every ore past
+-- the last one unlocked: the next ring is a cliff you can't climb, the one
+-- after it a step higher again. Open ground stays flat at GROUND, where the
+-- dig works, so unlocking a ring lowers it to the valley floor
+-- (BorderField draws and sinks them; what stands on locked ground, the
+-- landmarks and the decor, stands on top).
+D.TERRACE_STEP=14 -- studs: about twice a jump
+function D.terraceSteps(x: number,z: number): number
+ if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return 0 end
+ local b=D.BIOMES[D.biomeAt(x,z)[3]]
+ if not b or not b.ore or b.ore<=D.UNLOCKED_ORE then return 0 end
+ return b.ore-D.UNLOCKED_ORE
+end
+-- Studs the ground at x,z stands over GROUND.
+function D.terraceLift(x: number,z: number): number
+ return D.terraceSteps(x,z)*D.TERRACE_STEP
 end
 -- The straight edges between locked and open ground: {x1,z1,x2,z2,k} with
 -- k the locked biome behind the edge. Each Voronoi edge belongs to one

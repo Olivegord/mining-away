@@ -6056,7 +6056,7 @@ function Field:depositMarker(dep: any): any
  local color=Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3])
  local part=Instance.new('Part');part.Name='DepositGlint';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
  part.Transparency=1;part.Size=Vector3.one*.2;part.CastShadow=false
- part.Position=Vector3.new(dep.x,DigCube.GROUND+1.6+dep.size*.5,dep.z)
+ part.Position=Vector3.new(dep.x,DigCube.GROUND+(DigCube.terraceLift and DigCube.terraceLift(dep.x,dep.z) or 0)+1.6+dep.size*.5,dep.z)
  local size=DEPOSIT_GLINT_SIZE[dep.size] or 3
  -- Studs up close, never smaller than a few pixels far off (a glint, not a speck).
  local gui=Instance.new('BillboardGui');gui.Size=UDim2.new(size*.75,10,size*.75,10);gui.LightInfluence=0;gui.AlwaysOnTop=false

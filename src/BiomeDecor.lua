@@ -299,11 +299,19 @@ function Decor.start(ctx: any)
   return list
  end
  local seed=ctx.seed%100000
+ -- On locked ground a bit stands on its terrace (DigCube.terraceLift,
+ -- BorderField): lifted whole; its height, where it checks for ground.
+ local function settle(m: Model,px: number,pz: number): number
+  local lift=D.terraceLift and D.terraceLift(px,pz) or 0
+  if lift>0 then m:PivotTo(m:GetPivot()+Vector3.new(0,lift,0)) end
+  return top+lift
+ end
  local function keep(pc: Piece,out: {Bit})
   local px,pz=pc.at.X,pc.at.Z
   if px*px+pz*pz<Decor.HUB*Decor.HUB or D.inLandmark(px,pz,4) then pc.model:Destroy();return end
+  local y=settle(pc.model,px,pz)
   pc.model.Parent=folder
-  local bit={model=pc.model,at=Vector3.new(px,top,pz),shown=true}
+  local bit={model=pc.model,at=Vector3.new(px,y,pz),shown=true}
   table.insert(out,bit);table.insert(bits,bit)
  end
  -- The grass carpet over cell i,j: blades on a jittered grid wherever the
@@ -394,8 +402,9 @@ function Decor.start(ctx: any)
      if px*px+pz*pz<Decor.HUB*Decor.HUB then
       pc.model:Destroy()
      else
+      local y=settle(pc.model,px,pz)
       pc.model.Parent=folder
-      local bit={model=pc.model,at=Vector3.new(px,top,pz),shown=true}
+      local bit={model=pc.model,at=Vector3.new(px,y,pz),shown=true}
       table.insert(out,bit);table.insert(bits,bit)
      end
     end
@@ -444,7 +453,7 @@ function Decor.start(ctx: any)
     if cursor>#bits then cursor=1 end
     local b=bits[cursor];cursor+=1
     local hit=workspace:Raycast(b.at+Vector3.new(0,1.5,0),Vector3.new(0,-2.2,0),ray)
-    local ground=hit~=nil and hit.Position.Y>top-.5
+    local ground=hit~=nil and hit.Position.Y>b.at.Y-.5
     if ground~=b.shown then
      b.shown=ground
      b.model.Parent=ground and folder or nil
