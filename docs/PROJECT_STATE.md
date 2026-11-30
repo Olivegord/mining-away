@@ -1,3 +1,14 @@
+## November 29 (latest, after the card) — vacuumer bar, yellow research bar, thicker lines, line drones higher and further
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, eighth follow-up). On `main`.
+
+- **Bars over helpers** (`HelperView` drawBar): the research drone's thin bar is gold (it was the item's colour). The vacuumer has the same bar: it grows in once its hopper holds rock, fills toward a whole cell (Load / a fifth of the bag), glows when full, drains as it feeds the cell down its line, and shrinks away empty. Their status icons sit above the bar.
+- **Lines** .16 studs wide (.34 in a flash).
+- **Line drones** (`Helpers` XFER): hang 9 studs behind you, 10 up, 4 to the side plus 2 a drone (was 3.6, 5, 2.6); a research drone flies there too while it takes its meal. RopeLen 14.
+- **Card check** (the entry below): one muted Play with a fake out chunk and in chunk on the client showed the white cash, the Bag line, the bar with both chunks lifted, no shadow where they were, lines and top-down fills.
+
+**Not verified:** all of this in Play.
+
 ## November 29 (latest, last) — chunks with diagonal lines, filled top down; one cohesive bag card
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 29, seventh follow-up). On `main`.

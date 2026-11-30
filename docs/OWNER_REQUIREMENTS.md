@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 29 (latest, eighth follow-up) — a bar on the vacuumer; the research bar yellow; thicker lines; line drones higher and further back
+
+"also give the vacuumer drone a ui too, make the reseearch drone's ui yellow. make the in out tubes thicker and the drones that use them hover higher and further so you mainly see the lines"
+
+Built in PROJECT_STATE.
+
 ## November 29 (latest, seventh follow-up) — chunks with diagonal lines and a vertical fill; one cohesive bag card
 
 "when coming and going and the ui bar is moved up or down, the shadow of the bar should not remain. nor should there be an outline of the part being removed. just give it that diagonal line treatment. also, instead of filling those pieces left and right, fill them vertically (animated down when going out and going in)" "also overhaul the backpack ui. first of all it is unreadible, money is yellow for some reason. remove the in and out per second counters, remove the money to next upgrade thing, and remove the compass ui. then combine everythign else into a cohesive thing"

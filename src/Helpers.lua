@@ -73,7 +73,9 @@ H.FLOCK=.8
 -- you, a side each), the rope's length, the hook's flight, the pull (PULL
 -- seconds standing still, up to 1+FAST times as fast walking away), the
 -- feed, letting go, and how heavy the drone is on the rope.
-H.XFER={ROPE=7,BEHIND=3.6,ABOVE=5,SIDE=2.6,HOOK=.34,PULL=4.6,FAST=2.2,AWAY=12,FEED=3.6,RELEASE=.45,DRAG=7,LIMIT=1.3}
+-- (Nov 29 later still: drones on lines "hover higher and further so you
+-- mainly see the lines".)
+H.XFER={ROPE=14,BEHIND=9,ABOVE=10,SIDE=4,HOOK=.34,PULL=4.6,FAST=2.2,AWAY=12,FEED=3.6,RELEASE=.45,DRAG=7,LIMIT=1.3}
 H.CHARGE={HOVER=5.6,SIDE=3,PLUG=.42,UNPLUG=.5,BOOST=4,HEIGHT=8.2}
 -- A research drone (the item loop, Items; docs/ITEM_LOOP.md): it keeps you
 -- company holding one formula, and every Items.RESEARCH seconds of study it
@@ -250,7 +252,7 @@ function H:xferPoint(h: any,root: BasePart): Vector3
  local look=root.CFrame.LookVector
  local flat=Vector3.new(look.X,0,look.Z);flat=flat.Magnitude>.01 and flat.Unit or Vector3.new(0,0,-1)
  local right=flat:Cross(Vector3.yAxis)
- local side=(h.kind=='Seller' and 1 or -1)*(X.SIDE+(h.index-1)*1.2)
+ local side=(h.kind=='Seller' and 1 or h.kind=='Research' and (h.index%2==0 and 1 or -1) or -1)*(X.SIDE+(h.index-1)*2)
  return root.Position-flat*X.BEHIND+Vector3.yAxis*X.ABOVE+right*side
 end
 -- Tied to you: it follows slowly and is dragged at the rope's end, so
@@ -671,7 +673,9 @@ function H:stepResearch(h: any,root: BasePart?,now: number,dt: number)
   end
   return
  end
- self:fly(h,self:followPoint(h,root,R,now),dt,1,false,true)
+ -- (Out on its line while it takes, high and behind like the others.)
+ if h.state=='Take' then self:fly(h,self:xferPoint(h,root),dt,H.ERRAND,true)
+ else self:fly(h,self:followPoint(h,root,R,now),dt,1,false,true) end
  if not h.fed then
   if h.state=='Take' then
    if ctx.bagUnits(p)<meal then

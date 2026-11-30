@@ -102,7 +102,8 @@ local HEFT=0
 -- GLINT_TIME seconds end to end, GLINT_SPAN of the line long, at random
 -- gaps (mostly short, now and then long: an exponential, mean GLINT_MEAN,
 -- never under GLINT_MIN).
-local LINE={width=.06,flashWidth=.2,nodes=12,glintMean=1.5,glintMin=.25,glintTime=.2,glintSpan=.32,flash=.42,
+-- (Nov 29 later still: "make the in out tubes thicker".)
+local LINE={width=.16,flashWidth=.34,nodes=12,glintMean=1.5,glintMin=.25,glintTime=.2,glintSpan=.32,flash=.42,
  IN=Color3.fromRGB(40,240,110),OUT=Color3.fromRGB(255,56,80)}
 
 local function part(parent: Instance,name: string,size: Vector3,color: Color3,shape: Enum.PartType?): BasePart
@@ -352,6 +353,7 @@ function HV:build(conf: Configuration): any
   v.line=self:newLine(model)
   v.cell=part(model,'Cell',Vector3.one*CELL,GREY)
   v.cell.Transparency=1;v.cell.CastShadow=false
+  v.statusLift=1.3
   v.free=2.2
  elseif kind=='Seller' then
   v.wedges={}
@@ -789,6 +791,7 @@ function HV:stepVacuum(v: any,serverNow: number,dt: number)
  v.mouth=v.body.CFrame*v.mouthAt.Position
  self:stepVacuumCone(v,state,mine,dt)
  local top=self:anchor(v)
+ self:stepVacuumBar(v,serverNow,dt)
  -- (Its line to your pack is drawn by HV:stepLine.)
  if state=='Feed' and not v.tied then
   v.tied=true
@@ -1019,12 +1022,37 @@ end
 -- nothing as the meal comes down the line (Take), fills in the item's
 -- colour as it studies, glows done (Ready), and shrinks away on the drop.
 local STUDY={w=64,h=9}
-function HV:stepStudyBar(v: any,serverNow: number,dt: number,color: Color3)
+-- (Nov 29 later still: "make the reseearch drone's ui yellow", and the
+-- vacuumer gets the same bar: HV:stepVacuumBar.)
+local GOLD=Color3.fromRGB(255,196,40)
+function HV:stepStudyBar(v: any,serverNow: number,dt: number,_color: Color3)
  local state=v.state
  local grow
  if state=='Take' then grow=self.ctx.cells and self.ctx.cells.progress(v.conf,serverNow) or 0
  elseif state=='Study' or state=='Ready' then grow=1
  else grow=0 end
+ local level=(state=='Study' or state=='Ready') and math.clamp(v.shown or 0,0,1) or 0
+ local glow=state=='Ready' and not self:reduced() and (.5+.5*math.sin(os.clock()*8)) or 0
+ self:drawBar(v,grow,level,GOLD,glow,dt)
+end
+-- A vacuumer's bar: grows in as it starts filling its hopper, fills with
+-- the rock it has sipped toward a whole cell, drains as it feeds the cell
+-- down its line, and shrinks away empty.
+local VAC_GREEN=Color3.fromRGB(64,226,120)
+function HV:stepVacuumBar(v: any,serverNow: number,dt: number)
+ local conf=v.conf
+ local owner=Players:GetPlayerByUserId(v.owner)
+ local capacity=owner and tonumber(owner:GetAttribute('BackpackCapacity')) or 0
+ local cell=capacity>0 and capacity<1e8 and math.ceil(capacity/DRAWERS) or 0
+ local load=tonumber(conf:GetAttribute('Load')) or 0
+ local level=cell>0 and math.clamp(load/cell,0,1) or 0
+ if v.state=='Feed' then level=1-(self.ctx.cells and self.ctx.cells.progress(conf,serverNow) or 0) end
+ local grow=(cell>0 and (load>0 or v.state=='Feed')) and 1 or 0
+ v.shownLoad=(v.shownLoad or level)+(level-(v.shownLoad or level))*math.min(1,dt*8)
+ self:drawBar(v,grow,v.shownLoad,VAC_GREEN,level>=1 and v.state~='Feed' and not self:reduced() and (.5+.5*math.sin(os.clock()*6)) or 0,dt)
+end
+function HV:drawBar(v: any,grow: number,level: number,color: Color3,glow: number,dt: number)
+ local state=v.state
  v.barGrow=(v.barGrow or 0)+(grow-(v.barGrow or 0))*math.min(1,dt*(grow>(v.barGrow or 0) and 14 or 8))
  if v.barGrow<.01 and grow==0 then
   if v.studyBar then v.studyBar.gui.Enabled=false end
@@ -1044,9 +1072,7 @@ function HV:stepStudyBar(v: any,serverNow: number,dt: number,color: Color3)
  b.gui.StudsOffsetWorldSpace=Vector3.yAxis*(v.height*.5+1.1)
  -- (It grows up from its foot, then fills.)
  b.track.Size=UDim2.fromOffset(STUDY.w,math.max(1,math.floor(STUDY.h*v.barGrow+.5)))
- local level=(state=='Study' or state=='Ready') and math.clamp(v.shown or 0,0,1) or 0
- b.fill.Size=UDim2.fromScale(level,1)
- local glow=state=='Ready' and not self:reduced() and (.5+.5*math.sin(os.clock()*8)) or 0
+ b.fill.Size=UDim2.fromScale(math.clamp(level,0,1),1)
  local top=color:Lerp(Color3.new(1,1,1),.45+.4*glow)
  b.gradient.Color=ColorSequence.new(top,color)
 end
