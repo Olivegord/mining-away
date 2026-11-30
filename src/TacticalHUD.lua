@@ -887,10 +887,15 @@ function HUD:stepSparkles(on: boolean,x: number,y: number,w: number,h: number,no
   end
   self.sparkles=list
  end
+ -- (Owner, Nov 29 later: "glints shoudl never abruplty start or stop,
+ -- they should just fade either way". The whole twinkle fades in and out
+ -- over about half a second: fewer, smaller, fainter glints as it goes.)
+ self.sparkleK=(self.sparkleK or 0)+((on and 1 or 0)-(self.sparkleK or 0))*math.min(1,dt*2.2)
+ local k=self.sparkleK
  for i,sp in ipairs(list) do
   local age=now-sp.at
   if age>=sp.len then
-   if on and w>8 and math.random()<dt*2.2 then
+   if k>.02 and w>8 and math.random()<dt*2.2*k then
     sp.at=now;sp.len=.45+math.random()*.4;age=0
     sp.holder.Position=UDim2.fromOffset(x+4+math.random()*(w-8),y+4+math.random()*(h-8))
     sp.holder.Rotation=0
@@ -902,7 +907,10 @@ function HUD:stepSparkles(on: boolean,x: number,y: number,w: number,h: number,no
   local u=math.clamp(age/sp.len,0,1)
   local live=age<sp.len
   sp.holder.Visible=live
-  if live then sp.scale.Scale=math.sin(u*math.pi)*(.7+.5*((i%3)/2)) end
+  if live then
+   sp.scale.Scale=math.sin(u*math.pi)*(.7+.5*((i%3)/2))*(.4+.6*k)
+   for _,part in ipairs(sp.parts) do part.BackgroundTransparency=1-k end
+  end
  end
 end
 -- The Drones list: a heading per shell (Mining for the crew), then a row
