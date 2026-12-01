@@ -58,6 +58,12 @@ local CARD_SCALE=1.25
 -- and how far down it sits.
 local BAR_WIDTH=360
 local TOP_Y=10
+-- (Owner, Nov 30 later: "main ui bar should be higher up".) The HUD sits
+-- under Roblox's top strip (CoreUISafeInsets); the bar rises into that
+-- strip's empty middle, TOP_Y from the very top of the screen.
+local function barY(): number
+ return TOP_Y-game:GetService('GuiService'):GetGuiInset().Y
+end
 local function frame(parent: Instance, name: string, color: Color3): Frame
  local f = Instance.new('Frame')
  f.Name=name; f.BackgroundColor3=color; f.BorderSizePixel=0
@@ -318,7 +324,7 @@ function HUD.new(refs: any)
  -- Nov 30: "make sure the main ui backback bar is on THE TOP of the screen
  -- not the right"); the card keeps cash and the drones.
  self.topBar=Instance.new('Frame');self.topBar.Name='BagTop';self.topBar.AnchorPoint=Vector2.new(.5,0)
- self.topBar.Position=UDim2.new(.5,0,0,TOP_Y);self.topBar.Size=UDim2.fromOffset(BAR_WIDTH,74);self.topBar.BackgroundTransparency=1
+ self.topBar.Position=UDim2.new(.5,0,0,barY());self.topBar.Size=UDim2.fromOffset(BAR_WIDTH,74);self.topBar.BackgroundTransparency=1
  self.topBar.Visible=false;self.topBar.Parent=refs.root
  do local s=Instance.new('UIScale');s.Name='CardScale';s.Scale=CARD_SCALE;s.Parent=self.topBar end
  self.cargo=frame(self.topBar,'CargoCounter',C.panel);plain(self.cargo)
@@ -358,14 +364,21 @@ function HUD.new(refs: any)
  do local s=ink(self.droneTitle,1.5);s.Transparency=.45 end
  self.droneHeads={};self.droneRows={}
  do -- The arrow: folds the rows away and brings them back (the title too).
-  self.droneTitle.Size=UDim2.fromOffset(58,22)
-  local b=Instance.new('TextButton');b.Name='FoldDrones';b.BackgroundTransparency=1;b.BorderSizePixel=0
-  b.Position=UDim2.fromOffset(0,0);b.Size=UDim2.fromOffset(84,22);b.Text='';b.AutoButtonColor=false;b.ZIndex=self.droneTitle.ZIndex+2
-  b.Parent=self.dronePanel
-  local arrow=text(self.dronePanel,'Arrow',60,0,20,22,12,V.white);arrow.FontFace=HEAVY;arrow.TextXAlignment=Enum.TextXAlignment.Center
+  -- (Owner, Nov 30 later: "the arrow should not be a dropdown, but a move
+  -- left or right side panel that moves out and back".) The title and rows
+  -- ride on one sheet that slides off the left edge; the arrow stays, a
+  -- tab at the edge that brings the sheet back.
+  local sheet=frame(self.dronePanel,'Sheet',V.ink);sheet.BackgroundTransparency=1;sheet.Size=UDim2.fromScale(1,1)
+  self.droneSheet=sheet;self.droneSlide=0
+  self.droneTitle.Parent=sheet;self.droneTitle.Size=UDim2.fromOffset(58,22);self.droneTitle.ZIndex=sheet.ZIndex+1
+  local arrow=text(self.dronePanel,'Arrow',60,0,20,22,14,V.white);arrow.FontFace=HEAVY;arrow.TextXAlignment=Enum.TextXAlignment.Center
+  arrow.ZIndex=sheet.ZIndex+2
   do local st=ink(arrow,1.2);st.Transparency=.45 end
-  arrow.Text='\u{25BC}'
+  arrow.Text='\u{25C0}'
   self.droneToggle=arrow
+  local b=Instance.new('TextButton');b.Name='FoldDrones';b.BackgroundTransparency=1;b.BorderSizePixel=0
+  b.Position=UDim2.fromOffset(-6,-4);b.Size=UDim2.fromOffset(32,30);b.Text='';b.AutoButtonColor=false;b.ZIndex=arrow.ZIndex+1
+  b.Parent=arrow
   b.Activated:Connect(function() self.dronesFolded=not self.dronesFolded end)
  end
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
@@ -672,7 +685,7 @@ function HUD:stepBiome(now: number)
   self.biomeShown=id;self.biomeAt=now
   if not title then
    title={}
-   local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,TOP_Y+100*CARD_SCALE+56)
+   local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,barY()+100*CARD_SCALE+56)
    g.Size=UDim2.fromOffset(200,48);g.BackgroundTransparency=1;g.GroupTransparency=1;g.Parent=self.refs.root
    local swatch=frame(g,'Swatch',C.bone);swatch.Size=UDim2.fromOffset(48,48)
    if self.flat then self.flat.grain(swatch,.1) end
@@ -705,9 +718,22 @@ function HUD:stepBiome(now: number)
   title.width=w;title.plate.Size=UDim2.fromOffset(w,48);title.gui.Size=UDim2.fromOffset(48+w,48)
  end
  title.gui.GroupTransparency=1-alpha
- title.gui.Position=UDim2.new(.5,0,0,TOP_Y+100*CARD_SCALE+56-8*(1-alpha))
+ title.gui.Position=UDim2.new(.5,0,0,barY()+100*CARD_SCALE+56-8*(1-alpha))
 end
 function HUD:animate(dt)
+ -- The Drones sheet slides off the left edge and back (the arrow).
+ if self.droneSheet then
+  local want=self.dronesFolded and 1 or 0
+  local k=Players.LocalPlayer:GetAttribute('ReducedMotion')==true and 1 or math.min(1,dt*10)
+  self.droneSlide+=(want-self.droneSlide)*k
+  if math.abs(want-self.droneSlide)<.002 then self.droneSlide=want end
+  local s=self.droneSlide
+  local away=WIDTH+40 -- past the screen's left edge from inside the card
+  self.droneSheet.Position=UDim2.fromOffset(-math.floor(away*s+.5),0)
+  self.droneSheet.Visible=s<.999
+  -- The arrow rides from beside the title to a tab at the left edge.
+  self.droneToggle.Position=UDim2.fromOffset(math.floor(60-(60+8)*s+.5),0)
+ end
  local reduced=Players.LocalPlayer:GetAttribute('ReducedMotion')==true
  local now=os.clock()
  self:stepIntro(now,reduced)
@@ -727,7 +753,7 @@ function HUD:animate(dt)
    r.resources.Size=UDim2.fromOffset(math.floor(c.sw+.5),math.floor(c.sh+.5))
    -- The bag bar drops in from the top edge on the same curve.
    self.topBar.Visible=shown>.001
-   self.topBar.Position=UDim2.new(.5,self.topBarShift or 0,0,math.floor(TOP_Y-(TOP_Y+100*CARD_SCALE)*(1-shown)+.5))
+   self.topBar.Position=UDim2.new(.5,self.topBarShift or 0,0,math.floor(barY()-(barY()+100*CARD_SCALE)*(1-shown)+.5))
   end
   for row,a in pairs(self.rows or {}) do
    local u=now-a.at
@@ -1035,6 +1061,17 @@ local TITLE_H=22
 local TILE_W,BAR_H,BAR_GAP,TILE_GAP=96,6,2,6
 -- A shell's row: its name (and count) on the left, its bars after.
 local ROW_NAME_W,ROW_H,ROW_GAP=84,16,4
+-- Room between a shell's name and its bars.
+local NAME_GAP=6
+local nameWidths={}
+local function nameWidth(s: string): number
+ local w=nameWidths[s]
+ if not w then
+  w=math.ceil(game:GetService('TextService'):GetTextSize(s,13,Enum.Font.BuilderSansExtraBold,Vector2.new(1000,100)).X)
+  nameWidths[s]=w
+ end
+ return w
+end
 local NUM_FONT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local GO_TOP,GO_BOTTOM=Color3.fromRGB(150,255,170),Color3.fromRGB(40,200,104)
 local LOW_TOP,LOW_BOTTOM=Color3.fromRGB(255,150,140),Color3.fromRGB(232,46,70)
@@ -1106,17 +1143,17 @@ function HUD:updateDrones(world: Instance,width: number): number
  -- shell that holds something, one thin bar in its colour under it. The
  -- arrow by the title folds the rows away and brings them back.
  local y=TITLE_H
- local rows,total=0,0
+ local rows,total,nameW=0,0,0
  local clock=os.clock()
  local open=not self.dronesFolded
  for _,g in ipairs(DRONE_GROUPS) do
   local list=groups[g.key]
   total+=#list
-  if #list>0 and open then
+  if #list>0 then
    rows+=1
    local row=self.droneRows[rows]
    if not row then
-    local f=frame(self.dronePanel,'Shell',V.ink);f.BackgroundTransparency=1
+    local f=frame(self.droneSheet,'Shell',V.ink);f.BackgroundTransparency=1
     local name=text(f,'Name',0,0,ROW_NAME_W,ROW_H,13,V.white);name.FontFace=HEAVY;name.TextTransparency=.1
     do local st=ink(name,1);st.Transparency=.55 end
     local bar=frame(f,'Bars',V.ink);bar.BackgroundTransparency=1;bar.Position=UDim2.fromOffset(ROW_NAME_W,0)
@@ -1142,7 +1179,8 @@ function HUD:updateDrones(world: Instance,width: number): number
    row.frame.Visible=true;row.frame.Position=UDim2.fromOffset(0,y);row.frame.Size=UDim2.fromOffset(WIDTH,rowH)
    row.name.Text=#list>1 and (g.name..' '..#list) or g.name
    row.name.Size=UDim2.fromOffset(ROW_NAME_W,rowH)
-   row.bars.Position=UDim2.fromOffset(ROW_NAME_W,math.floor((rowH-h)/2))
+   row.barY=math.floor((rowH-h)/2)
+   nameW=math.max(nameW,nameWidth(row.name.Text))
    row.bars.Size=UDim2.fromOffset(TILE_W+40,h)
    row.batt.Size=UDim2.fromScale(battery,1)
    row.battN.Text=string.format('%d%%',math.floor(battery*100+.5))
@@ -1161,9 +1199,17 @@ function HUD:updateDrones(world: Instance,width: number): number
  end
  for i=rows+1,#self.droneRows do self.droneRows[i].frame.Visible=false end
  if self.droneToggle then
-  local t=open and '\u{25BC}' or '\u{25B6}'
+  local t=open and '\u{25C0}' or '\u{25B6}'
   if self.droneToggle.Text~=t then self.droneToggle.Text=t end
  end
+ -- (Owner, Nov 30 later: "remove the space between the text and the
+ -- bars".) The bars start just after the longest name, in one column.
+ for i=1,rows do
+  local row=self.droneRows[i]
+  row.bars.Position=UDim2.fromOffset(nameW+NAME_GAP,row.barY or 0)
+ end
+ -- Folded away (the sheet all the way off): only the arrow's line is kept.
+ if total>0 and not open and (self.droneSlide or 0)>.98 then return TITLE_H end
  return total>0 and y or 0
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
