@@ -2230,7 +2230,7 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
  -- The item loop's loose items and thrown bombs (Presentation.Items, ItemView).
  local items=pickupView.items
  if items==nil then
-  local ok,made=pcall(Presentation.Items.new,{parent=localFX,audio=soundscape,items=Shops.Items,reduced=CrystalImpactView.reducedMotion})
+  local ok,made=pcall(Presentation.Items.new,{parent=localFX,audio=soundscape,items=Shops.Items,droneConfig=DroneConfig,reduced=CrystalImpactView.reducedMotion})
   if not ok then warn('[Items] '..tostring(made)) end
   items=ok and made or false;pickupView.items=items
  end

@@ -1,3 +1,15 @@
+## November 30 (latest, more items) — six items, each its own shape, source and show
+
+Owner request: "add more items, and with them the research tools that generate them ... make sure they look and feel phenonomal. add the orabital laser and ramiels laser as functionally different items, and alos others ... test these items. they shouild have a chance to be found naturally and in geodes". On branch `codex/more-items`, merged to `main` and installed (not published). Research and the table of items: [ITEM_FEEL](ITEM_FEEL.md).
+
+- **Items** (`Items.ORDER`): Sticky Bomb (crater), Quake Stake (ring wave, top layer, wide), Tesla Coil (lightning hopping rock to rock), Gravity Well (a black hole: rubble pulled in, a deep bowl from the edge in, then a pop), Ramiel Laser (aimed from you: the glass Ramiel rig over you cuts a 64-stud trench) and Orbital Laser (a thrown beacon: a sight from the sky, then a shaft to the bottom of the dig). Each has its own stack, copy time, rock and geode weights.
+- **Research tools**: each item has a source (Quake Blueprint, Coil Schematic, Singularity Seed, Ramiel Core, Orbital Key Codes) that a research drone copies at that item's speed (`Items.researchTime`; the HUD and bars count it).
+- **Found**: from rock, the kind is picked by weight. A geode gives a source rolled by weight (the pull's stars lean rare) and spills 0–2 items.
+- **Server** (`scene.itemPlan`): each shape plans its cells with times, which break on that beat (`scene.itemBreakDue`). Cells are about 10 studs across, so a cell is never cut under rock that stays: the rock over it goes a moment before (the Orbital's shaft caves in as a funnel). Each shape breaks in its own style (DigCube Quake/Tesla/Well/Trench/Shaft; DigCubeView ROLE_FX K/T/W/R/O). The Sticky crater also now takes its covers (about 6 cells, not 2).
+- **Toolbar** (`CrewView`): keys 3–8, each slot shown once that item is known (`Items.known`). Ramiel's aim shows its trench as a strip.
+- **Studio kit**: a second kit (`kit` 2) gives every new item and a source of each once, so the owner's profile has them all on the next Play.
+- **Tested**: `python3 tools/test_items.py` runs `tests/items.spec.lua` (rules, odds over 20,000 rolls, geode luck, stacks, kit, validation, research bodies) and `tests/item-plan.spec.lua` (every shape on a real `DigCube.buildChunk` chunk: top-down order, reach, layers, wave timing, edge-first well, trench bounds, hop lengths) in Studio's Luau. Both pass. Cells per use on that chunk: Sticky 6, Quake 16, Tesla 11 over 10 hops, Gravity 22 (3 layers), Ramiel 20 (63 studs), Orbital 38 (all 4 layers). The client effects compile. Feel in Play is the owner's to judge.
+
 ## November 30 — the bar heads the card; the rock exact; chunk endings; drone rows with numbers
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 30). On `main`, installed as `68d5dbb` (not published).

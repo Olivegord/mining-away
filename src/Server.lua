@@ -6143,20 +6143,32 @@ function scene.itemDropAt(p,kind,from)
  scene.itemLoose[part]={part=part,owner=p.player.UserId,kind=kind,at=now}
  return true
 end
--- A break: maybe an item pops out of it for its owner.
+-- A loose item of `kind` for `p`, popping out of `from` to land at `at`.
+function scene.itemLooseAt(p,kind,from,at)
+ local part=scene.itemPart(kind,1.3,at)
+ part:SetAttribute('Owner',p.player.UserId);part:SetAttribute('BornAt',now);part:SetAttribute('From',from)
+ part.Parent=scene.itemFolder()
+ scene.itemLoose[part]={part=part,owner=p.player.UserId,kind=kind,at=now}
+ return part
+end
+-- A break: maybe an item pops out of it for its owner (which one by the
+-- items' rock weights, Items.roll).
 function scene.itemRoll(p,d,center,dig)
  if not p or not p.session or p.leaving then return end
  local Items=Shops.Items
  local mine=type(d.id)=='string' and d.id:sub(1,6)=='shovel'
  local profile=data(p)
- local kind=Items.roll(profile,mine,dig.random:NextNumber(),scene.itemComing(p.player.UserId,Items.ORDER[1]))
+ local owner=p.player.UserId
+ local kind=Items.roll(profile,mine,dig.random:NextNumber(),function(k) return scene.itemComing(owner,k) end,dig.random:NextNumber())
  if mine then p.dirty=true end
  if not kind then return end
- local part=scene.itemPart(kind,1.3,center+Vector3.yAxis*1.4)
- part:SetAttribute('Owner',p.player.UserId);part:SetAttribute('BornAt',now);part:SetAttribute('From',center)
- part.Parent=scene.itemFolder()
- scene.itemLoose[part]={part=part,owner=p.player.UserId,kind=kind,at=now}
+ scene.itemLooseAt(p,kind,center,center+Vector3.yAxis*1.4)
 end
+-- Using one (UseItem {kind, point}). Thrown items arc from the hand to
+-- `point` and stick (LandAt), then go off `fuse` later (BoomAt). Ramiel is
+-- not thrown: it lifts off the hand to hover over you (From -> Hover by
+-- LandAt), and its trench runs from in front of you (Start) toward `point`
+-- for its length (To).
 function scene.itemUse(p,payload)
  local Items=Shops.Items
  if type(payload)~='table' then return end
@@ -6170,86 +6182,259 @@ function scene.itemUse(p,payload)
  if not Items.take(data(p),kind) then notice(p,'No '..item.name..' left');return end
  p.itemAt=now+.35;p.dirty=true;p.publishDirty=true
  local from=root.Position+Vector3.yAxis*1.5
- local land=now+.45+.012*flat
- local part=scene.itemPart(kind,1.1,point)
- part:SetAttribute('Owner',p.player.UserId);part:SetAttribute('Bomb',true)
- part:SetAttribute('From',from);part:SetAttribute('To',point)
- part:SetAttribute('ThrowAt',now);part:SetAttribute('LandAt',land);part:SetAttribute('BoomAt',land+item.fuse)
- part:SetAttribute('Radius',item.radius)
- part.Parent=scene.itemFolder()
- table.insert(scene.itemBombs,{part=part,owner=p.player.UserId,kind=kind,point=point,boomAt=land+item.fuse})
-end
--- The bang: every cell within the bomb's reach that is open to the air (or
--- whose cover goes with it) breaks, two layers deep at the middle and one
--- at the edge. Its rock pays like any break. It breaks with its own style
--- (DigCube Blast, code J), so the rubble is blown out of the crater with
--- its own flash instead of crumbling like a pickaxe blow. Never a dud
--- (Items least/reach): with nothing open in its reach, the nearest rock
--- that can be dug within `reach` studs breaks instead. BoomBroke tells the
--- clients how many cells went.
-function scene.itemBoom(b)
- local item=Shops.Items.ITEMS[b.kind]
- b.part:SetAttribute('BoomedAt',now)
- Debris:AddItem(b.part,2)
- local p=profiles[b.owner]
- if not p or not p.session or p.leaving or not scene.digField then return end
- local point=b.point
- local style=DigCube.STYLES.Blast or DigCube.STYLES.Shovel
- local digger={owner=b.owner,role=style.role,id='item'..b.owner}
- local broke=0
- local near={}
- local function usable(dig,cube,id)
-  return not cube.removed[id] and not (cube.fixed and cube.fixed[id]) and not (cube.sealed and cube.sealed[id]) and not dig.geodes[id]
+ local b={owner=p.player.UserId,kind=kind,point=point}
+ local part
+ if item.use=='aim' then
+  local dir=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z)
+  if dir.Magnitude<1 then dir=Vector3.new(root.CFrame.LookVector.X,0,root.CFrame.LookVector.Z) end
+  dir=dir.Magnitude>1e-3 and dir.Unit or Vector3.zAxis
+  local hover=root.Position+Vector3.yAxis*item.lift-dir*1.5
+  local function ground(x,z,y) return Vector3.new(x,scene.digField and scene.digSurface(x,z) or y,z) end
+  local s0=root.Position+dir*3
+  local s1=root.Position+dir*(3+item.length)
+  local start=ground(s0.X,s0.Z,point.Y)
+  local finish=ground(s1.X,s1.Z,point.Y)
+  local land=now+item.rise
+  part=scene.itemPart(kind,1.2,hover)
+  part:SetAttribute('Hover',hover);part:SetAttribute('Start',start);part:SetAttribute('To',finish)
+  part:SetAttribute('Dir',dir)
+  b.landAt=land;b.boomAt=land+item.fuse;b.start=start;b.dir=dir;b.point=start
+  part:SetAttribute('LandAt',land);part:SetAttribute('BoomAt',b.boomAt)
+ else
+  local land=now+.45+.012*flat
+  part=scene.itemPart(kind,1.1,point)
+  part:SetAttribute('To',point)
+  b.landAt=land;b.boomAt=land+item.fuse
+  part:SetAttribute('LandAt',land);part:SetAttribute('BoomAt',b.boomAt)
  end
- for _,c in ipairs(DigCube.chunksNear(point.X,point.Z,math.max(item.radius,item.reach or 0))) do
+ part:SetAttribute('Owner',p.player.UserId);part:SetAttribute('Bomb',true)
+ part:SetAttribute('From',from);part:SetAttribute('ThrowAt',now)
+ part:SetAttribute('Radius',item.radius)
+ part:SetAttribute('EndAt',b.landAt+Items.span(kind))
+ part.Parent=scene.itemFolder()
+ b.part=part
+ table.insert(scene.itemBombs,b)
+end
+-- Which cells an item takes, and when (seconds after it goes off): its
+-- shape (Items ITEMS shape). `want` gives, for a cell's world x,z, how many
+-- layers of rock deep it may go there and when its top goes; `step` how
+-- much later each layer under goes. A cell is never cut under rock that
+-- stays: every cell over one it takes goes too, a moment before it (the
+-- cells are big, about 10 studs, so a shaft or a deep bowl takes the rock
+-- over its rim). The fallback (never a dud): with nothing taken, the
+-- nearest `least` cells within `reach` that can be dug now go at once.
+function scene.itemUsable(dig,cube,id)
+ return not cube.removed[id] and not (cube.fixed and cube.fixed[id]) and not (cube.sealed and cube.sealed[id]) and not dig.geodes[id]
+end
+function scene.itemPlanCells(item,b,center,span,want,step,low)
+ local out,near={},{}
+ local point=b.point
+ for _,c in ipairs(DigCube.chunksNear(center.X,center.Z,span)) do
   local i,j=c[1],c[2]
   local dig=scene.digField.chunks[DigCube.chunkKey(i,j)]
   if dig and dig.ready and dig.cube and not scene.digBlocked(i,j) then
    local cube=dig.cube
-   local lx,lz,ly=point.X-dig.origin.X,point.Z-dig.origin.Z,point.Y-dig.origin.Y
-   local depth,ids={},{}
+   local ly=point.Y-dig.origin.Y
+   local stack,plan,order={},{},{}
    for L=1,#cube.layers do
-    for _,id in ipairs(cube.layers[L].cells) do
-     local cell=cube.cells[id]
-     local dist=math.sqrt((cell.cx-lx)^2+(cell.cz-lz)^2)
-     if dist<=item.radius and usable(dig,cube,id) and cell.y1>=ly-8 then
-      local over,ok=0,true
-      for _,upper in ipairs(DigCube.above(cube,id)) do
-       if depth[upper] then over=math.max(over,depth[upper])
-       elseif not cube.removed[upper] then ok=false;break end
-      end
-      local reach=dist<=item.radius*.55 and item.depth or 1
-      if ok and over+1<=reach then depth[id]=over+1;table.insert(ids,id) end
+    -- (A shaft: the cell of each layer nearest the middle goes all the way.)
+    local nearest,best=nil,item.radius
+    if item.shape=='column' then
+     for _,id in ipairs(cube.layers[L].cells) do
+      local cell=cube.cells[id]
+      local d=math.sqrt((cell.cx+dig.origin.X-point.X)^2+(cell.cz+dig.origin.Z-point.Z)^2)
+      if not cube.removed[id] and d<best then nearest,best=id,d end
      end
-     -- (For the fallback: rock that can be dug now, near enough.)
-     if item.reach and dist<=item.reach and usable(dig,cube,id) and math.abs(cell.y1-ly)<=10 and DigCube.diggable(cube,id) then
-      table.insert(near,{dig=dig,id=id,d=dist+math.abs(cell.y1-ly)*.5})
+    end
+    for _,id in ipairs(cube.layers[L].cells) do
+     if not cube.removed[id] then
+      local cell=cube.cells[id]
+      local over=0
+      for _,upper in ipairs(DigCube.above(cube,id)) do if stack[upper] then over=math.max(over,stack[upper]) end end
+      stack[id]=over+1
+      if scene.itemUsable(dig,cube,id) and cell.y1>=ly-(low or 8) then
+       local wx,wz=cell.cx+dig.origin.X,cell.cz+dig.origin.Z
+       local reach,delay=want(wx,wz)
+       if id==nearest then reach=item.depth end
+       if reach and stack[id]<=reach then plan[id]=delay+over*(step or 0);table.insert(order,id) end
+       local dist=math.sqrt((wx-point.X)^2+(wz-point.Z)^2)
+       if item.reach and dist<=item.reach and math.abs(cell.y1-ly)<=10 and DigCube.diggable(cube,id) then
+        table.insert(near,{dig=dig,id=id,t=0,d=dist+math.abs(cell.y1-ly)*.5})
+       end
+      end
      end
     end
    end
-   if #ids>0 then
-    broke+=#ids
-    scene.digBreak({ch=dig,ids=ids,left=table.clone(ids),style=style,code=style.code},digger,p)
+   -- The rock over what it takes goes first.
+   local work=table.clone(order)
+   while #work>0 do
+    local id=table.remove(work)
+    for _,upper in ipairs(DigCube.above(cube,id)) do
+     if not cube.removed[upper] and scene.itemUsable(dig,cube,upper) then
+      local t=math.max(0,plan[id]-.04)
+      if plan[upper]==nil or plan[upper]>t then plan[upper]=t;table.insert(work,upper) end
+     end
+    end
+   end
+   -- (Under rock that cannot go, nothing goes.)
+   for L=1,#cube.layers do
+    for _,id in ipairs(cube.layers[L].cells) do
+     if plan[id] then
+      for _,upper in ipairs(DigCube.above(cube,id)) do
+       if not cube.removed[upper] and not plan[upper] then plan[id]=nil;break end
+      end
+      if plan[id] then table.insert(out,{dig=dig,id=id,t=plan[id]}) end
+     end
+    end
    end
   end
  end
- if broke==0 and #near>0 then
+ if #out==0 and #near>0 then
   table.sort(near,function(x,y) return x.d<y.d end)
-  local by={}
-  for k=1,math.min(item.least or 1,#near) do
-   local n=near[k]
-   if not n.dig.cube.removed[n.id] then
-    local list=by[n.dig]
-    if not list then list={};by[n.dig]=list end
-    table.insert(list,n.id)
+  for k=1,math.min(item.least or 1,#near) do table.insert(out,near[k]) end
+ end
+ return out
+end
+-- The Tesla Coil's hops: from the rock nearest where it stands, each jump
+-- to rock open to the air 4 to `hop` studs on that it has not struck,
+-- leaning away from where it has been; every strike takes what is open
+-- within `splash` of it. Returns the cells and the strike points.
+function scene.itemPlanChain(item,b)
+ local point=b.point
+ local span=item.hop*2.2
+ local cand={}
+ for _,c in ipairs(DigCube.chunksNear(point.X,point.Z,span)) do
+  local i,j=c[1],c[2]
+  local dig=scene.digField.chunks[DigCube.chunkKey(i,j)]
+  if dig and dig.ready and dig.cube and not scene.digBlocked(i,j) then
+   local cube=dig.cube
+   for id,cell in ipairs(cube.cells) do
+    if scene.itemUsable(dig,cube,id) and DigCube.diggable(cube,id) then
+     local w=Vector3.new(cell.cx+dig.origin.X,cell.y1+dig.origin.Y,cell.cz+dig.origin.Z)
+     if math.abs(w.Y-point.Y)<=14 and (w-point).Magnitude<=span then table.insert(cand,{dig=dig,id=id,w=w}) end
+    end
    end
   end
-  for dig,ids in pairs(by) do
-   broke+=#ids
-   scene.digBreak({ch=dig,ids=ids,left=table.clone(ids),style=style,code=style.code},digger,p)
+ end
+ local out,hops,used={},{},{}
+ if #cand==0 then return out,hops end
+ local rng=Random.new(math.floor(now*1000)%2147483647)
+ local at=point
+ local first=nil
+ for _,c in ipairs(cand) do
+  local d=(c.w-point).Magnitude
+  if not first or d<first.d then first={c=c,d=d} end
+ end
+ local cur=first.c
+ local away=Vector3.zero
+ for h=1,item.hops do
+  if not cur then break end
+  used[cur]=true
+  table.insert(hops,cur.w)
+  local t=(h-1)*item.gap
+  for _,c in ipairs(cand) do
+   if not used[c] and c.dig==cur.dig and (c.w-cur.w).Magnitude<=item.splash then used[c]=true;table.insert(out,{dig=c.dig,id=c.id,t=t+.03}) end
+  end
+  table.insert(out,{dig=cur.dig,id=cur.id,t=t})
+  away=(cur.w-at)
+  at=cur.w
+  local best,score=nil,-1e9
+  for _,c in ipairs(cand) do
+   if not used[c] then
+    local d=(c.w-at).Magnitude
+    if d>=4 and d<=item.hop then
+     local lean=away.Magnitude>.1 and (c.w-at).Unit:Dot(away.Unit) or 0
+     local sc=lean*1.4+rng:NextNumber(0,1.6)-math.abs(d-item.hop*.6)*.06
+     if sc>score then best,score=c,sc end
+    end
+   end
+  end
+  cur=best
+ end
+ return out,hops
+end
+-- What an item takes, by its shape. Ramiel's trench runs from Start along
+-- Dir; the others are round where it landed.
+function scene.itemPlan(b)
+ local item=Shops.Items.ITEMS[b.kind]
+ local point=b.point
+ local shape=item.shape
+ local r=item.radius
+ local function round(f) return function(x,z) local d=math.sqrt((x-point.X)^2+(z-point.Z)^2);if d>r then return nil end;return f(d) end end
+ if shape=='chain' then return scene.itemPlanChain(item,b) end
+ if shape=='line' then
+  local dir,start=b.dir,b.start
+  local mid=start+dir*item.length*.5
+  return scene.itemPlanCells(item,b,mid,item.length*.5+item.width+2,function(x,z)
+   local rel=Vector3.new(x-start.X,0,z-start.Z)
+   local t=rel:Dot(dir)
+   if t<-1 or t>item.length then return nil end
+   local perp=(rel-dir*t).Magnitude
+   if perp>item.width then return nil end
+   return perp<=item.width*.5 and item.depth or 1,math.max(0,t)/item.speed
+  end,.09,14)
+ elseif shape=='ring' then
+  return scene.itemPlanCells(item,b,point,r+1,round(function(d) return item.depth,d/item.speed end),0)
+ elseif shape=='well' then
+  return scene.itemPlanCells(item,b,point,r+1,round(function(d)
+   return d<=r*.45 and item.depth or d<=r*.8 and 2 or 1,item.pull*(.12+.62*(1-d/r))
+  end),.14,12)
+ elseif shape=='column' then
+  return scene.itemPlanCells(item,b,point,r+1,round(function(d)
+   return d<=r*.62 and item.depth or 2,.04+(d/r)*.12
+  end),item.burn*.78/math.max(1,item.depth),40)
+ end
+ return scene.itemPlanCells(item,b,point,math.max(r,item.reach or 0),round(function(d)
+  return d<=r*.55 and item.depth or 1,0
+ end),0)
+end
+-- The style each shape breaks with (DigCube STYLES; its rubble, DigCubeView).
+scene.ITEM_STYLE={crater='Blast',ring='Quake',chain='Tesla',well='Well',line='Trench',column='Shaft'}
+-- It goes off: the plan is made and its cells are queued by time
+-- (scene.itemBreakDue takes them as their moment comes).
+function scene.itemBoom(b)
+ local item=Shops.Items.ITEMS[b.kind]
+ b.part:SetAttribute('BoomedAt',now)
+ b.queue={};b.broke=0
+ local p=profiles[b.owner]
+ if not p or not p.session or p.leaving or not scene.digField then return end
+ local cells,hops=scene.itemPlan(b)
+ table.sort(cells,function(x,y) return x.t<y.t end)
+ b.queue=cells
+ if hops and #hops>0 and b.part.Parent then
+  local bits={}
+  for _,h in ipairs(hops) do table.insert(bits,string.format('%.2f,%.2f,%.2f',h.X,h.Y,h.Z)) end
+  b.part:SetAttribute('Hops',table.concat(bits,';'))
+ end
+ b.part:SetAttribute('Planned',#cells)
+ scene.itemBreakDue(b)
+end
+function scene.itemBreakDue(b)
+ local q=b.queue
+ if not q or #q==0 then return end
+ local p=profiles[b.owner]
+ if not p or not p.session or p.leaving then b.queue={};return end
+ local style=DigCube.STYLES[scene.ITEM_STYLE[Shops.Items.ITEMS[b.kind].shape] or 'Blast'] or DigCube.STYLES.Blast or DigCube.STYLES.Shovel
+ local digger={owner=b.owner,role=style.role,id='item'..b.owner}
+ local by,order={},{}
+ local k=0
+ while k<#q and now>=b.boomAt+q[k+1].t do
+  k+=1
+  local n=q[k]
+  if not n.dig.cube.removed[n.id] then
+   local list=by[n.dig]
+   if not list then list={};by[n.dig]=list;table.insert(order,n.dig) end
+   table.insert(list,n.id)
   end
  end
- if b.part.Parent then b.part:SetAttribute('BoomBroke',broke) end
+ if k==0 then return end
+ table.move(q,k+1,#q,1);for _=1,k do table.remove(q) end
+ for _,dig in ipairs(order) do
+  local ids=by[dig]
+  b.broke+=#ids
+  scene.digBreak({ch=dig,ids=ids,left=table.clone(ids),style=style,code=style.code},digger,p)
+ end
+ if b.part.Parent then b.part:SetAttribute('BoomBroke',b.broke) end
 end
 -- A geode holds a source (owner, Nov 29): where it lands lies the formula,
 -- a glowing vial, for its puller to walk over and take (scene.itemStep).
@@ -6257,9 +6442,25 @@ end
 -- True when it did (geodeOre then drops no gem).
 function scene.itemSource(p,part,node)
  local Items=Shops.Items
- local kind=Items.ORDER[1]
+ -- Which source by the geode weights; the pull's stars lean it rare (Nov 30).
+ local stars=tonumber(part:GetAttribute('Stars')) or 0
+ local rng=Random.new((node.seed or 0)+math.floor(now*1000)%100000)
+ local kind=Items.geodeSource(rng:NextNumber(),stars)
  local item=Items.ITEMS[kind]
  if not item then return false end
+ -- Items spill out of it too (owner, Nov 30: "they shouild have a chance to
+ -- be found naturally and in geodes"), rolled the same way, room allowing.
+ local owner=p.player.UserId
+ for n=1,Items.geodeBonus(rng:NextNumber(),rng:NextNumber(),stars) do
+  local open={}
+  for _,k in ipairs(Items.ORDER) do if Items.room(data(p),k,scene.itemComing(owner,k)) then table.insert(open,k) end end
+  if #open==0 then break end
+  local bonus=Items.pick(open,'geode',rng:NextNumber(),1/(1+Items.GEODE_LUCK*stars))
+  local a=rng:NextNumber()*math.pi*2+n*2.1
+  local land=part.Position+Vector3.new(math.cos(a)*3.2,0,math.sin(a)*3.2)
+  local floor=scene.digField and scene.digSurface(land.X,land.Z) or (part.Position.Y-(node.r or 1))
+  scene.itemLooseAt(p,bonus,part.Position+Vector3.yAxis*1.5,Vector3.new(land.X,floor+.9,land.Z))
+ end
  part:SetAttribute('Source',kind);part:SetAttribute('SourceName',item.source)
  part:SetAttribute('SourceColor',Color3.fromRGB(item.color[1],item.color[2],item.color[3]))
  local at=part.Position
@@ -6331,7 +6532,7 @@ function scene.itemTakeSource(p,kind)
  p.player:SetAttribute('MA_SourceGot',kind..'|'..scene.itemSerial)
  local item=Items.ITEMS[kind]
  local have=Items.sources(profile,kind)
- notice(p,first and (item.source..'! A research drone will copy it into a '..item.name..' every minute')
+ notice(p,first and (item.source..'! A research drone will copy it into a '..item.name)
   or (item.source..' #'..have))
  return true
 end
@@ -6358,9 +6559,16 @@ function scene.itemStep()
  for k=#scene.itemBombs,1,-1 do
   local b=scene.itemBombs[k]
   if now>=b.boomAt then
-   table.remove(scene.itemBombs,k)
-   local ok,err=pcall(scene.itemBoom,b)
-   if not ok then warn('[Items] boom failed: '..tostring(err));if b.part then b.part:Destroy() end end
+   local ok,err=pcall(function()
+    if not b.queue then scene.itemBoom(b) else scene.itemBreakDue(b) end
+   end)
+   if not ok then warn('[Items] boom failed: '..tostring(err));b.queue={} end
+   -- (Done once its last cell has gone and its show is over.)
+   local endAt=b.part and b.part:GetAttribute('EndAt') or b.boomAt
+   if #b.queue==0 and now>=endAt then
+    table.remove(scene.itemBombs,k)
+    if b.part then Debris:AddItem(b.part,2.5) end
+   end
   end
  end
 end
@@ -10074,7 +10282,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  itemRoom=function(p,kind) return Shops.Items.room(data(p),kind,scene.itemComing(p.player.UserId,kind)) end,
  giveItem=function(p,kind) return healthy(p) and scene.itemGive(p,kind,'research') end,
  dropItem=function(p,kind,at) return scene.itemDropAt(p,kind,at) end,
- researchTime=function() return Shops.Items.RESEARCH end,
+ researchTime=function(_,kind) return Shops.Items.researchTime(kind) end,
  -- (No automation drones before a new player's first miner: pickaxe and vacuum only.)
  starting=function(p) return scene.tutorialActive(p) and Shops.gearLevel(data(p),'miner')<1 end,
  dust=function() return scene.digField and scene.digField.dust or {} end,

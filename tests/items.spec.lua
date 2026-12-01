@@ -1,0 +1,75 @@
+-- The item rules (src/Items.lua): run with `python3 tools/test_items.py`
+-- (in Studio's Luau, read-only: nothing in the place changes).
+local I=Items
+local fails={}
+local function check(ok,msg) if not ok then table.insert(fails,msg) end end
+local function profile() return {items=nil} end
+-- Every item is whole.
+for _,k in ipairs(I.ORDER) do
+ local it=I.ITEMS[k]
+ check(it and it.name and it.source and it.color and it.shape and it.stack and it.research and it.rock and it.geode and it.fuse,'item '..k..' incomplete')
+ check(I.span(k)>=it.fuse,'span '..k)
+end
+check(#I.ORDER==6,'six items')
+-- Shapes are all different.
+local shapes={}
+for _,k in ipairs(I.ORDER) do check(not shapes[I.ITEMS[k].shape],'shape repeats '..k);shapes[I.ITEMS[k].shape]=true end
+check(I.ITEMS.Ramiel.use=='aim' and I.ITEMS.Orbital.use==nil,'ramiel aimed, orbital thrown')
+-- Rarer: fewer from rock, slower to copy, smaller stack.
+check(I.ITEMS.Orbital.rock<I.ITEMS.Sticky.rock and I.ITEMS.Orbital.research>I.ITEMS.Sticky.research and I.stack('Orbital')<I.stack('Sticky'),'rarity')
+-- The first find is a Sticky Bomb on the fourth pickaxe break.
+local p=profile()
+local got
+for n=1,4 do got=I.roll(p,true,.99,0,.99) end
+check(got=='Sticky','first find sticky, got '..tostring(got))
+I.add(p,got)
+check(I.known(p,'Sticky') and not I.known(p,'Orbital'),'known')
+-- Rock odds by weight (10000 rolls through I.pick).
+local seen={}
+local rng=Random.new(1)
+for _=1,20000 do local k=I.pick(I.ORDER,'rock',rng:NextNumber());seen[k]=(seen[k] or 0)+1 end
+local total=0;for _,k in ipairs(I.ORDER) do total+=I.ITEMS[k].rock end
+for _,k in ipairs(I.ORDER) do
+ local want=I.ITEMS[k].rock/total
+ check(math.abs((seen[k] or 0)/20000-want)<.02,'rock odds '..k)
+end
+-- A geode's stars lean the source rare.
+local function share(stars)
+ local n=0;local r=Random.new(2)
+ for _=1,20000 do local k=I.geodeSource(r:NextNumber(),stars);if k=='Orbital' or k=='Ramiel' then n+=1 end end
+ return n/20000
+end
+local s0,s4=share(0),share(4)
+check(s4>s0*1.4,'stars lean rare '..s0..' '..s4)
+check(I.geodeBonus(.99,.99,0)==0 and I.geodeBonus(0,0,3)==2 and I.geodeBonus(.55,.99,1)==1,'geode bonus')
+-- Stacks: full stops the roll for that kind only.
+local q=profile();I.state(q).found=1
+for _=1,I.stack('Orbital') do I.state(q).counts.Orbital+=1 end
+check(not I.room(q,'Orbital') and I.room(q,'Sticky'),'room per kind')
+for _=1,500 do local k=I.roll(q,true,0,0,rng:NextNumber());check(k~='Orbital','rolled a full kind') end
+-- Coming counts per kind (a function).
+local c=profile();I.state(c).found=1
+check(I.roll(c,false,0,function(k) return k=='Sticky' and 5 or 0 end,0)~='Sticky','coming per kind')
+-- Research time per kind; the Studio kit gives everything once, and an
+-- old profile with the first kit gets the second.
+check(I.researchTime('Orbital')==120 and I.researchTime(nil)==I.RESEARCH,'research time')
+local k=profile()
+check(I.kit(k) and not I.kit(k),'kit once')
+for _,kind in ipairs(I.ORDER) do check(I.count(k,kind)>0 and I.sources(k,kind)>0 and I.known(k,kind),'kit '..kind) end
+local old=profile();I.state(old).kit=1
+check(I.kit(old) and I.count(old,'Orbital')==2 and I.count(old,'Sticky')==0,'kit2 for old kit')
+-- Validation: counts within each stack; seen.
+check(I.validate(k.items),'valid kit profile')
+local bad=profile();I.state(bad).counts.Orbital=I.stack('Orbital')+1
+check(not I.validate(bad.items),'over stack invalid')
+local bad2=profile();I.state(bad2).seen={Nope=true}
+check(not I.validate(bad2.items),'bad seen invalid')
+-- Research bodies take any kind's formula.
+local b=profile();I.grantSource(b,'Ramiel')
+local gear={Vacuum=0,Seller=0,Charger=0,Research=1}
+local bodies=I.bodies(b,gear)
+check(I.gadgetOf(b,1,gear)=='Ramiel','ramiel formula in a research body')
+check(I.move(b,'gadget','B1',nil,nil,gear,{}) and I.free(b,'Ramiel',gear)==1,'formula off')
+check(I.move(b,'gadget',nil,'B1','Ramiel',gear,{}) and I.gadgetOf(b,1,gear)=='Ramiel','formula back on')
+if #fails==0 then return 'PASS items ('..#I.ORDER..' items)' end
+return 'FAIL\n'..table.concat(fails,'\n')

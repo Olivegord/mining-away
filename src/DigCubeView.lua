@@ -191,9 +191,43 @@ ROLE_FX.J={proxy={cap=0,mesh={}},
   {color={C3(200,255,170),C3(110,210,80)},tr={.15,1},size={.55,0},speed={10,22},life={.5,.9},drag=2,accel=-40,spread=160,count=18},
   {smoke=true,color=C3(150,160,140),tr={.55,1},size={2,5},speed={2,5},life={1,1.6},drag=1.5,accel=1.5,spread=180,count=8}},
  sounds={{cue='breaker_fracture',pitch=.9,level=.9},{cue='crystal_split',rock=9}},quake=true,light=true,hold='heavy',lift=1.6,speed=1.6}
+-- The newer items' breaks (Items, DigCube Quake/Tesla/Well/Trench/Shaft;
+-- Nov 30). Quake Stake: the wave heaves each top cell straight up in a
+-- ring of dust and it drops back as gravel. Tesla Coil: the struck rock
+-- jumps apart crackling, cyan sparks off every piece. Gravity Well: the
+-- ground falls in on itself (implode) under a violet haze. Ramiel: the
+-- trench's rock is blown out burning, red embers. Orbital: the shaft's
+-- rock goes straight up out of it, pink-hot, smoking.
+ROLE_FX.K={proxy={cap=0,mesh={}},
+ rubble={per=2.4,min=1,max=4,up={22,30},out={2,5},spin={2,5},dark={.05,.12},near=.3,dcap=.4,friction=.6,pattern='crumble',
+  trail={{smoke=true,color=C3(214,190,160),tr={.75,1},size={.8,2},speed={.3,.8},life={.6,1},rate=8,accel=.6,most=8,stop=.9}}},
+ spray={{color={C3(255,220,170),C3(170,120,80)},tr={0,1},size={.3,0},speed={8,16},life={.4,.8},drag=2,accel=-50,spread=50,count=14},
+  {smoke=true,color=C3(220,200,176),tr={.5,1},size={1.6,4},speed={2,5},life={.9,1.5},drag=2,accel=.4,spread=170,count=6}},
+ sounds={{cue='stone_land',pitch=.7,level=1},{cue='gravel_clink',pitch=.8,level=.7}},hold='piece',lift=1.4,speed=1}
+ROLE_FX.T={proxy={pulse=true,mesh={}},
+ rubble={per=2,min=1,max=5,up={14,20},out={6,12},spin={8,14},dark={.1,.2},near=.6,dcap=.6,jitter=.14,scorch=C3(40,70,90),pattern='waves',
+  trail={{color={C3(240,252,255),C3(80,210,255)},tr={0,1},size={.12,0},speed={1,3},life={.15,.35},rate=26,accel=0,most=10,stop=.8,light=1}}},
+ spray={{color={C3(255,255,255),C3(110,225,255)},tr={0,1},size={.16,0},speed={18,34},life={.15,.4},drag=4,accel=-10,spread=110,count=30,light=1}},
+ sounds={{cue='coil_hit',pitch=1.3,seq=.1},{cue='crystal_electric',pitch=1.2}},light=true,hold='split',lift=1.1,speed=1.3}
+ROLE_FX.W={proxy={tone=C3(30,10,50),cap=.5,compress=.12,mesh={ripple={amp=.1,len=2,speed=-5,glow=.6}}},
+ rubble={per=2.2,min=1,max=6,up={10,16},out={1,3},spin={8,14},dark={.25,.35},near=.6,dcap=.8,scorch=C3(40,12,60),implode=.14,
+  trail={{color={C3(250,220,255),C3(190,90,255)},tr={0,1},size={.12,0},speed={.5,1.5},life={.3,.6},rate=14,accel=-2,most=8,stop=.9,light=1}}},
+ sounds={{cue='crystal_impact',pitch=.7}},light=true,hold='heavy',lift=1.2,speed=.7}
+ROLE_FX.R={proxy={tone=C3(44,28,32),cap=.5,mesh={}},
+ rubble={per=1.8,min=1,max=5,count=26,up={26,38},out={10,20},spin={6,12},dark={.5,.65},near=.3,dcap=.8,scorch=C3(40,12,18),pattern='blast',
+  trail={{color={C3(255,236,214),C3(255,60,96)},tr={0,1},size={.16,0},speed={1,3},life={.3,.6},rate=22,accel=-10,most=12,stop=1.1,light=1},
+   {smoke=true,color=C3(46,32,38),tr={.72,1},size={.6,1.6},speed={.5,1},life={.6,1},rate=8,accel=2,most=10,stop=1.3}}},
+ spray={{color={C3(255,250,240),C3(255,70,100),C3(90,20,30)},tr={0,1},size={.22,0},speed={30,60},life={.6,1.2},drag=.6,accel=-30,spread=70,count=30,light=1}},
+ sounds={{cue='crystal_split',rock=9}},light=true,hold='piece',lift=1.6,speed=1.8}
+ROLE_FX.O={proxy={tone=C3(25,12,45),cap=.5,mesh={}},carve=true,
+ rubble={per=2.6,min=2,max=5,up={40,58},out={3,7},spin={8,16},dark={.35,.5},near=.6,dcap=.85,scorch=C3(50,18,62),pattern='column',
+  trail={{color={C3(255,240,250),C3(255,84,217)},tr={0,1},size={.18,0},speed={1,3},life={.3,.7},rate=22,accel=-6,most=12,stop=1.2,light=1},
+   {smoke=true,color=C3(60,40,70),tr={.75,1},size={.8,2.2},speed={.5,1.2},life={.8,1.3},rate=8,accel=2,most=10,stop=1.5}}},
+ spray={{color={C3(255,255,255),C3(255,90,220),C3(110,60,255)},tr={0,1},size={.24,0},speed={30,64},life={.6,1.2},drag=1,accel=-24,spread=40,count=36,light=1}},
+ sounds={{cue='crystal_split',rock=9}},quake=true,light=true,hold='heavy',lift=2,speed=1.6}
 V.ROLE_FX=ROLE_FX
 for code,fx in pairs(ROLE_FX) do fx.code=code end
-local BIG_ATTACK={C=true,P=true,A=true,Y=true,J=true}
+local BIG_ATTACK={C=true,P=true,A=true,Y=true,J=true,O=true,W=true}
 -- Chunk bulk (cube root of its volume, studs): tiny ~4, medium ~6,
 -- large ~7.5, huge ~9. Big formations shake hard; large ones also pause.
 local BIG_BULK=8

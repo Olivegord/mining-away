@@ -86,6 +86,12 @@ local TOOLS={
  -- where it should go (within Items.THROW) and it flies there, sticks and
  -- goes off (server UseItem). Its count is in the corner.
  {id='sticky',name='STICKY',color=Color3.fromRGB(120,220,90),keys={Enum.KeyCode.Three,Enum.KeyCode.DPadRight},hint='3',item='Sticky'},
+ -- (Nov 30: more items, each its own slot and key, shown once found.)
+ {id='quake',name='QUAKE',color=Color3.fromRGB(255,140,56),keys={Enum.KeyCode.Four},hint='4',item='Quake'},
+ {id='tesla',name='TESLA',color=Color3.fromRGB(96,220,255),keys={Enum.KeyCode.Five},hint='5',item='Tesla'},
+ {id='gravity',name='GRAVITY',color=Color3.fromRGB(214,96,255),keys={Enum.KeyCode.Six},hint='6',item='Gravity'},
+ {id='ramiel',name='RAMIEL',color=Color3.fromRGB(70,140,255),keys={Enum.KeyCode.Seven},hint='7',item='Ramiel'},
+ {id='orbital',name='ORBITAL',color=Color3.fromRGB(255,96,72),keys={Enum.KeyCode.Eight},hint='8',item='Orbital'},
 }
 local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
@@ -506,6 +512,7 @@ function View:itemCount(kind)
  local profile=self.refs.profile and self.refs.profile()
  local Items=Shops and Shops.Items
  if not Items or not profile then return 0,false end
+ if Items.known then return Items.count(profile,kind),Items.known(profile,kind) end
  return Items.count(profile,kind),type(profile.items)=='table' and ((profile.items.found or 0)>0 or Items.totalSources(profile)>0)
 end
 -- Take a tool out, or put it away (pressing the one in your hand).
@@ -1015,7 +1022,20 @@ function View:stepPlot(now,root)
   local Items=Shops and Shops.Items
   local item=Items and Items.ITEMS[heldSlot.tool.item]
   local to=self:itemTarget(root,nil)
-  flatRing(mark,to+Vector3.yAxis*.12,2*(item and item.radius or 6)*(1+.04*math.sin(now*8)))
+  if item and item.use=='aim' then
+   -- Ramiel: a thin strip on the ground where its trench will run.
+   local dir=Vector3.new(to.X-root.Position.X,0,to.Z-root.Position.Z)
+   dir=dir.Magnitude>.5 and dir.Unit or self:heading(root)
+   local len=item.length or 40
+   local mid=Vector3.new(root.Position.X,to.Y,root.Position.Z)+dir*(3+len*.5)
+   mark.Shape=Enum.PartType.Block
+   mark.Size=Vector3.new(2*(item.width or 2)*(1+.05*math.sin(now*8)),.06,len)
+   mark.CFrame=CFrame.lookAt(mid+Vector3.yAxis*.12,mid+Vector3.yAxis*.12+dir)
+  else
+   if mark.Shape~=Enum.PartType.Cylinder then mark.Shape=Enum.PartType.Cylinder end
+   flatRing(mark,to+Vector3.yAxis*.12,2*(item and item.radius or 6)*(1+.04*math.sin(now*8)))
+  end
+  mark.Color=heldSlot.tool.color
   mark.Transparency=.72
  elseif self.itemMark then self.itemMark.Transparency=1 end
  -- A tool stays in hand through a short hide (a menu, a step off the field

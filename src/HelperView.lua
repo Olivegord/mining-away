@@ -1040,7 +1040,7 @@ function HV:stepStudyBar(v: any,serverNow: number,dt: number,_color: Color3)
  if state=='Take' then
   label=tostring(math.max(0,math.ceil((1-grow)*1.3)))..'s'
  elseif state=='Study' then
-  local total=items and items.RESEARCH or 30
+  local total=items and items.researchTime and items.researchTime(v.conf:GetAttribute('Source')) or items and items.RESEARCH or 30
   label=tostring(math.max(1,math.ceil((1-(tonumber(v.conf:GetAttribute('Research')) or 0))*total-.05)))..'s'
  elseif state=='Ready' then label='0s' end
  self:drawBar(v,grow,level,GOLD,glow,dt,label)

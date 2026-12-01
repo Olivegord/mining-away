@@ -22,9 +22,34 @@
 -- Pure and shared: the profile's `items` (optional; older saves have none
 -- until their first find), the rolls and the limits.
 local I={}
-I.ORDER={'Sticky'}
+I.ORDER={'Sticky','Quake','Tesla','Gravity','Ramiel','Orbital'}
+-- Each item breaks ground in its own shape (docs/ITEM_LOOP.md 4.2; owner,
+-- Nov 30: "add more items, and with them the research tools that generate
+-- them ... add the orabital laser and ramiels laser as functionally
+-- different items, and alos others ... they shouild have a chance to be
+-- found naturally and in geodes"):
+--   crater  Sticky Bomb   sticks and blows a bowl (the first, Nov 29)
+--   ring    Quake Stake   thumps three times, then a wave runs out along
+--                         the ground and lifts off the top layer, wide
+--   chain   Tesla Coil    winds up, then lightning hops rock to rock
+--   well    Gravity Well  a little black hole: pulls the rubble round it in
+--                         and eats a deep bowl from the edge inward, pops
+--   line    Ramiel Laser  rises off your hand as a blue glass diamond, opens,
+--                         charges and cuts a long straight trench where you aim
+--   column  Orbital Laser a beacon you throw; a red sight from the sky, then
+--                         the beam drills a shaft to the bottom of the dig
+-- Every item has a source (its research tool) that a research drone copies
+-- into the item. Rarer items: fewer from rock, a larger share from geodes,
+-- a slower copy and a smaller stack. Timings (seconds) are shared by the
+-- server's breaks and the client's drawing, so they land together.
+--   stack     most you can carry
+--   research  seconds a research drone takes to copy one
+--   rock      weight among items when a break knocks one loose
+--   geode     weight among sources (and bonus items) a geode gives
+--   fuse      landing -> the moment it goes off
 I.ITEMS={
- Sticky={name='Sticky Bomb',short='Sticky',source='Sticky Formula',color={120,220,90},
+ Sticky={name='Sticky Bomb',short='Sticky',source='Sticky Formula',color={120,220,90},shape='crater',
+  stack=5,research=30,rock=60,geode=30,
   radius=7.5, -- studs round where it sticks: the crater's reach
   depth=2,    -- layers it can blow through at its middle (one at its edge)
   fuse=1.6,   -- seconds from sticking to the bang
@@ -39,9 +64,44 @@ I.ITEMS={
   -- ground thrown with real physics, goo splats, and how hard loose parts
   -- round it are pushed (studs/s). A later item gives its own.
   blast={flash={236,255,214},goo={120,220,90},chunks=16,splats=9,push=48,smoke=9,sparks=46}},
+ -- Three pumps, quicker each time, then the slam: a ring of dust runs out
+ -- at `speed` studs/s and every top cell it passes jumps and breaks.
+ Quake={name='Quake Stake',short='Quake',source='Quake Blueprint',color={255,140,56},shape='ring',
+  stack=4,research=45,rock=18,geode=22,
+  radius=20,depth=1,fuse=1.25,speed=26,least=4,reach=16,vial={.7,1.15,.7},
+  blast={flash={255,236,200},goo={255,160,80},chunks=22,splats=0,push=40,smoke=14,sparks=30}},
+ -- Winds up `fuse`, then jumps `hops` times, `gap` apart, each to rock
+ -- open to the air up to `hop` studs on; each strike breaks what is within
+ -- `splash` studs of it (cells are about 10 studs across). Never the same rock twice.
+ Tesla={name='Tesla Coil',short='Tesla',source='Coil Schematic',color={96,220,255},shape='chain',
+  stack=4,research=45,rock=12,geode=20,
+  radius=18,fuse=.95,hops=10,hop=18,gap=.13,splash=7,least=1,reach=18,vial={.8,.95,.8},
+  blast={flash={230,250,255},goo={120,230,255},chunks=8,splats=0,push=30,smoke=4,sparks=60}},
+ -- Opens `fuse` after landing and pulls for `pull`: rubble and loose
+ -- drops round it spiral in, and the ground goes from the edge to the
+ -- middle, `depth` layers at the heart. Then it pops.
+ Gravity={name='Gravity Well',short='Gravity',source='Singularity Seed',color={214,96,255},shape='well',
+  stack=3,research=60,rock=6,geode=14,
+  radius=10,depth=3,fuse=.45,pull=2.2,draw=30,least=4,reach=14,vial={.95,.95,.95},
+  blast={flash={250,225,255},goo={200,110,255},chunks=18,splats=0,push=58,smoke=8,sparks=50}},
+ -- Not thrown: it lifts off your hand to hover `lift` studs over you,
+ -- opens and charges for `fuse`, then fires toward where you aimed: the
+ -- beam runs out at `speed` studs/s to `length`, cutting a trench `width`
+ -- studs either side of it, `depth` layers down its middle, for `beam`.
+ Ramiel={name='Ramiel Laser',short='Ramiel',source='Ramiel Core',color={70,140,255},beamColor={255,35,72},shape='line',use='aim',
+  stack=2,research=90,rock=2.5,geode=8,
+  radius=5,width=5,length=64,depth=2,lift=7,rise=.55,fuse=2.3,beam=1.4,speed=62,least=4,reach=20,vial={.9,1.2,.9},
+  blast={flash={255,220,235},goo={255,60,100},chunks=10,splats=0,push=36,smoke=6,sparks=40}},
+ -- A beacon you throw. It lands and calls: a thin red sight down from the
+ -- sky and a ring closing on it for `fuse`, then the beam for `burn`,
+ -- drilling `depth` layers (the whole dig) `radius` studs across.
+ Orbital={name='Orbital Laser',short='Orbital',source='Orbital Key Codes',color={255,96,72},shape='column',
+  stack=2,research=120,rock=1.5,geode=6,
+  radius=7,depth=4,fuse=2.1,burn=1.9,least=6,reach=14,vial={.6,1.3,.6},
+  blast={flash={255,240,250},goo={255,84,217},chunks=24,splats=0,push=52,smoke=12,sparks=60}},
 }
-I.STACK=5          -- a few at most: they are for using, not hoarding
-I.RESEARCH=30      -- seconds a research drone takes to copy one item (owner, Nov 29: "2x faster")
+I.STACK=5          -- (the largest stack; each item has its own)
+I.RESEARCH=30      -- (the quickest copy; each item has its own)
 I.THROW=46         -- studs: how far one can be thrown (CrewView aims within it)
 I.PICKUP=6         -- studs: walk this close to a dropped item to take it
 I.LOOSE_LIFE=40    -- seconds before a dropped item flies to you on its own
@@ -51,6 +111,57 @@ I.CHANCE_PICK=.07
 I.CHANCE_CREW=.015
 I.DRY=18
 I.FIRST=4          -- the very first one comes by your fourth pickaxe break
+-- A geode's luck (its pull's stars) flattens the odds toward the rare
+-- sources: each weight is raised to 1/(1+GEODE_LUCK*stars).
+I.GEODE_LUCK=.35
+-- Items that spill out of a geode beside its source: one at BONUS (+
+-- BONUS_STAR a star), a second at SECOND with three stars or more.
+I.BONUS=.5;I.BONUS_STAR=.1;I.SECOND=.35
+
+function I.stack(kind)
+ local item=I.ITEMS[kind]
+ return item and (item.stack or I.STACK) or 0
+end
+function I.researchTime(kind)
+ local item=kind and I.ITEMS[kind]
+ return item and item.research or I.RESEARCH
+end
+-- When it goes off and when it is done, from when it lands (seconds).
+function I.span(kind)
+ local item=I.ITEMS[kind]
+ if not item then return 0 end
+ if item.shape=='line' then return item.fuse+item.beam
+ elseif item.shape=='column' then return item.fuse+item.burn
+ elseif item.shape=='well' then return item.fuse+item.pull
+ elseif item.shape=='chain' then return item.fuse+item.hops*item.gap
+ elseif item.shape=='ring' then return item.fuse+item.radius/item.speed end
+ return item.fuse
+end
+-- A weighted pick among `kinds` by `field` ('rock' or 'geode'), each
+-- weight raised to `power` (1 unless a geode's luck flattens it). u in [0,1).
+function I.pick(kinds,field,u,power)
+ local total=0
+ for _,k in ipairs(kinds) do total+=(I.ITEMS[k][field] or 0)^(power or 1) end
+ if total<=0 then return kinds[1] end
+ local x=math.clamp(u,0,.999999)*total
+ for _,k in ipairs(kinds) do
+  x-=(I.ITEMS[k][field] or 0)^(power or 1)
+  if x<0 then return k end
+ end
+ return kinds[#kinds]
+end
+-- The source a geode pulled with `stars` gives.
+function I.geodeSource(u,stars)
+ return I.pick(I.ORDER,'geode',u,1/(1+I.GEODE_LUCK*math.max(0,stars or 0)))
+end
+-- How many items spill out of it beside the source.
+function I.geodeBonus(u1,u2,stars)
+ stars=math.max(0,stars or 0)
+ local n=0
+ if u1<I.BONUS+I.BONUS_STAR*stars then n+=1 end
+ if stars>=3 and u2<I.SECOND then n+=1 end
+ return n
+end
 
 local function integer(n,max)
  return type(n)=='number' and n==n and n>=0 and n%1==0 and n<=(max or 1e9)
@@ -63,7 +174,7 @@ end
 function I.validate(s)
  if s==nil then return true end
  if type(s)~='table' or type(s.counts)~='table' or type(s.sources)~='table' then return false,'Invalid item toolbar' end
- for k,v in pairs(s.counts) do if not I.ITEMS[k] or not integer(v,I.STACK) then return false,'Invalid item count' end end
+ for k,v in pairs(s.counts) do if not I.ITEMS[k] or not integer(v,I.stack(k)) then return false,'Invalid item count' end end
  for k,v in pairs(s.sources) do if not I.ITEMS[k] or not integer(v,1e6) then return false,'Invalid item source' end end
  if not integer(s.found) or not integer(s.dry,1e6) then return false,'Invalid item progress' end
  -- (Old saves from the bay's first day: research slots by index. Read once
@@ -91,6 +202,10 @@ function I.validate(s)
   for k,v in pairs(s.bare) do if type(k)~='string' or #k>120 or v~=true then return false,'Invalid bare drone' end end
  end
  if s.kit~=nil and not integer(s.kit,10) then return false,'Invalid test kit' end
+ if s.seen~=nil then
+  if type(s.seen)~='table' then return false,'Invalid items seen' end
+  for k,v in pairs(s.seen) do if not I.ITEMS[k] or v~=true then return false,'Invalid item seen' end end
+ end
  return true
 end
 -- The profile's item state, made on first use.
@@ -117,26 +232,42 @@ end
 -- Room in the toolbar for one more, counting ones already on their way
 -- (`coming`: dropped and not yet picked up, or in a drone's grip).
 function I.room(profile,kind,coming)
- return I.ITEMS[kind]~=nil and I.count(profile,kind)+(coming or 0)<I.STACK
+ return I.ITEMS[kind]~=nil and I.count(profile,kind)+(coming or 0)<I.stack(kind)
 end
--- One break: whether it knocks an item loose. `mine` is your own pickaxe.
--- Only your own breaks count toward the dry streak (the crew's are many).
-function I.roll(profile,mine,u,coming)
+-- Whether its slot is on the toolbar: one held, its source held, or one
+-- ever found.
+function I.known(profile,kind)
+ local s=profile and profile.items
+ if type(s)~='table' then return false end
+ return I.count(profile,kind)>0 or I.sources(profile,kind)>0 or (type(s.seen)=='table' and s.seen[kind]==true)
+  or (kind=='Sticky' and (tonumber(s.found) or 0)>0)
+end
+-- One break: whether it knocks an item loose, and which. `mine` is your
+-- own pickaxe. Only your own breaks count toward the dry streak (the
+-- crew's are many). `coming(kind)`: how many of that kind are on their way.
+-- `u2` picks the kind by the items' rock weights; the very first is a
+-- Sticky Bomb.
+function I.roll(profile,mine,u,coming,u2)
  local s=I.state(profile)
- local kind=I.ORDER[1]
- if not I.room(profile,kind,coming) then return nil end
+ local function waiting(k) return type(coming)=='function' and coming(k) or type(coming)=='number' and k==I.ORDER[1] and coming or 0 end
+ local open={}
+ for _,k in ipairs(I.ORDER) do if I.room(profile,k,waiting(k)) then table.insert(open,k) end end
+ if #open==0 then return nil end
  if mine then s.dry+=1 end
  local hit
  if s.found==0 then hit=mine and s.dry>=I.FIRST
  else hit=u<(mine and I.CHANCE_PICK or I.CHANCE_CREW) or (mine and s.dry>=I.DRY) end
  if not hit then return nil end
  s.dry=0
- return kind
+ if s.found==0 and table.find(open,'Sticky') then return 'Sticky' end
+ return I.pick(open,'rock',u2 or u)
 end
 function I.add(profile,kind)
  if not I.room(profile,kind) then return false end
  local s=I.state(profile)
  s.counts[kind]+=1;s.found+=1
+ s.seen=type(s.seen)=='table' and s.seen or {}
+ s.seen[kind]=true
  return true
 end
 function I.take(profile,kind)
@@ -332,17 +463,24 @@ function I.move(profile,what,from,to,kind,gear,fleet)
  end
  return false
 end
--- A few things to try the bay with, once per profile (Studio only: Server
--- scene.itemKit): bombs, formulas and two spare shells.
+-- A few things to try the bay with (Studio only: Server scene.itemKit):
+-- bombs, formulas and two spare shells; the second kit (Nov 30) one or two
+-- of every newer item and a source of each.
 I.KIT={counts={Sticky=3},sources={Sticky=2},extra={Research=1,Vacuum=1}}
+I.KIT2={counts={Quake=3,Tesla=3,Gravity=2,Ramiel=2,Orbital=2},sources={Quake=1,Tesla=1,Gravity=1,Ramiel=1,Orbital=1},extra={Research=2}}
 function I.kit(profile)
  local s=I.state(profile)
- if s.kit then return false end
- s.kit=1
- for k,n in pairs(I.KIT.counts) do s.counts[k]=math.min(I.STACK,(s.counts[k] or 0)+n) end
- for k,n in pairs(I.KIT.sources) do s.sources[k]=(s.sources[k] or 0)+n end
+ local level=s.kit or 0
+ if level>=2 then return false end
+ local kits=level<1 and {I.KIT,I.KIT2} or {I.KIT2}
+ s.kit=2
  s.extra=type(s.extra)=='table' and s.extra or {}
- for k,n in pairs(I.KIT.extra) do s.extra[k]=(s.extra[k] or 0)+n end
+ s.seen=type(s.seen)=='table' and s.seen or {}
+ for _,kit in ipairs(kits) do
+  for k,n in pairs(kit.counts) do s.counts[k]=math.min(I.stack(k),(s.counts[k] or 0)+n);s.seen[k]=true end
+  for k,n in pairs(kit.sources) do s.sources[k]=(s.sources[k] or 0)+n end
+  for k,n in pairs(kit.extra) do s.extra[k]=(s.extra[k] or 0)+n end
+ end
  return true
 end
 return I

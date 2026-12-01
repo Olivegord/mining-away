@@ -717,7 +717,7 @@ function H:stepResearch(h: any,root: BasePart?,now: number,dt: number)
  end
  if h.research<1 then
   if h.state~='Study' then h.state='Study';h.phaseAt=now end
-  h.research=math.min(1,h.research+dt/ctx.researchTime(p))
+  h.research=math.min(1,h.research+dt/ctx.researchTime(p,h.source))
  elseif ctx.itemRoom(p,h.source) then
   h.state='Drop';h.phaseAt=now;h.dropAt=h.pos
  elseif h.state~='Ready' then

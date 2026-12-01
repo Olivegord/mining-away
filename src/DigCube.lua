@@ -923,6 +923,15 @@ D.STYLES={
  -- Never a drone's role; only Server scene.itemBoom breaks with it, and its
  -- rubble is blown up and out of the crater (DigCubeView ROLE_FX.J).
  Blast={code='J',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={120,220,90},rockCarry=false},
+ -- The newer items' breaks (Items; Nov 30), each its own rubble
+ -- (DigCubeView ROLE_FX K, T, W, R, O): the Quake Stake's wave heaves the top
+ -- off, the Tesla Coil's strike jolts it apart, the Gravity Well's ground
+ -- falls in, Ramiel's trench and the Orbital's shaft are blown out burning.
+ Quake={code='K',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={255,140,56},rockCarry=false},
+ Tesla={code='T',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={96,220,255},rockCarry=false},
+ Well={code='W',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={214,96,255},rockCarry=false},
+ Trench={code='R',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={255,35,72},rockCarry=false},
+ Shaft={code='O',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={255,84,217},rockCarry=false},
  Lancer={code='Z',kernel='pulse',pick='cone',size='medium',pieces='none',early=true,power=1,color={255,236,170},pulse={charge=.45,interval=.7,bite=.36,hover=7}},
 } :: {[string]:any}
 D.STYLES_BY_CODE={} :: {[string]:any} -- code -> style; each style also gets .role=<key>

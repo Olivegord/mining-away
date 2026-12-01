@@ -1059,7 +1059,7 @@ function HUD:updateDrones(world: Instance,width: number): number
      num=held>0 and tostring(math.floor(held)) or state=='Pull' and string.format('%d%%',math.floor(store*100)) or '0'
     elseif kind=='Research' then
      local items=Shops and Shops.Items
-     local total=items and items.RESEARCH or 30
+     local total=items and items.researchTime and items.researchTime(conf:GetAttribute('Source')) or items and items.RESEARCH or 30
      local research=tonumber(conf:GetAttribute('Research')) or 0
      store=state=='Take' and (tonumber(conf:GetAttribute('Progress')) or 0) or research
      num=state=='Take' and string.format('%ds',math.ceil((1-store)*1.3)) or state=='Study' and string.format('%ds',math.max(1,math.ceil((1-research)*total-.05)))
