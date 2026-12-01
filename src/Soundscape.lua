@@ -266,8 +266,10 @@ local function group(parent,name,volume)
 end
 function Soundscape.new(effectParent)
  local folder=Instance.new('SoundGroup');folder.Name='DroneBlowerSoundscape';folder.Volume=1;folder.Parent=SoundService
+ -- (Music starts off: owner, Nov 30, "make music muted by default and you
+ -- press the button to turn them on". The sound button turns it on.)
  local self=setmetatable({folder=folder,effectParent=effectParent,bank={},cooldowns={},
-  voices=0,closed=false,musicMuted=false,effectsMuted=false,combat=false,menu=false,
+  voices=0,closed=false,musicMuted=true,effectsMuted=false,combat=false,menu=false,
   loops={},loopCount=0,active={},cueVoices={},droneStates={},
   nextMusicSample=0,nextMusicCheck=0,musicRetryAt=0,lastMusicVolume=-1,random=Random.new()},Soundscape)
  -- A shuffled lofi playlist that starts right away and keeps going.
@@ -424,7 +426,24 @@ function Soundscape:toggleMusic()
   if self.current then self.musicDirector:finished(os.clock()) end
   self.current=nil;self.pendingTrack=nil;self.music:Stop()
  end
+ self:_soundChanged()
  return not self.musicMuted
+end
+-- Tell the sound button to redraw (music on/off, everything muted).
+function Soundscape:_soundChanged()
+ if self.onSoundChanged then pcall(self.onSoundChanged) end
+end
+-- The sound button: music is off at the start, so a press turns it on (and
+-- lifts a mute-all from M); a press with music playing turns it off.
+-- Effects stay as they are. M still mutes everything (tools/studio_play.py).
+function Soundscape:pressSoundButton()
+ if self.allMuted then
+  self:setAllMuted(false)
+  if self.musicMuted then self:toggleMusic() end
+ else
+  self:toggleMusic()
+ end
+ return not self.musicMuted and not self.allMuted
 end
 function Soundscape:toggleEffects()
  self.effectsMuted=not self.effectsMuted;self.effectsGroup.Volume=self.effectsMuted and 0 or 1
@@ -474,20 +493,21 @@ function Soundscape:setAllMuted(on)
   for x,volume in pairs(self.mutedSounds or {}) do pcall(function() x.Volume=volume end) end
   self.mutedSounds=nil
  end
- if self.muteButton and not self.muteButton:GetAttribute('Flat') then self.muteButton.Text=on and '🔇' or '🔊' end
+ if self.muteButton and not self.muteButton:GetAttribute('Flat') then self.muteButton.Text=(on or self.musicMuted) and '🔇' or '🔊' end
+ self:_soundChanged()
  return on
 end
 -- The mute button: a small round button at the top right (or M).
 function Soundscape:attachMuteButton(gui)
  local b=Instance.new('TextButton');b.Name='MuteAllSounds';b.AnchorPoint=Vector2.new(1,0)
  b.Position=UDim2.new(1,-80,0,19);b.Size=UDim2.fromOffset(44,44);b.BackgroundColor3=Color3.fromRGB(12,15,24);b.BackgroundTransparency=.24
- b.Text=self.allMuted and '🔇' or '🔊';b.TextScaled=true;b.Font=Enum.Font.BuilderSansBold;b.TextColor3=Color3.new(1,1,1);b.AutoButtonColor=true;b.Parent=gui
+ b.Text=(self.allMuted or self.musicMuted) and '🔇' or '🔊';b.TextScaled=true;b.Font=Enum.Font.BuilderSansBold;b.TextColor3=Color3.new(1,1,1);b.AutoButtonColor=true;b.Parent=gui
  -- The same card as the HUD's (rounded, a faint edge).
  local corner=Instance.new('UICorner');corner.CornerRadius=UDim.new(0,12);corner.Parent=b
  local edge=Instance.new('UIStroke');edge.Color=Color3.new(1,1,1);edge.Transparency=.9;edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;edge.Parent=b
  local pad=Instance.new('UIPadding');pad.PaddingTop=UDim.new(0,8);pad.PaddingBottom=UDim.new(0,8);pad.PaddingLeft=UDim.new(0,8);pad.PaddingRight=UDim.new(0,8);pad.Parent=b
  self.muteButton=b
- b.Activated:Connect(function() self:setAllMuted(not self.allMuted) end)
+ b.Activated:Connect(function() self:pressSoundButton() end)
  game:GetService('UserInputService').InputBegan:Connect(function(input,processed)
   if not processed and input.KeyCode==Enum.KeyCode.M then self:setAllMuted(not self.allMuted) end
  end)

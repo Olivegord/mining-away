@@ -709,8 +709,10 @@ do -- Sound on/off as three bars, not an emoji (Flat).
  b.Size=UDim2.fromOffset(40,40);b.Position=UDim2.new(1,-84,0,16)
  local pad=b:FindFirstChildOfClass('UIPadding');if pad then pad:Destroy() end
  local mark=U.flat.soundMark(b,U.flat.C.soot)
- mark(not soundscape.allMuted)
- connect(player:GetAttributeChangedSignal('MA_AllMuted'),function() mark(player:GetAttribute('MA_AllMuted')~=true) end)
+ -- Lit while music plays (it starts off; the button turns it on).
+ -- (No new local: this script is near Luau's register limit.)
+ soundscape.onSoundChanged=function() mark(not soundscape.allMuted and not soundscape.musicMuted) end
+ soundscape.onSoundChanged()
 end
 local fleetButton=button(safeRoot,UDim2.new(1,-76,0,16),UDim2.fromOffset(64,40),'CREW',function()
  if not profile or menusVisible() then return end
