@@ -160,7 +160,7 @@ end
 function Cells.new()
  local st={}
  for k=1,Cells.N do st[k]={off=0,vel=0,scale=1,svel=0} end
- return setmetatable({st=st,order={},serial=0,items={},chunks={},springs={}},Cells)
+ return setmetatable({st=st,order={},serial=0,items={},chunks={},springs={},last={},ghosts={}},Cells)
 end
 -- Where a transfer is now: the server's progress carried forward at its rate.
 function Cells.progress(conf: Instance,serverNow: number): number
@@ -199,7 +199,18 @@ function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: 
   end
  end
  for conf,rec in pairs(self.order) do
-  if live[conf]~=rec.dir then self.order[conf]=nil;self.springs[conf]=nil end
+  if live[conf]~=rec.dir then
+   self.order[conf]=nil;self.springs[conf]=nil
+   -- Its line ended: the chunk plays out its ending (a ghost). Done when
+   -- its transfer says ok, or (research) its progress was all but full.
+   local c=self.last[conf]
+   if c then
+    local result=tostring(conf:GetAttribute('XferResult') or '')
+    local ok=result:sub(-3)==':ok' or (c.kind=='Research' and c.p>=.85)
+    table.insert(self.ghosts,{dir=c.dir,from=c.from,to=c.to,size=c.to-c.from,at=now,ok=ok,live=units})
+   end
+   self.last[conf]=nil
+  end
  end
  local outs,ins={},{}
  for conf,rec in pairs(self.order) do table.insert(rec.dir=='Out' and outs or ins,{conf=conf,at=rec.at}) end
@@ -228,6 +239,7 @@ function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: 
   end
  end
  self.front=front
+ for _,c in ipairs(chunks) do self.last[c.conf]=c end
  for _,c in ipairs(chunks) do
   if c.spring then spring(c.spring,c.dir=='out' and 1 or -1,dt,reduced) end
  end
@@ -575,7 +587,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   self.sellGuide.Size=UDim2.fromOffset(width-(self.sellArrow.Visible and 22 or 0),22)
   self.sellArrow.Position=UDim2.fromOffset(0,84)
  end
- return 78
+ return 74
 end
 -- Every frame: the cash rolls toward its balance, a gain floats beside it,
 -- and the bag bar eases to its value (fills as rock arrives, drains on a sale).
@@ -765,10 +777,11 @@ function HUD:animate(dt)
  shownRatio+=(liveRatio-shownRatio)*math.min(1,dt*(liveRatio<shownRatio and 9 or 18))
  if math.abs(liveRatio-shownRatio)<.002 or reduced then shownRatio=liveRatio end
  do
-  local jolt=reduced and 0 or math.clamp(1-(now-(self.bagJolt or -10))/.18,0,1)
-  local scale=self.cargo:FindFirstChild('BagJolt')
-  if not scale then scale=Instance.new('UIScale');scale.Name='BagJolt';scale.Parent=self.cargo end
-  scale.Scale=1+(self.bagJoltSize or .035)*jolt*jolt
+  -- A jolt is a little hop of the bar, never a scale (owner, Nov 30: the
+  -- rock "can move and bounce, but it always needs to represent the width
+  -- perfectly").
+  local jolt=reduced and 0 or math.clamp(1-(now-(self.bagJolt or -10))/.22,0,1)
+  self.bagBounce=-math.floor(math.sin(jolt*math.pi)*(self.bagJoltSize or .035)*90+.5)
  end
  self.bagShown=shownRatio
  local lowFlash=Players.LocalPlayer:GetAttribute('ReducedFlashing')==true
@@ -776,7 +789,8 @@ function HUD:animate(dt)
  -- lifted out of it (up: coming in at the front; down: going out from the
  -- start), each on its own spring.
  -- (Owner, Nov 29: "the bar is thicker".)
- local barY,barH,lift=30,40,11
+ -- (Owner, Nov 30: "make the main bar ui at the top": the bar heads the card.)
+ local barY,barH,lift=0,40,11
  local barW=t.width
  local helpers=self.helperFolder
  if not helpers or not helpers.Parent then
@@ -792,86 +806,136 @@ function HUD:animate(dt)
  local cells=self.bagCells
  cells:step(t.limitless and 0 or live,t.capacity,confs,workspace:GetServerTimeNow(),now,dt,reduced)
  local cap=math.max(1,t.capacity)
- -- Three eased edges: where the rock starts (after the chunks going out),
- -- where it ends, and where the chunks coming in end. Nothing is drawn
- -- where a chunk was lifted from (owner, Nov 29 later: "the shadow of the
- -- bar should not remain"): the empty track only runs from the last chunk
- -- coming in to the end, and the rock fills from the start edge to its end.
- local k=reduced and 1 or math.min(1,dt*12)
- local function ease(key,want) local v=self[key] or want;v+=(want-v)*k;self[key]=v;return v end
- local left=ease('bagL',math.clamp((cells.taken or 0)/cap,0,1))
- local right=ease('bagR',math.clamp(live/cap,0,1))
- local front=ease('bagFront',math.clamp((cells.front or live)/cap,0,1))
- local function px(u) return math.floor(barW*u+.5) end
- self.bagTrack.Visible=not t.limitless and front<.999
- self.bagTrack.Position=UDim2.fromOffset(px(front),barY);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-px(front)),barH)
- self.bagFill.Visible=not t.limitless and right-left>.002
- self.bagFill.Position=UDim2.fromOffset(px(left),barY);self.bagFill.Size=UDim2.fromOffset(math.max(0,px(right)-px(left)),barH)
- -- (Rock coming in flashes the fill white for a moment.)
+ local Y=barY+(self.bagBounce or 0)
+ local function px(u: number): number return math.floor(barW*u/cap+.5) end
+ -- Endings (owner, Nov 30: "after the respective rectangle is filled un
+ -- fllied, it should turn white and either leave or enter vertically. for
+ -- entering, there is no animation for the rest of the stuff. for leaving,
+ -- it leaves fully, then everything slides left"):
+ --  * in: the full chunk turns white (WHITEN), then drops into its place in
+ --    the bar with a slow settle (DROP_IN); the rock is held short of it
+ --    until it lands, then simply includes it.
+ --  * out: the emptied chunk turns white, sinks away and fades (LEAVE); the
+ --    rock waits where it was until it has gone, then slides left.
+ -- The rock is always drawn exactly its size: only its place moves.
+ local WHITEN,DROP_IN,LEAVE=.18,.6,.45
+ local holdOut,pendingOut,hideIn=0,0,0
+ for i=#cells.ghosts,1,-1 do
+  local g=cells.ghosts[i]
+  local age=now-g.at
+  if not g.landed then
+   if g.dir=='out' and live<=g.live-g.size*.5 then g.landed=true
+   elseif g.dir=='in' and live>=g.live+g.size*.5 then g.landed=true end
+  end
+  if not g.landed and (age>1.5 or not g.ok) then g.ok=false end
+  local over=g.dir=='out' and age>=WHITEN+LEAVE or g.dir=='in' and age>=WHITEN+DROP_IN
+  if g.dir=='out' then
+   if g.ok and not over then holdOut+=g.size end
+   if g.ok and not g.landed then pendingOut+=g.size end
+  elseif g.ok and g.landed and not over then hideIn+=g.size end
+  g.over=over
+  if over and (g.landed or not g.ok) then table.remove(cells.ghosts,i)
+  elseif age>3 then table.remove(cells.ghosts,i) end
+ end
+ -- The rock's place: after the chunks going out, held while one leaves,
+ -- then sliding left (never jumping right).
+ local taken=cells.taken or 0
+ local shift=self.bagShift or holdOut
+ if holdOut>=shift or reduced then shift=holdOut else shift+=(holdOut-shift)*math.min(1,dt*9) end
+ if math.abs(shift-holdOut)<.01 then shift=holdOut end
+ self.bagShift=shift
+ local rockW=math.max(0,live-taken-pendingOut-hideIn)
+ local x0=px(taken+shift)
+ local x1=x0+px(rockW)
+ local frontX=math.max(px(cells.front or live),x1)
+ self.bagTrack.Visible=not t.limitless and frontX<barW
+ self.bagTrack.Position=UDim2.fromOffset(frontX,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX),barH)
+ self.bagFill.Visible=not t.limitless and x1>x0
+ self.bagFill.Position=UDim2.fromOffset(x0,Y);self.bagFill.Size=UDim2.fromOffset(math.max(0,x1-x0),barH)
  local flash=(lowFlash or reduced) and 0 or math.clamp(1-(now-(self.bagPickupAt or -10))/.5,0,1)
- -- Full (owner, Nov 29: "when the bar is full it should have little
- -- sparkles instead of like turning grey"): the rock turns a warm white
- -- and little four-point sparkles pop and fade across it.
  local full=live>=t.capacity-1e-6 and not t.limitless
  self.bagFullK=(self.bagFullK or 0)+((full and 1 or 0)-(self.bagFullK or 0))*math.min(1,dt*6)
  local base=CELL_PLAIN:Lerp(Color3.fromRGB(255,244,214),self.bagFullK)
  self.bagFill.BackgroundColor3=base:Lerp(V.white,flash*flash)
- local leaving=false
+ local leaving=#cells.ghosts>0
  for _,c in ipairs(cells.chunks) do if c.dir=='out' then leaving=true;break end end
- self:stepSparkles(full and not reduced and not leaving,px(left),barY,math.max(0,px(right)-px(left)),barH,now,dt)
- -- A chunk on the move: no box, no outline, just crawling diagonal lines
- -- in its colour where it is, and its rock filling it top down (going out:
- -- the rock's top sinks as it drains; coming in: it pours in from the top).
+ self:stepSparkles(full and not reduced and not leaving,x0,Y,math.max(0,x1-x0),barH,now,dt)
+ -- A chunk (on its line, or playing out its ending): no box, no outline,
+ -- crawling diagonal lines over its rock, which fills it top down.
  local seen={}
  local crawl=reduced and 0 or (now*16)%11
- for _,c in ipairs(cells.chunks) do
-  seen[c.conf]=true
-  local b=self.bagChunks[c.conf]
+ local function block(key: any): any
+  local b=self.bagChunks[key]
   if not b then
-   local block=Instance.new('CanvasGroup');block.Name='Chunk';block.BackgroundTransparency=1;block.BorderSizePixel=0
-   block.AnchorPoint=Vector2.new(0,.5);block.ZIndex=self.cargo.ZIndex+3;block.Parent=self.cargo
+   local blockFrame=Instance.new('CanvasGroup');blockFrame.Name='Chunk';blockFrame.BackgroundTransparency=1;blockFrame.BorderSizePixel=0
+   blockFrame.AnchorPoint=Vector2.new(0,.5);blockFrame.ZIndex=self.cargo.ZIndex+3;blockFrame.Parent=self.cargo
    local lines={}
    for j=1,40 do
-    local line=frame(block,'Line',V.white);line.AnchorPoint=Vector2.new(.5,.5);line.Rotation=45
-    line.Size=UDim2.fromOffset(4,90);line.BackgroundTransparency=.3;line.ZIndex=block.ZIndex+3
+    local line=frame(blockFrame,'Line',V.white);line.AnchorPoint=Vector2.new(.5,.5);line.Rotation=45
+    line.Size=UDim2.fromOffset(4,90);line.BackgroundTransparency=.3;line.ZIndex=blockFrame.ZIndex+3
     lines[j]=line
    end
-   local fill=frame(block,'Rock',V.white);fill.ZIndex=block.ZIndex+1
+   local fill=frame(blockFrame,'Rock',V.white);fill.ZIndex=blockFrame.ZIndex+1
    local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
-   local scale=Instance.new('UIScale');scale.Parent=block
-   b={block=block,fill=fill,gradient=g,scale=scale,lines=lines};self.bagChunks[c.conf]=b
+   local scale=Instance.new('UIScale');scale.Parent=blockFrame
+   b={block=blockFrame,fill=fill,gradient=g,scale=scale,lines=lines};self.bagChunks[key]=b
   end
-  local sp=c.spring or {off=c.dir=='out' and 1 or -1,scale=1}
-  local x0=px(c.from/cap)
-  local x1=math.max(x0+3,px(c.to/cap))
-  local w=x1-x0
+  seen[key]=true
+  return b
+ end
+ local function draw(b: any,from: number,to: number,off: number,scale: number,dir: string,share: number,white: number,fade: number)
+  local cx0=px(from)
+  local w=math.max(3,px(to)-cx0)
   b.block.Visible=not t.limitless
-  b.block.Position=UDim2.fromOffset(x0,math.floor(barY+barH/2+sp.off*lift+.5))
+  b.block.Position=UDim2.fromOffset(cx0,math.floor(Y+barH/2+off+.5))
   b.block.Size=UDim2.fromOffset(w,barH)
-  b.scale.Scale=math.max(0,sp.scale)
-  local out=c.dir=='out'
-  local tint=out and V.strain or V.go
+  b.block.GroupTransparency=fade
+  b.scale.Scale=math.max(0,scale)
+  local out=dir=='out'
+  local tint=(out and V.strain or V.go):Lerp(V.white,white)
   for j,line in ipairs(b.lines) do
    local x=(j-1)*11-barH+(out and crawl or -crawl)
    line.Visible=x<w+barH
    if line.Visible then
     line.Position=UDim2.fromOffset(math.floor(x+.5),math.floor(barH/2))
-    if line.BackgroundColor3~=tint then line.BackgroundColor3=tint end
+    line.BackgroundColor3=tint;line.BackgroundTransparency=.3+.7*white
    end
   end
-  local share=math.clamp(out and 1-c.p or c.p,0,1)
-  b.fill.AnchorPoint=Vector2.new(0,1)
+  share=share+(1-share)*white
   if out then
-   b.fill.Position=UDim2.fromScale(0,1)
-   b.gradient.Color=ColorSequence.new(Color3.fromRGB(255,176,176),V.strain)
+   b.fill.AnchorPoint=Vector2.new(0,1);b.fill.Position=UDim2.fromScale(0,1)
+   b.gradient.Color=ColorSequence.new(Color3.fromRGB(255,176,176):Lerp(V.white,white),V.strain:Lerp(V.white,white))
   else
    b.fill.AnchorPoint=Vector2.new(0,0);b.fill.Position=UDim2.fromScale(0,0)
-   b.gradient.Color=ColorSequence.new(V.white,Color3.fromRGB(150,250,186))
+   b.gradient.Color=ColorSequence.new(V.white,Color3.fromRGB(150,250,186):Lerp(V.white,white))
   end
-  b.fill.Size=UDim2.fromScale(1,share)
+  b.fill.Size=UDim2.fromScale(1,math.clamp(share,0,1))
  end
- for conf,b in pairs(self.bagChunks) do
-  if not seen[conf] then b.block:Destroy();self.bagChunks[conf]=nil end
+ for _,c in ipairs(cells.chunks) do
+  local sp=c.spring or {off=c.dir=='out' and 1 or -1,scale=1}
+  local out=c.dir=='out'
+  draw(block(c.conf),c.from,c.to,sp.off*lift,sp.scale,c.dir,out and 1-c.p or c.p,0,0)
+ end
+ for _,g in ipairs(cells.ghosts) do
+  local age=now-g.at
+  local white=math.clamp(age/WHITEN,0,1)
+  local u=math.clamp((age-WHITEN)/(g.dir=='out' and LEAVE or DROP_IN),0,1)
+  if g.dir=='in' then
+   if g.ok then
+    -- Drops into its place: down from above with a soft settle.
+    local e=1-(1-u)^3
+    local settle=reduced and 0 or math.sin(u*math.pi)*.12
+    draw(block(g),g.from,g.to,(-1+e+settle*(1-u))*lift,1,'in',1,white,0)
+   else
+    draw(block(g),g.from,g.to,-lift*(1+u),1,'in',0,white,u)
+   end
+  else
+   -- Sinks away and fades.
+   draw(block(g),g.from,g.to,lift+(barH+lift)*u*u,1,'out',0,white,u)
+  end
+ end
+ for key,b in pairs(self.bagChunks) do
+  if not seen[key] then b.block:Destroy();self.bagChunks[key]=nil end
  end
 end
 -- The full bag's sparkles: a few small four-point stars (two thin crossed
@@ -933,15 +997,23 @@ local DRONE_GROUPS={{key='Mining',name='Mining'},{key='Vacuum',name='Vacuum'},{k
 -- holds something, a bar in its shell's own colour. Tiles sit in rows under
 -- their shell's heading; no words per drone.
 local HEAD_H,TITLE_H=18,22
-local TILE_W,BAR_H,BAR_GAP,TILE_GAP=40,6,3,8
+-- (Owner, Nov 30: "give the drone info bar numbers next to relevant bars
+-- (no outline and small) make sure if there are multiuple drones than the
+-- drone bars are vertically stacked".) One drone under another; each bar
+-- with a small plain number after it.
+local TILE_W,BAR_H,BAR_GAP,TILE_GAP=150,7,3,6
+local NUM_FONT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local GO_TOP,GO_BOTTOM=Color3.fromRGB(150,255,170),Color3.fromRGB(40,200,104)
 local LOW_TOP,LOW_BOTTOM=Color3.fromRGB(255,150,140),Color3.fromRGB(232,46,70)
 local STORE={Vacuum=Color3.fromRGB(76,182,255),Seller=Color3.fromRGB(178,124,255),Research=Color3.fromRGB(255,196,40),Charger=Color3.fromRGB(110,232,232)}
-local function miniBar(parent: Instance,y: number): (Frame,Frame,UIGradient)
+local function miniBar(parent: Instance,y: number): (Frame,Frame,UIGradient,TextLabel)
  local track=frame(parent,'Track',V.ink);track.BackgroundTransparency=.45;track.Position=UDim2.fromOffset(0,y);track.Size=UDim2.fromOffset(TILE_W,BAR_H)
  local fill=frame(track,'Fill',V.white);fill.Size=UDim2.fromScale(0,1)
  local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
- return track,fill,g
+ local n=Instance.new('TextLabel');n.Name='Number';n.BackgroundTransparency=1;n.Position=UDim2.fromOffset(TILE_W+6,y+BAR_H/2-7)
+ n.Size=UDim2.fromOffset(70,14);n.TextSize=12;n.FontFace=NUM_FONT;n.TextColor3=V.white;n.TextTransparency=.05
+ n.TextXAlignment=Enum.TextXAlignment.Left;n.Text='';n.ZIndex=track.ZIndex;n.Parent=parent
+ return track,fill,g,n
 end
 function HUD:updateDrones(world: Instance,width: number): number
  local me=Players.LocalPlayer
@@ -970,24 +1042,33 @@ function HUD:updateDrones(world: Instance,width: number): number
     local kind=conf:GetAttribute('Kind') or 'Bare'
     local list=groups[kind] or groups.Bare
     local state=conf:GetAttribute('State') or 'Follow'
-    local store=nil
+    local store,num=nil,nil
     if kind=='Vacuum' then
-     store=cell>0 and math.clamp((tonumber(conf:GetAttribute('Load')) or 0)/cell,0,1) or 0
+     local load=tonumber(conf:GetAttribute('Load')) or 0
+     store=cell>0 and math.clamp(load/cell,0,1) or 0
+     num=string.format('%d/%d',math.floor(load),cell)
     elseif kind=='Seller' then
-     store=(tonumber(conf:GetAttribute('Cell')) or 0)>0 and 1 or (state=='Pull' and (tonumber(conf:GetAttribute('Progress')) or 0)) or 0
+     local held=tonumber(conf:GetAttribute('Cell')) or 0
+     store=held>0 and 1 or (state=='Pull' and (tonumber(conf:GetAttribute('Progress')) or 0)) or 0
+     num=held>0 and tostring(math.floor(held)) or state=='Pull' and string.format('%d%%',math.floor(store*100)) or '0'
     elseif kind=='Research' then
-     store=state=='Take' and (tonumber(conf:GetAttribute('Progress')) or 0) or (tonumber(conf:GetAttribute('Research')) or 0)
+     local items=Shops and Shops.Items
+     local total=items and items.RESEARCH or 30
+     local research=tonumber(conf:GetAttribute('Research')) or 0
+     store=state=='Take' and (tonumber(conf:GetAttribute('Progress')) or 0) or research
+     num=state=='Take' and string.format('%ds',math.ceil((1-store)*1.3)) or state=='Study' and string.format('%ds',math.max(1,math.ceil((1-research)*total-.05)))
+      or state=='Ready' and '0s' or nil
     elseif kind=='Charger' then
      store=tonumber(conf:GetAttribute('Charge')) or 0
+     num=string.format('%d%%',math.floor(store*100))
     end
-    table.insert(list,{id=conf.Name,state=state,battery=math.clamp(tonumber(conf:GetAttribute('Battery')) or 1,0,1),store=store,storeColor=STORE[kind]})
+    table.insert(list,{id=conf.Name,state=state,battery=math.clamp(tonumber(conf:GetAttribute('Battery')) or 1,0,1),store=store,storeColor=STORE[kind],num=num})
    end
   end
  end
  local y=TITLE_H
  local heads,tiles=0,0
  local clock=os.clock()
- local perRow=math.max(1,math.floor((width+TILE_GAP)/(TILE_W+TILE_GAP)))
  for _,g in ipairs(DRONE_GROUPS) do
   local list=groups[g.key]
   if #list>0 then
@@ -1000,37 +1081,37 @@ function HUD:updateDrones(world: Instance,width: number): number
     self.droneHeads[heads]=head
    end
    head.Visible=true;head.Position=UDim2.fromOffset(0,y);head.Text=g.name;y+=HEAD_H
-   local tileH=BAR_H
-   for _,d in ipairs(list) do if d.store then tileH=BAR_H*2+BAR_GAP;break end end
-   for i,d in ipairs(list) do
+   for _,d in ipairs(list) do
     tiles+=1
     local tile=self.droneRows[tiles]
     if not tile then
      local f=frame(self.dronePanel,'Drone',V.ink);f.BackgroundTransparency=1;f.Size=UDim2.fromOffset(TILE_W,BAR_H*2+BAR_GAP)
-     local bt,bf,bg=miniBar(f,0)
-     local st,sf,sg=miniBar(f,BAR_H+BAR_GAP)
-     tile={frame=f,batt=bf,battG=bg,storeTrack=st,store=sf,storeG=sg}
+     local _,bf,bg,bn=miniBar(f,0)
+     local st,sf,sg,sn=miniBar(f,BAR_H+BAR_GAP)
+     f.Size=UDim2.fromOffset(TILE_W+76,BAR_H*2+BAR_GAP)
+     tile={frame=f,batt=bf,battG=bg,battN=bn,storeTrack=st,store=sf,storeG=sg,storeN=sn}
      self.droneRows[tiles]=tile
     end
-    local col=(i-1)%perRow
-    local row=math.floor((i-1)/perRow)
     tile.frame.Visible=true
-    tile.frame.Position=UDim2.fromOffset(col*(TILE_W+TILE_GAP),y+row*(tileH+TILE_GAP))
+    tile.frame.Position=UDim2.fromOffset(0,y)
+    y+=(d.store and BAR_H*2+BAR_GAP or BAR_H)+TILE_GAP
     local level=d.battery or 0
     tile.batt.Size=UDim2.fromScale(level,1)
+    tile.battN.Text=string.format('%d%%',math.floor(level*100+.5))
     local charging=d.state=='Sleep' or d.state=='Charging'
     local low=level<=.25 and not charging
     local pulse=charging and (.5+.5*math.sin(clock*5)) or 0
     tile.battG.Color=low and ColorSequence.new(LOW_TOP,LOW_BOTTOM) or ColorSequence.new(GO_TOP:Lerp(V.white,pulse*.5),GO_BOTTOM)
     tile.storeTrack.Visible=d.store~=nil
+    tile.storeN.Visible=d.store~=nil and d.num~=nil
+    tile.storeN.Text=d.num or ''
     if d.store then
      local c=d.storeColor or V.white
      tile.store.Size=UDim2.fromScale(math.clamp(d.store,0,1),1)
      tile.storeG.Color=ColorSequence.new(c:Lerp(V.white,.4),c)
     end
    end
-   local rows=math.ceil(#list/perRow)
-   y+=rows*tileH+(rows-1)*TILE_GAP+6
+   y+=4
   end
  end
  for i=heads+1,#self.droneHeads do self.droneHeads[i].Visible=false end
@@ -1105,7 +1186,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- (The money-to-next-drone row is gone: owner, Nov 29 later.)
  local growthVisible=false and growth~=nil and sold==true
  local cargoHeight=self:updateBackpack(p,Players.LocalPlayer,world,now,width,fighting)
- local top=shown>0 and moneyHeight+8 or 0
+ -- (Owner, Nov 30: the bar heads the card; the count, then cash, under it.)
+ local top=0
  -- (Owner, Nov 26: "the main UI ... should not include depth, or the next
  -- upgrade? thats useless". The next-upgrade row is gone; the shop says it.)
  local goal=nil
@@ -1129,7 +1211,9 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   -- Ready: the bar turns to live grain.
   if self.goalGrain then self.goalGrain.ImageTransparency=ready and .45 or 1 end
  end
- local afterCargo=top+goalHeight+cargoHeight
+ local cashY=cargoHeight+4
+ for _,entry in ipairs(self.wallets) do if entry.key=='Money' then entry.tile.Position=UDim2.fromOffset(0,cashY) end end
+ local afterCargo=cashY+(shown>0 and moneyHeight+4 or 0)
  -- (No Depth row either, owner Nov 26.)
  local depthLayer=nil
  local depthVisible=false
@@ -1198,7 +1282,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local charge=math.floor(100*activity.battery/math.max(1,activity.maxBattery)+.5)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'
  self.batteryValue.TextColor3=activity.charging>0 and V.go or charge<25 and V.luck or V.white
- r.cargoText.Position=UDim2.fromOffset(0,0);r.cargoText.Size=UDim2.fromOffset(width,24);r.cargoText.TextSize=20
+ r.cargoText.Position=UDim2.fromOffset(0,46);r.cargoText.Size=UDim2.fromOffset(width,24);r.cargoText.TextSize=20
  local working=activity.assigned;local delivering=activity.delivering
  local pin=Players.LocalPlayer:GetAttribute('MA_Selector')
  local pinned=pin~=nil
