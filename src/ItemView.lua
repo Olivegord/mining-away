@@ -918,7 +918,7 @@ STRIKES.Gravity=function(self,v,serverNow,clock,dt)
  local open=serverNow>=boomAt
  if open and not s.opened then
   s.opened=true
-  self:play('grow_charge',center,{level=.9,pitch=.55});self:play('wx_ion',center,{level=.6,pitch=.6})
+  self:play('grow_charge',center,{level=.9,pitch=.55});self:play('orbital_charge',center,{level=.6,pitch=.5})
   self:flash(center,2,v.color,5)
   local void=piece(self.fx,'WellVoid',Vector3.one,VOID,Enum.PartType.Ball);void.Reflectance=0
   local rim=piece(self.fx,'WellRim',Vector3.one,v.color,Enum.PartType.Ball);rim.Material=Enum.Material.ForceField
@@ -1096,7 +1096,6 @@ STRIKES.Ramiel=function(self,v,serverNow,clock,dt)
  if not s.fired then
   s.fired=true
   self:play('prism_fire',core,{level=1,pitch=1});self:play('ramiel_blast',start,{level=.9,pitch=1})
-  self:play('prism_sustain',core,{level=.7,pitch=1})
   self:flash(core,2.4,beamColor,8)
   self:kick(core,.45,80)
   local root=piece(self.fx,'RamielBeam',Vector3.one*.1,beamColor);root.Transparency=1;root.Position=core

@@ -460,7 +460,8 @@ end
 function Fun.withRole(role,fn,...)
  local was=Fun.activeRole
  Fun.activeRole=role
- local result=table.pack(pcall(fn,...))
+ -- (xpcall keeps where inside fn it failed in the error it passes on.)
+ local result=table.pack(xpcall(fn,function(err) return debug.traceback(tostring(err),2) end,...))
  Fun.activeRole=was
  if not result[1] then error(result[2],0) end
  return table.unpack(result,2,result.n)
