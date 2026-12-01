@@ -1252,6 +1252,7 @@ function HUD:updateDrones(world: Instance,width: number): number
     row.storeN.TextColor3=c:Lerp(V.white,.35)
     row.storeN.Position=UDim2.fromOffset(PIPS_W+6+nameWidth(row.battN.Text,12)+8,0)
    end
+   y+=rowH+ROW_GAP
   end
  end
  for i=rows+1,#self.droneRows do self.droneRows[i].frame.Visible=false end
