@@ -54,6 +54,10 @@ local WIDTH=248
 -- The card is drawn this much larger (owner, Nov 29: "make sure that the
 -- backpack ui is larger overall").
 local CARD_SCALE=1.25
+-- The bag bar at the top middle of the screen: its width (before CARD_SCALE)
+-- and how far down it sits.
+local BAR_WIDTH=360
+local TOP_Y=10
 local function frame(parent: Instance, name: string, color: Color3): Frame
  local f = Instance.new('Frame')
  f.Name=name; f.BackgroundColor3=color; f.BorderSizePixel=0
@@ -310,13 +314,20 @@ function HUD.new(refs: any)
  self.goalTrack=frame(self.goal,'Track',C.track);self.goalTrack.Position=UDim2.fromOffset(0,28);self.goalTrack.Size=UDim2.fromOffset(WIDTH,6)
  self.goalFill=frame(self.goalTrack,'Fill',C.stone);self.goalFill.Size=UDim2.fromScale(0,1)
  self.goalGrain=self.flat and select(2,self.flat.grain(self.goalFill,.5)) or nil
- self.cargo=frame(refs.resources,'CargoCounter',C.panel);plain(self.cargo)
+ -- The bag bar sits on its own at the top middle of the screen (owner,
+ -- Nov 30: "make sure the main ui backback bar is on THE TOP of the screen
+ -- not the right"); the card keeps cash and the drones.
+ self.topBar=Instance.new('Frame');self.topBar.Name='BagTop';self.topBar.AnchorPoint=Vector2.new(.5,0)
+ self.topBar.Position=UDim2.new(.5,0,0,TOP_Y);self.topBar.Size=UDim2.fromOffset(BAR_WIDTH,74);self.topBar.BackgroundTransparency=1
+ self.topBar.Visible=false;self.topBar.Parent=refs.root
+ do local s=Instance.new('UIScale');s.Name='CardScale';s.Scale=CARD_SCALE;s.Parent=self.topBar end
+ self.cargo=frame(self.topBar,'CargoCounter',C.panel);plain(self.cargo)
  -- (No "Bag" word: owner, Nov 29 later.)
  -- What the bag would sell for now (marks included): the reason to go sell.
  self.worth=text(self.cargo,'Worth',0,0,140,24,20,V.white);self.worth.FontFace=HEAVY;ink(self.worth,3)
  refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=HEAVY
  refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText,3);refs.cargoText.TextSize=20
- refs.cargoText.TextXAlignment=Enum.TextXAlignment.Left;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
+ refs.cargoText.TextXAlignment=Enum.TextXAlignment.Center;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
  self.bagCells=Cells.new()
@@ -346,6 +357,17 @@ function HUD.new(refs: any)
  self.droneTitle=text(self.dronePanel,'Title',0,0,WIDTH,22,17,V.white);self.droneTitle.Text='Drones';self.droneTitle.FontFace=HEAVY
  do local s=ink(self.droneTitle,1.5);s.Transparency=.45 end
  self.droneHeads={};self.droneRows={}
+ do -- The arrow: folds the rows away and brings them back (the title too).
+  self.droneTitle.Size=UDim2.fromOffset(58,22)
+  local b=Instance.new('TextButton');b.Name='FoldDrones';b.BackgroundTransparency=1;b.BorderSizePixel=0
+  b.Position=UDim2.fromOffset(0,0);b.Size=UDim2.fromOffset(84,22);b.Text='';b.AutoButtonColor=false;b.ZIndex=self.droneTitle.ZIndex+2
+  b.Parent=self.dronePanel
+  local arrow=text(self.dronePanel,'Arrow',60,0,20,22,12,V.white);arrow.FontFace=HEAVY;arrow.TextXAlignment=Enum.TextXAlignment.Center
+  do local st=ink(arrow,1.2);st.Transparency=.45 end
+  arrow.Text='\u{25BC}'
+  self.droneToggle=arrow
+  b.Activated:Connect(function() self.dronesFolded=not self.dronesFolded end)
+ end
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
  do local cap=text(self.growth,'Caption',0,0,98,24,18,V.white);cap.Text='Next drone';cap.FontFace=HEAVY;ink(cap) end
  self.growthValue=text(self.growth,'Progress',WIDTH-90,0,90,24,18,C.text);self.growthValue.TextXAlignment=Enum.TextXAlignment.Right;self.growthValue.FontFace=HEAVY
@@ -650,7 +672,7 @@ function HUD:stepBiome(now: number)
   self.biomeShown=id;self.biomeAt=now
   if not title then
    title={}
-   local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,64)
+   local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,TOP_Y+100*CARD_SCALE+56)
    g.Size=UDim2.fromOffset(200,48);g.BackgroundTransparency=1;g.GroupTransparency=1;g.Parent=self.refs.root
    local swatch=frame(g,'Swatch',C.bone);swatch.Size=UDim2.fromOffset(48,48)
    if self.flat then self.flat.grain(swatch,.1) end
@@ -683,7 +705,7 @@ function HUD:stepBiome(now: number)
   title.width=w;title.plate.Size=UDim2.fromOffset(w,48);title.gui.Size=UDim2.fromOffset(48+w,48)
  end
  title.gui.GroupTransparency=1-alpha
- title.gui.Position=UDim2.new(.5,0,0,64-8*(1-alpha))
+ title.gui.Position=UDim2.new(.5,0,0,TOP_Y+100*CARD_SCALE+56-8*(1-alpha))
 end
 function HUD:animate(dt)
  local reduced=Players.LocalPlayer:GetAttribute('ReducedMotion')==true
@@ -703,6 +725,9 @@ function HUD:animate(dt)
    r.resources.Visible=shown>.001
    r.resources.Position=UDim2.fromOffset(math.floor(c.x-(c.sw+c.x)*(1-shown)+.5),c.y)
    r.resources.Size=UDim2.fromOffset(math.floor(c.sw+.5),math.floor(c.sh+.5))
+   -- The bag bar drops in from the top edge on the same curve.
+   self.topBar.Visible=shown>.001
+   self.topBar.Position=UDim2.new(.5,0,0,math.floor(TOP_Y-(TOP_Y+100*CARD_SCALE)*(1-shown)+.5))
   end
   for row,a in pairs(self.rows or {}) do
    local u=now-a.at
@@ -1002,12 +1027,14 @@ local DRONE_GROUPS={{key='Mining',name='Mining'},{key='Vacuum',name='Vacuum'},{k
 -- small tile: its battery bar (green, red when low), and under it, if it
 -- holds something, a bar in its shell's own colour. Tiles sit in rows under
 -- their shell's heading; no words per drone.
-local HEAD_H,TITLE_H=18,22
+local TITLE_H=22
 -- (Owner, Nov 30: "give the drone info bar numbers next to relevant bars
 -- (no outline and small) make sure if there are multiuple drones than the
 -- drone bars are vertically stacked".) One drone under another; each bar
 -- with a small plain number after it.
-local TILE_W,BAR_H,BAR_GAP,TILE_GAP=150,7,3,6
+local TILE_W,BAR_H,BAR_GAP,TILE_GAP=96,6,2,6
+-- A shell's row: its name (and count) on the left, its bars after.
+local ROW_NAME_W,ROW_H,ROW_GAP=84,16,4
 local NUM_FONT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local GO_TOP,GO_BOTTOM=Color3.fromRGB(150,255,170),Color3.fromRGB(40,200,104)
 local LOW_TOP,LOW_BOTTOM=Color3.fromRGB(255,150,140),Color3.fromRGB(232,46,70)
@@ -1072,57 +1099,72 @@ function HUD:updateDrones(world: Instance,width: number): number
    end
   end
  end
+ -- (Owner, Nov 30: "make the drone summary screen much less complicated
+ -- and take up less the screen. ad an arrow to dismiss or bring it out".)
+ -- One row per shell: its name and count, one battery bar (the group's
+ -- average; red if any of them is low, pulsing while one naps) and, for a
+ -- shell that holds something, one thin bar in its colour under it. The
+ -- arrow by the title folds the rows away and brings them back.
  local y=TITLE_H
- local heads,tiles=0,0
+ local rows,total=0,0
  local clock=os.clock()
+ local open=not self.dronesFolded
  for _,g in ipairs(DRONE_GROUPS) do
   local list=groups[g.key]
-  if #list>0 then
-   table.sort(list,function(a,b) return a.id<b.id end)
-   heads+=1
-   local head=self.droneHeads[heads]
-   if not head then
-    head=text(self.dronePanel,'Heading',0,0,WIDTH,HEAD_H,14,V.white);head.FontFace=HEAVY;head.TextTransparency=.1
-    local s=ink(head,1.2);s.Transparency=.5
-    self.droneHeads[heads]=head
+  total+=#list
+  if #list>0 and open then
+   rows+=1
+   local row=self.droneRows[rows]
+   if not row then
+    local f=frame(self.dronePanel,'Shell',V.ink);f.BackgroundTransparency=1
+    local name=text(f,'Name',0,0,ROW_NAME_W,ROW_H,13,V.white);name.FontFace=HEAVY;name.TextTransparency=.1
+    do local st=ink(name,1);st.Transparency=.55 end
+    local bar=frame(f,'Bars',V.ink);bar.BackgroundTransparency=1;bar.Position=UDim2.fromOffset(ROW_NAME_W,0)
+    local _,bf,bg,bn=miniBar(bar,0)
+    local st,sf,sg,sn=miniBar(bar,BAR_H+BAR_GAP)
+    row={frame=f,name=name,bars=bar,batt=bf,battG=bg,battN=bn,storeTrack=st,store=sf,storeG=sg,storeN=sn}
+    self.droneRows[rows]=row
    end
-   head.Visible=true;head.Position=UDim2.fromOffset(0,y);head.Text=g.name;y+=HEAD_H
+   local battery,low,charging,store,stored,num=0,false,false,0,0,nil
    for _,d in ipairs(list) do
-    tiles+=1
-    local tile=self.droneRows[tiles]
-    if not tile then
-     local f=frame(self.dronePanel,'Drone',V.ink);f.BackgroundTransparency=1;f.Size=UDim2.fromOffset(TILE_W,BAR_H*2+BAR_GAP)
-     local _,bf,bg,bn=miniBar(f,0)
-     local st,sf,sg,sn=miniBar(f,BAR_H+BAR_GAP)
-     f.Size=UDim2.fromOffset(TILE_W+76,BAR_H*2+BAR_GAP)
-     tile={frame=f,batt=bf,battG=bg,battN=bn,storeTrack=st,store=sf,storeG=sg,storeN=sn}
-     self.droneRows[tiles]=tile
-    end
-    tile.frame.Visible=true
-    tile.frame.Position=UDim2.fromOffset(0,y)
-    y+=(d.store and BAR_H*2+BAR_GAP or BAR_H)+TILE_GAP
     local level=d.battery or 0
-    tile.batt.Size=UDim2.fromScale(level,1)
-    tile.battN.Text=string.format('%d%%',math.floor(level*100+.5))
-    local charging=d.state=='Sleep' or d.state=='Charging'
-    local low=level<=.25 and not charging
-    local pulse=charging and (.5+.5*math.sin(clock*5)) or 0
-    tile.battG.Color=low and ColorSequence.new(LOW_TOP,LOW_BOTTOM) or ColorSequence.new(GO_TOP:Lerp(V.white,pulse*.5),GO_BOTTOM)
-    tile.storeTrack.Visible=d.store~=nil
-    tile.storeN.Visible=d.store~=nil and d.num~=nil
-    tile.storeN.Text=d.num or ''
-    if d.store then
-     local c=d.storeColor or V.white
-     tile.store.Size=UDim2.fromScale(math.clamp(d.store,0,1),1)
-     tile.storeG.Color=ColorSequence.new(c:Lerp(V.white,.4),c)
-    end
+    battery+=level
+    local napping=d.state=='Sleep' or d.state=='Charging'
+    charging=charging or napping
+    low=low or (level<=.25 and not napping)
+    if d.store then store+=math.clamp(d.store,0,1);stored+=1 end
+    if #list==1 then num=d.num end
    end
-   y+=4
+   battery/=#list
+   local hasStore=stored>0
+   local h=hasStore and BAR_H*2+BAR_GAP or BAR_H
+   local rowH=math.max(ROW_H,h)
+   row.frame.Visible=true;row.frame.Position=UDim2.fromOffset(0,y);row.frame.Size=UDim2.fromOffset(WIDTH,rowH)
+   row.name.Text=#list>1 and (g.name..' '..#list) or g.name
+   row.name.Size=UDim2.fromOffset(ROW_NAME_W,rowH)
+   row.bars.Position=UDim2.fromOffset(ROW_NAME_W,math.floor((rowH-h)/2))
+   row.bars.Size=UDim2.fromOffset(TILE_W+40,h)
+   row.batt.Size=UDim2.fromScale(battery,1)
+   row.battN.Text=string.format('%d%%',math.floor(battery*100+.5))
+   local pulse=charging and (.5+.5*math.sin(clock*5)) or 0
+   row.battG.Color=low and ColorSequence.new(LOW_TOP,LOW_BOTTOM) or ColorSequence.new(GO_TOP:Lerp(V.white,pulse*.5),GO_BOTTOM)
+   row.storeTrack.Visible=hasStore
+   row.storeN.Visible=hasStore and num~=nil
+   row.storeN.Text=num or ''
+   if hasStore then
+    local c=STORE[g.key] or V.white
+    row.store.Size=UDim2.fromScale(store/stored,1)
+    row.storeG.Color=ColorSequence.new(c:Lerp(V.white,.4),c)
+   end
+   y+=rowH+ROW_GAP
   end
  end
- for i=heads+1,#self.droneHeads do self.droneHeads[i].Visible=false end
- for i=tiles+1,#self.droneRows do self.droneRows[i].frame.Visible=false end
- return tiles>0 and y or 0
+ for i=rows+1,#self.droneRows do self.droneRows[i].frame.Visible=false end
+ if self.droneToggle then
+  local t=open and '\u{25BC}' or '\u{25B6}'
+  if self.droneToggle.Text~=t then self.droneToggle.Text=t end
+ end
+ return total>0 and y or 0
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local r=self.refs;local w=view.X
@@ -1191,7 +1233,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- beside "Buy your first Mining Drone · $10" it read as the same drone.)
  -- (The money-to-next-drone row is gone: owner, Nov 29 later.)
  local growthVisible=false and growth~=nil and sold==true
- local cargoHeight=self:updateBackpack(p,Players.LocalPlayer,world,now,width,fighting)
+ local cargoHeight=self:updateBackpack(p,Players.LocalPlayer,world,now,BAR_WIDTH,fighting)
  -- (Owner, Nov 30: the bar heads the card; the count, then cash, under it.)
  local top=0
  -- (Owner, Nov 26: "the main UI ... should not include depth, or the next
@@ -1217,7 +1259,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   -- Ready: the bar turns to live grain.
   if self.goalGrain then self.goalGrain.ImageTransparency=ready and .45 or 1 end
  end
- local cashY=cargoHeight+4
+ local cashY=0
  for _,entry in ipairs(self.wallets) do if entry.key=='Money' then entry.tile.Position=UDim2.fromOffset(0,cashY) end end
  local afterCargo=cashY+(shown>0 and moneyHeight+4 or 0)
  -- (No Depth row either, owner Nov 26.)
@@ -1263,7 +1305,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  self.card=card
  if card.want~=(not up) then card.want=not up;card.at=os.clock() end
  card.x=12;card.y=sideY;card.w=width+pad*2;card.h=height+pad*2
- self.cargo.Position=UDim2.fromOffset(0,top+goalHeight);self.cargo.Size=UDim2.fromOffset(width,cargoHeight)
+ self.cargo.Position=UDim2.fromOffset(0,0);self.cargo.Size=UDim2.fromOffset(BAR_WIDTH,cargoHeight)
+ self.topBar.Size=UDim2.fromOffset(BAR_WIDTH,cargoHeight)
  self:present(self.battery,batteryVisible,UDim2.fromOffset(0,afterCargo),UDim2.fromOffset(width,rowHeight))
  self:present(self.growth,growthVisible,UDim2.fromOffset(0,afterCargo+(batteryVisible and 1 or 0)*rowHeight),UDim2.fromOffset(width,rowHeight))
  self.depth.Visible=depthVisible
@@ -1288,7 +1331,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local charge=math.floor(100*activity.battery/math.max(1,activity.maxBattery)+.5)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'
  self.batteryValue.TextColor3=activity.charging>0 and V.go or charge<25 and V.luck or V.white
- r.cargoText.Position=UDim2.fromOffset(0,46);r.cargoText.Size=UDim2.fromOffset(width,24);r.cargoText.TextSize=20
+ r.cargoText.Position=UDim2.fromOffset(0,46);r.cargoText.Size=UDim2.fromOffset(BAR_WIDTH,24);r.cargoText.TextSize=20
  local working=activity.assigned;local delivering=activity.delivering
  local pin=Players.LocalPlayer:GetAttribute('MA_Selector')
  local pinned=pin~=nil

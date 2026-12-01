@@ -1155,6 +1155,26 @@ for _,f in ipairs(scene.fields) do
  else seedField(field) end
  field.model:SetAttribute('AlwaysUnlocked',field.cfg.AlwaysUnlocked==true)
 end
+-- (Owner, Nov 30: "fix z fighting in the main world".) The hub's Plaza and
+-- the station slabs were authored with their tops at 4.14 and the paths
+-- under them at 4.13: one hundredth of a stud apart, and two colours
+-- flickered wherever a path ran under one. They stand .08 higher now
+-- (before the kiosks are set on them, which read the slab tops). Only a
+-- piece still that close to a path's top moves, so this never adds up.
+function scene.liftHubLandings()
+ local map=scene.map;if not map then return end
+ local square=map:FindFirstChild('HubSquare',true)
+ local path=square and square:FindFirstChild('Path')
+ if not (path and path:IsA('BasePart')) then return end
+ local pathTop=path.Position.Y+path.Size.Y/2
+ for _,c in ipairs(map:GetDescendants()) do
+  if c:IsA('Part') and (c.Name=='Plaza' or (c.Name:match('Slab$') and c.Name~='TestBedSlab')) then
+   local top=c.Position.Y+(c.Shape==Enum.PartType.Cylinder and c.Size.X or c.Size.Y)/2
+   if math.abs(top-pathTop)<.06 then c.CFrame=c.CFrame+Vector3.new(0,pathTop+.09-top,0) end
+  end
+ end
+end
+pcall(scene.liftHubLandings)
 -- Visible depot counters, shared with edit-time and in-session repair tooling.
 local shopStations=ShopStands.mount(scene.map,home,scene.packStation)
 -- Only the shop, the seller and the drone bay stand in the hub (owner, Nov 29).

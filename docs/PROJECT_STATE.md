@@ -1,3 +1,13 @@
+## November 30 (latest) — music off at the start; the bag bar at the top of the screen; a small Drones list that folds away; hub z-fighting
+
+Owner, Nov 30: "make music muted by default and you press the button to turn them on", "make sure the main ui backback bar is on THE TOP of the screen not the right", "make the drone summary screen much less complicated and take up less the screen. ad an arrow to dismiss or bring it out", "fix z fighting in the main world". On `main`, not published.
+
+- **Music** (`Soundscape`, `Client`): `musicMuted` starts true. The sound button (top right, three bars) now toggles music (`Soundscape:pressSoundButton`; a press also lifts a mute-all). Its bars stand only while music plays (`onSoundChanged`). M still mutes everything and sets `MA_AllMuted` (`tools/studio_play.py` unchanged). The Crew screen's Music/Effects buttons still work.
+- **Bag bar** (`TacticalHUD`): the bar and its count live in `BagTop`, centred at the top of the screen (360 px before the 1.25 card scale), dropping in from the top edge with the card. The card on the left keeps cash and the Drones list. The weather front (`WeatherView` Front) moved down to y=112 and the biome title to under them.
+- **Drones list**: one row per shell (name and count, the group's average battery, red if any is low, pulsing while one naps; one thin bar in the shell's colour for what it holds) instead of one row per drone. An arrow by the title folds the rows away and brings them back (`FoldDrones`).
+- **Z-fighting**: the hub Plaza and every station slab had tops at 4.14 over paths at 4.13; the server lifts them to .09 over the paths at startup, before the kiosks are set on them (`scene.liftHubLandings`; the authored Edit map and the canonical file keep the old height). The grey plots lie .12 (was .04) over the hub green (`DigCube` stripes). Not changed: a colonnade cornice face and the old `Meshes/VFX`, weapon and preview models whose boxes share planes (mesh bounding boxes, mostly false hits).
+- **Verification**: compile check only; the owner tests gameplay.
+
 ## November 30 — the bar heads the card; the rock exact; chunk endings; drone rows with numbers
 
 Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 30). On `main`, installed as `68d5dbb` (not published).

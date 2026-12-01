@@ -696,7 +696,9 @@ local function stripes(k: number): any
  if k==D.HUB_K then
   -- The hub ground: one flat green piece, the grey plots laid a hair over it.
   local list={{poly=poly,color={s[5],s[6],s[7]}}}
-  for _,q in ipairs(D.hubPlotPieces()) do table.insert(list,{poly=q,color=D.HUB_COLOR,lift=.04}) end
+  -- (Lifted .12, was .04: owner, Nov 30, "fix z fighting in the main
+  -- world"; at .04 the grey and green shimmered across the plots from afar.)
+  for _,q in ipairs(D.hubPlotPieces()) do table.insert(list,{poly=q,color=D.HUB_COLOR,lift=.12}) end
   cache.grad={dx=1,dz=0,px=0,pz=1,bands={},list=list}
   return cache.grad
  end

@@ -1234,7 +1234,7 @@ local BANNER_SHAPES={
 }
 function V:buildHud()
  local gui=Instance.new('ScreenGui');gui.Name='WeatherHUD';gui.ResetOnSpawn=false;gui.DisplayOrder=4
- local frame=Instance.new('Frame');frame.Name='Front';frame.AnchorPoint=Vector2.new(.5,0);frame.Position=UDim2.new(.5,0,0,10)
+ local frame=Instance.new('Frame');frame.Name='Front';frame.AnchorPoint=Vector2.new(.5,0);frame.Position=UDim2.new(.5,0,0,112) -- under the bag bar (TacticalHUD BagTop)
  frame.AutomaticSize=Enum.AutomaticSize.XY;frame.Size=UDim2.fromOffset(0,0);frame.BackgroundColor3=HUD_DARK;frame.BackgroundTransparency=1;frame.Parent=gui
  local stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Color=rgb(255,255,255);stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.Parent=frame
  local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(0,10);pad.PaddingRight=UDim.new(0,10);pad.PaddingTop=UDim.new(0,6);pad.PaddingBottom=UDim.new(0,6);pad.Parent=frame
