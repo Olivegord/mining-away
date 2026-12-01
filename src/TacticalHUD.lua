@@ -849,7 +849,10 @@ function HUD:animate(dt)
  local rockW=math.max(0,live-taken-pendingOut-hideIn)
  local x0=px(taken+shift)
  local x1=x0+px(rockW)
- local frontX=math.max(px(cells.front or live),x1)
+ -- Everything after the chunks going out (the chunks coming in, the empty
+ -- track) holds and slides with the rock: shown this many units over.
+ local after=shift-pendingOut
+ local frontX=math.max(px((cells.front or live)+after),x1)
  self.bagTrack.Visible=not t.limitless and frontX<barW
  self.bagTrack.Position=UDim2.fromOffset(frontX,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX),barH)
  self.bagFill.Visible=not t.limitless and x1>x0
@@ -916,7 +919,8 @@ function HUD:animate(dt)
  for _,c in ipairs(cells.chunks) do
   local sp=c.spring or {off=c.dir=='out' and 1 or -1,scale=1}
   local out=c.dir=='out'
-  draw(block(c.conf),c.from,c.to,sp.off*lift,sp.scale,c.dir,out and 1-c.p or c.p,0,0)
+  local o=out and 0 or after
+  draw(block(c.conf),c.from+o,c.to+o,sp.off*lift,sp.scale,c.dir,out and 1-c.p or c.p,0,0)
  end
  for _,g in ipairs(cells.ghosts) do
   local age=now-g.at
