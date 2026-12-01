@@ -215,7 +215,7 @@ function G.ground(ctx: any)
    local seed=(D.BIOME_SEEDS :: {{number}})[k]
    local sheen=D.BIOMES[seed[3]].reflect or 0
    local color=Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3])
-   local top=D.GROUND+D.SKIN_LIFT+(pt.lift or 0)+(D.biomeRise and D.biomeRise(k) or 0) -- on its terrace, as the server's
+   local top=D.GROUND+D.SKIN_LIFT+(pt.lift or 0)
    for i=i0,i1 do
     for j=j0,j1 do
      if not covered[D.chunkKey(i,j)] then

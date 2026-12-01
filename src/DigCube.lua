@@ -383,7 +383,7 @@ function D.landmarkMove(name: string): CFrame?
    for _,s in ipairs(D.landmarkSites()) do
     if s.name==name then
      local from=Vector3.new(l.at[1],D.GROUND,l.at[2])
-     local to=Vector3.new(s.x,D.GROUND+D.terraceLift(s.x,s.z),s.z) -- on its terrace
+     local to=Vector3.new(s.x,D.GROUND,s.z)
      -- authored: facing +X (the hub was east of the authored spot)
      local a=CFrame.lookAt(from,from+Vector3.xAxis)
      local b=CFrame.lookAt(to,to+Vector3.new(s.face[1],0,s.face[2]))
@@ -579,34 +579,6 @@ function D.lockedAt(x: number,z: number): boolean
  local b=D.BIOMES[D.biomeAt(x,z)[3]]
  return b~=nil and b.ore~=nil and b.ore>D.UNLOCKED_ORE
 end
--- Terraces (owner, Nov 29: "even when testing MYSELF running into the walls
--- are abrupt. the issue is the ground is all flat ... what if each zone was
--- one layer taller than the last! so you are in like a valley"; then "steps
--- should be a 3rd of their size ... keep everything on the same grid ...
--- just have the top cell be shorter or bigger depending on the height
--- difference. so after the top cell everybody is on the same grid again";
--- "EVERY zone should have a step ... everything past green"). Each ore
--- ring stands TERRACE_STEP higher than the one inside it: grass and the hub
--- at GROUND, Amber one step, Ruby two, Quartz three, Violet four, Diamond
--- five. Only the top of the ground moves: in a chunk the top layer's cells
--- are taller by their ring's rise (D.build) and every layer under them
--- stays where it was, on one grid everywhere. Unrendered ground is raised
--- by solid risers (Server scene.digRisers) under the lifted biome skins.
--- A step can be jumped; the veil and the walls still gate locked rings.
-D.TERRACE_STEP=14/3 -- studs: a third of the first try's 14
--- Studs biome region k stands over GROUND.
-function D.biomeRise(k: number?): number
- if not D.GROUND_GRADIENT or not D.BIOME_SEEDS or not k or k==0 or k==D.HUB_K then return 0 end
- local s=(D.BIOME_SEEDS :: {{number}})[k]
- local b=s and D.BIOMES[s[3]]
- return (b and b.ore or 0)*D.TERRACE_STEP
-end
--- Studs the ground at x,z stands over GROUND.
-function D.terraceLift(x: number,z: number): number
- if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return 0 end
- local _,k=D.biomeAt(x,z)
- return D.biomeRise(k)
-end
 -- The straight edges between locked and open ground: {x1,z1,x2,z2,k} with
 -- k the locked biome behind the edge. Each Voronoi edge belongs to one
 -- locked cell; the field's own rim is left out.
@@ -784,8 +756,7 @@ function D.groundAt(x: number,z: number): (number,number,number)
  end
  return c[1],c[2],c[3]
 end
--- The ground's patches inside a rectangle: {poly, color, lift (a plot's
--- hair), rise (its ring's terrace, D.biomeRise)} each.
+-- The ground's patches inside a rectangle: {poly, color} each.
 function D.groundPieces(x0: number,z0: number,x1: number,z1: number): {any}
  local out={}
  for _,b in ipairs(D.biomePieces(x0,z0,x1,z1)) do
@@ -793,7 +764,7 @@ function D.groundPieces(x0: number,z0: number,x1: number,z1: number): {any}
    local piece=D.clipRect(p.poly,x0,z0,x1,z1)
    -- (lift too: the grey plots lie a hair over the hub's green; without it
    -- the two were coplanar on chunk columns and z-fought.)
-   if #piece>=3 then table.insert(out,{poly=piece,color=p.color,lift=p.lift,rise=D.biomeRise(b.k)}) end
+   if #piece>=3 then table.insert(out,{poly=piece,color=p.color,lift=p.lift}) end
   end
  end
  return out
@@ -1359,18 +1330,8 @@ function D.build(seed: number,opts: any?)
      radiusMax=math.max(radiusMax,math.sqrt((v[1]-cx)^2+(v[2]-cz)^2))
      minX=math.min(minX,v[1]);maxX=math.max(maxX,v[1]);minZ=math.min(minZ,v[2]);maxZ=math.max(maxZ,v[2])
     end
-    -- A top cell stands as tall as the highest terrace under it (D.terraceLift
-    -- at its corners and middle), so a cut through it takes the risers' rock
-    -- too; the layers under it keep the one grid.
-    local top1=y1
-    if L==1 and D.GROUND_GRADIENT and D.BIOME_SEEDS then
-     local ox,oz=cube.offsetX,cube.offsetZ
-     local rise=D.terraceLift(cx+ox,cz+oz)
-     for _,v in ipairs(c.poly) do rise=math.max(rise,D.terraceLift(v[1]+ox,v[2]+oz)) end
-     top1=y1+rise
-    end
     local cell={id=0,layer=L,seedIndex=i,poly=c.poly,labels=c.labels,area=area,cx=cx,cz=cz,radius=radiusMax,
-     minX=minX,maxX=maxX,minZ=minZ,maxZ=maxZ,y0=y0,y1=top1,neighbors={},across={},boundary=false,ore=0,hp=0,shade=0,sink=0}
+     minX=minX,maxX=maxX,minZ=minZ,maxZ=maxZ,y0=y0,y1=y1,neighbors={},across={},boundary=false,ore=0,hp=0,shade=0,sink=0}
     table.insert(cube.cells,cell);cell.id=#cube.cells
     table.insert(layer.cells,cell.id)
    end
@@ -1403,7 +1364,7 @@ function D.build(seed: number,opts: any?)
    end
    local hardness=1+D.HARDNESS_PER_LAYER*(L-1)
    -- (Deep-coloured ground is tougher: D.groundHardMul.)
-   cell.hp=math.max(2,cell.area*(cell.y1-y0)*D.HP_SCALE*hardness*D.groundHardMul(cell.cx+cube.offsetX,cell.cz+cube.offsetZ))
+   cell.hp=math.max(2,cell.area*(y1-y0)*D.HP_SCALE*hardness*D.groundHardMul(cell.cx+cube.offsetX,cell.cz+cube.offsetZ))
   end
   if yield then yield() end
  end

@@ -5162,9 +5162,8 @@ end
 -- its middle (the cell's own top once it is open).
 function V:surfaceOver(id: number,params: RaycastParams,rock: Instance?): Vector3
  local c=self.cube.cells[id]
- -- (From over its own top: a terrace's top cells stand taller, DigCube.terraceLift.)
- local top=self.origin+Vector3.new(c.cx,math.max(self.cube.height,c.y1)+8,c.cz)
- local hit=rock and workspace:Raycast(top,Vector3.new(0,-(math.max(self.cube.height,c.y1)+12),0),params)
+ local top=self.origin+Vector3.new(c.cx,self.cube.height+8,c.cz)
+ local hit=rock and workspace:Raycast(top,Vector3.new(0,-(self.cube.height+12),0),params)
  return hit and hit.Position or self.origin+Vector3.new(c.cx,c.y1,c.cz)
 end
 -- Gold sparkles on the rock surface above each treasure pocket still in the
@@ -6057,7 +6056,7 @@ function Field:depositMarker(dep: any): any
  local color=Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3])
  local part=Instance.new('Part');part.Name='DepositGlint';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
  part.Transparency=1;part.Size=Vector3.one*.2;part.CastShadow=false
- part.Position=Vector3.new(dep.x,DigCube.GROUND+(DigCube.terraceLift and DigCube.terraceLift(dep.x,dep.z) or 0)+1.6+dep.size*.5,dep.z)
+ part.Position=Vector3.new(dep.x,DigCube.GROUND+1.6+dep.size*.5,dep.z)
  local size=DEPOSIT_GLINT_SIZE[dep.size] or 3
  -- Studs up close, never smaller than a few pixels far off (a glint, not a speck).
  local gui=Instance.new('BillboardGui');gui.Size=UDim2.new(size*.75,10,size*.75,10);gui.LightInfluence=0;gui.AlwaysOnTop=false

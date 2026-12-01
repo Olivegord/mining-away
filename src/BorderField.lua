@@ -19,10 +19,15 @@
 -- frosted fill and fine diagonal lines of light drifting slowly along,
 -- tinted a pale shade of the locked biome's colour. Coming into reach all at
 -- once (a respawn) fades it in rather than popping.
--- Since Nov 29 the ground is terraced (DigCube.terraceLift, the server's
--- risers): each ore ring a step over the one inside it, so a locked ring's
--- border is a step up; the veil stands on the lower ring's ground there,
--- a hair out from the step's face (VEIL_OUT), "no keep the veil".
+-- Two ranges (owner, Nov 30: "the forcefield appears abruptly ... make it
+-- fade in when you are decently close. so the entire wall just appears
+-- within a large radius. then, when you get even closer, it lights up like
+-- it currently does with a SMALL radius. so you can still see further
+-- because the distant forcefield is decently transparent, but the close
+-- behavior still stays"): every border within FAR shows whole and faint
+-- (at most FAR_ALPHA), fading in over FAR_FADE studs by how far its nearest
+-- point is; within REACH the bubble lights it up as before. Each point of a
+-- wall shows the stronger of the two.
 -- Every border also has an invisible solid wall (built once, BLOCK studs
 -- tall, deep under the ground so a pit can't get under it) that stops your
 -- character: it is simulated here, so these local parts stop it. The server
@@ -32,9 +37,10 @@ local RunService=game:GetService('RunService')
 
 local B={}
 B.ENABLED=true
-B.VEIL=true -- the glowing veil by the border (Nov 28; owner, Nov 29: "no keep the veil")
-B.VEIL_OUT=.3 -- studs out from the step's face into open ground, so the two never z-fight
-B.REACH=30 -- studs: the bubble's radius; a border farther than this shows nothing
+B.REACH=18 -- studs: the bright bubble's radius (was 30; owner: "a SMALL radius")
+B.FAR=150 -- studs: a border whose nearest point is this close starts to show, whole and faint
+B.FAR_FADE=55 -- studs over which it fades in (fully faint from FAR-FAR_FADE in)
+B.FAR_ALPHA=.3 -- the faint wall's opacity at most: you see the land through it
 B.WALL=20 -- studs tall (its upper part fades); keep in step with tools/border_veil.py
 B.SINK=1 -- studs of it below the ground's top; also in tools/border_veil.py
 B.BLOCK=1200 -- the solid wall: studs tall, centred on the ground plate
@@ -62,6 +68,7 @@ local blocks: {Part}={}
 local root: Folder?=nil
 local holder: Part?=nil
 local running=false
+
 local function tint(k: number?): Color3
  local s=k and D.BIOME_SEEDS and (D.BIOME_SEEDS :: {{number}})[k]
  local c=s and Color3.fromRGB(s[5],s[6],s[7]) or Color3.new(.85,.9,1)
@@ -69,16 +76,9 @@ local function tint(k: number?): Color3
 end
 
 local function wall(s: {number}): Wall
- local a=Vector3.new(s[1],0,s[2])
- local b=Vector3.new(s[3],0,s[4])
- -- off the step's face, out into open ground (away from the locked seed),
- -- standing on that ground (its terrace)
- local seed=(D.BIOME_SEEDS :: {{number}})[s[5]]
- local out=Vector3.new(b.Z-a.Z,0,a.X-b.X).Unit
- if seed and out:Dot(Vector3.new(seed[1],0,seed[2])-(a+b)/2)>0 then out=-out end
- local m=(a+b)/2+out*3
- local y=D.GROUND+(D.terraceLift and D.terraceLift(m.X,m.Z) or 0)-B.SINK+B.WALL/2
- a+=out*B.VEIL_OUT+Vector3.new(0,y,0);b+=out*B.VEIL_OUT+Vector3.new(0,y,0)
+ local y=D.GROUND-B.SINK+B.WALL/2
+ local a=Vector3.new(s[1],y,s[2])
+ local b=Vector3.new(s[3],y,s[4])
  local len=(b-a).Magnitude
  local frame=CFrame.fromMatrix(Vector3.zero,(b-a).Unit,B.UP)
  local a0=Instance.new('Attachment');a0.Name='A';a0.Parent=holder;a0.WorldCFrame=frame+a
@@ -112,17 +112,31 @@ local function focus(): Vector3?
  return cam and cam.CFrame.Position
 end
 
--- The bubble on one wall: c studs along it is the point beside you, d your
--- distance out from its line. Each point u along it shows by how near it is
--- to you (r), in a soft bell, (1-r^2)^2, gone at REACH.
+-- The faint whole wall: by how far its nearest point is (dist).
+local function farLevel(dist: number): number
+ local t=math.clamp((B.FAR-dist)/B.FAR_FADE,0,1)
+ return B.FAR_ALPHA*t*t*(3-2*t)
+end
+
+-- One wall's transparency: c studs along it is the point beside you, d
+-- your distance out from its line. Everywhere at least the faint level
+-- (far); inside the bubble each point u shows by how near it is to you
+-- (r), in a soft bell, (1-r^2)^2, gone at REACH. Both scaled by level
+-- (the fade in after a respawn).
 local function veil(w: Wall,c: number,d: number,level: number): NumberSequence?
+ local over=math.max(0,-c,c-w.len)
+ local far=farLevel(math.sqrt(d*d+over*over))
  local R=B.REACH
  local half=math.sqrt(math.max(R*R-d*d,0))
  local u0,u1=math.max(0,c-half),math.min(w.len,c+half)
- if u1-u0<.05 then return nil end
+ if u1-u0<.05 then
+  if far*level<.002 then return nil end
+  return NumberSequence.new(1-far*level)
+ end
+ local edge=1-far*level
  local keys={}
  local first,last=u0<=.01,u1>=w.len-.01
- if not first then table.insert(keys,NumberSequenceKeypoint.new(0,1)) end
+ if not first then table.insert(keys,NumberSequenceKeypoint.new(0,edge)) end
  local n=B.SAMPLES
  for i=0,n-1 do
   local u=u0+(u1-u0)*i/(n-1)
@@ -130,10 +144,10 @@ local function veil(w: Wall,c: number,d: number,level: number): NumberSequence?
   if i==0 and first then t=0 end
   if i==n-1 and last then t=1 end
   local r2=(d*d+(u-c)*(u-c))/(R*R)
-  local o=r2<1 and (1-r2)*(1-r2)*level or 0
+  local o=math.max(far,r2<1 and (1-r2)*(1-r2) or 0)*level
   table.insert(keys,NumberSequenceKeypoint.new(t,1-o))
  end
- if not last then table.insert(keys,NumberSequenceKeypoint.new(1,1)) end
+ if not last then table.insert(keys,NumberSequenceKeypoint.new(1,edge)) end
  return NumberSequence.new(keys)
 end
 
@@ -148,7 +162,7 @@ local function step(dt: number)
   for _,w in ipairs(walls) do hide(w) end
   return
  end
- local R=B.REACH
+ local R=math.max(B.REACH,B.FAR)
  for _,w in ipairs(walls) do
   -- along (c, unclamped) and out (d) from the wall's line
   local px,pz=at.X-w.ax,at.Z-w.az
@@ -188,20 +202,15 @@ function B.refresh()
  blocks={}
  if not root or not holder then return end
  for _,s in ipairs(borders) do
-  if B.VEIL then table.insert(walls,wall(s)) end
+  table.insert(walls,wall(s))
   local a=Vector3.new(s[1],D.GROUND,s[2])
   local b=Vector3.new(s[3],D.GROUND,s[4])
-  -- set into the locked side, its face on the border (the step's face)
-  local seed=(D.BIOME_SEEDS :: {{number}})[s[5]]
-  local into=Vector3.new(b.Z-a.Z,0,a.X-b.X).Unit
-  if seed and into:Dot(Vector3.new(seed[1],D.GROUND,seed[2])-(a+b)/2)<0 then into=-into end
   local p=Instance.new('Part')
   p.Name='BorderBlock';p.Anchored=true;p.CanCollide=true;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
   p.Transparency=1;p.Locked=true
   -- a little past each end, so the corners where borders meet are closed
   p.Size=Vector3.new((b-a).Magnitude+B.THICK,B.BLOCK,B.THICK)
-  local mid=(a+b)/2+into*(B.THICK/2)
-  p.CFrame=CFrame.lookAt(mid,mid+into)
+  p.CFrame=CFrame.lookAt((a+b)/2,(a+b)/2+Vector3.new(b.Z-a.Z,0,a.X-b.X))
   p.Parent=root
   table.insert(blocks,p)
  end
@@ -224,9 +233,7 @@ function B.start(ctx: any)
  local conn: RBXScriptConnection
  conn=RunService.Heartbeat:Connect(function(dt)
   if not folder.Parent then conn:Disconnect();return end
-  local ok,why=pcall(function()
-   if B.VEIL then step(dt) end
-  end)
+  local ok,why=pcall(step,dt)
   if not ok and not warned then warned=true;warn('[Border] '..tostring(why)) end
  end)
 end
