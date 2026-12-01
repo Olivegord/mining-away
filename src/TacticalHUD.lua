@@ -873,6 +873,7 @@ function HUD:animate(dt)
  --    rock waits where it was until it has gone, then slides left.
  -- The rock is always drawn exactly its size: only its place moves.
  local WHITEN,DROP_IN,LEAVE=.18,.6,.45
+ local BEHIND_FADE=.3 -- the track fading in behind a whitened chunk going out
  local holdOut,pendingOut,hideIn=0,0,0
  for i=#cells.ghosts,1,-1 do
   local g=cells.ghosts[i]
@@ -904,12 +905,29 @@ function HUD:animate(dt)
  -- Everything after the chunks going out (the chunks coming in, the empty
  -- track) holds and slides with the rock: shown this many units over.
  local after=shift-pendingOut
+ local frontX=math.max(px((cells.front or live)+after),x1)
+ self.bagTrack.Visible=not t.limitless and frontX<barW
+ self.bagTrack.Position=UDim2.fromOffset(frontX,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX),barH)
  -- (Owner, Nov 30 later: "when a segment is leaving keep the outline of
- -- the bar behind it".) The see-through track runs the bar's whole width
- -- under the rock and the chunks, so a chunk lifting out leaves the bar's
- -- shape behind it, never a hole.
- self.bagTrack.Visible=not t.limitless
- self.bagTrack.Position=UDim2.fromOffset(0,Y);self.bagTrack.Size=UDim2.fromOffset(barW,barH)
+ -- the bar behind it" and "make the bg only appear AFTER it turns white,
+ -- with a bit of fade".) Where a chunk has gone out, the see-through track
+ -- fades in once it is white, and stays while the rock slides left over it.
+ do
+  local k=0
+  for _,g in ipairs(cells.ghosts) do
+   if g.dir=='out' and g.ok then k=math.max(k,math.clamp((now-g.at)/BEHIND_FADE,0,1)) end
+  end
+  if k==0 and shift>.01 then k=1 end
+  if reduced and k>0 then k=1 end
+  local behind=self.bagBehind
+  if not behind then
+   behind=frame(self.cargo,'BagBehind',V.ink);behind.ZIndex=self.bagTrack.ZIndex;self.bagBehind=behind
+  end
+  local bx=px(taken)
+  behind.Visible=not t.limitless and k>0 and x0>bx
+  behind.Position=UDim2.fromOffset(bx,Y);behind.Size=UDim2.fromOffset(math.max(0,x0-bx),barH)
+  behind.BackgroundTransparency=1-.55*k
+ end
  self.bagFill.Visible=not t.limitless and x1>x0
  self.bagFill.Position=UDim2.fromOffset(x0,Y);self.bagFill.Size=UDim2.fromOffset(math.max(0,x1-x0),barH)
  local flash=(lowFlash or reduced) and 0 or math.clamp(1-(now-(self.bagPickupAt or -10))/.5,0,1)
@@ -1063,17 +1081,17 @@ local TITLE_H=22
 -- (no outline and small) make sure if there are multiuple drones than the
 -- drone bars are vertically stacked".) One drone under another; each bar
 -- with a small plain number after it.
-local TILE_W,BAR_H,BAR_GAP,TILE_GAP=96,6,2,6
 -- A shell's row: its name (and count) on the left, its bars after.
-local ROW_NAME_W,ROW_H,ROW_GAP=84,16,4
+local ROW_NAME_W,ROW_H,ROW_GAP=84,20,6
 -- Room between a shell's name and its bars.
-local NAME_GAP=6
+local NAME_GAP=10
 local nameWidths={}
-local function nameWidth(s: string): number
- local w=nameWidths[s]
+local function nameWidth(s: string,size: number?): number
+ local key=s..'|'..tostring(size or 13)
+ local w=nameWidths[key]
  if not w then
-  w=math.ceil(game:GetService('TextService'):GetTextSize(s,13,Enum.Font.BuilderSansExtraBold,Vector2.new(1000,100)).X)
-  nameWidths[s]=w
+  w=math.ceil(game:GetService('TextService'):GetTextSize(s,size or 13,Enum.Font.BuilderSansExtraBold,Vector2.new(1000,100)).X)
+  nameWidths[key]=w
  end
  return w
 end
@@ -1081,14 +1099,31 @@ local NUM_FONT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWe
 local GO_TOP,GO_BOTTOM=Color3.fromRGB(150,255,170),Color3.fromRGB(40,200,104)
 local LOW_TOP,LOW_BOTTOM=Color3.fromRGB(255,150,140),Color3.fromRGB(232,46,70)
 local STORE={Vacuum=Color3.fromRGB(76,182,255),Seller=Color3.fromRGB(178,124,255),Research=Color3.fromRGB(255,196,40),Charger=Color3.fromRGB(110,232,232)}
-local function miniBar(parent: Instance,y: number): (Frame,Frame,UIGradient,TextLabel)
- local track=frame(parent,'Track',V.ink);track.BackgroundTransparency=.45;track.Position=UDim2.fromOffset(0,y);track.Size=UDim2.fromOffset(TILE_W,BAR_H)
- local fill=frame(track,'Fill',V.white);fill.Size=UDim2.fromScale(0,1)
- local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
- local n=Instance.new('TextLabel');n.Name='Number';n.BackgroundTransparency=1;n.Position=UDim2.fromOffset(TILE_W+6,y+BAR_H/2-7)
- n.Size=UDim2.fromOffset(70,14);n.TextSize=12;n.FontFace=NUM_FONT;n.TextColor3=V.white;n.TextTransparency=.05
- n.TextXAlignment=Enum.TextXAlignment.Left;n.Text='';n.ZIndex=track.ZIndex;n.Parent=parent
- return track,fill,g,n
+-- (Owner, Nov 30 later: "rework the drone diagonistics thing. its really
+-- ugly".) A shell's battery is five small squares, lit green from the left
+-- (red when low, breathing while one naps), like a phone's bars; what the
+-- shell holds is one thin line in its colour under them. One line of small
+-- plain numbers after the squares: the charge, then the hold in its colour.
+local PIPS,PIP,PIP_GAP,LINE_GAP,LINE_H=5,10,2,3,3
+local PIPS_W=PIPS*PIP+(PIPS-1)*PIP_GAP
+local DRONE_NAME=15
+local function pipRow(parent: Instance): {any}
+ local pips={}
+ for k=1,PIPS do
+  local t=frame(parent,'Pip',V.ink);t.BackgroundTransparency=.55
+  t.Size=UDim2.fromOffset(PIP,PIP);t.Position=UDim2.fromOffset((k-1)*(PIP+PIP_GAP),0)
+  local f=frame(t,'Fill',V.white);f.Size=UDim2.fromScale(0,1)
+  local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=f
+  pips[k]={track=t,fill=f,gradient=g}
+ end
+ return pips
+end
+local function smallNumber(parent: Instance,name: string): TextLabel
+ local n=Instance.new('TextLabel');n.Name=name;n.BackgroundTransparency=1
+ n.Size=UDim2.fromOffset(44,PIP);n.TextSize=12;n.FontFace=NUM_FONT;n.TextColor3=V.white
+ n.TextXAlignment=Enum.TextXAlignment.Left;n.TextYAlignment=Enum.TextYAlignment.Center;n.Text=''
+ n.ZIndex=(parent:IsA('GuiObject') and parent.ZIndex or 1)+1;n.Parent=parent
+ return n
 end
 function HUD:updateDrones(world: Instance,width: number): number
  local me=Players.LocalPlayer
@@ -1159,12 +1194,18 @@ function HUD:updateDrones(world: Instance,width: number): number
    local row=self.droneRows[rows]
    if not row then
     local f=frame(self.droneSheet,'Shell',V.ink);f.BackgroundTransparency=1
-    local name=text(f,'Name',0,0,ROW_NAME_W,ROW_H,13,V.white);name.FontFace=HEAVY;name.TextTransparency=.1
-    do local st=ink(name,1);st.Transparency=.55 end
-    local bar=frame(f,'Bars',V.ink);bar.BackgroundTransparency=1;bar.Position=UDim2.fromOffset(ROW_NAME_W,0)
-    local _,bf,bg,bn=miniBar(bar,0)
-    local st,sf,sg,sn=miniBar(bar,BAR_H+BAR_GAP)
-    row={frame=f,name=name,bars=bar,batt=bf,battG=bg,battN=bn,storeTrack=st,store=sf,storeG=sg,storeN=sn}
+    local name=text(f,'Name',0,0,ROW_NAME_W,ROW_H,DRONE_NAME,V.white);name.FontFace=HEAVY;name.TextTruncate=Enum.TextTruncate.None
+    do local st=ink(name,1.5);st.Transparency=.35 end
+    local count=text(f,'Count',0,0,30,ROW_H,12,V.white);count.FontFace=NUM_FONT;count.TextTransparency=.25
+    local bar=frame(f,'Bars',V.ink);bar.BackgroundTransparency=1
+    local pips=pipRow(bar)
+    local line=frame(bar,'Hold',V.ink);line.BackgroundTransparency=.55
+    line.Position=UDim2.fromOffset(0,PIP+LINE_GAP);line.Size=UDim2.fromOffset(PIPS_W,LINE_H)
+    local lineFill=frame(line,'Fill',V.white);lineFill.Size=UDim2.fromScale(0,1)
+    local lineG=Instance.new('UIGradient');lineG.Parent=lineFill
+    local battN=smallNumber(bar,'Charge');battN.Position=UDim2.fromOffset(PIPS_W+6,0)
+    local storeN=smallNumber(bar,'HoldNumber')
+    row={frame=f,name=name,count=count,bars=bar,pips=pips,line=line,lineFill=lineFill,lineG=lineG,battN=battN,storeN=storeN}
     self.droneRows[rows]=row
    end
    local battery,low,charging,store,stored,num=0,false,false,0,0,nil
@@ -1179,27 +1220,38 @@ function HUD:updateDrones(world: Instance,width: number): number
    end
    battery/=#list
    local hasStore=stored>0
-   local h=hasStore and BAR_H*2+BAR_GAP or BAR_H
-   local rowH=math.max(ROW_H,h)
+   local h=hasStore and PIP+LINE_GAP+LINE_H or PIP
+   local rowH=ROW_H
    row.frame.Visible=true;row.frame.Position=UDim2.fromOffset(0,y);row.frame.Size=UDim2.fromOffset(WIDTH,rowH)
-   row.name.Text=#list>1 and (g.name..' '..#list) or g.name
-   row.name.Size=UDim2.fromOffset(ROW_NAME_W,rowH)
-   row.barY=math.floor((rowH-h)/2)
-   nameW=math.max(nameW,nameWidth(row.name.Text))
-   row.bars.Size=UDim2.fromOffset(TILE_W+40,h)
-   row.batt.Size=UDim2.fromScale(battery,1)
+   row.name.Text=g.name
+   local nw=nameWidth(g.name,DRONE_NAME)
+   row.name.Size=UDim2.fromOffset(nw+4,rowH)
+   row.count.Visible=#list>1;row.count.Text='\u{00D7}'..#list
+   row.count.Position=UDim2.fromOffset(nw+4,1)
+   nameW=math.max(nameW,nw+(#list>1 and 4+nameWidth(row.count.Text,12) or 0))
+   row.barY=math.floor((rowH-h)/2+.5)
+   row.bars.Size=UDim2.fromOffset(PIPS_W+100,h)
+   local pulse=charging and (.5+.5*math.sin(clock*4)) or 0
+   local top,bottom=GO_TOP:Lerp(V.white,pulse*.5),GO_BOTTOM
+   if low then top,bottom=LOW_TOP,LOW_BOTTOM end
+   local seq=ColorSequence.new(top,bottom)
+   for k,pip in ipairs(row.pips) do
+    local fill=math.clamp(battery*PIPS-(k-1),0,1)
+    pip.fill.Size=UDim2.fromScale(fill,1)
+    pip.gradient.Color=seq
+   end
    row.battN.Text=string.format('%d%%',math.floor(battery*100+.5))
-   local pulse=charging and (.5+.5*math.sin(clock*5)) or 0
-   row.battG.Color=low and ColorSequence.new(LOW_TOP,LOW_BOTTOM) or ColorSequence.new(GO_TOP:Lerp(V.white,pulse*.5),GO_BOTTOM)
-   row.storeTrack.Visible=hasStore
+   row.battN.TextColor3=low and LOW_TOP or V.white
+   row.line.Visible=hasStore
    row.storeN.Visible=hasStore and num~=nil
    row.storeN.Text=num or ''
    if hasStore then
     local c=STORE[g.key] or V.white
-    row.store.Size=UDim2.fromScale(store/stored,1)
-    row.storeG.Color=ColorSequence.new(c:Lerp(V.white,.4),c)
+    row.lineFill.Size=UDim2.fromScale(math.clamp(store/stored,0,1),1)
+    row.lineG.Color=ColorSequence.new(c:Lerp(V.white,.35),c)
+    row.storeN.TextColor3=c:Lerp(V.white,.35)
+    row.storeN.Position=UDim2.fromOffset(PIPS_W+6+nameWidth(row.battN.Text,12)+8,0)
    end
-   y+=rowH+ROW_GAP
   end
  end
  for i=rows+1,#self.droneRows do self.droneRows[i].frame.Visible=false end
