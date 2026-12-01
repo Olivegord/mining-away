@@ -559,6 +559,7 @@ function V:spray(at: Vector3,specs: {any},owned: boolean)
  task.delay(3,function() anchor:Destroy() end)
 end
 function V:shockwave(at: Vector3,owned: boolean,big: boolean)
+ -- (SHARD_DARK is declared further down, so it is nil here: its colour inline.)
  if self:reduced() then return end
  self.waves=self.waves or {}
  if #self.waves>=WAVE_MAX then return end
@@ -583,7 +584,7 @@ function V:shockwave(at: Vector3,owned: boolean,big: boolean)
    if hit and hit.Normal.Y>.6 then
     local l=hit.Position-o
     local size=Vector3.new(r:NextNumber(.6,1.05),r:NextNumber(.5,.85),r:NextNumber(.45,.8))*(big and 1.3 or 1)*(1.15-.4*f)
-    local part=fxPart(self.fx,'SlamSlab',self:colorAt(l.Y-.02,l.X,l.Z):Lerp(SHARD_DARK,r:NextNumber(.12,.3)))
+    local part=fxPart(self.fx,'SlamSlab',self:colorAt(l.Y-.02,l.X,l.Z):Lerp(Color3.fromRGB(46,38,36),r:NextNumber(.12,.3)))
     part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT;part.CastShadow=true;part.Size=size;part.Transparency=1
     table.insert(wave.slabs,{part=part,dir=dir,base=hit.Position,dist=(hit.Position-at).Magnitude,size=size,
      height=r:NextNumber(.75,1.1)*(1-.45*f)*(big and 1.6 or 1),tilt=math.rad(r:NextNumber(24,42)),yaw=r:NextNumber(-.5,.5)})
@@ -592,7 +593,7 @@ function V:shockwave(at: Vector3,owned: boolean,big: boolean)
  end
  table.insert(self.waves,wave)
  -- Dust rolling out along the ground (a big break also throws a column).
- local anchor=fxPart(self.fx,'SlamDust',SHARD_DARK);anchor.Transparency=1
+ local anchor=fxPart(self.fx,'SlamDust',Color3.fromRGB(46,38,36));anchor.Transparency=1
  anchor.Size=Vector3.new(.2,2.4,2.4);anchor.CFrame=CFrame.new(at+Vector3.yAxis*.3)*CFrame.Angles(0,0,math.pi/2)
  local tone=self:colorAt(at.Y-o.Y-.02,at.X-o.X,at.Z-o.Z):Lerp(Color3.fromRGB(236,226,206),.45)
  local function dust(name: string,shape: Enum.ParticleEmitterShape,speed: {number},life: {number},size: number,n: number)
