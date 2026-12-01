@@ -384,41 +384,45 @@ function V.gear(o)
  return self
 end
 -- The Stock Shop (Shops.STOCK; owner, Nov 29: a shop "that updates every 10
--- mins", like Grow a Garden's). The Gear Shop's panel: a cell per shell with
--- its colour, its rarity word in the rarity's colour, how many are left for
--- you this round, a price and one BUY. The header counts down to the
--- restock; when it comes the cells flash and the shelf is rolled again (on
--- this client too: the shelf is a function of the round). Over the kiosk a
--- floating word counts down for everyone walking by.
+-- mins", like Grow a Garden's; Dec 1: "the format of grow a garden ... show
+-- all shells and have stock"). One long list, a row per shell, every shell
+-- always on it: its colour, its name, its rarity word in the rarity's
+-- colour, and on the right what this round left you (x3 STOCK in green, NO
+-- STOCK in red) over its price in gold. Tapping a row opens it under
+-- itself: what the shell does and one BUY. One row is open at a time. The
+-- header counts down to the restock; when it comes the rows flash and the
+-- shelf is rolled again (on this client too: the shelf is a function of the
+-- round). Over the kiosk a floating word counts down for everyone walking by.
 local OUTLINE_INK=Color3.fromRGB(26,24,30)
 local function clock(sec)
  sec=math.max(0,math.floor(sec))
  return string.format('%d:%02d',sec//60,sec%60)
 end
 function V.stock(o)
- local self={rows={},pending={},round=-1}
+ local self={rows={},pending={},round=-1,openRow=nil}
  local gui=fnew('ScreenGui',o.parent,{Name='StockShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
  local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=FC.bone,ZIndex=2})
- local HEAD,PAD,GAP,CELL=48,16,8,136
+ local HEAD,SUB,PAD,GAP,ROW,OPEN=48,32,16,8,64,128
  Flat.mesh(panel,'ore')
  local head=Flat.block(panel,FC.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
  Flat.mesh(head,'dusk')
- Flat.text(head,'STOCK',14,Flat.ON_MESH.dusk,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.3,-PAD,1,0),ZIndex=4})
- local timer=Flat.text(head,'',14,Flat.ON_MESH.dusk,{Name='Restock',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Center,
-  Position=UDim2.new(.3,0,0,0),Size=UDim2.new(.4,0,1,0),ZIndex=4})
+ Flat.text(head,'SHELL SHOP',14,Flat.ON_MESH.dusk,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
  local wallet=Flat.text(head,'$0',20,Color3.fromRGB(255,214,120),{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
-  Position=UDim2.new(.7,0,0,0),Size=UDim2.new(.3,-HEAD-PAD,1,0),ZIndex=4})
+  Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
  local close=Flat.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0)
  Flat.cross(close.root,FC.bone,2)
  local band=Flat.grainBlock(panel,Color3.new(1,1,1),.25,{Name='Band',Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,4),ZIndex=3})
  Flat.linear(band,Flat.SPECTRUM)
- local list=fnew('ScrollingFrame',panel,{Name='Grid',Position=UDim2.fromOffset(0,HEAD+4),Size=UDim2.new(1,0,1,-HEAD-4),BackgroundTransparency=1,ZIndex=3,
+ -- The restock line, floating under the band: "NEW SHELLS IN 4:32".
+ local timer=Flat.label(panel,'',18,Color3.new(1,1,1),{Name='Restock',Position=UDim2.fromOffset(0,HEAD+4),Size=UDim2.new(1,0,0,SUB),ZIndex=4})
+ Flat.outline(timer,2,OUTLINE_INK)
+ local list=fnew('ScrollingFrame',panel,{Name='List',Position=UDim2.fromOffset(0,HEAD+4+SUB),Size=UDim2.new(1,0,1,-HEAD-4-SUB),BackgroundTransparency=1,ZIndex=3,
   ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=FC.ash,CanvasSize=UDim2.new(),
   AutomaticCanvasSize=Enum.AutomaticSize.Y,VerticalScrollBarInset=Enum.ScrollBarInset.None,Selectable=false})
- local grid=fnew('UIGridLayout',list,{CellPadding=UDim2.fromOffset(GAP,GAP),CellSize=UDim2.fromOffset(200,CELL),SortOrder=Enum.SortOrder.LayoutOrder})
- fnew('UIPadding',list,{PaddingLeft=UDim.new(0,PAD),PaddingRight=UDim.new(0,PAD),PaddingTop=UDim.new(0,PAD),PaddingBottom=UDim.new(0,PAD)})
+ fnew('UIListLayout',list,{Padding=UDim.new(0,GAP),SortOrder=Enum.SortOrder.LayoutOrder})
+ fnew('UIPadding',list,{PaddingLeft=UDim.new(0,PAD),PaddingRight=UDim.new(0,PAD),PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,PAD)})
  local shownMoney=0
  local function now() return workspace:GetServerTimeNow() end
  local function balance() local p=o.profile();return p and Shops.balance(p,'Quartz') or 0 end
@@ -429,12 +433,10 @@ function V.stock(o)
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  local W=math.floor(math.min(640,v.X-32))
-  local cols=W>=600 and 2 or W>=380 and 2 or 1
-  local cw=math.floor((W-PAD*2-(cols-1)*GAP)/cols)
-  grid.CellSize=UDim2.fromOffset(cw,CELL)
-  local rows=math.max(1,math.ceil(#Shops.STOCK/cols))
-  panel.Size=UDim2.fromOffset(W,math.min(HEAD+4+PAD*2+rows*CELL+(rows-1)*GAP,math.floor(v.Y-96)))
+  local W=math.floor(math.min(560,v.X-32))
+  local n=#Shops.STOCK
+  -- Tall enough for every row with one of them open: opening never scrolls.
+  panel.Size=UDim2.fromOffset(W,math.min(HEAD+4+SUB+4+PAD+(n-1)*(ROW+GAP)+OPEN,math.floor(v.Y-96)))
  end
  local function buy(row)
   local p=o.profile();if not p then return end
@@ -449,26 +451,50 @@ function V.stock(o)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
    o.notify('Need '..Flat.money(line.price-balance())..' more');return
   end
-  if o.send(line.id,round) then self.pending[line.id]=os.clock();row.price.Text='···' end
+  if o.send(line.id,round) then self.pending[line.id]=os.clock();row.buy.set('···') end
+ end
+ -- Open one row (closing the one that was open); the open row again closes it.
+ local function toggle(row)
+  local target=self.openRow~=row and row or nil
+  for _,r in ipairs(self.rows) do
+   local on=r==target
+   tween(r.cell,.22,{Size=UDim2.new(1,0,0,on and OPEN or ROW)})
+   r.cell.BackgroundTransparency=on and .1 or .3
+   r.buy.root.Selectable=on
+  end
+  self.openRow=target
+  if o.audio then o.audio:play('click') end
+  if target and UIS.GamepadEnabled then GS.SelectedObject=target.buy.root end
  end
  for i,line in ipairs(Shops.STOCK) do
   local tier=Shops.STOCK_TIERS[line.tier]
   local shell=Shops.Items.SHELLS[line.id]
-  local cell=fnew('Frame',list,{Name=line.id,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,LayoutOrder=i,ZIndex=4,ClipsDescendants=true})
+  local cell=fnew('Frame',list,{Name=line.id,Size=UDim2.new(1,0,0,ROW),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,LayoutOrder=i,ZIndex=4,ClipsDescendants=true})
   Flat.grain(cell,.05,4)
+  -- The whole top of the row is the press that opens it.
+  local hit=fnew('TextButton',cell,{Name='Open',Size=UDim2.new(1,0,0,ROW),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=8,Selectable=true})
   local swatch=Flat.block(cell,Color3.fromRGB(unpack(shell.color)),{Name='Shell',Position=UDim2.fromOffset(12,12),Size=UDim2.fromOffset(40,40),ZIndex=5})
   Flat.vivid(swatch,swatch.BackgroundColor3)
-  Flat.text(cell,string.upper(line.title),13,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(64,12),Size=UDim2.new(1,-76,0,16),
+  Flat.text(cell,string.upper(line.title),15,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(64,10),Size=UDim2.new(1,-200,0,20),
    TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=5})
   local rarity=Flat.label(cell,string.upper(tier.name),14,Color3.fromRGB(unpack(tier.color)),{Name='Rarity',TextXAlignment=Enum.TextXAlignment.Left,
-   Position=UDim2.fromOffset(64,32),Size=UDim2.new(1,-76,0,18),ZIndex=5})
+   Position=UDim2.fromOffset(64,32),Size=UDim2.new(1,-200,0,20),ZIndex=5})
   Flat.outline(rarity,2,OUTLINE_INK)
-  local row={line=line,cell=cell,swatch=swatch}
-  row.blurb=Flat.text(cell,line.blurb,12,FC.ash,{Position=UDim2.fromOffset(12,60),Size=UDim2.new(1,-24,0,16),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=5})
-  row.left=Flat.text(cell,'',12,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,78),Size=UDim2.new(1,-24,0,14),ZIndex=5})
-  row.price=Flat.text(cell,'',20,FC.soot,{FontFace=Flat.MONO_BOLD,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,12,1,-10),Size=UDim2.new(1,-100,0,30),ZIndex=5})
-  row.buy=Flat.button(cell,{text='BUY',textSize=13,size=UDim2.fromOffset(64,30),mesh='mint',onClick=function() buy(row) end})
-  row.buy.root.Name='Buy';row.buy.root.AnchorPoint=Vector2.new(1,1);row.buy.root.Position=UDim2.new(1,-12,1,-10)
+  local row={line=line,cell=cell,swatch=swatch,hit=hit}
+  -- Right: what is left for you over the price.
+  row.left=Flat.label(cell,'',16,Flat.VIVID.go,{Name='Stock',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
+   Position=UDim2.new(1,-12,0,8),Size=UDim2.fromOffset(150,22),ZIndex=5})
+  Flat.outline(row.left,2,OUTLINE_INK)
+  row.price=Flat.label(cell,'',20,Flat.VIVID.cash,{Name='Price',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
+   Position=UDim2.new(1,-12,0,30),Size=UDim2.fromOffset(150,26),ZIndex=5})
+  Flat.outline(row.price,2,OUTLINE_INK)
+  -- Opened: what it does, and BUY.
+  row.blurb=Flat.text(cell,line.blurb,13,FC.ash,{Name='Blurb',Position=UDim2.fromOffset(12,ROW+4),Size=UDim2.new(1,-196,0,OPEN-ROW-16),
+   TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=5})
+  row.buy=Flat.button(cell,{text='BUY',textSize=15,size=UDim2.fromOffset(160,44),mesh='mint',onClick=function() buy(row) end})
+  row.buy.root.Name='Buy';row.buy.root.AnchorPoint=Vector2.new(1,1);row.buy.root.Position=UDim2.new(1,-12,0,OPEN-12)
+  row.buy.root.Selectable=false
+  hit.Activated:Connect(function() toggle(row) end)
   self.rows[i]=row
  end
  function self:paint(p)
@@ -478,21 +504,26 @@ function V.stock(o)
    local line=row.line
    local left,why=Shops.stockLeft(p,round,line.id)
    local on=left>0
-   row.left.Text=on and ('x'..left..' in stock') or string.upper(why or 'Sold out')
-   row.left.TextColor3=on and FC.soot or FC.ash
-   if not self.pending[line.id] then row.price.Text=Flat.money(line.price) end
+   local stocked=(shelf[line.id] or 0)>0
+   row.left.Text=on and ('x'..left..' STOCK') or string.upper(why or 'No stock')
+   row.left.TextColor3=on and Flat.VIVID.go or Flat.VIVID.strain
+   row.price.Text=Flat.money(line.price)
+   row.price.TextTransparency=on and 0 or .4
    local afford=on and balance()>=line.price
-   row.price.TextColor3=afford and FC.soot or FC.ash
+   if not self.pending[line.id] then
+    row.buy.set(on and (afford and 'BUY '..Flat.money(line.price) or 'NEED '..Flat.money(line.price-balance())) or string.upper(why or 'No stock'))
+   end
    row.buy.set(nil,afford and FC.soot or FC.stone,afford and Flat.ON_MESH.mint or FC.ash,afford)
-   row.cell.BackgroundTransparency=(shelf[line.id] or 0)>0 and .3 or .6
-   row.swatch.BackgroundTransparency=(shelf[line.id] or 0)>0 and 0 or .6
+   row.swatch.BackgroundTransparency=stocked and 0 or .6
+   local img=row.swatch:FindFirstChild('Mesh');if img then img.ImageTransparency=stocked and 0 or .6 end
   end
  end
- -- A new round: the cells flash and a soft chime.
+ -- A new round: the rows flash in turn and a soft chime.
  function self:restocked()
   for k,row in ipairs(self.rows) do
+   local rest=row==self.openRow and .1 or .3
    row.cell.BackgroundTransparency=0
-   task.delay((k-1)*.06,function() if row.cell.Parent then tween(row.cell,.6,{BackgroundTransparency=.3}) end end)
+   task.delay((k-1)*.06,function() if row.cell.Parent then tween(row.cell,.6,{BackgroundTransparency=rest}) end end)
   end
   if o.audio then o.audio:play('sale_credit',nil,{level=.4}) end
  end
@@ -504,7 +535,7 @@ function V.stock(o)
    local mark=Shops.stockBought(p,Shops.stockRound(now()),id)..':'..Shops.gearLevel(p,row.line.gear)
    if row.mark and row.mark~=mark and self.pending[id] then
     self.pending[id]=nil
-    row.cell.BackgroundTransparency=0;tween(row.cell,.6,{BackgroundTransparency=.3})
+    row.cell.BackgroundTransparency=0;tween(row.cell,.6,{BackgroundTransparency=row==self.openRow and .1 or .3})
     if o.audio then o.audio:play('sale_gem',nil,{level=.5}) end
    end
    row.mark=mark
@@ -523,7 +554,7 @@ function V.stock(o)
    veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.7});Flat.blur(true,.35)
    panel.Position=UDim2.new(.5,0,.5,18);tween(panel,.28,{Position=UDim2.fromScale(.5,.5)})
    if o.audio then o.audio:play('click') end
-   if UIS.GamepadEnabled and self.rows[1] then GS.SelectedObject=self.rows[1].buy.root end
+   if UIS.GamepadEnabled and self.rows[1] then GS.SelectedObject=self.rows[1].hit end
   end
   if o.onVisibility then o.onVisibility() end
  end
@@ -559,8 +590,8 @@ function V.stock(o)
   if os.clock()-last<.2 then return end
   last=os.clock()
   local t=now()
-  local text='Restock in '..clock(Shops.stockLeftIn(t))
-  timer.Text=string.upper(text);signTime.Text=text
+  local left=clock(Shops.stockLeftIn(t))
+  timer.Text='NEW SHELLS IN '..left;signTime.Text='Restock in '..left
   local st=o.station()
   sign.Adornee=st;sign.Enabled=st~=nil
   local round=Shops.stockRound(t)

@@ -1,3 +1,11 @@
+## December 1 — the Shell Shop in Grow a Garden's format
+
+Owner, Dec 1: "make the drone shell refresh shop the format of grow a garden. instead of the current ui, it should show all shells and have stock like grow a garden".
+
+- **Stock Shop UI** (`ShopView.stock`): the two-column grid is now one list, a row per shell, every shell always shown (rarest last). A row has the shell's colour square, name and rarity word, and on the right `x3 STOCK` in green or `NO STOCK` / `SOLD OUT` / `YOU HAVE THE MOST` in red over the price in gold. Tapping a row opens it: what the shell does and a `BUY $300` button (or `NEED $X`). One row is open at a time. Under the header a floating `NEW SHELLS IN 4:32` counts down. The panel is tall enough for every row with one open.
+- **Unchanged**: the server stock (`Shops.STOCK`, 10-minute rounds, same shelf on every server, per-player quantities, `BuyStock`) and the kiosk countdown. The Mining shell is not sold here (it only fits a miner's body, and the `miner` gear works only for new starts).
+- **Not verified**: Studio was closed at the owner's request, so the compile check and install did not run. Run `python3 tools/studio_apply.py` when Studio is open; the owner's next Play then shows the list.
+
 ## November 30 (latest, more items) — six items, each its own shape, source and show
 
 Owner request: "add more items, and with them the research tools that generate them ... make sure they look and feel phenonomal. add the orabital laser and ramiels laser as functionally different items, and alos others ... test these items. they shouild have a chance to be found naturally and in geodes". On branch `codex/more-items`, merged to `main` and installed (not published). Research and the table of items: [ITEM_FEEL](ITEM_FEEL.md).
