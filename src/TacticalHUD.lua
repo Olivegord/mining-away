@@ -204,7 +204,7 @@ function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: 
     self.serial+=1
     self.order[conf]={dir=dir,at=self.serial}
     -- A chunk lifts out of the bar: a kick.
-    self.springs[conf]={off=0,vel=0,scale=1,svel=reduced and 0 or 6}
+    self.springs[conf]={off=0,vel=0,scale=1,svel=0} -- (no kick: owner, Nov 30 later, "the bar does not shake")
    end
   end
  end
@@ -624,7 +624,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   self.sellGuide.Size=UDim2.fromOffset(width-(self.sellArrow.Visible and 22 or 0),22)
   self.sellArrow.Position=UDim2.fromOffset(0,84)
  end
- return 74
+ return 40 -- the bar, with its count inside it
 end
 -- Every frame: the cash rolls toward its balance, a gain floats beside it,
 -- and the bag bar eases to its value (fills as rock arrives, drains on a sale).
@@ -833,8 +833,9 @@ function HUD:animate(dt)
   -- A jolt is a little hop of the bar, never a scale (owner, Nov 30: the
   -- rock "can move and bounce, but it always needs to represent the width
   -- perfectly").
-  local jolt=reduced and 0 or math.clamp(1-(now-(self.bagJolt or -10))/.22,0,1)
-  self.bagBounce=-math.floor(math.sin(jolt*math.pi)*(self.bagJoltSize or .035)*90+.5)
+  -- (Owner, Nov 30 later: "make sure the bar does not shake when
+  -- something enters it". No hop any more: the bar holds still.)
+  self.bagBounce=0
  end
  self.bagShown=shownRatio
  local lowFlash=Players.LocalPlayer:GetAttribute('ReducedFlashing')==true
@@ -903,9 +904,12 @@ function HUD:animate(dt)
  -- Everything after the chunks going out (the chunks coming in, the empty
  -- track) holds and slides with the rock: shown this many units over.
  local after=shift-pendingOut
- local frontX=math.max(px((cells.front or live)+after),x1)
- self.bagTrack.Visible=not t.limitless and frontX<barW
- self.bagTrack.Position=UDim2.fromOffset(frontX,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX),barH)
+ -- (Owner, Nov 30 later: "when a segment is leaving keep the outline of
+ -- the bar behind it".) The see-through track runs the bar's whole width
+ -- under the rock and the chunks, so a chunk lifting out leaves the bar's
+ -- shape behind it, never a hole.
+ self.bagTrack.Visible=not t.limitless
+ self.bagTrack.Position=UDim2.fromOffset(0,Y);self.bagTrack.Size=UDim2.fromOffset(barW,barH)
  self.bagFill.Visible=not t.limitless and x1>x0
  self.bagFill.Position=UDim2.fromOffset(x0,Y);self.bagFill.Size=UDim2.fromOffset(math.max(0,x1-x0),barH)
  local flash=(lowFlash or reduced) and 0 or math.clamp(1-(now-(self.bagPickupAt or -10))/.5,0,1)
@@ -975,14 +979,15 @@ function HUD:animate(dt)
  end
  for _,g in ipairs(cells.ghosts) do
   local age=now-g.at
-  local white=math.clamp(age/WHITEN,0,1)
+  -- (Owner, Nov 30 later: the white "should be instant, not a fill or
+  -- unfill".) It is white from the first frame and holds WHITEN.
+  local white=1
   local u=math.clamp((age-WHITEN)/(g.dir=='out' and LEAVE or DROP_IN),0,1)
   if g.dir=='in' then
    if g.ok then
     -- Drops into its place: down from above with a soft settle.
     local e=1-(1-u)^3
-    local settle=reduced and 0 or math.sin(u*math.pi)*.12
-    draw(block(g),g.from,g.to,(-1+e+settle*(1-u))*lift,1,'in',1,white,0)
+    draw(block(g),g.from,g.to,(-1+e)*lift,1,'in',1,white,0)
    else
     draw(block(g),g.from,g.to,-lift*(1+u),1,'in',0,white,u)
    end
@@ -1379,7 +1384,9 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local charge=math.floor(100*activity.battery/math.max(1,activity.maxBattery)+.5)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'
  self.batteryValue.TextColor3=activity.charging>0 and V.go or charge<25 and V.luck or V.white
- r.cargoText.Position=UDim2.fromOffset(0,46);r.cargoText.Size=UDim2.fromOffset(BAR_WIDTH,24);r.cargoText.TextSize=20
+ -- (Owner, Nov 30 later: "make the 6/300 text sit inside the bar".)
+ r.cargoText.Position=UDim2.fromOffset(0,0);r.cargoText.Size=UDim2.fromOffset(BAR_WIDTH,40);r.cargoText.TextSize=20
+ r.cargoText.ZIndex=self.cargo.ZIndex+8
  local working=activity.assigned;local delivering=activity.delivering
  local pin=Players.LocalPlayer:GetAttribute('MA_Selector')
  local pinned=pin~=nil
