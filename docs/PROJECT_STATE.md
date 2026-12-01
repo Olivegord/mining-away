@@ -1,3 +1,12 @@
+## November 30 (latest) — terraces out; the veil fades in whole from afar, the bright bubble only up close
+
+Owner (Nov 30): the terraces are "not the solution"; the real problem was visual: "the forcefield appears abruptly ... make it fade in when you are decently close. so the entire wall just appears within a large radius. then, when you get even closer, it lights up like it currently does with a SMALL radius". Branch `codex/zone-terraces`.
+
+- **Terraces removed**: both terrace commits (locked plateaus, then every ring a step) are taken back out of `src`; the ground is flat again. The two entries below describe work that is no longer in the game. The Stock Shop crash fix stays.
+- **Veil** (`BorderField`): every border whose nearest point is within `FAR` (150 studs) shows whole and faint, fading in over `FAR_FADE` (55) up to `FAR_ALPHA` (.3 opacity); within `REACH` (now 18, was 30) the bubble lights it as before. Each point shows the stronger of the two. Walls, the server put-back and the veil's look are unchanged.
+
+**Not verified:** how it looks in Play (the owner tests); the opacity and distances are first guesses.
+
 ## November 29 (latest, every ring a step) — the whole field terraced, one dig grid
 
 Owner (Nov 29, after the locked-only terraces): "EVERY zone should be terraced ... less than a whole chunk tho"; "steps should be a 3rd of their size. for the cells, keep everythign on the same grid ... just have the top cell be shorter or bigger depending on the height difference. so after the top cell everybody is on the same grid again"; "EVERY zone should have a step ... everything past gren". Supersedes the plateau part of the entry below. Branch `codex/zone-terraces`.
