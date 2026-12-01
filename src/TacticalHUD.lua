@@ -207,7 +207,8 @@ function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: 
    if c then
     local result=tostring(conf:GetAttribute('XferResult') or '')
     local ok=result:sub(-3)==':ok' or (c.kind=='Research' and c.p>=.85)
-    table.insert(self.ghosts,{dir=c.dir,from=c.from,to=c.to,size=c.to-c.from,at=now,ok=ok,live=units})
+    -- (The bag before this frame: it may change on the same frame the line ends.)
+    table.insert(self.ghosts,{dir=c.dir,from=c.from,to=c.to,size=c.to-c.from,at=now,ok=ok,live=self.prevUnits or units})
    end
    self.last[conf]=nil
   end
@@ -244,6 +245,7 @@ function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: 
   if c.spring then spring(c.spring,c.dir=='out' and 1 or -1,dt,reduced) end
  end
  self.chunks=chunks
+ self.prevUnits=units
  -- The five segments (for the pack's drawers).
  local level=units/cell
  local items={}
