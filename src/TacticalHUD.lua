@@ -727,7 +727,7 @@ function HUD:animate(dt)
    r.resources.Size=UDim2.fromOffset(math.floor(c.sw+.5),math.floor(c.sh+.5))
    -- The bag bar drops in from the top edge on the same curve.
    self.topBar.Visible=shown>.001
-   self.topBar.Position=UDim2.new(.5,0,0,math.floor(TOP_Y-(TOP_Y+100*CARD_SCALE)*(1-shown)+.5))
+   self.topBar.Position=UDim2.new(.5,self.topBarShift or 0,0,math.floor(TOP_Y-(TOP_Y+100*CARD_SCALE)*(1-shown)+.5))
   end
   for row,a in pairs(self.rows or {}) do
    local u=now-a.at
@@ -1305,6 +1305,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  self.card=card
  if card.want~=(not up) then card.want=not up;card.at=os.clock() end
  card.x=12;card.y=sideY;card.w=width+pad*2;card.h=height+pad*2
+ -- On a narrow screen the bar moves right just enough to clear the card.
+ self.topBarShift=math.max(0,math.ceil(card.x+card.w*CARD_SCALE+8-(w/2-BAR_WIDTH*CARD_SCALE/2)))
  self.cargo.Position=UDim2.fromOffset(0,0);self.cargo.Size=UDim2.fromOffset(BAR_WIDTH,cargoHeight)
  self.topBar.Size=UDim2.fromOffset(BAR_WIDTH,cargoHeight)
  self:present(self.battery,batteryVisible,UDim2.fromOffset(0,afterCargo),UDim2.fromOffset(width,rowHeight))
