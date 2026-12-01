@@ -1,3 +1,13 @@
+## November 30 — the bar heads the card; the rock exact; chunk endings; drone rows with numbers
+
+Owner request in [OWNER_REQUIREMENTS](OWNER_REQUIREMENTS.md) (Nov 30). On `main`, installed as `68d5dbb` (not published).
+
+- **Order** (`TacticalHUD`): the bar first, the count under it, then cash, then the Drones list.
+- **The rock is never scaled**: the card's jolt is now a small hop of the bar (`bagBounce`, position only; the UIScale is gone), and the rock is drawn exactly its units wide every frame (no eased edges). Only its place moves.
+- **Chunk endings** (`Cells` ghosts, made when a line ends; ok from `XferResult` or a research meal at 85%+; the bag from the frame before): in: the full chunk turns white (.18 s) and drops into its place with a soft settle (.6 s); the rock is held short of it until it lands, nothing else moves. Out: the emptied chunk turns white and sinks away fading (.45 s) while the rock and everything after it (chunks coming in, the track) hold their place; then they slide left together. A cancelled one floats away (in) or simply goes (out).
+- **Drones list**: one drone under another, each bar 150 px with a small plain number after it (battery %, vacuum load/cell, seller's cell or pull %, research seconds left, charger's sleeper %).
+- **Tested** (muted Play, positions read from the client's GUI): a seller-sized chunk out and an in chunk at 60%; out ends: the rock stays at 84..207 (123 px) while the chunk whitens and sinks, then slides to 22 at the same 123 px with the waiting in chunk and the track; in ends: the chunk drops to the bar, the rock stays 123 px until it lands, then 170 px (165 units). Faults found and fixed on the way: a ghost read the bag from the frame it changed (fixed with the frame before), and a waiting in chunk jumped over the held rock (now holds and slides with it).
+
 ## November 30 (latest) — terraces out; the veil fades in whole from afar, the bright bubble only up close
 
 Owner (Nov 30): the terraces are "not the solution"; the real problem was visual: "the forcefield appears abruptly ... make it fade in when you are decently close. so the entire wall just appears within a large radius. then, when you get even closer, it lights up like it currently does with a SMALL radius". Branch `codex/zone-terraces`.

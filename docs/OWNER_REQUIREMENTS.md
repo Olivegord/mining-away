@@ -4,6 +4,12 @@
 
 # Owner requirements
 
+## November 30 — the bar heads the card; numbers on the drone bars; the rock never squashes; chunks whiten, then drop in or leave and slide
+
+"ok make the main bar ui at the top 2. give the drone info bar numbers next to relevant bars (no outline and small) make sure if there are multiuple drones than the drone bars are vertically stacked. 3. for the main bar, i have noticed sometimes the thing can squash and stretch. some elemetns are fine but the bar that represeents how much ore you have should never do that. it can move and bounce, but it always needs to represent the width perfectly 4. moreover, for when ore is being added, it should not fill horizontally, rather the filled square moves downwards after it turns white with a nice slower animation. same for going out. after the respective rectangle is filled un fllied, it should turn white and either leave or enter vertically. for entering, there is no animation for the rest of the stuff. for leaving, it leaves fully, then everything slides left"
+
+Read: "at the top" as the top of the card (bar first, then the count, then cash). Built in PROJECT_STATE.
+
 ## November 29 (latest, thirteenth follow-up) — a quieter Drones panel; test the top of the card
 
 "ok for the ui, the drone panel thing is WAY too much info. there should be no text per drone. also if a drone has two bars they should be stacked. also green red is reserved for battery, use other colors for other bars finnaly, test the main ui at the top. the huge bar and the money amount. and make the text outlines on the drone panel thing less jarring"
