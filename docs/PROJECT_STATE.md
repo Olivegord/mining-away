@@ -7,6 +7,19 @@ Owner, Dec 1: "you arent thinking big enough. like systems. for example there sh
 - **The sign on a veil** (`BorderField` signShow): within 46 studs of a locked border, the ring's name in its colour and "8 / 11 DRONES" float over the stretch beside you (Builder Sans heavy, ink outline, no box).
 - **Mining drones can be bought** (`Shops.GEAR` `crew`, Crew tab, 4 levels: $400, $1,040, $2,705, $7,030; `Profile.addMiner`): each level adds a permanent starter-kind miner to the fleet in the same transaction (`purchasedDrones`). With every shell and all four, a 4-miner start reaches 21 drones.
 - **Verified**: all seven Sources compile in Studio. **Not verified**: anything in Play (the owner tests gameplay): the Gear grid with two more cells, the sign's size and height, a ring opening, the crew stopping at the depth. The Luau specs were not run (no Luau CLI on this Mac); a spec that lists the gear or sums its prices will need the two new entries. Not published.
+## December 1 (HUD on phones) — the HUD fits the screen; prestige off for players
+
+Owner, Dec 1: "no prestige, remove that for now. fix the ui. make hud readible ESPECIALLY on mobile and fix hud glitches", then "the backpack ui thing should be centered and smaller on phone". Commits 75117c2 and 0b0c2b9 on `main`, installed in shared Edit (Studio now runs 1cf6528, which includes both). Not published.
+
+- **Scale** (`TacticalHUD:update`): the card's UIScale is `1.25 × clamp(min(w/1100, h/640), .8, 1)` and the bag bar's is the same with a floor of .62. On a monitor both are 1.25 as before. In the iPhone landscape emulator (750×381) the card is 1.0 and the bag bar is .78: 279 px wide, centred in the top strip. The bar moves right only if it would reach down onto the card.
+- **Biome title**: just under the bag bar, at the bar's scale, instead of mid-screen over the drone list. Its plate width now accounts for the scale; before, the tier word was clipped.
+- **Drone list**: folded to its arrow by default on short screens (h < 500), so the card stays above the thumbstick. The numbers are 14 px with a faint thin ink edge (they were 12 px, unedged and lost on bright ground). The fold button's tap area is 44 px.
+- **Dig toolbar** (`CrewView` stepPlot, UIScale `Fit`): on a touch screen it fits between the thumbstick and jump button (170 px kept on each side, scale .55–1). On any screen it never runs past the edges.
+- **Sound button**: off shows the three bars dimmed with a line struck through them. Before, it was one flat dash that read as "minimise".
+- **CREW button hidden**: it sat over the sound button, its arrows did not cycle, and it is off the flat style. The Drone Bay and the card's list cover it. Hidden, not removed.
+- **Prestige off**: no Prestige column in the player list, no prestige HUD hint, and the server's Prestige action returns at once. The station was already retired in the hub (invisible, no prompt). The PrestigeSlab floor tile stays as map. Profile data (`prestiges`, `prestigePreview`) is untouched, so turning it back on means reverting these three lines.
+- **Verified**: compile check, plus a muted look in the phone emulator (bag bar centred and smaller, biome title whole, struck sound icon, folded list, "Walk out to dig" clear of the bottom).
+- **Not verified**: the emulator reports `KeyboardEnabled=true`, so real-phone-only branches (touch-only key hints, the thumbstick and jump-button positions) were not seen; the toolbar fit was checked by its measured size (410 px at 750 wide), not on screen while digging. Desktop sizes follow the same code path at scale 1.25 and were not re-captured.
 
 ## December 1 (release audit) — what is missing, what to scrap; each biome its own rock; first release fixes
 
