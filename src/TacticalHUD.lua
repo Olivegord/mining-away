@@ -714,7 +714,8 @@ function HUD:stepBiome(now: number)
  local age=now-(self.biomeAt or -100)
  local alpha=age<BIOME_IN and age/BIOME_IN or age<BIOME_IN+BIOME_HOLD and 1 or math.max(0,1-(age-BIOME_IN-BIOME_HOLD)/BIOME_OUT)
  title.gui.Visible=alpha>0
- local w=title.row.AbsoluteSize.X+32
+ -- (AbsoluteSize is drawn through the Fit scale; the plate is sized before it.)
+ local w=math.ceil(title.row.AbsoluteSize.X/math.max(.1,title.scale.Scale))+32
  if w>32 and w~=title.width then
   title.width=w;title.plate.Size=UDim2.fromOffset(w,48);title.gui.Size=UDim2.fromOffset(48+w,48)
  end

@@ -401,15 +401,16 @@ function F.soundMark(parent,color)
   bars[i]=new('Frame',holder,{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,(i-1)*6,1,0),Size=UDim2.new(0,4,h,0),BackgroundColor3=color or C.soot,ZIndex=holder.ZIndex})
  end
  local heights={.55,1,.75}
- -- Off: the bars lie down into one flat line.
+ local strike=new('Frame',holder,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(24,3),Rotation=-40,BackgroundColor3=color or C.soot,ZIndex=holder.ZIndex+1,Visible=false})
  return function(on)
-  -- (Off was one flat dash, which read as "minimise"; Dec 1.) Off: three
-  -- low stubs, a quiet meter, dimmed.
+  -- (Off was one flat dash, which read as "minimise"; Dec 1.) Off: the
+  -- bars stay, dimmed, with one line struck across them.
   for i,b in ipairs(bars) do
    b.Visible=true
-   b.Size=on and UDim2.new(0,4,heights[i],0) or UDim2.new(0,4,0,4)
-   b.BackgroundTransparency=on and 0 or .35
+   b.Size=UDim2.new(0,4,heights[i],0)
+   b.BackgroundTransparency=on and 0 or .6
   end
+  strike.Visible=not on
  end
 end
 -- Roblox's own prompt card (key, action, object name, rounded dark panel)
