@@ -462,6 +462,7 @@ function View:buildTools()
  local refs=self.refs
  local bar=Instance.new('Frame');bar.Name='DigToolbar';bar.BackgroundTransparency=1;bar.Visible=false
  bar.AnchorPoint=Vector2.new(.5,1);bar.Size=UDim2.fromOffset(#TOOLS*(SLOT+4)-4,SLOT+8);bar.Parent=refs.gui
+ local fit=Instance.new('UIScale');fit.Name='Fit';fit.Parent=bar
  local slots={}
  for i,tool in ipairs(TOOLS) do
   local holder=Instance.new('Frame');holder.Name='Slot_'..tool.id;holder.BackgroundTransparency=1
@@ -987,6 +988,18 @@ function View:stepPlot(now,root)
   if known then placed+=1 end
  end
  self.bar.Size=UDim2.fromOffset(math.max(1,placed)*(SLOT+4)-4,SLOT+8)
+ do
+  -- (Owner, Dec 1: "make hud readible ESPECIALLY on mobile".) The full bar
+  -- ran under the thumbstick and the jump button on a phone. On a touch
+  -- screen it fits between them (about 170 px kept each side), and on any
+  -- screen it never runs off the edges.
+  local camera=workspace.CurrentCamera
+  local vw=camera and camera.ViewportSize.X or 1200
+  local full=math.max(1,placed)*(SLOT+4)-4
+  local k=math.clamp((vw-(UIS.TouchEnabled and 340 or 40))/full,.55,1)
+  local fit=self.bar:FindFirstChild('Fit')
+  if fit and fit.Scale~=k then fit.Scale=k end
+ end
  local n=0
  for i,tool in ipairs(TOOLS) do
   local slot=self.slots[tool.id]

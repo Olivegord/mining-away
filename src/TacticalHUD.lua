@@ -377,7 +377,7 @@ function HUD.new(refs: any)
   arrow.Text='\u{25C0}'
   self.droneToggle=arrow
   local b=Instance.new('TextButton');b.Name='FoldDrones';b.BackgroundTransparency=1;b.BorderSizePixel=0
-  b.Position=UDim2.fromOffset(-6,-4);b.Size=UDim2.fromOffset(32,30);b.Text='';b.AutoButtonColor=false;b.ZIndex=arrow.ZIndex+1
+  b.Position=UDim2.fromOffset(-12,-11);b.Size=UDim2.fromOffset(44,44);b.Text='';b.AutoButtonColor=false;b.ZIndex=arrow.ZIndex+1
   b.Parent=arrow
   b.Activated:Connect(function() self.dronesFolded=not self.dronesFolded end)
  end
@@ -458,7 +458,7 @@ function HUD.nextStationHint(profile: any, pinned: boolean?, depotApproach: bool
  local packReady=price and balance>=price
  local packIncoming=price and balance+incoming>=price
  if run.packIndex==0 or showDepot then
-  local prestige=showDepot and profile.prestigePreview
+  local prestige=nil -- Prestige is off for now (owner, Dec 1).
   if prestige and prestige.eligible and (run.packIndex>0 or not packReady) then return 'Prestige ready' end
   if packReady then return 'Pack Counter ready' end
   if prestige and prestige.saleRequired and incoming>0 and prestige.earnings<prestige.saleRequired
@@ -685,8 +685,9 @@ function HUD:stepBiome(now: number)
   self.biomeShown=id;self.biomeAt=now
   if not title then
    title={}
-   local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,barY()+100*CARD_SCALE+56)
+   local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,0)
    g.Size=UDim2.fromOffset(200,48);g.BackgroundTransparency=1;g.GroupTransparency=1;g.Parent=self.refs.root
+   local gs=Instance.new('UIScale');gs.Name='Fit';gs.Parent=g;title.scale=gs
    local swatch=frame(g,'Swatch',C.bone);swatch.Size=UDim2.fromOffset(48,48)
    if self.flat then self.flat.grain(swatch,.1) end
    -- (Nov 28, vivid: no plate; the words float beside the swatch, outlined.)
@@ -718,7 +719,10 @@ function HUD:stepBiome(now: number)
   title.width=w;title.plate.Size=UDim2.fromOffset(w,48);title.gui.Size=UDim2.fromOffset(48+w,48)
  end
  title.gui.GroupTransparency=1-alpha
- title.gui.Position=UDim2.new(.5,0,0,barY()+100*CARD_SCALE+56-8*(1-alpha))
+ -- (It sat mid-screen over the drone list on a phone.) Just under the bag bar.
+ local bs=self.barScale or CARD_SCALE
+ title.scale.Scale=math.clamp(bs/CARD_SCALE,.8,1)
+ title.gui.Position=UDim2.new(.5,0,0,math.floor(barY()+(self.barHeight or 60)*bs+10-8*(1-alpha)+.5))
 end
 function HUD:animate(dt)
  -- The Drones sheet slides off the left edge and back (the arrow).
@@ -753,7 +757,7 @@ function HUD:animate(dt)
    r.resources.Size=UDim2.fromOffset(math.floor(c.sw+.5),math.floor(c.sh+.5))
    -- The bag bar drops in from the top edge on the same curve.
    self.topBar.Visible=shown>.001
-   self.topBar.Position=UDim2.new(.5,self.topBarShift or 0,0,math.floor(barY()-(barY()+100*CARD_SCALE)*(1-shown)+.5))
+   self.topBar.Position=UDim2.new(.5,self.topBarShift or 0,0,math.floor(barY()-(barY()+100*(self.barScale or CARD_SCALE))*(1-shown)+.5))
   end
   for row,a in pairs(self.rows or {}) do
    local u=now-a.at
@@ -775,7 +779,7 @@ function HUD:animate(dt)
   entry.gain.TextTransparency=entry.gainAmount>0 and math.clamp((age-1.1)/.5,0,1) or 1
   -- Just after the number (TextBounds is on screen, so drawn CARD_SCALE
   -- larger), and its outline fades with it (it stayed as a dark smudge).
-  entry.gain.Position=UDim2.fromOffset(math.floor(entry.value.TextBounds.X/CARD_SCALE+14),reduced and 4 or math.floor(4-6*math.clamp(age/1.6,0,1)+.5))
+  entry.gain.Position=UDim2.fromOffset(math.floor(entry.value.TextBounds.X/(self.uiScale or CARD_SCALE)+14),reduced and 4 or math.floor(4-6*math.clamp(age/1.6,0,1)+.5))
   entry.gain.TextXAlignment=Enum.TextXAlignment.Left
   local gainInk=entry.gain:FindFirstChild('Ink')
   if gainInk and gainInk:IsA('UIStroke') then gainInk.Transparency=entry.gain.TextTransparency end
@@ -1120,7 +1124,10 @@ local function pipRow(parent: Instance): {any}
 end
 local function smallNumber(parent: Instance,name: string): TextLabel
  local n=Instance.new('TextLabel');n.Name=name;n.BackgroundTransparency=1
- n.Size=UDim2.fromOffset(44,PIP);n.TextSize=12;n.FontFace=NUM_FONT;n.TextColor3=V.white
+ n.Size=UDim2.fromOffset(44,PIP);n.TextSize=14;n.FontFace=NUM_FONT;n.TextColor3=V.white
+ -- (Owner, Dec 1: "make hud readible". Plain 12 px numbers vanished on
+ -- bright ground; a faint thin ink edge keeps them quiet but legible.)
+ do local st=ink(n,1);st.Transparency=.45 end
  n.TextXAlignment=Enum.TextXAlignment.Left;n.TextYAlignment=Enum.TextYAlignment.Center;n.Text=''
  n.ZIndex=(parent:IsA('GuiObject') and parent.ZIndex or 1)+1;n.Parent=parent
  return n
@@ -1196,7 +1203,8 @@ function HUD:updateDrones(world: Instance,width: number): number
     local f=frame(self.droneSheet,'Shell',V.ink);f.BackgroundTransparency=1
     local name=text(f,'Name',0,0,ROW_NAME_W,ROW_H,DRONE_NAME,V.white);name.FontFace=HEAVY;name.TextTruncate=Enum.TextTruncate.None
     do local st=ink(name,1.5);st.Transparency=.35 end
-    local count=text(f,'Count',0,0,30,ROW_H,12,V.white);count.FontFace=NUM_FONT;count.TextTransparency=.25
+    local count=text(f,'Count',0,0,30,ROW_H,14,V.white);count.FontFace=NUM_FONT
+    do local st=ink(count,1);st.Transparency=.45 end
     local bar=frame(f,'Bars',V.ink);bar.BackgroundTransparency=1
     local pips=pipRow(bar)
     local line=frame(bar,'Hold',V.ink);line.BackgroundTransparency=.55
@@ -1228,7 +1236,7 @@ function HUD:updateDrones(world: Instance,width: number): number
    row.name.Size=UDim2.fromOffset(nw+4,rowH)
    row.count.Visible=#list>1;row.count.Text='\u{00D7}'..#list
    row.count.Position=UDim2.fromOffset(nw+4,1)
-   nameW=math.max(nameW,nw+(#list>1 and 4+nameWidth(row.count.Text,12) or 0))
+   nameW=math.max(nameW,nw+(#list>1 and 4+nameWidth(row.count.Text,14) or 0))
    row.barY=math.floor((rowH-h)/2+.5)
    row.bars.Size=UDim2.fromOffset(PIPS_W+100,h)
    local pulse=charging and (.5+.5*math.sin(clock*4)) or 0
@@ -1250,7 +1258,7 @@ function HUD:updateDrones(world: Instance,width: number): number
     row.lineFill.Size=UDim2.fromScale(math.clamp(store/stored,0,1),1)
     row.lineG.Color=ColorSequence.new(c:Lerp(V.white,.35),c)
     row.storeN.TextColor3=c:Lerp(V.white,.35)
-    row.storeN.Position=UDim2.fromOffset(PIPS_W+6+nameWidth(row.battN.Text,12)+8,0)
+    row.storeN.Position=UDim2.fromOffset(PIPS_W+6+nameWidth(row.battN.Text,14)+8,0)
    end
    y+=rowH+ROW_GAP
   end
@@ -1272,6 +1280,20 @@ function HUD:updateDrones(world: Instance,width: number): number
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local r=self.refs;local w=view.X
+ -- (Owner, Dec 1: "make hud readible ESPECIALLY on mobile"; "the backpack
+ -- ui thing should be centered and smaller on phone".) The card and the bag
+ -- bar fit the screen: full size on a monitor, the card down to 1x and the
+ -- bar smaller still on a phone, so both clear the touch controls.
+ local fit=math.min(w/1100,view.Y/640)
+ self.uiScale=CARD_SCALE*math.clamp(fit,.8,1)
+ self.barScale=CARD_SCALE*math.clamp(fit,.62,1)
+ -- On a short screen (a phone on its side) the drone list starts folded to
+ -- its arrow, so the card stays above the thumbstick; the arrow opens it.
+ if self.dronesFolded==nil then self.dronesFolded=view.Y<500 end
+ for _,o in {self.topBar,r.resources} do
+  local sc=o:FindFirstChild('CardScale')
+  if sc then local want=o==self.topBar and self.barScale or self.uiScale;if sc.Scale~=want then sc.Scale=want end end
+ end
  -- The first layout pass runs once the client is fully built: the boot
  -- screen may lift (Interface.Boot; marked here, the client script itself
  -- has no local register to spare).
@@ -1286,7 +1308,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local now=os.clock();local resources=p and p.run and p.run.resources or {}
  local saleOffset,saleVisible=self:pendingSaleBalances(p,now)
  local mouse=UIS:GetMouseLocation()-game:GetService('GuiService'):GetGuiInset()
- local at=r.resources.AbsolutePosition;local hover=mouse.X>=at.X and mouse.X<=at.X+width*CARD_SCALE and mouse.Y>=at.Y and mouse.Y<=at.Y+180*CARD_SCALE
+ local at=r.resources.AbsolutePosition;local hover=mouse.X>=at.X and mouse.X<=at.X+width*self.uiScale and mouse.Y>=at.Y and mouse.Y<=at.Y+180*self.uiScale
  -- Money stays on top; mineral rows that show for a moment after a sale go
  -- under everything else, so the backpack and progress rows never jump.
  local extra={}
@@ -1384,7 +1406,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  if not self.cardStyled then
   self.cardStyled=true
   -- (Owner, Nov 29: "make sure that the backpack ui is larger overall".)
-  local grow=Instance.new('UIScale');grow.Name='CardScale';grow.Scale=CARD_SCALE;grow.Parent=r.resources
+  local grow=Instance.new('UIScale');grow.Name='CardScale';grow.Scale=self.uiScale;grow.Parent=r.resources
   -- (Nov 28, vivid: no card. The words float, the cells are the blocks.)
   r.resources.BackgroundTransparency=1;r.resources.BorderSizePixel=0
   for _,v in r.resources:GetChildren() do if v:IsA('UICorner') or v:IsA('UIStroke') or v:IsA('UIGradient') then v:Destroy() end end
@@ -1409,8 +1431,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  self.card=card
  if card.want~=(not up) then card.want=not up;card.at=os.clock() end
  card.x=12;card.y=sideY;card.w=width+pad*2;card.h=height+pad*2
- -- On a narrow screen the bar moves right just enough to clear the card.
- self.topBarShift=math.max(0,math.ceil(card.x+card.w*CARD_SCALE+8-(w/2-BAR_WIDTH*CARD_SCALE/2)))
+ -- The bar stays centred. Only if it would reach down onto the card (a
+ -- narrow window that is not short) does it move right just enough to clear it.
+ self.barHeight=cargoHeight
+ local inset=game:GetService('GuiService'):GetGuiInset().Y
+ local barBottom=TOP_Y+cargoHeight*self.barScale
+ self.topBarShift=barBottom<=inset+card.y and 0 or math.max(0,math.ceil(card.x+card.w*self.uiScale+8-(w/2-BAR_WIDTH*self.barScale/2)))
  self.cargo.Position=UDim2.fromOffset(0,0);self.cargo.Size=UDim2.fromOffset(BAR_WIDTH,cargoHeight)
  self.topBar.Size=UDim2.fromOffset(BAR_WIDTH,cargoHeight)
  self:present(self.battery,batteryVisible,UDim2.fromOffset(0,afterCargo),UDim2.fromOffset(width,rowHeight))
@@ -1488,7 +1514,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- Wide enough for the line it carries (deposit and tow lines run long).
  local dockWidth=statusText and math.min(w-24,math.max(width+16,#statusText*9+36)) or width+16
  self.dock.Size=UDim2.fromOffset(dockWidth,actions*buttonHeight)
- self.dock.Position=UDim2.fromOffset(12,sideY+math.floor((height+pad*2)*CARD_SCALE+.5)+2)
+ self.dock.Position=UDim2.fromOffset(12,sideY+math.floor((height+pad*2)*self.uiScale+.5)+2)
  r.recall.Visible=showRecall;r.recall.Position=UDim2.fromOffset(0,0);r.recall.Size=UDim2.fromOffset(recallWidth,buttonHeight)
  r.evade.Visible=fighting;r.evade.Position=UDim2.fromOffset(0,showStatusRow and buttonHeight or 0);r.evade.Size=UDim2.fromOffset(width,buttonHeight)
  self.selectorStatus.Visible=statusText~=nil

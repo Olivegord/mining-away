@@ -3615,13 +3615,13 @@ function scene.leaderstats(p)
  if not stats then
   stats=Instance.new('Folder');stats.Name='leaderstats'
   local money=Instance.new('IntValue');money.Name='Money';money.Parent=stats
-  local prestige=Instance.new('IntValue');prestige.Name='Prestige';prestige.Parent=stats
   stats.Parent=pl
  end
+ -- Prestige is off for now (owner, Dec 1: "no prestige, remove that for now").
+ local old=stats:FindFirstChild('Prestige');if old then old:Destroy() end
  local profile=data(p)
- local money,prestige=stats:FindFirstChild('Money'),stats:FindFirstChild('Prestige')
+ local money=stats:FindFirstChild('Money')
  if money then money.Value=math.clamp(math.floor(Shops.balance(profile,'Quartz')),0,2^53) end
- if prestige then prestige.Value=profile.prestiges or 0 end
 end
 -- The sell stations and how close counts (the same as sellBackpack and towGems).
 function scene.sellStationNear(p)
@@ -9026,6 +9026,7 @@ local function chooseCard(p: any,pl: any,payload: any)
    if not started then p.pendingOfferTx=nil;offerReply(pl,payload,'rejected','Profile busy; try again') end
 end
 local function executePrestige(p: any,pl: any,payload: any)
+ if true then return end -- Prestige is off for now (owner, Dec 1).
  if payload.confirm~=true or type(payload.droneType)~='string' or #payload.droneType>24 or not atStation(p,scene.prestigeStation,15) then return end
  local function applyPrestige(copy: any): (any, any)
   local context: any={atDepot=true,activeEncounter=activeAssault(p),confirmed=true,droneType=payload.droneType}
