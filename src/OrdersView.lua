@@ -24,7 +24,7 @@ function V.new(o: any)
  local gui=Instance.new('ScreenGui');gui.Name='Orders';gui.ResetOnSpawn=false;gui.DisplayOrder=3
  gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Parent=player:WaitForChild('PlayerGui')
  local root=Flat.new('Frame',gui,{Name='Log',BackgroundTransparency=1,AnchorPoint=Vector2.new(1,0),
-  Position=UDim2.new(1,-16,0,150),Size=UDim2.fromOffset(V.WIDTH,400)})
+  Position=UDim2.new(1,-16,0,176),Size=UDim2.fromOffset(V.WIDTH,400)})
  local scale=Instance.new('UIScale');scale.Parent=root
  local function fit()
   local cam=workspace.CurrentCamera

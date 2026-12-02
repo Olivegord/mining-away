@@ -1,3 +1,18 @@
+## December 1 (orders, friends) — the Foreman's orders and three a day, a log on screen; friends lend clovers
+
+Owner, Dec 1: "start working on these. yes, do order, and take a page from bee swarms quests. yes, index in plot -- take grow a gardens building system and a refreshing cosmetic part shop. friend stuff", then "make sure everything looks good, unique models, fun things. this game should be good". Branch `codex/release-polish`, installed (not published).
+
+- **Orders** (`src/Orders.lua`, bundled as `Shops.Orders`): from Bee Swarm's quests, a giver's line of orders one after another, each with a few counted tasks, always on screen, turned in for a reward; and repeatables beside it.
+  - **The Foreman's line** (`Orders.STORY`, ten): First Dig (break 10, vacuum 100, earn $60), Deeper (buy Deep Dig, 20 cells on layer 2), What Is In There (a geode, an item), A Bigger Crew (8 drones), Red Ground, Down Again, Blue Ground, The Bottom, Purple Ground, Night Ground (17 drones, 100 cells in Diamond, 10 geodes). Rewards $100 to $15,000, some with an item. It stands in for the tutorial and names the next thing to do.
+  - **Daily orders** (`Orders.daily`): three a day (UTC), rolled from the day and the player, sized by the rings they had open when their day began; $250 x tier squared each, the third with an item.
+  - **Server** (`scene.orderTick`, `scene.orderClaim`, action `ClaimOrder`): counts come from where things happen: a break (`scene.digBreak`, with its layer and the ground's ore), rock into the bag (`digDustCredit`, `digDustAdd`), a sale (the counter and a seller drone), a geode's formula (`itemSource`), an item used; drones and depth are levels kept by `scene.zoneStep`, which also rolls the day and publishes `MA_Orders`. Saved as `profile.orders` (repaired in place if malformed, `Orders.state`; not part of `Profile.validate`).
+  - **The log** (`src/OrdersView.lua`, `Presentation.Orders`): down the right edge under ORDERS: each order's name (gold for the Foreman, blue for the day's), tasks with counts and a thin bar, a green CLAIM block when done; a button folds it to only what can be claimed. A claim pops the order's name and reward mid-screen.
+- **Friends** (`scene.friendsNear`, `scene.friendsWith`): each Roblox friend within 90 studs when a geode pull starts adds 2 clovers (up to the pull's most), with a notice.
+- **Checked**: compiles; one muted Play at 750x381 read from the client: the log drew all four orders with zero counts, `MA_Drones` 7, `MA_Rings` 1, `MA_DigDepth` 1, no script errors in the console's tail. At that small size the log's rectangle crossed the Studio-only Tutorial button and the SaveStatus line; it now starts 26 px lower.
+- **Seen in the console, older**: about fourteen "The experience doesn't have access permission to use asset id ..." lines and `rbxassetid://9119050085` "Asset type does not match": assets the published game cannot load until access is shared.
+- **Not built yet**: plot building with a refreshing part shop and the index on the plot; giving gems or items to a friend.
+- **Not verified**: counts moving in play, a claim, the day rolling, friend clovers (needs two accounts). The owner tests gameplay.
+
 ## December 1 (systems) — Deep Dig; drone count opens the ore rings; mining drones can be bought
 
 Owner, Dec 1: "you arent thinking big enough. like systems. for example there should be an upgrade that makes it so you can dig to the next layer (you start at only the top) ... you should add the system for drone amount unlocks areas!". Branch `codex/release-polish`.

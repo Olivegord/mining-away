@@ -1,3 +1,7 @@
+## December 1 (third follow-up) — build them: orders like Bee Swarm's quests; plot building like Grow a Garden with a refreshing part shop; friends; make it good
+
+"start working on these. yes, do order, and take a page from bee swarms quests. yes, index in plot -- take grow a gardens building system and a refreshing cosmetic part shop. friend stuff". Then: "then make sure everything looks good, unique models, fun things. this game should be good".
+
 ## December 1 (follow-up) — think in systems: a depth upgrade; drone count opens areas
 
 "you arent thinking big enough. like systems. for example there should be an upgrade that makes it so you can dig to the next layer (you start at only the top). bigger systems like this. you should add the system for drone amount unlocks areas! think much harder about what this game needs. idk how you missed those". Built as Deep Dig and the drone-count rings ([PROJECT_STATE](PROJECT_STATE.md)); the other systems proposed are in [RELEASE_AUDIT](RELEASE_AUDIT.md) §5.
