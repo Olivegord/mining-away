@@ -2504,7 +2504,10 @@ selectorView.availabilitySignature=''
 connect(RunService.Heartbeat,function(dt)
  selectorView.hudClock+=dt;if selectorView.hudClock<.2 then return end;selectorView.hudClock=0
  local view=viewport();local l=currentLayout();local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
- fleetButton.Visible=profile~=nil and not menusVisible()
+ -- (Dec 1, HUD pass: the old CREW screen sat on top of the sound button,
+ -- its arrows did not cycle and it is off the flat style; the Drone Bay and
+ -- the card's drone list cover it. Hidden, not removed.)
+ fleetButton.Visible=false
  if ShopView.bay.launcher then ShopView.bay.launcher.Visible=profile~=nil and not menusVisible() end
  fleetButton.Position=UDim2.new(1,-76,0,view.X<680 and 64 or 16)
  if inspectingFleet() and not fleetView.installed then refreshFleetInspection() end

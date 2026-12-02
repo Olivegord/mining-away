@@ -403,9 +403,12 @@ function F.soundMark(parent,color)
  local heights={.55,1,.75}
  -- Off: the bars lie down into one flat line.
  return function(on)
+  -- (Off was one flat dash, which read as "minimise"; Dec 1.) Off: three
+  -- low stubs, a quiet meter, dimmed.
   for i,b in ipairs(bars) do
-   b.Visible=on or i==1
-   b.Size=on and UDim2.new(0,4,heights[i],0) or UDim2.new(0,16,0,2)
+   b.Visible=true
+   b.Size=on and UDim2.new(0,4,heights[i],0) or UDim2.new(0,4,0,4)
+   b.BackgroundTransparency=on and 0 or .35
   end
  end
 end

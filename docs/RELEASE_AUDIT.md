@@ -26,7 +26,7 @@ Read from the code on `main` at `eb778a8`. Nothing here was play-tested. "Fixed"
 | Weather | Marks pay 25 to 60% more on gems and rubble; no HUD line says a front pays. | Open. |
 | Research shells | In stock in 25% of 10-minute rounds, one at a time: about two hours of waiting for three. | Open. |
 | "Prestige ready" | Said at $160 earned with no station to go to. | **Fixed** (silent while closed). |
-| Player list | A Prestige column of zeros for everyone. | **Fixed** (only for a player who has one). |
+| Player list | A Prestige column of zeros for everyone. | **Fixed** on `main` the same day (owner: "no prestige, remove that for now"). |
 | Keys that do nothing useful | L, C, R ("Recall [R]", "Orders cleared"), Q (Evade) and the CREW button's old Fleet screen with a cards tab are live for everyone. | Open: part of the scrap list. |
 
 ## 3. What a simple Roblox game needs
