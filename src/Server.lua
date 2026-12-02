@@ -162,7 +162,7 @@ local store=Persistence.new(adapter,{
  migrate=function(data,uid) return Pro.migrate(data,uid) end,validate=Pro.validate,
 })
 root:SetAttribute('PersistenceMode',preview and 'PREVIEW • isolated temporary profiles' or 'DataStore • session-locked')
-root:SetAttribute('Build','restore-feel-prestige')
+root:SetAttribute('Build','main')
 local function data(p: any): any return p.session.data end
 local function healthy(p: any) return p and not p.leaving and not p.busy and store:healthy(p.session) end
 local function notice(p,message)
@@ -3615,10 +3615,14 @@ function scene.leaderstats(p)
  if not stats then
   stats=Instance.new('Folder');stats.Name='leaderstats'
   local money=Instance.new('IntValue');money.Name='Money';money.Parent=stats
-  local prestige=Instance.new('IntValue');prestige.Name='Prestige';prestige.Parent=stats
   stats.Parent=pl
  end
  local profile=data(p)
+ -- A Prestige column only for someone who has one (the station is closed,
+ -- so for a new player it was a column of zeros).
+ if (profile.prestiges or 0)>0 and not stats:FindFirstChild('Prestige') then
+  local prestige=Instance.new('IntValue');prestige.Name='Prestige';prestige.Parent=stats
+ end
  local money,prestige=stats:FindFirstChild('Money'),stats:FindFirstChild('Prestige')
  if money then money.Value=math.clamp(math.floor(Shops.balance(profile,'Quartz')),0,2^53) end
  if prestige then prestige.Value=profile.prestiges or 0 end
@@ -8772,7 +8776,7 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  local fundsPack=balance>=price and balance-saleQuartz<price
  local goal=Pro.milestone(profile).earnings
  local earnsPrestige=run.quartzEarnings>=goal and run.quartzEarnings-saleQuartz<goal
- if earnsPrestige and (run.packIndex>0 or not fundsPack) then
+ if scene.prestigeOpen and earnsPrestige and (run.packIndex>0 or not fundsPack) then -- (the station is closed: nothing to be ready for)
   return 'Prestige ready'
  end
  -- Cards are tabled (Nov 25): the sale names gear it just made affordable.
@@ -9825,7 +9829,15 @@ local function commandPlayer(pl: any,action: any,payload: any)
  -- The vacuum reports several times a second; it has its own way in, never
  -- turned away by the command budget below or a busy fleet (owner, Nov 26:
  -- "stop being so STRICT with the server checking").
- if action=='CollectRubble' then scene.digCollectRubble(p,payload);return end
+ -- (Its only limit: 30 a second, far over what the vacuum sends. Each call
+ -- walks the server's rubble list, so an unbounded stream was a way to stall
+ -- the server.)
+ if action=='CollectRubble' then
+  local t=os.clock()
+  if t-(p.rubbleAt or 0)<1/30 then return end
+  p.rubbleAt=t
+  scene.digCollectRubble(p,payload);return
+ end
  -- The geode rope's press and release, never turned away either (a lost
  -- release would leave you pulling).
  if action=='GeodeRope' or action=='GeodeGame' then if characterRoot(p) then scene.geodeCommand(p,action,payload) end;return end
@@ -10139,10 +10151,26 @@ addPlayer=function(pl)
    drainPendingJoin(pl.UserId,pl);return
   end
  end
- local session,err=store:load(pl.UserId)
+ -- Release pass, Dec 1: a failed load left the player in the server with no
+ -- profile, no drones and a 12 px status line. A busy store or the last
+ -- server's lock (180 s after a crash) usually clears, so try again for a
+ -- while; if it never does, send them out with a plain message. Nothing is
+ -- ever written without a loaded profile.
+ local session,err
+ local waits={4,8,15,25,40}
+ for attempt=1,#waits+1 do
+  session,err=store:load(pl.UserId)
+  if session or not pl.Parent then break end
+  if (err~='load-unavailable' and err~='session-locked') or attempt>#waits then break end
+  pl:SetAttribute('MA_SaveStatus','Loading your save... try '..(attempt+1)..' of '..(#waits+1))
+  task.wait(waits[attempt])
+ end
  scene.loading[pl.UserId]=nil
  if not session then
-  if pl.Parent then pl:SetAttribute('MA_SaveStatus','Profile unavailable — no defaults written');pl:SetAttribute('MA_Notice',tostring(err)) end
+  if pl.Parent then
+   pl:SetAttribute('MA_SaveStatus','Profile unavailable — no defaults written');pl:SetAttribute('MA_Notice',tostring(err))
+   if not preview then pl:Kick('Your save could not be loaded, so nothing was changed. Please join again in a couple of minutes. ('..tostring(err)..')') end
+  end
   drainPendingJoin(pl.UserId,pl);return
  end
  if not pl.Parent then
@@ -10242,7 +10270,7 @@ addPlayer=function(pl)
   end
  end
  p.connection=pl.CharacterAdded:Connect(character)
- scene.claimPlot(p)
+ if not scene.claimPlot(p) then pl:SetAttribute('MA_Notice','Every plot is taken on this server. You can still dig the open field.') end
  rebuildFleet(p,spawnAt);logistics:create(p);publish(p)
  if pl.Character then task.spawn(character,pl.Character) end
 end
@@ -10363,7 +10391,12 @@ function scene.zoneStep(_dt: number)
   local hr=characterRoot(p)
   if hr then
    local pos=hr.Position
-   if DigCube.lockedAt(pos.X,pos.Z) then
+   -- Fallen through the world (under the deepest dig): back to spawn, unhurt.
+   if pos.Y<DigCube.GROUND-DigCube.HEIGHT-80 then
+    p.player.Character:PivotTo(CFrame.new((scene.spawnPosition or home)+Vector3.new(0,4,0)))
+    hr.AssemblyLinearVelocity=Vector3.zero
+    p.zoneSafe=nil
+   elseif DigCube.lockedAt(pos.X,pos.Z) then
     local humanoid=p.player.Character:FindFirstChildOfClass('Humanoid')
     local seat=humanoid and humanoid.SeatPart
     local weld=seat and seat:FindFirstChild('SeatWeld')

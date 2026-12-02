@@ -1,3 +1,13 @@
+## December 1 (release audit) — what is missing, what to scrap; each biome its own rock; first release fixes
+
+Owner, Dec 1: "think about the little things! for example the colors of rock layers and what they should look like in different biomes. exisitng systems to scrap. missing systems needed ... figure out what is missing", then "when done, also implement just a nice robloxification and get this game polishjed up". Branch `codex/release-polish`.
+
+- **The audit**: [RELEASE_AUDIT](RELEASE_AUDIT.md): six decisions that are the owner's (money's ceiling at about $35,000, rings that never open, miners that cannot be bought, prestige closed, the 4-layer test depth, no tutorial), the little things, what a Roblox game needs and does not have, and the scrap list.
+- **Rock layers** (`DigCube.BIOME_DEEP`, `BIOME_DEPTH`, `BIOME_STRATA`, `layerColor`): under its top each ore biome's rock runs from its own ground colour toward its own deep tone (Ruby wine, Amber rust, Quartz deep sea, Violet indigo, Stone slate, Diamond midnight), with 18% of the pastel ramp kept. Grass over dirt is unchanged.
+- **Save load** (`Server` addPlayer): a busy store or a locked session is tried six times over about 90 s; then the player is kicked with a plain message (not in Studio). Before, they stayed in the server with no profile.
+- **Smaller**: fallen under the world puts you at spawn (`scene.zoneStep`); a notice when every plot is taken; the rubble command is limited to 30 a second; no "Prestige ready" notice while the station is closed; the player list shows Prestige only to someone who has one; the `Build` attribute says `main`.
+- **Not verified**: Studio was in the owner's Play, so the compile check could not run before the commit; there is no Luau CLI on this Mac, so the specs were not run either (a spec that expects a failed load to answer at once now waits through the retries). The colours have not been seen in Play. Not published.
+
 ## December 1 — the Shell Shop in Grow a Garden's format
 
 Owner, Dec 1: "make the drone shell refresh shop the format of grow a garden. instead of the current ui, it should show all shells and have stock like grow a garden".

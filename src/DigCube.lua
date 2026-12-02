@@ -210,7 +210,25 @@ D.TOP_LOOK=nil :: {color:{number}}?
 -- ground in parts (Server.lua, biome ground).
 D.GROUND_GRADIENT=true -- (the name stays: false turns the biomes off)
 D.GROUND_HALF=1024 -- the field's plates run -1024..1024 in x and z
-D.GROUND_DEEP=.24 -- how far the deeper layers lean toward the biome's colour
+D.GROUND_DEEP=.24 -- (before Dec 1: how far the deeper layers leaned toward the biome's colour)
+-- Owner, Dec 1: "think about the little things! for example the colors of
+-- rock layers and what they should look like in different biomes". Under
+-- its top every ore biome showed the same three layers (dusty rose, muted
+-- purple, grey teal: the pastel ramp with a 24% lean), so a Quartz pit and
+-- a Ruby pit looked alike one layer down. Each kind's rock now runs from
+-- its own ground colour toward its own deep tone, layer by layer, and
+-- keeps a little of the pastel ramp so neighbouring layers still differ.
+D.BIOME_DEEP={
+ {104,36,82}, -- Ruby: wine
+ {140,62,38}, -- Amber: rust
+ false,false, -- Meadow: grass over dirt (DIRT)
+ {28,60,138}, -- Quartz: deep sea
+ {60,36,130}, -- Violet: indigo
+ {88,94,112}, -- Stone: cool slate
+ {20,22,44}, -- Diamond: midnight
+}
+D.BIOME_DEPTH=.72 -- how far the bottom layer runs to its deep tone
+D.BIOME_STRATA=.18 -- share of the pastel ramp kept in every layer
 D.BIOMES={
  {name='Ruby',ore=2},{name='Amber',ore=1},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3},{name='Violet',ore=4},
  {name='Stone'}, -- 7: the hub ground only (HUB_K)
@@ -810,6 +828,11 @@ function D.layerColor(cube: any,L: number,x: number,z: number): {number}
   if D.BIOMES[D.biomeAt(wx,wz)[3]].grass or (bk==D.HUB_K and not D.hubGreyAt(wx,wz)) then
    local dirt=D.DIRT[math.min(L-1,#D.DIRT)]
    return mix(c,dirt,D.DIRT_SHARE)
+  end
+  local deep=D.BIOME_DEEP[D.biomeAt(wx,wz)[3]]
+  if deep then
+   local base=mix({r,g,b},deep,D.BIOME_DEPTH*math.clamp((L-1)/math.max(1,D.LAYERS-1),0,1))
+   return mix(base,c,D.BIOME_STRATA)
   end
   local k=D.GROUND_DEEP*(1-.35*math.clamp((L-2)/math.max(1,D.LAYERS-2),0,1))
   return {c[1]+(r-c[1])*k,c[2]+(g-c[2])*k,c[3]+(b-c[3])*k}

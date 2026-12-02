@@ -1,3 +1,7 @@
+## December 1 — a release audit; the little things; then robloxify and polish
+
+"think about the little things! for example the colors of rock layers and what they should look like in different biomes. exisitng systems to scrap. missing systems needed. this game is getting close to release and i want you to figure out what is missing. so dig around, read around, and find out what this game is missing that a symple roblox gmae needs. then, it sjust polish. but i need to figure the rest out first". Then: "when done, also implement just a nice robloxification and get this game polishjed up". The findings are in [RELEASE_AUDIT](RELEASE_AUDIT.md).
+
 ## November 22 — less shake, pauses for big breaks, the old char split, rubble never rests, Ramiel hull
 
 "overall, screenshake is too much. tone it down, and reserve large shakes for big attacks. furthermore, most attacks need screenshake! for example the smasher is missing shake." "most rock splitting attacks should use the client side pause, albeit just for a little bit and only big rock formations." "reuse the OLD rock splitting animation in the old fields game loop where the rock turns black, then splits in half with an angle! ... be more creative with how rocks are broken. not everything needs to be the laser." "ramiels animation is broken in that the main pyramid model stays visible. it should immediately cut to the parts." "make sure rubble never 'rests' as soon as it stops moving it instantly starts shrinking ... use velocity for this."
