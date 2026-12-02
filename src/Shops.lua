@@ -212,10 +212,19 @@ S.GEAR={
  -- which is super cheap"). Only profiles made since then (p.newStart) see
  -- it; older saves already fly their whole starter crew. value = miners out.
  {id='miner',tab='Vacuum',title='Mining Drone',blurb='A drone that digs beside you',stat='Drones',unit='',icon='drill',color={86,190,255},max=4,cost=10,growth=6,value=function(l) return l end,show=function(p) return p and p.newStart==true end},
+ -- Owner, Dec 1: "there should be an upgrade that makes it so you can dig to
+ -- the next layer (you start at only the top)". value = the deepest layer
+ -- your pickaxe and crew cut (DigCube.LAYERS is 4, so three levels). Deeper
+ -- rock pays more and holds the better gems. Items still blast any depth.
+ {id='depth',tab='Vacuum',title='Deep Dig',blurb='Dig one layer deeper',stat='Depth',unit=' layers',icon='drill',color={255,150,60},max=3,cost=150,growth=4,value=function(l) return 1+l end},
  {id='backpack',tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=5,cost=80,growth=2.25,value=function(l) return 300+100*l end},
  {id='reach',tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
  {id='mouth',tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
  {id='rope',tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
+ -- More miners (owner, Dec 1: drone count opens the ore rings,
+ -- DigCube.RING_DRONES). Each level adds a permanent mining drone to the
+ -- fleet (Server scene.buyGear, Profile.addMiner).
+ {id='crew',tab='Crew',title='Mining Drone',blurb='Another drone that digs beside you',stat='Extra miners',unit='',icon='drill',color={86,190,255},max=4,cost=400,growth=2.6,value=function(l) return l end},
  {id='drill',tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=6,cost=90,growth=2.05,value=function(l) return 100+20*l end},
  {id='rotors',tab='Crew',title='Fast Rotors',blurb='Drones fly faster',stat='Speed',unit='%',icon='rotors',color={90,200,255},max=4,cost=120,growth=2.3,value=function(l) return 100+15*l end},
  {id='plot',tab='Crew',title='Big Plots',blurb='Your crew digs a wider patch',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=4,cost=220,growth=2.5,value=function(l) return 48+8*l end},

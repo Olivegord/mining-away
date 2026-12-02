@@ -5697,6 +5697,9 @@ function Field:shovelCell(at: Vector3): (any?,number?,string?)
   if not over then break end
   id=over
  end
+ -- Deep Dig (Shops.GEAR 'depth'): no outline and no blow on rock deeper than you can dig.
+ local depth=Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_DigDepth')
+ if type(depth)=='number' and cube.cells[id].layer>depth then return nil end
  if (cube.fixed and cube.fixed[id]) or (cube.sealed and cube.sealed[id]) or view.sealedIds[id] or (view.geodes[id] and not view.geodes[id].vein) then return nil end
  return view,id,key
 end

@@ -591,11 +591,24 @@ end
 -- 5 Diamond). Grass and the hub are never locked. The server drains health
 -- there (Server.lua, scene.zoneStep); clients draw the borders
 -- (BorderField.lua). One number for everyone for now (testing: up to Ruby).
-D.UNLOCKED_ORE=2
-function D.lockedAt(x: number,z: number): boolean
+D.UNLOCKED_ORE=1
+-- Owner, Dec 1: "you should add the system for drone amount unlocks
+-- areas!". Each ore ring opens at a number of drones (every body counts:
+-- miners and helpers). RING_DRONES[ore] is that number; Amber is open from
+-- the start. The server works out each player's ring (ringsFor, published
+-- as MA_Rings with the count as MA_Drones) and checks with it; a client
+-- sets its own UNLOCKED_ORE from MA_Rings, so its veils and walls
+-- (BorderField) are its player's.
+D.RING_DRONES={0,8,11,14,17}
+function D.ringsFor(drones: number): number
+ local open=1
+ for ore,need in ipairs(D.RING_DRONES) do if drones>=need then open=ore end end
+ return open
+end
+function D.lockedAt(x: number,z: number,unlocked: number?): boolean
  if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return false end
  local b=D.BIOMES[D.biomeAt(x,z)[3]]
- return b~=nil and b.ore~=nil and b.ore>D.UNLOCKED_ORE
+ return b~=nil and b.ore~=nil and b.ore>(unlocked or D.UNLOCKED_ORE)
 end
 -- The straight edges between locked and open ground: {x1,z1,x2,z2,k} with
 -- k the locked biome behind the edge. Each Voronoi edge belongs to one
@@ -1712,6 +1725,8 @@ function D.pick(cube: any,opts: any): (number?,number)
   -- A plot (opts.allow, its pit cells): only those, and only once all the
   -- rock over a cell is gone, so the hole is always a pit.
   if opts.allow then near=opts.allow[id]==true and D.open(cube,id) end
+  -- (Deep Dig, Shops.GEAR 'depth': no deeper than its owner can dig.)
+  if opts.maxLayer and cell.layer>opts.maxLayer then near=false end
   if near and not (opts.taken and opts.taken[id]) and not (opts.gone and opts.gone[id]) and D.diggable(cube,id,gone) then
    local w=D.DEPTH_PULL^((cell.layer-1)*depthPow)
    if opts.centerOut and opts.focusX then

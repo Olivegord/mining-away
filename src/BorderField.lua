@@ -60,7 +60,7 @@ B.GLOW=.5 -- LightEmission: lines read as light over any ground
 -- width runs along their Y, and the texture's last column is at -Y.
 B.UP=-Vector3.yAxis
 
-type Wall={beam:Beam,ax:number,az:number,ex:number,ez:number,len:number,level:number,c:number,d:number,shown:number}
+type Wall={beam:Beam,ax:number,az:number,ex:number,ez:number,len:number,level:number,c:number,d:number,shown:number,k:number}
 
 local D: any=nil
 local walls: {Wall}={}
@@ -101,7 +101,7 @@ local function wall(s: {number}): Wall
  beam.Transparency=NumberSequence.new(1)
  beam.Enabled=false
  beam.Parent=holder
- return {beam=beam,ax=s[1],az=s[2],ex=s[3]-s[1],ez=s[4]-s[2],len=len,level=0,c=math.huge,d=math.huge,shown=-1}
+ return {beam=beam,ax=s[1],az=s[2],ex=s[3]-s[1],ez=s[4]-s[2],len=len,level=0,c=math.huge,d=math.huge,shown=-1,k=s[5]}
 end
 
 local function focus(): Vector3?
@@ -151,6 +151,53 @@ local function veil(w: Wall,c: number,d: number,level: number): NumberSequence?
  return NumberSequence.new(keys)
 end
 
+-- The sign on a locked border (owner, Dec 1: drone count opens the rings):
+-- words floating over the stretch of wall beside you, the ring's name in
+-- its colour and "8 / 11 DRONES" under it, fading in within SIGN studs.
+B.SIGN=46
+local sign: any=nil
+local function signShow(w: Wall?,c: number,dist: number)
+ if not w or not root then
+  if sign and sign.gui.Enabled then sign.gui.Enabled=false end
+  return
+ end
+ if not sign then
+  local part=Instance.new('Part')
+  part.Name='BorderSign';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
+  part.Transparency=1;part.Size=Vector3.one;part.Parent=root
+  local gui=Instance.new('BillboardGui')
+  gui.Name='Sign';gui.Size=UDim2.fromOffset(360,96);gui.AlwaysOnTop=false;gui.LightInfluence=0;gui.MaxDistance=120
+  gui.Adornee=part;gui.Parent=part
+  local function words(y: number,h: number,size: number): TextLabel
+   local t=Instance.new('TextLabel')
+   t.BackgroundTransparency=1;t.Position=UDim2.fromOffset(0,y);t.Size=UDim2.new(1,0,0,h)
+   t.Font=Enum.Font.BuilderSansExtraBold;t.TextSize=size;t.TextColor3=Color3.new(1,1,1)
+   local stroke=Instance.new('UIStroke');stroke.Color=Color3.fromRGB(20,22,30);stroke.Thickness=2.5;stroke.Parent=t
+   t.Parent=gui
+   return t
+  end
+  sign={part=part,gui=gui,name=words(0,52,44),count=words(54,36,26),text=''}
+ end
+ local seed=D.BIOME_SEEDS[w.k]
+ local biome=seed and D.BIOMES[seed[3]]
+ local need=biome and biome.ore and D.RING_DRONES[biome.ore]
+ if not need then sign.gui.Enabled=false;return end
+ local have=Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_Drones')
+ local text=string.format('%d / %d DRONES',type(have)=='number' and have or 0,need)
+ if sign.text~=text..w.k then
+  sign.text=text..w.k
+  sign.name.Text=string.upper(biome.name);sign.name.TextColor3=Color3.fromRGB(seed[5],seed[6],seed[7]):Lerp(Color3.new(1,1,1),.25)
+  sign.count.Text=text
+ end
+ local fade=1-math.clamp((B.SIGN-dist)/14,0,1)
+ for _,t in ipairs({sign.name,sign.count}) do
+  t.TextTransparency=fade
+  local stroke=t:FindFirstChildOfClass('UIStroke');if stroke then stroke.Transparency=fade end
+ end
+ sign.part.CFrame=CFrame.new(w.ax+w.ex/w.len*c,D.GROUND+9,w.az+w.ez/w.len*c)
+ sign.gui.Enabled=fade<.99
+end
+
 local function hide(w: Wall)
  w.level=0;w.shown=-1
  if w.beam.Enabled then w.beam.Enabled=false end
@@ -160,9 +207,11 @@ local function step(dt: number)
  local at=focus()
  if not at then
   for _,w in ipairs(walls) do hide(w) end
+  signShow(nil,0,0)
   return
  end
  local R=math.max(B.REACH,B.FAR)
+ local nearW: Wall?,nearC: number,nearDist: number=nil,0,B.SIGN
  for _,w in ipairs(walls) do
   -- along (c, unclamped) and out (d) from the wall's line
   local px,pz=at.X-w.ax,at.Z-w.az
@@ -171,6 +220,11 @@ local function step(dt: number)
   if d>=R or c<-R or c>w.len+R then
    if w.level>0 then hide(w) end
    continue
+  end
+  do
+   local over=math.max(0,-c,c-w.len)
+   local dist=math.sqrt(d*d+over*over)
+   if dist<nearDist then nearW,nearC,nearDist=w,math.clamp(c,0,w.len),dist end
   end
   w.level=math.min(1,w.level+dt/B.EASE)
   local level=w.level*w.level*(3-2*w.level)
@@ -184,6 +238,7 @@ local function step(dt: number)
    w.beam.Enabled=false
   end
  end
+ signShow(nearW,nearC,nearDist)
 end
 
 -- Recompute the borders (after DigCube.UNLOCKED_ORE changes): their veils

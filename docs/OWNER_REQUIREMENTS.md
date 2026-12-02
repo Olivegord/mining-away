@@ -1,3 +1,7 @@
+## December 1 (follow-up) — think in systems: a depth upgrade; drone count opens areas
+
+"you arent thinking big enough. like systems. for example there should be an upgrade that makes it so you can dig to the next layer (you start at only the top). bigger systems like this. you should add the system for drone amount unlocks areas! think much harder about what this game needs. idk how you missed those". Built as Deep Dig and the drone-count rings ([PROJECT_STATE](PROJECT_STATE.md)); the other systems proposed are in [RELEASE_AUDIT](RELEASE_AUDIT.md) §5.
+
 ## December 1 — a release audit; the little things; then robloxify and polish
 
 "think about the little things! for example the colors of rock layers and what they should look like in different biomes. exisitng systems to scrap. missing systems needed. this game is getting close to release and i want you to figure out what is missing. so dig around, read around, and find out what this game is missing that a symple roblox gmae needs. then, it sjust polish. but i need to figure the rest out first". Then: "when done, also implement just a nice robloxification and get this game polishjed up". The findings are in [RELEASE_AUDIT](RELEASE_AUDIT.md).

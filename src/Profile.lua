@@ -502,6 +502,11 @@ function P.buyDrone(p,kind,tx,expectedRun,context)
  if expectedRun~=p.run.id then return false,'Stale run' end
  return false,'Earn a permanent mining drone through Quartz prestige'
 end
+-- A bought mining drone (Shops.GEAR 'crew'): a permanent starter-kind miner.
+function P.addMiner(p)
+ table.insert(p.fleet,starterMiner(p.userId,p.nextDroneSerial,p.seed))
+ p.nextDroneSerial+=1;p.purchasedDrones=(p.purchasedDrones or 0)+1
+end
 function P.cargoUnits(p)
  return bagUnits(p.run.cargo)
 end

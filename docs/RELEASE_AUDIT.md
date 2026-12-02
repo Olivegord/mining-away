@@ -77,3 +77,18 @@ Module lists live in `tools/build.py`; a module ships only if named there. Many 
 
 **Clutter outside the game**
 - 37 git worktrees and their branches; `studio/` (the retired Script Sync mirror); `build/` at 905 MB of ignored artefacts; 75 one-off `tools/refresh_*.py`; 156 MB of review media in `docs/`.
+
+## 5. Systems (owner, Dec 1: "you arent thinking big enough. like systems")
+
+Built the same day: **Deep Dig** (start on the top layer, buy each layer down), **rings opened by drone count** (8, 11, 14, 17) with a sign on each veil, and **buyable mining drones**. That answers §1.2 and §1.3. Proposed, not built, in the order suggested:
+
+1. **A deep dig.** Four layers make Deep Dig three purchases. At nine layers it is an eight-step ladder, each layer its own colour and ore, and depth becomes the game's second long number beside drones.
+2. **Pickaxe tiers.** Hand mining has no upgrade but the Javelin. A pickaxe per ring (fewer blows, wider bite), made from that ring's ore, gives gems a use besides selling and a reason to mine one biome on purpose.
+3. **Drones without a ceiling.** Rings need 17 drones and the shop tops out at 21. A drone price that keeps climbing, and drones that level up from the work they do, turn money into the long sink the game lacks (§1.1).
+4. **Orders at the hub.** A board with three orders ("40 kg of Ruby", "dig 200 cells in firm ground"), paid in money and a formula, refreshed daily. This is the tutorial, the goal after it and the reason to come back, in one system.
+5. **An index and a plot that shows it.** Every ore, weight record, modifier and artifact you have found, each first find a small permanent bonus; your best pieces stand on your plot for visitors. Artifacts and `modsSeen` are already saved and unused.
+6. **Away earnings.** The crew fills a plot store while you are gone, capped, emptied when you return.
+7. **Server events.** Weather already exists and pays: announce a front to the whole server with a countdown, and give the rare ones something only they drop (a meteor geode).
+8. **A market.** Each restock round one ore pays double: a reason to walk to a different ring this ten minutes.
+9. **Friends.** A friend's drones add clovers to your geode pull; gems and items can be given.
+10. **Boards at the hub**: richest, heaviest gem, deepest dig (OrderedDataStore).

@@ -5309,7 +5309,7 @@ function scene.digPick(d,p)
   local random=function() return dig.random:NextNumber() end
   local lx,lz=hr.Position.X-dig.origin.X,hr.Position.Z-dig.origin.Z
   -- Claimed cells also count as gone for support (two jobs never float a cell).
-  local opts={taken=taken,gone=taken,takenPoints=points,recent=dig.recent,now=now,random=random,anchorX=lx,anchorZ=lz}
+  local opts={taken=taken,gone=taken,takenPoints=points,recent=dig.recent,now=now,random=random,anchorX=lx,anchorZ=lz,maxLayer=Shops.gearValue(data(p),'depth')}
   opts.focusX=point.X-dig.origin.X;opts.focusZ=point.Z-dig.origin.Z
   if plot then
    opts.anchorX=nil;opts.anchorZ=nil
@@ -7632,6 +7632,11 @@ function scene.digShovel(p,payload)
   id=over
  end
  if (cube.fixed and cube.fixed[id]) or (cube.sealed and cube.sealed[id]) or dig.geodes[id] then return end
+ -- Deep Dig (Shops.GEAR 'depth'): no deeper than you have bought.
+ if cube.cells[id].layer>Shops.gearValue(data(p),'depth') then
+  if now-(p.depthToldAt or -10)>4 then p.depthToldAt=now;notice(p,'Too deep. Buy Deep Dig at the Gear Shop.') end
+  return
+ end
  -- Only rock you can reach from where you stand (not the floor of a deep pit).
  local top=dig.origin.Y+cube.cells[id].y1
  if top<hr.Position.Y-cfg.drop then return end
@@ -9339,10 +9344,14 @@ function scene.buyGear(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
  if not atStation(p,shopStations.Quartz,20) and not atStation(p,shopStations.Ruby,20) then notice(p,'Visit a shop stand.');return end
  transact(p,'gear:'..payload.txId,function(copy)
+  local before=Shops.gearLevel(copy,'crew')
   local ok,result=Shops.buyGear(copy,payload.upgradeId,payload.level,payload.txId,payload.runId,payload.count)
+  -- (A replayed receipt changes no level, so it adds no miner.)
+  if ok and result.id=='crew' then for _=1,Shops.gearLevel(copy,'crew')-before do Pro.addMiner(copy) end end
   if ok then return result end;return nil,result
  end,function(result)
   if result.id=='miner' then scene.syncRuntimeFleet(p);scene.tutorialTick(p) end
+  if result.id=='crew' then scene.syncRuntimeFleet(p) end
   refreshStats(p)
   if p.digging then p.player:SetAttribute('MA_DigPlotSize',Shops.gearValue(data(p),'plot')) end
   p.player:SetAttribute('MA_GearBought',result.id..':'..result.level)
@@ -10385,6 +10394,20 @@ function scene.zoneStep(_dt: number)
  if now<Z.at then return end
  Z.at=now+Z.every
  for _,p in pairs(profiles) do
+  -- Drone count opens the ore rings (DigCube.RING_DRONES); the depth you
+  -- can dig (Shops.GEAR 'depth'). Published for the veils, the pickaxe and
+  -- the HUD.
+  local profile=data(p)
+  local count=#profile.fleet
+  for _,n in pairs(scene.itemGear(p)) do count+=n end
+  local rings=DigCube.ringsFor(count)
+  if p.rings~=rings or p.droneCount~=count then
+   if p.rings and rings>p.rings then notice(p,DigCube.ORES[rings].name..' ground is open!') end
+   p.rings,p.droneCount=rings,count
+   p.player:SetAttribute('MA_Drones',count);p.player:SetAttribute('MA_Rings',rings)
+  end
+  local depth=Shops.gearValue(profile,'depth')
+  if p.digDepth~=depth then p.digDepth=depth;p.player:SetAttribute('MA_DigDepth',depth) end
   local hr=characterRoot(p)
   if hr then
    local pos=hr.Position
@@ -10393,7 +10416,7 @@ function scene.zoneStep(_dt: number)
     p.player.Character:PivotTo(CFrame.new((scene.spawnPosition or home)+Vector3.new(0,4,0)))
     hr.AssemblyLinearVelocity=Vector3.zero
     p.zoneSafe=nil
-   elseif DigCube.lockedAt(pos.X,pos.Z) then
+   elseif DigCube.lockedAt(pos.X,pos.Z,p.rings) then
     local humanoid=p.player.Character:FindFirstChildOfClass('Humanoid')
     local seat=humanoid and humanoid.SeatPart
     local weld=seat and seat:FindFirstChild('SeatWeld')

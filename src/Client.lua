@@ -2207,8 +2207,21 @@ task.spawn(function()
   if not fine then warn('[Decor] '..tostring(why)) end
   -- Forcefield walls on the borders of locked ground, only near you
   -- (Presentation.Border; the server drains health past them).
-  local okBorder,whyBorder=pcall(Presentation.Border.start,{dig=pickupView.digModule.DigCube})
+  -- Each player's own rings (owner, Dec 1: drone count opens them; MA_Rings).
+  local borderDig=pickupView.digModule.DigCube
+  local rings=player:GetAttribute('MA_Rings')
+  if type(rings)=='number' then borderDig.UNLOCKED_ORE=rings end
+  local okBorder,whyBorder=pcall(Presentation.Border.start,{dig=borderDig})
   if not okBorder then warn('[Border] '..tostring(whyBorder)) end
+  player:GetAttributeChangedSignal('MA_Rings'):Connect(function()
+   local open=player:GetAttribute('MA_Rings')
+   if type(open)~='number' or open==borderDig.UNLOCKED_ORE then return end
+   borderDig.UNLOCKED_ORE=open
+   local fine,why=pcall(Presentation.Border.start,{dig=borderDig}) -- (if the biomes were not made yet at the first try)
+   if not fine then warn('[Border] '..tostring(why)) end
+   fine,why=pcall(Presentation.Border.refresh)
+   if not fine then warn('[Border] '..tostring(why)) end
+  end)
  end
  local ok,err=pcall(Presentation.Spires.start,{dig=pickupView.digModule.DigCube,gems=RockFinish.Gems})
  if not ok then warn('[Spires] '..tostring(err)) end
