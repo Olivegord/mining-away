@@ -168,6 +168,27 @@ local function healthy(p: any) return p and not p.leaving and not p.busy and sto
 local function notice(p,message)
  if p.player.Parent then p.player:SetAttribute('MA_Notice',message) end
 end
+-- Orders (Shops.Orders: the Foreman's line and the daily orders). Things
+-- that happen in the game count toward them here; scene.zoneStep rolls the
+-- day, keeps the levels (drones, depth) and publishes MA_Orders.
+function scene.orderTick(p,kind,amount,ctx)
+ if not p or p.leaving or not p.session or not p.session.data then return end
+ if Shops.Orders.tick(p.session.data,kind,amount,ctx) then p.dirty=true;p.ordersDirty=true end
+end
+function scene.orderClaim(p,payload)
+ if type(payload)~='table' or type(payload.key)~='string' or #payload.key>8 or p.leaving or p.busy then return end
+ local profile=p.session.data
+ local reward,title=Shops.Orders.claim(profile,payload.key)
+ if not reward then return end
+ local run=profile.run
+ local cash=math.max(0,math.floor(reward.cash or 0))
+ run.wallet.Quartz=math.min(2^50,run.wallet.Quartz+cash);run.credits=run.wallet.Quartz
+ if reward.item and scene.itemGive then for _=1,reward.count or 1 do scene.itemGive(p,reward.item,'order') end end
+ p.dirty=true;p.publishDirty=true;p.ordersDirty=true
+ scene.orderSerial=(scene.orderSerial or 0)+1
+ p.player:SetAttribute('MA_OrderDone',tostring(title)..'|'..cash..'|'..scene.orderSerial)
+ notice(p,tostring(title)..' done · +$'..cash)
+end
 local function publish(p)
  if not p.player.Parent then return end
  if scene.leaderstats then scene.leaderstats(p) end
@@ -5932,6 +5953,38 @@ function scene.geodeWorkers(p)
  for _,o in ipairs(p.drones) do if DroneRoles.isWorker(o.role) and o.hp>0 then n+=1 end end
  return n
 end
+-- Friends (owner, Dec 1: "friend stuff"): each Roblox friend standing
+-- within FRIEND_NEAR studs when a pull starts lends FRIEND_CLOVERS clovers
+-- (up to the pull's most). Friendship is asked once per pair, off the
+-- pull's path (IsFriendsWith yields); until it answers they count as not.
+scene.FRIEND_NEAR,scene.FRIEND_CLOVERS=90,2
+scene.friendPairs={}
+function scene.friendsWith(p,q)
+ local a,b=p.player.UserId,q.player.UserId
+ local key=math.min(a,b)..':'..math.max(a,b)
+ local known=scene.friendPairs[key]
+ if known==nil then
+  scene.friendPairs[key]=false
+  task.spawn(function()
+   local ok,yes=pcall(function() return p.player:IsFriendsWith(b) end)
+   scene.friendPairs[key]=ok and yes==true
+  end)
+  return false
+ end
+ return known
+end
+function scene.friendsNear(p)
+ local hr=characterRoot(p)
+ local n=0
+ if not hr then return 0 end
+ for _,q in pairs(profiles) do
+  if q~=p and not q.leaving then
+   local other=characterRoot(q)
+   if other and (other.Position-hr.Position).Magnitude<=scene.FRIEND_NEAR and scene.friendsWith(p,q) then n+=1 end
+  end
+ end
+ return n
+end
 function scene.geodeCommand(p,action,payload)
  if type(payload)~='table' or type(payload.id)~='string' then return end
  if action=='GeodeRope' then scene.geodeRope(p,payload.id);return end
@@ -5945,6 +5998,11 @@ function scene.geodeCommand(p,action,payload)
  if op=='start' then
   if game or not rope.taut then return end
   local workers=scene.geodeWorkers(p)
+  local friends=scene.friendsNear(p)
+  if friends>0 then
+   workers+=friends*scene.FRIEND_CLOVERS
+   notice(p,(friends==1 and 'A friend is' or friends..' friends are')..' here · +'..friends*scene.FRIEND_CLOVERS..' clovers')
+  end
   rope.game={startAt=now,stars=0,starAt=now,starMax=math.clamp(workers,1,G.ROPE.STARS),crew=0,mods={},odds={},lucks={},mask=0}
   rope.pulling=true
   for k,v in pairs({Game=true,GameAt=now,Pulling=true,Stars=0,StarMax=rope.game.starMax,Crew=0,Failed=false}) do part:SetAttribute(k,v) end
@@ -6200,6 +6258,7 @@ function scene.itemUse(p,payload)
  local flat=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z).Magnitude
  if flat>Items.THROW+2 or math.abs(point.Y-root.Position.Y)>40 then return end
  if not Items.take(data(p),kind) then notice(p,'No '..item.name..' left');return end
+ scene.orderTick(p,'item',1)
  p.itemAt=now+.35;p.dirty=true;p.publishDirty=true
  local from=root.Position+Vector3.yAxis*1.5
  local b={owner=p.player.UserId,kind=kind,point=point}
@@ -6467,6 +6526,7 @@ function scene.itemSource(p,part,node)
  local rng=Random.new((node.seed or 0)+math.floor(now*1000)%100000)
  local kind=Items.geodeSource(rng:NextNumber(),stars)
  local item=Items.ITEMS[kind]
+ scene.orderTick(p,'geode',1)
  if not item then return false end
  -- Items spill out of it too (owner, Nov 30: "they shouild have a chance to
  -- be found naturally and in geodes"), rolled the same way, room allowing.
@@ -7226,6 +7286,7 @@ function scene.digBreak(job,d,p)
  local _,lx,lz=DigCube.chunkArea(cube,rest)
  local _,floor=DigCube.contact(cube,rest)
  local center=dig.origin+Vector3.new(lx,floor+1,lz)
+ if cells[1] and cube.cells[cells[1]] then scene.orderTick(p,'dig',#cells,{layer=cube.cells[cells[1]].layer,ring=(DigCube.groundOre(center.X,center.Z))}) end
  if style.rockCarry==false then
   -- Strikers and Chargers: rock comes out right away, bigger chunks drop
   -- more (less what the earlier stages already paid).
@@ -7955,6 +8016,7 @@ function scene.digDustCredit(p,dust,limit)
  local accepted=Pro.addCargo(data(p),cargo,math.min(dust.units,limit or dust.units),scene.bagCapacity(p))
  if accepted>0 then
   dust.units-=accepted;p.dirty=true;p.publishDirty=true
+  scene.orderTick(p,'rock',accepted)
   p.collectSerial=(p.collectSerial or 0)+1
   p.collectTotal=(p.collectTotal or 0)+accepted
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
@@ -8118,6 +8180,7 @@ function scene.digDustAdd(p,dust,units)
  local accepted=Pro.addCargo(data(p),cargo,units,scene.bagCapacity(p))
  if accepted>0 then
   p.dirty=true;p.publishDirty=true
+  scene.orderTick(p,'rock',accepted)
   p.collectSerial=(p.collectSerial or 0)+1
   p.collectTotal=(p.collectTotal or 0)+accepted
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
@@ -8906,6 +8969,7 @@ local function sellBackpack(p: any,automatic: boolean?)
  end,function(result)
   p.nextEmptierPlan=nil
   p.tutorialSold=true
+  scene.orderTick(p,'sell',result.quartz)
   scene.sendSaleReceipt(p,tx,result,not automatic,target,automatic and scene.flatFields)
   if automatic then
    local amounts={}
@@ -9896,6 +9960,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.buyStarUpgrade(p,payload)
  elseif action=='BuyGear' then
   scene.buyGear(p,payload)
+ elseif action=='ClaimOrder' then
+  scene.orderClaim(p,payload)
  elseif action=='BuyStock' then
   scene.buyStock(p,payload)
  elseif action=='PlaceSelector' then
@@ -10371,6 +10437,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
   local ok,result=Pro.sellCell(profile,Workshop.emptierId(profile.run.id,h.index),prices)
   if not ok then return false,0 end
   p.dirty=true;p.publishDirty=true
+  scene.orderTick(p,'sell',result.credits)
   return true,result.credits
  end,
  stations=function()
@@ -10408,6 +10475,15 @@ function scene.zoneStep(_dt: number)
   end
   local depth=Shops.gearValue(profile,'depth')
   if p.digDepth~=depth then p.digDepth=depth;p.player:SetAttribute('MA_DigDepth',depth) end
+  -- Orders: a new day's three, the levels, and what the client draws.
+  for _,q in pairs(profiles) do if q~=p and not q.leaving then scene.friendsWith(p,q) end end
+  local Orders=Shops.Orders
+  if Orders.roll(profile,math.floor(os.time()/86400),rings) then p.dirty=true;p.ordersDirty=true end
+  scene.orderTick(p,'drones',count);scene.orderTick(p,'depth',depth)
+  if p.ordersDirty or not p.ordersSent then
+   p.ordersDirty=false;p.ordersSent=true
+   p.player:SetAttribute('MA_Orders',Http:JSONEncode(Orders.public(profile)))
+  end
   local hr=characterRoot(p)
   if hr then
    local pos=hr.Position

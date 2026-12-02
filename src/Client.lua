@@ -131,6 +131,11 @@ do
   shopOpen=function() return ShopView.shop~=nil and ShopView.shop:isOpen() end})
  if not ok then warn('[Tutorial] '..tostring(err)) end
 end
+-- The order log (Shops.Orders, Presentation.Orders): the Foreman's line and the day's three.
+do
+ local ok,err=pcall(Presentation.Orders.new,{player=player,send=function(action,payload) command:FireServer(action,payload) end})
+ if not ok then warn('[Orders] '..tostring(err)) end
+end
 -- Dig role colors and kernels (shared DigCube styles, via the DigCubeView statics).
 -- Kept on Presentation.Fun so drone closures never capture another top-level
 -- local: the bundle is at Luau's 200-register limit for captured locals.
