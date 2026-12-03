@@ -750,6 +750,7 @@ ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=sound
 -- The Stock Shop (ShopView.stock, Shops.STOCK): shells, restocked every ten
 -- minutes. Also kept on ShopView (no new local).
 ShopView.stockShop=ShopView.stock({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
+ bay=Presentation.Bay,
  profile=function() return profile end,
  root=function() return player.Character and player.Character:FindFirstChild('HumanoidRootPart') end,
  station=function() return world.Map:FindFirstChild('StockStation') end,
