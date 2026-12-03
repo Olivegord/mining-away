@@ -7,7 +7,9 @@ local Debris = game:GetService('Debris')
 local Players = game:GetService('Players')
 local Http = game:GetService('HttpService')
 local MusicDirector = require('./MusicDirector')
-local DigCube = require('./DigCube')
+-- (DigCube lives inside DigCubeView in the client bundle, after this module:
+-- requiring it here stopped the whole client, Dec 3. The client hands its
+-- glassAt to the soundscape instead: Client, `soundscape.glassAt`.)
 local Soundscape = {}; Soundscape.__index = Soundscape
 
 -- Lofi only (owner, Nov 26: "get some lofi tracks playing and remove the
@@ -620,7 +622,7 @@ local GLASS_SWAP={
  gravel_clink='glass_tink',crystal_release_tink='glass_tink',crystal_fall_tink='glass_tink',crystal_chip='glass_tink',rubble_in='glass_tink',
 }
 function Soundscape:play(name,position,options)
- if position and GLASS_SWAP[name] and DigCube.glassAt(position.X,position.Z) then
+ if position and GLASS_SWAP[name] and self.glassAt and self.glassAt(position.X,position.Z) then
   name=GLASS_SWAP[name]
   options={level=options and options.level,pitch=((options and options.pitch) or 1)^.3}
  end

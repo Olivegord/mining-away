@@ -747,6 +747,8 @@ ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=sound
   if not profile or not profile.run or profile.pendingTransaction then return false end
   command:FireServer('BuyGear',{txId=tx(),runId=profile.run.id,upgradeId=id,level=level,count=count or 1});return true
  end})
+-- (Crystal ground's glass sounds: Soundscape asks the field's own DigCube.)
+soundscape.glassAt=DigCubeView.DigCube.glassAt
 -- The Stock Shop (ShopView.stock, Shops.STOCK): shells, restocked every ten
 -- minutes. Also kept on ShopView (no new local).
 ShopView.stockShop=ShopView.stock({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
