@@ -1,3 +1,12 @@
+## December 3 (ground) — the Diamond biome is crystal ground
+
+Owner, Dec 3: "the diamond area, the edge one ground should be different. unique. instead of rock. it will be glassy crystals. so it should be a little translucent, and make glass breaking noises instead of the rock breaking ones."
+
+- **Crystal ground** (`DigCube.BIOMES[8].glass`, `DigCube.glassAt/glassLook/solidT`, `GLASS_T=.3`, `GLASS_SHEEN=.22`): in the Diamond biome the ground slabs (Server `skinSlab`, the client copies in `RockGhost`), every layer of dug rock (`rockBlock`, carved results keep it), the breaking cell, shards, loose stones and chips (`DigCubeView.glassPiece`, through `LocalTransparencyModifier` so every fade and hide still works) are Glass, 30% see-through. Colours moved from night slate to a clear crystal blue (`BIOME_COLORS[8]`, `BIOME_DEEP` deep crystal) so the glass reads.
+- **Glass sounds** (`Soundscape` `GLASS_SWAP`): rock cues with a position on crystal ground play `glass_break` (ProSoundEffects Glass Break 1, Glass Breaks 2/7/11, Debris Glass 4), `glass_crack` (their first crack) or `glass_tink` (Glass Tinks 2/4). All eight IDs loaded in Studio.
+- **Checked**: compiles; installed `f53db4c` in shared Edit (place 124078027733625, universe 10774898335), canonical refreshed. Not published.
+- **Not verified**: no Play was run — the look of the translucent ground over the plates, the sound choice and levels, the decor (tetrapods, Star Spires) against the lighter ground. The owner tests.
+
 ## December 3 (UI) — the Shell Shop shows the shells; the Drone Bay describes before it moves; a look-only square on the HUD
 
 Owner, Dec 3: "the shell shop should look a LOT better. it is really ugly rn and does not show the shell"; of the bay: "it is very confusing because clicking stuff does different things ... remove that rainbow bg ... clicking a research thingy should give a description of it. not just put it in something"; "add a little square ui on the screen that opens the inventory. which DOES NOT let you reconfigure your drones, but lets you see them".
