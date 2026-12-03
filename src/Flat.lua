@@ -137,8 +137,14 @@ local live=setmetatable({},{__mode='k'})
 F.live=live
 -- alpha: how much grain shows (0 none, 1 pure noise). Returns the clip frame
 -- and the noise image (set img.ImageTransparency to fade it).
+-- (Owner, Dec 3: "remove all the grain texture". Nothing draws it now: the
+-- two objects are still returned, hidden, for the callers that fade them.)
 function F.grain(parent,alpha,zindex)
  local zz=zindex or z(parent)
+ if true then
+  local clip=new('Frame',parent,{Name='Grain',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=zz,Active=false,Visible=false})
+  return clip,new('ImageLabel',clip,{Name='Noise',BackgroundTransparency=1,ImageTransparency=1,Active=false,Visible=false})
+ end
  local clip=new('Frame',parent,{Name='Grain',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ClipsDescendants=true,ZIndex=zz,Active=false})
  local img=new('ImageLabel',clip,{Name='Noise',BackgroundTransparency=1,ScaleType=Enum.ScaleType.Tile,ZIndex=zz,Active=false,
   ImageTransparency=1-(alpha or .2),ResampleMode=Enum.ResamplerMode.Pixelated})
@@ -349,6 +355,8 @@ function F.button(parent,o)
   Position=o.pos or UDim2.new(),ZIndex=z(parent),Selectable=true})
  local label=F.text(b,o.text or '',o.textSize or 14,o.textColor or C.bone,{FontFace=o.font or F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=b.ZIndex+2})
  local _,noise=F.grain(b,0,b.ZIndex+1)
+ -- Pointed at: a pale wash over the face.
+ local wash=new('Frame',b,{Name='Hover',Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=b.ZIndex+1,Active=false})
  -- (o.mesh: the face is a mesh gradient while enabled; disabled it is flat.)
  local face=o.mesh and F.mesh(b,o.mesh,{ZIndex=b.ZIndex}) or nil
  local self={root=b,label=label,noise=noise,color=color,enabled=true,face=face,mesh=o.mesh}
@@ -356,7 +364,7 @@ function F.button(parent,o)
  local function paint()
   b.BackgroundColor3=self.color
   if face then face.Visible=self.enabled;if self.enabled then b.BackgroundColor3=F.MESH_BASE[self.mesh] or self.color end end
-  noise.ImageTransparency=(hovering and self.enabled) and .78 or 1
+  wash.BackgroundTransparency=(hovering and self.enabled) and .8 or 1
  end
  self.paint=paint
  b.MouseEnter:Connect(function() hovering=true;paint() end)

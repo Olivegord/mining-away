@@ -163,10 +163,21 @@ local function viewport(parent,z,props)
  holder.Parent=parent
  return {holder=holder,vp=vp,cam=cam,rim=rim,rimCam=rimCam,angle=.75,speed=.5}
 end
+-- The camera stands just far enough off that the thing fills its square at
+-- every turn (owner, Dec 3: "shells should be larger in their containers,
+-- they should not have like 50% padding"): what it needs up and down (its
+-- height seen from above, and its footprint tipped toward you) and across
+-- (its footprint's diagonal), against the square's own shape.
 local function aim(v,tilt)
  if not v.model then return end
- local d=v.radius/math.tan(math.rad(14))*1.08
- local cf=CFrame.lookAt(v.center+Vector3.new(math.sin(v.angle)*d,d*(tilt or .42),math.cos(v.angle)*d),v.center)
+ tilt=tilt or .42
+ local e=math.atan(tilt)
+ local abs=v.holder.AbsoluteSize
+ local aspect=v.aspect or (abs.Y>1 and abs.X/abs.Y) or 1
+ local up=v.halfY*math.cos(e)+v.across*math.sin(e)
+ local reach=math.max(up,v.across/aspect)/math.tan(math.rad(v.cam.FieldOfView*.5))*1.1+v.across*.5
+ local d=reach/math.sqrt(1+tilt*tilt)
+ local cf=CFrame.lookAt(v.center+Vector3.new(math.sin(v.angle)*d,d*tilt,math.cos(v.angle)*d),v.center)
  v.cam.CFrame=cf
  -- (The rim's camera sees the same; its frame is larger, so the shape is.)
  v.rimCam.CFrame=cf
@@ -179,6 +190,7 @@ local function show(v,model)
  model.Parent=v.vp
  local cf,size=model:GetBoundingBox()
  v.center=cf.Position;v.radius=math.max(.6,size.Magnitude*.5)
+ v.halfY=size.Y*.5;v.across=math.max(.3,math.sqrt(size.X*size.X+size.Z*size.Z)*.5)
  v.ghost=silhouette(model);v.ghost.Parent=v.rim
  v.rim.Visible=v.rimOn==true
  aim(v)
@@ -246,7 +258,7 @@ function B.new(ctx)
   -- (Where what you hold can go, the slot turns mint.)
   local glow=F.mesh(s,'mint',{ZIndex=8,ImageTransparency=1})
   s.BackgroundColor3=F.C.paper -- (the mesh tints its parent)
-  local v=viewport(s,10,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-16)})
+  local v=viewport(s,10,{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8)})
   local cap=F.text(side,caption,11,F.C.ash,{FontFace=F.MONO_BOLD,Size=UDim2.fromOffset(120,CAP),ZIndex=8})
   F.new('UIScale',s,{})
   return {button=s,glow=glow,view=v,caption=cap}
@@ -422,7 +434,7 @@ function B:cell(d,i)
  if not c then
   local b=F.new('TextButton',self.grid,{Name=d.key,Text='',AutoButtonColor=false,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,ZIndex=4,Selectable=false})
   F.grain(b,.05,4)
-  local v=viewport(b,5,{Position=UDim2.fromOffset(10,6),Size=UDim2.new(1,-20,1,-30)})
+  local v=viewport(b,5,{Position=UDim2.fromOffset(6,4),Size=UDim2.new(1,-12,1,-26)})
   local name=F.text(b,droneName(d),11,F.C.soot,{FontFace=F.MONO_BOLD,Position=UDim2.new(0,10,1,-22),Size=UDim2.new(1,-20,0,16),ZIndex=7,
    TextTruncate=Enum.TextTruncate.AtEnd})
   -- The one in the sidebar: a soot rule along the foot.
@@ -680,7 +692,7 @@ function B:bagSquare(r,i)
   local b=F.new('TextButton',r.list,{Name='Slot'..i,Text='',AutoButtonColor=false,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,
    Size=UDim2.fromOffset(SLOT,SLOT),LayoutOrder=i,ZIndex=5,Selectable=false})
   F.grain(b,.05,5)
-  local v=viewport(b,6,{Position=UDim2.fromOffset(8,6),Size=UDim2.new(1,-16,1,-16)})
+  local v=viewport(b,6,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,1,-12)})
   local count=F.text(b,'',13,F.C.soot,{FontFace=F.MONO_BOLD,AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-6,1,-3),Size=UDim2.fromOffset(40,16),
    TextXAlignment=Enum.TextXAlignment.Right,ZIndex=9})
   F.new('UIScale',b,{})
@@ -945,7 +957,7 @@ function B:update()
   for _,s in ipairs(row.squares) do
    if s.entry and s.button.Visible then
     table.insert(all,s)
-    s.view.holder.Position=UDim2.fromOffset(8,6+math.floor(math.sin(now*1.6+s.seed)*2+.5))
+    s.view.holder.Position=UDim2.fromOffset(6,6+math.floor(math.sin(now*1.6+s.seed)*2+.5))
    end
   end
  end

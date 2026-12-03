@@ -467,10 +467,9 @@ function V.stock(o)
   local row={line=line,cell=cell,face=face,color=color,spin=0,seed=i*1.7,on=true}
   -- The shell.
   if Bay then
-   row.view=Bay.viewport(cell,5,{Name='Shell',Position=UDim2.fromOffset(PAD,36),Size=UDim2.fromOffset(CW-PAD*2,STAGE)})
+   row.view=Bay.viewport(cell,5,{Name='Shell',Position=UDim2.fromOffset(PAD,32),Size=UDim2.fromOffset(CW-PAD*2,STAGE+16)})
    row.view.angle=.75+i*.2
-   -- (Closer than the bay's squares: the shell fills its card.)
-   row.view.cam.FieldOfView=20;row.view.rimCam.FieldOfView=20
+   row.view.aspect=(CW-PAD*2)/(STAGE+16)
   end
   local rarity=Flat.label(cell,string.upper(tier.name),14,Color3.new(1,1,1),{Name='Rarity',TextXAlignment=Enum.TextXAlignment.Left,
    Position=UDim2.fromOffset(PAD,8),Size=UDim2.fromOffset(120,24),ZIndex=8})
@@ -480,7 +479,7 @@ function V.stock(o)
    Position=UDim2.new(1,-PAD,0,6),Size=UDim2.fromOffset(72,28),ZIndex=8})
   Flat.outline(row.left,2,OUTLINE_INK)
   local name=Flat.label(cell,string.upper((line.title:gsub(' Shell$',''))),22,Color3.new(1,1,1),{Name='Title',TextXAlignment=Enum.TextXAlignment.Left,
-   Position=UDim2.fromOffset(PAD,STAGE+40),Size=UDim2.new(1,-PAD*2,0,28),ZIndex=8})
+   Position=UDim2.fromOffset(PAD,STAGE+44),Size=UDim2.new(1,-PAD*2,0,28),ZIndex=8})
   Flat.outline(name,2,OUTLINE_INK)
   Flat.text(cell,line.blurb,14,Flat.INK,{Name='Blurb',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+70),Size=UDim2.new(1,-PAD*2,0,36),
    TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=8})
@@ -597,7 +596,7 @@ function V.stock(o)
   local t=os.clock()
   for _,row in ipairs(self.rows) do
    local v=row.view
-   v.holder.Position=UDim2.fromOffset(PAD,36+math.floor(math.sin(t*1.5+row.seed)*3+.5))
+   v.holder.Position=UDim2.fromOffset(PAD,32+math.floor(math.sin(t*1.5+row.seed)*3+.5))
    row.spin=math.max(0,row.spin-dt*1.4)
    if row.hover or row.spin>0 then v.speed=.9+row.spin*row.spin*12;Bay.turn(v,dt,.34) end
   end
