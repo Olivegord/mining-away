@@ -2549,7 +2549,7 @@ connect(RunService.Heartbeat,function(dt)
  testLoadout.Size=UDim2.fromOffset(testWidth,44);testLoadout.Position=UDim2.fromOffset(view.X-testWidth-(view.X<680 and 80 or 16),(view.X<680 or l.short) and 72 or 80)
  testLoadout.Text=world:FindFirstChild('DigField') and (touch and 'Random dig crew' or 'Random dig crew [T]') or (touch and 'Random loadout · 2–5' or 'Random loadout · 2–5 [T]')
  testLoadout.Visible=player:GetAttribute('MA_TestingEnabled')==true and not menusVisible()
- pickupView.tutorialTest.Size=testLoadout.Size;pickupView.tutorialTest.Position=testLoadout.Position+UDim2.fromOffset(0,52)
+ pickupView.tutorialTest.Size=UDim2.fromOffset(112,28);pickupView.tutorialTest.Position=testLoadout.Position+UDim2.fromOffset(testLoadout.Size.X.Offset-112,52);pickupView.tutorialTest.TextSize=13
  pickupView.tutorialTest.Text=player:GetAttribute('MA_TutorialTest')==true and 'Leave tutorial' or 'Tutorial'
  pickupView.tutorialTest.Visible=testLoadout.Visible
  if modal.Visible and (not modalSize or (modalSize-view).Magnitude>1) then refreshModal() end

@@ -1290,7 +1290,9 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  self.barScale=CARD_SCALE*math.clamp(fit,.62,1)
  -- On a short screen (a phone on its side) the drone list starts folded to
  -- its arrow, so the card stays above the thumbstick; the arrow opens it.
- if self.dronesFolded==nil then self.dronesFolded=view.Y<500 end
+ -- (Owner, Dec 3: the side lists are "too obsstructive and TOO much": it
+ -- starts folded on every screen; the HUD's drone square shows them all.)
+ if self.dronesFolded==nil then self.dronesFolded=true end
  for _,o in {self.topBar,r.resources} do
   local sc=o:FindFirstChild('CardScale')
   if sc then local want=o==self.topBar and self.barScale or self.uiScale;if sc.Scale~=want then sc.Scale=want end end

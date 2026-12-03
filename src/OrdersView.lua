@@ -13,7 +13,7 @@ local Flat=Shops.Flat
 local Orders=Shops.Orders
 local V={}
 V.WIDTH=250
-V.BAR=160
+V.BAR=120
 local GOLD=Flat.VIVID.cash
 local SKY=Flat.VIVID.sky
 local GO=Flat.VIVID.go
@@ -34,12 +34,15 @@ function V.new(o: any)
  fit()
  if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal('ViewportSize'):Connect(fit) end
  local body=Flat.new('Frame',root,{Name='Body',BackgroundTransparency=1,Size=UDim2.fromScale(1,1)})
- local folded=false
+ -- (Owner, Dec 3: "rework the side UIS. they are just too obsstructive and
+ -- TOO much for a roblox game".) Folded, as it starts: only the order you are
+ -- on (and any CLAIM). The + opens the whole log.
+ local folded=true
  local render
  -- the head: ORDERS and the fold button
- Flat.label(root,'ORDERS',20,WHITE,{Size=UDim2.fromOffset(V.WIDTH-34,26),TextXAlignment=Enum.TextXAlignment.Right})
+ Flat.label(root,'ORDERS',15,WHITE,{Size=UDim2.fromOffset(V.WIDTH-30,22),TextXAlignment=Enum.TextXAlignment.Right})
  local fold
- fold=Flat.button(root,{size=UDim2.fromOffset(24,24),pos=UDim2.fromOffset(V.WIDTH-24,1),color=Flat.C.coal,text='-',textSize=18,
+ fold=Flat.button(root,{size=UDim2.fromOffset(20,20),pos=UDim2.fromOffset(V.WIDTH-20,1),color=Flat.C.coal,text='+',textSize=16,
   onClick=function()
    folded=not folded
    fold.set(folded and '+' or '-')
@@ -55,16 +58,18 @@ function V.new(o: any)
   local raw=player:GetAttribute('MA_Orders')
   local ok,state=pcall(function() return Http:JSONDecode(raw) end)
   if not ok or type(state)~='table' or type(state.story)~='number' then return end
-  local y=32
+  local y=28
+  local shown=0
   local list=Orders.list(state,player.UserId)
   local open=0
   for _,entry in ipairs(list) do
    if entry.claimed then continue end
    open+=1
    local done=Orders.complete(entry)
-   if folded and not done then continue end
+   if folded and not done and shown>0 then continue end
+   if not done then shown+=1 end
    local def=entry.def
-   words(def.title,17,def.daily and SKY or GOLD,y,22);y+=24
+   words(def.title,15,def.daily and SKY or GOLD,y,20);y+=21
    if done then
     local reward=def.reward or {}
     local text='CLAIM $'..tostring(reward.cash or 0)
@@ -85,10 +90,10 @@ function V.new(o: any)
     for i,task in ipairs(def.tasks) do
      local have=math.min(task.n,math.floor(entry.prog[i] or 0))
      local full=have>=task.n
-     words(string.format('%s  %d/%d',task.text,have,task.n),14,full and GO or WHITE,y,18);y+=19
-     local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.BAR,6),Position=UDim2.fromOffset(V.WIDTH-V.BAR,y),BackgroundTransparency=.45})
+     words(string.format('%s  %d/%d',task.text,have,task.n),13,full and GO or WHITE,y,16);y+=17
+     local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.BAR,4),Position=UDim2.fromOffset(V.WIDTH-V.BAR,y),BackgroundTransparency=.45})
      if have>0 then Flat.block(track,GO,{Size=UDim2.new(have/task.n,0,1,0)}) end
-     y+=12
+     y+=9
     end
     y+=6
    end
