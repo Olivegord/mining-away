@@ -175,7 +175,7 @@ local function aim(v,tilt)
  local abs=v.holder.AbsoluteSize
  local aspect=v.aspect or (abs.Y>1 and abs.X/abs.Y) or 1
  local up=v.halfY*math.cos(e)+v.across*math.sin(e)
- local reach=math.max(up,v.across/aspect)/math.tan(math.rad(v.cam.FieldOfView*.5))*1.1+v.across*.5
+ local reach=math.max(up,v.across/aspect)/math.tan(math.rad(v.cam.FieldOfView*.5))*1.05+v.across*.2
  local d=reach/math.sqrt(1+tilt*tilt)
  local cf=CFrame.lookAt(v.center+Vector3.new(math.sin(v.angle)*d,d*tilt,math.cos(v.angle)*d),v.center)
  v.cam.CFrame=cf
@@ -190,7 +190,11 @@ local function show(v,model)
  model.Parent=v.vp
  local cf,size=model:GetBoundingBox()
  v.center=cf.Position;v.radius=math.max(.6,size.Magnitude*.5)
- v.halfY=size.Y*.5;v.across=math.max(.3,math.sqrt(size.X*size.X+size.Z*size.Z)*.5)
+ -- (Across: a modelled shell is round or near it, so its widest side; a
+ -- thing made of plain blocks has corners, so its diagonal.)
+ local boxy=model:FindFirstChildWhichIsA('MeshPart',true)==nil
+ v.halfY=size.Y*.5
+ v.across=math.max(.3,boxy and math.sqrt(size.X*size.X+size.Z*size.Z)*.5 or math.max(size.X,size.Z)*.575)
  v.ghost=silhouette(model);v.ghost.Parent=v.rim
  v.rim.Visible=v.rimOn==true
  aim(v)
@@ -759,7 +763,7 @@ function B:layout()
  local inner=sw-PAD
  local sideH=TH-PAD*2
  local slot=math.floor(math.min(80,(inner-PAD*3)/2))
- local INFO=22+56+8+40
+ local INFO=22+40+8+40
  local big=math.max(64,math.min(inner-PAD*2,sideH-PAD*2-4-22-12-CAP-slot-12-INFO))
  self.big.holder.Size=UDim2.fromOffset(big,big)
  self.big.holder.Position=UDim2.fromOffset(math.floor((inner-big)/2),PAD)
