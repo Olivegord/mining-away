@@ -469,6 +469,8 @@ function V.stock(o)
   if Bay then
    row.view=Bay.viewport(cell,5,{Name='Shell',Position=UDim2.fromOffset(PAD,36),Size=UDim2.fromOffset(CW-PAD*2,STAGE)})
    row.view.angle=.75+i*.2
+   -- (Closer than the bay's squares: the shell fills its card.)
+   row.view.cam.FieldOfView=20;row.view.rimCam.FieldOfView=20
   end
   local rarity=Flat.label(cell,string.upper(tier.name),14,Color3.new(1,1,1),{Name='Rarity',TextXAlignment=Enum.TextXAlignment.Left,
    Position=UDim2.fromOffset(PAD,8),Size=UDim2.fromOffset(120,24),ZIndex=8})

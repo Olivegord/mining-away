@@ -227,8 +227,6 @@ function B.new(ctx)
   Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
  local close=F.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=F.C.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);F.cross(close.root,F.C.bone,2)
- local band=F.grainBlock(panel,Color3.new(1,1,1),.25,{Name='Band',Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,4),ZIndex=3})
- F.linear(band,F.SPECTRUM)
  -- The drones.
  local grid=F.new('ScrollingFrame',panel,{Name='Drones',BackgroundTransparency=1,ZIndex=3,ScrollingDirection=Enum.ScrollingDirection.Y,
   ScrollBarThickness=4,ScrollBarImageColor3=F.C.ash,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,Selectable=false,
@@ -309,8 +307,11 @@ function B.new(ctx)
    if self.open then self:close() elseif not (ctx.blocked and ctx.blocked()) then self:openBay(nil,true) end
   end})
   b.root.Name='YourDrones';b.root.AnchorPoint=Vector2.new(1,0);b.root.Position=UDim2.new(1,-132,0,16);b.root.Visible=false
-  local cube=F.block(b.root,SOOT,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(20,20),ZIndex=b.root.ZIndex+2})
-  F.block(cube,Color3.fromRGB(150,236,200),{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.4),Size=UDim2.fromOffset(12,2)})
+  local cube=F.block(b.root,SOOT,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.5,4),Size=UDim2.fromOffset(18,14),ZIndex=b.root.ZIndex+2})
+  F.block(cube,Color3.fromRGB(150,236,200),{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.45),Size=UDim2.fromOffset(10,2)})
+  -- (Its rotor: a stem and a bar over it, so it is a drone and not a box.)
+  F.block(b.root,SOOT,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,.5,-3),Size=UDim2.fromOffset(2,4),ZIndex=b.root.ZIndex+2})
+  F.block(b.root,SOOT,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,.5,-7),Size=UDim2.fromOffset(26,2),ZIndex=b.root.ZIndex+2})
   self.launcher=b.root
  end
  return self
