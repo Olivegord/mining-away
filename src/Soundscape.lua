@@ -7,6 +7,7 @@ local Debris = game:GetService('Debris')
 local Players = game:GetService('Players')
 local Http = game:GetService('HttpService')
 local MusicDirector = require('./MusicDirector')
+local DigCube = require('./DigCube')
 local Soundscape = {}; Soundscape.__index = Soundscape
 
 -- Lofi only (owner, Nov 26: "get some lofi tracks playing and remove the
@@ -49,6 +50,14 @@ local CUES = {
  gem_reveal={id='91735091370012',volume=.44,duration=1.1,pitch=1.31,attack=.008,cooldown=.11,range=90,maxVoices=3,reserved=true},
  gem_land={id='9125869138',volume=.48,duration=.49,pitch=1.48,cooldown=.055,range=79,maxVoices=4},
  stone_land={id='9125869495',volume=.36,duration=.29,pitch=.71,cooldown=.06,range=62,maxVoices=3},
+ -- Crystal ground (owner, Dec 3: "make glass breaking noises instead of the
+ -- rock breaking ones"; DigCube.glassAt). ProSoundEffects "Glass Break 1",
+ -- "Glass Breaks 2/7/11" and "Debris Glass 4" (each loaded in Studio,
+ -- 2.0-2.8 s): the whole break for a break, only its first sharp crack for a
+ -- hit or a landing piece; "Glass Tinks 2/4" for the little clinks.
+ glass_break={ids={'9114590269','9114591515','9114592510','9114592102','9114031948'},volume=.5,duration=1.5,attack=.003,cooldown=.065,range=82,maxVoices=4,skipMissing=true},
+ glass_crack={ids={'9114590269','9114591515','9114592510','9114592102'},volume=.34,duration=.42,pitch=1.12,attack=.003,cooldown=.06,range=65,maxVoices=4,skipMissing=true},
+ glass_tink={ids={'9114619050','9114618921'},volume=.3,duration=.4,pitch=1.05,attack=.003,cooldown=.05,range=55,maxVoices=4,skipMissing=true},
  rubble_gulp={id='9125869138',volume=.15,duration=.2,pitch=1.25,attack=.003,cooldown=.028,range=40,maxVoices=5},
  rubble_pile={id='9126066421',volume=.2,duration=.24,pitch=1.35,attack=.003,cooldown=.08,range=40,maxVoices=3},
  -- The vacuum and the plot flag (owner, Nov 24: "get sounds online ... all
@@ -602,7 +611,19 @@ function Soundscape:_voice(name,position,looped,options)
  end)
  return sound,anchor,pitchFactor,clipDuration
 end
+-- A rock cue played on crystal ground plays its glass one instead (a
+-- little of the caller's pitch kept, so its steps and variety remain).
+local GLASS_SWAP={
+ crystal_split='glass_break',shovel_break='glass_break',
+ crystal_impact='glass_crack',breaker_contact='glass_crack',breaker_fracture='glass_crack',stone_land='glass_crack',
+ rock_clack='glass_crack',rubble='glass_crack',crystal_snap='glass_crack',shovel_bite='glass_crack',
+ gravel_clink='glass_tink',crystal_release_tink='glass_tink',crystal_fall_tink='glass_tink',crystal_chip='glass_tink',rubble_in='glass_tink',
+}
 function Soundscape:play(name,position,options)
+ if position and GLASS_SWAP[name] and DigCube.glassAt(position.X,position.Z) then
+  name=GLASS_SWAP[name]
+  options={level=options and options.level,pitch=((options and options.pitch) or 1)^.3}
+ end
  local cue=CUES[name];local now=os.clock()
  if self.closed or self.effectsMuted or not cue or self.voices>=(cue.reserved and 25 or 22) or now<(self.cooldowns[name] or 0) then return end
  if (self.cueVoices[name] or 0)>=(cue.maxVoices or 5) then return end

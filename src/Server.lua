@@ -4207,6 +4207,7 @@ local function skinSlab(poly,color,parent,list,lift,reflect,thick)
   p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
   p.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
    Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
+  if DigCube.glassAt(w.pos[1],w.pos[3]) then DigCube.glassLook(p) end -- crystal ground
   p.Parent=parent
   table.insert(list,p)
  end
@@ -4660,6 +4661,8 @@ local function rockBlock(ch,x0,x1,y0,y1,z0,z1,L)
    part.Reflectance=DigCube.groundReflect(ch.origin.X+(x0+x1)*.5,ch.origin.Z+(z0+z1)*.5)
   end
  end
+ -- Crystal ground is glass all the way down (DigCube.glassLook).
+ if DigCube.glassAt(ch.origin.X+(x0+x1)*.5,ch.origin.Z+(z0+z1)*.5) then DigCube.glassLook(part) end
  return part
 end
 function scene.digBuildRock(ch)
@@ -4883,6 +4886,7 @@ function scene.digCutSkins(dig,block,ids,stageParts,wedgesFor,old,new)
     if ok and result then
      result.Anchored=true;result.CanCollide=false;result.CanQuery=false;result.CanTouch=false;result.CastShadow=false
      result.UsePartColor=true;result.Color=s.Color;result.Material=s.Material;result.Reflectance=s.Reflectance;result.Name='BiomeGround'
+     result.Transparency=s.Transparency;if s:GetAttribute('GlassT') then result:SetAttribute('GlassT',s:GetAttribute('GlassT')) end
      table.insert(new,result);block.skin[k]=result
     else
      -- Nothing left of it (or the cut failed: it goes rather than float).
@@ -4975,6 +4979,8 @@ function scene.digCarve(job)
    if ok and result then
     result.Anchored=true;result.CanTouch=false;result.CastShadow=DigCube.ROCK_SHADOWS;result.UsePartColor=true;result.Color=block.part.Color
     result.Material=block.part.Material;result.MaterialVariant=block.part.MaterialVariant;result.Name='RockBlock'
+    result.Transparency=block.part.Transparency;result.Reflectance=block.part.Reflectance
+    if block.part:GetAttribute('GlassT') then result:SetAttribute('GlassT',block.part:GetAttribute('GlassT')) end
     for _,tex in ipairs(block.part:GetChildren()) do if tex:IsA('Texture') then tex:Clone().Parent=result end end
     -- A cut can shrink the block's box: pin the biome map to the world again.
     alignTextures(result,Vector2.zero,nil)

@@ -197,6 +197,7 @@ function G.ground(ctx: any)
    p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
    p.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
     Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
+   if D.glassAt(w.pos[1],w.pos[3]) then D.glassLook(p) end -- crystal ground
    table.insert(out,p)
   end
  end
@@ -231,7 +232,7 @@ function G.ground(ctx: any)
    for part in pairs(byPatch[id] or {}) do part.Transparency=1 end
   else
    hidden[id]=nil
-   for part in pairs(byPatch[id] or {}) do part.Transparency=0 end
+   for part in pairs(byPatch[id] or {}) do part.Transparency=D.solidT(part) end
   end
   if old then for _,p in ipairs(old) do p:Destroy() end end
  end

@@ -225,15 +225,42 @@ D.BIOME_DEEP={
  {28,60,138}, -- Quartz: deep sea
  {60,36,130}, -- Violet: indigo
  {88,94,112}, -- Stone: cool slate
- {20,22,44}, -- Diamond: midnight
+ {40,48,120}, -- Diamond: deep crystal (midnight until Dec 3)
 }
 D.BIOME_DEPTH=.72 -- how far the bottom layer runs to its deep tone
 D.BIOME_STRATA=.18 -- share of the pastel ramp kept in every layer
 D.BIOMES={
  {name='Ruby',ore=2},{name='Amber',ore=1},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3},{name='Violet',ore=4},
  {name='Stone'}, -- 7: the hub ground only (HUB_K)
- {name='Diamond',ore=5,reflect=.16}, -- 8: the field's far corners, past Violet (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective")
+ {name='Diamond',ore=5,reflect=.16,glass=true}, -- 8: the field's far corners, past Violet (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
 }
+-- Crystal ground (owner, Dec 3: "the diamond area, the edge one ground should
+-- be different. unique. instead of rock. it will be glassy crystals. so it
+-- should be a little translucent, and make glass breaking noises instead of
+-- the rock breaking ones"). A biome with `glass` lays its ground slabs, its
+-- dug rock (every layer), the pieces that break off it and their chips in
+-- Glass, GLASS_T see-through, with GLASS_SHEEN of shine; its breaks play the
+-- glass cues (Soundscape GLASS_CUES) in place of the rock ones.
+D.GLASS_T=.3
+D.GLASS_SHEEN=.22
+-- Glass ground here (world x, z)?
+function D.glassAt(x: number,z: number): boolean
+ if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return false end
+ return D.BIOMES[D.biomeAt(x,z)[3]].glass==true
+end
+-- Dress a part as crystal ground. Its see-through share is kept in the
+-- GlassT attribute, so code that shows a hidden part again restores it
+-- (D.solidT) instead of making it opaque.
+function D.glassLook(part: BasePart)
+ part.Material=Enum.Material.Glass;part.MaterialVariant=''
+ part.Transparency=D.GLASS_T;part.Reflectance=math.max(part.Reflectance,D.GLASS_SHEEN)
+ part:SetAttribute('GlassT',D.GLASS_T)
+end
+-- A part's shown transparency: 0, or its glass share.
+function D.solidT(part: Instance): number
+ local t=part:GetAttribute('GlassT')
+ return type(t)=='number' and t or 0
+end
 -- Grass over dirt (owner, Nov 26: "the start area should be grass, not
 -- stone, with dirt underneath"): a grass biome's top layer is its green,
 -- the layers under it warm dirt, deepening, with a little of the strata.
@@ -267,7 +294,7 @@ D.BIOME_COLORS={
  {{118,190,246},{76,150,228},{44,106,196}},
  {{184,148,246},{144,102,230},{106,64,196}},
  {{174,176,178},{150,152,156},{124,126,130}},
- {{96,102,124},{66,72,96},{44,50,72}}, -- Diamond: night slate
+ {{176,200,236},{136,162,220},{98,122,196}}, -- Diamond: clear crystal blue (night slate until Dec 3: too dark to read as glass)
 }
 D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
 D.biomeSeed=nil :: number?
