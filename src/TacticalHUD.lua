@@ -385,7 +385,8 @@ function HUD.new(refs: any)
  -- order should be a square button that is decently large, and when clicked
  -- the bars appear below it. same with tutorial, and settings for music,
  -- same with the drone info tab. they should all be driven by large
- -- buttons ... a grid of buttons, and then the main ui"). One row of square
+ -- buttons ... a grid of buttons, and then the main ui"; then "the buttons
+ -- are rather small, and the grid is wrong": two columns, large). Square
  -- buttons under the cash, each a mesh colour with a drawn mark and a word:
  -- ORDERS and DRONES open their list under the row (one at a time), BAY
  -- shows your drones, MUSIC turns it on and off, HELP is the tester's
@@ -397,15 +398,17 @@ function HUD.new(refs: any)
   local menu=frame(refs.resources,'Menu',V.ink);menu.BackgroundTransparency=1
   self.menu=menu;self.menuButtons={};self.menuBy={}
   local function add(key: string,word: string,mesh: string,draw: (Frame,Color3)->any)
-   local b=F.button(menu,{size=UDim2.fromOffset(56,56),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
+   local b=F.button(menu,{size=UDim2.fromOffset(76,76),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
    b.root.Name=key
    local tone=F.ON_MESH[mesh]
-   local art=F.new('Frame',b.root,{Name='Art',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,8),Size=UDim2.fromOffset(28,24),ZIndex=b.root.ZIndex+2})
+   local art=F.new('Frame',b.root,{Name='Art',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,10),Size=UDim2.fromOffset(28,24),ZIndex=b.root.ZIndex+2})
+   -- (Drawn at 28 by 24 and shown larger: the mark fills the button's top.)
+   F.new('UIScale',art,{Scale=1.55})
    local e={key=key,button=b,extra=draw(art,tone)}
-   F.text(b.root,word,12,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-4),Size=UDim2.new(1,0,0,14),ZIndex=b.root.ZIndex+2})
+   F.text(b.root,word,15,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-6),Size=UDim2.new(1,0,0,18),ZIndex=b.root.ZIndex+2})
    -- (Open: a rule along its foot. Something to collect: a green square.)
-   e.mark=F.block(b.root,tone,{AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,3),ZIndex=b.root.ZIndex+3,Visible=false})
-   e.dot=F.block(b.root,F.VIVID.go,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-4,0,4),Size=UDim2.fromOffset(10,10),ZIndex=b.root.ZIndex+3,Visible=false})
+   e.mark=F.block(b.root,tone,{AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,4),ZIndex=b.root.ZIndex+3,Visible=false})
+   e.dot=F.block(b.root,F.VIVID.go,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-5,0,5),Size=UDim2.fromOffset(14,14),ZIndex=b.root.ZIndex+3,Visible=false})
    table.insert(self.menuButtons,e);self.menuBy[key]=e
   end
   add('orders','ORDERS','gold',function(art,tone)
@@ -1463,10 +1466,10 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   for _,e in ipairs(self.menuButtons) do
    local on=e.key~='tutorial' or tester
    e.button.root.Visible=on
-   if on then e.button.root.Position=UDim2.fromOffset((n%4)*64,(n//4)*64);n+=1 end
+   if on then e.button.root.Position=UDim2.fromOffset((n%2)*84,(n//2)*84);n+=1 end
    e.mark.Visible=self.menuOpen==e.key
   end
-  local mh=math.ceil(n/4)*64-8
+  local mh=math.ceil(n/2)*84-8
   self.menu.Visible=not hidden
   self.menu.Position=UDim2.fromOffset(0,fixed+8);self.menu.Size=UDim2.fromOffset(width,mh)
   fixed+=mh+16
