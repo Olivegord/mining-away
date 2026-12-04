@@ -39,9 +39,19 @@ local function part(parent,name,size,cf,color,material)
  return p
 end
 
+-- A star ray's transparency: `t` at the centre, gone by the tip.
+function S.padRayFade(t)
+ return NumberSequence.new({NumberSequenceKeypoint.new(0,t),NumberSequenceKeypoint.new(.35,t+(1-t)*.55),NumberSequenceKeypoint.new(1,1)})
+end
 -- The star over a pad: its centre `y` over the pad, tips `up` and `side`
 -- studs out, each ray `width` at the centre.
-S.PAD_STAR={y=26,up=21,side=15,width=2.6}
+-- (Sixth pass, owner: "should be a LOT more subtle ... make them look
+-- better": a third the size, hair-thin rays that fade out along their length
+-- (`ray`: how clear at the centre), a small soft core, a thinner beam.
+-- Looked up: a diffraction spike's length follows how bright the light
+-- arrives, so the same lamp nearer shows longer spikes: `near` is the size
+-- gain at 150 studs over the size at 600 and beyond.)
+S.PAD_STAR={y=11,up=8,side=5,width=.7,ray=.3,core=3.2,near=1.45}
 -- A pad beam's transparency along its length: clear at its foot, in over
 -- the first twentieth, thinning out to nothing at the station.
 function S.padBeamFade(t)
@@ -91,7 +101,7 @@ function S.mount(D,map)
   local STAR_Y,UP,SIDE=S.PAD_STAR.y,S.PAD_STAR.up,S.PAD_STAR.side
   local a0=Instance.new('Attachment');a0.Name='Foot';a0.Position=Vector3.new(0,STAR_Y+UP+2,0);a0.Parent=base
   local a1=Instance.new('Attachment');a1.Name='Head';a1.Position=Vector3.new(0,h,0);a1.Parent=base
-  for _,b in ipairs({{'Glow',2.4,MINT,.78},{'Core',.8,Color3.fromRGB(226,255,238),.05}}) do
+  for _,b in ipairs({{'Glow',1.3,MINT,.88},{'Core',.4,Color3.fromRGB(226,255,238),.3}}) do
    local beam=Instance.new('Beam');beam.Name=b[1];beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=20 -- (one segment only reads the ends, both clear: no beam)
    beam.Width0=b[2];beam.Width1=b[2]*.5;beam.Color=ColorSequence.new(b[3]);beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=2
    beam:SetAttribute('Base',b[4])
@@ -99,11 +109,16 @@ function S.mount(D,map)
    beam.Parent=base
   end
   local centre=Instance.new('Attachment');centre.Name='StarCentre';centre.Position=Vector3.new(0,STAR_Y,0);centre.Parent=base
+  local bb=Instance.new('BillboardGui');bb.Name='Core';bb.Size=UDim2.fromScale(S.PAD_STAR.core,S.PAD_STAR.core);bb.StudsOffsetWorldSpace=Vector3.new(0,STAR_Y,0)
+  bb.LightInfluence=0;bb.ResetOnSpawn=false
+  local dot=Instance.new('ImageLabel');dot.Name='Fade';dot.BackgroundTransparency=1;dot.Size=UDim2.fromScale(1,1)
+  dot.Image='rbxasset://textures/ui/AvatarExperience/glowLight.png';dot.ImageColor3=Color3.fromRGB(232,255,242);dot.ImageTransparency=.35;dot.Parent=bb
+  bb.Parent=base
   for i,off in ipairs({Vector3.new(0,UP,0),Vector3.new(0,-UP,0),Vector3.new(SIDE,0,0),Vector3.new(-SIDE,0,0)}) do
    local tip=Instance.new('Attachment');tip.Name='StarTip'..i;tip.Position=centre.Position+off;tip.Parent=base
-   local ray=Instance.new('Beam');ray.Name='Star'..i;ray.Attachment0=centre;ray.Attachment1=tip;ray.FaceCamera=true;ray.Segments=1
-   ray.Width0=S.PAD_STAR.width;ray.Width1=0;ray.Color=ColorSequence.new(Color3.fromRGB(232,255,242));ray.LightEmission=1;ray.LightInfluence=0;ray.Brightness=2.5
-   ray.Transparency=NumberSequence.new(0);ray:SetAttribute('Star',i)
+   local ray=Instance.new('Beam');ray.Name='Star'..i;ray.Attachment0=centre;ray.Attachment1=tip;ray.FaceCamera=true;ray.Segments=8
+   ray.Width0=S.PAD_STAR.width;ray.Width1=0;ray.Color=ColorSequence.new(Color3.fromRGB(232,255,242));ray.LightEmission=1;ray.LightInfluence=0;ray.Brightness=1.6
+   ray.Transparency=S.padRayFade(S.PAD_STAR.ray);ray:SetAttribute('Star',i)
    ray.Parent=base
   end
   m.PrimaryPart=disc
@@ -891,9 +906,10 @@ function S.padGlow(map,player)
     if changed then shown[m]=k end
     -- two slow waves that never line up, more of it the farther you are
     local far=math.clamp((d-FAR)/500,0,1)
-    local w=math.noise(now*1.7,n*7.3)+.5*math.noise(now*4.1,n*3.1+9)
-    local dim=(.07+.16*far)*math.clamp(.5+w,0,1)
-    local size=1+(.03+.05*far)*w
+    local w=math.noise(now*.9,n*7.3)+.5*math.noise(now*2.3,n*3.1+9)
+    -- (a LOT more subtle: a few percent, slow)
+    local dim=(.02+.05*far)*math.clamp(.5+w,0,1)
+    local size=(1+(.01+.015*far)*w)*(1+(P.near-1)*math.clamp((600-d)/450,0,1))
     local centre=base:FindFirstChild('StarCentre')
     for _,x in ipairs(base:GetChildren()) do
      if x:IsA('Beam') then
@@ -906,13 +922,17 @@ function S.padGlow(map,player)
          local off=star==1 and Vector3.yAxis*P.up or star==2 and -Vector3.yAxis*P.up or star==3 and right*P.side or -right*P.side
          tip.WorldPosition=centre.WorldPosition+off*size
         end
-        x.Transparency=NumberSequence.new(1-(1-dim)*k)
+        x.Transparency=S.padRayFade(1-(1-P.ray)*(1-dim)*k)
        end
       elseif changed then
        local t=1-(1-(x:GetAttribute('Base') or .5))*k
        x.Enabled=k>.01
        x.Transparency=S.padBeamFade(t)
       end
+     elseif x:IsA('BillboardGui') and changed then
+      x.Enabled=k>.01
+      local dot=x:FindFirstChild('Fade')
+      if dot then dot.ImageTransparency=1-.65*k end
      end
     end
    end
