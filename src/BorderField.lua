@@ -28,10 +28,15 @@
 -- (at most FAR_ALPHA), fading in over FAR_FADE studs by how far its nearest
 -- point is; within REACH the bubble lights it up as before. Each point of a
 -- wall shows the stronger of the two.
--- Every border also has an invisible solid wall (built once, BLOCK studs
--- tall, deep under the ground so a pit can't get under it) that stops your
--- character: it is simulated here, so these local parts stop it. The server
--- only puts back anyone found on locked ground (scene.zoneStep).
+-- Every border also had an invisible solid wall (BLOCK studs tall) that
+-- stopped your character. Owner, Dec 3: "keep the border gradients, but you
+-- can pass through now. instead you start to take damage with a pulsing
+-- vignette. the damage increase over time. and it starts with very little
+-- damage as a warning": SOLID is off, the veils stay, and past them the
+-- server raises your strain (Server scene.zoneStep, MA_Strain and
+-- MA_StrainRate); the vignette below draws it: red at the screen's edges,
+-- deeper as strain rises, pulsing like a heartbeat that quickens as the
+-- damage grows.
 local Players=game:GetService('Players')
 local RunService=game:GetService('RunService')
 
@@ -43,6 +48,7 @@ B.FAR_FADE=55 -- studs over which it fades in (fully faint from FAR-FAR_FADE in)
 B.FAR_ALPHA=.3 -- the faint wall's opacity at most: you see the land through it
 B.WALL=20 -- studs tall (its upper part fades); keep in step with tools/border_veil.py
 B.SINK=1 -- studs of it below the ground's top; also in tools/border_veil.py
+B.SOLID=false -- the solid walls (off since Dec 3: you can pass through)
 B.BLOCK=1200 -- the solid wall: studs tall, centred on the ground plate
 B.THICK=4 -- studs
 B.SAMPLES=15 -- points along the bubble (a NumberSequence holds at most 20)
@@ -258,6 +264,7 @@ function B.refresh()
  if not root or not holder then return end
  for _,s in ipairs(borders) do
   table.insert(walls,wall(s))
+  if not B.SOLID then continue end
   local a=Vector3.new(s[1],D.GROUND,s[2])
   local b=Vector3.new(s[3],D.GROUND,s[4])
   local p=Instance.new('Part')
@@ -268,6 +275,69 @@ function B.refresh()
   p.CFrame=CFrame.lookAt((a+b)/2,(a+b)/2+Vector3.new(b.Z-a.Z,0,a.X-b.X))
   p.Parent=root
   table.insert(blocks,p)
+ end
+end
+
+-- The strain vignette: four red edges fading inward (UIGradient), corners
+-- deepest where two overlap. Edge opacity: VIG_BASE + VIG_DEEP*strain, plus a
+-- beat (a sharp sine) whose size and speed grow with the damage rate.
+-- Steady (no beat) with reduced motion.
+B.VIG_COLOR=Color3.fromRGB(255,84,92) -- Flat.VIVID.strain
+B.VIG_BASE,B.VIG_DEEP,B.VIG_MAX=.12,.5,.85
+B.VIG_REACH,B.VIG_REACH_DEEP=.14,.16 -- share of the screen each edge reaches in, + with strain
+B.BEAT_HZ,B.BEAT_HZ_FAST=.8,2.4 -- beats a second at the first step in, + at the full rate
+B.BEAT,B.BEAT_FAST=.16,.24 -- the beat's size, + at the full rate
+type Vig={gui:ScreenGui,edges:{{frame:Frame,grad:UIGradient,horizontal:boolean}},shown:number,phase:number}
+local vig: Vig?=nil
+local function makeVignette(): Vig?
+ local player=Players.LocalPlayer
+ local pg=player and player:FindFirstChildOfClass('PlayerGui')
+ if not pg then return nil end
+ local gui=Instance.new('ScreenGui');gui.Name='BorderStrain';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false
+ gui.DisplayOrder=-5;gui.Enabled=false
+ local edges={}
+ -- {anchor, position, rotation (0 of the gradient at the screen edge), horizontal (a top/bottom band)}
+ for _,e in ipairs({{Vector2.new(0,0),UDim2.fromScale(0,0),90,true},{Vector2.new(0,1),UDim2.fromScale(0,1),270,true},
+  {Vector2.new(0,0),UDim2.fromScale(0,0),0,false},{Vector2.new(1,0),UDim2.fromScale(1,0),180,false}}) do
+  local f=Instance.new('Frame');f.BorderSizePixel=0;f.BackgroundColor3=B.VIG_COLOR;f.BackgroundTransparency=0
+  f.AnchorPoint=e[1];f.Position=e[2];f.Active=false;f.Parent=gui
+  local g=Instance.new('UIGradient');g.Rotation=e[3];g.Parent=f
+  table.insert(edges,{frame=f,grad=g,horizontal=e[4]})
+ end
+ gui.Parent=pg
+ return {gui=gui,edges=edges,shown=0,phase=0}
+end
+local function reduced(): boolean
+ local p=Players.LocalPlayer
+ if p and (p:GetAttribute('ReducedMotion')==true or p:GetAttribute('MA_ReducedMotion')==true) then return true end
+ local ok,on=pcall(function() return game:GetService('GuiService').ReducedMotionEnabled end)
+ return ok and on==true
+end
+local function vignetteStep(dt: number)
+ local p=Players.LocalPlayer;if not p then return end
+ local strain=tonumber(p:GetAttribute('MA_Strain')) or 0
+ local pace=tonumber(p:GetAttribute('MA_StrainRate')) or 0
+ local want=(strain>0 or pace>0) and 1 or 0
+ if not vig then
+  if want==0 then return end
+  vig=makeVignette();if not vig then return end
+ end
+ local v=vig :: Vig
+ if not v.gui.Parent then vig=nil;return end
+ v.shown+=(want-v.shown)*math.min(1,dt*4) -- in and out softly
+ if v.shown<.01 and want==0 then v.gui.Enabled=false;return end
+ v.gui.Enabled=true
+ local beat=0
+ if not reduced() then
+  v.phase=(v.phase+dt*(B.BEAT_HZ+B.BEAT_HZ_FAST*pace))%1
+  beat=math.max(0,math.sin(v.phase*math.pi*2))^3*(B.BEAT+B.BEAT_FAST*pace)
+ end
+ local alpha=math.clamp((B.VIG_BASE+B.VIG_DEEP*strain+beat)*v.shown,0,B.VIG_MAX)
+ local reach=B.VIG_REACH+B.VIG_REACH_DEEP*strain
+ local seq=NumberSequence.new({NumberSequenceKeypoint.new(0,1-alpha),NumberSequenceKeypoint.new(.55,1-alpha*.3),NumberSequenceKeypoint.new(1,1)})
+ for _,e in ipairs(v.edges) do
+  e.frame.Size=e.horizontal and UDim2.fromScale(1,reach) or UDim2.fromScale(reach,1)
+  e.grad.Transparency=seq
  end
 end
 
@@ -289,6 +359,7 @@ function B.start(ctx: any)
  conn=RunService.Heartbeat:Connect(function(dt)
   if not folder.Parent then conn:Disconnect();return end
   local ok,why=pcall(step,dt)
+  if ok then ok,why=pcall(vignetteStep,dt) end
   if not ok and not warned then warned=true;warn('[Border] '..tostring(why)) end
  end)
 end

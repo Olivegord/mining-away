@@ -4207,7 +4207,7 @@ local function skinSlab(poly,color,parent,list,lift,reflect,thick)
   p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
   p.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
    Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
-  if DigCube.glassAt(w.pos[1],w.pos[3]) then DigCube.glassLook(p) end -- crystal ground
+  DigCube.groundLook(p,DigCube.groundAt(w.pos[1],w.pos[3])) -- glass, salt, wood ground
   p.Parent=parent
   table.insert(list,p)
  end
@@ -4661,8 +4661,8 @@ local function rockBlock(ch,x0,x1,y0,y1,z0,z1,L)
    part.Reflectance=DigCube.groundReflect(ch.origin.X+(x0+x1)*.5,ch.origin.Z+(z0+z1)*.5)
   end
  end
- -- Crystal ground is glass all the way down (DigCube.glassLook).
- if DigCube.glassAt(ch.origin.X+(x0+x1)*.5,ch.origin.Z+(z0+z1)*.5) then DigCube.glassLook(part) end
+ -- Glass, salt or wood ground is that all the way down (DigCube.GROUNDS).
+ DigCube.groundLook(part,DigCube.groundAt(ch.origin.X+(x0+x1)*.5,ch.origin.Z+(z0+z1)*.5))
  return part
 end
 function scene.digBuildRock(ch)
@@ -10453,12 +10453,21 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
   end
   return out
  end})
--- Locked ground (DigCube.lockedAt): its borders stop you (owner, Nov 27:
--- "they should just stop you"; solid walls on each client, BorderField).
--- This is the backstop: anyone the server finds on locked ground anyway
--- (a lag spike, a teleport, a cheat) is put back where they last stood on
--- open ground, or at spawn. Checked a few times a second; nothing is hurt.
+-- Locked ground (DigCube.lockedAt). Owner, Dec 3: "keep the border
+-- gradients, but you can pass through now. instead you start to take damage
+-- with a pulsing vignette. the damage increase over time. and it starts with
+-- very little damage as a warning". (Before: solid walls stopped you and the
+-- server put back anyone found past them.) Nobody dies (Nov 26), so the
+-- damage is its own meter, strain, 0..1, not the humanoid's health: on
+-- locked ground it rises at STRAIN_RATE+STRAIN_GROW*t^2 per second (t: seconds
+-- since you stepped in), so the first seconds barely touch it and it runs
+-- out in about 16; on open ground it falls back at STRAIN_HEAL a second. At
+-- 1 you collapse: back to where you last stood on open ground, knocked
+-- down (the storm-rock ragdoll), strain cleared. Published as MA_Strain and
+-- MA_StrainRate (the rate's share of STRAIN_RATE_MAX) for the client's
+-- pulsing vignette (BorderField).
 scene.zone={every=.25,at=0}
+scene.STRAIN_RATE,scene.STRAIN_GROW,scene.STRAIN_HEAL,scene.STRAIN_RATE_MAX=.008,.0006,.15,.2
 function scene.zoneStep(_dt: number)
  -- DigCube is only a local inside the dig-field block above; out here it was
  -- a nil global and this, the Heartbeat's first call, stopped every tick.
@@ -10499,18 +10508,37 @@ function scene.zoneStep(_dt: number)
     hr.AssemblyLinearVelocity=Vector3.zero
     p.zoneSafe=nil
    elseif DigCube.lockedAt(pos.X,pos.Z,p.rings) then
-    local humanoid=p.player.Character:FindFirstChildOfClass('Humanoid')
-    local seat=humanoid and humanoid.SeatPart
-    local weld=seat and seat:FindFirstChild('SeatWeld')
-    if weld then weld:Destroy() end
-    if humanoid then humanoid.Sit=false end
-    local back=p.zoneSafe or ((scene.spawnPosition or home)+Vector3.new(0,4,0))
-    p.player.Character:PivotTo(CFrame.new(back)*hr.CFrame.Rotation)
-    hr.AssemblyLinearVelocity=Vector3.zero
-    p.player:SetAttribute('MA_PutBackAt',now)
+    p.strainFor=(p.strainFor or 0)+Z.every
+    local t=p.strainFor
+    local rate=scene.STRAIN_RATE+scene.STRAIN_GROW*t*t
+    p.strain=math.min(1,(p.strain or 0)+rate*Z.every)
+    p.strainRate=rate
+    if p.strain>=1 then
+     -- Collapse: unseated, back on open ground, knocked down.
+     local humanoid=p.player.Character:FindFirstChildOfClass('Humanoid')
+     local seat=humanoid and humanoid.SeatPart
+     local weld=seat and seat:FindFirstChild('SeatWeld')
+     if weld then weld:Destroy() end
+     if humanoid then humanoid.Sit=false end
+     local back=p.zoneSafe or ((scene.spawnPosition or home)+Vector3.new(0,4,0))
+     p.player.Character:PivotTo(CFrame.new(back)*hr.CFrame.Rotation)
+     hr.AssemblyLinearVelocity=Vector3.zero
+     p.player:SetAttribute('MA_PutBackAt',now)
+     p.strain,p.strainFor,p.strainRate=0,0,0
+     notice(p,'You passed out on locked ground.')
+     local knock=scene.hazards and scene.hazards.ctx and scene.hazards.ctx.knock
+     if knock then knock(p,Vector3.new(0,10,0)) end
+    end
    else
     p.zoneSafe=pos
+    p.strainFor,p.strainRate=0,0
+    if (p.strain or 0)>0 then p.strain=math.max(0,p.strain-scene.STRAIN_HEAL*Z.every) end
    end
+   -- (Published only when it moves, rounded: a few writes a second at most.)
+   local shown=math.floor((p.strain or 0)*100+.5)/100
+   local pace=math.floor(math.clamp((p.strainRate or 0)/scene.STRAIN_RATE_MAX,0,1)*20+.5)/20
+   if p.player:GetAttribute('MA_Strain')~=shown then p.player:SetAttribute('MA_Strain',shown) end
+   if p.player:GetAttribute('MA_StrainRate')~=pace then p.player:SetAttribute('MA_StrainRate',pace) end
   end
  end
 end

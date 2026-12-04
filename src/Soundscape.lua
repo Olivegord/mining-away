@@ -60,6 +60,26 @@ local CUES = {
  glass_break={ids={'9114590269','9114591515','9114592510','9114592102','9114031948'},volume=.5,duration=1.5,attack=.003,cooldown=.065,range=82,maxVoices=4,skipMissing=true},
  glass_crack={ids={'9114590269','9114591515','9114592510','9114592102'},volume=.34,duration=.42,pitch=1.12,attack=.003,cooldown=.06,range=65,maxVoices=4,skipMissing=true},
  glass_tink={ids={'9114619050','9114618921'},volume=.3,duration=.4,pitch=1.05,attack=.003,cooldown=.05,range=55,maxVoices=4,skipMissing=true},
+ -- Salt ground (owner, Dec 3: "i really like salt. for the blue areas make
+ -- it salt"): dry, grainy crackles, pitched up so they read as crystals
+ -- crunching (ProSoundEffects "Bone Cracks 28/6/29": long, dry, grainy;
+ -- "Celery Breaks 1": crunchy pops), a pour of grains under a break ("Sand
+ -- Silt 2"), and small high scrapes for the chips ("Coral Grinds 4").
+ salt_break={ids={'9113546474','9113547940','9113734737'},volume=.5,duration=1.2,pitch=1.15,attack=.003,cooldown=.065,range=82,maxVoices=4,layers={'salt_pour'},skipMissing=true},
+ salt_pour={id='9118770617',region={0,1.2},volume=.18,attack=.02,cooldown=.1,range=70,maxVoices=2,skipMissing=true},
+ salt_crack={ids={'9113546474','9113547940','9113546532'},volume=.36,duration=.35,pitch=1.25,attack=.003,cooldown=.06,range=65,maxVoices=4,skipMissing=true},
+ salt_tink={ids={'9113917773','9118770617'},volume=.26,duration=.35,pitch=1.2,attack=.003,cooldown=.05,range=55,maxVoices=4,skipMissing=true},
+ -- Wood ground (owner, Dec 3: "for amber i like wood and sort of deep earthy
+ -- noises"): a break is wood giving way ("Wood Break 11", "Splintering
+ -- Wood Break Drop Wobble 17", "Wood Crack 2"), a little low, over a heavy
+ -- thump into earth ("Cinder Block Impact Falling To Dirt 13"); a hit is a
+ -- deep thunk in dirt ("Rock Hit Dirt Impact 14/15/16/20", "Rock Impact
+ -- Dirt Hard Muted Thuds 1"); the chips are wood on clay and an axe handle
+ -- in dirt ("Dirt Impacts 1/2", "Wood Cracks Multiple Variations 4").
+ wood_break={ids={'9120804024','9119510742','9120817198'},volume=.5,duration=1.3,pitch=.9,attack=.003,cooldown=.065,range=82,maxVoices=4,layers={'earth_thud'},skipMissing=true},
+ earth_thud={id='9113806729',volume=.38,duration=1.4,pitch=.8,attack=.003,cooldown=.08,range=82,maxVoices=3,skipMissing=true},
+ wood_knock={ids={'9118598279','9118598469','9118598470','9118598729','9118616114'},volume=.42,duration=.5,pitch=.85,attack=.003,cooldown=.06,range=65,maxVoices=4,skipMissing=true},
+ wood_tink={ids={'9114109300','9114109952','9120826936'},volume=.28,duration=.4,attack=.003,cooldown=.05,range=55,maxVoices=4,skipMissing=true},
  rubble_gulp={id='9125869138',volume=.15,duration=.2,pitch=1.25,attack=.003,cooldown=.028,range=40,maxVoices=5},
  rubble_pile={id='9126066421',volume=.2,duration=.24,pitch=1.35,attack=.003,cooldown=.08,range=40,maxVoices=3},
  -- The vacuum and the plot flag (owner, Nov 24: "get sounds online ... all
@@ -613,18 +633,32 @@ function Soundscape:_voice(name,position,looped,options)
  end)
  return sound,anchor,pitchFactor,clipDuration
 end
--- A rock cue played on crystal ground plays its glass one instead (a
--- little of the caller's pitch kept, so its steps and variety remain).
-local GLASS_SWAP={
- crystal_split='glass_break',shovel_break='glass_break',
- crystal_impact='glass_crack',breaker_contact='glass_crack',breaker_fracture='glass_crack',stone_land='glass_crack',
- rock_clack='glass_crack',rubble='glass_crack',crystal_snap='glass_crack',shovel_bite='glass_crack',
- gravel_clink='glass_tink',crystal_release_tink='glass_tink',crystal_fall_tink='glass_tink',crystal_chip='glass_tink',rubble_in='glass_tink',
+-- A rock cue played on glass, salt or wood ground (DigCube.groundAt) plays
+-- that ground's own one instead: its break, its hit (crack) or its chips
+-- (tink). A little of the caller's pitch is kept, so steps and variety
+-- remain. If the ground's clip has not loaded, the rock cue plays.
+local ROCK_ROLE={
+ crystal_split='break',shovel_break='break',
+ crystal_impact='crack',breaker_contact='crack',breaker_fracture='crack',stone_land='crack',
+ rock_clack='crack',rubble='crack',crystal_snap='crack',shovel_bite='crack',
+ gravel_clink='tink',crystal_release_tink='tink',crystal_fall_tink='tink',crystal_chip='tink',rubble_in='tink',
+}
+local GROUND_SOUNDS={
+ glass={['break']='glass_break',crack='glass_crack',tink='glass_tink'},
+ salt={['break']='salt_break',crack='salt_crack',tink='salt_tink'},
+ wood={['break']='wood_break',crack='wood_knock',tink='wood_tink'},
 }
 function Soundscape:play(name,position,options)
- if position and GLASS_SWAP[name] and self.glassAt and self.glassAt(position.X,position.Z) then
-  name=GLASS_SWAP[name]
-  options={level=options and options.level,pitch=((options and options.pitch) or 1)^.3}
+ local role=position and ROCK_ROLE[name]
+ local kind=role and DigCube.groundAt(position.X,position.Z)
+ local alt=kind and GROUND_SOUNDS[kind] and GROUND_SOUNDS[kind][role]
+ if alt then
+  local c=CUES[alt]
+  local first=self.bank[c.ids and c.ids[1] or c.id]
+  if first and first.IsLoaded then
+   name=alt
+   options={level=options and options.level,pitch=((options and options.pitch) or 1)^.3}
+  end
  end
  local cue=CUES[name];local now=os.clock()
  if self.closed or self.effectsMuted or not cue or self.voices>=(cue.reserved and 25 or 22) or now<(self.cooldowns[name] or 0) then return end

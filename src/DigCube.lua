@@ -230,31 +230,43 @@ D.BIOME_DEEP={
 D.BIOME_DEPTH=.72 -- how far the bottom layer runs to its deep tone
 D.BIOME_STRATA=.18 -- share of the pastel ramp kept in every layer
 D.BIOMES={
- {name='Ruby',ore=2},{name='Amber',ore=1},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3},{name='Violet',ore=4},
+ {name='Ruby',ore=2},{name='Amber',ore=1,ground='wood'},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3,ground='salt'},{name='Violet',ore=4},
  {name='Stone'}, -- 7: the hub ground only (HUB_K)
- {name='Diamond',ore=5,reflect=.16,glass=true}, -- 8: the field's far corners, past Violet (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
+ {name='Diamond',ore=5,reflect=.16,ground='glass'}, -- 8: the field's far corners, past Violet (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
 }
--- Crystal ground (owner, Dec 3: "the diamond area, the edge one ground should
--- be different. unique. instead of rock. it will be glassy crystals. so it
--- should be a little translucent, and make glass breaking noises instead of
--- the rock breaking ones"). A biome with `glass` lays its ground slabs, its
--- dug rock (every layer), the pieces that break off it and their chips in
--- Glass, GLASS_T see-through, with GLASS_SHEEN of shine; its breaks play the
--- glass cues (Soundscape GLASS_CUES) in place of the rock ones.
-D.GLASS_T=.3
-D.GLASS_SHEEN=.22
--- Glass ground here (world x, z)?
-function D.glassAt(x: number,z: number): boolean
- if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return false end
- return D.BIOMES[D.biomeAt(x,z)[3]].glass==true
+-- Ground kinds (owner, Dec 3): a biome's `ground` says what its rock is
+-- made of, top to bottom: how it looks (material, see-through share, shine)
+-- and which sounds its hits and breaks make (Soundscape GROUND_SOUNDS).
+--  glass: the Diamond edge ("instead of rock. it will be glassy crystals.
+--    so it should be a little translucent, and make glass breaking noises").
+--  salt: the blue Quartz ring ("i really like salt. for the blue areas make
+--    it salt"): Roblox's Salt material, dry grainy crunches.
+--  wood: the Amber ring ("for amber i like wood and sort of deep earthy
+--    noises"): Wood, wood breaks over deep thuds in dirt.
+-- Biomes without one (Ruby, Violet, the meadows, the hub) stay rock.
+-- The ground slabs, every layer of dug rock, the breaking cell, its pieces
+-- and the chips all take the look (Server rockBlock/skinSlab, RockGhost,
+-- DigCubeView.groundPiece).
+D.GROUNDS={
+ glass={material=Enum.Material.Glass,t=.3,sheen=.22},
+ salt={material=Enum.Material.Salt,t=0,sheen=0},
+ wood={material=Enum.Material.Wood,t=0,sheen=0},
+}
+-- The ground kind here (world x, z), or nil for plain rock.
+function D.groundAt(x: number,z: number): string?
+ if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return nil end
+ return D.BIOMES[D.biomeAt(x,z)[3]].ground
 end
--- Dress a part as crystal ground. Its see-through share is kept in the
--- GlassT attribute, so code that shows a hidden part again restores it
--- (D.solidT) instead of making it opaque.
-function D.glassLook(part: BasePart)
- part.Material=Enum.Material.Glass;part.MaterialVariant=''
- part.Transparency=D.GLASS_T;part.Reflectance=math.max(part.Reflectance,D.GLASS_SHEEN)
- part:SetAttribute('GlassT',D.GLASS_T)
+function D.glassAt(x: number,z: number): boolean return D.groundAt(x,z)=='glass' end
+-- Dress a part as ground kind `kind` (server parts: Transparency itself).
+-- Its see-through share is kept in the GlassT attribute, so code that shows
+-- a hidden part again restores it (D.solidT) instead of making it opaque.
+function D.groundLook(part: BasePart,kind: string?)
+ local g=kind and D.GROUNDS[kind]
+ if not g then return end
+ part.Material=g.material;part.MaterialVariant=''
+ part.Reflectance=math.max(part.Reflectance,g.sheen)
+ if g.t>0 then part.Transparency=g.t;part:SetAttribute('GlassT',g.t) end
 end
 -- A part's shown transparency: 0, or its glass share.
 function D.solidT(part: Instance): number
@@ -294,7 +306,7 @@ D.BIOME_COLORS={
  {{118,190,246},{76,150,228},{44,106,196}},
  {{184,148,246},{144,102,230},{106,64,196}},
  {{174,176,178},{150,152,156},{124,126,130}},
- {{176,200,236},{136,162,220},{98,122,196}}, -- Diamond: clear crystal blue (night slate until Dec 3: too dark to read as glass)
+ {{214,236,242},{180,218,232},{140,190,214}}, -- Diamond: clear near-white crystal (night slate until Dec 3: too dark to read as glass; not blue, so it never reads as the Quartz salt)
 }
 D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
 D.biomeSeed=nil :: number?

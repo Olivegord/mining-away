@@ -197,7 +197,7 @@ function G.ground(ctx: any)
    p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
    p.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
     Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
-   if D.glassAt(w.pos[1],w.pos[3]) then D.glassLook(p) end -- crystal ground
+   D.groundLook(p,D.groundAt(w.pos[1],w.pos[3])) -- glass, salt, wood ground
    table.insert(out,p)
   end
  end
