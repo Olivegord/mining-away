@@ -879,6 +879,34 @@ function V.areas(o)
    end
   end
   holo.Parent=o.fx
+  -- Each cell's wedges are then fused into one piece (GeometryService), one
+  -- cell after another. See-through wedges showed every face between them,
+  -- a mess of triangles; one piece has only its outside. Until a cell is
+  -- fused (or if it cannot be) it stays solid.
+  task.spawn(function()
+   local Geometry=game:GetService('GeometryService')
+   for _,cell in ipairs(self.cells) do
+    if holo.Parent==nil then return end
+    if #cell.parts>1 then
+     local copies={}
+     for i,part in ipairs(cell.parts) do local c=part:Clone();c.CFrame=cell.rest[i];c.Transparency=0;copies[i]=c end
+     local first=table.remove(copies,1)
+     local ok,made=pcall(Geometry.UnionAsync,Geometry,first,copies,{CollisionFidelity=Enum.CollisionFidelity.Box,RenderFidelity=Enum.RenderFidelity.Precise,SplitApart=false})
+     first:Destroy();for _,c in ipairs(copies) do c:Destroy() end
+     local one=ok and type(made)=='table' and made[1] or nil
+     if one and holo.Parent then
+      while cell.busy and holo.Parent do task.wait(.1) end
+      one.Anchored=true;one.CanCollide=false;one.CanQuery=false;one.CanTouch=false;one.CastShadow=false
+      one.UsePartColor=true;one.Material=Enum.Material.SmoothPlastic
+      for _,part in ipairs(cell.parts) do part:Destroy() end
+      cell.parts={one};cell.rest={one.CFrame};cell.whole=true
+      one.Parent=shut
+      self.restand(cell)
+     elseif one then one:Destroy() end
+    else cell.whole=true;self.restand(cell) end
+    task.wait()
+   end
+  end)
   return true
  end
  -- A cell as locked (grey, standing tall) or open (its colour, down).
@@ -887,11 +915,13 @@ function V.areas(o)
   for i,part in ipairs(cell.parts) do
    part.Color=color or (locked and cell.grey or cell.color)
    part.CFrame=locked and cell.rest[i]+RISE or cell.rest[i]
-   part.Transparency=(locked and not color) and LOCKED_T or 0
+   part.Transparency=(locked and not color and cell.whole) and LOCKED_T or 0
   end
+  cell.locked=locked
   local home=(not locked) and self.opened or nil
   for _,cap in ipairs(cell.caps) do if cap.Parent~=home then cap.Parent=home end end
  end
+ self.restand=function(cell) if not cell.busy then stand(cell,cell.locked==true) end end
  local function paintMap(open)
   for _,c in ipairs(self.cells) do
    if not c.busy then stand(c,c.ore>open) end
