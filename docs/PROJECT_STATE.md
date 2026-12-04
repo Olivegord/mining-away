@@ -34,7 +34,19 @@ Owner, Dec 3: "also change the dying behavior. i know i said earlier no actual d
 - **The lift** (`SkyStation.step`, `SkyStation.liftFx`, `SkyStation.LIFT`): the pad now holds you anchored for 1.3 s while every part of you switches between neon pastels, settling on green, and the joints jitter harder; then you are gone in two bursts of motes (fast and stopped by drag; a few that keep going). The camera stays, waits 1 s, climbs for 3 s (quartic in and out) and at the half jumps from 60 studs over the ground view to 60 under the station view, while the reverse plays on you. Your drones within 90 studs get the colours and motes (not the jitter, and they are not hidden in between). Every player's lift is drawn on every client; only yours moves your camera.
 - **Open:** the printers are plain blocks and do not animate; a drone on its printer only fades in (the old reprint look). Dropped drones are not hidden while they wait overhead. Fall damage is off. `AGENTS.md` and the cozy memory were changed to say dying is back.
 
-## December 3 (map, latest) — space station, parachute, space sky
+## December 3 (map, latest) — station shops off the glass, benches gone, ground light
+
+Owner, Dec 3: "move the shops back a good ways and make the only the inner half radius of the glass portion glass. so the shops arent on glass", "test having the hub having the exact same lighting and effects as the ground so the ONLY change is the skybox", and "the benches and lights look silly and remove them now".
+
+- The main ring's floor is glass only from the hole's lip (24) to 66; from 66 to the wall (108) it is a solid pale deck (`Map.SkyStation.MainRing.Deck`), a white trim ring where they meet.
+- Every stand group moved 45 studs out along the spoke between two plots (22.5 + 45k degrees), from about 40 to about 85 from the middle: `Map.HubSquare` slabs (the runtime kiosks follow them), `StockShop`, `SellStations`, `SimpleFlatTestMap`, `LegendaryPreviewStand`, `RubyShop`, `QuartzShop`, `Workspace.Converter`. Nothing moved stands on glass (stage check).
+- `Map.CozyBenches`, `Map.CozyLamps` and `Map.LampDrones` are archived. The bench, lamp and light-drone code finds nothing and does nothing; the loading tip about benches is gone.
+- Lighting: `Fun.SPACE_LIGHT=false` (`src/FunFX.lua`) turns off the station's light bend, so the station has the ground's lighting, atmosphere and effects and only the skybox changes (`SkyStation.space`). Set it to true to bring the bend back.
+- All twelve roots replaced or removed are in `ServerStorage.StationShopsArchive`. Stage `tools/studio_station_shops.lua`, saver `tools/refresh_station_shops.py`.
+
+Commit `2587413`, installed in shared Edit (TeamCreate save 907), canonical sha256 `07fb33d5…`. **Not published.** Checked in an Edit screenshot only; the station's lighting under Play is the owner's test.
+
+## December 3 (map) — space station, parachute, space sky
 
 Owner, Dec 3 (reference: a painted station, a spine with rings): "space station is just some goofy ahh floating plots ... the main ring ... should house the plots (no stud texture and z fighting anymore) on the outside. most of the ring will have a glassy floor ... then there is the second ring you fall through"; then "when up there the skybox should be space, and when you fall it transitions to the normal sky", and a parachute instead of the glide. Commit `00b0290`, installed in shared Edit (TeamCreate save 900), canonical sha256 `bb48b2b8…`. **Not published.** One muted agent Play for a look only: SpaceSky active at the deck, Atmosphere density .02; the fall and the parachute are not checked.
 
