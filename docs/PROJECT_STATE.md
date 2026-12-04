@@ -12,6 +12,15 @@ Owner, Dec 3: "rework the shops. taking a page from the beeswarm research ... th
 - **Checked**: all seven Sources compile; the catalogue logic run in Studio against the real `Shops.lua` (shelves, gates, caps, legacy levels, skipping ahead). One muted Play look: the four kiosks stand on their slabs in their colours.
 - **Not seen**: the shop screen itself (the test profile was in the intro, then Studio went into someone's Play), the floating names. Prices are first guesses; pacing is the owner's to test.
 
+## December 3 (lift, second try) — the lift is a beam-up
+
+Owner, Dec 3: "try again on the teleport animation and camera animation. it looks HORRIBLY sloppy and childish and is unclear what is happening ... some are neon green, neon pink, neon purple, neon blue, and neon yellow. also some parts start ealrier then others ... much more impactful and fun ... make it read like a teleport". Commits `6b3c555`, `05a82d9`. **Not published.**
+
+- `SkyStation.liftFx` rewritten (client only). Charge (1.3 s): a narrow light column on you, three hoops (green, pink, blue) close in on your feet one after another, your parts catch feet first, each in ONE of five neons (spread evenly, short white flashes only) and shake at the joints. Zip: every part becomes an upward streak, white flash, two hoops burst outward, sparks. Arrival: column at the station pad, streaks come down, parts reappear and the colour drains. Drones get one colour each and a streak.
+- Camera: looks up the column during the 1 s wait, 3 s quartic in-out climb with a wide FOV at the peak and a white screen flash over the halfway jump (+n over the ground camera to -n under the station camera).
+- Hoops are 18 straight segments (`hoop`): a flat cylinder is a filled disc and hid the pad (seen in Play).
+- **Checked**: compiles; two muted fixed-camera looks at the charge on the ground (colours, hoops and column read). **Not seen by an agent**: the zip frame, the arrival, and the whole camera move (Studio's capture takes the camera over). Owner to judge in Play.
+
 ## December 3 (printer kiosk) — printing costs money and takes time; each printer shows it
 
 Owner, Dec 3: "make sure the printers have timers on them (up to a minute for the best shells) also make them cost money. so you walk over to the main printer kiosk (you get this when you get first drone, and futuer drones add more printers next to it. the kiosk costs MONEY to print the drones . to deincintiize from dying". **Not published. Not playtested by an agent**; all seven Sources compile in Studio.
