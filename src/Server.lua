@@ -4609,6 +4609,7 @@ function scene.claimPlot(p)
    scene.plotSign(plot)
    p.plot=plot
    p.player:SetAttribute('MA_Plot',plot:GetAttribute('PlotIndex'))
+   p.displaySig=nil
    return plot
   end
  end
@@ -4619,8 +4620,73 @@ function scene.releasePlot(p)
  if plot and plot:GetAttribute('Owner')==p.player.UserId then
   plot:SetAttribute('Owner',nil);plot:SetAttribute('OwnerName',nil)
   scene.plotSign(plot)
+  Config.PlotDisplays.clear(plot)
  end
+ p.displaySig=nil
  if p.player.Parent then p.player:SetAttribute('MA_Plot',nil) end
+end
+-- Plot displays (owner, Dec 3: "in plots there should be like displays that
+-- show you which rocks and areas and stuff you have"; Config.PlotDisplays):
+-- the ore shelf, the collection board, the ring table and the kindness jar,
+-- rebuilt on your plot only when something on them changes.
+function scene.plotDisplayStep(p)
+ local plot=p.plot
+ if not plot or not plot.Parent or plot:GetAttribute('Owner')~=p.player.UserId then return end
+ local profile=data(p)
+ local Items=Shops.Items
+ local items={}
+ for _,kind in ipairs(Items.ORDER) do
+  local def=Items.ITEMS[kind]
+  table.insert(items,{kind=kind,color=def.color,known=Items.known(profile,kind),formula=Items.sources(profile,kind)>0})
+ end
+ local state={ores=profile.oreBest or {},rings=p.rings or 1,mods=profile.modsSeen or 0,items=items,kindness=profile.kindness or 0}
+ local PD=Config.PlotDisplays
+ local sig=PD.signature(state)
+ if sig==p.displaySig then return end
+ if PD.show(plot,state,Config.DigCube.ORES,Config.OreMods.LIST,Config.DigCube.GROUND) then p.displaySig=sig end
+end
+-- Tucking in (owner, Dec 3, "small kindnesses"; the game is social the way
+-- Bee Swarm is: you never need anyone, others make it nicer in passing).
+-- While one of your drones naps, anyone else who walks by can tuck it in:
+-- it wakes at once with a full battery and a happy trill (DroneNap chirp,
+-- from TuckedAt). You hear who it was; they get a pebble in the kindness
+-- jar on their plot. Once a nap. Its owner never sees the prompt (Flat
+-- prompts hide one whose HideFor is you).
+scene.TUCK_RANGE=12
+function scene.tuckPrompt(d,p)
+ if d.tuckPrompt and d.tuckPrompt.Parent then return end
+ local body=d.body or d.model.PrimaryPart
+ if not body then return end
+ local prompt=Instance.new('ProximityPrompt')
+ prompt.Name='TuckIn';prompt.ActionText='Tuck in';prompt.ObjectText=p.player.DisplayName.."'s drone"
+ prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX
+ prompt.HoldDuration=0;prompt.MaxActivationDistance=scene.TUCK_RANGE;prompt.RequiresLineOfSight=false
+ prompt:SetAttribute('HideFor',p.player.UserId)
+ prompt.Parent=body
+ d.tuckPrompt=prompt
+ prompt.Triggered:Connect(function(pl) scene.tuckIn(d,pl) end)
+end
+function scene.tuckDone(d)
+ local prompt=d.tuckPrompt;d.tuckPrompt=nil
+ if prompt then prompt:Destroy() end
+end
+function scene.tuckIn(d,pl)
+ local owner=profiles[d.owner];local helper=profiles[pl.UserId]
+ local nap=d.nap
+ if drones[d.id]~=d or not owner or not helper or helper==owner or helper.player~=pl or not healthy(helper) then return end
+ if not nap or nap.phase~='Sleep' or nap.tucked then return end
+ local hr=characterRoot(helper)
+ if not hr or (hr.Position-d.pos).Magnitude>scene.TUCK_RANGE+4 then return end
+ nap.tucked=true
+ scene.tuckDone(d)
+ d.battery=d.stats.batteryCapacity
+ d.model:SetAttribute('TuckedAt',now);d.model:SetAttribute('TuckedBy',pl.UserId)
+ local profile=data(helper)
+ profile.kindness=(profile.kindness or 0)+1;helper.dirty=true
+ -- (With the count and the drone's name, so the same words twice still show.)
+ notice(helper,'You tucked in '..owner.player.DisplayName.."'s drone · "..profile.kindness..' in your jar')
+ notice(owner,pl.DisplayName..' tucked in '..tostring(d.name or 'your drone'))
+ RoleEffects.Pulse(d.pos,Color3.fromRGB(255,196,56),.5,2.6,.2)
 end
 function scene.digFieldStep()
  local F=scene.digField
@@ -6845,12 +6911,13 @@ end
 -- One drone's nap step; true while it naps (the rest of droneStep waits).
 function scene.napStep(d,p,hr,dt)
  local N=scene.NAP;local cap=d.stats.batteryCapacity or 0
- if cap<=0 or not DroneRoles.isWorker(d.role) then d.nap=nil;return false end
+ if cap<=0 or not DroneRoles.isWorker(d.role) then d.nap=nil;scene.tuckDone(d);return false end
  local nap=d.nap
  if not nap then
   if p.digging and d.digging and d.digJob then d.battery=math.max(0,math.min(cap,d.battery or cap)-scene.napDrain(d)*dt) end
   if (d.battery or cap)>0 or d.state=='BreakerImpact' or d.state=='BreakerRecover' or d.slamRecover then return false end
   scene.digDrop(d);d.digJob=nil;d.digCell=nil;d.digging=false;d.mining=false;d.digWarm=nil
+  scene.tuckDone(d)
   nap={phase='Drowsy',spot=scene.napSpot(d,p,hr),at=now};d.nap=nap;d.state='Drowsy';d.digDirty=true
  end
  if nap.phase=='Drowsy' then
@@ -6868,11 +6935,12 @@ function scene.napStep(d,p,hr,dt)
  elseif nap.phase=='Sleep' then
   -- (A Charger drone's cable on it charges it napBoost times as fast: Helpers.)
   d.battery=math.min(cap,(d.battery or 0)+cap/N.SLEEP*dt*(d.napBoost or 1));d.state='Sleep';d.velocity=Vector3.zero
-  if d.battery>=cap then nap.phase='Wake';nap.wakeAt=now;d.state='Wake';d.digDirty=true end
+  if d.battery>=cap then nap.phase='Wake';nap.wakeAt=now;d.state='Wake';d.digDirty=true;scene.tuckDone(d)
+  elseif not nap.tucked then scene.tuckPrompt(d,p) end
  else
   d.state='Wake';d.velocity=Vector3.zero
   if now-nap.wakeAt>=N.WAKE then
-   d.nap=nil;d.state='Follow';d.digPickAt=now+.3;d.digDirty=true
+   d.nap=nil;d.state='Follow';d.digPickAt=now+.3;d.digDirty=true;scene.tuckDone(d)
    d.pos+=Vector3.yAxis*2;return false
   end
  end
@@ -8341,6 +8409,11 @@ function scene.digGem(p,owner,tier,volume,position,high,fixed)
  local roll=DigCube.rollGem(tier,function() return scene.gemRandom:NextNumber() end)
  local cargo,ore=scene.digGemCargo(tier,volume,1,0,roll)
  if not cargo then return end
+ -- (The ore shelf on your plot keeps your biggest of each ore.)
+ local profile=data(p)
+ local best=profile.oreBest or {}
+ for i=#best+1,#DigCube.ORES do best[i]=0 end
+ if roll and roll.kg>(best[tier] or 0) then best[tier]=roll.kg;profile.oreBest=best;p.dirty=true end
  scene.digLaunch(p,owner,cargo,ore.material,false,true,position,Color3.fromRGB(ore.color[1],ore.color[2],ore.color[3]),'dig:gem:'..scene.digNextGem(),high,{tier=tier,volume=volume,roll=roll})
  p.dirty=true;p.publishDirty=true
 end
@@ -10628,6 +10701,7 @@ function scene.zoneStep(_dt: number)
    p.rings,p.droneCount=rings,count
    p.player:SetAttribute('MA_Drones',count);p.player:SetAttribute('MA_Rings',rings)
   end
+  scene.plotDisplayStep(p)
   local depth=Shops.gearValue(profile,'depth')
   if p.digDepth~=depth then p.digDepth=depth;p.player:SetAttribute('MA_DigDepth',depth) end
   -- Orders: a new day's three, the levels, and what the client draws.

@@ -239,7 +239,10 @@ function Nap.observe(d,source,state,now,audio)
  local voice=Nap.voice(source)
  local at=hull.Position
  if state=='Drowsy' then play(audio,'drowsy',at,voice,d)
- elseif state=='Wake' then play(audio,'wake',at,voice,d)
+ elseif state=='Wake' then
+  -- Tucked in by someone passing by (Server scene.tuckIn): a happy trill.
+  local tucked=source:GetAttribute('TuckedAt')
+  play(audio,type(tucked)=='number' and workspace:GetServerTimeNow()-tucked<3 and 'chirp' or 'wake',at,voice,d)
  elseif RESTING[previous] and not RESTING[state] then
   -- Off to work after a real rest (not every rock it picks).
   if not Nap.ASLEEP[previous] and now-(d.napRestSince or 0)>1.5 then play(audio,'work',at,voice,d) end

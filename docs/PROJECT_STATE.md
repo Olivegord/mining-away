@@ -1,3 +1,12 @@
+## December 3 (friends) — tuck in someone's napping drone; displays on your plot
+
+Owner, Dec 3: "this is not a duo game like dead rails ... beeswarm is good", then "i like small kindnessness. also in plots there should be like displays that show you which rocks and areas and stuff you have". Branch `codex/kindness-displays`. Not published; not playtested by an agent (owner tests gameplay; tucking in needs two accounts).
+
+- **Tucking in** (`Server.lua` `scene.tuckPrompt`, `scene.tuckIn`): while a drone sleeps (nap phase Sleep), a `TuckIn` ProximityPrompt (E, 12 studs, no hold) sits on it for everyone but its owner (`HideFor`, hidden locally by `Flat.prompts`). Pressing it fills the battery: the drone wakes at once with the chirp trill instead of the wake beeps (`DroneNap.observe`, model attribute `TuckedAt`), a gold pulse. Once a nap. The owner hears who; the helper's profile `kindness` goes up by one.
+- **Plot displays** (`src/PlotDisplays.lua`, bundled as `Config.PlotDisplays`; `scene.plotDisplayStep` from `scene.zoneStep`, rebuilt only when its signature changes; cleared when the plot is let go). Nine studs inside the plot's inner edge, facing the gate: the **ore shelf** (left: five pedestals Amber→Diamond, a glass crystal in the ore's colour sized by your biggest, with its name and kg, else a dark lump; profile `oreBest`, set in `scene.digGem`), the **collection board** behind it (the 12 ore modifiers from `modsSeen`, the 6 items lit when known, a gold corner when you hold the formula), the **ring table** (right: nested squares from the hub out to Diamond, each in its ore colour once open, `AREAS n/5`), and the **kindness jar** (a glowing pebble per tuck-in, up to 48, with the count).
+- Profile: optional `oreBest` (dense array of kg, 0 = none) and `kindness` (integer), validated in `Profile.validate`.
+- Not verified: the look on a plot in Play, a tuck-in between two players.
+
 ## December 3 (economy, later) — pickaxes and boots to buy
 
 Owner, Dec 3: "just work on things you can buy. there are basically infinite things to buy in beeswarm. our game is stagnant". Commit `62d65f4`. Not published; not playtested by an agent.

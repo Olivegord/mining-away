@@ -1,3 +1,7 @@
+## December 3 — friends the Bee Swarm way: small kindnesses; plot displays of what you have
+
+Asked to brainstorm friend play past trading, group boulders and a friend bonus, then: "this is not a duo game like dead rails etc. or something that should rely on others. beeswarm is good". Then: "i like small kindnessness. also in plots there should be like displays that show you which rocks and areas and stuff you have". Read: everything stays doable alone; other players make it nicer in passing (no two-person pulls, role splits or party-only content). Built in [PROJECT_STATE](PROJECT_STATE.md).
+
 ## December 1 (third follow-up) — build them: orders like Bee Swarm's quests; plot building like Grow a Garden with a refreshing part shop; friends; make it good
 
 "start working on these. yes, do order, and take a page from bee swarms quests. yes, index in plot -- take grow a gardens building system and a refreshing cosmetic part shop. friend stuff". Then: "then make sure everything looks good, unique models, fun things. this game should be good".

@@ -173,6 +173,14 @@ function P.validate(p,uid)
  -- (Every ore modifier you have ever rolled, one bit each (OreMods): the pull's
  -- carousel marks a first one NEW. Optional; older saves have none.)
  if p.modsSeen~=nil and (not integer(p.modsSeen) or p.modsSeen<0 or p.modsSeen>65535) then return false,'Invalid ore modifier log' end
+ -- (The plot's ore shelf, Config.PlotDisplays: the biggest gem you have dug
+ -- of each ore, Amber to Diamond, in kg; 0 = none yet. Optional.)
+ if p.oreBest~=nil then
+  if type(p.oreBest)~='table' or #p.oreBest>8 then return false,'Invalid ore shelf' end
+  for k,v in pairs(p.oreBest) do if type(k)~='number' or k<1 or k>#p.oreBest or k%1~=0 or not finite(v) or v<0 or v>1e6 then return false,'Invalid ore shelf' end end
+ end
+ -- (Napping drones of other players you have tucked in. Optional.)
+ if p.kindness~=nil and not integer(p.kindness) then return false,'Invalid kindness count' end
  if p.newStart~=nil and p.newStart~=true then return false,'Invalid new start flag' end
  if p.tutorial~=nil and (not integer(p.tutorial) or p.tutorial<1 or p.tutorial>P.TUTORIAL_DONE) then return false,'Invalid tutorial step' end
  if not integer(p.prestiges) or not integer(p.purchasedDrones) or not integer(p.revision) or not integer(p.seed) or not integer(p.nextDroneSerial) then return false,'Invalid permanent counters' end

@@ -430,6 +430,8 @@ function F.prompts(player)
   if p:IsA('ProximityPrompt') and p.Style==Enum.ProximityPromptStyle.Default then
    p.Style=Enum.ProximityPromptStyle.Custom;p:SetAttribute('FlatPrompt',true)
   end
+  -- (A prompt not meant for you, such as tucking in your own drone: off here only.)
+  if p:IsA('ProximityPrompt') and p:GetAttribute('HideFor')==player.UserId then p.Enabled=false end
  end
  for _,d in ipairs(workspace:GetDescendants()) do adopt(d) end
  workspace.DescendantAdded:Connect(adopt)
