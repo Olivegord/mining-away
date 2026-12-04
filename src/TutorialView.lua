@@ -1,14 +1,20 @@
--- The join tutorial (owner, Nov 27: "add a tutorial when you join, with beam
--- arrows. start the player off with ... just a pickaxe and stuff and then once
--- you fill your two cell backpack, you can buy your first drone in the shop,
--- which is super cheap"). The server owns the step (Server scene.tutorialTick,
--- the LocalPlayer attribute MA_Tutorial): 1 dig, 2 fill two bag cells, 3 sell,
--- 4 buy the first Mining Drone; nil when there is no tutorial.
+-- The intro (owner, Dec 3: "bee swarm is smart because it introduces
+-- complexity ... there is no shell shop at first. you just mine. then you
+-- empty backpack -> sell station introduced and highlighted (all other
+-- buildings are greyed out) then you sell, and the shell shop becomes
+-- colored. then you buy your first shell ... then the equip shop opens. then
+-- when you mine again, the rocks drop something (the first time they dont)
+-- which are items. then the inventory button appears with a long
+-- animation"). The server owns the step (Server scene.tutorialTick, the
+-- LocalPlayer attribute MA_Tutorial): 1 dig until the bag is full, 2 sell,
+-- 3 buy the first shell, 4 put it on at the drone bay, 5 dig again; nil when
+-- there is no intro or it is done. (Before Dec 3: the Nov 27 join tutorial.)
 --
--- This draws one line of text in a square Flat block at the top, and a beam
--- arrow on the ground from you to where you need to go: a glowing line with
--- chevrons sliding along it toward the target and a big chevron bobbing over
--- the target. All client-side, built from parts (no texture to upload).
+-- This draws one floating line of words at the top (no box), a beam arrow
+-- on the ground from you to where you need to go (chevrons sliding along a
+-- glowing line, a big one bobbing over the target), and the hub as far as
+-- you have come: a building not open yet is grey with its prompt off; the
+-- one you need now glows; one that opens fades back into its colours.
 local RunService=game:GetService('RunService')
 local Players=game:GetService('Players')
 local T={}
@@ -22,11 +28,23 @@ T.COLOR=Color3.fromRGB(255,206,96)
 T.CELLS=2             -- Server scene.TUTORIAL_CELLS (of the bag's five)
 T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
 T.STEPS={
- {text='Walk out to the field and dig',target='field'},
- {text='Vacuum the rock · fill %d of %d cells',target='field'},
- {text='Sell your bag at the Vacuum Shop',target='shop'},
- {text='Buy your first Mining Drone · %s',target='shop'},
+ {text='Dig and vacuum the rock',sub='Fill your bag',target='field'},
+ {text='Your bag is full',sub='Sell it',target='Sell'},
+ {text='Buy your first shell',sub='The shell shop is open',target='Stock'},
+ {text='Put it on a drone',sub='At the drone bay',target='Bay'},
+ {text='Dig again',sub='Something is in the rock',target='field'},
 }
+-- The buildings, by their station's Interaction, and the step that opens
+-- each (99: when the intro is done). `kiosk`: its model, greyed with it.
+T.BUILDINGS={
+ {interaction='Sell',kiosk='SellKiosk',opens=2},
+ {interaction='Stock',kiosk='StockKiosk',opens=3},
+ {interaction='Bay',opens=4},
+ {interaction='Shop',kiosk='GearKiosk',opens=99},
+ {interaction='Stars',opens=99},
+}
+T.GREY=Color3.fromRGB(150,150,154)
+T.GLOW=Color3.fromRGB(255,206,96)
 
 local function part(parent,size,color)
  local p=Instance.new('Part')
@@ -69,20 +87,13 @@ function T.new(o: any)
  -- the line of text
  local gui=Instance.new('ScreenGui');gui.Name='Tutorial';gui.ResetOnSpawn=false;gui.DisplayOrder=4
  gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Enabled=false;gui.Parent=player:WaitForChild('PlayerGui')
- local U=Flat.U
- -- Sized from the text's bounds: an AutomaticSize box with a list layout took
- -- the full-size mesh image as a list item and grew across the whole screen.
- local box=Flat.block(gui,Flat.MESH_BASE.paper,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,U*8),
-  Size=UDim2.fromOffset(U*40,U*6)})
- Flat.mesh(box,'paper')
- local badge=Flat.block(box,Flat.MESH_BASE.gold,{Size=UDim2.fromOffset(U*6,U*6),ZIndex=3})
- Flat.mesh(badge,'gold',{ZIndex=3},true)
- local num=Flat.text(badge,'1',22,Flat.ON_MESH.gold,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4})
- local label=Flat.text(box,'',20,Flat.ON_MESH.paper,{FontFace=Flat.SANS_BOLD,
-  Size=UDim2.new(1,-U*10,1,0),Position=UDim2.fromOffset(U*8,0),ZIndex=3})
- label:GetPropertyChangedSignal('TextBounds'):Connect(function()
-  box.Size=UDim2.fromOffset(U*10+math.ceil(label.TextBounds.X),U*6)
- end)
+ -- (Dec 3: words float on the world, no box: Flat.label.) The step's line,
+ -- big and lit gold, and under it what to do, smaller.
+ local box=Instance.new('Frame');box.Name='Line';box.BackgroundTransparency=1;box.AnchorPoint=Vector2.new(.5,0)
+ box.Position=UDim2.new(.5,0,0,150);box.Size=UDim2.fromOffset(600,76);box.Parent=gui
+ local label=Flat.label(box,'',32,Color3.new(1,1,1),{Size=UDim2.new(1,0,0,42)})
+ Flat.shine(label,T.COLOR)
+ local sub=Flat.label(box,'',20,Color3.new(1,1,1),{Size=UDim2.new(1,0,0,26),Position=UDim2.fromOffset(0,44)})
 
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
  local function ground(at: Vector3): Vector3
@@ -115,16 +126,95 @@ function T.new(o: any)
   local r=(dig and dig.HUB_GROUND_R or 204)+T.FIELD_OUT
   return Vector3.new(dir.X*r,c.Y,dir.Z*r)
  end
- local function shopSpot(): Vector3?
-  local station=world and world:FindFirstChild('QuartzShop',true)
-  return station and station:IsA('BasePart') and station.Position or nil
+ -- A station part by its Interaction ('Sell', 'Stock', 'Bay', ...).
+ -- (The world is large, the dig field in it: found things are kept, and a
+ -- miss is not looked for again for ten seconds.)
+ local stations,missed={},{}
+ local function find(key: string,look: () -> Instance?): any
+  local hit=stations[key]
+  if hit and hit.Parent then return hit end
+  if not world or (missed[key] and os.clock()-missed[key]<10) then return nil end
+  hit=look()
+  stations[key]=hit;missed[key]=not hit and os.clock() or nil
+  return hit
  end
- local function cells(): number
-  local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
-  local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
-  if cap<=0 then return 0 end
-  return math.min(T.CELLS,math.floor(units/(cap/5)+1e-6))
+ local function station(interaction: string): BasePart?
+  return find(interaction,function()
+   for _,d in ipairs(world:GetDescendants()) do
+    if d:IsA('BasePart') and d:GetAttribute('Interaction')==interaction then return d end
+   end
+   return nil
+  end)
  end
+ local function kioskOf(b): Instance?
+  return b.kiosk and find('kiosk:'..b.kiosk,function() return world:FindFirstChild(b.kiosk,true) end) or nil
+ end
+ local function stationSpot(interaction: string): Vector3?
+  local part=station(interaction)
+  return part and part.Position or nil
+ end
+
+ -- The hub as far as you have come. Each building's parts (its kiosk model,
+ -- and the station itself if it shows) keep their colour in IntroColor; a
+ -- shut one is grey and its prompts are off on this screen only (the server
+ -- refuses its actions too); one opening fades back into its colours.
+ local shut={}
+ local function partsOf(b)
+  local out={}
+  local st=station(b.interaction)
+  if st and st.Transparency<1 then table.insert(out,st) end
+  local kiosk=kioskOf(b)
+  if kiosk then for _,d in ipairs(kiosk:GetDescendants()) do if d:IsA('BasePart') and d.Transparency<1 then table.insert(out,d) end end end
+  return out,st
+ end
+ local function grey(c: Color3): Color3
+  local l=c.R*.3+c.G*.59+c.B*.11
+  return Color3.new(l,l,l):Lerp(T.GREY,.55)
+ end
+ local function setShut(b,on: boolean)
+  local parts,st=partsOf(b)
+  for _,part in ipairs(parts) do
+   local keep=part:GetAttribute('IntroColor')
+   if on then
+    if typeof(keep)~='Color3' then part:SetAttribute('IntroColor',part.Color);keep=part.Color end
+    part.Color=grey(keep)
+   elseif typeof(keep)=='Color3' then
+    part:SetAttribute('IntroColor',nil)
+    -- (Opening: the colour comes back from the bottom up, a little at a time.)
+    local delay=math.clamp((part.Position.Y-(st and st.Position.Y or part.Position.Y)+6)*.05,0,.8)
+    task.delay(delay,function()
+     game:GetService('TweenService'):Create(part,TweenInfo.new(1.1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Color=keep}):Play()
+    end)
+   end
+  end
+  if st then for _,d in ipairs(st:GetDescendants()) do if d:IsA('ProximityPrompt') then d.Enabled=not on end end end
+  -- (A kiosk that loads later is caught by the next sweep.)
+  shut[b.interaction]=on and #parts>0 or nil
+ end
+ local highlight=Instance.new('Highlight');highlight.Name='IntroGlow';highlight.FillColor=T.GLOW;highlight.OutlineColor=T.GLOW
+ highlight.DepthMode=Enum.HighlightDepthMode.Occluded;highlight.Enabled=false;highlight.Parent=folder
+ local function sweep()
+  local now=player:GetAttribute('MA_Tutorial')
+  local stepNow=type(now)=='number' and now or nil
+  for _,b in ipairs(T.BUILDINGS) do
+   local closed=stepNow~=nil and stepNow<b.opens
+   if closed then setShut(b,true) elseif shut[b.interaction]~=nil or closed==false then setShut(b,false) end
+  end
+  -- The one you need now glows.
+  local info=stepNow and T.STEPS[stepNow]
+  local want=info and info.target~='field' and info.target
+  local adornee=nil
+  if want then
+   for _,b in ipairs(T.BUILDINGS) do
+    if b.interaction==want then
+     adornee=kioskOf(b) or station(want)
+    end
+   end
+  end
+  highlight.Adornee=adornee;highlight.Enabled=adornee~=nil
+ end
+ player:GetAttributeChangedSignal('MA_Tutorial'):Connect(sweep)
+ task.spawn(function() while folder.Parent do pcall(sweep);task.wait(1.5) end end)
  local function setArrow(on: boolean)
   for _,c in ipairs(chevrons) do c.model.Parent=on and folder or nil end
   marker.model.Parent=on and folder or nil
@@ -141,15 +231,20 @@ function T.new(o: any)
   -- the last step's strip on screen for good.)
   gui.Enabled=info and player:GetAttribute('MA_TitleUp')~=true or false
   if not info then setArrow(false);return end
-  num.Text=tostring(step)
-  if step==2 then label.Text=string.format(info.text,cells(),T.CELLS)
-  elseif step==4 then
-   local entry=Shops.GEAR_BY_ID and Shops.GEAR_BY_ID.miner
-   label.Text=string.format(info.text,entry and Flat.money(Shops.gearPrice(entry,0)) or 'cheap')
-  else label.Text=info.text end
+  if label.Text~=info.text then
+   label.Text=info.text;sub.Text=info.sub or ''
+   -- (A new step drops in from a little above.)
+   box.Position=UDim2.new(.5,0,0,132)
+   game:GetService('TweenService'):Create(box,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,0,150)}):Play()
+  end
+  if step==1 then
+   local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
+   local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
+   sub.Text=cap>0 and string.format('Fill your bag · %d%%',math.floor(math.min(1,units/cap)*100)) or info.sub
+  end
  end
  player:GetAttributeChangedSignal('MA_Tutorial'):Connect(refresh)
- player:GetAttributeChangedSignal('BackpackUnits'):Connect(function() if step==2 then refresh() end end)
+ player:GetAttributeChangedSignal('BackpackUnits'):Connect(function() if step==1 then refresh() end end)
  player:GetAttributeChangedSignal('MA_TitleUp'):Connect(refresh)
  refresh()
 
@@ -158,7 +253,7 @@ function T.new(o: any)
   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
   local target: Vector3?=nil
   if info and hr then
-   if info.target=='shop' then target=shopSpot()
+   if info.target~='field' then target=stationSpot(info.target)
    -- (out on the field already: no arrow; it comes back if you walk home)
    elseif player:GetAttribute('MA_Digging')~=true then target=fieldSpot() end
   end
@@ -168,6 +263,7 @@ function T.new(o: any)
   if not target or not hr or shopOpen or near<T.NEAR or player:GetAttribute('MA_TitleUp')==true then setArrow(false);return end
   setArrow(true)
   clock+=dt
+  highlight.FillTransparency=.55+.3*math.sin(clock*3.2)
   local from=ground(hr.Position)+Vector3.new(0,T.LIFT,0)
   local to=ground(target)+Vector3.new(0,T.LIFT,0)
   local flat=Vector3.new(to.X-from.X,0,to.Z-from.Z)

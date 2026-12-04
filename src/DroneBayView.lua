@@ -361,7 +361,7 @@ function B:refuse(o) if o then self:nudge(o) end;self:play('geode_reject',{level
 ------------------------------------------------------------------ data
 function B:gear(p)
  local Shops=self.ctx.shops
- return self.ctx.items.gearShells(function(id) return Shops.gearLevel(p,id) end)
+ return self.ctx.items.gearShells(function(id) return Shops.gearLevel(p,id) end,p.introNoFree)
 end
 function B:fleetSet(p)
  local out={}
@@ -389,8 +389,12 @@ function B:drones(p)
    research=body.shell=='Research',conf=conf and conf:GetAttribute('Kind')==kind and conf or nil,order=(ORDER[kind] or 6)*100+i})
  end
  local bare=type(p.items)=='table' and type(p.items.bare)=='table' and p.items.bare or {}
+ -- (Dec 3, the intro: a new start's starter miners come one Mining Shell at
+ -- a time; the ones not bought yet are not in the bay.)
+ local starters=tonumber(p.starterDrones) or 0
+ local bought=p.newStart and self.ctx.shops.gearLevel(p,'miner') or math.huge
  for i,e in ipairs(p.fleet or {}) do
-  if type(e)=='table' and e.id then
+  if type(e)=='table' and e.id and (i>starters or i<=bought) then
    local off=bare[e.id]==true
    table.insert(out,{key='C'..e.id..(off and ':bare' or ''),ref='C'..e.id,crew=true,id=e.id,kind=off and 'Bare' or 'Mining',
     shell=not off and 'Mining' or nil,order=1000+i})

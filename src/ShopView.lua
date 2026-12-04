@@ -459,7 +459,15 @@ function V.stock(o)
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  local n=#self.rows
+  -- (Dec 3, the intro: the Mining Shell is a new start's only card.)
+  local p=o.profile()
+  local list={}
+  for _,row in ipairs(self.rows) do
+   local on=Shops.stockShown(p or {},row.line)
+   row.cell.Visible=on
+   if on then table.insert(list,row) end
+  end
+  local n=math.max(1,#list)
   local cols=(v.X<v.Y or v.X<560) and 2 or n
   local lines=math.ceil(n/cols)
   local W,H=cols*CW+(cols-1)*GAP,TOP+lines*CH+(lines-1)*GAP
@@ -467,7 +475,7 @@ function V.stock(o)
   scale.Scale=math.min(1,(v.X-32)/W,(v.Y-32)/H)
   title.TextSize=cols<n and 26 or 32
   wallet.Size=UDim2.fromOffset(cols<n and 150 or 200,40);wallet.TextSize=cols<n and 22 or 26
-  for i,row in ipairs(self.rows) do
+  for i,row in ipairs(list) do
    row.base=UDim2.fromOffset(((i-1)%cols)*(CW+GAP),TOP+((i-1)//cols)*(CH+GAP))
    row.cell.Position=row.base
   end
@@ -479,11 +487,12 @@ function V.stock(o)
   if not near() then o.notify('Walk back to the shop');shake(row.buy.root);return end
   local round=Shops.stockRound(now())
   local left,why=Shops.stockLeft(p,round,line.id)
-  if left<1 then shake(row.buy.root);o.notify(why or 'Sold out');return end
-  if balance()<line.price then
+  if left<1 then shake(row.buy.root);o.notify(why=='Locked' and 'Buy the shell before it first' or why or 'Sold out');return end
+  local price=Shops.stockPrice(p,line)
+  if balance()<price then
    shake(row.buy.root);shake(wallet)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
-   o.notify('Need '..Flat.money(line.price-balance())..' more');return
+   o.notify('Need '..Flat.money(price-balance())..' more');return
   end
   if o.send(line.id,round) then self.pending[line.id]=os.clock();row.buy.set('···') end
  end
@@ -559,14 +568,19 @@ function V.stock(o)
    local line=row.line
    local left,why=Shops.stockLeft(p,round,line.id)
    local on=left>0
-   row.left.Text=on and (left..' LEFT') or 'NONE'
-   row.left.TextColor3=on and WHITE or RED
+   local price=Shops.stockPrice(p,line)
+   -- (A new start's shells open one at a time: a locked one is grey, its
+   -- shell faint, and says so.)
+   local locked=why=='Locked'
+   row.left.Text=on and (left..' LEFT') or locked and 'LOCKED' or 'NONE'
+   row.left.TextColor3=on and WHITE or locked and WHITE or RED
    local entry=Shops.GEAR_BY_ID[line.gear]
-   row.own.Text='OWN '..Shops.gearLevel(p,line.gear)..'/'..entry.max
-   local afford=on and balance()>=line.price
+   local most=line.starter and math.min(entry.max,tonumber(p.starterDrones) or entry.max) or entry.max
+   row.own.Text=locked and '' or ('OWN '..Shops.gearLevel(p,line.gear)..'/'..most)
+   local afford=on and balance()>=price
    -- The button is the price: mint when you can pay, dark with the price in
    -- red when you cannot, and why when there is none for you.
-   if not self.pending[line.id] then row.buy.set(on and Flat.money(line.price) or string.upper(why or 'No stock')) end
+   if not self.pending[line.id] then row.buy.set(on and Flat.money(price) or string.upper(why or 'No stock')) end
    row.buy.label.TextSize=on and 20 or 13
    row.buy.set(nil,DEEP,afford and Flat.ON_MESH.mint or (on and RED or WHITE),afford)
    row.buy.root.BackgroundTransparency=afford and 0 or .35

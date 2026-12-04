@@ -471,6 +471,44 @@ function HUD.new(refs: any)
  return self
 end
 
+-- The BAY button's entrance at the end of the intro, about three seconds:
+-- it spins up from nothing past full size, holds lit in gold with its word
+-- beside it, then settles into the column.
+function HUD:revealBay()
+ local e=self.menuBy and self.menuBy.bay
+ local F=self.flat
+ if not e or not F then self.revealing=nil;return end
+ local TweenService=game:GetService('TweenService')
+ local root=e.button.root
+ local scale=root:FindFirstChild('Reveal') or Instance.new('UIScale')
+ scale.Name='Reveal';scale.Scale=0;scale.Parent=root
+ root.Rotation=-200
+ local ring=Instance.new('UIStroke')
+ ring.Name='RevealRing';ring.Color=Color3.fromRGB(255,204,51);ring.Thickness=0
+ ring.LineJoinMode=Enum.LineJoinMode.Miter;ring.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;ring.Parent=root
+ local word=F.label(root,'BAY',30,Color3.fromRGB(255,204,51),{Name='RevealWord',AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(1,14,.5,0),
+  Size=UDim2.fromOffset(160,40),TextXAlignment=Enum.TextXAlignment.Left,TextTransparency=1,ZIndex=root.ZIndex+4})
+ F.shine(word,Color3.fromRGB(255,184,40))
+ local function go(o,t,props,style,dir)
+  local tw=TweenService:Create(o,TweenInfo.new(t,style or Enum.EasingStyle.Quad,dir or Enum.EasingDirection.Out),props);tw:Play();return tw
+ end
+ go(scale,1.1,{Scale=1.5},Enum.EasingStyle.Back)
+ go(root,1.1,{Rotation=0},Enum.EasingStyle.Back)
+ go(ring,.6,{Thickness=6})
+ task.wait(.7)
+ go(word,.5,{TextTransparency=0})
+ -- Lit: the ring breathes twice while the word reads.
+ for _=1,2 do
+  go(ring,.35,{Thickness=2});task.wait(.35)
+  go(ring,.35,{Thickness=6});task.wait(.35)
+ end
+ go(scale,.8,{Scale=1},Enum.EasingStyle.Quint,Enum.EasingDirection.InOut)
+ go(word,.8,{TextTransparency=1})
+ go(ring,.8,{Thickness=0})
+ task.wait(.85)
+ word:Destroy();ring:Destroy();scale:Destroy();root.Rotation=0
+ self.revealing=nil
+end
 function HUD:blocksPoint(position: Vector2): boolean
  for _,item in Players.LocalPlayer.PlayerGui:GetGuiObjectsAtPosition(position.X,position.Y) do
   if item:IsDescendantOf(self.refs.gui) and item~=self.refs.root and (item.Active or item:IsA('GuiButton')) then return true end
@@ -1475,8 +1513,17 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   local calls=self.menuCalls
   local tester=calls~=nil and calls.tester~=nil and calls.tester()==true
   local n,nR=0,0
+  -- (Owner, Dec 3: the intro opens the game one piece at a time; "then the
+  -- inventory button appears with a long animation".) While MA_Tutorial is
+  -- a step, BAY, DRONES and ORDERS are not there; when it ends, BAY comes in
+  -- (HUD:revealBay) and the other two follow once it has landed.
+  local step=Players.LocalPlayer:GetAttribute('MA_Tutorial')
+  local intro=type(step)=='number'
+  if intro then self.introSeen=true
+  elseif self.introSeen then self.introSeen=nil;self.revealing=true;task.spawn(function() self:revealBay() end) end
   for _,e in ipairs(self.menuButtons) do
-   local on=e.key~='tutorial' or tester
+   local gated=e.key=='bay' or e.key=='drones' or e.key=='orders'
+   local on=(e.key~='tutorial' or tester) and not (gated and intro) and not (self.revealing and gated and e.key~='bay')
    e.button.root.Visible=on
    if on and e.right then e.button.root.Position=UDim2.fromOffset(WIDTH-72,nR*80);nR+=1
    elseif on then e.button.root.Position=UDim2.fromOffset(0,n*80);n+=1 end

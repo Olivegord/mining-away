@@ -150,12 +150,17 @@ function P.new(uid,seed,roleConfig,flatFields)
   -- the tutorial is on (P.TUTORIAL).
   newStart=P.TUTORIAL and true or nil,tutorial=P.TUTORIAL and 1 or nil}
 end
-P.TUTORIAL_DONE=5
--- The join tutorial (owner, Nov 27: "disable the tutorial and give back
--- drones. add ui button to enter tutorial to test"). Off: new players start
--- with their whole fleet and no tutorial; with testing on, the Tutorial
--- button starts it for you (Server scene.tutorialToggle).
-P.TUTORIAL=false
+-- The intro (owner, Dec 3: "bee swarm is smart because it introduces
+-- complexity ... there is no shell shop at first. you just mine"): 1 dig
+-- until the bag is full, 2 sell (only the sell station in colour), 3 buy
+-- the first shell at the shell shop, 4 put it on a drone at the drone bay,
+-- 5 dig again (now rocks drop items), 6 done (the inventory button comes
+-- in). Server scene.tutorialTick, TutorialView.
+P.TUTORIAL_DONE=6
+-- (Nov 27 it was turned off: "disable the tutorial and give back drones";
+-- Dec 3 it is the intro for every new player. With testing on, the HELP
+-- button starts it over for you: Server scene.tutorialToggle.)
+P.TUTORIAL=true
 function P.validate(p,uid)
  if type(p)~='table' or p.schemaVersion~=P.SCHEMA or p.userId~=uid then return false,'Unsupported profile schema or owner' end
  local toolsOK,toolsError=Consumables.validate(p.consumables);if not toolsOK then return false,toolsError end

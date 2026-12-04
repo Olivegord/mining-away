@@ -198,6 +198,8 @@ local function publish(p)
  for key,value in pairs(data(p)) do if key~='seed' and key~='receipts' then copy[key]=Pro.clone(value) end end
  copy.capacity=Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
  copy.workshop=Ca.workshopRows(copy)
+ -- (The intro: a new start buys every shell; the bay counts like the server.)
+ copy.introNoFree=scene.introNoFree(p)
  -- Gear the client draws with (the vacuum cone and the gem rope reach).
  p.player:SetAttribute('MA_VacReach',Shops.gearValue(copy,'reach'))
  p.player:SetAttribute('MA_VacCone',Shops.gearValue(copy,'mouth'))
@@ -3595,17 +3597,38 @@ function scene.tutorialToggle(p)
  local profile=data(p)
  if p.tutorialTest then
   p.tutorialTest=nil
-  if not Pro.TUTORIAL then profile.newStart=nil;profile.tutorial=nil end
+  -- (A tester's real save: out of the intro for good, the first miner's
+  -- shell back on if the intro took it off.)
+  profile.newStart=nil;profile.tutorial=nil
+  if p.tutorialBareId and type(profile.items)=='table' and type(profile.items.bare)=='table' then profile.items.bare[p.tutorialBareId]=nil end
+  p.tutorialBareId=nil
  else
   p.tutorialTest=true
   profile.newStart=true;profile.tutorial=1
   if type(profile.gear)=='table' then profile.gear.miner=nil end
-  p.tutorialDug=nil;p.tutorialSold=nil
+  p.tutorialDug=nil;p.tutorialSold=nil;p.tutorialDropped=nil;p.tutorialGot=nil
  end
  p.dirty=true;p.publishDirty=true
  p.player:SetAttribute('MA_TutorialTest',p.tutorialTest or nil)
  rebuildFleet(p)
  scene.tutorialTick(p)
+end
+-- The intro's step while it runs (1 dig, 2 sell, 3 shell, 4 equip, 5 dig
+-- again; Profile.TUTORIAL_DONE), else nil. What it has opened: the sell
+-- station from 2, the shell shop from 3, the drone bay from 4, items from
+-- rock from 5; the Gear Shop and everything else when it is done.
+function scene.introStep(p)
+ if not scene.tutorialActive(p) then return nil end
+ local step=data(p).tutorial
+ if type(step)~='number' or step>=Pro.TUTORIAL_DONE then return nil end
+ return step
+end
+scene.INTRO_OPENS={sell=2,stock=3,bay=4,items=5}
+function scene.introOpen(p,what)
+ local step=scene.introStep(p)
+ if not step then return true end
+ local at=scene.INTRO_OPENS[what]
+ return at~=nil and step>=at
 end
 function scene.tutorialTick(p)
  local profile=data(p)
@@ -3618,14 +3641,24 @@ function scene.tutorialTick(p)
   return
  end
  local start=step
- -- (Not the bag: a new bag already holds a few starter rocks.)
- if step==1 and p.tutorialDug then step=2 end
- if step==2 and Pro.cargoUnits(profile)>=math.ceil(scene.bagCapacity(p)*scene.TUTORIAL_CELLS/5) then step=3;p.tutorialSold=nil end
- -- (A sale, not money in hand: the starter rocks sell on the way out, so a
- -- balance check skipped "sell your bag" in the blind playtest.)
- if step==3 and p.tutorialSold then step=4 end
- if Shops.gearLevel(profile,'miner')>=1 then step=Pro.TUTORIAL_DONE end
- if step~=start then profile.tutorial=step;p.dirty=true;p.publishDirty=true end
+ -- (Dec 3.) 1 → 2 when the bag is full; 2 → 3 on a sale (a sale, not money
+ -- in hand); 3 → 4 with the first Mining Shell bought (it lies in the bay's
+ -- backpack, its drone bare); 4 → 5 once it is on; 5 → done when the first
+ -- item from rock is picked up (TacticalHUD then brings in the inventory).
+ if step==1 and Pro.cargoUnits(profile)>=scene.bagCapacity(p) then step=2;p.tutorialSold=nil end
+ if step==2 and p.tutorialSold then step=3 end
+ if step==3 and Shops.gearLevel(profile,'miner')>=1 then step=4 end
+ if step==4 then
+  local first=profile.fleet[1]
+  local bare=type(profile.items)=='table' and type(profile.items.bare)=='table' and profile.items.bare
+  if not (first and bare and bare[first.id]) then step=5;p.tutorialDropped=nil;p.tutorialGot=nil end
+ end
+ if step==5 and p.tutorialGot then step=Pro.TUTORIAL_DONE end
+ if step~=start then
+  profile.tutorial=step;p.dirty=true;p.publishDirty=true
+  -- (Done: the crew's helpers come out of the ground, the HUD opens up.)
+  if step>=Pro.TUTORIAL_DONE then rebuildFleet(p);if scene.helpers then scene.helpers:sync(p) end end
+ end
  local shown=step<Pro.TUTORIAL_DONE and step or nil
  if p.player:GetAttribute('MA_Tutorial')~=shown then p.player:SetAttribute('MA_Tutorial',shown) end
 end
@@ -6195,6 +6228,7 @@ end
 function scene.itemGive(p,kind,how)
  local Items=Shops.Items
  if not p or not p.session or not Items.add(data(p),kind) then return false end
+ if how=='drop' and scene.introStep(p)==5 then p.tutorialGot=true;scene.tutorialTick(p) end
  p.dirty=true;p.publishDirty=true
  scene.itemSerial+=1
  p.player:SetAttribute('MA_ItemGot',kind..'|'..scene.itemSerial..'|'..(how or 'drop'))
@@ -6243,6 +6277,17 @@ function scene.itemRoll(p,d,center,dig)
  local mine=type(d.id)=='string' and d.id:sub(1,6)=='shovel'
  local profile=data(p)
  local owner=p.player.UserId
+ -- (The intro: rock gives nothing until step 5; then your first blow there
+ -- drops one, a Sticky Bomb if there is room.)
+ local step=scene.introStep(p)
+ if step and step<scene.INTRO_OPENS.items then return end
+ if step and mine and not p.tutorialDropped then
+  p.tutorialDropped=true
+  local pick
+  for _,k in ipairs(Items.ORDER) do if Items.room(profile,k,scene.itemComing(owner,k)) then pick=k;break end end
+  if pick then scene.itemLooseAt(p,pick,center,center+Vector3.yAxis*1.4) else p.tutorialGot=true end
+  return
+ end
  local kind=Items.roll(profile,mine,dig.random:NextNumber(),function(k) return scene.itemComing(owner,k) end,dig.random:NextNumber())
  if mine then p.dirty=true end
  if not kind then return end
@@ -6569,7 +6614,12 @@ end
 -- the crew (a bare miner is parked: scene.runtimeFleet).
 function scene.itemGear(p)
  local profile=data(p)
- return Shops.Items.gearShells(function(id) return Shops.gearLevel(profile,id) end)
+ return Shops.Items.gearShells(function(id) return Shops.gearLevel(profile,id) end,scene.introNoFree(p))
+end
+-- A new start gets no free helper shells (Items.gearShells); a tester in the
+-- intro keeps theirs (they are only grounded until it ends: ctx.starting).
+function scene.introNoFree(p)
+ return data(p).newStart==true and p.tutorialTest~=true
 end
 function scene.itemFleet(p)
  local out={}
@@ -6589,7 +6639,7 @@ function scene.itemBodies(p)
  return out
 end
 function scene.itemBayMove(p,payload)
- if type(payload)~='table' then return end
+ if type(payload)~='table' or not scene.introOpen(p,'bay') then return end
  local what=payload.what=='shell' and 'shell' or 'gadget'
  local from=type(payload.from)=='string' and #payload.from<=120 and payload.from or nil
  local to=type(payload.to)=='string' and #payload.to<=120 and payload.to or nil
@@ -8946,6 +8996,8 @@ local function serviceDeliveries(p: any)
  end
 end
 local function sellBackpack(p: any,automatic: boolean?)
+ -- (The intro: the sell station opens once the bag is full.)
+ if not scene.introOpen(p,'sell') then return end
  if activeAssault(p) then
   if not automatic then notice(p,'Recall your fighting drones before selling.') end
   return
@@ -9413,6 +9465,7 @@ end
 -- Gear (Shops.GEAR): permanent, bought with money at either hub shop stand.
 function scene.buyGear(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
+ if scene.introStep(p) then notice(p,'Not yet');return end
  if not atStation(p,shopStations.Quartz,20) and not atStation(p,shopStations.Ruby,20) then notice(p,'Visit a shop stand.');return end
  transact(p,'gear:'..payload.txId,function(copy)
   local before=Shops.gearLevel(copy,'crew')
@@ -9432,12 +9485,24 @@ end
 -- The Stock Shop (Shops.STOCK): one shell off this round's shelf.
 function scene.buyStock(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
+ if not scene.introOpen(p,'stock') then return end
+ local introFirst=scene.introStep(p)==3
  if not atStation(p,shopStations.Stock,20) then notice(p,'Visit the Stock Shop.');return end
  local round=Shops.stockRound(os.time())
  transact(p,'stock:'..payload.txId,function(copy)
   local ok,result=Shops.buyStock(copy,payload.shellId,round,payload.round,payload.txId,payload.runId)
+  -- (The intro's first shell: it lies in the bay's backpack and the first
+  -- drone waits bare, so the next step is putting it on, at the bay.)
+  if ok and introFirst and result.gear=='miner' and result.level==1 and copy.fleet[1] then
+   local s=Shops.Items.state(copy)
+   s.bare=type(s.bare)=='table' and s.bare or {}
+   s.bare[copy.fleet[1].id]=true
+   result.introBare=copy.fleet[1].id
+  end
   if ok then return result end;return nil,result
  end,function(result)
+  if result.introBare then p.tutorialBareId=result.introBare end
+  if result.gear=='miner' then scene.syncRuntimeFleet(p);scene.tutorialTick(p) end
   refreshStats(p)
   p.player:SetAttribute('MA_GearBought',result.gear..':'..result.level)
   p.publishDirty=true
@@ -10411,7 +10476,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  dropItem=function(p,kind,at) return scene.itemDropAt(p,kind,at) end,
  researchTime=function(_,kind) return Shops.Items.researchTime(kind) end,
  -- (No automation drones before a new player's first miner: pickaxe and vacuum only.)
- starting=function(p) return scene.tutorialActive(p) and Shops.gearLevel(data(p),'miner')<1 end,
+ starting=function(p) return scene.introStep(p)~=nil end, -- (no helper drones during the intro)
  dust=function() return scene.digField and scene.digField.dust or {} end,
  takeDust=function(p,dust,pack) local units,key,color,packed=scene.helperTakeDust(p,dust,pack);if units>0 then p.dirty=true end;return units,key,color,packed end,
  -- (Into the bag whatever its room: a leaving player's hopper and cubes.)

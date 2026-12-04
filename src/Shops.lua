@@ -211,7 +211,9 @@ S.GEAR={
  -- fill your two cell backpack, you can buy your first drone in the shop,
  -- which is super cheap"). Only profiles made since then (p.newStart) see
  -- it; older saves already fly their whole starter crew. value = miners out.
- {id='miner',tab='Vacuum',title='Mining Drone',blurb='A drone that digs beside you',stat='Drones',unit='',icon='drill',color={86,190,255},max=4,cost=10,growth=6,value=function(l) return l end,show=function(p) return p and p.newStart==true end},
+ -- (Dec 3, the intro: a new start's miners come as Mining Shells from the
+ -- shell shop, S.STOCK's first line, priced by this entry; off the grid.)
+ {id='miner',tab='Vacuum',hidden=true,title='Mining Drone',blurb='A drone that digs beside you',stat='Drones',unit='',icon='drill',color={86,190,255},max=4,cost=10,growth=6,value=function(l) return l end,show=function(p) return p and p.newStart==true end},
  -- Owner, Dec 1: "there should be an upgrade that makes it so you can dig to
  -- the next layer (you start at only the top)". value = the deepest layer
  -- your pickaxe and crew cut (DigCube.LAYERS is 4, so three levels). Deeper
@@ -313,7 +315,14 @@ S.STOCK_EVERY=600
 S.STOCK_SALT=29112026
 -- Rarest last. tier: its rarity, an index into STOCK_TIERS (the first four
 -- of OreMods.TIERS: odds wear their rarity's colour).
+-- (Dec 3, the intro; owner: "each next shell in the shell shop is bought
+-- with money, so they are greyed out and not overwhelming".) The first line,
+-- the Mining Shell, is a new start's only (`starter`): always there, priced
+-- by the `miner` Gear entry ($10, $60 ...), never on the rolled shelf. For a
+-- new start the shells open in this order, each once you own one of the
+-- shell before it (stockLocked).
 S.STOCK={
+ {id='Mining',gear='miner',title='Mining Shell',blurb='Digs the rock beside you',price=10,starter=true,tier=1},
  {id='Vacuum',gear='vacbot',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1},
  {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2},
  {id='Charger',gear='charger',title='Charger Shell',blurb='Cables sleeping drones to charge',price=420,chance=.4,qty={1,2},tier=3},
@@ -334,10 +343,10 @@ function S.stockShelf(round)
  local shelf,any={},false
  for _,line in ipairs(S.STOCK) do
   local n=0
-  if R:NextNumber()<line.chance then n=R:NextInteger(line.qty[1],line.qty[2]) end
+  if not line.starter and R:NextNumber()<line.chance then n=R:NextInteger(line.qty[1],line.qty[2]) end
   shelf[line.id]=n;any=any or n>0
  end
- if not any then shelf[S.STOCK[1].id]=1 end
+ if not any then shelf.Vacuum=1 end
  table.clear(shelfCache);shelfCache[round]=shelf
  return shelf
 end
@@ -347,10 +356,39 @@ function S.stockBought(p,round,id)
  if type(s)~='table' or s.round~=round or type(s.bought)~='table' then return 0 end
  return tonumber(s.bought[id]) or 0
 end
+-- Whether profile p sees line `line` (the Mining Shell: new starts only).
+function S.stockShown(p,line)
+ return not line.starter or (p~=nil and p.newStart==true)
+end
+-- A line's price for p (the Mining Shell climbs with each one bought).
+function S.stockPrice(p,line)
+ if line.starter then return S.gearPrice(S.GEAR_BY_ID[line.gear],S.gearLevel(p,line.gear)) end
+ return line.price
+end
+-- A new start meets the shells one at a time: a line is locked until you
+-- own one of the line before it.
+function S.stockLocked(p,id)
+ if not (p and p.newStart==true) then return false end
+ for i,line in ipairs(S.STOCK) do
+  if line.id==id then
+   local before=S.STOCK[i-1]
+   return before~=nil and S.gearLevel(p,before.gear)<1
+  end
+ end
+ return false
+end
 -- What profile p can still buy of line `id` this round, and why not.
 function S.stockLeft(p,round,id)
  local line=S.STOCK_BY_ID[id]
  if not line then return 0,'Unknown' end
+ if not S.stockShown(p,line) then return 0,'Not in stock' end
+ if S.stockLocked(p,id) then return 0,'Locked' end
+ if line.starter then
+  local entry=S.GEAR_BY_ID[line.gear]
+  local room=math.min(entry.max,tonumber(p.starterDrones) or entry.max)-S.gearLevel(p,line.gear)
+  if room<=0 then return 0,'You have the most' end
+  return room,nil
+ end
  local left=math.max(0,(S.stockShelf(round)[id] or 0)-S.stockBought(p,round,id))
  if left<=0 then return 0,(S.stockShelf(round)[id] or 0)>0 and 'Sold out' or 'Not in stock' end
  local entry=S.GEAR_BY_ID[line.gear]
@@ -380,13 +418,14 @@ function S.buyStock(p,id,round,seenRound,tx,expectedRun)
  if seenRound~=round then return false,'Restocked; look again' end
  local left,why=S.stockLeft(p,round,id)
  if left<1 then return false,why end
- if S.balance(p,'Quartz')<line.price then return false,'Need $'..line.price end
+ local price=S.stockPrice(p,line)
+ if S.balance(p,'Quartz')<price then return false,'Need $'..price end
  p.gear=type(p.gear)=='table' and p.gear or {}
  if type(p.stock)~='table' or p.stock.round~=round then p.stock={round=round,bought={}} end
  p.stock.bought[id]=(tonumber(p.stock.bought[id]) or 0)+1
- p.run.wallet.Quartz-=line.price;p.run.credits=p.run.wallet.Quartz
+ p.run.wallet.Quartz-=price;p.run.credits=p.run.wallet.Quartz
  p.gear[line.gear]=S.gearLevel(p,line.gear)+1
- local result={id=id,gear=line.gear,level=p.gear[line.gear],cost=line.price,title=line.title,round=round,runId=p.run.id}
+ local result={id=id,gear=line.gear,level=p.gear[line.gear],cost=price,title=line.title,round=round,runId=p.run.id}
  table.insert(p.receipts,{operation='Stock',id=tx,runId=p.run.id,result=result})
  while #p.receipts>64 do table.remove(p.receipts,1) end
  return true,result

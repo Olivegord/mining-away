@@ -298,8 +298,12 @@ I.HELPER_ORDER={'Vacuum','Seller','Charger','Research'}
 I.HELPER_SHELL={Vacuum=true,Seller=true,Charger=true,Research=true}
 I.SHELLS={Vacuum={color={124,214,96}},Seller={color={255,196,64}},Charger={color={90,200,255}},Research={color={120,220,90}},Mining={color={174,170,165}}}
 -- Shells bought, per kind: `level(id)` is the Gear Shop level of an entry.
-function I.gearShells(level)
- return {Vacuum=1+level('vacbot'),Seller=1+level('seller'),Charger=level('charger'),Research=1+level('research')}
+-- `noFree`: a new start (owner, Dec 3: "each next shell in the shell shop
+-- is bought with money") gets no free Vacuum, Seller or Research shell; it
+-- buys every shell, one at a time (Shops.stockLocked).
+function I.gearShells(level,noFree)
+ local free=noFree and 0 or 1
+ return {Vacuum=free+level('vacbot'),Seller=free+level('seller'),Charger=level('charger'),Research=free+level('research')}
 end
 -- Every helper shell owned (bought and spare).
 function I.ownedShells(profile,gear)
