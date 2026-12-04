@@ -46,7 +46,7 @@ function V.new(o: any)
  local render
  local function words(text: string,size: number,color: Color3,y: number,h: number): TextLabel
   return Flat.label(body,text,size,color,{Size=UDim2.fromOffset(V.WIDTH,h),Position=UDim2.fromOffset(0,y),
-   TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd})
+   TextXAlignment=Enum.TextXAlignment.Right,TextTruncate=Enum.TextTruncate.AtEnd})
  end
  local shownDone: {[string]:boolean}={}
  render=function()
@@ -72,7 +72,7 @@ function V.new(o: any)
     local reward=def.reward or {}
     local text='CLAIM $'..tostring(reward.cash or 0)
     local key=entry.key
-    local claim=Flat.button(body,{size=UDim2.fromOffset(V.BAR,40),pos=UDim2.fromOffset(0,y),color=GO,mesh='mint',
+    local claim=Flat.button(body,{size=UDim2.fromOffset(V.BAR,40),pos=UDim2.fromOffset(V.WIDTH-V.BAR,y),color=GO,mesh='mint',
      text=text,textSize=20,textColor=Flat.C.coal,onClick=function(self)
       self.set('...',nil,nil,false)
       o.send('ClaimOrder',{key=key})
@@ -80,8 +80,8 @@ function V.new(o: any)
     -- a small hop the first time it is ready
     if not shownDone[key..def.title] then
      shownDone[key..def.title]=true
-     claim.root.Position=UDim2.fromOffset(0,y+10)
-     Flat.tween(claim.root,.28,{Position=UDim2.fromOffset(0,y)},Enum.EasingStyle.Back,Enum.EasingDirection.Out)
+     claim.root.Position=UDim2.fromOffset(V.WIDTH-V.BAR,y+10)
+     Flat.tween(claim.root,.28,{Position=UDim2.fromOffset(V.WIDTH-V.BAR,y)},Enum.EasingStyle.Back,Enum.EasingDirection.Out)
     end
     y+=48
    else
@@ -104,7 +104,7 @@ function V.new(o: any)
    words(state.story>#Orders.STORY and 'All done today' or 'No orders',16,WHITE,y,24);y+=26
   end
   if open>1 then
-   Flat.button(body,{size=UDim2.fromOffset(72,26),pos=UDim2.fromOffset(0,y),color=Flat.C.coal,text=folded and 'MORE' or 'LESS',textSize=13,
+   Flat.button(body,{size=UDim2.fromOffset(72,26),pos=UDim2.fromOffset(V.WIDTH-72,y),color=Flat.C.coal,text=folded and 'MORE' or 'LESS',textSize=13,
     onClick=function() folded=not folded;render() end})
    y+=30
   end

@@ -397,39 +397,48 @@ function HUD.new(refs: any)
  if self.flat then
   local F=self.flat
   local menu=frame(refs.resources,'Menu',V.ink);menu.BackgroundTransparency=1
-  self.menu=menu;self.menuButtons={};self.menuBy={}
-  local function add(key: string,word: string,mesh: string,draw: (Frame,Color3)->any)
-   local b=F.button(menu,{size=UDim2.fromOffset(72,72),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
+  -- (Owner, Dec 3 night: "there should be space beneath (say the drones
+  -- button) to show the drones dropout. therfore quests and drone button
+  -- should be the bottom most button with space beneath them. you can use
+  -- both sides".) Two columns, one at each edge: left BAY then DRONES, its
+  -- list dropping under it; right MUSIC, HELP, then ORDERS, its bars
+  -- dropping under it. Both lists can be open.
+  local menuR=frame(refs.root,'MenuRight',V.ink);menuR.BackgroundTransparency=1
+  menuR.AnchorPoint=Vector2.new(1,0);menuR.Position=UDim2.new(1,-16,0,16);menuR.Size=UDim2.fromOffset(WIDTH,72)
+  self.menuRScale=F.new('UIScale',menuR,{})
+  self.menu=menu;self.menuR=menuR;self.menuButtons={};self.menuBy={}
+  local function add(key: string,word: string,mesh: string,right: boolean,draw: (Frame,Color3)->any)
+   local b=F.button(right and menuR or menu,{size=UDim2.fromOffset(72,72),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
    b.root.Name=key
    local tone=F.ON_MESH[mesh]
    local art=F.new('Frame',b.root,{Name='Art',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,10),Size=UDim2.fromOffset(28,24),ZIndex=b.root.ZIndex+2})
    -- (Drawn at 28 by 24 and shown larger: the mark fills the button's top.)
    F.new('UIScale',art,{Scale=1.55})
-   local e={key=key,button=b,extra=draw(art,tone)}
+   local e={key=key,button=b,right=right,extra=draw(art,tone)}
    F.text(b.root,word,15,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-6),Size=UDim2.new(1,0,0,18),ZIndex=b.root.ZIndex+2})
    -- (Open: a rule along its foot. Something to collect: a green square.)
    e.mark=F.block(b.root,tone,{AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,4),ZIndex=b.root.ZIndex+3,Visible=false})
    e.dot=F.block(b.root,F.VIVID.go,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-5,0,5),Size=UDim2.fromOffset(14,14),ZIndex=b.root.ZIndex+3,Visible=false})
    table.insert(self.menuButtons,e);self.menuBy[key]=e
   end
-  add('orders','ORDERS','gold',function(art,tone)
-   for i,w in ipairs({28,28,18}) do F.block(art,tone,{Position=UDim2.fromOffset(0,(i-1)*9+1),Size=UDim2.fromOffset(w,5)}) end
+  add('bay','BAY','dusk',false,function(art,tone)
+   for i=0,3 do F.block(art,tone,{Position=UDim2.fromOffset(2+(i%2)*14,(i//2)*13),Size=UDim2.fromOffset(10,10)}) end
    return nil
   end)
-  add('drones','DRONES','aurora',function(art,tone)
+  add('drones','DRONES','aurora',false,function(art,tone)
    local cube=F.block(art,tone,{Position=UDim2.fromOffset(6,10),Size=UDim2.fromOffset(16,13)})
    F.block(cube,Color3.fromRGB(40,200,104),{Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(8,2)})
    F.block(art,tone,{Position=UDim2.fromOffset(13,6),Size=UDim2.fromOffset(2,4)})
    F.block(art,tone,{Position=UDim2.fromOffset(1,4),Size=UDim2.fromOffset(26,2)})
    return nil
   end)
-  add('bay','BAY','dusk',function(art,tone)
-   for i=0,3 do F.block(art,tone,{Position=UDim2.fromOffset(2+(i%2)*14,(i//2)*13),Size=UDim2.fromOffset(10,10)}) end
+  add('music','MUSIC','mint',true,function(art,tone) return F.soundMark(art,tone) end)
+  add('tutorial','HELP','paper',true,function(art,tone)
+   F.text(art,'?',24,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
    return nil
   end)
-  add('music','MUSIC','mint',function(art,tone) return F.soundMark(art,tone) end)
-  add('tutorial','HELP','paper',function(art,tone)
-   F.text(art,'?',24,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
+  add('orders','ORDERS','gold',true,function(art,tone)
+   for i,w in ipairs({28,28,18}) do F.block(art,tone,{Position=UDim2.fromOffset(0,(i-1)*9+1),Size=UDim2.fromOffset(w,5)}) end
    return nil
   end)
  end
@@ -780,11 +789,13 @@ end
 -- A menu button. ORDERS and DRONES open their list (and close the other);
 -- the rest call what the client gave (self.menuCalls).
 function HUD:menuPress(key: string)
- if key=='orders' or key=='drones' then
-  self.menuOpen=self.menuOpen~=key and key or nil
-  self.dronesFolded=self.menuOpen~='drones'
-  if self.orders then self.orders.root.Visible=self.menuOpen=='orders' end
-  for _,e in ipairs(self.menuButtons) do e.mark.Visible=self.menuOpen==e.key end
+ if key=='orders' then
+  self.ordersOpen=not self.ordersOpen
+  if self.orders then self.orders.root.Visible=self.ordersOpen end
+  self.menuBy.orders.mark.Visible=self.ordersOpen
+ elseif key=='drones' then
+  self.dronesFolded=not self.dronesFolded
+  self.menuBy.drones.mark.Visible=not self.dronesFolded
  else
   local call=self.menuCalls and self.menuCalls[key]
   if call then call() end
@@ -1463,39 +1474,36 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  if self.menu then
   local calls=self.menuCalls
   local tester=calls~=nil and calls.tester~=nil and calls.tester()==true
-  local n=0
+  local n,nR=0,0
   for _,e in ipairs(self.menuButtons) do
    local on=e.key~='tutorial' or tester
    e.button.root.Visible=on
-   if on then e.button.root.Position=UDim2.fromOffset(0,n*80);n+=1 end
-   e.mark.Visible=self.menuOpen==e.key
+   if on and e.right then e.button.root.Position=UDim2.fromOffset(WIDTH-72,nR*80);nR+=1
+   elseif on then e.button.root.Position=UDim2.fromOffset(0,n*80);n+=1 end
   end
+  self.menuBy.orders.mark.Visible=self.ordersOpen==true
+  self.menuBy.drones.mark.Visible=not self.dronesFolded
   local mh=n*80-8
-  local menuTop=fixed+8
   self.menu.Visible=not hidden
   self.menu.Position=UDim2.fromOffset(0,fixed+8);self.menu.Size=UDim2.fromOffset(width,mh)
-  fixed+=mh+16
+  fixed+=mh+10
   if calls and calls.musicOn and self.menuBy.music.extra then self.menuBy.music.extra(calls.musicOn()) end
-  -- The orders' bars, under the row while ORDERS is open.
+  -- The right column, and the orders' bars under its last button.
+  self.menuR.Visible=not hidden and Players.LocalPlayer:GetAttribute('MA_TitleUp')~=true
+  self.menuRScale.Scale=self.uiScale or 1
   local o=self.orders
   if o then
-   if o.root.Parent~=r.resources then o.host(r.resources) end
+   if o.root.Parent~=self.menuR then o.host(self.menuR) end
    self.menuBy.orders.dot.Visible=o.ready()>0
-   local oh=self.menuOpen=='orders' and o.height() or 0
-   o.root.Visible=oh>0 and not hidden
-   o.root.Position=UDim2.fromOffset(84,menuTop)
+   o.root.Visible=self.ordersOpen==true
+   o.root.Position=UDim2.fromOffset(0,nR*80)
   end
  end
  do
   local list=self:updateDrones(world,width)
   self.dronePanel.Visible=list>0 and not hidden
-  -- (With the menu: beside its column, level with its top.)
-  if self.menu then
-   self.dronePanel.Position=UDim2.fromOffset(84,self.menu.Position.Y.Offset);self.dronePanel.Size=UDim2.fromOffset(width,list)
-  else
-   self.dronePanel.Position=UDim2.fromOffset(0,fixed+6);self.dronePanel.Size=UDim2.fromOffset(width,list)
-   if list>0 then fixed+=list+6 end
-  end
+  self.dronePanel.Position=UDim2.fromOffset(0,fixed+6);self.dronePanel.Size=UDim2.fromOffset(width,list)
+  if list>0 then fixed+=list+6 end
  end
  for i,entry in ipairs(extra) do entry.tile.Position=UDim2.fromOffset(0,fixed+(i-1)*rowHeight) end
  local height=fixed+#extra*rowHeight
