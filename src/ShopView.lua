@@ -870,43 +870,44 @@ function V.areas(o)
     local cell={parts={},rest={},caps={},ore=b and b.ore or 0,color=kindColor(seed[3]),grey=dark(kindColor(seed[3])),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
     local small={}
     for i,pt in ipairs(poly) do small[i]={pt[1]*k0,pt[2]*k0} end
-    for _,w in ipairs(D.polyWedges(small,-depth,0)) do
+    -- A cell is a shell: a thin flat top and one thin wall along each edge,
+    -- nothing inside. Solid wedges showed every face between them once the
+    -- locked cells went see-through (a mess of triangles), and fusing them
+    -- did not hide it. Walls sit just inside the edge so two neighbours'
+    -- walls never share a plane.
+    cell.whole=true
+    local TOP,THIN=.04,.03
+    for _,w in ipairs(D.polyWedges(small,-TOP,0)) do
      local part=piece(w,at,cell.color,shut)
      table.insert(cell.parts,part);table.insert(cell.rest,part.CFrame)
+    end
+    local cx,cz=0,0
+    for _,pt in ipairs(small) do cx+=pt[1];cz+=pt[2] end
+    cx/=#small;cz/=#small
+    for i,pa in ipairs(small) do
+     local pb=small[i%#small+1]
+     local dx,dz=pb[1]-pa[1],pb[2]-pa[2]
+     local len=math.sqrt(dx*dx+dz*dz)
+     if len>.01 then
+      dx/=len;dz/=len
+      local nx,nz=-dz,dx
+      local mx,mz=(pa[1]+pb[1])*.5,(pa[2]+pb[2])*.5
+      if nx*(cx-mx)+nz*(cz-mz)<0 then nx,nz=-nx,-nz end
+      local wall=Instance.new('Part');wall.Anchored=true;wall.CanCollide=false;wall.CanQuery=false;wall.CanTouch=false;wall.CastShadow=false
+      wall.Material=Enum.Material.SmoothPlastic;wall.Color=cell.color
+      wall.TopSurface=Enum.SurfaceType.Smooth;wall.BottomSurface=Enum.SurfaceType.Smooth
+      wall.Size=Vector3.new(len,depth-TOP,THIN)
+      local mid=at+Vector3.new(mx+nx*THIN*.5,-TOP-(depth-TOP)*.5,mz+nz*THIN*.5)
+      wall.CFrame=CFrame.fromMatrix(mid,Vector3.new(dx,0,dz),Vector3.yAxis)
+      wall.Parent=shut
+      table.insert(cell.parts,wall);table.insert(cell.rest,wall.CFrame)
+     end
     end
     for _,w in ipairs(D.polyWedges(small,0,.02)) do table.insert(cell.caps,piece(w,at,cell.color,nil)) end
     table.insert(self.cells,cell)
    end
   end
   holo.Parent=o.fx
-  -- Each cell's wedges are then fused into one piece (GeometryService), one
-  -- cell after another. See-through wedges showed every face between them,
-  -- a mess of triangles; one piece has only its outside. Until a cell is
-  -- fused (or if it cannot be) it stays solid.
-  task.spawn(function()
-   local Geometry=game:GetService('GeometryService')
-   for _,cell in ipairs(self.cells) do
-    if holo.Parent==nil then return end
-    if #cell.parts>1 then
-     local copies={}
-     for i,part in ipairs(cell.parts) do local c=part:Clone();c.CFrame=cell.rest[i];c.Transparency=0;copies[i]=c end
-     local first=table.remove(copies,1)
-     local ok,made=pcall(Geometry.UnionAsync,Geometry,first,copies,{CollisionFidelity=Enum.CollisionFidelity.Box,RenderFidelity=Enum.RenderFidelity.Precise,SplitApart=false})
-     first:Destroy();for _,c in ipairs(copies) do c:Destroy() end
-     local one=ok and type(made)=='table' and made[1] or nil
-     if one and holo.Parent then
-      while cell.busy and holo.Parent do task.wait(.1) end
-      one.Anchored=true;one.CanCollide=false;one.CanQuery=false;one.CanTouch=false;one.CastShadow=false
-      one.UsePartColor=true;one.Material=Enum.Material.SmoothPlastic
-      for _,part in ipairs(cell.parts) do part:Destroy() end
-      cell.parts={one};cell.rest={one.CFrame};cell.whole=true
-      one.Parent=shut
-      self.restand(cell)
-     elseif one then one:Destroy() end
-    else cell.whole=true;self.restand(cell) end
-    task.wait()
-   end
-  end)
   return true
  end
  -- A cell as locked (grey, standing tall) or open (its colour, down).
