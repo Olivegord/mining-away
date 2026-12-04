@@ -798,8 +798,10 @@ function V.areas(o)
  word.Ink.Transparency=1;wordSub.Ink.Transparency=1
  local wordScale=fnew('UIScale',word,{})
  local function oreColor(ore) local c=D.ORES[ore].color;return Color3.fromRGB(c[1],c[2],c[3]) end
- -- (Locked blocks are not one grey: each cell its own, so the cells show.)
- local function grey(k) local g=(96+((k*7)%5)*11)/255;return Color3.new(g,g,math.min(1,g*1.07)) end
+ -- (Locked cells are all one grey: owner, Dec 3, "you still have cell color
+ -- variation". Each cell had its own grey so the cells showed.)
+ local LOCKED=Color3.fromRGB(128,130,142)
+ local function grey(_k) return LOCKED end
  -- The hologram (owner, Dec 3, later: "remove the war table, and just have
  -- it be the pieces extending all the way down. also remove all the texture
  -- variation within the cells. each cell of each rock type should be one
