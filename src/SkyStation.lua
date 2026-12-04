@@ -349,8 +349,8 @@ end
 --  * arrival is the same thing backwards: the column, streaks down into
 --    each part from the feet up, a flash and a ring, the colours draining
 --    off part by part.)
-local NEON={Color3.fromRGB(57,255,120),Color3.fromRGB(255,60,200),Color3.fromRGB(170,80,255),
- Color3.fromRGB(60,170,255),Color3.fromRGB(255,240,60)}
+local NEON={Color3.fromRGB(30,255,70),Color3.fromRGB(255,30,170),Color3.fromRGB(150,50,255),
+ Color3.fromRGB(30,110,255),Color3.fromRGB(255,225,20)}
 local WHITE=Color3.new(1,1,1)
 local Tween=game:GetService('TweenService')
 local Debris=game:GetService('Debris')
@@ -360,6 +360,38 @@ local function glowPart(name,color,shape)
  if shape then p.Shape=shape end
  p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
  return p
+end
+-- A hoop of light flat on the ground, made of straight segments (a flat
+-- cylinder is a solid disc, seen in Play: it hid the pad): from radius r0 to
+-- r1 over `life` seconds, turning, fading out over the last part if `fade`.
+local function hoop(at,r0,r1,life,color,thick,fade,style)
+ local N=18
+ local segs={}
+ for i=1,N do
+  local p=glowPart('LiftHoop',color);p.Parent=workspace
+  segs[i]=p
+ end
+ local born=os.clock()
+ local conn
+ conn=RunService.RenderStepped:Connect(function()
+  local u=(os.clock()-born)/life
+  if u>=1 then
+   conn:Disconnect()
+   for _,p in ipairs(segs) do p:Destroy() end
+   return
+  end
+  local e=style=='out' and 1-(1-u)^4 or u*u*(3-2*u)
+  local r=r0+(r1-r0)*e
+  local len=2*math.pi*r/N*1.04
+  local turn=u*1.6
+  for i,p in ipairs(segs) do
+   local a=i/N*math.pi*2+turn
+   local c=Vector3.new(at.X+math.cos(a)*r,at.Y,at.Z+math.sin(a)*r)
+   p.Size=Vector3.new(len,thick,thick)
+   p.CFrame=CFrame.new(c)*CFrame.Angles(0,-a+math.pi/2,0)
+   p.Transparency=fade and math.clamp((u-.35)/.65,0,1) or .05
+  end
+ end)
 end
 -- A part pulled into a streak that leaves upward (or one that comes down
 -- and lands where the part will be).
@@ -388,12 +420,9 @@ local function bang(at,floorY,color)
  Tween:Create(ball,TweenInfo.new(.28,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=Vector3.one*15,Transparency=1}):Play()
  Tween:Create(light,TweenInfo.new(.4),{Brightness=0}):Play()
  ball.Parent=workspace;Debris:AddItem(ball,.5)
- for i,c in ipairs({WHITE,color}) do
-  local ring=glowPart('LiftRing',c,Enum.PartType.Cylinder)
-  ring.Size=Vector3.new(.25,3,3);ring.CFrame=CFrame.new(at.X,floorY+.2+i*.05,at.Z)*CFrame.Angles(0,0,math.pi/2);ring.Transparency=.15
-  Tween:Create(ring,TweenInfo.new(.38+i*.14,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=Vector3.new(.06,26+i*14,26+i*14),Transparency=1}):Play()
-  ring.Parent=workspace;Debris:AddItem(ring,.8)
- end
+ local floor=Vector3.new(at.X,floorY+.35,at.Z)
+ hoop(floor,2,20,.45,WHITE,.5,true,'out')
+ hoop(floor,1.5,30,.7,color,.35,true,'out')
  -- sparks thrown out low
  local host=glowPart('LiftSparks',WHITE);host.Transparency=1;host.Size=Vector3.new(2,.2,2);host.CFrame=CFrame.new(at.X,floorY+.4,at.Z)
  local e=Instance.new('ParticleEmitter');e.Rate=0;e.Enabled=false;e.Speed=NumberRange.new(30,60);e.Drag=5;e.Lifetime=NumberRange.new(.3,.6)
@@ -437,7 +466,7 @@ function S.liftFx(D,localPlayer,opts)
   local low,high=math.huge,-math.huge
   for _,x in ipairs(ch:GetDescendants()) do
    if x:IsA('BasePart') and x~=hr and x.Transparency<1 then
-    local e={part=x,color=x.Color,material=x.Material,transparency=x.Transparency,neon=NEON[math.random(#NEON)],y=x.Position.Y,seed=math.random()*10}
+    local e={part=x,color=x.Color,material=x.Material,transparency=x.Transparency,neon=NEON[#parts%#NEON+1],y=x.Position.Y,seed=math.random()*10}
     if x:IsA('MeshPart') then e.texture=x.TextureID end
     low=math.min(low,e.y);high=math.max(high,e.y)
     table.insert(parts,e)
@@ -481,8 +510,8 @@ function S.liftFx(D,localPlayer,opts)
   end
   -- a caught part flashes white against its colour, faster as it builds
   local function flicker(e,t,k)
-   local rate=8+26*k
-   return math.sin((t+e.seed)*rate)>.55-.5*k and WHITE or e.neon
+   local rate=10+30*k
+   return math.sin((t+e.seed)*rate)>.86 and WHITE or e.neon
   end
   local function shake(t,amount)
    for _,j in ipairs(joints) do
@@ -496,12 +525,16 @@ function S.liftFx(D,localPlayer,opts)
   end
   -- the column and the ring that closes in
   local column=glowPart('LiftColumn',NEON[1],Enum.PartType.Cylinder)
-  local ring=glowPart('LiftClose',WHITE,Enum.PartType.Cylinder)
+  -- three hoops close in on you, one after another, in three of the colours
+  for i=1,3 do
+   task.delay((i-1)*L.glow*.28,function()
+    if ch.Parent then hoop(Vector3.new(groundAt.X,floorY+.35,groundAt.Z),13,2.2,L.glow*.44,NEON[({1,2,4})[i]],.3,false,'in') end
+   end)
+  end
   local function setColumn(at,width,alpha)
    column.Size=Vector3.new(500,width,width);column.CFrame=CFrame.new(at.X,floorY+250,at.Z)*CFrame.Angles(0,0,math.pi/2);column.Transparency=alpha
   end
   setColumn(groundAt,.1,1);column.Parent=workspace
-  ring.Size=Vector3.new(.1,20,20);ring.Transparency=1;ring.Parent=workspace
   local camera=workspace.CurrentCamera
   local camFrom,camType,baseFov=nil,nil,camera and camera.FieldOfView or 70
   local camShake=0
@@ -514,7 +547,7 @@ function S.liftFx(D,localPlayer,opts)
    for _,e in ipairs(parts) do unpaint(e);hide(e,false) end
    faces(true)
    for _,d in ipairs(drones) do for _,e in ipairs(d.parts) do unpaint(e) end end
-   column:Destroy();ring:Destroy()
+   column:Destroy()
    if mine then
     if camType and camera then camera.CameraType=camType;camType=nil end
     if camera then camera.FieldOfView=baseFov end
@@ -530,8 +563,6 @@ function S.liftFx(D,localPlayer,opts)
    if phase=='charge' then
     local u=math.clamp(t/L.glow,0,1)
     setColumn(groundAt,.3+2.6*u*u,.75-.45*u)
-    local d=20*(1-smooth(u))+3
-    ring.Size=Vector3.new(.12,d,d);ring.CFrame=CFrame.new(groundAt.X,floorY+.25,groundAt.Z)*CFrame.Angles(0,0,math.pi/2);ring.Transparency=.6-.5*u
     for _,e in ipairs(parts) do
      local k=math.clamp((t-e.rank*CATCH)/(L.glow-CATCH),0,1)
      e.live=t>=e.rank*CATCH and .25+.75*k or 0
@@ -539,7 +570,7 @@ function S.liftFx(D,localPlayer,opts)
     end
     for _,dr in ipairs(drones) do
      if t>=.2+dr.rank*CATCH then
-      local c=math.sin((t+dr.rank*9)*(10+22*u))>.3 and WHITE or dr.neon
+      local c=math.sin((t+dr.rank*9)*(10+22*u))>.86 and WHITE or dr.neon
       for _,e in ipairs(dr.parts) do paint(e,c) end
      end
      local at=dr.model.Parent and dr.model:GetPivot().Position
@@ -571,7 +602,6 @@ function S.liftFx(D,localPlayer,opts)
       for _,e in ipairs(dr.parts) do unpaint(e) end
      end
      bang(groundAt,floorY,NEON[1])
-     ring.Transparency=1
      Tween:Create(column,TweenInfo.new(.3,Enum.EasingStyle.Quart,Enum.EasingDirection.In),{Size=Vector3.new(500,.05,.05),Transparency=1}):Play()
      cue('jav_whoosh',groundAt,{level=1,pitch=.7})
      cue('metal_land',groundAt,{level=.6,pitch=1.6})
@@ -630,7 +660,7 @@ function S.liftFx(D,localPlayer,opts)
     for _,dr in ipairs(drones) do
      if dr.landAt then
       local k=math.clamp((t-dr.landAt)/SETTLE,0,1)
-      local c=math.sin((t+dr.rank*9)*(30-22*k))>.3 and WHITE or dr.neon
+      local c=math.sin((t+dr.rank*9)*(30-22*k))>.86 and WHITE or dr.neon
       for _,e in ipairs(dr.parts) do if k>=1 then unpaint(e) else paint(e,c) end end
      end
     end
