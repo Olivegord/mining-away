@@ -12,8 +12,9 @@ local Http=game:GetService('HttpService')
 local Flat=Shops.Flat
 local Orders=Shops.Orders
 local V={}
-V.WIDTH=250
-V.BAR=140
+V.WIDTH=280
+V.BAR=180
+V.TASK=34
 local GOLD=Flat.VIVID.cash
 local SKY=Flat.VIVID.sky
 local GO=Flat.VIVID.go
@@ -29,7 +30,7 @@ function V.new(o: any)
  local function fit()
   local cam=workspace.CurrentCamera
   local h=cam and cam.ViewportSize.Y or 900
-  scale.Scale=math.clamp(h/900,.8,1)
+  scale.Scale=math.clamp(h/700,.7,1)
  end
  fit()
  if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal('ViewportSize'):Connect(fit) end
@@ -40,9 +41,9 @@ function V.new(o: any)
  local folded=true
  local render
  -- the head: ORDERS and the fold button
- Flat.label(root,'ORDERS',18,WHITE,{Size=UDim2.fromOffset(V.WIDTH-32,24),TextXAlignment=Enum.TextXAlignment.Right})
+ Flat.label(root,'ORDERS',22,WHITE,{Size=UDim2.fromOffset(V.WIDTH-38,30),TextXAlignment=Enum.TextXAlignment.Right})
  local fold
- fold=Flat.button(root,{size=UDim2.fromOffset(24,24),pos=UDim2.fromOffset(V.WIDTH-24,0),color=Flat.C.coal,text='+',textSize=18,
+ fold=Flat.button(root,{size=UDim2.fromOffset(30,30),pos=UDim2.fromOffset(V.WIDTH-30,0),color=Flat.C.coal,text='+',textSize=22,
   onClick=function()
    folded=not folded
    fold.set(folded and '+' or '-')
@@ -58,7 +59,7 @@ function V.new(o: any)
   local raw=player:GetAttribute('MA_Orders')
   local ok,state=pcall(function() return Http:JSONDecode(raw) end)
   if not ok or type(state)~='table' or type(state.story)~='number' then return end
-  local y=32
+  local y=40
   local shown=0
   local list=Orders.list(state,player.UserId)
   local open=0
@@ -69,13 +70,13 @@ function V.new(o: any)
    if folded and not done and shown>0 then continue end
    if not done then shown+=1 end
    local def=entry.def
-   words(def.title,20,def.daily and SKY or GOLD,y,24);y+=26
+   words(def.title,24,def.daily and SKY or GOLD,y,30);y+=34
    if done then
     local reward=def.reward or {}
     local text='CLAIM $'..tostring(reward.cash or 0)
     local key=entry.key
-    local claim=Flat.button(body,{size=UDim2.fromOffset(V.BAR,32),pos=UDim2.fromOffset(V.WIDTH-V.BAR,y),color=GO,mesh='mint',
-     text=text,textSize=16,textColor=Flat.C.coal,onClick=function(self)
+    local claim=Flat.button(body,{size=UDim2.fromOffset(V.BAR,44),pos=UDim2.fromOffset(V.WIDTH-V.BAR,y),color=GO,mesh='mint',
+     text=text,textSize=20,textColor=Flat.C.coal,onClick=function(self)
       self.set('...',nil,nil,false)
       o.send('ClaimOrder',{key=key})
      end})
@@ -85,21 +86,25 @@ function V.new(o: any)
      claim.root.Position=UDim2.fromOffset(V.WIDTH-V.BAR,y+10)
      Flat.tween(claim.root,.28,{Position=UDim2.fromOffset(V.WIDTH-V.BAR,y)},Enum.EasingStyle.Back,Enum.EasingDirection.Out)
     end
-    y+=40
+    y+=54
    else
+    -- (Owner, Dec 3: "still tiny text ... the quest bars could be taller, as
+    -- there is plenty of verticle space".) A task is one tall bar: its words
+    -- on the left and its count on the right, inside it, the fill behind.
     for i,task in ipairs(def.tasks) do
      local have=math.min(task.n,math.floor(entry.prog[i] or 0))
      local full=have>=task.n
-     words(string.format('%s  %d/%d',task.text,have,task.n),17,full and GO or WHITE,y,20);y+=21
-     local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.BAR,5),Position=UDim2.fromOffset(V.WIDTH-V.BAR,y),BackgroundTransparency=.45})
-     if have>0 then Flat.block(track,GO,{Size=UDim2.new(have/task.n,0,1,0)}) end
-     y+=11
+     local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.WIDTH,V.TASK),Position=UDim2.fromOffset(0,y),BackgroundTransparency=.35,ClipsDescendants=true})
+     if have>0 then Flat.block(track,full and GO or Color3.fromRGB(40,170,96),{Size=UDim2.new(have/task.n,0,1,0)}) end
+     Flat.text(track,task.text,18,WHITE,{FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-90,1,0),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=track.ZIndex+2})
+     Flat.text(track,string.format('%d/%d',have,task.n),18,WHITE,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(1,-90,0,0),Size=UDim2.fromOffset(80,V.TASK),ZIndex=track.ZIndex+2})
+     y+=V.TASK+6
     end
     y+=6
    end
   end
   if open==0 then
-   words(state.story>#Orders.STORY and 'All done today' or '',14,WHITE,y,18)
+   words(state.story>#Orders.STORY and 'All done today' or '',18,WHITE,y,24)
   end
  end
  player:GetAttributeChangedSignal('MA_Orders'):Connect(function()
