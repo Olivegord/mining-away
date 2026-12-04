@@ -1,3 +1,10 @@
+## December 3 (map) — green belt, four ore regions, Diamond and Rock rims
+
+Owner, Dec 3: "first there is the main area. then there is green all around for some ways. then it splits into orange, red, blue, and purple. these should not be exact quadrants and have some ringed influence ... then on one side of the map there will be the diamond/black formations, and then on the other side a placeholder rock". Commit `131e1ac`, installed in shared Edit (TeamCreate save 895), canonical `build/DRONE_GAME.rbxl` sha256 `70a54071…`. **Not published.** Not playtested by an agent.
+
+- `DigCube.useBiomes` no longer assigns kinds by ring. Green to about `BIOME_GREEN` (430) with a wobbly edge; past it Amber, Ruby, Quartz, Violet by direction round the hub, borders twisting with distance (`BIOME_TWIST`), cells leaning to the previous ore near the green and the next far out (`BIOME_RING_LEAN`), 10% patches of a neighbour (`BIOME_PATCH`). Past `BIOME_EDGE` (800) within `BIOME_EDGE_ARC` (52°) of a seed-chosen spoke: Diamond (between Quartz and Violet); opposite (between Amber and Ruby): Rock, new kind 9, a placeholder with no ore, boulder decor and no Diamond spires.
+- Locks are unchanged (per ore, `RING_DRONES`); Rock is never locked. Landmarks still pick a Ruby/Diamond biome per server.
+
 ## December 3 (economy, later) — pickaxes and boots to buy
 
 Owner, Dec 3: "just work on things you can buy. there are basically infinite things to buy in beeswarm. our game is stagnant". Commit `62d65f4`. Not published; not playtested by an agent.
