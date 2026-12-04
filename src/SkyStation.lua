@@ -17,8 +17,9 @@ S.CATCH_UP=260    -- a following drone farther than this from its player jumps t
 -- The lift (owner, Dec 3, later): glow seconds of neon and jitter on the pad,
 -- then you are gone; the camera waits, rises for `rise` seconds (quartic in
 -- and out) and at the half jumps from n studs over where it was on the
--- ground to n studs under where it will be on the station.
-S.LIFT={glow=1.3,wait=1,rise=3,n=60}
+-- ground to n studs under where it will be on the station (n was 60: too
+-- short a climb to read as going anywhere).
+S.LIFT={glow=1.3,wait=1,rise=3,n=150}
 -- The crew's drop after you land (Server scene.crewCatchUp, Client): from
 -- `height` over its spot, `fall` seconds down, `rest` on the ground.
 S.DROP={height=70,fall=.42,rest=1}
@@ -330,48 +331,98 @@ end
 -- halfway point, the camera jumps ... as the reverse of the animation on
 -- the player and drones happnes").
 -- opts.drones() lists your drones' drawn models; opts.audio plays a cue.
-local PASTEL={Color3.fromRGB(255,150,210),Color3.fromRGB(150,200,255),Color3.fromRGB(255,236,130),
- Color3.fromRGB(196,160,255),Color3.fromRGB(255,176,130),Color3.fromRGB(130,246,236)}
-local function liftColor(green)
- if math.random()<green then return MINT:Lerp(Color3.new(1,1,1),math.random()*.18) end
- return PASTEL[math.random(#PASTEL)]
+-- (Owner, Dec 3, second pass: "it looks HORRIBLY sloppy and childish and is
+-- unclear what is happening ... differentiate the coloring of the parts so
+-- some are neon green, neon pink, neon purple, neon blue, and neon yellow.
+-- also some parts start ealrier then others ... much more impactful and fun
+-- ... make it read like a teleport". The random pastel flicker and the
+-- loose motes are gone. Now it is a beam-up:
+--  * charge: a column of light stands up from the pad and a ring closes in
+--    on you. Your parts catch one after another from the feet up, each in
+--    its own neon colour, flashing white faster and shaking harder.
+--  * the zip: from the feet up each part is pulled into a thin streak of
+--    its colour that shoots up the column; a white flash, a ring thrown
+--    out along the ground, the column snaps shut.
+--  * the camera looks up after you, then climbs the column: the view
+--    widens with speed, whites out at the top of its speed, and comes down
+--    out of the white under the station, slowing into the normal view.
+--  * arrival is the same thing backwards: the column, streaks down into
+--    each part from the feet up, a flash and a ring, the colours draining
+--    off part by part.)
+local NEON={Color3.fromRGB(57,255,120),Color3.fromRGB(255,60,200),Color3.fromRGB(170,80,255),
+ Color3.fromRGB(60,170,255),Color3.fromRGB(255,240,60)}
+local WHITE=Color3.new(1,1,1)
+local Tween=game:GetService('TweenService')
+local Debris=game:GetService('Debris')
+local function glowPart(name,color,shape)
+ local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+ p.CastShadow=false;p.Material=Enum.Material.Neon;p.Color=color
+ if shape then p.Shape=shape end
+ p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
+ return p
 end
-local function motes(at,down,color)
- local host=Instance.new('Part');host.Name='LiftMotes';host.Anchored=true;host.CanCollide=false;host.CanQuery=false;host.CanTouch=false
- host.Transparency=1;host.Size=Vector3.new(1.2,1.2,1.2)
- local function emitter(count,speed,drag,life,size,accel)
-  local e=Instance.new('ParticleEmitter');e.Rate=0;e.Enabled=false
-  e.Speed=NumberRange.new(speed[1],speed[2]);e.Drag=drag;e.Lifetime=NumberRange.new(life[1],life[2])
-  e.SpreadAngle=Vector2.new(5,5);e.EmissionDirection=down and Enum.NormalId.Bottom or Enum.NormalId.Top
-  e.Acceleration=Vector3.new(0,accel or 0,0)
-  e.LightEmission=1;e.LightInfluence=0;e.Brightness=3
-  e.Color=ColorSequence.new(color,Color3.new(1,1,1))
-  e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,size),NumberSequenceKeypoint.new(1,0)})
-  e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.7,.2),NumberSequenceKeypoint.new(1,1)})
-  e.Parent=host
-  task.defer(function() if e.Parent then e:Emit(count) end end)
- end
+-- A part pulled into a streak that leaves upward (or one that comes down
+-- and lands where the part will be).
+local function streak(at,size,color,down)
+ local w=math.clamp(math.min(size.X,size.Z),.5,2.2)
+ local p=glowPart('LiftStreak',color)
+ local long=Vector3.new(.14,34,.14)
  if down then
-  -- the reverse: they come down out of the sky onto the part
-  host.CFrame=CFrame.new(at+Vector3.yAxis*30)
-  emitter(9,{6,14},0,{.3,.34},.5,-620)
-  emitter(3,{120,170},0,{.42,.5},.3,-260)
+  p.Size=long;p.CFrame=CFrame.new(at+Vector3.yAxis*70);p.Transparency=.2
+  Tween:Create(p,TweenInfo.new(.26,Enum.EasingStyle.Quint,Enum.EasingDirection.In),{CFrame=CFrame.new(at),Size=Vector3.new(w,math.max(size.Y,1),w),Transparency=0}):Play()
+  Debris:AddItem(p,.28)
  else
-  host.CFrame=CFrame.new(at)
-  emitter(9,{150,230},7,{.4,.7},.5)      -- fast, stopped short by drag
-  emitter(3,{240,400},1.1,{.9,1.5},.3)   -- a few that keep going
+  p.Size=Vector3.new(w,math.max(size.Y,1),w);p.CFrame=CFrame.new(at)
+  Tween:Create(p,TweenInfo.new(.16,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{Size=long}):Play()
+  Tween:Create(p,TweenInfo.new(.55,Enum.EasingStyle.Quint,Enum.EasingDirection.In),{CFrame=CFrame.new(at+Vector3.yAxis*190)}):Play()
+  Tween:Create(p,TweenInfo.new(.2,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,.35),{Transparency=1}):Play()
+  Debris:AddItem(p,.6)
  end
- host.Parent=workspace
- game:GetService('Debris'):AddItem(host,2.2)
+ p.Parent=workspace
+end
+-- The bang at either end: a white ball of light, and a ring along the ground.
+local function bang(at,floorY,color)
+ local ball=glowPart('LiftFlash',WHITE,Enum.PartType.Ball)
+ ball.Size=Vector3.one*3;ball.CFrame=CFrame.new(at);ball.Transparency=.1
+ local light=Instance.new('PointLight');light.Color=color;light.Range=46;light.Brightness=9;light.Shadows=false;light.Parent=ball
+ Tween:Create(ball,TweenInfo.new(.28,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=Vector3.one*15,Transparency=1}):Play()
+ Tween:Create(light,TweenInfo.new(.4),{Brightness=0}):Play()
+ ball.Parent=workspace;Debris:AddItem(ball,.5)
+ for i,c in ipairs({WHITE,color}) do
+  local ring=glowPart('LiftRing',c,Enum.PartType.Cylinder)
+  ring.Size=Vector3.new(.25,3,3);ring.CFrame=CFrame.new(at.X,floorY+.2+i*.05,at.Z)*CFrame.Angles(0,0,math.pi/2);ring.Transparency=.15
+  Tween:Create(ring,TweenInfo.new(.38+i*.14,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=Vector3.new(.06,26+i*14,26+i*14),Transparency=1}):Play()
+  ring.Parent=workspace;Debris:AddItem(ring,.8)
+ end
+ -- sparks thrown out low
+ local host=glowPart('LiftSparks',WHITE);host.Transparency=1;host.Size=Vector3.new(2,.2,2);host.CFrame=CFrame.new(at.X,floorY+.4,at.Z)
+ local e=Instance.new('ParticleEmitter');e.Rate=0;e.Enabled=false;e.Speed=NumberRange.new(30,60);e.Drag=5;e.Lifetime=NumberRange.new(.3,.6)
+ e.SpreadAngle=Vector2.new(84,84);e.LightEmission=1;e.LightInfluence=0;e.Color=ColorSequence.new(WHITE,color)
+ e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.45),NumberSequenceKeypoint.new(1,0)});e.Parent=host
+ host.Parent=workspace;Debris:AddItem(host,1)
+ task.defer(function() if e.Parent then e:Emit(26) end end)
 end
 local function quartInOut(u)
  u=math.clamp(u,0,1)
  return u<.5 and 8*u^4 or 1-(-2*u+2)^4/2
 end
+local function smooth(u) u=math.clamp(u,0,1);return u*u*(3-2*u) end
 function S.liftFx(D,localPlayer,opts)
  opts=opts or {}
  local L=S.LIFT
+ local ZIP=.2       -- seconds the zip takes to run up your body
+ local CATCH=.75    -- seconds over which your parts catch, feet first
+ local SETTLE=.9    -- seconds the colours take to drain off after you land
  local function cue(name,at,o) if opts.audio then pcall(function() opts.audio:play(name,at,o) end) end end
+ local gui=nil
+ local function white()
+  if gui then return gui end
+  local sg=Instance.new('ScreenGui');sg.Name='LiftWhite';sg.IgnoreGuiInset=true;sg.ResetOnSpawn=false;sg.DisplayOrder=60
+  local f=Instance.new('Frame');f.Size=UDim2.fromScale(1,1);f.BackgroundColor3=WHITE;f.BackgroundTransparency=1;f.BorderSizePixel=0;f.Parent=sg
+  sg.Parent=localPlayer:WaitForChild('PlayerGui')
+  gui=f
+  return f
+ end
  local function run(pl,t0)
   local ch=pl.Character
   local hr=ch and ch:FindFirstChild('HumanoidRootPart')
@@ -379,134 +430,246 @@ function S.liftFx(D,localPlayer,opts)
   local mine=pl==localPlayer
   local function clock() return workspace:GetServerTimeNow()-t0 end
   if clock()>L.glow+L.wait+L.rise then return end
+  local groundAt=hr.Position
+  local floorY=groundAt.Y-3
+  -- every part: its own colour, and its turn (feet first, a little ragged)
   local parts,decals,joints={},{},{}
+  local low,high=math.huge,-math.huge
   for _,x in ipairs(ch:GetDescendants()) do
    if x:IsA('BasePart') and x~=hr and x.Transparency<1 then
-    local e={part=x,color=x.Color,material=x.Material,transparency=x.Transparency,nextAt=0}
+    local e={part=x,color=x.Color,material=x.Material,transparency=x.Transparency,neon=NEON[math.random(#NEON)],y=x.Position.Y,seed=math.random()*10}
     if x:IsA('MeshPart') then e.texture=x.TextureID end
+    low=math.min(low,e.y);high=math.max(high,e.y)
     table.insert(parts,e)
    elseif x:IsA('Decal') then table.insert(decals,{decal=x,transparency=x.Transparency})
-   elseif x:IsA('Motor6D') then table.insert(joints,{joint=x,c0=x.C0}) end
+   elseif x:IsA('Motor6D') then table.insert(joints,{joint=x,c0=x.C0,part=x.Part1}) end
   end
-  -- your drones close by go with you
+  local byPart={}
+  for _,e in ipairs(parts) do
+   e.rank=math.clamp((e.y-low)/math.max(high-low,.1)+(math.random()-.5)*.25,0,1)
+   byPart[e.part]=e
+  end
+  -- your drones close by go with you, each one colour, after you
   local drones={}
   if mine and opts.drones then
    local ok,list=pcall(opts.drones)
    for _,m in ipairs(ok and list or {}) do
     if m:IsA('Model') and (m:GetPivot().Position-hr.Position).Magnitude<90 then
-     local d={model=m,parts={}}
+     local d={model=m,parts={},neon=NEON[math.random(#NEON)],rank=math.random(),at=m:GetPivot().Position}
      for _,x in ipairs(m:GetDescendants()) do
-      if x:IsA('BasePart') and x.Transparency<1 then table.insert(d.parts,{part=x,color=x.Color,material=x.Material,nextAt=0}) end
+      if x:IsA('BasePart') and x.Transparency<1 then table.insert(d.parts,{part=x,color=x.Color,material=x.Material}) end
      end
      table.insert(drones,d)
     end
    end
   end
-  local function tint(list,t,green)
-   for _,e in ipairs(list) do
-    if e.part.Parent and t>=e.nextAt then
-     e.nextAt=t+.05+math.random()*.1
-     e.part.Material=Enum.Material.Neon;e.part.Color=liftColor(green)
-     if e.texture and e.texture~='' then pcall(function() e.part.TextureID='' end) end
-    end
-   end
+  local function paint(e,color)
+   if not e.part.Parent then return end
+   e.part.Material=Enum.Material.Neon;e.part.Color=color
+   if e.texture and e.texture~='' and not e.bare then e.bare=true;pcall(function() e.part.TextureID='' end) end
   end
-  local function untint(list)
-   for _,e in ipairs(list) do
-    if e.part.Parent then
-     e.part.Color=e.color;e.part.Material=e.material
-     if e.texture and e.texture~='' then pcall(function() e.part.TextureID=e.texture end) end
-    end
-   end
+  local function unpaint(e)
+   if not e.part.Parent then return end
+   e.part.Color=e.color;e.part.Material=e.material
+   if e.bare then e.bare=nil;pcall(function() e.part.TextureID=e.texture end) end
   end
-  local function jitter(amount)
-   for _,j in ipairs(joints) do
-    if j.joint.Parent then
-     if amount<=0 then j.joint.C0=j.c0
-     else
-      local a=amount
-      j.joint.C0=j.c0*CFrame.new((math.random()-.5)*a,(math.random()-.5)*a,(math.random()-.5)*a)
-       *CFrame.Angles((math.random()-.5)*a*.8,(math.random()-.5)*a*.8,(math.random()-.5)*a*.8)
-     end
-    end
-   end
+  local function hide(e,hidden)
+   if e.part.Parent then e.part.Transparency=hidden and 1 or e.transparency end
   end
-  local function show(visible)
-   for _,e in ipairs(parts) do if e.part.Parent then e.part.Transparency=visible and e.transparency or 1 end end
+  local function faces(visible)
    for _,e in ipairs(decals) do if e.decal.Parent then e.decal.Transparency=visible and e.transparency or 1 end end
   end
+  -- a caught part flashes white against its colour, faster as it builds
+  local function flicker(e,t,k)
+   local rate=8+26*k
+   return math.sin((t+e.seed)*rate)>.55-.5*k and WHITE or e.neon
+  end
+  local function shake(t,amount)
+   for _,j in ipairs(joints) do
+    if j.joint.Parent then
+     local e=byPart[j.part]
+     local a=amount*(e and e.live or 0)
+     if a<=0 then j.joint.C0=j.c0
+     else j.joint.C0=j.c0*CFrame.new((math.random()-.5)*a,(math.random()-.5)*a,(math.random()-.5)*a) end
+    end
+   end
+  end
+  -- the column and the ring that closes in
+  local column=glowPart('LiftColumn',NEON[1],Enum.PartType.Cylinder)
+  local ring=glowPart('LiftClose',WHITE,Enum.PartType.Cylinder)
+  local function setColumn(at,width,alpha)
+   column.Size=Vector3.new(500,width,width);column.CFrame=CFrame.new(at.X,floorY+250,at.Z)*CFrame.Angles(0,0,math.pi/2);column.Transparency=alpha
+  end
+  setColumn(groundAt,.1,1);column.Parent=workspace
+  ring.Size=Vector3.new(.1,20,20);ring.Transparency=1;ring.Parent=workspace
   local camera=workspace.CurrentCamera
-  local groundAt=hr.Position
-  local camFrom,camType=nil,nil
-  local phase='glow'
+  local camFrom,camType,baseFov=nil,nil,camera and camera.FieldOfView or 70
+  local camShake=0
+  local phase='charge'
+  local zipped,landed=false,false
   local conn
   local function done()
    if conn then conn:Disconnect();conn=nil end
-   jitter(0);untint(parts);show(true)
-   for _,d in ipairs(drones) do untint(d.parts) end
-   if camType and camera then camera.CameraType=camType;camType=nil end
+   for _,j in ipairs(joints) do if j.joint.Parent then j.joint.C0=j.c0 end end
+   for _,e in ipairs(parts) do unpaint(e);hide(e,false) end
+   faces(true)
+   for _,d in ipairs(drones) do for _,e in ipairs(d.parts) do unpaint(e) end end
+   column:Destroy();ring:Destroy()
+   if mine then
+    if camType and camera then camera.CameraType=camType;camType=nil end
+    if camera then camera.FieldOfView=baseFov end
+    if gui then gui.BackgroundTransparency=1 end
+   end
   end
-  cue('flag_charge',groundAt,{level=.7,pitch=1.3})
-  conn=RunService.RenderStepped:Connect(function()
+  cue('flag_charge',groundAt,{level=.8,pitch=.9})
+  conn=RunService.RenderStepped:Connect(function(dt)
    if not ch.Parent or not hr.Parent then done();return end
+   camera=workspace.CurrentCamera
    local t=clock()
    local arriveAt=L.glow+L.wait+L.rise*.5
-   if phase=='glow' then
+   if phase=='charge' then
     local u=math.clamp(t/L.glow,0,1)
-    tint(parts,t,u^2.2);jitter(.05+.5*u*u)
-    for _,d in ipairs(drones) do
-     tint(d.parts,t,u^2.2)
-     local at=d.model.Parent and d.model:GetPivot().Position
-     if at and (at-groundAt).Magnitude<120 then d.at=at end
+    setColumn(groundAt,.3+2.6*u*u,.75-.45*u)
+    local d=20*(1-smooth(u))+3
+    ring.Size=Vector3.new(.12,d,d);ring.CFrame=CFrame.new(groundAt.X,floorY+.25,groundAt.Z)*CFrame.Angles(0,0,math.pi/2);ring.Transparency=.6-.5*u
+    for _,e in ipairs(parts) do
+     local k=math.clamp((t-e.rank*CATCH)/(L.glow-CATCH),0,1)
+     e.live=t>=e.rank*CATCH and .25+.75*k or 0
+     if e.live>0 then paint(e,flicker(e,t,k)) end
     end
-    if t>=L.glow then
-     phase='gone'
-     jitter(0)
-     -- (if the server has already moved you, they still leave from the pad)
-     local shift=groundAt-hr.Position
-     if shift.Magnitude<20 then shift=Vector3.zero end
-     for _,e in ipairs(parts) do if e.part.Parent then motes(e.part.Position+shift,false,e.part.Color) end end
-     for _,d in ipairs(drones) do
-      if d.at then motes(d.at,false,MINT) end
-      untint(d.parts)
+    for _,dr in ipairs(drones) do
+     if t>=.2+dr.rank*CATCH then
+      local c=math.sin((t+dr.rank*9)*(10+22*u))>.3 and WHITE or dr.neon
+      for _,e in ipairs(dr.parts) do paint(e,c) end
      end
-     show(false)
-     cue('jav_whoosh',groundAt,{level=.9,pitch=.8})
-     if mine and camera then camFrom=camera.CFrame;camType=camera.CameraType;camera.CameraType=Enum.CameraType.Scriptable end
+     local at=dr.model.Parent and dr.model:GetPivot().Position
+     if at and (at-groundAt).Magnitude<120 then dr.at=at end
+    end
+    shake(t,.1+.34*u*u)
+    if mine and camera then camera.FieldOfView=baseFov-7*u*u end
+    if t>=L.glow-ZIP then phase='zip' end
+   end
+   if phase=='zip' then
+    -- from the feet up, each part becomes its streak
+    local z=math.clamp((t-(L.glow-ZIP))/ZIP,0,1)
+    local shift=groundAt-hr.Position
+    if shift.Magnitude<20 then shift=Vector3.zero end
+    for _,e in ipairs(parts) do
+     if not e.gone and z>=e.rank then
+      e.gone=true;e.live=0
+      if e.part.Parent then streak(e.part.Position+shift,e.part.Size,e.neon,false) end
+      hide(e,true)
+     end
+    end
+    shake(t,.4)
+    setColumn(groundAt,3+3*z,.25)
+    if z>=1 and not zipped then
+     zipped=true
+     faces(false)
+     for _,dr in ipairs(drones) do
+      if dr.at then streak(dr.at,Vector3.new(2.8,2.8,2.8),dr.neon,false) end
+      for _,e in ipairs(dr.parts) do unpaint(e) end
+     end
+     bang(groundAt,floorY,NEON[1])
+     ring.Transparency=1
+     Tween:Create(column,TweenInfo.new(.3,Enum.EasingStyle.Quart,Enum.EasingDirection.In),{Size=Vector3.new(500,.05,.05),Transparency=1}):Play()
+     cue('jav_whoosh',groundAt,{level=1,pitch=.7})
+     cue('metal_land',groundAt,{level=.6,pitch=1.6})
+     if mine and camera then
+      camFrom=camera.CFrame;camType=camera.CameraType;camera.CameraType=Enum.CameraType.Scriptable
+      camShake=.03
+     end
+     phase='gone'
     end
    elseif phase=='gone' then
+    if t>=arriveAt-.25 and not landed then
+     -- the column stands up where you will land
+     local at=hr.Position
+     floorY=at.Y-3
+     local u=math.clamp((t-(arriveAt-.25))/.25,0,1)
+     setColumn(at,6*u,.9-.6*u)
+    end
     if t>=arriveAt then
-     phase='back'
-     for _,e in ipairs(parts) do if e.part.Parent then motes(e.part.Position,true,MINT);e.nextAt=0 end end
-     for _,d in ipairs(drones) do
-      if d.model.Parent then motes(d.model:GetPivot().Position,true,MINT) end
-      for _,e in ipairs(d.parts) do e.nextAt=0 end
+     phase='land'
+     for _,e in ipairs(parts) do e.gone=true;e.landAt=nil end
+    end
+   elseif phase=='land' then
+    -- streaks down into each part, feet first; it stands there in its
+    -- colour, then the colours drain off one part at a time
+    local at=hr.Position
+    local z=math.clamp((t-arriveAt)/ZIP,0,1)
+    local all=true
+    for _,e in ipairs(parts) do
+     if e.gone and not e.landAt and z>=e.rank then
+      e.landAt=t+.26
+      if e.part.Parent then streak(e.part.Position,e.part.Size,e.neon,true) end
      end
-     cue('jav_whoosh',hr.Position,{level=.7,pitch=1.2})
+     if e.landAt and e.gone and t>=e.landAt then
+      e.gone=false;hide(e,false);e.live=1
+     end
+     if not e.gone then
+      local k=math.clamp((t-e.landAt-.15-e.rank*.35)/(SETTLE-.5),0,1)
+      e.live=1-k
+      if k>=1 then unpaint(e) else paint(e,flicker(e,t,1-k)) end
+      if k<1 then all=false end
+     else all=false end
     end
-   elseif phase=='back' then
-    -- the reverse: it lands a beat after the motes start down, mostly
-    -- green, shaking, and settles through the colours to itself
-    local u=math.clamp((t-arriveAt-.3)/L.glow,0,1)
-    if t>=arriveAt+.3 then
-     show(true)
-     tint(parts,t,(1-u)^2.2);jitter(.05+.5*(1-u)^2)
-     for _,d in ipairs(drones) do tint(d.parts,t,(1-u)^2.2) end
+    if not landed and t>=arriveAt+ZIP+.26 then
+     landed=true
+     faces(true)
+     bang(at,floorY,NEON[1])
+     cue('metal_land',at,{level=.8,pitch=1.2})
+     cue('jav_whoosh',at,{level=.6,pitch=1.3})
+     Tween:Create(column,TweenInfo.new(.35,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=Vector3.new(500,.05,.05),Transparency=1}):Play()
+     for _,dr in ipairs(drones) do
+      if dr.model.Parent then streak(dr.model:GetPivot().Position,Vector3.new(2.8,2.8,2.8),dr.neon,true) end
+      dr.landAt=t
+     end
+     if mine then camShake=math.max(camShake,.02) end
+    elseif not landed then setColumn(at,6,.3) end
+    for _,dr in ipairs(drones) do
+     if dr.landAt then
+      local k=math.clamp((t-dr.landAt)/SETTLE,0,1)
+      local c=math.sin((t+dr.rank*9)*(30-22*k))>.3 and WHITE or dr.neon
+      for _,e in ipairs(dr.parts) do if k>=1 then unpaint(e) else paint(e,c) end end
+     end
     end
-    if u>=1 then phase='end' end
+    shake(t,.3)
+    if all and landed and t>=arriveAt+ZIP+.26+SETTLE then phase='end' end
    end
-   -- the camera: held, then up; at the half it is under the station
+   -- the camera
    if camFrom and camera then
     local T=t-L.glow
     local to=pl:GetAttribute('MA_LiftTo')
     local delta=typeof(to)=='Vector3' and (to-groundAt) or Vector3.zero
-    if T<L.wait then camera.CFrame=camFrom
+    local pos,pitch,fov,flash=camFrom.Position,0,baseFov-7,1
+    local LOOK=math.rad(58)
+    if T<L.wait then
+     -- it looks up after you
+     local u=smooth(T/L.wait)
+     pitch=LOOK*u;fov=baseFov-7+7*u
     else
-     local u=(T-L.wait)/L.rise
+     local u=math.clamp((T-L.wait)/L.rise,0,1)
      local e=quartInOut(u)
-     if u<.5 then camera.CFrame=camFrom+Vector3.yAxis*(L.n*2*e)
-     else camera.CFrame=camFrom+delta-Vector3.yAxis*(L.n*(2-2*e)) end
-     if u>=1 then camera.CameraType=camType or Enum.CameraType.Custom;camType=nil;camFrom=nil end
+     if u<.5 then pos=camFrom.Position+Vector3.yAxis*(L.n*2*e);pitch=LOOK
+     else
+      pos=camFrom.Position+delta-Vector3.yAxis*(L.n*(2-2*e))
+      pitch=LOOK*(1-smooth((u-.5)/.5))
+     end
+     local speed=math.sin(math.pi*u)^2
+     fov=baseFov+34*speed
+     flash=math.clamp(math.abs(u-.5)/.09,0,1)^2
+     if u>=1 then
+      camera.CameraType=camType or Enum.CameraType.Custom;camType=nil;camFrom=nil
+      camera.FieldOfView=baseFov;white().BackgroundTransparency=1
+     end
+    end
+    if camFrom then
+     camShake*=math.exp(-dt*6)
+     local s=camShake
+     camera.CFrame=CFrame.new(pos)*camFrom.Rotation*CFrame.Angles(pitch+(math.random()-.5)*s,(math.random()-.5)*s,0)
+     camera.FieldOfView=fov
+     white().BackgroundTransparency=flash
     end
    end
    if phase=='end' and not camFrom then done() end
