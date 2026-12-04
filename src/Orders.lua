@@ -37,8 +37,8 @@ O.STORY={
  {title='What Is In There',say='Round stones in the rock are geodes. Dig one out, rope it and pull.',
   tasks={{kind='geode',n=1,text='Pull a geode'},{kind='item',n=1,text='Use an item'}},
   reward={cash=300}},
- {title='A Bigger Crew',say='The veil round Ruby ground opens for a crew of eight.',
-  tasks={{kind='drones',n=8,text='Have 8 drones'}},
+ {title='A Bigger Crew',say='The veil round Ruby ground opens for a crew of ten.',
+  tasks={{kind='drones',n=10,text='Have 10 drones'}},
   reward={cash=400}},
  {title='Red Ground',say='Ruby ground is harder and pays better.',
   tasks={{kind='dig',n=40,ring=2,text='Break rock in Ruby ground'},{kind='sell',n=1500,text='Earn money'}},
@@ -46,18 +46,18 @@ O.STORY={
  {title='Down Again',say='One more layer.',
   tasks={{kind='depth',n=3,text='Deep Dig level 2'},{kind='dig',n=40,layer=3,text='Break rock on layer 3'}},
   reward={cash=1200}},
- {title='Blue Ground',say='Eleven drones open Quartz.',
-  tasks={{kind='drones',n=11,text='Have 11 drones'},{kind='dig',n=60,ring=3,text='Break rock in Quartz ground'}},
-  reward={cash=2500,item='Tesla',count=1}},
+ {title='Blue Ground',say='Sixteen drones open Quartz.',
+  tasks={{kind='drones',n=16,text='Have 16 drones'},{kind='dig',n=60,ring=3,text='Break rock in Quartz ground'}},
+  reward={cash=6000,item='Tesla',count=1}},
  {title='The Bottom',say='Dig all the way down.',
   tasks={{kind='depth',n=4,text='Deep Dig level 3'},{kind='dig',n=60,layer=4,text='Break rock on layer 4'}},
-  reward={cash=4000}},
- {title='Purple Ground',say='Fourteen drones open Violet.',
-  tasks={{kind='drones',n=14,text='Have 14 drones'},{kind='dig',n=80,ring=4,text='Break rock in Violet ground'}},
-  reward={cash=7000,item='Gravity',count=1}},
- {title='Night Ground',say='Seventeen drones open Diamond, at the far corners.',
-  tasks={{kind='drones',n=17,text='Have 17 drones'},{kind='dig',n=100,ring=5,text='Break rock in Diamond ground'},{kind='geode',n=10,text='Pull geodes'}},
-  reward={cash=15000,item='Orbital',count=1}},
+  reward={cash=10000}},
+ {title='Purple Ground',say='Twenty-four drones open Violet.',
+  tasks={{kind='drones',n=24,text='Have 24 drones'},{kind='dig',n=80,ring=4,text='Break rock in Violet ground'}},
+  reward={cash=30000,item='Gravity',count=1}},
+ {title='Night Ground',say='Thirty-two drones open Diamond, at the far corners.',
+  tasks={{kind='drones',n=32,text='Have 32 drones'},{kind='dig',n=100,ring=5,text='Break rock in Diamond ground'},{kind='geode',n=10,text='Pull geodes'}},
+  reward={cash=120000,item='Orbital',count=1}},
 }
 O.DAILY_COUNT=3
 
@@ -87,7 +87,7 @@ function O.daily(day: number,uid: number,tier: number): {any}
  local out={}
  for i=1,O.DAILY_COUNT do
   local def=table.remove(pool,1+math.floor(roll()*#pool))
-  def.reward={cash=round(250*tier*tier*(.8+.4*roll()),50)}
+  def.reward={cash=round(250*4^(tier-1)*(.8+.4*roll()),50)} -- grows with the rings' pay (DigCube.RING_PAY)
   if i==O.DAILY_COUNT then def.reward.item=({'Sticky','Sticky','Quake','Tesla','Gravity'})[tier];def.reward.count=1 end
   def.daily=true
   out[i]=def

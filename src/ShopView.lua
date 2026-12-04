@@ -173,6 +173,15 @@ local function affordable(e,level,bal)
  return n,total
 end
 V.affordable=affordable
+-- A long ladder (Dec 3, the endless ladder: up to 30 levels) shows ten
+-- squares at a time: the block of ten the next level is in, and its number.
+local BLOCK=10
+local function squareCount(e) return math.min(e.max,BLOCK) end
+local function blockBase(e,level)
+ if e.max<=BLOCK then return 0 end
+ return math.clamp(math.floor(level/BLOCK)*BLOCK,0,e.max-BLOCK)
+end
+V.blockBase=blockBase
 function V.gear(o)
  local self={tab='Vacuum',rows={},pending={}}
  local gui=fnew('ScreenGui',o.parent,{Name='GearShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
@@ -246,7 +255,9 @@ function V.gear(o)
   Flat.text(cell,string.upper(e.title),13,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,10),Size=UDim2.new(1,-24,0,16),
    TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=5})
   local strip=fnew('Frame',cell,{BackgroundTransparency=1,Position=UDim2.fromOffset(12,34),Size=UDim2.new(1,-24,0,12),ZIndex=5})
-  row.squares=Flat.squares(strip,e.max,12,4,FC.stone)
+  row.squares=Flat.squares(strip,squareCount(e),12,4,FC.stone)
+  -- On a long ladder the level number sits after the squares.
+  if e.max>BLOCK then row.lv=Flat.text(strip,'',12,FC.ash,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(BLOCK*16,-2),Size=UDim2.fromOffset(52,16),ZIndex=5}) end
   row.grains={}
   for i,sq in ipairs(row.squares) do sq.ZIndex=5;local _,img=Flat.grain(sq,0,6);row.grains[i]=img end
   row.stat=Flat.text(cell,'',12,FC.ash,{Position=UDim2.fromOffset(12,52),Size=UDim2.new(1,-24,0,16),ZIndex=5})
@@ -271,10 +282,13 @@ function V.gear(o)
   local maxed=level>=e.max
   local n,total=affordable(e,level,balance())
   local reach=maxed and 0 or (row.hover=='max' and math.max(1,n) or 1)
-  for i,sq in ipairs(row.squares) do
+  local base=blockBase(e,level)
+  if row.lv then row.lv.Text='LV '..level end
+  for k,sq in ipairs(row.squares) do
+   local i=base+k
    local nextOne=i>level and i<=level+reach
    sq.BackgroundColor3=i<=level and FC.soot or nextOne and FC.taupe or FC.stone
-   row.grains[i].ImageTransparency=nextOne and (n>0 and .4 or .82) or 1
+   row.grains[k].ImageTransparency=nextOne and (n>0 and .4 or .82) or 1
   end
   row.one.root.Visible=not maxed;row.max.root.Visible=not maxed
   if maxed then
@@ -293,11 +307,12 @@ function V.gear(o)
  end
  function self:celebrate(row,from,to)
   row.cell.BackgroundTransparency=0;tween(row.cell,.6,{BackgroundTransparency=.3})
-  for i=from+1,to do
-   local sq=row.squares[i]
+  local base=blockBase(row.entry,to)
+  for i=math.max(from+1,base+1),to do
+   local sq=row.squares[i-base]
    if sq then
     sq.BackgroundColor3=FC.bone
-    task.delay((i-from-1)*.07,function() if sq.Parent then tween(sq,.3,{BackgroundColor3=FC.soot}) end end)
+    task.delay((i-math.max(from,base)-1)*.07,function() if sq.Parent then tween(sq,.3,{BackgroundColor3=FC.soot}) end end)
    end
   end
   if o.audio then o.audio:play('sale_gem',nil,{level=.5});task.delay(.1,function() o.audio:play('sale_credit',nil,{level=.5}) end) end

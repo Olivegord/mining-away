@@ -7964,8 +7964,9 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  local tier=Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not tier then return end
  local c=DigCube.layerColor(cube,layer,position.X-dig.origin.X,position.Z-dig.origin.Z)
- -- Deep-coloured ground pays more for its rock (DigCube.groundPriceMul).
- local value=math.max(1,math.floor(DigCube.rockPrice(layer)*DigCube.groundPriceMul(position.X,position.Z)+.5))
+ -- Deep-coloured ground pays more for its rock (DigCube.groundPriceMul), and
+ -- so does a farther ring (DigCube.ringPayMul).
+ local value=math.max(1,math.floor(DigCube.rockPrice(layer)*DigCube.groundPriceMul(position.X,position.Z)*DigCube.ringPayMul(position.X,position.Z)+.5))
  local cargo=Workshop.saleCargo(ore.material,value,true,Workshop.PITY_PERCENT,150,0,'Original')
  -- A plot's rock is the drones' haul: straight into the bag, no pile to
  -- walk to and no pickup text (owner, Nov 23: picking up rocks is lame;

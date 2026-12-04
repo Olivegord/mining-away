@@ -638,7 +638,18 @@ D.UNLOCKED_ORE=1
 -- as MA_Rings with the count as MA_Drones) and checks with it; a client
 -- sets its own UNLOCKED_ORE from MA_Rings, so its veils and walls
 -- (BorderField) are its player's.
-D.RING_DRONES={0,8,11,14,17}
+-- (Dec 3, the endless ladder: spread out like Bee Swarm's bee gates, 5 to
+-- 35 bees. A new player has 7 drones; the crew ladder runs to 26 more.)
+D.RING_DRONES={0,10,16,24,32}
+-- Rock pays more the farther out its ring (Amber 1x .. Diamond 16x), on top
+-- of layer and toughness, so a new ring is a jump in income, as a new field
+-- is in Bee Swarm. Gems already pay by their ore (GEM_PRICE). Meadows and
+-- the hub pay 1x.
+D.RING_PAY={1,2,4,8,16}
+function D.ringPayMul(x: number,z: number): number
+ local ore=D.groundOre(x,z)
+ return ore and D.RING_PAY[ore] or 1
+end
 function D.ringsFor(drones: number): number
  local open=1
  for ore,need in ipairs(D.RING_DRONES) do if drones>=need then open=ore end end

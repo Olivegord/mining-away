@@ -217,23 +217,29 @@ S.GEAR={
  -- your pickaxe and crew cut (DigCube.LAYERS is 4, so three levels). Deeper
  -- rock pays more and holds the better gems. Items still blast any depth.
  {id='depth',tab='Vacuum',title='Deep Dig',blurb='Dig one layer deeper',stat='Depth',unit=' layers',icon='drill',color={255,150,60},max=3,cost=150,growth=4,value=function(l) return 1+l end},
- {id='backpack',tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=5,cost=80,growth=2.25,value=function(l) return 300+100*l end},
+ {id='backpack',tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=20,cost=80,growth=1.5,value=function(l) return 300+100*l end},
  {id='reach',tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
  {id='mouth',tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
  {id='rope',tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
+ -- The endless ladder (owner, Dec 3: "work on endless ladder";
+ -- docs/FINAL_LOOP.md 4.1). Bee Swarm's money never runs out of things to
+ -- buy; here everything once maxed at about $58,000. The crew, Sharp Drills,
+ -- Appraiser and Big Backpack now run to 20-30 levels on a gentle growth, so
+ -- each level is a small step and the top costs tens of millions; deeper
+ -- rings pay more for rock (DigCube.RING_PAY) so the income keeps up.
  -- More miners (owner, Dec 1: drone count opens the ore rings,
  -- DigCube.RING_DRONES). Each level adds a permanent mining drone to the
  -- fleet (Server scene.buyGear, Profile.addMiner).
- {id='crew',tab='Crew',title='Mining Drone',blurb='Another drone that digs beside you',stat='Extra miners',unit='',icon='drill',color={86,190,255},max=4,cost=400,growth=2.6,value=function(l) return l end},
- {id='drill',tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=6,cost=90,growth=2.05,value=function(l) return 100+20*l end},
- {id='rotors',tab='Crew',title='Fast Rotors',blurb='Drones fly faster',stat='Speed',unit='%',icon='rotors',color={90,200,255},max=4,cost=120,growth=2.3,value=function(l) return 100+15*l end},
- {id='plot',tab='Crew',title='Big Plots',blurb='Your crew digs a wider patch',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=4,cost=220,growth=2.5,value=function(l) return 48+8*l end},
+ {id='crew',tab='Crew',title='Mining Drone',blurb='Another drone that digs beside you',stat='Extra miners',unit='',icon='drill',color={86,190,255},max=26,cost=400,growth=1.42,value=function(l) return l end},
+ {id='drill',tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=30,cost=90,growth=1.55,value=function(l) return 100+20*l end},
+ {id='rotors',tab='Crew',title='Fast Rotors',blurb='Drones fly faster',stat='Speed',unit='%',icon='rotors',color={90,200,255},max=8,cost=120,growth=2,value=function(l) return 100+15*l end},
+ {id='plot',tab='Crew',title='Big Plots',blurb='Your crew digs a wider patch',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=6,cost=220,growth=2.2,value=function(l) return 48+8*l end},
  -- Owner, Nov 26: the old plot marker "is then going to be a later gear
  -- upgrade for javelin shovel where you throw it and have to pick it up to
  -- start mining again, but it lets your drones get a head start". value is
  -- how far it can be thrown (CrewView; the server allows DigCube.PLOT.throw).
  {id='javelin',tab='Crew',title='Javelin Pickaxe',blurb='Throw it, the crew starts first',stat='Throw',unit=' studs',icon='plot',color={255,0,0},max=1,cost=450,growth=1,value=function(l) return l>0 and 46 or 0 end},
- {id='appraise',tab='Crew',title='Appraiser',blurb='Every sale pays more',stat='Sale bonus',unit='%',icon='coin',color={255,196,64},max=5,cost=150,growth=2.3,value=function(l) return 10*l end},
+ {id='appraise',tab='Crew',title='Appraiser',blurb='Every sale pays more',stat='Sale bonus',unit='%',icon='coin',color={255,196,64},max=30,cost=150,growth=1.55,value=function(l) return 10*l end},
  -- Automation drones (owner, Nov 26; server Helpers). Everyone starts with
  -- one vacuum drone (value = 1 + level); sellers and chargers are bought.
  {id='vacbot',tab='Crew',title='Vacuum Drone',blurb='Another drone that vacuums rock for you',stat='Vacuum drones',unit='',icon='suction',color={124,214,96},max=2,cost=300,growth=3,value=function(l) return 1+l end},
