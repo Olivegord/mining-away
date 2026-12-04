@@ -24,7 +24,13 @@ S.CATCH_UP=260    -- a following drone farther than this from its player jumps t
 -- the pad is the lift. `glow` is the half second your parts catch in; the
 -- camera leaves at `cam` and climbs for `rise`, so it is already moving when
 -- you go.)
-S.LIFT={glow=.5,cam=.2,rise=2.2,n=150}
+-- (Seventh pass: "make the whole animation overall longer and have the
+-- screen shake as it goes upwards and make the camera animation shorter in
+-- terms of distance travelled ... after it switches to the top. there
+-- should be no player, and then the player appears like a second after":
+-- n 150 -> 40, a longer build and climb, and you land `appear` seconds after
+-- the camera's jump.)
+S.LIFT={glow=1.1,cam=.6,rise=3.4,n=40,appear=1}
 -- The crew's drop after you land (Server scene.crewCatchUp, Client): from
 -- `height` over its spot, `fall` seconds down, `rest` on the ground.
 S.DROP={height=70,fall=.42,rest=1}
@@ -78,9 +84,13 @@ function S.mount(D,map)
   -- and also a tiny circular light that is the source of the beam": the
   -- mint ring and the wide column are gone. S.padGlow fades Glow, Core and
   -- Flare by how far your camera is.)
-  local lamp=part(m,'Lamp',Vector3.new(.1,1.3,1.3),CFrame.new(x,top+.44,z)*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(214,255,232),Enum.Material.Neon)
-  lamp.Shape=Enum.PartType.Cylinder;lamp.CanCollide=false;lamp.CanQuery=false;lamp.CanTouch=false;lamp.CastShadow=false
-  local glow=Instance.new('PointLight');glow.Color=MINT;glow.Range=9;glow.Brightness=1.2;glow.Shadows=false;glow.Parent=lamp
+  -- (Seventh pass: "make sure that the glowing sphere i described is present
+  -- to justify the light source": a ball of light sitting in the middle of
+  -- the pad, there at every distance. It swells while you stand on the pad:
+  -- S.padGlow, MA_Lift.)
+  local lamp=part(m,'Lamp',Vector3.new(1.7,1.7,1.7),CFrame.new(x,top+.75,z),Color3.fromRGB(214,255,232),Enum.Material.Neon)
+  lamp.Shape=Enum.PartType.Ball;lamp.CanCollide=false;lamp.CanQuery=false;lamp.CanTouch=false;lamp.CastShadow=false
+  local glow=Instance.new('PointLight');glow.Color=MINT;glow.Range=12;glow.Brightness=1.6;glow.Shadows=false;glow.Parent=lamp
   local h=D.STATION.y-top-8
   local base=part(m,'BeamBase',Vector3.new(.2,.2,.2),CFrame.new(x,top+.6,z),MINT)
   base.Transparency=1;base.CanCollide=false;base.CanQuery=false;base.CanTouch=false;base.CastShadow=false
@@ -156,14 +166,14 @@ function S.step(D,ctx,players,dt)
     end
    end
   end
-  -- No waiting on the pad: walking onto it is the lift. Armed by standing
-  -- on the ground off every pad first, so a parachute that sets you down
-  -- on one does not send you straight back up.
-  if not ground then p.liftArmed=nil elseif not on then p.liftArmed=true end
+  -- Stand on the pad for E.hold seconds and it lifts you, every time (the
+  -- "armed" rule of the no-wait pass is gone: landing on the centre pad by
+  -- parachute left it dead until you walked off and back; owner, "it did
+  -- not work at some point").
   if on and on==p.liftPad then p.liftHeld=(p.liftHeld or 0)+dt else p.liftHeld=0 end
   p.liftPad=on
   local hold=E.hold or 0
-  local share=(on and p.liftArmed) and (hold<=0 and 1 or math.clamp(p.liftHeld/hold,0,1)) or 0
+  local share=on and (hold<=0 and 1 or math.clamp(p.liftHeld/hold,0,1)) or 0
   if share>=1 and hr then
    -- Held where you stand through the glow (S.liftFx draws it for everyone),
    -- then set down on the deck; let go once the camera has arrived.
@@ -171,7 +181,7 @@ function S.step(D,ctx,players,dt)
    local to=S.arrival(D,R)
    local ch=p.player.Character
    local L=S.LIFT
-   p.liftHeld=0;p.liftPad=nil;p.liftArmed=nil;share=0
+   p.liftHeld=0;p.liftPad=nil;share=0
    p.lifting=true
    hr.AssemblyLinearVelocity=Vector3.zero;hr.Anchored=true
    p.player:SetAttribute('MA_LiftTo',to.Position)
@@ -182,7 +192,7 @@ function S.step(D,ctx,players,dt)
     p.player:SetAttribute('MA_LiftedAt',workspace:GetServerTimeNow())
     if ctx.onLift then ctx.onLift(p,from,to.Position) end
    end)
-   task.delay(L.cam+L.rise+.2,function()
+   task.delay(L.cam+L.rise*.5+L.appear+1.6,function()
     p.lifting=nil
     if hr.Parent then hr.Anchored=false;hr.AssemblyLinearVelocity=Vector3.zero end
    end)
@@ -541,7 +551,7 @@ function S.liftFx(D,localPlayer,opts)
  opts=opts or {}
  local L=S.LIFT
  local ZIP=.12      -- seconds the zip takes to run up your body
- local CATCH=.28    -- seconds over which your parts catch, feet first
+ local CATCH=.7    -- seconds over which your parts catch, feet first
  local SETTLE=.9    -- seconds the colours take to drain off after you land
  local function cue(name,at,o) if opts.audio then pcall(function() opts.audio:play(name,at,o) end) end end
  local gui=nil
@@ -559,7 +569,7 @@ function S.liftFx(D,localPlayer,opts)
   if not (ch and hr) then return end
   local mine=pl==localPlayer
   local function clock() return workspace:GetServerTimeNow()-t0 end
-  if clock()>L.cam+L.rise then return end
+  if clock()>L.cam+L.rise*.5+L.appear then return end
   local groundAt=hr.Position
   local floorY=groundAt.Y-3
   -- every part: its own colour, and its turn (feet first, a little ragged)
@@ -664,7 +674,7 @@ function S.liftFx(D,localPlayer,opts)
    if not ch.Parent or not hr.Parent then done();return end
    camera=workspace.CurrentCamera
    local t=clock()
-   local arriveAt=L.cam+L.rise*.5
+   local arriveAt=L.cam+L.rise*.5+L.appear
    if phase=='charge' then
     local u=math.clamp(t/L.glow,0,1)
     setColumn(groundAt,.15+.9*u*u,.6-.5*u)
@@ -800,7 +810,8 @@ function S.liftFx(D,localPlayer,opts)
      camera.FieldOfView=baseFov;white().BackgroundTransparency=1
     else
      camShake*=math.exp(-dt*5)
-     local k=camShake+.014*speed
+     -- (it rattles all the way up, hardest at full speed; calm once under the station)
+     local k=camShake+(u<.5 and .012+.05*speed or .01*speed)
      camera.CFrame=CFrame.new(pos+Vector3.new((math.random()-.5),(math.random()-.5),(math.random()-.5))*k*14)
       *camFrom.Rotation*CFrame.Angles(pitch+(math.random()-.5)*k,(math.random()-.5)*k,(math.random()-.5)*k*.6)
      camera.FieldOfView=baseFov+40*speed
@@ -808,7 +819,7 @@ function S.liftFx(D,localPlayer,opts)
     end
    end
    if phase=='end' and not camFrom then done() end
-   if t>L.cam+L.rise+3 then done() end
+   if t>L.cam+L.rise+L.appear+3 then done() end
   end)
  end
  local function watch(pl)
@@ -890,7 +901,8 @@ function S.padGlow(map,player)
  local NEAR,FAR=60,150
  local P=S.PAD_STAR
  local shown={}
- RunService.RenderStepped:Connect(function()
+ local charge={}
+ RunService.RenderStepped:Connect(function(dt)
   local pads=map:FindFirstChild('ExtractPads')
   local camera=workspace.CurrentCamera
   if not pads or not camera then return end
@@ -910,6 +922,21 @@ function S.padGlow(map,player)
     -- (a LOT more subtle: a few percent, slow)
     local dim=(.02+.05*far)*math.clamp(.5+w,0,1)
     local size=(1+(.01+.015*far)*w)*(1+(P.near-1)*math.clamp((600-d)/450,0,1))
+    -- the ball swells and brightens while you stand on its pad
+    local lamp=m:FindFirstChild('Lamp')
+    if lamp then
+     local want=(m:GetAttribute('PadIndex')==player:GetAttribute('MA_LiftPad')) and (player:GetAttribute('MA_Lift') or 0) or 0
+     local have=charge[m] or 0
+     if want~=have or have>0 then
+      have+=(want-have)*math.min(1,dt*6)
+      if math.abs(want-have)<.005 then have=want end
+      charge[m]=have
+      local pulse=1+.08*have*math.sin(now*(8+14*have))
+      lamp.Size=Vector3.one*1.7*(1+1.5*have)*pulse
+      local light=lamp:FindFirstChildOfClass('PointLight')
+      if light then light.Brightness=1.6+5*have;light.Range=12+16*have end
+     end
+    end
     local centre=base:FindFirstChild('StarCentre')
     for _,x in ipairs(base:GetChildren()) do
      if x:IsA('Beam') then

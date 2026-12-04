@@ -362,7 +362,7 @@ function D.inSky(y: number): boolean return y>D.GROUND+D.SKY_OVER end
 -- Extraction pads (owner's pick, Dec 3: "Extraction pads on the ground"):
 -- one under the hole, a ring in the green, a ring out in the ores; the same
 -- spots on every server. Stand on one for `hold` seconds to be lifted.
-D.EXTRACT={r=9,hold=0,clear=16,sites={{0,0}}}
+D.EXTRACT={r=9,hold=3,clear=16,sites={{0,0}}}
 for i=0,4 do local a=math.rad(18+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*215,math.sin(a)*215}) end
 for i=0,4 do local a=math.rad(54+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*480,math.sin(a)*480}) end
 function D.inExtract(x: number,z: number,margin: number?): boolean
