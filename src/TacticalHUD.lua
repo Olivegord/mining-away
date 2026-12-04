@@ -437,6 +437,12 @@ function HUD.new(refs: any)
    F.text(art,'?',24,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
    return nil
   end)
+  -- (Testers, owner Dec 3: "a test button to get back the default
+  -- loadout": out of the intro, every drone flying in its shell.)
+  add('loadout','RESET','ember',true,function(art,tone)
+   for i=0,2 do F.block(art,tone,{Position=UDim2.fromOffset(2+i*9,4+(2-i)*5),Size=UDim2.fromOffset(6,16-(2-i)*5)}) end
+   return nil
+  end)
   add('orders','ORDERS','gold',true,function(art,tone)
    for i,w in ipairs({28,28,18}) do F.block(art,tone,{Position=UDim2.fromOffset(0,(i-1)*9+1),Size=UDim2.fromOffset(w,5)}) end
    return nil
@@ -1523,7 +1529,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   elseif self.introSeen then self.introSeen=nil;self.revealing=true;task.spawn(function() self:revealBay() end) end
   for _,e in ipairs(self.menuButtons) do
    local gated=e.key=='bay' or e.key=='drones' or e.key=='orders'
-   local on=(e.key~='tutorial' or tester) and not (gated and intro) and not (self.revealing and gated and e.key~='bay')
+   local on=((e.key~='tutorial' and e.key~='loadout') or tester) and not (gated and intro) and not (self.revealing and gated and e.key~='bay')
    e.button.root.Visible=on
    if on and e.right then e.button.root.Position=UDim2.fromOffset(WIDTH-72,nR*80);nR+=1
    elseif on then e.button.root.Position=UDim2.fromOffset(0,n*80);n+=1 end

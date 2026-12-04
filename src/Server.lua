@@ -3613,6 +3613,23 @@ function scene.tutorialToggle(p)
  rebuildFleet(p)
  scene.tutorialTick(p)
 end
+-- Testers (owner, Dec 3: "a test button to get back the default loadout";
+-- the HUD's RESET): out of the intro for good, every drone wearing its shell
+-- and flying, the free helper shells back. Money, gear and items stay.
+function scene.defaultLoadout(p)
+ if p.player:GetAttribute('MA_TestingEnabled')~=true then return end
+ local profile=data(p)
+ p.tutorialTest=nil;p.tutorialBareId=nil
+ p.tutorialDug=nil;p.tutorialSold=nil;p.tutorialDropped=nil;p.tutorialGot=nil
+ profile.newStart=nil;profile.tutorial=nil
+ if type(profile.items)=='table' and type(profile.items.bare)=='table' then table.clear(profile.items.bare) end
+ p.dirty=true;p.publishDirty=true
+ p.player:SetAttribute('MA_TutorialTest',nil)
+ rebuildFleet(p)
+ scene.tutorialTick(p)
+ if scene.helpers then scene.helpers:sync(p) end
+ notice(p,'Default loadout')
+end
 -- The intro's step while it runs (1 dig, 2 sell, 3 shell, 4 equip, 5 dig
 -- again; Profile.TUTORIAL_DONE), else nil. What it has opened: the sell
 -- station from 2, the shell shop from 3, the drone bay from 4, items from
@@ -10050,6 +10067,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.digShovel(p,payload)
  elseif action=='Tutorial' then
   scene.tutorialToggle(p)
+ elseif action=='DefaultLoadout' then
+  scene.defaultLoadout(p)
  elseif action=='ShovelPickup' then
   scene.digShovelPickup(p)
  elseif action=='CollectRubble' then

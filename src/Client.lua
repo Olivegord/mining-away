@@ -750,6 +750,7 @@ ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=sound
  end})
 -- (Crystal ground's glass sounds: Soundscape asks the field's own DigCube.)
 soundscape.glassAt=DigCubeView.DigCube.glassAt
+soundscape.groundAt=DigCubeView.DigCube.groundAt
 -- The Stock Shop (ShopView.stock, Shops.STOCK): shells, restocked every ten
 -- minutes. Also kept on ShopView (no new local).
 ShopView.stockShop=ShopView.stock({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
@@ -2168,6 +2169,7 @@ tacticalHUD.menuCalls={music=function() soundscape:pressSoundButton() end,
  musicOn=function() return not soundscape.allMuted and not soundscape.musicMuted end,
  bay=function() if not menusVisible() then ShopView.bay:openBay(nil,true) end end,
  tutorial=function() command:FireServer('Tutorial') end,
+ loadout=function() command:FireServer('DefaultLoadout') end,
  tester=function() return player:GetAttribute('MA_TestingEnabled')==true end}
 pickupView.sales=SaleView.new({hud=tacticalHUD,player=player,world=world,parent=localFX,gui=safeRoot,
  audio=soundscape,presentation=presentation,reducedMotion=CrystalImpactView.reducedMotion,hidden=menusVisible,

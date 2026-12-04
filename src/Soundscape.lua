@@ -650,7 +650,9 @@ local GROUND_SOUNDS={
 }
 function Soundscape:play(name,position,options)
  local role=position and ROCK_ROLE[name]
- local kind=role and DigCube.groundAt(position.X,position.Z)
+ -- (self.groundAt: DigCube.groundAt, handed in by the client; DigCube is
+ -- not reachable from here. Until then, plain rock.)
+ local kind=role and self.groundAt and self.groundAt(position.X,position.Z)
  local alt=kind and GROUND_SOUNDS[kind] and GROUND_SOUNDS[kind][role]
  if alt then
   local c=CUES[alt]
