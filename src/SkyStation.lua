@@ -39,6 +39,9 @@ local function part(parent,name,size,cf,color,material)
  return p
 end
 
+-- The star over a pad: its centre `y` over the pad, tips `up` and `side`
+-- studs out, each ray `width` at the centre.
+S.PAD_STAR={y=26,up=21,side=15,width=2.6}
 -- A pad beam's transparency along its length: clear at its foot, in over
 -- the first twentieth, thinning out to nothing at the station.
 function S.padBeamFade(t)
@@ -78,8 +81,15 @@ function S.mount(D,map)
   -- (Presentation MINING_STAR) floats STAR_Y over the pad; a thin beam fades
   -- in from above it.)
   -- (13 studs across was a dot from 200 studs and a .5 beam did not show.)
-  local STAR_Y,STAR=22,42
-  local a0=Instance.new('Attachment');a0.Name='Foot';a0.Position=Vector3.new(0,STAR_Y+STAR*.25,0);a0.Parent=base
+  -- (Fifth pass: "do a custom star with triangular beams instead. and make
+  -- sure the stars are level. also make them twinkle in the distance ... a
+  -- distant horizon flicker -- subtle": the star is four camera-facing
+  -- Beams, each a triangle from the centre to a tip (wide at the centre,
+  -- nothing at the tip). S.padGlow keeps the side tips along your camera's
+  -- right, so it is always level and never edge on, and gives it its
+  -- twinkle.)
+  local STAR_Y,UP,SIDE=S.PAD_STAR.y,S.PAD_STAR.up,S.PAD_STAR.side
+  local a0=Instance.new('Attachment');a0.Name='Foot';a0.Position=Vector3.new(0,STAR_Y+UP+2,0);a0.Parent=base
   local a1=Instance.new('Attachment');a1.Name='Head';a1.Position=Vector3.new(0,h,0);a1.Parent=base
   for _,b in ipairs({{'Glow',2.4,MINT,.78},{'Core',.8,Color3.fromRGB(226,255,238),.05}}) do
    local beam=Instance.new('Beam');beam.Name=b[1];beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=20 -- (one segment only reads the ends, both clear: no beam)
@@ -88,11 +98,14 @@ function S.mount(D,map)
    beam.Transparency=S.padBeamFade(b[4])
    beam.Parent=base
   end
-  local bb=Instance.new('BillboardGui');bb.Name='Flare';bb.Size=UDim2.fromScale(STAR,STAR);bb.StudsOffsetWorldSpace=Vector3.new(0,STAR_Y,0)
-  bb.LightInfluence=0;bb.Brightness=2;bb.ResetOnSpawn=false
-  local star=Instance.new('ImageLabel');star.Name='Fade';star.BackgroundTransparency=1;star.Size=UDim2.fromScale(1,1)
-  star.Image='rbxassetid://77624818077620';star.ImageColor3=Color3.fromRGB(226,255,238);star.Parent=bb
-  bb.Parent=base
+  local centre=Instance.new('Attachment');centre.Name='StarCentre';centre.Position=Vector3.new(0,STAR_Y,0);centre.Parent=base
+  for i,off in ipairs({Vector3.new(0,UP,0),Vector3.new(0,-UP,0),Vector3.new(SIDE,0,0),Vector3.new(-SIDE,0,0)}) do
+   local tip=Instance.new('Attachment');tip.Name='StarTip'..i;tip.Position=centre.Position+off;tip.Parent=base
+   local ray=Instance.new('Beam');ray.Name='Star'..i;ray.Attachment0=centre;ray.Attachment1=tip;ray.FaceCamera=true;ray.Segments=1
+   ray.Width0=S.PAD_STAR.width;ray.Width1=0;ray.Color=ColorSequence.new(Color3.fromRGB(232,255,242));ray.LightEmission=1;ray.LightInfluence=0;ray.Brightness=2.5
+   ray.Transparency=NumberSequence.new(0);ray:SetAttribute('Star',i)
+   ray.Parent=base
+  end
   m.PrimaryPart=disc
   m.Parent=folder
  end
@@ -852,37 +865,53 @@ function S.vitals(player)
  end)
 end
 
--- Client: each pad's beam and flare by how far your camera is: whole from
+-- Client: each pad's beam and star by how far your camera is: whole from
 -- FAR studs out (and from the station), gone inside NEAR, where the pad and
--- its small lamp are what you see.
+-- its small lamp are what you see. Every frame the star's side tips are set
+-- along the camera's right (level, face on), and it twinkles: a slow, small
+-- wander in brightness and size, each pad on its own, like a light on the
+-- horizon through air (smooth noise, never a blink).
 function S.padGlow(map,player)
  local NEAR,FAR=60,150
+ local P=S.PAD_STAR
  local shown={}
- local acc=0
- RunService.Heartbeat:Connect(function(dt)
-  acc+=dt
-  if acc<.05 then return end
-  acc=0
+ RunService.RenderStepped:Connect(function()
   local pads=map:FindFirstChild('ExtractPads')
   local camera=workspace.CurrentCamera
   if not pads or not camera then return end
-  for _,m in ipairs(pads:GetChildren()) do
+  local right=camera.CFrame.RightVector
+  local now=os.clock()
+  for n,m in ipairs(pads:GetChildren()) do
    local base=m:FindFirstChild('BeamBase')
    if base then
     local d=(camera.CFrame.Position-base.Position).Magnitude
     local k=math.clamp((d-NEAR)/(FAR-NEAR),0,1)
     k=k*k*(3-2*k)
-    if math.abs((shown[m] or -1)-k)>.01 then
-     shown[m]=k
-     for _,x in ipairs(base:GetChildren()) do
-      if x:IsA('Beam') then
+    local changed=math.abs((shown[m] or -1)-k)>.01
+    if changed then shown[m]=k end
+    -- two slow waves that never line up, more of it the farther you are
+    local far=math.clamp((d-FAR)/500,0,1)
+    local w=math.noise(now*1.7,n*7.3)+.5*math.noise(now*4.1,n*3.1+9)
+    local dim=(.07+.16*far)*math.clamp(.5+w,0,1)
+    local size=1+(.03+.05*far)*w
+    local centre=base:FindFirstChild('StarCentre')
+    for _,x in ipairs(base:GetChildren()) do
+     if x:IsA('Beam') then
+      local star=x:GetAttribute('Star')
+      if star then
+       x.Enabled=k>.01
+       if k>.01 and centre then
+        local tip=x.Attachment1
+        if tip then
+         local off=star==1 and Vector3.yAxis*P.up or star==2 and -Vector3.yAxis*P.up or star==3 and right*P.side or -right*P.side
+         tip.WorldPosition=centre.WorldPosition+off*size
+        end
+        x.Transparency=NumberSequence.new(1-(1-dim)*k)
+       end
+      elseif changed then
        local t=1-(1-(x:GetAttribute('Base') or .5))*k
        x.Enabled=k>.01
        x.Transparency=S.padBeamFade(t)
-      elseif x:IsA('BillboardGui') then
-       x.Enabled=k>.01
-       local fade=x:FindFirstChild('Fade')
-       if fade then fade.ImageTransparency=1-k end
       end
      end
     end
