@@ -1,3 +1,13 @@
+## December 3 (intro) — the game opens one piece at a time
+
+Owner, Dec 3: "bee swarm is smart because it introduces complexity ... there is no shell shop at first. you just mine. then you empty backpack -> sell station introduced and highlighted (all other buildings are greyed out) ... then the inventory button appears with a long animation". Commit `9e9ff7b`, installed in shared Edit (TeamCreate save 892), canonical `build/DRONE_GAME.rbxl` sha256 `d9f731e0…`. **Not published.** Not playtested by an agent (owner tests gameplay).
+
+- On for every new profile (`Profile.TUTORIAL=true`, `newStart`, `tutorial` 1–6). Steps (`Server.lua` `scene.tutorialTick`): 1 dig until the bag is full → 2 sell (only the sell station lit and glowing, `TutorialView` greys the rest and turns off their prompts) → 3 buy the first Mining Shell (the shell shop takes its colour) → 4 put it on the drone at the Drone Bay (the first shell arrives on a bare drone) → 5 dig again: rock drops nothing before this step, and the first break now drops an item → picking it up ends the intro; the HUD's BAY button spins in over about three seconds (`HUD:revealBay`), then DRONES and ORDERS appear.
+- The server refuses what is not open yet (`scene.introOpen`: sell 2, stock 3, bay 4, items 5; the Gear Shop until done).
+- Shell shop for new starts (`Shops.stockShown/stockLocked/stockPrice`): a Mining Shell card first (price climbs with each bought, up to the starter count), then Vacuum, Seller, Charger, Research, each LOCKED until the one before it is owned. New starts get no free helper shells (`Items.gearShells(level,noFree)`). Existing saves are unchanged.
+- Test: HELP (testers) restarts the intro on your save; pressing it again leaves it.
+- Open: geodes are not gated during the intro; orders still count but are hidden; "bag full" is the trigger for step 2.
+
 ## December 3 (economy) — the endless ladder
 
 Owner, Dec 3: "work on endless ladder" (after [FINAL_LOOP](FINAL_LOOP.md) §4.1: everything maxed at about $58,000 and the last ring opened at 17 of 21 drones).
