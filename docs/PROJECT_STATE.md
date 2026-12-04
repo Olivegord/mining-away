@@ -1,3 +1,12 @@
+## December 4 (map) — the station is two rings; the ship is out
+
+Owner, Dec 4: "just make it rings. remove everything that is not part of teh two rings". Commit `155d1e8`, applied in shared Edit, canonical sha256 `c8bdf1bb…`. **Not published.** Seen by an agent in one Edit screenshot. Not playtested.
+
+- **This replaces the ship entry below.** When this was done the shared place no longer held the ship: it had the station from before it (thin tower, plots every 45 degrees) and no `StationShipArchive`, so the ship had been undone in Studio. The canonical file still held it.
+- **Studio** (`tools/studio_station_rings.lua`): `Map.SkyStation` loses `Spine` (tower, head, antennae, boom, leg, the main ring's arm) and `FallRing.Arm`; the two outer deck slices at 202.5 degrees that were notched for the tower run out to 198. What is left: `MainRing`, `PlotDecks`, `FallRing` (y 600, 32..50 out, walk-through). The old station is in `ServerStorage.StationRingsArchive`. `Map.PlotRing` untouched (even spacing).
+- **Canonical file** (`tools/refresh_station_rings.py`): its ship `Map.SkyStation` and turned `Map.PlotRing` moved into `ServerStorage.StationRingsArchive`, Studio's two roots appended. So the canonical file's `StationRingsArchive` holds the ship and turned plots, Studio's holds the tower station, and the canonical file also keeps `StationShipArchive`, which Studio does not have. Map and Sources match.
+- The shops, gates, plots and lift are as they were before the ship.
+
 ## December 3 (map) — the station is a ship; the plots are no longer evenly spaced
 
 Owner, Dec 3 (the painted reference again): "remodel the space station. currently it is a roblox hub with rings. it needs to read more like a flying ship!"; "no guns ... do keep the antenna"; then, of a first pass with a tall body outside the ring: "the proportions are VERY VERY OFF ... the body should be firmly WITHIN the ring. this means plots can be assymettrical to make way for that space". Commit `4d37489`, installed in shared Edit (TeamCreate save 935), canonical sha256 `ad3db1df…`. **Not published.** Seen by an agent in Edit only: one deck view and one side view. Not playtested.
