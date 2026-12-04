@@ -848,6 +848,15 @@ function V.areas(o)
   local you=Instance.new('Part');you.Name='You';you.Anchored=true;you.CanCollide=false;you.CanQuery=false;you.CanTouch=false;you.CastShadow=false
   you.Material=Enum.Material.Neon;you.Color=WHITE;you.Size=Vector3.new(.18,.18,.18);you.CFrame=CFrame.new(at);you.Parent=holo
   self.you=you
+  -- What you have opened is outlined (owner, Dec 3: "make the area you have
+  -- unlocked have an outline"): open cells sit in one Model under a
+  -- Highlight, which draws a white line round them all together; a cell
+  -- joins it as it opens (`stand`).
+  local opened=Instance.new('Model');opened.Name='Open';opened.Parent=holo
+  local shut=Instance.new('Folder');shut.Name='Locked';shut.Parent=holo
+  local line=Instance.new('Highlight');line.Name='Outline';line.FillTransparency=1;line.OutlineColor=WHITE;line.OutlineTransparency=0
+  line.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop;line.Parent=opened
+  self.opened,self.shut=opened,shut
   for k,seed in ipairs(D.BIOME_SEEDS) do
    local b=D.BIOMES[seed[3]]
    local poly=D.biomePoly(k)
@@ -856,7 +865,7 @@ function V.areas(o)
     local small={}
     for i,pt in ipairs(poly) do small[i]={pt[1]*k0,pt[2]*k0} end
     for _,w in ipairs(D.polyWedges(small,-depth,0)) do
-     local part=piece(w,at,cell.color,holo)
+     local part=piece(w,at,cell.color,opened)
      table.insert(cell.parts,part);table.insert(cell.rest,part.CFrame)
     end
     table.insert(self.cells,cell)
@@ -868,9 +877,11 @@ function V.areas(o)
  -- A cell as locked (grey, standing tall) or open (its colour, down).
  local RISE=Vector3.new(0,WALL,0)
  local function stand(cell,locked,color)
+  local home=locked and self.shut or self.opened
   for i,part in ipairs(cell.parts) do
    part.Color=color or (locked and cell.grey or cell.color)
    part.CFrame=locked and cell.rest[i]+RISE or cell.rest[i]
+   if part.Parent~=home then part.Parent=home end
   end
  end
  local function paintMap(open)
