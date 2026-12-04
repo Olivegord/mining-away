@@ -318,7 +318,8 @@ function B.new(ctx)
  -- (owner, Dec 3: "a little square ui on the screen that opens the
  -- inventory. which DOES NOT let you reconfigure your drones, but lets you
  -- see them").
- if ctx.hud then
+ -- (Dec 3 later: the HUD's menu row has BAY; this square is not made.)
+ if false and ctx.hud then
   local b=F.button(ctx.hud,{size=UDim2.fromOffset(40,40),color=F.C.bone,onClick=function()
    if self.open then self:close() elseif not (ctx.blocked and ctx.blocked()) then self:openBay(nil,true) end
   end})

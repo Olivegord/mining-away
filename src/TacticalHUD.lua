@@ -381,6 +381,54 @@ function HUD.new(refs: any)
   b.Parent=arrow
   b.Activated:Connect(function() self.dronesFolded=not self.dronesFolded end)
  end
+ -- The menu (owner, Dec 3: "notice just how much stuff is going on here ...
+ -- order should be a square button that is decently large, and when clicked
+ -- the bars appear below it. same with tutorial, and settings for music,
+ -- same with the drone info tab. they should all be driven by large
+ -- buttons ... a grid of buttons, and then the main ui"). One row of square
+ -- buttons under the cash, each a mesh colour with a drawn mark and a word:
+ -- ORDERS and DRONES open their list under the row (one at a time), BAY
+ -- shows your drones, MUSIC turns it on and off, HELP is the tester's
+ -- tutorial. Nothing else of theirs is on the screen until pressed.
+ self.dronesFolded=true
+ if self.droneToggle then self.droneToggle.Visible=false end
+ if self.flat then
+  local F=self.flat
+  local menu=frame(refs.resources,'Menu',V.ink);menu.BackgroundTransparency=1
+  self.menu=menu;self.menuButtons={};self.menuBy={}
+  local function add(key: string,word: string,mesh: string,draw: (Frame,Color3)->any)
+   local b=F.button(menu,{size=UDim2.fromOffset(56,56),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
+   b.root.Name=key
+   local tone=F.ON_MESH[mesh]
+   local art=F.new('Frame',b.root,{Name='Art',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,8),Size=UDim2.fromOffset(28,24),ZIndex=b.root.ZIndex+2})
+   local e={key=key,button=b,extra=draw(art,tone)}
+   F.text(b.root,word,12,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-4),Size=UDim2.new(1,0,0,14),ZIndex=b.root.ZIndex+2})
+   -- (Open: a rule along its foot. Something to collect: a green square.)
+   e.mark=F.block(b.root,tone,{AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,3),ZIndex=b.root.ZIndex+3,Visible=false})
+   e.dot=F.block(b.root,F.VIVID.go,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-4,0,4),Size=UDim2.fromOffset(10,10),ZIndex=b.root.ZIndex+3,Visible=false})
+   table.insert(self.menuButtons,e);self.menuBy[key]=e
+  end
+  add('orders','ORDERS','gold',function(art,tone)
+   for i,w in ipairs({28,28,18}) do F.block(art,tone,{Position=UDim2.fromOffset(0,(i-1)*9+1),Size=UDim2.fromOffset(w,5)}) end
+   return nil
+  end)
+  add('drones','DRONES','aurora',function(art,tone)
+   local cube=F.block(art,tone,{Position=UDim2.fromOffset(6,10),Size=UDim2.fromOffset(16,13)})
+   F.block(cube,Color3.fromRGB(40,200,104),{Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(8,2)})
+   F.block(art,tone,{Position=UDim2.fromOffset(13,6),Size=UDim2.fromOffset(2,4)})
+   F.block(art,tone,{Position=UDim2.fromOffset(1,4),Size=UDim2.fromOffset(26,2)})
+   return nil
+  end)
+  add('bay','BAY','dusk',function(art,tone)
+   for i=0,3 do F.block(art,tone,{Position=UDim2.fromOffset(2+(i%2)*14,(i//2)*13),Size=UDim2.fromOffset(10,10)}) end
+   return nil
+  end)
+  add('music','MUSIC','mint',function(art,tone) return F.soundMark(art,tone) end)
+  add('tutorial','HELP','paper',function(art,tone)
+   F.text(art,'?',24,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
+   return nil
+  end)
+ end
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
  do local cap=text(self.growth,'Caption',0,0,98,24,18,V.white);cap.Text='Next drone';cap.FontFace=HEAVY;ink(cap) end
  self.growthValue=text(self.growth,'Progress',WIDTH-90,0,90,24,18,C.text);self.growthValue.TextXAlignment=Enum.TextXAlignment.Right;self.growthValue.FontFace=HEAVY
@@ -724,6 +772,19 @@ function HUD:stepBiome(now: number)
  local bs=self.barScale or CARD_SCALE
  title.scale.Scale=math.clamp(bs/CARD_SCALE,.8,1)
  title.gui.Position=UDim2.new(.5,0,0,math.floor(barY()+(self.barHeight or 60)*bs+10-8*(1-alpha)+.5))
+end
+-- A menu button. ORDERS and DRONES open their list (and close the other);
+-- the rest call what the client gave (self.menuCalls).
+function HUD:menuPress(key: string)
+ if key=='orders' or key=='drones' then
+  self.menuOpen=self.menuOpen~=key and key or nil
+  self.dronesFolded=self.menuOpen~='drones'
+  if self.orders then self.orders.root.Visible=self.menuOpen=='orders' end
+  for _,e in ipairs(self.menuButtons) do e.mark.Visible=self.menuOpen==e.key end
+ else
+  local call=self.menuCalls and self.menuCalls[key]
+  if call then call() end
+ end
 end
 function HUD:animate(dt)
  -- The Drones sheet slides off the left edge and back (the arrow).
@@ -1276,7 +1337,7 @@ function HUD:updateDrones(world: Instance,width: number): number
   row.bars.Position=UDim2.fromOffset(nameW+NAME_GAP,row.barY or 0)
  end
  -- Folded away (the sheet all the way off): only the arrow's line is kept.
- if total>0 and not open and (self.droneSlide or 0)>.98 then return TITLE_H end
+ if total>0 and not open and (self.droneSlide or 0)>.98 then return 0 end
  return total>0 and y or 0
 end
 function HUD:update(view: Vector2, world: Instance, fighting: boolean)
@@ -1395,6 +1456,32 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local depthLayer=nil
  local depthVisible=false
  local fixed=afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0))*rowHeight
+ if self.menu then
+  local calls=self.menuCalls
+  local tester=calls~=nil and calls.tester~=nil and calls.tester()==true
+  local n=0
+  for _,e in ipairs(self.menuButtons) do
+   local on=e.key~='tutorial' or tester
+   e.button.root.Visible=on
+   if on then e.button.root.Position=UDim2.fromOffset((n%4)*64,(n//4)*64);n+=1 end
+   e.mark.Visible=self.menuOpen==e.key
+  end
+  local mh=math.ceil(n/4)*64-8
+  self.menu.Visible=not hidden
+  self.menu.Position=UDim2.fromOffset(0,fixed+8);self.menu.Size=UDim2.fromOffset(width,mh)
+  fixed+=mh+16
+  if calls and calls.musicOn and self.menuBy.music.extra then self.menuBy.music.extra(calls.musicOn()) end
+  -- The orders' bars, under the row while ORDERS is open.
+  local o=self.orders
+  if o then
+   if o.root.Parent~=r.resources then o.host(r.resources) end
+   self.menuBy.orders.dot.Visible=o.ready()>0
+   local oh=self.menuOpen=='orders' and o.height() or 0
+   o.root.Visible=oh>0 and not hidden
+   o.root.Position=UDim2.fromOffset(0,fixed)
+   if oh>0 then fixed+=oh+6 end
+  end
+ end
  do
   local list=self:updateDrones(world,width)
   self.dronePanel.Visible=list>0 and not hidden

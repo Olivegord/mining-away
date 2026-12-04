@@ -134,7 +134,7 @@ end
 -- The order log (Shops.Orders, Presentation.Orders): the Foreman's line and the day's three.
 do
  local ok,err=pcall(Presentation.Orders.new,{player=player,send=function(action,payload) command:FireServer(action,payload) end})
- if not ok then warn('[Orders] '..tostring(err)) end
+ if not ok then warn('[Orders] '..tostring(err)) else ShopView.orders=err end
 end
 -- Dig role colors and kernels (shared DigCube styles, via the DigCubeView statics).
 -- Kept on Presentation.Fun so drone closures never capture another top-level
@@ -718,6 +718,7 @@ do -- Sound on/off as three bars, not an emoji (Flat).
  -- (No new local: this script is near Luau's register limit.)
  soundscape.onSoundChanged=function() mark(not soundscape.allMuted and not soundscape.musicMuted) end
  soundscape.onSoundChanged()
+ b.Visible=false -- (Dec 3: MUSIC is on the HUD's menu row, TacticalHUD.)
 end
 local fleetButton=button(safeRoot,UDim2.new(1,-76,0,16),UDim2.fromOffset(64,40),'CREW',function()
  if not profile or menusVisible() then return end
@@ -2161,6 +2162,13 @@ local tacticalHUD=TacticalHUD.new({interface=U,root=safeRoot,gui=gui,modal=modal
   return hr and counter and Mining.onDepotApproach(hr.Position,pin,counter,
    world:GetAttribute('DepotFloorFrame'),world:GetAttribute('DepotFloorSize'))
  end})
+-- The HUD's menu row (TacticalHUD menu; owner, Dec 3): what its buttons do.
+tacticalHUD.orders=ShopView.orders
+tacticalHUD.menuCalls={music=function() soundscape:pressSoundButton() end,
+ musicOn=function() return not soundscape.allMuted and not soundscape.musicMuted end,
+ bay=function() if not menusVisible() then ShopView.bay:openBay(nil,true) end end,
+ tutorial=function() command:FireServer('Tutorial') end,
+ tester=function() return player:GetAttribute('MA_TestingEnabled')==true end}
 pickupView.sales=SaleView.new({hud=tacticalHUD,player=player,world=world,parent=localFX,gui=safeRoot,
  audio=soundscape,presentation=presentation,reducedMotion=CrystalImpactView.reducedMotion,hidden=menusVisible,
  onCommitted=function(receipt) soundscape:observeSale(receipt) end})
@@ -2553,7 +2561,7 @@ connect(RunService.Heartbeat,function(dt)
  testLoadout.Visible=player:GetAttribute('MA_TestingEnabled')==true and not menusVisible()
  pickupView.tutorialTest.Size=UDim2.fromOffset(112,28);pickupView.tutorialTest.Position=testLoadout.Position+UDim2.fromOffset(testLoadout.Size.X.Offset-112,52);pickupView.tutorialTest.TextSize=13
  pickupView.tutorialTest.Text=player:GetAttribute('MA_TutorialTest')==true and 'Leave tutorial' or 'Tutorial'
- pickupView.tutorialTest.Visible=testLoadout.Visible
+ pickupView.tutorialTest.Visible=false -- (Dec 3: HELP on the HUD's menu row.)
  if modal.Visible and (not modalSize or (modalSize-view).Magnitude>1) then refreshModal() end
  if modal.Visible and (modalMode=='offer' or modalMode=='prestige' or modalMode=='shop' or modalMode=='stars') then
   local action=modalMode=='offer' and 'ChooseCard' or modalMode=='shop' and 'BuyUpgrade' or modalMode=='stars' and 'BuyStarUpgrade' or 'Prestige'

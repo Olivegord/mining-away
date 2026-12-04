@@ -12,9 +12,9 @@ local Http=game:GetService('HttpService')
 local Flat=Shops.Flat
 local Orders=Shops.Orders
 local V={}
-V.WIDTH=280
+V.WIDTH=248
 V.BAR=180
-V.TASK=34
+V.TASK=30
 local GOLD=Flat.VIVID.cash
 local SKY=Flat.VIVID.sky
 local GO=Flat.VIVID.go
@@ -30,36 +30,32 @@ function V.new(o: any)
  local function fit()
   local cam=workspace.CurrentCamera
   local h=cam and cam.ViewportSize.Y or 900
-  scale.Scale=math.clamp(h/700,.7,1)
+  scale.Scale=hosted and 1 or math.clamp(h/700,.7,1)
  end
  fit()
  if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal('ViewportSize'):Connect(fit) end
  local body=Flat.new('Frame',root,{Name='Body',BackgroundTransparency=1,Size=UDim2.fromScale(1,1)})
- -- (Owner, Dec 3: "rework the side UIS. they are just too obsstructive and
- -- TOO much for a roblox game".) Folded, as it starts: only the order you are
- -- on (and any CLAIM). The + opens the whole log.
+ -- (Owner, Dec 3: "order should be a square button that is decently large,
+ -- and when clicked the bars appear below it".) The HUD's ORDERS button
+ -- (TacticalHUD menu) takes this list in under itself: host(parent), and
+ -- shows it while open. Folded: the order you are on and any CLAIM; MORE
+ -- at its foot opens the rest.
  local folded=true
+ local hosted=false
+ local height,ready=0,0
  local render
- -- the head: ORDERS and the fold button
- Flat.label(root,'ORDERS',22,WHITE,{Size=UDim2.fromOffset(V.WIDTH-38,30),TextXAlignment=Enum.TextXAlignment.Right})
- local fold
- fold=Flat.button(root,{size=UDim2.fromOffset(30,30),pos=UDim2.fromOffset(V.WIDTH-30,0),color=Flat.C.coal,text='+',textSize=22,
-  onClick=function()
-   folded=not folded
-   fold.set(folded and '+' or '-')
-   render()
-  end})
  local function words(text: string,size: number,color: Color3,y: number,h: number): TextLabel
   return Flat.label(body,text,size,color,{Size=UDim2.fromOffset(V.WIDTH,h),Position=UDim2.fromOffset(0,y),
-   TextXAlignment=Enum.TextXAlignment.Right,TextTruncate=Enum.TextTruncate.AtEnd})
+   TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd})
  end
  local shownDone: {[string]:boolean}={}
  render=function()
   body:ClearAllChildren()
+  height,ready=0,0
   local raw=player:GetAttribute('MA_Orders')
   local ok,state=pcall(function() return Http:JSONDecode(raw) end)
   if not ok or type(state)~='table' or type(state.story)~='number' then return end
-  local y=40
+  local y=0
   local shown=0
   local list=Orders.list(state,player.UserId)
   local open=0
@@ -67,15 +63,16 @@ function V.new(o: any)
    if entry.claimed then continue end
    open+=1
    local done=Orders.complete(entry)
+   if done then ready+=1 end
    if folded and not done and shown>0 then continue end
    if not done then shown+=1 end
    local def=entry.def
-   words(def.title,24,def.daily and SKY or GOLD,y,30);y+=34
+   words(def.title,20,def.daily and SKY or GOLD,y,26);y+=28
    if done then
     local reward=def.reward or {}
     local text='CLAIM $'..tostring(reward.cash or 0)
     local key=entry.key
-    local claim=Flat.button(body,{size=UDim2.fromOffset(V.BAR,44),pos=UDim2.fromOffset(V.WIDTH-V.BAR,y),color=GO,mesh='mint',
+    local claim=Flat.button(body,{size=UDim2.fromOffset(V.BAR,40),pos=UDim2.fromOffset(0,y),color=GO,mesh='mint',
      text=text,textSize=20,textColor=Flat.C.coal,onClick=function(self)
       self.set('...',nil,nil,false)
       o.send('ClaimOrder',{key=key})
@@ -83,10 +80,10 @@ function V.new(o: any)
     -- a small hop the first time it is ready
     if not shownDone[key..def.title] then
      shownDone[key..def.title]=true
-     claim.root.Position=UDim2.fromOffset(V.WIDTH-V.BAR,y+10)
-     Flat.tween(claim.root,.28,{Position=UDim2.fromOffset(V.WIDTH-V.BAR,y)},Enum.EasingStyle.Back,Enum.EasingDirection.Out)
+     claim.root.Position=UDim2.fromOffset(0,y+10)
+     Flat.tween(claim.root,.28,{Position=UDim2.fromOffset(0,y)},Enum.EasingStyle.Back,Enum.EasingDirection.Out)
     end
-    y+=54
+    y+=48
    else
     -- (Owner, Dec 3: "still tiny text ... the quest bars could be taller, as
     -- there is plenty of verticle space".) A task is one tall bar: its words
@@ -96,16 +93,22 @@ function V.new(o: any)
      local full=have>=task.n
      local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.WIDTH,V.TASK),Position=UDim2.fromOffset(0,y),BackgroundTransparency=.35,ClipsDescendants=true})
      if have>0 then Flat.block(track,full and GO or Color3.fromRGB(40,170,96),{Size=UDim2.new(have/task.n,0,1,0)}) end
-     Flat.text(track,task.text,18,WHITE,{FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-90,1,0),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=track.ZIndex+2})
-     Flat.text(track,string.format('%d/%d',have,task.n),18,WHITE,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(1,-90,0,0),Size=UDim2.fromOffset(80,V.TASK),ZIndex=track.ZIndex+2})
+     Flat.text(track,task.text,16,WHITE,{FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-90,1,0),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=track.ZIndex+2})
+     Flat.text(track,string.format('%d/%d',have,task.n),16,WHITE,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(1,-90,0,0),Size=UDim2.fromOffset(80,V.TASK),ZIndex=track.ZIndex+2})
      y+=V.TASK+6
     end
     y+=6
    end
   end
   if open==0 then
-   words(state.story>#Orders.STORY and 'All done today' or '',18,WHITE,y,24)
+   words(state.story>#Orders.STORY and 'All done today' or 'No orders',16,WHITE,y,24);y+=26
   end
+  if open>1 then
+   Flat.button(body,{size=UDim2.fromOffset(72,26),pos=UDim2.fromOffset(0,y),color=Flat.C.coal,text=folded and 'MORE' or 'LESS',textSize=13,
+    onClick=function() folded=not folded;render() end})
+   y+=30
+  end
+  height=y
  end
  player:GetAttributeChangedSignal('MA_Orders'):Connect(function()
   local fine,why=pcall(render)
@@ -135,6 +138,10 @@ function V.new(o: any)
    task.delay(.55,function() pop:Destroy() end)
   end)
  end)
- return {gui=gui,render=render}
+ return {gui=gui,render=render,root=root,height=function() return height end,ready=function() return ready end,
+  host=function(parent)
+   hosted=true;root.Parent=parent;root.AnchorPoint=Vector2.zero;root.Visible=false;scale.Scale=1
+   root.ZIndex=parent.ZIndex+1;pcall(render)
+  end}
 end
 return V
