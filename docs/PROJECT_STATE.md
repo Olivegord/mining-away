@@ -1,3 +1,13 @@
+## December 3 (map, latest) — space station, parachute, space sky
+
+Owner, Dec 3 (reference: a painted station, a spine with rings): "space station is just some goofy ahh floating plots ... the main ring ... should house the plots (no stud texture and z fighting anymore) on the outside. most of the ring will have a glassy floor ... then there is the second ring you fall through"; then "when up there the skybox should be space, and when you fall it transitions to the normal sky", and a parachute instead of the glide. Commit `00b0290`, installed in shared Edit (TeamCreate save 900), canonical sha256 `bb48b2b8…`. **Not published.** One muted agent Play for a look only: SpaceSky active at the deck, Atmosphere density .02; the fall and the parachute are not checked.
+
+- Map (`tools/studio_space_station.lua`, `tools/refresh_space_station.py`): new `Map.SkyStation` (NoStuds): MainRing (glass floor 24..108 in exact trapezoids, ribs, hole lip with a mint edge, outer wall 108..113 with a gate per plot, window band, blue markings), PlotDecks (solid platforms outside the wall, 0.1 under the chalk lines), Spine at 202.5° (tower 520..860, head, antennas, boom, leg to ~280), FallRing at y 600 (walk-through). RoundHub's pad rings and all stone paths removed; HubSquare/PlotRing marked NoStuds; spawn 8x8 at (0, 36). Old roots in `ServerStorage.SpaceStationArchive`.
+- `SkyStation.fall`: freefall accel 300 to 260 studs/s, FOV +20 with speed; canopy (client-only) at 110 over the ground with shake and an FOV spring; 16 studs/s descent steered at 30; folds on landing.
+- `SkyStation.space` + `FunFX.writeLight` (`lightState.spaceShare`, 1 above camera y 640, 0 below 380): space skybox (`assets/space_sky`, `tools/space_skybox.py`, ids in `assets/space_sky/ids.json`), haze peaks halfway where the sky swaps.
+- `FunFX.studs` skips parts under any NoStuds ancestor. `DigCube.STATION`: hole 21, arrive 30, deck 699.9.
+- Open: others don't see your parachute (client-only); the station reads quite blue under the space light.
+
 ## December 3 (map, later) — the hub is a sky station; the field is 1400 across
 
 Owner, Dec 3: "shrink the map a good amount ... by just removing the entire middle hub area ... the hub will now be a spacestation in the upper atmosphere. all you see is the distant ground ... the middle is a hollow hole where you drop down and land. you can then get extracted back up". Owner's picks: plots go up with the station; field 1400 across; extraction pads on the ground; steer while falling. Commit `33ece19`, installed in shared Edit (TeamCreate save 898), canonical `build/DRONE_GAME.rbxl` sha256 `ac8c1d99…`. **Not published.** Not playtested by an agent; only an Edit screenshot of the station.
