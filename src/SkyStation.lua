@@ -39,6 +39,11 @@ local function part(parent,name,size,cf,color,material)
  return p
 end
 
+-- A pad beam's transparency along its length: clear at its foot, in over
+-- the first twentieth, thinning out to nothing at the station.
+function S.padBeamFade(t)
+ return NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.05,t),NumberSequenceKeypoint.new(.6,t+(1-t)*.35),NumberSequenceKeypoint.new(1,1)})
+end
 -- Server: build the pads (a grey disc with a small lamp in it, and a beam
 -- with a flare at its foot that you see from far off and from the deck).
 -- Map.ExtractPads.
@@ -66,33 +71,26 @@ function S.mount(D,map)
   local h=D.STATION.y-top-8
   local base=part(m,'BeamBase',Vector3.new(.2,.2,.2),CFrame.new(x,top+.6,z),MINT)
   base.Transparency=1;base.CanCollide=false;base.CanQuery=false;base.CanTouch=false;base.CastShadow=false
-  local a0=Instance.new('Attachment');a0.Name='Foot';a0.Parent=base
+  -- (Dec 3, fourth pass: "there should be the star (the laser drilling
+  -- star not that one) and it should be ABOVE the ground not in it ... the
+  -- beam should be much thinner and start above the star with a fade in.
+  -- more like other games": the drilling beams' four-point star image
+  -- (Presentation MINING_STAR) floats STAR_Y over the pad; a thin beam fades
+  -- in from above it.)
+  local STAR_Y,STAR=7,13
+  local a0=Instance.new('Attachment');a0.Name='Foot';a0.Position=Vector3.new(0,STAR_Y+STAR*.3,0);a0.Parent=base
   local a1=Instance.new('Attachment');a1.Name='Head';a1.Position=Vector3.new(0,h,0);a1.Parent=base
-  for _,b in ipairs({{'Glow',7,MINT,.72},{'Core',1.1,Color3.fromRGB(226,255,238),.08}}) do
+  for _,b in ipairs({{'Glow',1.6,MINT,.86},{'Core',.5,Color3.fromRGB(226,255,238),.2}}) do
    local beam=Instance.new('Beam');beam.Name=b[1];beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=1
    beam.Width0=b[2];beam.Width1=b[2]*.5;beam.Color=ColorSequence.new(b[3]);beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=2
    beam:SetAttribute('Base',b[4])
-   beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,b[4]),NumberSequenceKeypoint.new(.6,b[4]+(1-b[4])*.35),NumberSequenceKeypoint.new(1,1)})
+   beam.Transparency=S.padBeamFade(b[4])
    beam.Parent=base
   end
-  -- the flare at its foot: a four-point star (long thin spikes that fade to
-  -- their tips), two short diagonals and a soft core
-  local bb=Instance.new('BillboardGui');bb.Name='Flare';bb.Size=UDim2.fromScale(46,46);bb.LightInfluence=0;bb.Brightness=2
-  bb.ClipsDescendants=false;bb.ResetOnSpawn=false
-  local fade=Instance.new('CanvasGroup');fade.Name='Fade';fade.Size=UDim2.fromScale(1,1);fade.BackgroundTransparency=1;fade.Parent=bb
-  local TIP=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,0),NumberSequenceKeypoint.new(1,1)})
-  local function spike(w,t,turn,color)
-   local f=Instance.new('Frame');f.AnchorPoint=Vector2.new(.5,.5);f.Position=UDim2.fromScale(.5,.5);f.Size=UDim2.fromScale(w,t)
-   f.BackgroundColor3=color;f.BorderSizePixel=0;f.Rotation=turn
-   local g=Instance.new('UIGradient');g.Transparency=TIP;g.Parent=f
-   f.Parent=fade
-  end
-  local WHITE=Color3.new(1,1,1)
-  spike(1,.012,0,MINT);spike(.6,.03,0,WHITE)
-  spike(.8,.012,90,MINT);spike(.45,.03,90,WHITE)
-  spike(.4,.01,45,WHITE);spike(.4,.01,-45,WHITE)
-  local core=Instance.new('ImageLabel');core.AnchorPoint=Vector2.new(.5,.5);core.Position=UDim2.fromScale(.5,.5);core.Size=UDim2.fromScale(.3,.3)
-  core.BackgroundTransparency=1;core.Image='rbxasset://textures/ui/AvatarExperience/glowLight.png';core.ImageColor3=Color3.fromRGB(214,255,232);core.Parent=fade
+  local bb=Instance.new('BillboardGui');bb.Name='Flare';bb.Size=UDim2.fromScale(STAR,STAR);bb.StudsOffsetWorldSpace=Vector3.new(0,STAR_Y,0)
+  bb.LightInfluence=0;bb.Brightness=2;bb.ResetOnSpawn=false
+  local star=Instance.new('ImageLabel');star.Name='Fade';star.BackgroundTransparency=1;star.Size=UDim2.fromScale(1,1)
+  star.Image='rbxassetid://77624818077620';star.ImageColor3=Color3.fromRGB(226,255,238);star.Parent=bb
   bb.Parent=base
   m.PrimaryPart=disc
   m.Parent=folder
@@ -857,7 +855,7 @@ end
 -- FAR studs out (and from the station), gone inside NEAR, where the pad and
 -- its small lamp are what you see.
 function S.padGlow(map,player)
- local NEAR,FAR=38,130
+ local NEAR,FAR=60,150
  local shown={}
  local acc=0
  RunService.Heartbeat:Connect(function(dt)
@@ -879,11 +877,11 @@ function S.padGlow(map,player)
       if x:IsA('Beam') then
        local t=1-(1-(x:GetAttribute('Base') or .5))*k
        x.Enabled=k>.01
-       x.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,t),NumberSequenceKeypoint.new(.6,t+(1-t)*.35),NumberSequenceKeypoint.new(1,1)})
+       x.Transparency=S.padBeamFade(t)
       elseif x:IsA('BillboardGui') then
        x.Enabled=k>.01
        local fade=x:FindFirstChild('Fade')
-       if fade then fade.GroupTransparency=1-k end
+       if fade then fade.ImageTransparency=1-k end
       end
      end
     end
