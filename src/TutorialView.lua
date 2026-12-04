@@ -118,11 +118,17 @@ function T.new(o: any)
  -- never dug, "make it so you have to mine elsewhere"): the hub ground ends
  -- DigCube.HUB_GROUND_R from the origin and the field starts there.
  local function fieldSpot(): Vector3?
+  local dig=DigCubeView and DigCubeView.DigCube
+  -- The sky station (Dec 3): the field is down through the hole.
+  if dig and dig.HUB_GROUND_R<=0 then
+   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+   if hr and dig.inSky(hr.Position.Y) then return Vector3.new(0,dig.STATION.y,0) end
+   return nil
+  end
   local c=plotCenter()
   if not c then return nil end
   local flat=Vector3.new(c.X,0,c.Z)
   local dir=flat.Magnitude>1 and flat.Unit or Vector3.xAxis
-  local dig=DigCubeView and DigCubeView.DigCube
   local r=(dig and dig.HUB_GROUND_R or 204)+T.FIELD_OUT
   return Vector3.new(dir.X*r,c.Y,dir.Z*r)
  end
@@ -256,6 +262,17 @@ function T.new(o: any)
    if info.target~='field' then target=stationSpot(info.target)
    -- (out on the field already: no arrow; it comes back if you walk home)
    elseif player:GetAttribute('MA_Digging')~=true then target=fieldSpot() end
+   -- On the ground with the station's stands to reach: the nearest pad up.
+   local dig=DigCubeView and DigCubeView.DigCube
+   if target and dig and dig.HUB_GROUND_R<=0 and dig.inSky(target.Y) and not dig.inSky(hr.Position.Y) then
+    local best,bestD=nil,math.huge
+    for _,e in ipairs(dig.EXTRACT.sites) do
+     local d=(Vector3.new(e[1],0,e[2])-Vector3.new(hr.Position.X,0,hr.Position.Z)).Magnitude
+     if d<bestD then best,bestD=e,d end
+    end
+    target=best and Vector3.new(best[1],dig.GROUND,best[2]) or nil
+    -- (standing on it: no arrow, the column lifts you)
+   end
   end
   local shopOpen=o.shopOpen and o.shopOpen()
   local near=target and hr and Vector3.new(target.X-hr.Position.X,0,target.Z-hr.Position.Z).Magnitude or 0

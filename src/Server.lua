@@ -105,6 +105,11 @@ local scene: any=World.initialize()
 World.placeStart(scene)
 World.applyQuarryTextures(scene)
 local root,home=scene.root,scene.home
+-- The sky station (Dec 3): the depot's home (MiningAway DepotHome, a ground
+-- point) is up on the deck now.
+if Config.DigCube.HUB_GROUND_R<=0 and home.Y<Config.DigCube.STATION.y-50 then
+ home=Vector3.new(home.X,Config.DigCube.STATION.y+.5,home.Z);scene.home=home
+end
 root:SetAttribute('FieldToolsEnabled',scene.runStart==nil)
 if scene.flatFields then root:SetAttribute('WholeFields',true) end
 if scene.runStart then root:SetAttribute('StarterLookAt',scene.runStart) end
@@ -1204,7 +1209,18 @@ local shopStations=ShopStands.mount(scene.map,home,scene.packStation)
 do local ok,err=pcall(ShopStands.hub,scene.map,scene.packStation);if not ok then warn('[Hub] '..tostring(err)) end end
 if scene.converter then task.spawn(ShopStands.sellKiosk,scene.map,scene.converter) end
 -- The hover bike beside spawn (owner, Nov 27): a flat rock with a square chair.
-do local ok,err=pcall(function() local sp=workspace:FindFirstChildWhichIsA('SpawnLocation',true);Shops.HoverBike.mount(scene.map,scene.spawnPosition or home,sp and sp.CFrame.LookVector or Vector3.new(0,0,-1)) end);if not ok then warn('[HoverBike] '..tostring(err)) end end
+-- Since Dec 3 spawn is up on the sky station: the bike waits on the ground
+-- by the middle extraction pad, where you land.
+scene.skyHub=Config.DigCube.HUB_GROUND_R<=0
+do local ok,err=pcall(function()
+ if scene.skyHub then
+  Shops.HoverBike.mount(scene.map,Vector3.new(-14,Config.DigCube.GROUND+2,10),Vector3.new(0,0,1))
+ else
+  local sp=workspace:FindFirstChildWhichIsA('SpawnLocation',true);Shops.HoverBike.mount(scene.map,scene.spawnPosition or home,sp and sp.CFrame.LookVector or Vector3.new(0,0,-1))
+ end
+end);if not ok then warn('[HoverBike] '..tostring(err)) end end
+-- The extraction pads (Shops.SkyStation): the way back up to the station.
+if scene.skyHub then local ok,err=pcall(Shops.SkyStation.mount,Config.DigCube,scene.map);if not ok then warn('[SkyStation] '..tostring(err)) end end
 local prices={};for _,field in ipairs(patches) do prices[field.cfg.Material or field.cfg.Key or field.cfg.Name]=field.cfg.Value end
 local discoveries=DiscoveryService.new(root,RoleConfig.Discoveries,function(player)
  if scene.runStart then return nil end
@@ -3947,7 +3963,11 @@ do
  local pad=scene.map and scene.map:FindFirstChild('HubPad',true)
  -- The hub is round (owner, Nov 26: "i want the central area to be a
  -- circle"): a cylinder HubPad blocks a circle {x,z,r} two studs wider.
- if pad and pad:IsA('Part') and pad.Shape==Enum.PartType.Cylinder then
+ -- Since Dec 3 the hub is the sky station (DigCube.STATION): nothing of it
+ -- is on the ground, so only the extraction pads are kept from digging.
+ if DigCube.HUB_GROUND_R<=0 then
+  for _,e in ipairs(DigCube.EXTRACT.sites) do table.insert(F.blocked,{e[1],e[2],DigCube.EXTRACT.clear}) end
+ elseif pad and pad:IsA('Part') and pad.Shape==Enum.PartType.Cylinder then
   table.insert(F.blocked,{pad.Position.X,pad.Position.Z,math.min(pad.Size.Y,pad.Size.Z)*.5+2})
  elseif hub and hub:IsA('Model') then
   local ok,cf,size=pcall(function() return hub:GetBoundingBox() end)
@@ -3959,7 +3979,7 @@ do
  -- have to mine elsewhere"; from Nov 26 they dug). The whole hub ground, pad,
  -- plots and the walkways between them, is one circle DigCube.HUB_GROUND_R
  -- round the origin; the field starts where it ends.
- table.insert(F.blocked,{0,0,DigCube.HUB_GROUND_R})
+ if DigCube.HUB_GROUND_R>0 then table.insert(F.blocked,{0,0,DigCube.HUB_GROUND_R}) end
  for _,f in ipairs(scene.fields or {}) do
   if f.part and f.part:IsA('BasePart') then box(f.part.CFrame,f.part.Size,4) end
  end
@@ -4292,6 +4312,8 @@ task.defer(scene.biomeGround)
 -- its rim (now the dirt edge) are unchanged in Edit.
 task.defer(function()
  local pad=scene.map and scene.map:FindFirstChild('HubPad',true)
+ -- (none in the sky: the deck is authored, Map.SkyStation, round the hole)
+ if Config.DigCube.HUB_GROUND_R<=0 then return end
  if not (pad and pad:IsA('Part') and pad.Shape==Enum.PartType.Cylinder) or pad.Parent:FindFirstChild('HubLawn') then return end
  local lawn=Instance.new('Part');lawn.Name='HubLawn';lawn.Shape=Enum.PartType.Cylinder
  lawn.Anchored=true;lawn.CanCollide=false;lawn.CanQuery=false;lawn.CanTouch=false;lawn.CastShadow=false
@@ -4643,7 +4665,9 @@ function scene.plotDisplayStep(p)
  local PD=Config.PlotDisplays
  local sig=PD.signature(state)
  if sig==p.displaySig then return end
- if PD.show(plot,state,Config.DigCube.ORES,Config.OreMods.LIST,Config.DigCube.GROUND) then p.displaySig=sig end
+ -- (the plots' floor: on the sky station's deck since Dec 3)
+ local floorY=Config.DigCube.HUB_GROUND_R<=0 and Config.DigCube.STATION.deck or Config.DigCube.GROUND
+ if PD.show(plot,state,Config.DigCube.ORES,Config.OreMods.LIST,floorY) then p.displaySig=sig end
 end
 -- Tucking in (owner, Dec 3, "small kindnesses"; the game is social the way
 -- Bee Swarm is: you never need anyone, others make it nicer in passing).
@@ -10688,6 +10712,10 @@ function scene.zoneStep(_dt: number)
  local Z=scene.zone
  if now<Z.at then return end
  Z.at=now+Z.every
+ -- Extraction pads: stand on one to be lifted to the sky station.
+ if scene.skyHub then
+  Shops.SkyStation.step(DigCube,{root=characterRoot,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.') end},profiles,Z.every)
+ end
  for _,p in pairs(profiles) do
   -- Drone count opens the ore rings (DigCube.RING_DRONES); the depth you
   -- can dig (Shops.GEAR 'depth'). Published for the veils, the pickaxe and
@@ -10721,7 +10749,7 @@ function scene.zoneStep(_dt: number)
     p.player.Character:PivotTo(CFrame.new((scene.spawnPosition or home)+Vector3.new(0,4,0)))
     hr.AssemblyLinearVelocity=Vector3.zero
     p.zoneSafe=nil
-   elseif DigCube.lockedAt(pos.X,pos.Z,p.rings) then
+   elseif not DigCube.inSky(pos.Y) and DigCube.lockedAt(pos.X,pos.Z,p.rings) then
     p.strainFor=(p.strainFor or 0)+Z.every
     local t=p.strainFor
     local rate=scene.STRAIN_RATE+scene.STRAIN_GROW*t*t
@@ -10747,6 +10775,10 @@ function scene.zoneStep(_dt: number)
     p.zoneSafe=pos
     p.strainFor,p.strainRate=0,0
     if (p.strain or 0)>0 then p.strain=math.max(0,p.strain-scene.STRAIN_HEAL*Z.every) end
+   end
+   -- The crew catches up after a drop or a lift (Shops.SkyStation).
+   if scene.skyHub then
+    Shops.SkyStation.catchUp(p,hr,function(d,at) d.pos=at;d.goal=at;d.velocity=Vector3.zero;d.flightSteering=Vector3.zero;d.descentOrigin=nil end)
    end
    -- (Published only when it moves, rounded: a few writes a second at most.)
    local shown=math.floor((p.strain or 0)*100+.5)/100

@@ -210,7 +210,10 @@ D.TOP_LOOK=nil :: {color:{number}}?
 -- every client make the same map with nothing sent; the server lays the
 -- ground in parts (Server.lua, biome ground).
 D.GROUND_GRADIENT=true -- (the name stays: false turns the biomes off)
-D.GROUND_HALF=1024 -- the field's plates run -1024..1024 in x and z
+-- Owner, Dec 3: "shrink the map a good amount ... by just removing the
+-- entire middle hub area ... everything is then much more condensed"; the
+-- hub is a sky station now (D.STATION). 1400 across (2048 before).
+D.GROUND_HALF=700 -- the field's plates run -700..700 in x and z
 D.GROUND_DEEP=.24 -- (before Dec 1: how far the deeper layers leaned toward the biome's colour)
 -- Owner, Dec 1: "think about the little things! for example the colors of
 -- rock layers and what they should look like in different biomes". Under
@@ -283,7 +286,7 @@ D.DIRT={{164,116,76},{142,100,68},{118,86,64}}
 D.DIRT_SHARE=.82
 -- lean: the share of an ore biome's gems that are its ore.
 D.BIOME_TIERS={{name='soft',tough=0,lean=.5},{name='firm',tough=.5,lean=.65},{name='hard',tough=1,lean=.8}}
-D.BIOME_N=11 -- seeds per side: regions about 186 studs across ("more cells than that")
+D.BIOME_N=8 -- seeds per side: regions about 175 studs across (11 over 2048 before Dec 3)
 D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
 -- The layout (owner, Dec 3: "first there is the main area. then there is
 -- green all around for some ways. then it splits into orange, red, blue,
@@ -302,16 +305,16 @@ D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
 --    a spoke between Quartz and Violet) is Diamond, the star spires' ground;
 --    the far rim opposite (between Amber and Ruby) is Rock, a placeholder.
 -- The spoke the Diamond side faces turns with the world seed.
-D.BIOME_GREEN=430
+D.BIOME_GREEN=250 -- green from the very middle now (the hub is in the sky)
 D.BIOME_ORES={2,1,5,6} -- Amber, Ruby, Quartz, Violet, round the hub
-D.BIOME_TWIST=.32 -- radians the borders turn per 1000 studs out
+D.BIOME_TWIST=.45 -- radians the borders turn per 1000 studs out
 D.BIOME_RING_LEAN=.22 -- most a cell leans to the ore before/after it
 D.BIOME_PATCH=.1 -- share of ore cells that are a patch of a neighbour
-D.BIOME_EDGE=800
+D.BIOME_EDGE=470
 D.BIOME_EDGE_ARC=math.rad(52)
 D.BIOME_ROCK=9 -- the placeholder rock kind
 D.BIOME_PLAIN={3,4}
-D.BIOME_SOFT,D.BIOME_FIRM=380,760 -- toughness by distance: firm, then hard
+D.BIOME_SOFT,D.BIOME_FIRM=230,450 -- toughness by distance: firm, then hard
 -- Colour per kind and tier (soft, firm, hard). The plain ground round the
 -- hub is grass now, warm or cool (owner, Nov 26: "make the world more
 -- vibrant! the start area should be grass, not stone"; it was pale
@@ -337,12 +340,39 @@ D.biomeSeed=nil :: number?
 -- kind 7, flat (no wave or patches): grey plots and pad over stone, green
 -- walkways over dirt (HUB_GREEN, hubGreyAt below). It is the last entry of BIOME_SEEDS (index HUB_K, flag 1
 -- in slot 8); every other region is cut round it.
-D.HUB_GROUND_R=204 -- the plots' outer corners are 196 out (Map.PlotRing PlotOuter)
+-- 0 since Dec 3: no hub on the ground (the plots and the pad are on the sky
+-- station, D.STATION); the field is green right to the middle.
+D.HUB_GROUND_R=0 -- (204 before: the plots' outer corners are 196 out)
 D.HUB_COLOR={174,176,178} -- grey; the hub pad's top (Server HubLawn) uses it too
 -- The walkways stay green (owner, Nov 27: "the walkways should still be
 -- green"): only the plots and the pad are grey; the lanes between plots and
 -- the ring round the pad are the old lawn, grass over dirt.
 D.HUB_GREEN={126,196,96}
+-- The sky station (owner, Dec 3: "the hub will now be a spacestation in the
+-- upper atmosphere. all you see is the distant ground ... the middle is a
+-- hollow hole where you drop down and land. you can then get extracted back
+-- up"). The hub pad, the plot ring and the stands stand on a deck STATION.y
+-- over the middle of the field, round a hole STATION.hole across; walk into
+-- the hole and you fall, steering (SkyStation, client), and land soft. Pads
+-- on the ground (EXTRACT) lift you back up. Above SKY_OVER over the ground
+-- a player is on the station: no locked-ground strain, no digging there.
+D.STATION={y=700,deck=699.8,hole=14,arrive=24} -- the pad's top, the lawn's top (old GROUND+696), hole radius (the old plaza), where a lift sets you down (radius: the paths)
+D.SKY_OVER=200
+function D.inSky(y: number): boolean return y>D.GROUND+D.SKY_OVER end
+-- Extraction pads (owner's pick, Dec 3: "Extraction pads on the ground"):
+-- one under the hole, a ring in the green, a ring out in the ores; the same
+-- spots on every server. Stand on one for `hold` seconds to be lifted.
+D.EXTRACT={r=9,hold=1.4,clear=16,sites={{0,0}}}
+for i=0,4 do local a=math.rad(18+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*215,math.sin(a)*215}) end
+for i=0,4 do local a=math.rad(54+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*480,math.sin(a)*480}) end
+function D.inExtract(x: number,z: number,margin: number?): boolean
+ local r=D.EXTRACT.r+(margin or 0)
+ for _,s in ipairs(D.EXTRACT.sites) do
+  local dx,dz=x-s[1],z-s[2]
+  if dx*dx+dz*dz<r*r then return true end
+ end
+ return false
+end
 -- Square plots on the ring (owner, Nov 29: "do the ring, with square
 -- plots"; they were wedges 80..176 out): `count` squares `size` studs a side,
 -- centres `radius` out, each squared to its spoke and facing the hub, so a
@@ -411,7 +441,7 @@ function D.landmarkSites(): {any}
  if landmarkCache and landmarkFor==D.biomeSeed then return landmarkCache end
  local out={}
  local half=D.GROUND_HALF-12
- local clear=D.HUB_GROUND_R+40
+ local clear=math.max(D.HUB_GROUND_R+40,D.STATION.arrive+80) -- (the landing middle stays open)
  for li,l in ipairs(D.LANDMARKS) do
   local R=D.rng(math.floor(math.abs(D.biomeSeed or 0))%2147483000+D.LANDMARK_SALT+li*7919)
   local picks={}
@@ -441,6 +471,10 @@ function D.landmarkSites(): {any}
     if x0<s.rect[3] and x1>s.rect[1] and z0<s.rect[4] and z1>s.rect[2] then overlaps=true end
    end
    for _,s in ipairs(out) do if s.biome==k then overlaps=true end end -- one landmark per biome
+   for _,e in ipairs(D.EXTRACT.sites) do -- never over an extraction pad
+    local m=D.EXTRACT.clear
+    if e[1]>x0-m and e[1]<x1+m and e[2]>z0-m and e[2]<z1+m then overlaps=true end
+   end
    if x0>-half and x1<half and z0>-half and z1<half and nx*nx+nz*nz>clear*clear and not overlaps
     and D.biomeAt(x,z)[3]==l.kind then
     table.insert(out,{name=l.name,x=x,z=z,face={fx,fz},rect={x0,z0,x1,z1},biome=k})
@@ -502,7 +536,7 @@ function D.useBiomes(seed: number)
    local z=-H+(j+.5+R(-J,J))*cs
    local d=math.sqrt(x*x+z*z)
    local a=math.atan2(z,x)
-   local r=d+60*math.sin(3*a+phase)+R(-55,55)
+   local r=d+40*math.sin(3*a+phase)+R(-38,38)
    local kind
    if r<D.BIOME_GREEN then
     kind=D.BIOME_PLAIN[R()<.5 and 1 or 2]
@@ -536,9 +570,12 @@ function D.useBiomes(seed: number)
    table.insert(out,{x,z,kind,tier,ch(c[1]),ch(c[2]),ch(c[3])})
   end
  end
- local g=D.HUB_GREEN
- table.insert(out,{0,0,7,1,g[1],g[2],g[3],1})
- D.HUB_K=#out
+ D.HUB_K=nil
+ if D.HUB_GROUND_R>0 then
+  local g=D.HUB_GREEN
+  table.insert(out,{0,0,7,1,g[1],g[2],g[3],1})
+  D.HUB_K=#out
+ end
  D.BIOME_SEEDS=out;D.biomeSeed=seed;D.biomePolys={}
 end
 -- Keep the side of the line nx*x+nz*z=c where the value is <= c.
@@ -579,6 +616,7 @@ end
 -- outside edge 1, then of the rest the part outside edge 2, and so on.
 function D.cutHub(poly: {{number}}): {{{number}}}
  local R,n=D.HUB_GROUND_R,D.HUB_SIDES
+ if R<=0 then return {poly} end
  -- (Fast path: a piece whose box clears the circle.)
  local lo,hi={math.huge,math.huge},{-math.huge,-math.huge}
  for _,v in ipairs(poly) do lo={math.min(lo[1],v[1]),math.min(lo[2],v[2])};hi={math.max(hi[1],v[1]),math.max(hi[2],v[2])} end
@@ -2653,7 +2691,7 @@ end
 -- the color noise runs in world coordinates (tones carry across borders).
 D.FIELD={
  X0=D.CENTER[1]-D.WIDTH*.5,Z0=D.CENTER[3]-D.WIDTH*.5,
- EXTENT=1024, -- the ground plates' half-extent; chunks lie wholly inside it
+ EXTENT=700, -- the ground plates' half-extent (D.GROUND_HALF); chunks lie wholly inside it
  -- A built chunk is about 13 MB of Lua (6,900 cells) and half a second of
  -- build CPU, so only what a crew can reach soon is built.
  LOAD=36, -- studs: a chunk this close to a player is built (in the background) and simulated
