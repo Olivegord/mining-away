@@ -851,6 +851,12 @@ function V.areas(o)
   local you=Instance.new('Part');you.Name='You';you.Anchored=true;you.CanCollide=false;you.CanQuery=false;you.CanTouch=false;you.CastShadow=false
   you.Material=Enum.Material.Neon;you.Color=WHITE;you.Size=Vector3.new(.18,.18,.18);you.CFrame=CFrame.new(at);you.Parent=holo
   self.you=you
+  -- Under it all, one near-black slab the size of the map. A locked cell is
+  -- a see-through sheet; over the pale deck it washed out light and every
+  -- seam showed. Over this it reads as dark glass, one flat tone a cell.
+  local base=Instance.new('Part');base.Name='Base';base.Anchored=true;base.CanCollide=false;base.CanQuery=false;base.CanTouch=false;base.CastShadow=false
+  base.Material=Enum.Material.SmoothPlastic;base.Color=Color3.fromRGB(10,9,16)
+  base.Size=Vector3.new(across-.02,.1,across-.02);base.CFrame=CFrame.new(at+Vector3.new(0,-.11,0));base.Parent=holo
   -- What you have opened is outlined (owner, Dec 3: "make the area you have
   -- unlocked have an outline"; then "only highlight the top faces. that
   -- looks confusing": with the columns under it the line ran down their
