@@ -5,7 +5,8 @@ Owner, Dec 3: "bee swarm is smart because it introduces complexity ... there is 
 - On for every new profile (`Profile.TUTORIAL=true`, `newStart`, `tutorial` 1–6). Steps (`Server.lua` `scene.tutorialTick`): 1 dig until the bag is full → 2 sell (only the sell station lit and glowing, `TutorialView` greys the rest and turns off their prompts) → 3 buy the first Mining Shell (the shell shop takes its colour) → 4 put it on the drone at the Drone Bay (the first shell arrives on a bare drone) → 5 dig again: rock drops nothing before this step, and the first break now drops an item → picking it up ends the intro; the HUD's BAY button spins in over about three seconds (`HUD:revealBay`), then DRONES and ORDERS appear.
 - The server refuses what is not open yet (`scene.introOpen`: sell 2, stock 3, bay 4, items 5; the Gear Shop until done).
 - Shell shop for new starts (`Shops.stockShown/stockLocked/stockPrice`): a Mining Shell card first (price climbs with each bought, up to the starter count), then Vacuum, Seller, Charger, Research, each LOCKED until the one before it is owned. New starts get no free helper shells (`Items.gearShells(level,noFree)`). Existing saves are unchanged.
-- Test: HELP (testers) restarts the intro on your save; pressing it again leaves it.
+- Test: HELP (testers) restarts the intro on your save; pressing it again leaves it. RESET (testers, `028b46a`) gives the default loadout back: out of the intro, every drone in its shell and flying, free helper shells back; money, gear and items stay.
+- Fixed in `028b46a`: the vacuum put nothing in the bag (since the salt/wood ground sounds, `70699a3`): Soundscape called `DigCube.groundAt`, which the client bundle cannot reach, and every rubble sound threw inside the vacuum's pull. The client now hands `groundAt` in.
 - Open: geodes are not gated during the intro; orders still count but are hidden; "bag full" is the trigger for step 2.
 
 ## December 3 (economy) — the endless ladder
