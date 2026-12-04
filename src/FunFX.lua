@@ -714,6 +714,23 @@ function Fun.writeLight(v)
  local s=lightState
  local b=Fun.snapshotLight()
  s.last=v
+ -- The sky station (SkyStation.space): up at the deck the air is thin and
+ -- clear and the shade cooler; halfway down a bright haze (where the skybox
+ -- swaps); on the ground the day as it was.
+ local sp=s.spaceShare or 0
+ if sp>.001 then
+  local w={}
+  for k,x in pairs(v) do w[k]=x end
+  local mid=4*sp*(1-sp)
+  w.density=sp<.5 and v.density+(.62-v.density)*sp*2 or .62+(.02-.62)*(sp-.5)*2
+  w.haze=v.haze+(2.2-v.haze)*mid
+  w.haze=w.haze*(1-math.max(0,sp-.5)*2)
+  w.airColor=v.airColor:Lerp(Color3.fromRGB(206,220,246),mid)
+  w.glare=v.glare*(1-sp)
+  w.outdoor=v.outdoor:Lerp(Color3.fromRGB(96,106,140),.35*sp)
+  w.exposure=v.exposure+.08*sp
+  v=w
+ end
  local fill=s.pitFill or 1
  local written={brightness=v.brightness,clock=v.clock%24}
  s.writing=true
@@ -830,6 +847,12 @@ local function stud(part)
  if not (part:IsA('Part') or part:IsA('WedgePart') or part:IsA('CornerWedgePart')) then return end
  if part:IsA('Part') and part.Shape~=Enum.PartType.Block then return end
  if part:GetAttribute('NoStuds') then return end
+ -- (or anything under a folder or model marked NoStuds: the sky station)
+ local up=part.Parent
+ while up and up~=workspace do
+  if up:GetAttribute('NoStuds') then return end
+  up=up.Parent
+ end
  for _,face in ipairs(FACES) do
   if part[face]~=STUDS then part[face]=STUDS end
  end

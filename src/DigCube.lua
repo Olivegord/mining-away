@@ -356,7 +356,7 @@ D.HUB_GREEN={126,196,96}
 -- the hole and you fall, steering (SkyStation, client), and land soft. Pads
 -- on the ground (EXTRACT) lift you back up. Above SKY_OVER over the ground
 -- a player is on the station: no locked-ground strain, no digging there.
-D.STATION={y=700,deck=699.8,hole=14,arrive=24} -- the pad's top, the lawn's top (old GROUND+696), hole radius (the old plaza), where a lift sets you down (radius: the paths)
+D.STATION={y=700,deck=699.9,hole=21,arrive=30} -- the pad's top, the plot decks' top, the hole's radius (inside its lip), where a lift sets you down (radius: on the glass)
 D.SKY_OVER=200
 function D.inSky(y: number): boolean return y>D.GROUND+D.SKY_OVER end
 -- Extraction pads (owner's pick, Dec 3: "Extraction pads on the ground"):
@@ -1263,8 +1263,14 @@ D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5,throw=48} -- cen
 -- reach (studs from you to the point); a cell takes `hits` blows plus a
 -- little for depth and hard ground; blows landed in rhythm (each within
 -- combo.window of the last) grow by combo.step, up to combo.max steps.
-D.SHOVEL={reach=15,drop=14,cooldown=.2,pickup=8,hits=2,maxHits=5,forget=8,stick=0,
- combo={window=.8,step=.25,max=4}}
+-- (Owner, Dec 3: "you can just spam ... it highlights cells far away from
+-- you, break is not synced up with hitting": reach 15 -> 10 (the cells next
+-- to you), the cooldown follows the slower blow (CrewView SWING .46), and
+-- the combo adds nothing (step 0): a blow is the pickaxe's power, the same
+-- on the client and here, so the client knows which blow breaks the cell.
+-- With no doubled blows a cell takes at most 4.)
+D.SHOVEL={reach=10,drop=14,cooldown=.3,pickup=8,hits=2,maxHits=4,forget=8,stick=0,
+ combo={window=.8,step=0,max=0}}
 function D.shovelHits(cube: any,id: number): number
  local c=cube.cells[id]
  -- Deep-coloured ground takes up to 2 more blows (D.groundTough).

@@ -122,9 +122,11 @@ do
  if not ok then warn('[Bench] '..tostring(err)) end
  ok,err=pcall(Shops.HoverBike.drive,player)
  if not ok then warn('[HoverBike] '..tostring(err)) end
- -- The sky station (Dec 3): steer while you fall; your pad lights as it lifts you.
+ -- The sky station (Dec 3): freefall and a parachute; space up top; your pad lights as it lifts you.
  if DigCubeView.DigCube.HUB_GROUND_R<=0 then
   ok,err=pcall(Shops.SkyStation.fall,DigCubeView.DigCube,player)
+  if not ok then warn('[SkyStation] '..tostring(err)) end
+  ok,err=pcall(Shops.SkyStation.space,DigCubeView.DigCube,player,Presentation.Fun)
   if not ok then warn('[SkyStation] '..tostring(err)) end
   ok,err=pcall(Shops.SkyStation.padGlow,world:WaitForChild('Map',10) or world,player)
   if not ok then warn('[SkyStation] '..tostring(err)) end

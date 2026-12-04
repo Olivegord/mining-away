@@ -95,19 +95,24 @@ local TOOLS={
 }
 local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
-local DIG_REACH=14 -- studs to a clicked rock (the server allows DigCube.SHOVEL.reach)
-local SWING=.34 -- seconds a scoop takes; it bites BITE in
+-- (Owner, Dec 3: "it highlights cells far away from you": the reach was 14
+-- studs, two cells off. A pickaxe reaches the cell you stand on and the ones
+-- next to it.)
+local DIG_REACH=9 -- studs to a clicked rock (the server allows DigCube.SHOVEL.reach)
+-- (Owner, Dec 3: "you can just spam": a blow every .34 s that grew with a
+-- click-fast combo. Now a slower, heavier blow and no combo: every blow
+-- counts the same, DigCube.SHOVEL.)
+local SWING=.46 -- seconds a blow takes; it bites BITE in
 local QUEUE=.25 -- a click this close to the end of a swing is kept for the next one
 -- Rhythm: the server's DigCube.SHOVEL.combo (window, step, max), mirrored.
-local COMBO={window=.8,step=.25,max=4}
+local COMBO={window=.8,step=0,max=1}
 local BITE=SWING*.44 -- (the blade lands at the bottom of the drive: digPhase)
-local TOSS=SWING*.7 -- the clods leave the blade at the top of the toss
 -- Hitstop (owner, Nov 27: "make digging more satisfying"): the swing holds
 -- at contact for a beat, longer for the blow that breaks the rock, then
 -- plays the rest of the scoop faster, so a scoop still takes SWING and the
 -- rhythm (and the server's pace) is unchanged. Rock that holds rings the
 -- pick in your hands; the blow that breaks it sinks in.
-local HITSTOP={crack=.06,gem=.06,final=.13}
+local HITSTOP={crack=.04,gem=.04,final=.09}
 local HOLD_DRAW=.3 -- seconds held before a Javelin Shovel starts to draw back
 local PICKUP=6.5 -- studs from the thrown shovel to pull it out
 local THROW_MIN=8
@@ -222,9 +227,10 @@ local DIG_KEYS={
  {u=0,pose='dig',tilt=-.55},
  {u=.3,pose='raise',tilt=.12,ease='out'},
  {u=.44,pose='drive',tilt=-1.3,ease='in'},
- {u=.56,pose='lever',tilt=-.72,ease='out'},
- {u=.72,pose='toss',tilt=.3,ease='inout'},
- {u=1,pose='dig',tilt=-.55,ease='out'},
+ -- (Dec 3: it is a pickaxe; the shovel's toss up and over is gone. The
+ -- blow lands, the pick comes back out of the rock and settles.)
+ {u=.62,pose='lever',tilt=-.72,ease='out'},
+ {u=1,pose='dig',tilt=-.55,ease='inout'},
 }
 local function digPhase(u)
  u=math.clamp(u,0,1)
@@ -732,13 +738,13 @@ function View:digTarget(root,screen)
  -- Out of reach: the rock in front of you on the way to where you clicked
  -- (never somewhere else), at the farthest point you can reach.
  if toward then
-  for _,dist in ipairs({DIG_REACH-2,DIG_REACH*.6,3.5}) do
+  for _,dist in ipairs({DIG_REACH*.6,3}) do
    local at=root.Position+toward*dist
    local y=self:rockY(at)
    if y and math.abs(y-root.Position.Y)<12 then return Vector3.new(at.X,y-.35,at.Z) end
   end
  end
- local at=root.Position+(toward or self:heading(root))*3.5
+ local at=root.Position+(toward or self:heading(root))*3
  local y=self:rockY(at) or self.ground or (root.Position.Y-3)
  return Vector3.new(at.X,y-.3,at.Z)
 end
@@ -800,8 +806,7 @@ function View:swingShovel(screen)
  -- Same spot as the last blow (the server keeps that cell's progress).
  local sticky=not gem and last~=nil and not last.gem and (point-last.point).Magnitude<2.5
  -- Rhythm (COMBO, counted the same on the server).
- local combo=COMBO
- self.combo=(clock-(self.swingAt or -10)<=combo.window+SWING*.2) and math.min(combo.max,(self.combo or 0)+1) or 0
+ self.combo=0
  local d=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z)
  self.swing={at=clock,point=point,gem=gem,sticky=sticky,combo=self.combo,heading=d.Magnitude>.5 and d.Unit or self:heading(root)}
  self.swingAt=clock
@@ -813,7 +818,6 @@ function View:biteShovel(s)
  -- from Presentation.GemNodes when the server counts the hit).
  if s.gem then
   self.refs.command:FireServer('DigShovel',{point=s.point,gem=s.gem})
-  self.cam.kick-=.7
   s.hold=HITSTOP.gem;s.holdAt=os.clock()
   return
  end
@@ -827,7 +831,9 @@ function View:biteShovel(s)
  local raw=self.refs.player:GetAttribute('MA_ShovelDig')
  local pr,final,guessed=0,false,false
  if dig and dig.predictShovel then
-  local ok,p,f=pcall(function() return dig:predictShovel(s.point,1+COMBO.step*(s.combo or 0)) end)
+  -- (The server's own sum: the pickaxe you bought, Shops.PICKS, MA_PickPower.)
+  local power=self.refs.player:GetAttribute('MA_PickPower')
+  local ok,p,f=pcall(function() return dig:predictShovel(s.point,type(power)=='number' and power>0 and power or 1) end)
   if ok and p then pr,final,guessed=p,f==true,true end
  end
  if not guessed then
@@ -851,10 +857,11 @@ function View:biteShovel(s)
  -- Each blow in a run rings a step higher and lands a little heavier.
  audio:play('shovel_bite',s.point,{level=.75+.25*pr,pitch=1.02-.14*pr+.12*combo+math.random()*.05})
  audio:play('gravel_clink',s.point,{level=.3+.2*pr+.2*combo,pitch=.9+.25*combo+math.random()*.12})
- self.cam.kick-=.5+.6*pr+.5*combo+(final and 1.1 or 0)
+ -- (Owner, Dec 3: "too much fov and screenshake": no field of view punch
+ -- on a blow; the break gives one small camera beat, Field:shovelBite.)
  if self.refs.reduced and self.refs.reduced() then return end
  local puff=fxPart(self.plot.folder,'ShovelDirt',PLOT_COLOR);puff.Size=Vector3.one*.2;puff.CFrame=CFrame.new(s.point+Vector3.yAxis*.4)
- local dirt=Instance.new('ParticleEmitter');dirt.Rate=0;dirt.Speed=NumberRange.new(7,13);dirt.SpreadAngle=Vector2.new(35,35)
+ local dirt=Instance.new('ParticleEmitter');dirt.Rate=0;dirt.Speed=NumberRange.new(3,7);dirt.SpreadAngle=Vector2.new(50,50)
  dirt.Lifetime=NumberRange.new(.35,.6);dirt.Acceleration=Vector3.new(0,-50,0);dirt.Drag=2
  dirt.Color=ColorSequence.new(Color3.fromRGB(150,120,92),Color3.fromRGB(110,92,78))
  dirt.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.4),NumberSequenceKeypoint.new(1,0)})
@@ -1189,15 +1196,6 @@ function View:stepPlot(now,root)
  end
  local point
  if root and (holding or (a and not a.fired)) then point=self:stepHeld(root,now,clock,power) else self:hideHeld() end
- -- The toss: a few clods leave the blade at the top of the flick.
- if sw and sw.bit and not sw.tossed and not sw.gem and swingTime(sw,clock)>=TOSS and point and holding and not self.charging then
-  sw.tossed=true
-  local dig=self.refs.dig and self.refs.dig()
-  if dig and dig.shovelToss and root then
-   local side=root.CFrame.RightVector
-   pcall(function() dig:shovelToss(point,-side*1.2+sw.heading*.3) end)
-  end
- end
  -- It leaves the hand at the top of the whip.
  if a and not a.fired and clock-a.at>=RELEASE_AT and point then
   a.fired=true
