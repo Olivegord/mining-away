@@ -176,18 +176,23 @@ function Stands.storeStation(map,st,existing)
  prompt.ActionText='Shop';prompt.ObjectText=st.drones>0 and (st.title..' · '..st.drones..' drones') or st.title
  prompt.HoldDuration=0;prompt.MaxActivationDistance=12;prompt.RequiresLineOfSight=false
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.Enabled=true;prompt.Parent=station
- return station
-end
--- The shop's name on its kiosk's sign, over the gradient.
-local function storeSign(kiosk,st)
- for _,gui in ipairs(kiosk:GetDescendants()) do
-  if gui:IsA('SurfaceGui') and gui.Name:match('^Sign') then
-   local t=Instance.new('TextLabel');t.Name='StoreName';t.Size=UDim2.fromScale(1,1);t.BackgroundTransparency=1
-   t.Text=string.upper(st.id);t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
-   t.TextColor3=Color3.new(1,1,1);t.TextStrokeColor3=Color3.fromRGB(26,24,30);t.TextStrokeTransparency=0;t.ZIndex=2;t.Parent=gui
-   local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(.08,0);pad.PaddingRight=UDim.new(.08,0);pad.PaddingTop=UDim.new(.12,0);pad.PaddingBottom=UDim.new(.12,0);pad.Parent=t
-  end
+ -- Its name floats over the kiosk (no box: Builder Sans heavy, ink outline,
+ -- in its colour; Master's in gold), and under it the drones it needs.
+ local board=station:FindFirstChild('StoreTitle') or Instance.new('BillboardGui')
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,13,0)
+ board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false;board.Parent=station
+ for _,c in ipairs(board:GetChildren()) do c:Destroy() end
+ local ink=Color3.fromRGB(26,24,30)
+ local color=st.id=='Master' and Color3.fromRGB(255,206,84) or Color3.fromRGB(table.unpack(st.color)):Lerp(Color3.new(1,1,1),.15)
+ local function line(text,y,h,c)
+  local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,y);t.Size=UDim2.fromScale(1,h)
+  t.Text=text;t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
+  t.TextColor3=c;t.TextStrokeTransparency=1;t.Parent=board
+  local stroke=Instance.new('UIStroke');stroke.Color=ink;stroke.Thickness=3;stroke.Parent=t
  end
+ line(string.upper(st.title),0,.64,color)
+ if st.drones>0 then line(st.drones..' DRONES',.66,.34,Color3.new(1,1,1)) end
+ return station
 end
 -- Builds every shop's kiosk; returns the Basic one (the others, and the
 -- Stock Shop's, are placed from it, turned round the hub to their slab).
@@ -208,7 +213,6 @@ storeKiosks=function(map,stations)
   elseif basic then
    kiosk:PivotTo(hubFrame(slab)*hubFrame(vacuum):Inverse()*basic:GetPivot())
   else kiosk:Destroy();continue end
-  storeSign(kiosk,st)
   kiosk.Parent=map
   local decor=Stands.STORE_DECOR[st.id]
   if decor then retire(map,station,decor) else station.Transparency=1;station.CanCollide=false;station.CastShadow=false end
