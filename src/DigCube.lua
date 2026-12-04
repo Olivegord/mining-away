@@ -356,7 +356,7 @@ D.HUB_GREEN={126,196,96}
 -- the hole and you fall, steering (SkyStation, client), and land soft. Pads
 -- on the ground (EXTRACT) lift you back up. Above SKY_OVER over the ground
 -- a player is on the station: no locked-ground strain, no digging there.
-D.STATION={y=700,deck=699.8,hole=14,arrive=24} -- the pad's top, the lawn's top (old GROUND+696), hole radius (the old plaza), where a lift sets you down (radius: the paths)
+D.STATION={y=700,deck=699.9,hole=21,arrive=30} -- the pad's top, the plot decks' top, the hole's radius (inside its lip), where a lift sets you down (radius: on the glass)
 D.SKY_OVER=200
 function D.inSky(y: number): boolean return y>D.GROUND+D.SKY_OVER end
 -- Extraction pads (owner's pick, Dec 3: "Extraction pads on the ground"):
