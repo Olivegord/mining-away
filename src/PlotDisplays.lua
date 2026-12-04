@@ -9,9 +9,9 @@
 --  * the collection board (behind the shelf): the twelve ore modifiers in
 --    the top row and the six items below, each lit in its colour once you
 --    have had it (a gold corner: you hold its formula); dark until then.
---  * the ring table (right): the field's rings from the stone hub out to
---    Diamond, each one in its ore's colour once your drones have opened it,
---    plain stone while it is shut.
+--  * the area table (right): the field from above, hub, green belt and the
+--    four ore sides with Diamond on a corner, each in its ore's colour once
+--    your drones have opened it, dark stone while it is shut.
 --  * the kindness jar (beside the table): one glowing pebble for every
 --    napping drone of someone else's you have tucked in.
 --
@@ -119,28 +119,37 @@ local function shelf(model,cf,state,ores,mods,items)
  end
 end
 
--- The ring table: nested squares, the hub in the middle, Diamond outside.
+-- The area table: the field from above, as the map is laid out since Dec 3
+-- (DigCube.useBiomes): the stone hub, the green belt round it, then Amber,
+-- Ruby, Quartz and Violet each on its own side, and Diamond out on the
+-- corner between Quartz and Violet. A side is in its ore's colour once your
+-- drones have opened it (MA_Rings), plain dark stone while it is shut.
+local function pinwheel(model,top,inner,w,h,side,color,mat)
+ local len=(inner+w)*2
+ return part(model,'Area',Vector3.new(len-w,h,w),top*CFrame.Angles(0,side*math.pi/2,0)*CFrame.new(w/2,h/2,inner+w/2),color,mat)
+end
 local function rings(model,cf,state,ores)
  part(model,'Table',Vector3.new(11,3,11),cf*CFrame.new(0,1.5,0),PD.STONE)
  local top=cf*CFrame.new(0,3,0)
  part(model,'Hub',Vector3.new(2,.3,2),top*CFrame.new(0,.15,0),Color3.fromRGB(150,146,140))
- local w=.9
- for i,ore in ipairs(ores) do
-  local open=i<=state.rings
-  local h=open and .5 or .2
-  local inner=1+(i-1)*w
-  local color=open and rgb(ore.color) or PD.DARK
-  local mat=open and Enum.Material.SmoothPlastic or Enum.Material.Slate
-  local len=(inner+w)*2
-  for side=0,3 do
-   local r=CFrame.Angles(0,side*math.pi/2,0)
-   local piece=part(model,'Ring',Vector3.new(len-w,h,w),top*r*CFrame.new(w/2,h/2,inner+w/2),color,mat)
-   piece:SetAttribute('Ore',ore.name);piece:SetAttribute('Open',open)
-  end
+ for side=0,3 do pinwheel(model,top,1,1.2,.35,side,Color3.fromRGB(126,198,114)) end
+ for i=1,4 do
+  local ore=ores[i];local open=i<=state.rings
+  local piece=pinwheel(model,top,2.2,3.3,open and .6 or .25,i-1,open and rgb(ore.color) or PD.DARK,open and Enum.Material.SmoothPlastic or Enum.Material.Slate)
+  piece:SetAttribute('Ore',ore.name);piece:SetAttribute('Open',open)
+ end
+ local diamond=ores[5]
+ if diamond then
+  local open=state.rings>=5
+  local corner=top*CFrame.Angles(0,2.5*math.pi/2,0)*CFrame.new(0,0,6.2)
+  local gem=part(model,'Diamond',open and Vector3.new(1.3,2.4,1.3) or Vector3.new(1.2,.9,1.2),corner*CFrame.new(0,open and 1.8 or 1,0)*CFrame.Angles(0,math.rad(45),0),
+   open and rgb(diamond.color) or PD.DARK,open and Enum.Material.Glass or Enum.Material.Slate)
+  gem:SetAttribute('Ore',diamond.name);gem:SetAttribute('Open',open)
+  if open then gem.Transparency=.1 end
  end
  local anchor=part(model,'Anchor',Vector3.new(.2,.2,.2),top*CFrame.new(0,.2,0),PD.STONE)
  anchor.Transparency=1
- word(anchor,'AREAS  '..state.rings..'/'..#ores,Color3.fromRGB(96,232,110),20,3.4)
+ word(anchor,'AREAS  '..math.min(state.rings,#ores)..'/'..#ores,Color3.fromRGB(96,232,110),20,3.4)
 end
 
 -- The kindness jar: glass, a lid, a pebble for every drone you tucked in.
