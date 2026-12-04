@@ -1,16 +1,16 @@
 {
-  "commit": "4b4c2a8273730217b042bf235d39478f173c7cb6",
-  "installed_at": "2026-12-04T04:07:10+00:00",
+  "commit": "258741324412b7261819c4670aefbab954f49aa9",
+  "installed_at": "2026-12-04T04:08:09+00:00",
   "place_id": 124078027733625,
   "universe_id": 10774898335,
-  "canonical_sha256": "cd60f1ff1550135f8453aa14fa869c7810d90443b1ff90940ef1692b5d12cfff",
+  "canonical_sha256": "07fb33d5e155e338235a62e6096c111e1ce9994e48a24981be9104eba897b600",
   "sources": {
     "ReplicatedStorage.Shared.CrystalAudio": "e7a2af785430e054385eec1ffe3b69036a1af8d4f33d43634fd91e65eed0215e",
     "ReplicatedStorage.Shared.DroneConfig": "f3aa9757325cc53b9f79f58e2c729c1241248bede120dfddec57d10d73ee193f",
     "ReplicatedStorage.Shared.TacticalHUD": "1f76ff34a5b9b6f842cd9b7b1d312b4ac7eb14cc942e6bf8d7da5971192c4137",
     "ServerScriptService.DroneRoleEffects": "a84d86988d99e49ed0a574b3a26012e9fa5004613764e7ce0f01a9760ee9d4c3",
-    "ServerScriptService.GlobalDroneControl": "20df37047f5b4d552161d34fa52cd98aec8b57e9ea18d6cd75f24a36e874e073",
+    "ServerScriptService.GlobalDroneControl": "cc08c3a878f69223ffe278b6d1813177480874ce3dff4b3008a293ac531595ee",
     "ServerScriptService.MiningDiscoveries": "1b00ffe6a06f6a109eb34b28694bb0d0ea94312ba8c8264946e3f723e1f5e6d8",
-    "StarterPlayer.StarterPlayerScripts.ClientDroneControl": "45be3def4d6160ce7a5aa3c16d5236f6156204cbf3348dc1feb9fa9815d268e3"
+    "StarterPlayer.StarterPlayerScripts.ClientDroneControl": "d5167ab37ffd87b10549b700250939425a2b8f9af58f74345316283d466c3189"
   }
 }
