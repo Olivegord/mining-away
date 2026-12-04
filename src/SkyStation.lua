@@ -279,10 +279,11 @@ end
 
 -- Client: space up at the station, the normal sky on the ground (owner,
 -- Dec 3: "when up there the skybox should be space, and when you fall it
--- transitions to the normal sky one"). Fun.lightState.spaceShare (1 at the
--- deck, 0 by SPACE_LOW) bends the light in Fun.writeLight: the air thickens
--- to a bright haze halfway down and clears again, and in the thick of it
--- the skybox swaps (space, assets/space_sky; the day sky back on the way down).
+-- transitions to the normal sky one"). The skybox swaps halfway down
+-- (space, assets/space_sky; the day sky back below). Then "test having the
+-- hub having the exact same lighting and effects as the ground so the ONLY
+-- change is the skybox": the light bend in Fun.writeLight on
+-- lightState.spaceShare is off (Fun.SPACE_LIGHT).
 S.SPACE_HIGH=640
 S.SPACE_LOW=380
 S.SKY={up='rbxassetid://121399825219903',dn='rbxassetid://136826995409860',ft='rbxassetid://81415758691603',

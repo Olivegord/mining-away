@@ -717,7 +717,9 @@ function Fun.writeLight(v)
  -- The sky station (SkyStation.space): up at the deck the air is thin and
  -- clear and the shade cooler; halfway down a bright haze (where the skybox
  -- swaps); on the ground the day as it was.
- local sp=s.spaceShare or 0
+ -- Owner, Dec 3: "test having the hub having the exact same lighting and
+ -- effects as the ground so the ONLY change is the skybox": off (SPACE_LIGHT).
+ local sp=Fun.SPACE_LIGHT and s.spaceShare or 0
  if sp>.001 then
   local w={}
   for k,x in pairs(v) do w[k]=x end
@@ -857,6 +859,7 @@ local function stud(part)
   if part[face]~=STUDS then part[face]=STUDS end
  end
 end
+Fun.SPACE_LIGHT=false -- the light bend up at the sky station (writeLight); off: only the skybox changes
 function Fun.studs(root)
  root=root or workspace
  if lightState.studsOn then return end
