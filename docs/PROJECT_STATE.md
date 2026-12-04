@@ -1,3 +1,11 @@
+## December 3 (economy, later) — pickaxes and boots to buy
+
+Owner, Dec 3: "just work on things you can buy. there are basically infinite things to buy in beeswarm. our game is stagnant". Commit `62d65f4`. Not published; not playtested by an agent.
+
+- Two ladders of named things at the tools stand (the Vacuum stand, now titled TOOLS): `Shops.PICKS` (10) and `Shops.BOOTS` (6). Each step is one purchase (Gear ids `pick1`–`pick10`, `boots1`–`boots6`); the stand shows the next step and, greyed and LOCKED, the one after; the server refuses a step before the one before it (`Shops.gearLocked`).
+- Pickaxes, $250 to $600M: Copper 1.5x, Iron 2x + a cross, Amber 2.5x + cross + burst every 12th break, Ruby 3x + ring, Cobalt, Violet, Emerald 5x + two rings, Diamond, Prism, Star 8x + two rings + burst every 4th. Power multiplies each blow; the shape breaks the same-layer cells around the one you break (only rock the pickaxe could take alone); a burst breaks everything within 9–19 studs with the Blast look (`Server.lua` `scene.pickCells`, `scene.PICK_SHAPES`). `MA_PickCount` holds blows to the next burst (nothing shows it yet).
+- Boots, $300 to $10M: +3 to +20 walk speed (`scene.applyWalkSpeed`).
+
 ## December 3 (intro) — the game opens one piece at a time
 
 Owner, Dec 3: "bee swarm is smart because it introduces complexity ... there is no shell shop at first. you just mine. then you empty backpack -> sell station introduced and highlighted (all other buildings are greyed out) ... then the inventory button appears with a long animation". Commit `9e9ff7b`, installed in shared Edit (TeamCreate save 892), canonical `build/DRONE_GAME.rbxl` sha256 `d9f731e0…`. **Not published.** Not playtested by an agent (owner tests gameplay).
