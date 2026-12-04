@@ -798,15 +798,16 @@ function V.areas(o)
  word.Ink.Transparency=1;wordSub.Ink.Transparency=1
  local wordScale=fnew('UIScale',word,{})
  local function oreColor(ore) local c=D.ORES[ore].color;return Color3.fromRGB(c[1],c[2],c[3]) end
- -- (Locked cells are all one grey: owner, Dec 3, "you still have cell color
- -- variation". Each cell had its own grey so the cells showed.)
- local LOCKED=Color3.fromRGB(128,130,142)
- local function grey(_k) return LOCKED end
+ -- (A locked cell keeps its biome's colour, darkened: owner, Dec 3, "you
+ -- can keep the colors of not unlocked ones, just make sure they are
+ -- DARKENNED". First each had its own grey, then all one grey.)
+ local function dark(c) return c:Lerp(Color3.fromRGB(18,16,26),.62) end
  -- The hologram (owner, Dec 3, later: "remove the war table, and just have
  -- it be the pieces extending all the way down. also remove all the texture
  -- variation within the cells. each cell of each rock type should be one
  -- color"). Every cell is one column from the slab up (DigCube.biomePoly), in
- -- its biome's one colour; a cell you have not opened is grey and stands
+ -- its biome's one colour; a cell you have not opened is that colour
+ -- darkened and stands
  -- WALL taller, so locked ground is walls round the open ground. A few
  -- hundred parts in all (the colour patches were about 6,700).
  local WALL=.7
@@ -851,7 +852,7 @@ function V.areas(o)
    local b=D.BIOMES[seed[3]]
    local poly=D.biomePoly(k)
    if #poly>=3 then
-    local cell={parts={},rest={},ore=b and b.ore or 0,color=kindColor(seed[3]),grey=grey(k),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
+    local cell={parts={},rest={},ore=b and b.ore or 0,color=kindColor(seed[3]),grey=dark(kindColor(seed[3])),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
     local small={}
     for i,pt in ipairs(poly) do small[i]={pt[1]*k0,pt[2]*k0} end
     for _,w in ipairs(D.polyWedges(small,-depth,0)) do
