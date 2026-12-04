@@ -658,7 +658,10 @@ function V.stock(o)
   local left=clock(Shops.stockLeftIn(t))
   timer.Text='Restocks in '..left;signTime.Text='Restock in '..left
   local st=o.station()
-  sign.Adornee=st;sign.Enabled=st~=nil
+  -- (Gone, owner Dec 3: "why does stock have its own ui". In studs it was
+  -- huge from the spawn, in pixels it sat on the HUD. The countdown is in
+  -- the shop.)
+  sign.Adornee=st;sign.Enabled=false
   local round=Shops.stockRound(t)
   if round~=self.round then
    local first=self.round<0
