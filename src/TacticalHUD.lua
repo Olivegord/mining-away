@@ -386,7 +386,8 @@ function HUD.new(refs: any)
  -- the bars appear below it. same with tutorial, and settings for music,
  -- same with the drone info tab. they should all be driven by large
  -- buttons ... a grid of buttons, and then the main ui"; then "the buttons
- -- are rather small, and the grid is wrong": two columns, large). Square
+ -- are rather small ... just one" column: large, down the left edge; a
+ -- list opens beside the column). Square
  -- buttons under the cash, each a mesh colour with a drawn mark and a word:
  -- ORDERS and DRONES open their list under the row (one at a time), BAY
  -- shows your drones, MUSIC turns it on and off, HELP is the tester's
@@ -398,7 +399,7 @@ function HUD.new(refs: any)
   local menu=frame(refs.resources,'Menu',V.ink);menu.BackgroundTransparency=1
   self.menu=menu;self.menuButtons={};self.menuBy={}
   local function add(key: string,word: string,mesh: string,draw: (Frame,Color3)->any)
-   local b=F.button(menu,{size=UDim2.fromOffset(76,76),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
+   local b=F.button(menu,{size=UDim2.fromOffset(72,72),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
    b.root.Name=key
    local tone=F.ON_MESH[mesh]
    local art=F.new('Frame',b.root,{Name='Art',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,10),Size=UDim2.fromOffset(28,24),ZIndex=b.root.ZIndex+2})
@@ -1466,10 +1467,11 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   for _,e in ipairs(self.menuButtons) do
    local on=e.key~='tutorial' or tester
    e.button.root.Visible=on
-   if on then e.button.root.Position=UDim2.fromOffset((n%2)*84,(n//2)*84);n+=1 end
+   if on then e.button.root.Position=UDim2.fromOffset(0,n*80);n+=1 end
    e.mark.Visible=self.menuOpen==e.key
   end
-  local mh=math.ceil(n/2)*84-8
+  local mh=n*80-8
+  local menuTop=fixed+8
   self.menu.Visible=not hidden
   self.menu.Position=UDim2.fromOffset(0,fixed+8);self.menu.Size=UDim2.fromOffset(width,mh)
   fixed+=mh+16
@@ -1481,15 +1483,19 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    self.menuBy.orders.dot.Visible=o.ready()>0
    local oh=self.menuOpen=='orders' and o.height() or 0
    o.root.Visible=oh>0 and not hidden
-   o.root.Position=UDim2.fromOffset(0,fixed)
-   if oh>0 then fixed+=oh+6 end
+   o.root.Position=UDim2.fromOffset(84,menuTop)
   end
  end
  do
   local list=self:updateDrones(world,width)
   self.dronePanel.Visible=list>0 and not hidden
-  self.dronePanel.Position=UDim2.fromOffset(0,fixed+6);self.dronePanel.Size=UDim2.fromOffset(width,list)
-  if list>0 then fixed+=list+6 end
+  -- (With the menu: beside its column, level with its top.)
+  if self.menu then
+   self.dronePanel.Position=UDim2.fromOffset(84,self.menu.Position.Y.Offset);self.dronePanel.Size=UDim2.fromOffset(width,list)
+  else
+   self.dronePanel.Position=UDim2.fromOffset(0,fixed+6);self.dronePanel.Size=UDim2.fromOffset(width,list)
+   if list>0 then fixed+=list+6 end
+  end
  end
  for i,entry in ipairs(extra) do entry.tile.Position=UDim2.fromOffset(0,fixed+(i-1)*rowHeight) end
  local height=fixed+#extra*rowHeight
