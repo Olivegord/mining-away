@@ -21,7 +21,7 @@
 local PD={}
 
 PD.STONE=Color3.fromRGB(206,198,190)   -- pale warm stone: plinths and the board
-PD.DARK=Color3.fromRGB(92,90,100)      -- what you have not found yet
+PD.DARK=Color3.fromRGB(150,144,142)    -- what you have not found yet: a duller stone, an empty slot (a navy grey read as heavy black blocks)
 PD.INK=Color3.fromRGB(24,22,30)        -- the words' outline
 PD.GOLD=Color3.fromRGB(255,196,56)
 PD.INSET=9                              -- studs in from the plot's inner edge
@@ -96,25 +96,26 @@ local function shelf(model,cf,state,ores,mods,items)
    part(model,'Crystal',Vector3.new(.6,h*.42,.6),on*CFrame.new(-.6,h*.2,-.4)*CFrame.Angles(math.rad(18),math.rad(60),math.rad(20)),color,Enum.Material.Glass).Transparency=.12
    word(main,string.upper(ore.name)..'  '..string.format('%.1f',kg)..' kg',color,18,h/2+1.4)
   else
-   part(model,'Lump',Vector3.new(1.3,1,1.3),on*CFrame.new(0,.5,0)*CFrame.Angles(math.rad(12),math.rad(30+i*17),math.rad(-9)),PD.DARK,Enum.Material.Slate)
+   part(model,'Lump',Vector3.new(1.1,.8,1.1),on*CFrame.new(0,.5,0)*CFrame.Angles(math.rad(12),math.rad(30+i*17),math.rad(-9)),PD.DARK,Enum.Material.Slate)
   end
  end
- -- The board: modifiers in the top row, items in the bottom.
+ -- The board: modifiers in the top row, items below; both above the
+ -- crystals (at 6.6 the item row hid behind them).
  local board=cf*CFrame.new(0,0,2.9)
- part(model,'Board',Vector3.new(21,6.6,.8),board*CFrame.new(0,3.3,0),PD.STONE)
+ part(model,'Board',Vector3.new(21,9.6,.8),board*CFrame.new(0,4.8,0),PD.STONE)
  local face=board*CFrame.new(0,0,-.5)
  for i,m in ipairs(mods) do
   local x=(6.5-i)*1.62
   local seen=bit32.btest(state.mods,m.bit)
-  local tile=part(model,'Mod',Vector3.new(1.3,1.3,.2),face*CFrame.new(x,5.2,0),seen and rgb(m.color) or PD.DARK,seen and Enum.Material.SmoothPlastic or Enum.Material.Slate)
+  local tile=part(model,'Mod',Vector3.new(1.3,1.3,.2),face*CFrame.new(x,8.5,0),seen and rgb(m.color) or PD.DARK,seen and Enum.Material.SmoothPlastic or Enum.Material.Slate)
   tile:SetAttribute('Modifier',m.name);tile:SetAttribute('Seen',seen)
  end
  for i,it in ipairs(items) do
   local x=(3.5-i)*3.2
-  local tile=part(model,'Item',Vector3.new(2.4,2.4,.2),face*CFrame.new(x,2.3,0),it.known and rgb(it.color) or PD.DARK,it.known and Enum.Material.SmoothPlastic or Enum.Material.Slate)
+  local tile=part(model,'Item',Vector3.new(2.4,2.4,.2),face*CFrame.new(x,6.4,0),it.known and rgb(it.color) or PD.DARK,it.known and Enum.Material.SmoothPlastic or Enum.Material.Slate)
   tile:SetAttribute('Item',it.kind);tile:SetAttribute('Known',it.known)
   if it.formula then
-   part(model,'Formula',Vector3.new(.7,.7,.12),face*CFrame.new(x-.85,3.15,-.16),PD.GOLD,Enum.Material.Neon)
+   part(model,'Formula',Vector3.new(.7,.7,.12),face*CFrame.new(x-.85,7.25,-.16),PD.GOLD,Enum.Material.Neon)
   end
  end
 end
