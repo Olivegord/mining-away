@@ -170,8 +170,12 @@ local ROLE_FX={
  -- (Owner, Nov 29: "it is also unclear WHAT you are hitting"): the cell
  -- under the pick heaves up out of the ground blow by blow (lift), so it is
  -- the one thing moving there.
- S={proxy={tone=C3(96,82,68),cap=.34,lift={.06,.5},mesh={hits=true}},
-  rubble={per=2.6,min=2,max=5,up={6,10},out={2,5},spin={2,5},dark={.02,.06},near=.1,dcap=.2,friction=.7,pattern='crumble',
+ -- (Owner, Dec 3: "rocks pop upwards for no reason": the heave, the pop at
+ -- each crack and the chips thrown high are gone. The cell stays in the
+ -- ground and is driven a little into it by each blow (still, punchAt);
+ -- its chips and pebbles go low, away from you.)
+ S={proxy={tone=C3(96,82,68),cap=.34,still=true,mesh={hits=true}},
+  rubble={per=2.6,min=2,max=5,up={6,10},pebbleUp={4,8},out={2,5},spin={2,5},dark={.02,.06},near=.1,dcap=.2,friction=.7,pattern='crumble',
    trail={{smoke=true,color=C3(200,184,160),tr={.8,1},size={.5,1.3},speed={.3,.8},life={.5,.9},rate=6,accel=.5,most=6,stop=.7}}},
   spray={{color={C3(158,128,98),C3(112,94,80)},tr={0,1},size={.34,0},speed={8,16},life={.35,.7},drag=2,accel=-50,spread=55,count=22},
    {smoke=true,color=C3(214,200,182),tr={.55,1},size={1.2,3.4},speed={1,3},life={.8,1.3},drag=2,accel=.6,spread=140,count=8}},
@@ -1612,6 +1616,8 @@ function V:releaseShard(f: any)
    local rise=math.max(pos.Y,landY)+math.clamp((fx.up[1]+fx.up[2])*.5/9,DEBRIS_APEX[1],DEBRIS_APEX[2])*1.25*DEBRIS_NEAR-base
    lift=math.max(lift,math.sqrt(2*g*3.5*math.max(rise,.05)))
   end
+  -- (The pickaxe's chips stay low: ROLE_FX.S.)
+  if fx.pebbleUp then lift=r:NextNumber(fx.pebbleUp[1],fx.pebbleUp[2]) end
   local side=f.out+Vector3.new(r:NextNumber(-.5,.5),0,r:NextNumber(-.5,.5))
   side=side.Magnitude>.05 and side.Unit or f.out
   primary.AssemblyLinearVelocity=side*r:NextNumber(3,7)+Vector3.yAxis*lift
@@ -2307,6 +2313,13 @@ function V:poseProxy(proxy: any,now: number)
  local sig=proxy.sig
  if sig then lift=sig.lift and sig.lift(progress) or 0;turn=0;tip=0 end
  if fx.lift then lift+=fx.lift[1]+(fx.lift[2]-fx.lift[1])*progress end
+ -- The pickaxe's cell never rises; each blow knocks it down a touch (its
+ -- top is SHOVEL_TOP over the ground, so it stays above the skin).
+ if fx.still then
+  lift=0;turn=0;tip=0
+  local u=now-(proxy.punchAt or -10)
+  if u>=0 and u<.1 then lift-=.1*math.sin(math.pi*u/.1) end
+ end
  if fx.slam and proxy.slamAt then
   local u=now-proxy.slamAt
   -- A heavy stamp: driven well down, then a small rebound.
@@ -2392,7 +2405,7 @@ local BURST={
  P={count=2,strength=1.4,mode='pry',ring=.26,speed=14},
  A={count=2,strength=1.5,mode='lift',ring=.3,speed=12},
  Z={count=2,strength=1,mode='pry',ring=.22,speed=20,width=.8,glow=.85},
- S={count=1,strength=.75,mode='pry',ring=0,speed=8},
+ S={count=1,strength=.5,mode='pry',ring=0,speed=8},
 }
 V.BURST=BURST
 -- Every drone type breaks the rock its own way (owner, Nov 22: "all drones
@@ -2823,7 +2836,7 @@ function V:crackHit(proxy: any,step: number,k: number,hit: any)
   local now=os.clock()
   local burst=BURST[proxy.code or 'L'] or BURST.L
   RockChunks.burst(proxy.mesh,now,proxy.hit,burst,self.random,(self:reduced() and .5 or 1)*(1.2+.3*k))
-  if not self:reduced() then RockChunks.hop(proxy.mesh,now,self.random,.7) end
+  if not self:reduced() and proxy.code~='S' then RockChunks.hop(proxy.mesh,now,self.random,.7) end
  end
  local ctx=self.ctx
  -- Rock bits off every hit (the shovel throws its own from the blade).
@@ -3275,7 +3288,11 @@ function V:burst(op: any,e: any)
  -- (A medium chunk is about 6 studs on a side, so bulk, not the field
  -- rocks' strength, decides: nearly every dig break used to shake heavy.)
  local big=not e.link and (BIG_ATTACK[fx.code or ''] or e.bulk>=BIG_BULK)
- if ctx.splitBeat then ctx.splitBeat(point,beat,now,false,e.owned,nil,big)
+ -- (The pickaxe's break is a small beat, played on the blow when it was
+ -- predicted: Field:shovelBite. Owner, Dec 3: "too much ... screenshake".)
+ if fx.code=='S' then
+  if ctx.beat and e.owned and not predicted then ctx.beat('Crack',point,now,1) end
+ elseif ctx.splitBeat then ctx.splitBeat(point,beat,now,false,e.owned,nil,big)
  elseif ctx.beat then ctx.beat(e.heavy and 'HeavySplit' or 'Split',point,now,math.clamp(beat*.58,.6,1.35)*volume) end
  if not e.owned or gem then return end
  if fx.light then self:lightFlash(e.center,primary,14+3*e.bulk,7,.45) end
@@ -5604,7 +5621,7 @@ function V.bitPart(): any
 end
 -- `n` bits from `at` in `color`; `dir` leans them (else straight up and
 -- out); `power` scales speed and size.
-function V.rockBits(at: Vector3,color: Color3,n: number,power: number?,dir: Vector3?,random: Random?)
+function V.rockBits(at: Vector3,color: Color3,n: number,power: number?,dir: Vector3?,random: Random?,rise: number?)
  local B=V.BITS
  local r=random or Random.new()
  local k=power or 1
@@ -5617,7 +5634,7 @@ function V.rockBits(at: Vector3,color: Color3,n: number,power: number?,dir: Vect
   local lean=dir and Vector3.new(dir.X,0,dir.Z) or Vector3.zero
   local flat=(side+lean*1.4)
   flat=flat.Magnitude>1e-3 and flat.Unit or side
-  local v=flat*r:NextNumber(5,11)*k+Vector3.yAxis*r:NextNumber(9,17)*k
+  local v=flat*r:NextNumber(5,11)*k+Vector3.yAxis*r:NextNumber(9,17)*k*(rise or 1)
   local tone=color:Lerp(r:NextNumber()<.5 and Color3.new(1,1,1) or Color3.new(0,0,0),r:NextNumber(0,.16))
   b.part.Size=Vector3.one*size;b.part.Color=tone
   groundPiece(b.part,DigCube.groundAt(at.X,at.Z),true)
@@ -5675,10 +5692,21 @@ V.SHOVEL_PREDICT=nil
 function Field:shovelBite(at: Vector3,progress: number,final: boolean,toward: Vector3?)
  if self.ctx.reduced and self.ctx.reduced() then return end
  local color=V.rockColorAt(self.views,at) or V.BITS.earth
- V.rockBits(at,color:Lerp(V.BITS.earth,.35),math.floor(4+4*progress),.85+.3*progress,toward)
- self:hitFlash(at,final and 2.6 or 1.1+.8*progress,final and .14 or .08)
+ V.rockBits(at,color:Lerp(V.BITS.earth,.35),math.floor(4+4*progress),.85+.3*progress,toward,nil,.45)
+ self:hitFlash(at,final and 1.8 or 1+.5*progress,final and .12 or .08)
  if not final then return end
  V.SHOVEL_PREDICT={at=os.clock(),point=at}
+ -- The cell falls apart on the blow itself, not when the server's break
+ -- comes back: every chunk of its piece is knocked loose now.
+ do
+  local view,id=self:shovelCell(at)
+  local proxy=view and id and view.crackCells[id]
+  if proxy and not proxy.dead and proxy.mesh then
+   RockChunks.burst(proxy.mesh,os.clock(),proxy.hit,{count=99,strength=1.1,mode='pry',ring=0,speed=8},view.random,1)
+  end
+ end
+ -- One small camera beat for the break (the blows have none).
+ if self.ctx.beat then self.ctx.beat('Crack',at,workspace:GetServerTimeNow(),1) end
  local fx=ROLE_FX.S
  local audio=self.ctx.audio
  if audio then
@@ -5687,7 +5715,7 @@ function Field:shovelBite(at: Vector3,progress: number,final: boolean,toward: Ve
  for _,view in pairs(self.views) do
   if view.cube and view.fx then view:spray(at,fx.spray,true);break end
  end
- V.rockBits(at,color,12,1.25,nil)
+ V.rockBits(at,color,12,1.1,toward,nil,.5)
 end
 -- The pickaxe's target (owner, Nov 29: "hand mining is still not
 -- satisfying. it is also unclear WHAT you are hitting"). The cell a blow at
@@ -5733,13 +5761,19 @@ function Field:predictShovel(at: Vector3,power: number): (number?,boolean)
  local need=math.max(1,DigCube.shovelHits(view.cube,id))
  local last=self.predict
  local hits=0
- if last and last.key==key and last.id==id and clock-last.at<=DigCube.SHOVEL.forget then hits=last.hits
- else
+ local mine=last~=nil and last.key==key and last.id==id and clock-last.at<=DigCube.SHOVEL.forget
+ if mine then hits=last.hits end
+ -- The server's count for this cell wins once the last blow has had time
+ -- to get there and back (a blow it dropped, or a break it did not make).
+ if not mine or clock-last.at>.6 then
   local raw=Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_ShovelDig')
+  local named=false
   if type(raw)=='string' then
    local k,c,p,n=string.match(raw,'^([^|]+)|(%d+)|([%d%.]+)|(%d+)$')
-   if k==key and tonumber(c)==id then hits=(tonumber(p) or 0)*(tonumber(n) or need) end
+   if k==key and tonumber(c)==id then named=true;hits=(tonumber(p) or 0)*(tonumber(n) or need) end
   end
+  -- Predicted broken but still standing and the server has nothing on it.
+  if mine and not named and hits>=need-1e-6 then hits=0 end
  end
  hits+=power
  self.predict={key=key,id=id,hits=hits,need=need,at=clock}
@@ -5991,6 +6025,7 @@ function Field:stepShovels(now: number)
     guess.drawn=true
    end
    view:crackStage(tostring(cell),pr,now,V.primaryColor('S'),owned,cutting,'S',nil)
+   if guess and guess.drawn then local proxy=view.crackCells[cell];if proxy then proxy.punchAt=guess.at end end
   end
  end
  -- A blow on a cell the server has not named yet (the first on it).
@@ -6000,6 +6035,7 @@ function Field:stepShovels(now: number)
   if view and view.cube and not view.cube.removed[guess.id] then
    view.mine[guess.id]=true
    view:crackStage(tostring(guess.id),math.min(.9999,guess.hits/guess.need),now,V.primaryColor('S'),true,now-guess.at<.6,'S',nil)
+   local proxy=view.crackCells[guess.id];if proxy then proxy.punchAt=guess.at end
   end
  end
  if guess then guess.drawn=nil end

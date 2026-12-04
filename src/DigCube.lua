@@ -1263,8 +1263,14 @@ D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5,throw=48} -- cen
 -- reach (studs from you to the point); a cell takes `hits` blows plus a
 -- little for depth and hard ground; blows landed in rhythm (each within
 -- combo.window of the last) grow by combo.step, up to combo.max steps.
-D.SHOVEL={reach=15,drop=14,cooldown=.2,pickup=8,hits=2,maxHits=5,forget=8,stick=0,
- combo={window=.8,step=.25,max=4}}
+-- (Owner, Dec 3: "you can just spam ... it highlights cells far away from
+-- you, break is not synced up with hitting": reach 15 -> 10 (the cells next
+-- to you), the cooldown follows the slower blow (CrewView SWING .46), and
+-- the combo adds nothing (step 0): a blow is the pickaxe's power, the same
+-- on the client and here, so the client knows which blow breaks the cell.
+-- With no doubled blows a cell takes at most 4.)
+D.SHOVEL={reach=10,drop=14,cooldown=.3,pickup=8,hits=2,maxHits=4,forget=8,stick=0,
+ combo={window=.8,step=0,max=0}}
 function D.shovelHits(cube: any,id: number): number
  local c=cube.cells[id]
  -- Deep-coloured ground takes up to 2 more blows (D.groundTough).

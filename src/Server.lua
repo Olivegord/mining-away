@@ -10732,6 +10732,9 @@ function scene.zoneStep(_dt: number)
   scene.plotDisplayStep(p)
   local depth=Shops.gearValue(profile,'depth')
   if p.digDepth~=depth then p.digDepth=depth;p.player:SetAttribute('MA_DigDepth',depth) end
+  -- (The client counts its own blows with it: CrewView biteShovel.)
+  local pickPower=Shops.pick(profile).power
+  if p.pickPower~=pickPower then p.pickPower=pickPower;p.player:SetAttribute('MA_PickPower',pickPower) end
   -- Orders: a new day's three, the levels, and what the client draws.
   for _,q in pairs(profiles) do if q~=p and not q.leaving then scene.friendsWith(p,q) end end
   local Orders=Shops.Orders
