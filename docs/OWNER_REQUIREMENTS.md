@@ -6,6 +6,8 @@ Then, of the first screen (a map of squares): "yeah well it should be a replica 
 
 Then, of the table: "in the hologram remove teh war table, and just have it be the pieces extending all the way down. also remove all the texture variation within the cells. eahc cell of each rock type should be one color. also in the ui you are saying n/10 like 3 different places. change teh bottom text to say not enough cores, and the /10 bar to have no limit or the unfliied circles. just show only the circles you have".
 
+Then: "no. you still have cell color variation"; "also you can keep the colors of not unlocked ones, just make sure they are DARKENNED"; "make the area you have unlocked have an outline"; "hmm. only highlight the top faces. that looks confusing"; "also make eveyrthing else darker. i knwo i said that already but i cant really tell at all. and also a bit transparent too".
+
 Read: areas stop opening by themselves at a drone count; you open them at a shop, free, once you have the cores (one a drone for now; merged, coloured cores are later work and are not built). The explanation was left open: chosen here, a shield that drone cores power (the Shield Shop), which also says why nothing is spent and why locked ground hurts. The circles are an exception to "no rounded corners", because a core is a sphere. Built in [PROJECT_STATE](PROJECT_STATE.md).
 
 ## December 3 — friends the Bee Swarm way: small kindnesses; plot displays of what you have
