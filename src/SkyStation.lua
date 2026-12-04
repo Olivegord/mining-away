@@ -77,10 +77,11 @@ function S.mount(D,map)
   -- more like other games": the drilling beams' four-point star image
   -- (Presentation MINING_STAR) floats STAR_Y over the pad; a thin beam fades
   -- in from above it.)
-  local STAR_Y,STAR=7,13
-  local a0=Instance.new('Attachment');a0.Name='Foot';a0.Position=Vector3.new(0,STAR_Y+STAR*.3,0);a0.Parent=base
+  -- (13 studs across was a dot from 200 studs and a .5 beam did not show.)
+  local STAR_Y,STAR=17,30
+  local a0=Instance.new('Attachment');a0.Name='Foot';a0.Position=Vector3.new(0,STAR_Y+STAR*.25,0);a0.Parent=base
   local a1=Instance.new('Attachment');a1.Name='Head';a1.Position=Vector3.new(0,h,0);a1.Parent=base
-  for _,b in ipairs({{'Glow',1.6,MINT,.86},{'Core',.5,Color3.fromRGB(226,255,238),.2}}) do
+  for _,b in ipairs({{'Glow',2.4,MINT,.78},{'Core',.8,Color3.fromRGB(226,255,238),.05}}) do
    local beam=Instance.new('Beam');beam.Name=b[1];beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=1
    beam.Width0=b[2];beam.Width1=b[2]*.5;beam.Color=ColorSequence.new(b[3]);beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=2
    beam:SetAttribute('Base',b[4])
