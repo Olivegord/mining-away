@@ -801,7 +801,10 @@ function V.areas(o)
  -- (A locked cell keeps its biome's colour, darkened: owner, Dec 3, "you
  -- can keep the colors of not unlocked ones, just make sure they are
  -- DARKENNED". First each had its own grey, then all one grey.)
- local function dark(c) return c:Lerp(Color3.fromRGB(18,16,26),.62) end
+ -- (Then: "make everything else darker ... i cant really tell at all. and
+ -- also a bit transparent too": far darker, and a third see-through.)
+ local LOCKED_T=.35
+ local function dark(c) return c:Lerp(Color3.fromRGB(10,9,16),.82) end
  -- The hologram (owner, Dec 3, later: "remove the war table, and just have
  -- it be the pieces extending all the way down. also remove all the texture
  -- variation within the cells. each cell of each rock type should be one
@@ -884,6 +887,7 @@ function V.areas(o)
   for i,part in ipairs(cell.parts) do
    part.Color=color or (locked and cell.grey or cell.color)
    part.CFrame=locked and cell.rest[i]+RISE or cell.rest[i]
+   part.Transparency=(locked and not color) and LOCKED_T or 0
   end
   local home=(not locked) and self.opened or nil
   for _,cap in ipairs(cell.caps) do if cap.Parent~=home then cap.Parent=home end end
