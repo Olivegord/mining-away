@@ -640,11 +640,15 @@ function V.stock(o)
  end)
  gui:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() if gui.Enabled then layout() end end)
  -- Over the kiosk: the countdown, a floating outlined word.
- local sign=fnew('BillboardGui',o.parent,{Name='StockRestock',Size=UDim2.fromOffset(220,64),StudsOffsetWorldSpace=Vector3.new(0,12,0),
-  LightInfluence=0,MaxDistance=140,ResetOnSpawn=false,Enabled=false})
- local signTitle=Flat.label(sign,'STOCK',26,Flat.VIVID.sky,{Size=UDim2.new(1,0,.55,0)})
+ -- (Owner, Dec 3: "why does stock have its own ui": at a fixed size on
+ -- screen it sat in the HUD's column like a HUD thing. It is sized in studs
+ -- now, so it is a sign on the kiosk that shrinks with distance, and it is
+ -- only there when you are near.)
+ local sign=fnew('BillboardGui',o.parent,{Name='StockRestock',Size=UDim2.fromScale(11,3.2),StudsOffsetWorldSpace=Vector3.new(0,9,0),
+  LightInfluence=0,MaxDistance=70,ResetOnSpawn=false,Enabled=false})
+ local signTitle=Flat.label(sign,'SHELLS',26,Flat.VIVID.sky,{Size=UDim2.new(1,0,.55,0),TextScaled=true})
  Flat.shine(signTitle,Flat.VIVID.sky)
- local signTime=Flat.label(sign,'',18,FC.white or Color3.new(1,1,1),{Position=UDim2.fromScale(0,.55),Size=UDim2.new(1,0,.45,0)})
+ local signTime=Flat.label(sign,'',18,FC.white or Color3.new(1,1,1),{Position=UDim2.fromScale(0,.58),Size=UDim2.new(1,0,.4,0),TextScaled=true})
  -- Each fifth of a second: the countdown, the restock, walking away.
  local last=0
  RS.Heartbeat:Connect(function()

@@ -13,7 +13,7 @@ local Flat=Shops.Flat
 local Orders=Shops.Orders
 local V={}
 V.WIDTH=250
-V.BAR=120
+V.BAR=140
 local GOLD=Flat.VIVID.cash
 local SKY=Flat.VIVID.sky
 local GO=Flat.VIVID.go
@@ -29,7 +29,7 @@ function V.new(o: any)
  local function fit()
   local cam=workspace.CurrentCamera
   local h=cam and cam.ViewportSize.Y or 900
-  scale.Scale=math.clamp(h/900,.62,1)
+  scale.Scale=math.clamp(h/900,.8,1)
  end
  fit()
  if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal('ViewportSize'):Connect(fit) end
@@ -40,9 +40,9 @@ function V.new(o: any)
  local folded=true
  local render
  -- the head: ORDERS and the fold button
- Flat.label(root,'ORDERS',15,WHITE,{Size=UDim2.fromOffset(V.WIDTH-30,22),TextXAlignment=Enum.TextXAlignment.Right})
+ Flat.label(root,'ORDERS',18,WHITE,{Size=UDim2.fromOffset(V.WIDTH-32,24),TextXAlignment=Enum.TextXAlignment.Right})
  local fold
- fold=Flat.button(root,{size=UDim2.fromOffset(20,20),pos=UDim2.fromOffset(V.WIDTH-20,1),color=Flat.C.coal,text='+',textSize=16,
+ fold=Flat.button(root,{size=UDim2.fromOffset(24,24),pos=UDim2.fromOffset(V.WIDTH-24,0),color=Flat.C.coal,text='+',textSize=18,
   onClick=function()
    folded=not folded
    fold.set(folded and '+' or '-')
@@ -58,7 +58,7 @@ function V.new(o: any)
   local raw=player:GetAttribute('MA_Orders')
   local ok,state=pcall(function() return Http:JSONDecode(raw) end)
   if not ok or type(state)~='table' or type(state.story)~='number' then return end
-  local y=28
+  local y=32
   local shown=0
   local list=Orders.list(state,player.UserId)
   local open=0
@@ -69,7 +69,7 @@ function V.new(o: any)
    if folded and not done and shown>0 then continue end
    if not done then shown+=1 end
    local def=entry.def
-   words(def.title,15,def.daily and SKY or GOLD,y,20);y+=21
+   words(def.title,20,def.daily and SKY or GOLD,y,24);y+=26
    if done then
     local reward=def.reward or {}
     local text='CLAIM $'..tostring(reward.cash or 0)
@@ -90,10 +90,10 @@ function V.new(o: any)
     for i,task in ipairs(def.tasks) do
      local have=math.min(task.n,math.floor(entry.prog[i] or 0))
      local full=have>=task.n
-     words(string.format('%s  %d/%d',task.text,have,task.n),13,full and GO or WHITE,y,16);y+=17
-     local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.BAR,4),Position=UDim2.fromOffset(V.WIDTH-V.BAR,y),BackgroundTransparency=.45})
+     words(string.format('%s  %d/%d',task.text,have,task.n),17,full and GO or WHITE,y,20);y+=21
+     local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.BAR,5),Position=UDim2.fromOffset(V.WIDTH-V.BAR,y),BackgroundTransparency=.45})
      if have>0 then Flat.block(track,GO,{Size=UDim2.new(have/task.n,0,1,0)}) end
-     y+=9
+     y+=11
     end
     y+=6
    end
