@@ -209,10 +209,10 @@ function Stands.areaStation(map)
  local core=Instance.new('Part');core.Name='AreaCore';core.Shape=Enum.PartType.Ball;core.Anchored=true
  core.CanCollide=false;core.CanTouch=false;core.CanQuery=false;core.CastShadow=false
  core.Material=Enum.Material.SmoothPlastic;core.Color=Color3.new(1,1,1);core.Size=Vector3.new(2.6,2.6,2.6)
- core.CFrame=CFrame.new(at.X,top+T.height+7.5,at.Z)
+ core.CFrame=CFrame.new(at.X,top+T.height+14,at.Z) -- (over the shop's camera, so it never hides the map)
  local outline=Instance.new('Highlight');outline.FillTransparency=1;outline.OutlineColor=CORE_INK;outline.OutlineTransparency=0
  outline.DepthMode=Enum.HighlightDepthMode.Occluded;outline.Parent=core
- local light=Instance.new('PointLight');light.Color=Color3.fromRGB(190,220,255);light.Brightness=1.2;light.Range=22;light.Shadows=false;light.Parent=core
+ local light=Instance.new('PointLight');light.Color=Color3.fromRGB(190,220,255);light.Brightness=1.2;light.Range=30;light.Shadows=false;light.Parent=core
  -- (The name hangs from the core: the table is a cylinder lying on its
  -- side, and an offset from it came out sideways.)
  board.Adornee=core;board.Parent=core

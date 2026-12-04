@@ -787,7 +787,7 @@ function V.areas(o)
  local function plain(parent,text,size,color,props)
   local t=Flat.text(parent,text,size,color or WHITE,props)
   t.FontFace=props and props.FontFace or Flat.HEAVY
-  Flat.outline(t,size>=24 and 3 or 2)
+  Flat.outline(t,size>=24 and 3 or size>=18 and 2 or 1.5)
   return t
  end
  plain(panel,'SHIELD SHOP',32,WHITE,{Name='Title',Size=UDim2.new(1,-48,0,40),ZIndex=3})
