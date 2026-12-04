@@ -749,22 +749,21 @@ end
 -- in this shop if you have the correct amount of drone points. there is then
 -- a nice animation and those cells turn from grey to their correct color").
 -- Like the Stock Shop there is no panel: over the dimmed world float the
--- shop's name and one line saying what a shield is; on the left the map,
--- this server's biome cells as small squares (the ground you can stand on
--- in its colours, shielded-off ore ground grey, the next area breathing);
+-- shop's name and one line saying what a shield is; on the left the map
+-- (below: the ground itself, small, with locked ore ground grey and the
+-- next area breathing);
 -- on the right your drone cores as circles (Flat.cores: whole ones you
 -- have, hollow ones the next area still needs), the ore areas in order and
 -- one button that says what it will do. An unlock washes that area's cells
 -- white and into their colours, outward from the middle, under its name.
 function V.areas(o)
- local self={runs={},rows={}}
+ local self={cells={},rows={},serial=0}
  local D=o.dig
  local gui=fnew('ScreenGui',o.parent,{Name='ShieldShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
  local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Flat.INK,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
  local scale=fnew('UIScale',panel,{})
- local N,PX=56,6 -- the map: N squares a side, PX pixels each
- local MAP,SIDE,GAP,TOP=N*PX,264,24,88
+ local MAP,SIDE,GAP,TOP=336,264,24,88
  local W,H=MAP+GAP+SIDE,TOP+MAP
  panel.Size=UDim2.fromOffset(W,H)
  local WHITE=Color3.new(1,1,1)
@@ -784,7 +783,34 @@ function V.areas(o)
  Flat.cross(close.root,FC.bone,2)
  -- The map.
  local map=fnew('Frame',panel,{Name='Map',Position=UDim2.fromOffset(0,TOP),Size=UDim2.fromOffset(MAP,MAP),BackgroundColor3=DEEP,ZIndex=3,ClipsDescendants=true})
- local cells=fnew('Frame',map,{Name='Cells',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4})
+ -- The map is a replica of the ground (owner, Dec 3: "it should be a
+ -- replica of the map"; first it was squares sampled from the biomes). The
+ -- ground is made of parts, so the map is too: every colour patch of every
+ -- cell (DigCube.biomePatches, the very polygons the server lays as the
+ -- ground's slabs) as flat wedges in a viewport seen from straight above,
+ -- north up, lit flat so each shows its own colour. Over it a second
+ -- viewport holds one grey lid per ore cell (DigCube.biomePoly): a locked
+ -- cell's lid is solid, the next area's thins and thickens, and an unlock
+ -- turns the lids white and fades them off the colours underneath. Only
+ -- the lids ever change, so the big viewport is drawn once.
+ local function port(name,zindex)
+  local vp=fnew('ViewportFrame',map,{Name=name,BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=zindex,Active=false,
+   Ambient=WHITE,LightColor=Color3.new(0,0,0)})
+  local cam=Instance.new('Camera');cam.FieldOfView=20;cam.Parent=vp;vp.CurrentCamera=cam
+  return fnew('Folder',vp,{Name='Parts'}),cam
+ end
+ local ground,groundCam=port('Ground',4)
+ local lids,lidCam=port('Lids',5)
+ local function wedge(w,color,parent)
+  local part=Instance.new('WedgePart')
+  part.Anchored=true;part.Material=Enum.Material.SmoothPlastic;part.Color=color
+  part.TopSurface=Enum.SurfaceType.Smooth;part.BottomSurface=Enum.SurfaceType.Smooth
+  part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
+  part.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
+   Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
+  part.Parent=parent
+  return part
+ end
  local you=fnew('Frame',map,{Name='You',AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(8,8),BackgroundColor3=WHITE,ZIndex=7,Visible=false})
  Flat.outline(you,2,Flat.CORE_INK)
  local flash=fnew('Frame',map,{Name='Flash',Size=UDim2.fromScale(1,1),BackgroundColor3=WHITE,BackgroundTransparency=1,ZIndex=8,Active=false})
@@ -795,38 +821,51 @@ function V.areas(o)
  local function oreColor(ore) local c=D.ORES[ore].color;return Color3.fromRGB(c[1],c[2],c[3]) end
  -- (Shut cells are not one grey: each cell its own, so the cells still show.)
  local function grey(k) local g=(86+((k*7)%5)*9)/255;return Color3.new(g,g,math.min(1,g*1.07)) end
- -- This server's cells, as runs of squares along each row (a few hundred
- -- frames, not N x N). Made once the biomes are (again if the seed changed).
+ -- Made once the biomes are (again if the seed changed): the lids at once,
+ -- the ground a few hundred parts a frame behind them.
  local function build()
   if not D.BIOME_SEEDS then local seed=o.seed();if type(seed)=='number' then D.useBiomes(seed) end end
   if not D.BIOME_SEEDS then return false end
   if self.builtFor==D.biomeSeed then return true end
   self.builtFor=D.biomeSeed
-  cells:ClearAllChildren();table.clear(self.runs)
-  local half=D.GROUND_HALF
-  local step=half*2/N
-  for j=0,N-1 do
-   local z=-half+(j+.5)*step
-   local from,lastK,lastS=0,nil,nil
-   local function flush(i)
-    if not lastK then return end
-    local b=D.BIOMES[lastS[3]]
-    local cx=-half+((from+i)/2)*step
-    local color=Color3.fromRGB(lastS[5],lastS[6],lastS[7])
-    local f=fnew('Frame',cells,{Position=UDim2.fromOffset(from*PX,j*PX),Size=UDim2.fromOffset((i-from)*PX,PX),BackgroundColor3=color,ZIndex=4})
-    table.insert(self.runs,{frame=f,ore=b and b.ore or nil,color=color,grey=grey(lastK),dist=math.sqrt(cx*cx+z*z)})
+  self.serial+=1
+  local serial=self.serial
+  ground:ClearAllChildren();lids:ClearAllChildren();table.clear(self.cells)
+  local view=CFrame.lookAt(Vector3.new(0,D.GROUND_HALF/math.tan(math.rad(10)),0),Vector3.zero,Vector3.new(0,0,-1))
+  groundCam.CFrame=view;lidCam.CFrame=view
+  for k,seed in ipairs(D.BIOME_SEEDS) do
+   local b=D.BIOMES[seed[3]]
+   if k~=D.HUB_K and b and b.ore and b.ore>Shops.AREA_FIRST then
+    local cell={parts={},ore=b.ore,grey=grey(k),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
+    local poly=D.biomePoly(k)
+    if #poly>=3 then for _,w in ipairs(D.polyWedges(poly,40,41)) do table.insert(cell.parts,wedge(w,cell.grey,lids)) end end
+    table.insert(self.cells,cell)
    end
-   for i=0,N-1 do
-    local s,k=D.biomeAt(-half+(i+.5)*step,z)
-    if k~=lastK then flush(i);from,lastK,lastS=i,k,s end
-   end
-   flush(N)
   end
+  task.spawn(function()
+   local made=0
+   for k in ipairs(D.BIOME_SEEDS) do
+    if serial~=self.serial then return end
+    local holder=Instance.new('Folder');holder.Name='R'..k
+    for _,pt in ipairs(D.biomePatches(k)) do
+     if #pt.poly>=3 then
+      -- (A lifted patch, the plots' grey, well clear of what it lies on.)
+      local top=(pt.lift or 0)*60
+      for _,w in ipairs(D.polyWedges(pt.poly,top-1,top)) do wedge(w,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),holder);made+=1 end
+     end
+    end
+    holder.Parent=ground
+    if made>=500 then made=0;task.wait() end
+   end
+  end)
   return true
  end
+ local function lid(cell,color,t)
+  for _,part in ipairs(cell.parts) do part.Color=color;part.Transparency=t end
+ end
  local function paintMap(open)
-  for _,r in ipairs(self.runs) do
-   if not r.busy then r.frame.BackgroundColor3=(r.ore and r.ore>open) and r.grey or r.color end
+  for _,c in ipairs(self.cells) do
+   if not c.busy then lid(c,c.grey,c.ore>open and 0 or 1) end
   end
  end
  -- The side: your cores, the areas, the button.
@@ -892,20 +931,20 @@ function V.areas(o)
   self.have=have
   paintMap(open)
  end
- -- An area opens: its cells go white and settle into their colours, the
+ -- An area opens: its cells' lids go white and fade off their colours, the
  -- nearest first; its name lands over the map; rising ticks and a chime.
  function self:reveal(ore)
   local info=D.ORES[ore];if not info then return end
   local color=oreColor(ore)
   local first,last=math.huge,0
-  for _,r in ipairs(self.runs) do if r.ore==ore then first=math.min(first,r.dist);last=math.max(last,r.dist) end end
-  for _,r in ipairs(self.runs) do
-   if r.ore==ore then
-    r.busy=true
-    task.delay(.25+(r.dist-first)/math.max(1,last-first)*1.1,function()
-     r.busy=nil
-     if not r.frame.Parent then return end
-     r.frame.BackgroundColor3=WHITE;tween(r.frame,.8,{BackgroundColor3=r.color})
+  for _,c in ipairs(self.cells) do if c.ore==ore then first=math.min(first,c.dist);last=math.max(last,c.dist) end end
+  for _,c in ipairs(self.cells) do
+   if c.ore==ore then
+    c.busy=true
+    task.delay(.25+(c.dist-first)/math.max(1,last-first)*1.1,function()
+     lid(c,WHITE,0)
+     for _,part in ipairs(c.parts) do tween(part,.9,{Transparency=1},Enum.EasingStyle.Quad) end
+     task.delay(1,function() c.busy=nil;lid(c,c.grey,1) end)
     end)
    end
   end
@@ -970,9 +1009,9 @@ function V.areas(o)
  RS.RenderStepped:Connect(function()
   if not gui.Enabled then return end
   if self.next then
-   local k=(self.ready and .3 or .1)*(.5+.5*math.sin(os.clock()*(self.ready and 3.2 or 1.8)))
-   for _,r in ipairs(self.runs) do
-    if r.ore==self.next and not r.busy then r.frame.BackgroundColor3=r.grey:Lerp(r.color,k) end
+   local k=(self.ready and .5 or .16)*(.5+.5*math.sin(os.clock()*(self.ready and 3.2 or 1.8)))
+   for _,c in ipairs(self.cells) do
+    if c.ore==self.next and not c.busy then lid(c,c.grey,k) end
    end
   end
  end)
@@ -982,10 +1021,10 @@ function V.areas(o)
   last=os.clock()
   local p=o.profile()
   if p and (o.cores()~=self.have or (self.pending and os.clock()-self.pending>4)) then self:paint(p) end
-  if #self.runs==0 and build() and p then self:paint(p) end
+  if not self.builtFor and build() and p then self:paint(p) end
   local root=o.root()
   local half=D.GROUND_HALF
-  you.Visible=root~=nil and #self.runs>0
+  you.Visible=root~=nil and self.builtFor~=nil
   if root then
    you.Position=UDim2.fromScale(math.clamp((root.Position.X+half)/(half*2),0,1),math.clamp((root.Position.Z+half)/(half*2),0,1))
   end
