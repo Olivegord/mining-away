@@ -143,19 +143,19 @@ local function stockKiosk(map,station,gear)
 end
 -- The Shield Shop (owner, Dec 3; Shops.unlockArea): where drone cores
 -- extend your shield over the next ore area. It is a war table (owner:
--- "how about like a war table thing where it is a hologram"): a round dark
--- table on the station's one free spoke (112.5 degrees, r 85, across the
+-- "how about like a war table thing where it is a hologram"), since made
+-- of the map alone (below), on the station's one free spoke (112.5 degrees, r 85, across the
 -- walkway from the Stock Shop), on a slab like the others (made here; the
 -- authored map has none on that spoke). Each client floats its own small
 -- copy of the ground over it (ShopView.areas: what is locked differs by
 -- player). Over the table hangs a drone core, a white sphere outlined in
 -- black as the cores are drawn everywhere, lighting it. Interaction
--- 'Areas' opens ShopView.areas. The station part is the table; its
--- attributes say where the hologram goes (HoloY: its height over the
--- part's middle; HoloSize: studs across).
+-- 'Areas' opens ShopView.areas. The station part's attributes say where
+-- the hologram goes (HoloY: its top over the part's middle; HoloDepth:
+-- how far down it runs; HoloSize: studs across).
 local AREA_ANGLE,AREA_R=math.rad(112.5),85
 local CORE_INK=Color3.fromRGB(24,22,28)
-Stands.AREA_TABLE={height=3.2,across=15,map=10}
+Stands.AREA_TABLE={height=3.2,map=10}
 function Stands.areaStation(map)
  local T=Stands.AREA_TABLE
  local slab=map:FindFirstChild('AreaSlab',true)
@@ -172,23 +172,17 @@ function Stands.areaStation(map)
  local top=slab.Position.Y+slab.Size.Y/2
  local at=Vector3.new(slab.Position.X,top+T.height/2,slab.Position.Z)
  for _,name in ipairs({'AreaKiosk','AreaCore','AreaTableTop','AreaTableRim'}) do local old=map:FindFirstChild(name);if old then old:Destroy() end end
- local function disc(name,y,thick,across,color,material)
-  local d=Instance.new('Part');d.Name=name;d.Shape=Enum.PartType.Cylinder;d.Anchored=true;d.CanTouch=false;d.CastShadow=true
-  d.TopSurface=Enum.SurfaceType.Smooth;d.BottomSurface=Enum.SurfaceType.Smooth
-  d.Material=material or Enum.Material.SmoothPlastic;d.Color=color;d.Size=Vector3.new(thick,across,across)
-  d.CFrame=CFrame.new(at.X,y,at.Z)*CFrame.Angles(0,0,math.pi/2)
-  return d
- end
  local found=map:FindFirstChild('AreaStation')
  if found then found:Destroy() end
- -- The table: a dark drum, a bone rim round its top, a deep blue glass the
- -- hologram stands over.
- local station=disc('AreaStation',at.Y,T.height,T.across,Color3.fromRGB(44,42,50))
- station.CanCollide=true
+ -- (Owner, Dec 3, later: "in the hologram remove the war table, and just
+ -- have it be the pieces extending all the way down". There is no table:
+ -- the map's cells stand on the slab as columns, each client's own. The
+ -- station is the unseen block they fill, square to the world as the map
+ -- is, so you walk round it and not through it.)
+ local station=Instance.new('Part');station.Name='AreaStation';station.Anchored=true;station.CanTouch=false;station.CastShadow=false
+ station.Transparency=1;station.CanCollide=true;station.Size=Vector3.new(T.map,T.height,T.map);station.CFrame=CFrame.new(at)
  station:SetAttribute('Interaction','Areas')
- station:SetAttribute('HoloY',T.height/2+1.1);station:SetAttribute('HoloSize',T.map)
- local rim=disc('AreaTableRim',top+T.height+.1,.2,T.across+.5,Color3.fromRGB(240,238,232));rim.CanCollide=false;rim.Parent=map
- local glass=disc('AreaTableTop',top+T.height+.22,.06,T.across-.8,Color3.fromRGB(22,30,62),Enum.Material.Glass);glass.CanCollide=false;glass.Reflectance=.08;glass.Parent=map
+ station:SetAttribute('HoloY',T.height/2);station:SetAttribute('HoloDepth',T.height);station:SetAttribute('HoloSize',T.map)
  local prompt=Instance.new('ProximityPrompt')
  prompt.ActionText='Open';prompt.ObjectText='Shield Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=15
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true

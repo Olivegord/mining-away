@@ -752,23 +752,19 @@ end
 -- (owner: "it should be a replica of the map"; "we dont even need viewport
 -- then ... a war table thing where it is a hologram"; "because it is actual
 -- 3d pieces, you can make the pieces in the hologram move downwards a bit
--- along with being colored so the uncolored cells form walls"). The ground
--- is made of parts, so the hologram is the ground again, small: every
--- colour patch of every cell (DigCube.biomePatches, the very polygons the
--- server lays as the ground's slabs) as a thin floor in its true colours
--- (lit, they burned out to yellow), north to the north. Each ore cell you have not opened stands on it as a grey block
--- (DigCube.biomePoly), so locked ground is walls round the open floor. An
--- unlock turns that area's blocks white and sinks them into the floor,
--- nearest first, and the colours are there. It is each client's own (what
--- is locked differs by player), built once you are on the server and
--- always there to walk past.
+-- along with being colored so the uncolored cells form walls"). It is the
+-- map's cells as columns standing on the shop's slab, north to the north
+-- (below). An unlock turns that area's walls white and sinks them level
+-- with the open ground as they take their colour, nearest first. It is
+-- each client's own (what is locked differs by player), built once you
+-- are on the server and always there to walk past.
 -- Opening the shop turns the camera down onto the table and floats beside
 -- it the shop's name, one line saying what a shield is, your drone cores
 -- as circles (Flat.cores: whole ones you have, hollow ones the next area
 -- still needs), the ore areas in order and one button that says what it
 -- will do. The next area's blocks thin and thicken while it is open.
 function V.areas(o)
- local self={cells={},rows={},serial=0}
+ local self={cells={},rows={}}
  local D=o.dig
  local gui=fnew('ScreenGui',o.parent,{Name='ShieldShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
  -- (Nothing dims or blurs: the table is what you are looking at. The veil
@@ -804,12 +800,18 @@ function V.areas(o)
  local function oreColor(ore) local c=D.ORES[ore].color;return Color3.fromRGB(c[1],c[2],c[3]) end
  -- (Locked blocks are not one grey: each cell its own, so the cells show.)
  local function grey(k) local g=(96+((k*7)%5)*11)/255;return Color3.new(g,g,math.min(1,g*1.07)) end
- -- The hologram. WALL: how tall a locked cell stands over the floor.
- local WALL,FLOOR=.42,.05
- local function piece(w,at,color,material,parent)
+ -- The hologram (owner, Dec 3, later: "remove the war table, and just have
+ -- it be the pieces extending all the way down. also remove all the texture
+ -- variation within the cells. each cell of each rock type should be one
+ -- color"). Every cell is one column from the slab up (DigCube.biomePoly), in
+ -- its biome's one colour; a cell you have not opened is grey and stands
+ -- WALL taller, so locked ground is walls round the open ground. A few
+ -- hundred parts in all (the colour patches were about 6,700).
+ local WALL=.7
+ local function piece(w,at,color,parent)
   local part=Instance.new('WedgePart')
   part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.CastShadow=false
-  part.Material=material;part.Color=color
+  part.Material=Enum.Material.SmoothPlastic;part.Color=color
   part.TopSurface=Enum.SurfaceType.Smooth;part.BottomSurface=Enum.SurfaceType.Smooth
   part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
   part.CFrame=CFrame.fromMatrix(at+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
@@ -817,79 +819,60 @@ function V.areas(o)
   part.Parent=parent
   return part
  end
+ -- A biome's one colour (both meadows the same green).
+ local function kindColor(kind)
+  local b=D.BIOMES[kind]
+  local c=D.BIOME_COLORS[b and b.grass and 3 or kind]
+  c=c and c[2] or {150,152,156}
+  return Color3.fromRGB(c[1],c[2],c[3])
+ end
  local function build()
   if not D.BIOME_SEEDS then local seed=o.seed();if type(seed)=='number' then D.useBiomes(seed) end end
   local stand=o.station()
   if not D.BIOME_SEEDS or not stand then return false end
   if self.builtFor==D.biomeSeed and self.holo and self.holo.Parent then return true end
   self.builtFor=D.biomeSeed
-  self.serial+=1
-  local serial=self.serial
   if self.holo then self.holo:Destroy() end
   for k in pairs(self.cells) do self.cells[k]=nil end
   local across=stand:GetAttribute('HoloSize') or 10
-  local at=stand.Position+Vector3.new(0,stand:GetAttribute('HoloY') or 2.7,0)
+  local depth=stand:GetAttribute('HoloDepth') or 3.2
+  local at=stand.Position+Vector3.new(0,stand:GetAttribute('HoloY') or 1.6,0)
   local k0=across/(D.GROUND_HALF*2)
   self.center,self.across,self.k0=at,across,k0
   local holo=Instance.new('Folder');holo.Name='ShieldHologram'
   self.holo=holo
-  local function small(poly)
-   local out={}
-   for i,pt in ipairs(poly) do out[i]={pt[1]*k0,pt[2]*k0} end
-   return out
-  end
-  -- A pale sheet of light under the floor, a little wider: its edge.
-  local sheet=Instance.new('Part');sheet.Name='Sheet';sheet.Anchored=true;sheet.CanCollide=false;sheet.CanQuery=false;sheet.CanTouch=false;sheet.CastShadow=false
-  sheet.Material=Enum.Material.Neon;sheet.Color=Color3.fromRGB(130,196,255);sheet.Transparency=.45
-  sheet.Size=Vector3.new(across+.3,.02,across+.3);sheet.CFrame=CFrame.new(at-Vector3.new(0,FLOOR+.02,0));sheet.Parent=holo
   -- Where you are: a small white block.
   local you=Instance.new('Part');you.Name='You';you.Anchored=true;you.CanCollide=false;you.CanQuery=false;you.CanTouch=false;you.CastShadow=false
-  you.Material=Enum.Material.Neon;you.Color=WHITE;you.Size=Vector3.new(.16,.16,.16);you.CFrame=CFrame.new(at);you.Parent=holo
+  you.Material=Enum.Material.Neon;you.Color=WHITE;you.Size=Vector3.new(.18,.18,.18);you.CFrame=CFrame.new(at);you.Parent=holo
   self.you=you
-  local blocks=Instance.new('Folder');blocks.Name='Locked';blocks.Parent=holo
   for k,seed in ipairs(D.BIOME_SEEDS) do
    local b=D.BIOMES[seed[3]]
-   if k~=D.HUB_K and b and b.ore and b.ore>Shops.AREA_FIRST then
-    local cell={parts={},rest={},ore=b.ore,grey=grey(k),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
-    local poly=D.biomePoly(k)
-    if #poly>=3 then
-     for _,w in ipairs(D.polyWedges(small(poly),.004,WALL)) do
-      local part=piece(w,at,cell.grey,Enum.Material.SmoothPlastic,blocks)
-      table.insert(cell.parts,part);table.insert(cell.rest,part.CFrame)
-     end
+   local poly=D.biomePoly(k)
+   if #poly>=3 then
+    local cell={parts={},rest={},ore=b and b.ore or 0,color=kindColor(seed[3]),grey=grey(k),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
+    local small={}
+    for i,pt in ipairs(poly) do small[i]={pt[1]*k0,pt[2]*k0} end
+    for _,w in ipairs(D.polyWedges(small,-depth,0)) do
+     local part=piece(w,at,cell.color,holo)
+     table.insert(cell.parts,part);table.insert(cell.rest,part.CFrame)
     end
     table.insert(self.cells,cell)
    end
   end
   holo.Parent=o.fx
-  -- The floor, a few hundred parts a frame.
-  task.spawn(function()
-   local made=0
-   for k in ipairs(D.BIOME_SEEDS) do
-    if serial~=self.serial or not holo.Parent then return end
-    local region=Instance.new('Folder');region.Name='R'..k
-    for _,pt in ipairs(D.biomePatches(k)) do
-     if #pt.poly>=3 then
-      -- (A lifted patch, the plots' grey, a hair over what it lies on.)
-      local top=(pt.lift or 0)*.1
-      for _,w in ipairs(D.polyWedges(small(pt.poly),top-FLOOR,top)) do
-       piece(w,at,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),Enum.Material.SmoothPlastic,region);made+=1
-      end
-     end
-    end
-    region.Parent=holo
-    if made>=400 then made=0;task.wait() end
-   end
-  end)
   return true
  end
- -- A cell's block: its colour and how solid, standing at its full height.
- local function block(cell,color,t)
-  for i,part in ipairs(cell.parts) do part.Color=color;part.Transparency=t;part.CFrame=cell.rest[i] end
+ -- A cell as locked (grey, standing tall) or open (its colour, down).
+ local RISE=Vector3.new(0,WALL,0)
+ local function stand(cell,locked,color)
+  for i,part in ipairs(cell.parts) do
+   part.Color=color or (locked and cell.grey or cell.color)
+   part.CFrame=locked and cell.rest[i]+RISE or cell.rest[i]
+  end
  end
  local function paintMap(open)
   for _,c in ipairs(self.cells) do
-   if not c.busy then block(c,c.grey,c.ore>open and 0 or 1) end
+   if not c.busy then stand(c,c.ore>open) end
   end
  end
  -- The side: your cores, the areas, the button.
@@ -920,7 +903,7 @@ function V.areas(o)
   if have<need then
    shake(act.root)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
-   o.notify('Need '..(need-have)..' more drone cores');return
+   o.notify('Not enough drone cores');return
   end
   if o.send(ore) then self.pending=os.clock();act.set('···') end
  end
@@ -934,9 +917,10 @@ function V.areas(o)
   self.ready=nextOre~=nil and have>=need
   paintMap(open)
   if not gui.Enabled then return end
-  -- (Hollow circles: what the next area still needs.)
-  cores.set(nextOre and math.max(need,have) or have,16,SIDE-4,have)
-  coresText.Text='Drone cores: '..have..(nextOre and (' / '..need) or '')
+  -- (Owner, Dec 3, later: "you are saying n/10 like 3 different places ...
+  -- just show only the circles you have". What an area takes is on its row.)
+  cores.set(have,16,SIDE-4)
+  coresText.Text='Drone cores: '..have
   for ore,row in ipairs(self.rows) do
    local isOpen=ore<=open
    local c=oreColor(ore)
@@ -952,13 +936,13 @@ function V.areas(o)
   local can=self.ready
   if self.pending and os.clock()-self.pending>4 then self.pending=nil end
   if not self.pending then
-   act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].name)..' · FREE') or ((need-have)..' MORE CORES'))
+   act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].name)..' · FREE') or 'NOT ENOUGH CORES')
   end
   act.set(nil,DEEP,can and Flat.ON_MESH.mint or (nextOre and RED or WHITE),can)
   act.root.BackgroundTransparency=can and 0 or .2
  end
- -- An area opens: its blocks go white and sink into the floor, the nearest
- -- first, leaving its colours; its name lands on the screen; rising ticks
+ -- An area opens: its walls go white and sink level with the open ground
+ -- into their colour, the nearest first; its name lands on the screen; rising ticks
  -- and a chime.
  function self:reveal(ore)
   local info=D.ORES[ore];if not info then return end
@@ -968,19 +952,14 @@ function V.areas(o)
   for _,c in ipairs(self.cells) do
    if c.ore==ore then
     c.busy=true
-    block(c,c.grey,0)
+    stand(c,true)
     task.delay(.3+(c.dist-first)/math.max(1,last-first)*1.3,function()
-     block(c,WHITE,0)
+     stand(c,true,WHITE)
      for i,part in ipairs(c.parts) do
-      part.Material=Enum.Material.Neon
-      tween(part,.85,{CFrame=c.rest[i]-Vector3.new(0,WALL,0)},Enum.EasingStyle.Quad,Enum.EasingDirection.InOut)
-      tween(part,.85,{Transparency=1},Enum.EasingStyle.Quint,Enum.EasingDirection.In)
+      tween(part,.85,{CFrame=c.rest[i]},Enum.EasingStyle.Quad,Enum.EasingDirection.InOut)
+      tween(part,.85,{Color=c.color},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
      end
-     task.delay(.95,function()
-      c.busy=nil
-      for _,part in ipairs(c.parts) do part.Material=Enum.Material.SmoothPlastic end
-      block(c,c.grey,1)
-     end)
+     task.delay(.95,function() c.busy=nil;stand(c,false) end)
     end)
    end
   end
@@ -1060,14 +1039,15 @@ function V.areas(o)
    if o.onVisibility then o.onVisibility() end
   end)
  end
- -- While it is open: the next area's blocks thin and thicken (more once
- -- you have the cores).
+ -- While it is open: the next area's walls warm toward their colour and
+ -- back (more once you have the cores).
  RS.RenderStepped:Connect(function()
   if not gui.Enabled or not self.next then return end
   local k=(self.ready and .6 or .22)*(.5+.5*math.sin(os.clock()*(self.ready and 3.2 or 1.8)))
   for _,c in ipairs(self.cells) do
    if c.ore==self.next and not c.busy then
-    for _,part in ipairs(c.parts) do part.Transparency=k end
+    local color=c.grey:Lerp(c.color,k)
+    for _,part in ipairs(c.parts) do part.Color=color end
    end
   end
  end)
@@ -1082,7 +1062,7 @@ function V.areas(o)
   local root=o.root()
   if self.you and self.you.Parent and root then
    local half=D.GROUND_HALF
-   self.you.CFrame=CFrame.new(self.center+Vector3.new(math.clamp(root.Position.X,-half,half)*self.k0,.2,math.clamp(root.Position.Z,-half,half)*self.k0))
+   self.you.CFrame=CFrame.new(self.center+Vector3.new(math.clamp(root.Position.X,-half,half)*self.k0,.14,math.clamp(root.Position.Z,-half,half)*self.k0))
   end
   if not gui.Enabled then return end
   if p and (o.cores()~=self.have or (self.pending and os.clock()-self.pending>4)) then self:paint(p) end
