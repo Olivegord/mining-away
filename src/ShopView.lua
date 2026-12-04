@@ -755,8 +755,8 @@ end
 -- along with being colored so the uncolored cells form walls"). The ground
 -- is made of parts, so the hologram is the ground again, small: every
 -- colour patch of every cell (DigCube.biomePatches, the very polygons the
--- server lays as the ground's slabs) as a thin glowing floor, north to the
--- north. Each ore cell you have not opened stands on it as a grey block
+-- server lays as the ground's slabs) as a thin floor in its true colours
+-- (lit, they burned out to yellow), north to the north. Each ore cell you have not opened stands on it as a grey block
 -- (DigCube.biomePoly), so locked ground is walls round the open floor. An
 -- unlock turns that area's blocks white and sinks them into the floor,
 -- nearest first, and the colours are there. It is each client's own (what
@@ -873,7 +873,7 @@ function V.areas(o)
       -- (A lifted patch, the plots' grey, a hair over what it lies on.)
       local top=(pt.lift or 0)*.1
       for _,w in ipairs(D.polyWedges(small(pt.poly),top-FLOOR,top)) do
-       piece(w,at,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),Enum.Material.Neon,region);made+=1
+       piece(w,at,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),Enum.Material.SmoothPlastic,region);made+=1
       end
      end
     end

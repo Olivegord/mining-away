@@ -195,8 +195,8 @@ function Stands.areaStation(map)
  prompt.Parent=station
  -- Its name floats over it, as the shops' do, and what it takes.
  local board=Instance.new('BillboardGui')
- board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,T.height/2+12.5,0)
- board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false;board.Parent=station
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,4,0)
+ board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false
  local function line(text,y,h)
   local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,y);t.Size=UDim2.fromScale(1,h)
   t.Text=text;t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
@@ -213,6 +213,9 @@ function Stands.areaStation(map)
  local outline=Instance.new('Highlight');outline.FillTransparency=1;outline.OutlineColor=CORE_INK;outline.OutlineTransparency=0
  outline.DepthMode=Enum.HighlightDepthMode.Occluded;outline.Parent=core
  local light=Instance.new('PointLight');light.Color=Color3.fromRGB(190,220,255);light.Brightness=1.2;light.Range=22;light.Shadows=false;light.Parent=core
+ -- (The name hangs from the core: the table is a cylinder lying on its
+ -- side, and an offset from it came out sideways.)
+ board.Adornee=core;board.Parent=core
  core.Parent=map
  return station
 end
