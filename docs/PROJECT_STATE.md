@@ -1,3 +1,14 @@
+## December 3 (ground, later) — salt Quartz, wood Amber; borders you can walk through
+
+Owner, Dec 3: "i care more about the sounds"; "ok i really like salt. for the blue areas make it salt. for amber i like wood and sort of deep earthy noises. keep the others for now. find sounds and differentiate the areas." Then: "keep the border gradients, but you can pass through now. instead you start to take damage with a pulsing vignette. the damage increase over time. and it starts with very little damage as a warning".
+
+- **Ground kinds** (`DigCube.GROUNDS`, a biome's `ground`; `groundAt`, `groundLook`, `solidT`; client `DigCubeView.groundPiece`): material top to bottom and the sounds. Quartz `salt` (Roblox Salt material, its blue kept), Amber `wood` (Wood), Diamond `glass` (now a clear near-white, so it never reads as the blue salt). Ruby, Violet, meadows and hub stay rock.
+- **Ground sounds** (`Soundscape` `ROCK_ROLE` → `GROUND_SOUNDS`): each rock cue is a break, a crack (hit) or a tink (chips, vacuum), played as the ground's own. Salt: ProSoundEffects Bone Cracks 28/6/29 and Celery Breaks 1 pitched up (dry, grainy crunch) over Sand Silt 2; chips Coral Grinds 4. Wood: Wood Break 11, Splintering Wood 17, Wood Crack 2 a little low over Cinder Block Falling To Dirt 13; hits Rock Hit Dirt Impact 14/15/16/20 and Hard Muted Thuds 1; chips Dirt Impacts 1/2, Wood Cracks 4. A ground clip that has not loaded falls back to the rock cue. All 18 salt and wood IDs loaded in Studio Edit after the install.
+- **Borders** (`BorderField.SOLID=false`; Server `scene.zoneStep`): the veils stay; the solid walls and the put-back are gone. On locked ground strain (its own meter: nobody dies) rises at .008+.0006*t^2 a second (about 6% in 5 s, 28% in 10 s, full near 16 s) and falls .15 a second on open ground. Full: put back on open ground, knocked down (the storm ragdoll), a notice. `MA_Strain`, `MA_StrainRate` drive the client's vignette: red edges (`Flat.VIVID.strain`) that deepen with strain and beat faster as the rate climbs; steady with reduced motion.
+- **Open question**: locked ground can now also be mined while it strains you (no separate dig lock existed; the walls were the gate).
+- **Checked**: compiles; installed `70699a3` in shared Edit (place 124078027733625, universe 10774898335), canonical refreshed. Not published.
+- **Not verified**: no Play by an agent. The owner tests look, sounds, levels and the strain pacing.
+
 ## December 3 (ground) — the Diamond biome is crystal ground
 
 Owner, Dec 3: "the diamond area, the edge one ground should be different. unique. instead of rock. it will be glassy crystals. so it should be a little translucent, and make glass breaking noises instead of the rock breaking ones."
