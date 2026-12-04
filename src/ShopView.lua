@@ -863,6 +863,7 @@ function V.areas(o)
   local line=Instance.new('Highlight');line.Name='Outline';line.FillTransparency=1;line.OutlineColor=WHITE;line.OutlineTransparency=0
   line.DepthMode=Enum.HighlightDepthMode.Occluded;line.Parent=opened
   self.opened,self.shut=opened,shut
+  local edges={}
   for k,seed in ipairs(D.BIOME_SEEDS) do
    local b=D.BIOMES[seed[3]]
    local poly=D.biomePoly(k)
@@ -875,12 +876,13 @@ function V.areas(o)
     -- locked cells went see-through (a mess of triangles), and fusing them
     -- did not hide it. Walls sit just inside the edge so two neighbours'
     -- walls never share a plane.
-    cell.whole=true
-    local TOP,THIN=.04,.03
+    cell.whole=true;cell.twin={}
+    local TOP,THIN=.012,.03
     for _,w in ipairs(D.polyWedges(small,-TOP,0)) do
      local part=piece(w,at,cell.color,shut)
      table.insert(cell.parts,part);table.insert(cell.rest,part.CFrame)
     end
+    cell.tops=#cell.parts
     local cx,cz=0,0
     for _,pt in ipairs(small) do cx+=pt[1];cz+=pt[2] end
     cx/=#small;cz/=#small
@@ -901,6 +903,10 @@ function V.areas(o)
       wall.CFrame=CFrame.fromMatrix(mid,Vector3.new(dx,0,dz),Vector3.yAxis)
       wall.Parent=shut
       table.insert(cell.parts,wall);table.insert(cell.rest,wall.CFrame)
+      -- The cell on the other side of this edge, if any (same midpoint).
+      local key=math.floor(mx/.03+.5)..','..math.floor(mz/.03+.5)
+      local other=edges[key]
+      if other then cell.twin[#cell.parts]=other[1];other[1].twin[other[2]]=cell else edges[key]={cell,#cell.parts} end
      end
     end
     for _,w in ipairs(D.polyWedges(small,0,.02)) do table.insert(cell.caps,piece(w,at,cell.color,nil)) end
@@ -916,7 +922,15 @@ function V.areas(o)
   for i,part in ipairs(cell.parts) do
    part.Color=color or (locked and cell.grey or cell.color)
    part.CFrame=locked and cell.rest[i]+RISE or cell.rest[i]
-   part.Transparency=(locked and not color and cell.whole) and LOCKED_T or 0
+   -- Locked, a cell is one see-through sheet (its top). Its walls show only
+   -- where the ground next door is open or the map ends, so nothing is seen
+   -- through the sheet but the floor: no faces inside the locked ground.
+   local t=0
+   if locked and not color then
+    if i<=cell.tops then t=LOCKED_T
+    else local other=cell.twin[i];t=(other==nil or other.locked==false) and 0 or 1 end
+   end
+   part.Transparency=t
   end
   cell.locked=locked
   local home=(not locked) and self.opened or nil
@@ -927,7 +941,12 @@ function V.areas(o)
   for _,c in ipairs(self.cells) do
    if not c.busy then stand(c,c.ore>open) end
   end
+  -- (again, now every neighbour's state is known, for the walls)
+  for _,c in ipairs(self.cells) do
+   if not c.busy and c.locked then stand(c,true) end
+  end
  end
+ self.paintMap=paintMap
  -- The side: your cores, the areas, the button.
  local side=fnew('Frame',panel,{Name='Side',BackgroundTransparency=1,Position=UDim2.fromOffset(0,TOP),Size=UDim2.fromOffset(SIDE,LIST),ZIndex=3})
  local cores=Flat.cores(side,{Position=UDim2.fromOffset(2,2),Size=UDim2.fromOffset(0,16),ZIndex=4})
@@ -1012,7 +1031,7 @@ function V.areas(o)
       tween(part,.85,{CFrame=c.rest[i]},Enum.EasingStyle.Quad,Enum.EasingDirection.InOut)
       tween(part,.85,{Color=c.color},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
      end
-     task.delay(.95,function() c.busy=nil;stand(c,false) end)
+     task.delay(.95,function() c.busy=nil;stand(c,false);for _,n in pairs(c.twin) do if n.locked and not n.busy then stand(n,true) end end end)
     end)
    end
   end
