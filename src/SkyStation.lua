@@ -30,7 +30,11 @@ S.CATCH_UP=260    -- a following drone farther than this from its player jumps t
 -- should be no player, and then the player appears like a second after":
 -- n 150 -> 40, a longer build and climb, and you land `appear` seconds after
 -- the camera's jump.)
-S.LIFT={glow=1.1,cam=.6,rise=3.4,n=40,appear=1}
+-- (Eighth pass: "camera is off sync -- it rises before the player launches
+-- ... instead of being a tilt, the camera should literally just move up ...
+-- only one camera shake": cam = glow, so the camera leaves on the launch
+-- itself; it only moves straight up, no tilt; one shake, at the launch.)
+S.LIFT={glow=1.1,cam=1.1,rise=3.4,n=40,appear=1}
 -- The crew's drop after you land (Server scene.crewCatchUp, Client): from
 -- `height` over its spot, `fall` seconds down, `rest` on the ground.
 S.DROP={height=70,fall=.42,rest=1}
@@ -88,11 +92,28 @@ function S.mount(D,map)
   -- to justify the light source": a ball of light sitting in the middle of
   -- the pad, there at every distance. It swells while you stand on the pad:
   -- S.padGlow, MA_Lift.)
-  local lamp=part(m,'Lamp',Vector3.new(1.7,1.7,1.7),CFrame.new(x,top+.75,z),Color3.fromRGB(214,255,232),Enum.Material.Neon)
+  -- (Eighth pass: "make the ball ... to the side floating above a little
+  -- rectangle post and ACTUALLY emitting light": a short post at the pad's
+  -- edge, the ball floating over it (it bobs: S.padGlow), a strong light,
+  -- and a soft halo sprite so it glows where lights are not drawn. The star
+  -- and beam stand over the ball: it is their source.)
+  local out=Vector3.new(x,0,z)
+  out=out.Magnitude>1 and out.Unit or Vector3.xAxis
+  local px,pz=x+out.X*(E.r+2.2),z+out.Z*(E.r+2.2)
+  local post=part(m,'Post',Vector3.new(1.2,3,1.2),CFrame.new(px,top+1.5,pz),Color3.fromRGB(92,96,104))
+  post.CanCollide=true
+  local cap=part(m,'PostCap',Vector3.new(1.5,.25,1.5),CFrame.new(px,top+3.12,pz),MINT,Enum.Material.Neon)
+  cap.CanCollide=false;cap.CanQuery=false;cap.CanTouch=false;cap.CastShadow=false
+  local lamp=part(m,'Lamp',Vector3.new(1.7,1.7,1.7),CFrame.new(px,top+5,pz),Color3.fromRGB(214,255,232),Enum.Material.Neon)
   lamp.Shape=Enum.PartType.Ball;lamp.CanCollide=false;lamp.CanQuery=false;lamp.CanTouch=false;lamp.CastShadow=false
-  local glow=Instance.new('PointLight');glow.Color=MINT;glow.Range=12;glow.Brightness=1.6;glow.Shadows=false;glow.Parent=lamp
+  lamp:SetAttribute('Rest',lamp.Position)
+  local glow=Instance.new('PointLight');glow.Color=MINT;glow.Range=26;glow.Brightness=4;glow.Shadows=false;glow.Parent=lamp
+  local halo=Instance.new('BillboardGui');halo.Name='Halo';halo.Size=UDim2.fromScale(7,7);halo.LightInfluence=0;halo.ResetOnSpawn=false
+  local soft=Instance.new('ImageLabel');soft.BackgroundTransparency=1;soft.Size=UDim2.fromScale(1,1)
+  soft.Image='rbxasset://textures/ui/AvatarExperience/glowLight.png';soft.ImageColor3=MINT;soft.ImageTransparency=.45;soft.Parent=halo
+  halo.Parent=lamp
   local h=D.STATION.y-top-8
-  local base=part(m,'BeamBase',Vector3.new(.2,.2,.2),CFrame.new(x,top+.6,z),MINT)
+  local base=part(m,'BeamBase',Vector3.new(.2,.2,.2),CFrame.new(px,top+.6,pz),MINT)
   base.Transparency=1;base.CanCollide=false;base.CanQuery=false;base.CanTouch=false;base.CastShadow=false
   -- (Dec 3, fourth pass: "there should be the star (the laser drilling
   -- star not that one) and it should be ABOVE the ground not in it ... the
@@ -433,8 +454,11 @@ end
 --  * arrival is the same thing backwards: the column, streaks down into
 --    each part from the feet up, a flash and a ring, the colours draining
 --    off part by part.)
-local NEON={Color3.fromRGB(30,255,70),Color3.fromRGB(255,30,170),Color3.fromRGB(150,50,255),
- Color3.fromRGB(30,110,255),Color3.fromRGB(255,225,20)}
+-- (Eighth pass, "much better colors": the raw primaries are gone. One family
+-- of light pastel neons, mint first: the colour a part settles on.)
+local NEON={Color3.fromRGB(110,255,190),Color3.fromRGB(255,130,215),Color3.fromRGB(180,140,255),
+ Color3.fromRGB(110,215,255),Color3.fromRGB(255,240,150)}
+local function hash(a,b) local v=math.sin(a*12.9898+b*78.233)*43758.5453;return v-math.floor(v) end
 local WHITE=Color3.new(1,1,1)
 local Tween=game:GetService('TweenService')
 local Debris=game:GetService('Debris')
@@ -484,7 +508,9 @@ local function streak(at,size,color,down)
  local p=glowPart('LiftStreak',color)
  local long=Vector3.new(.14,34,.14)
  if down then
-  p.Size=long;p.CFrame=CFrame.new(at+Vector3.yAxis*70);p.Transparency=.2
+  -- (owner: "on the second half, make sure the beam still comes up, not
+  -- down": it arrives from below, through the deck)
+  p.Size=long;p.CFrame=CFrame.new(at-Vector3.yAxis*70);p.Transparency=.2
   Tween:Create(p,TweenInfo.new(.26,Enum.EasingStyle.Quint,Enum.EasingDirection.In),{CFrame=CFrame.new(at),Size=Vector3.new(w,math.max(size.Y,1),w),Transparency=0}):Play()
   Debris:AddItem(p,.28)
  else
@@ -621,16 +647,25 @@ function S.liftFx(D,localPlayer,opts)
   end
   -- a caught part flashes white against its colour, faster as it builds
   local function flicker(e,t,k)
-   local rate=10+30*k
-   return math.sin((t+e.seed)*rate)>.86 and WHITE or e.neon
+   -- a glitch, not a strobe: the colour holds for a few frames, then jumps
+   -- to another of the five; as it builds (k) more and more of the jumps
+   -- land on mint, with a rare white frame
+   local step=math.floor((t+e.seed)*(9+7*k))
+   local r=hash(step,e.seed)
+   if r>.95 then return WHITE end
+   if hash(step+31,e.seed)<k*.85 then return NEON[1] end
+   return NEON[math.floor(r/.95*#NEON)%#NEON+1]
   end
   local function shake(t,amount)
    for _,j in ipairs(joints) do
     if j.joint.Parent then
      local e=byPart[j.part]
      local a=amount*(e and e.live or 0)
-     if a<=0 then j.joint.C0=j.c0
-     else j.joint.C0=j.c0*CFrame.new((math.random()-.5)*a,(math.random()-.5)*a,(math.random()-.5)*a) end
+     -- parts snap sideways and hold there a moment (most frames still)
+     local step=math.floor(t*16)
+     local seed=e and e.seed or 0
+     if a<=0 or hash(step,seed+3)<.45 then j.joint.C0=j.c0
+     else j.joint.C0=j.c0*CFrame.new((hash(step,seed+5)-.5)*a*2.2,(hash(step,seed+7)-.5)*a*.3,(hash(step,seed+9)-.5)*a*2.2) end
     end
    end
   end
@@ -721,7 +756,7 @@ function S.liftFx(D,localPlayer,opts)
      cue('wx_dome_thud',heard(groundAt),{level=1.3,pitch=1.15})
      cue('jav_whoosh',heard(groundAt),{level=1.8,pitch=.6})
      cue('metal_land',heard(groundAt),{level=1.2,pitch=1.6})
-     if mine then camShake=.075 end
+     if mine then camShake=.09 end
      phase='gone'
     end
    elseif phase=='gone' then
@@ -761,7 +796,7 @@ function S.liftFx(D,localPlayer,opts)
      landed=true
      faces(true)
      bang(at,floorY,NEON[1])
-     motes(at+Vector3.yAxis*14,true)
+     motes(at-Vector3.yAxis*2,false)
      cue('wx_dome_thud',heard(at),{level=1.1,pitch=.85})
      cue('metal_land',heard(at),{level=1.3,pitch=1.1})
      cue('jav_whoosh',heard(at),{level=1,pitch=1.3})
@@ -770,7 +805,6 @@ function S.liftFx(D,localPlayer,opts)
       if dr.model.Parent then streak(dr.model:GetPivot().Position,Vector3.new(2.8,2.8,2.8),dr.neon,true) end
       dr.landAt=t
      end
-     if mine then camShake=math.max(camShake,.05) end
     elseif not landed then setColumn(at,1.6,.1) end
     for _,dr in ipairs(drones) do
      if dr.landAt then
@@ -792,14 +826,12 @@ function S.liftFx(D,localPlayer,opts)
    if camFrom and camera then
     local to=pl:GetAttribute('MA_LiftTo')
     local delta=typeof(to)=='Vector3' and (to-groundAt) or Vector3.zero
-    local LOOK=math.rad(58)
     local u=math.clamp((t-L.cam)/L.rise,0,1)
     local e=quartInOut(u)
-    local pos,pitch
-    if u<.5 then pos=camFrom.Position+Vector3.yAxis*(L.n*2*e);pitch=LOOK*smooth(u/.22)
+    local pos
+    if u<.5 then pos=camFrom.Position+Vector3.yAxis*(L.n*2*e)
     else
      pos=camFrom.Position+delta-Vector3.yAxis*(L.n*(2-2*e))
-     pitch=LOOK*(1-smooth((u-.5)/.5))
     end
     local speed=math.sin(math.pi*u)^2
     local flash=math.clamp(math.abs(u-.5)/.09,0,1)^2
@@ -811,9 +843,9 @@ function S.liftFx(D,localPlayer,opts)
     else
      camShake*=math.exp(-dt*5)
      -- (it rattles all the way up, hardest at full speed; calm once under the station)
-     local k=camShake+(u<.5 and .012+.05*speed or .01*speed)
+     local k=camShake<.002 and 0 or camShake
      camera.CFrame=CFrame.new(pos+Vector3.new((math.random()-.5),(math.random()-.5),(math.random()-.5))*k*14)
-      *camFrom.Rotation*CFrame.Angles(pitch+(math.random()-.5)*k,(math.random()-.5)*k,(math.random()-.5)*k*.6)
+      *camFrom.Rotation*CFrame.Angles((math.random()-.5)*k,(math.random()-.5)*k,(math.random()-.5)*k*.6)
      camera.FieldOfView=baseFov+40*speed
      white().BackgroundTransparency=math.min(flash,.35+.65*blink)
     end
@@ -932,10 +964,15 @@ function S.padGlow(map,player)
       if math.abs(want-have)<.005 then have=want end
       charge[m]=have
       local pulse=1+.08*have*math.sin(now*(8+14*have))
-      lamp.Size=Vector3.one*1.7*(1+1.5*have)*pulse
+      lamp.Size=Vector3.one*1.7*(1+1.1*have)*pulse
       local light=lamp:FindFirstChildOfClass('PointLight')
-      if light then light.Brightness=1.6+5*have;light.Range=12+16*have end
+      if light then light.Brightness=4+6*have;light.Range=26+16*have end
+      local halo=lamp:FindFirstChild('Halo')
+      if halo then halo.Size=UDim2.fromScale(7+7*have,7+7*have) end
      end
+     -- it floats: a slow bob over its post
+     local rest=lamp:GetAttribute('Rest')
+     if typeof(rest)=='Vector3' and d<400 then lamp.Position=rest+Vector3.yAxis*(.28*math.sin(now*1.6+n)) end
     end
     local centre=base:FindFirstChild('StarCentre')
     for _,x in ipairs(base:GetChildren()) do
