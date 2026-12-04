@@ -849,25 +849,29 @@ function V.areas(o)
   you.Material=Enum.Material.Neon;you.Color=WHITE;you.Size=Vector3.new(.18,.18,.18);you.CFrame=CFrame.new(at);you.Parent=holo
   self.you=you
   -- What you have opened is outlined (owner, Dec 3: "make the area you have
-  -- unlocked have an outline"): open cells sit in one Model under a
-  -- Highlight, which draws a white line round them all together; a cell
-  -- joins it as it opens (`stand`).
+  -- unlocked have an outline"; then "only highlight the top faces. that
+  -- looks confusing": with the columns under it the line ran down their
+  -- sides too). Each cell has a paper-thin cap on its top face; the caps of
+  -- open cells sit in one Model under a Highlight, which draws a white line
+  -- round them all together, hidden where a wall stands in front. A cell's
+  -- cap joins as it opens (`stand`).
   local opened=Instance.new('Model');opened.Name='Open';opened.Parent=holo
   local shut=Instance.new('Folder');shut.Name='Locked';shut.Parent=holo
   local line=Instance.new('Highlight');line.Name='Outline';line.FillTransparency=1;line.OutlineColor=WHITE;line.OutlineTransparency=0
-  line.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop;line.Parent=opened
+  line.DepthMode=Enum.HighlightDepthMode.Occluded;line.Parent=opened
   self.opened,self.shut=opened,shut
   for k,seed in ipairs(D.BIOME_SEEDS) do
    local b=D.BIOMES[seed[3]]
    local poly=D.biomePoly(k)
    if #poly>=3 then
-    local cell={parts={},rest={},ore=b and b.ore or 0,color=kindColor(seed[3]),grey=dark(kindColor(seed[3])),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
+    local cell={parts={},rest={},caps={},ore=b and b.ore or 0,color=kindColor(seed[3]),grey=dark(kindColor(seed[3])),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
     local small={}
     for i,pt in ipairs(poly) do small[i]={pt[1]*k0,pt[2]*k0} end
     for _,w in ipairs(D.polyWedges(small,-depth,0)) do
-     local part=piece(w,at,cell.color,opened)
+     local part=piece(w,at,cell.color,shut)
      table.insert(cell.parts,part);table.insert(cell.rest,part.CFrame)
     end
+    for _,w in ipairs(D.polyWedges(small,0,.02)) do table.insert(cell.caps,piece(w,at,cell.color,nil)) end
     table.insert(self.cells,cell)
    end
   end
@@ -877,12 +881,12 @@ function V.areas(o)
  -- A cell as locked (grey, standing tall) or open (its colour, down).
  local RISE=Vector3.new(0,WALL,0)
  local function stand(cell,locked,color)
-  local home=locked and self.shut or self.opened
   for i,part in ipairs(cell.parts) do
    part.Color=color or (locked and cell.grey or cell.color)
    part.CFrame=locked and cell.rest[i]+RISE or cell.rest[i]
-   if part.Parent~=home then part.Parent=home end
   end
+  local home=(not locked) and self.opened or nil
+  for _,cap in ipairs(cell.caps) do if cap.Parent~=home then cap.Parent=home end end
  end
  local function paintMap(open)
   for _,c in ipairs(self.cells) do
