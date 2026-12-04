@@ -189,7 +189,9 @@ local function signShow(w: Wall?,c: number,dist: number)
  local need=biome and biome.ore and D.RING_DRONES[biome.ore]
  if not need then sign.gui.Enabled=false;return end
  local have=Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_Drones')
- local text=string.format('%d / %d DRONES',type(have)=='number' and have or 0,need)
+ -- (Dec 3, later: the count is your drone cores, and with enough of them
+ -- the area is opened at the Shield Shop, not by itself.)
+ local text=(type(have)=='number' and have>=need) and 'OPEN IT AT THE SHIELD SHOP' or string.format('%d / %d CORES',type(have)=='number' and have or 0,need)
  if sign.text~=text..w.k then
   sign.text=text..w.k
   sign.name.Text=string.upper(biome.name);sign.name.TextColor3=Color3.fromRGB(seed[5],seed[6],seed[7]):Lerp(Color3.new(1,1,1),.25)

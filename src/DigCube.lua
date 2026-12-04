@@ -721,6 +721,11 @@ D.UNLOCKED_ORE=1
 -- (BorderField) are its player's.
 -- (Dec 3, the endless ladder: spread out like Bee Swarm's bee gates, 5 to
 -- 35 bees. A new player has 7 drones; the crew ladder runs to 26 more.)
+-- (Dec 3, later: the rings no longer open by themselves. The count is your
+-- drone cores, and RING_DRONES[ore] is the cores it takes to extend your
+-- shield over that ore's area at the Shield Shop: Shops.unlockArea, saved as
+-- profile.areas, still published as MA_Rings. ringsFor is no longer used by
+-- the server.)
 D.RING_DRONES={0,10,16,24,32}
 -- Rock pays more the farther out its ring (Amber 1x .. Diamond 16x), on top
 -- of layer and toughness, so a new ring is a jump in income, as a new field

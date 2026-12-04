@@ -385,6 +385,46 @@ function F.button(parent,o)
  return self
 end
 -- ×: two thin bars crossed, no glyph.
+-- Drone cores (owner, Dec 3: "eventually drones themselves will be combined
+-- to make merged drone cores (make the cores spheres) so the ui to represent
+-- how many drones you have is circles. so each circle is a color. you start
+-- out with white circles with black outlines"). The one round thing in this
+-- language, because a core is a sphere: a row of circles, white with an ink
+-- rim. set(n, size, maxWidth, lit, colors): n circles `size` across, closing
+-- up over one another when they would run past maxWidth; the first `lit`
+-- are whole and the rest hollow (cores you still need); colors[i] is core
+-- i's colour once merged cores exist. Returns the row's width.
+F.CORE_INK=Color3.fromRGB(24,22,28)
+function F.cores(parent,props)
+ local holder=new('Frame',parent,{Name='Cores',BackgroundTransparency=1,Size=UDim2.fromOffset(0,16),ZIndex=z(parent),Active=false})
+ for k,v in pairs(props or {}) do holder[k]=v end
+ local self={root=holder,dots={},width=0}
+ function self.set(n,size,maxWidth,lit,colors)
+  n=math.clamp(math.floor(tonumber(n) or 0),0,64);size=size or 14
+  lit=lit or n
+  local step=size+3
+  if n>1 and maxWidth and (n-1)*step+size>maxWidth then step=math.max(3,(maxWidth-size)/(n-1)) end
+  for i=1,n do
+   local d=self.dots[i]
+   if not d then
+    d=new('Frame',holder,{Name='Core',AnchorPoint=Vector2.new(0,.5),BackgroundColor3=C.white,ZIndex=holder.ZIndex+1,Active=false,LayoutOrder=i})
+    new('UICorner',d,{CornerRadius=UDim.new(1,0)})
+    new('UIStroke',d,{Name='Rim',Color=F.CORE_INK,Thickness=2})
+    self.dots[i]=d
+   end
+   local whole=i<=lit
+   d.Visible=true;d.Size=UDim2.fromOffset(size,size);d.Position=UDim2.new(0,math.floor((i-1)*step+.5),.5,0)
+   d.BackgroundColor3=colors and colors[i] or C.white
+   d.BackgroundTransparency=whole and 0 or .8
+   d.Rim.Transparency=whole and 0 or .35
+  end
+  for i=n+1,#self.dots do self.dots[i].Visible=false end
+  self.width=n>0 and math.floor((n-1)*step+size+.5) or 0
+  holder.Size=UDim2.new(0,self.width,holder.Size.Y.Scale,holder.Size.Y.Offset)
+  return self.width
+ end
+ return self
+end
 function F.cross(parent,color,thick)
  local holder=new('Frame',parent,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.42,.42),ZIndex=z(parent,2)})
  for _,r in ipairs({45,-45}) do

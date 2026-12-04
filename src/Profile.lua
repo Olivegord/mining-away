@@ -169,6 +169,8 @@ function P.validate(p,uid)
  local itemsOK,itemsError=Items.validate(p.items);if not itemsOK then return false,itemsError end
  -- (The Stock Shop's round and what was bought in it, Shops.STOCK; optional.)
  local stockOK,stockError=Shops.validateStock(p.stock);if not stockOK then return false,stockError end
+ -- (The ore areas the shield covers, Shops.areas; optional: Amber only.)
+ local areasOK,areasError=Shops.validateAreas(p.areas);if not areasOK then return false,areasError end
  if p.artifacts~=nil and not integer(p.artifacts) then return false,'Invalid artifact count' end
  -- (Every ore modifier you have ever rolled, one bit each (OreMods): the pull's
  -- carousel marks a first one NEW. Optional; older saves have none.)

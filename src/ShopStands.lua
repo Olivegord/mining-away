@@ -141,6 +141,86 @@ local function stockKiosk(map,station,gear)
  station.Transparency=1;station.CanCollide=false;station.CastShadow=false
  station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
 end
+-- The Shield Shop (owner, Dec 3; Shops.unlockArea): where drone cores
+-- extend your shield over the next ore area. It stands on the station's one
+-- free spoke (112.5 degrees, r 85, across the walkway from the Stock Shop):
+-- a slab like the others (made here; the authored map has none on that
+-- spoke), the gear kiosk painted bone white with ink trim, and over it a
+-- drone core: a white sphere outlined in black, as the cores are drawn
+-- everywhere. Interaction 'Areas' opens ShopView.areas.
+local AREA_ANGLE,AREA_R=math.rad(112.5),85
+local CORE_INK=Color3.fromRGB(24,22,28)
+function Stands.areaStation(map)
+ local slab=map:FindFirstChild('AreaSlab',true)
+ if not slab then
+  local like=map:FindFirstChild('StockSlab',true)
+  slab=Instance.new('Part');slab.Name='AreaSlab';slab.Anchored=true;slab.CanTouch=false
+  slab.TopSurface=Enum.SurfaceType.Smooth;slab.BottomSurface=Enum.SurfaceType.Smooth
+  slab.Size=like and like.Size or Vector3.new(14,.1,14)
+  slab.Color=like and like.Color or Color3.fromRGB(222,213,194);slab.Material=like and like.Material or Enum.Material.SmoothPlastic
+  local y=like and like.Position.Y or 4.1
+  slab.CFrame=CFrame.lookAt(Vector3.new(math.cos(AREA_ANGLE)*AREA_R,y,math.sin(AREA_ANGLE)*AREA_R),Vector3.new(0,y,0))
+  slab.Parent=map
+ end
+ local top=slab.Position.Y+slab.Size.Y/2
+ local found=map:FindFirstChild('AreaStation')
+ local station=(found and found:IsA('BasePart')) and found or Instance.new('Part')
+ station.Name='AreaStation';station.Anchored=true;station.CanCollide=true;station.CanTouch=false;station.CastShadow=true
+ station.Material=Enum.Material.SmoothPlastic;station.Color=Color3.fromRGB(240,238,232);station.Size=Vector3.new(6,3,4)
+ station.TopSurface=Enum.SurfaceType.Smooth;station.BottomSurface=Enum.SurfaceType.Smooth
+ station.CFrame=CFrame.lookAt(Vector3.new(slab.Position.X,top+1.5,slab.Position.Z),Vector3.new(0,top+1.5,0))
+ station:SetAttribute('Interaction','Areas')
+ local prompt=station:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
+ prompt.ActionText='Open';prompt.ObjectText='Shield Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=12
+ prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
+ prompt.Parent=station
+ -- Its name floats over it, as the shops' do, and what it takes.
+ local board=station:FindFirstChild('StoreTitle') or Instance.new('BillboardGui')
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,13,0)
+ board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false;board.Parent=station
+ for _,c in ipairs(board:GetChildren()) do c:Destroy() end
+ local function line(text,y,h)
+  local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,y);t.Size=UDim2.fromScale(1,h)
+  t.Text=text;t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
+  t.TextColor3=Color3.new(1,1,1);t.TextStrokeTransparency=1;t.Parent=board
+  local stroke=Instance.new('UIStroke');stroke.Color=CORE_INK;stroke.Thickness=3;stroke.Parent=t
+ end
+ line('SHIELD SHOP',0,.64);line('DRONE CORES',.66,.34)
+ station.Parent=map
+ return station
+end
+-- The core over the kiosk (a Highlight draws its black outline).
+local function areaCore(map,at)
+ local old=map:FindFirstChild('AreaCore');if old then old:Destroy() end
+ local core=Instance.new('Part');core.Name='AreaCore';core.Shape=Enum.PartType.Ball;core.Anchored=true
+ core.CanCollide=false;core.CanTouch=false;core.CanQuery=false;core.CastShadow=false
+ core.Material=Enum.Material.SmoothPlastic;core.Color=Color3.new(1,1,1);core.Size=Vector3.new(5,5,5)
+ core.CFrame=CFrame.new(at)
+ local rim=Instance.new('Highlight');rim.FillTransparency=1;rim.OutlineColor=CORE_INK;rim.OutlineTransparency=0
+ rim.DepthMode=Enum.HighlightDepthMode.Occluded;rim.Parent=core
+ core.Parent=map
+ return core
+end
+local function areaKiosk(map,station,gear)
+ local slab=map:FindFirstChild('AreaSlab',true)
+ local vacuum=map:FindFirstChild('VacuumSlab',true)
+ if not slab then return end
+ if not (vacuum and gear) then areaCore(map,station.Position+Vector3.new(0,7,0));return end
+ local bone=Color3.fromRGB(240,238,232)
+ local kiosk=loadKiosk('AreaKiosk',87719447397925,GEAR_SCALE,{Yellow=bone,Black=CORE_INK,
+  Glass=Color3.fromRGB(52,62,70),Inside=Color3.fromRGB(150,146,140),Lemon=Color3.new(1,1,1),Teal=CORE_INK,SignFace=Color3.fromRGB(246,246,240)})
+ if not kiosk then areaCore(map,station.Position+Vector3.new(0,7,0));return end
+ kiosk:PivotTo(hubFrame(slab)*hubFrame(vacuum):Inverse()*gear:GetPivot())
+ kiosk.Parent=map
+ station.Transparency=1;station.CanCollide=false;station.CastShadow=false
+ station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
+ -- (The core floats just over the roof, and the name over the core.)
+ local box,size=kiosk:GetBoundingBox()
+ local roof=box.Position.Y+size.Y/2
+ areaCore(map,Vector3.new(box.Position.X,roof+3.4,box.Position.Z))
+ local board=station:FindFirstChild('StoreTitle')
+ if board then board.StudsOffsetWorldSpace=Vector3.new(box.Position.X-station.Position.X,roof+3.4+2.5+2.6-station.Position.Y,box.Position.Z-station.Position.Z) end
+end
 -- The shops (Shops.STORES; owner, Dec 3: "basic shop, advanced shop etc
 -- ... you can reuse and recolor the shop models"). Bee Swarm's shops are
 -- one building in different colours (docs/research/beeswarm/shop_media).
@@ -326,6 +406,7 @@ function Stands.mount(map,home,template)
    stations[key]=station
   end
   stations.Stock=Stands.stockStation(map)
+  do local ok,made=pcall(Stands.areaStation,map);if ok then stations.Areas=made else warn('[Shield Shop] '..tostring(made)) end end
   -- The four shops (Shops.STORES): the Quartz stand is the Basic Shop and
   -- the Crew stand the Advanced Shop (both keep their parts: the Quartz
   -- one is also a sell point); Expert and Master get new parts on the two
@@ -337,6 +418,7 @@ function Stands.mount(map,home,template)
   if stations.Basic then task.spawn(function()
    local basic=storeKiosks(map,stations)
    stockKiosk(map,stations.Stock,basic)
+   if stations.Areas then areaKiosk(map,stations.Areas,basic) end
   end) end
   return stations
  end

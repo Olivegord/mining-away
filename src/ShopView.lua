@@ -744,4 +744,263 @@ function V.stock(o)
  end)
  return self
 end
+-- The Shield Shop (Shops.unlockArea; owner, Dec 3: "in the unlock shop, it
+-- shows a map of the area with the cells and then you can unlock it for free
+-- in this shop if you have the correct amount of drone points. there is then
+-- a nice animation and those cells turn from grey to their correct color").
+-- Like the Stock Shop there is no panel: over the dimmed world float the
+-- shop's name and one line saying what a shield is; on the left the map,
+-- this server's biome cells as small squares (the ground you can stand on
+-- in its colours, shielded-off ore ground grey, the next area breathing);
+-- on the right your drone cores as circles (Flat.cores: whole ones you
+-- have, hollow ones the next area still needs), the ore areas in order and
+-- one button that says what it will do. An unlock washes that area's cells
+-- white and into their colours, outward from the middle, under its name.
+function V.areas(o)
+ local self={runs={},rows={}}
+ local D=o.dig
+ local gui=fnew('ScreenGui',o.parent,{Name='ShieldShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
+ local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Flat.INK,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
+ local scale=fnew('UIScale',panel,{})
+ local N,PX=56,6 -- the map: N squares a side, PX pixels each
+ local MAP,SIDE,GAP,TOP=N*PX,264,24,88
+ local W,H=MAP+GAP+SIDE,TOP+MAP
+ panel.Size=UDim2.fromOffset(W,H)
+ local WHITE=Color3.new(1,1,1)
+ local DEEP=Color3.fromRGB(26,20,44)
+ local RED=Color3.fromRGB(255,138,138)
+ local SHUT=Color3.fromRGB(112,112,124)
+ local function plain(parent,text,size,color,props)
+  local t=Flat.text(parent,text,size,color or WHITE,props)
+  t.FontFace=props and props.FontFace or Flat.HEAVY
+  return t
+ end
+ plain(panel,'SHIELD SHOP',32,WHITE,{Name='Title',Size=UDim2.new(1,-56,0,40),ZIndex=3})
+ plain(panel,'Wild ground hurts. Drone cores power a shield over it.',15,WHITE,{Name='Why',FontFace=Flat.SANS_BOLD,TextTransparency=.25,
+  Position=UDim2.fromOffset(1,40),Size=UDim2.new(1,0,0,22),ZIndex=3})
+ local close=Flat.button(panel,{size=UDim2.fromOffset(40,40),color=FC.soot,mesh='ember',onClick=function() self:close() end})
+ close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
+ Flat.cross(close.root,FC.bone,2)
+ -- The map.
+ local map=fnew('Frame',panel,{Name='Map',Position=UDim2.fromOffset(0,TOP),Size=UDim2.fromOffset(MAP,MAP),BackgroundColor3=DEEP,ZIndex=3,ClipsDescendants=true})
+ local cells=fnew('Frame',map,{Name='Cells',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4})
+ local you=fnew('Frame',map,{Name='You',AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(8,8),BackgroundColor3=WHITE,ZIndex=7,Visible=false})
+ Flat.outline(you,2,Flat.CORE_INK)
+ local flash=fnew('Frame',map,{Name='Flash',Size=UDim2.fromScale(1,1),BackgroundColor3=WHITE,BackgroundTransparency=1,ZIndex=8,Active=false})
+ local word=Flat.label(map,'',46,WHITE,{Name='Word',ZIndex=9,TextTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.45),Size=UDim2.new(1,0,0,56)})
+ local wordSub=Flat.label(map,'SHIELDED',18,WHITE,{Name='WordSub',ZIndex=9,TextTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.45,40),Size=UDim2.new(1,0,0,24)})
+ word.Ink.Transparency=1;wordSub.Ink.Transparency=1
+ local wordScale=fnew('UIScale',word,{})
+ local function oreColor(ore) local c=D.ORES[ore].color;return Color3.fromRGB(c[1],c[2],c[3]) end
+ -- (Shut cells are not one grey: each cell its own, so the cells still show.)
+ local function grey(k) local g=(86+((k*7)%5)*9)/255;return Color3.new(g,g,math.min(1,g*1.07)) end
+ -- This server's cells, as runs of squares along each row (a few hundred
+ -- frames, not N x N). Made once the biomes are (again if the seed changed).
+ local function build()
+  if not D.BIOME_SEEDS then local seed=o.seed();if type(seed)=='number' then D.useBiomes(seed) end end
+  if not D.BIOME_SEEDS then return false end
+  if self.builtFor==D.biomeSeed then return true end
+  self.builtFor=D.biomeSeed
+  cells:ClearAllChildren();table.clear(self.runs)
+  local half=D.GROUND_HALF
+  local step=half*2/N
+  for j=0,N-1 do
+   local z=-half+(j+.5)*step
+   local from,lastK,lastS=0,nil,nil
+   local function flush(i)
+    if not lastK then return end
+    local b=D.BIOMES[lastS[3]]
+    local cx=-half+((from+i)/2)*step
+    local color=Color3.fromRGB(lastS[5],lastS[6],lastS[7])
+    local f=fnew('Frame',cells,{Position=UDim2.fromOffset(from*PX,j*PX),Size=UDim2.fromOffset((i-from)*PX,PX),BackgroundColor3=color,ZIndex=4})
+    table.insert(self.runs,{frame=f,ore=b and b.ore or nil,color=color,grey=grey(lastK),dist=math.sqrt(cx*cx+z*z)})
+   end
+   for i=0,N-1 do
+    local s,k=D.biomeAt(-half+(i+.5)*step,z)
+    if k~=lastK then flush(i);from,lastK,lastS=i,k,s end
+   end
+   flush(N)
+  end
+  return true
+ end
+ local function paintMap(open)
+  for _,r in ipairs(self.runs) do
+   if not r.busy then r.frame.BackgroundColor3=(r.ore and r.ore>open) and r.grey or r.color end
+  end
+ end
+ -- The side: your cores, the areas, the button.
+ local side=fnew('Frame',panel,{Name='Side',BackgroundTransparency=1,Position=UDim2.fromOffset(MAP+GAP,TOP),Size=UDim2.fromOffset(SIDE,MAP),ZIndex=3})
+ local cores=Flat.cores(side,{Position=UDim2.fromOffset(2,2),Size=UDim2.fromOffset(0,16),ZIndex=4})
+ local coresText=plain(side,'',18,WHITE,{Name='CoreCount',Position=UDim2.fromOffset(0,26),Size=UDim2.new(1,0,0,24),ZIndex=4})
+ for ore,info in ipairs(D.ORES) do
+  local y=64+(ore-1)*42
+  local row={}
+  row.swatch=fnew('Frame',side,{Name=info.name,Position=UDim2.fromOffset(2,y+13),Size=UDim2.fromOffset(16,16),BackgroundColor3=SHUT,ZIndex=4})
+  row.name=plain(side,string.upper(info.name),20,WHITE,{Position=UDim2.fromOffset(28,y),Size=UDim2.new(1,-140,0,42),ZIndex=4})
+  row.state=plain(side,'',13,WHITE,{FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
+   Position=UDim2.new(1,0,0,y),Size=UDim2.fromOffset(110,42),ZIndex=4})
+  self.rows[ore]=row
+ end
+ local function near()
+  local root,st=o.root(),o.station()
+  return root and st and (st.Position-root.Position).Magnitude<22 or false
+ end
+ local act
+ local function press()
+  local p=o.profile();if not p then return end
+  local ore,need=Shops.areaNext(p,D.RING_DRONES)
+  if not ore or (self.pending and os.clock()-self.pending<4) then return end
+  if not near() then o.notify('Walk back to the shop');shake(act.root);return end
+  local have=o.cores()
+  if have<need then
+   shake(act.root)
+   if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
+   o.notify('Need '..(need-have)..' more drone cores');return
+  end
+  if o.send(ore) then self.pending=os.clock();act.set('···') end
+ end
+ act=Flat.button(side,{text='',textSize=17,size=UDim2.new(1,0,0,52),mesh='mint',font=Flat.HEAVY,onClick=press})
+ act.root.Name='Unlock';act.root.AnchorPoint=Vector2.new(0,1);act.root.Position=UDim2.new(0,0,1,0);act.root.ZIndex=4
+ function self:paint(p)
+  local open=Shops.areas(p)
+  local have=o.cores()
+  local nextOre,need=Shops.areaNext(p,D.RING_DRONES)
+  -- (Hollow circles: what the next area still needs.)
+  cores.set(nextOre and math.max(need,have) or have,16,SIDE-4,have)
+  coresText.Text='Drone cores: '..have..(nextOre and (' / '..need) or '')
+  for ore,row in ipairs(self.rows) do
+   local isOpen=ore<=open
+   local c=oreColor(ore)
+   row.swatch.BackgroundColor3=isOpen and c or SHUT
+   row.name.TextColor3=isOpen and c:Lerp(WHITE,.2) or WHITE
+   row.name.TextTransparency=(isOpen or ore==nextOre) and 0 or .55
+   row.state.Text=isOpen and 'OPEN' or ((D.RING_DRONES[ore] or 0)..' CORES')
+   row.state.TextColor3=isOpen and Flat.VIVID.go or WHITE
+   row.state.TextTransparency=isOpen and 0 or (ore==nextOre and .1 or .55)
+  end
+  -- The button says what it will do: mint when you have the cores, dark with
+  -- what is missing in red when you do not.
+  local can=nextOre~=nil and have>=need
+  if self.pending and os.clock()-self.pending>4 then self.pending=nil end
+  if not self.pending then
+   act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].name)..' · FREE') or ((need-have)..' MORE CORES'))
+  end
+  act.set(nil,DEEP,can and Flat.ON_MESH.mint or (nextOre and RED or WHITE),can)
+  act.root.BackgroundTransparency=can and 0 or .35
+  self.next,self.ready=nextOre,can
+  self.have=have
+  paintMap(open)
+ end
+ -- An area opens: its cells go white and settle into their colours, the
+ -- nearest first; its name lands over the map; rising ticks and a chime.
+ function self:reveal(ore)
+  local info=D.ORES[ore];if not info then return end
+  local color=oreColor(ore)
+  local first,last=math.huge,0
+  for _,r in ipairs(self.runs) do if r.ore==ore then first=math.min(first,r.dist);last=math.max(last,r.dist) end end
+  for _,r in ipairs(self.runs) do
+   if r.ore==ore then
+    r.busy=true
+    task.delay(.25+(r.dist-first)/math.max(1,last-first)*1.1,function()
+     r.busy=nil
+     if not r.frame.Parent then return end
+     r.frame.BackgroundColor3=WHITE;tween(r.frame,.8,{BackgroundColor3=r.color})
+    end)
+   end
+  end
+  flash.BackgroundTransparency=.5;tween(flash,.9,{BackgroundTransparency=1})
+  word.Text=string.upper(info.name);word.TextColor3=WHITE;Flat.shine(word,color:Lerp(WHITE,.15))
+  for _,t in ipairs({word,wordSub}) do t.TextTransparency=0;t.Ink.Transparency=0 end
+  wordScale.Scale=.55;tween(wordScale,.55,{Scale=1},Enum.EasingStyle.Back)
+  self.wordSerial=(self.wordSerial or 0)+1
+  local serial=self.wordSerial
+  task.delay(2.3,function()
+   if serial~=self.wordSerial then return end
+   for _,t in ipairs({word,wordSub}) do tween(t,.6,{TextTransparency=1});tween(t.Ink,.6,{Transparency=1}) end
+  end)
+  if o.audio then
+   for i=0,6 do task.delay(.25+i*.16,function() if gui.Enabled then o.audio:play('sale_gem',nil,{level=.4,pitch=.9+i*.09}) end end) end
+   task.delay(1.45,function() o.audio:play('sale_credit',nil,{level=.6}) end)
+  end
+ end
+ function self:update(p)
+  if not p then return end
+  local open=Shops.areas(p)
+  if self.shownOpen and open>self.shownOpen then
+   self.pending=nil
+   if gui.Enabled then for ore=self.shownOpen+1,open do self:reveal(ore) end end
+  end
+  self.shownOpen=open
+  if gui.Enabled then self:paint(p) end
+ end
+ local function layout()
+  local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
+  if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
+  scale.Scale=math.min(1,(v.X-32)/W,(v.Y-32)/H)
+ end
+ function self:isOpen() return gui.Enabled end
+ function self:open()
+  local p=o.profile();if not p then return end
+  local was=gui.Enabled
+  gui.Enabled=true
+  layout();build()
+  self.shownOpen=Shops.areas(p)
+  self:paint(p)
+  if not was then
+   veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.3});Flat.blur(true,.35)
+   panel.Position=UDim2.new(.5,0,.5,24);tween(panel,.3,{Position=UDim2.fromScale(.5,.5)})
+   if o.audio then o.audio:play('click') end
+   if UIS.GamepadEnabled then GS.SelectedObject=act.root end
+  end
+  if o.onVisibility then o.onVisibility() end
+ end
+ function self:close()
+  if not gui.Enabled or self.closing then return end
+  self.closing=true
+  tween(veil,.14,{BackgroundTransparency=1});Flat.blur(false,.2)
+  tween(panel,.14,{Position=UDim2.new(.5,0,.5,12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
+   gui.Enabled=false;self.closing=false;panel.Position=UDim2.fromScale(.5,.5)
+   if GS.SelectedObject and GS.SelectedObject:IsDescendantOf(gui) then GS.SelectedObject=nil end
+   if o.onVisibility then o.onVisibility() end
+  end)
+ end
+ -- While it is open: the next area's cells breathe toward their colour
+ -- (more once you have the cores), and the square that is you.
+ RS.RenderStepped:Connect(function()
+  if not gui.Enabled then return end
+  if self.next then
+   local k=(self.ready and .3 or .1)*(.5+.5*math.sin(os.clock()*(self.ready and 3.2 or 1.8)))
+   for _,r in ipairs(self.runs) do
+    if r.ore==self.next and not r.busy then r.frame.BackgroundColor3=r.grey:Lerp(r.color,k) end
+   end
+  end
+ end)
+ local last=0
+ RS.Heartbeat:Connect(function()
+  if not gui.Enabled or os.clock()-last<.2 then return end
+  last=os.clock()
+  local p=o.profile()
+  if p and (o.cores()~=self.have or (self.pending and os.clock()-self.pending>4)) then self:paint(p) end
+  if #self.runs==0 and build() and p then self:paint(p) end
+  local root=o.root()
+  local half=D.GROUND_HALF
+  you.Visible=root~=nil and #self.runs>0
+  if root then
+   you.Position=UDim2.fromScale(math.clamp((root.Position.X+half)/(half*2),0,1),math.clamp((root.Position.Z+half)/(half*2),0,1))
+  end
+  if not self.closing and not near() then self:close() end
+ end)
+ veil.Activated:Connect(function()
+  local m=UIS:GetMouseLocation()
+  local a,s=panel.AbsolutePosition,panel.AbsoluteSize
+  if m.X>=a.X-8 and m.X<=a.X+s.X+8 and m.Y>=a.Y-8 and m.Y<=a.Y+s.Y+8 then return end
+  self:close()
+ end)
+ UIS.InputBegan:Connect(function(input)
+  if gui.Enabled and (input.KeyCode==Enum.KeyCode.Escape or input.KeyCode==Enum.KeyCode.ButtonB) then self:close() end
+ end)
+ gui:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() if gui.Enabled then layout() end end)
+ return self
+end
 return V

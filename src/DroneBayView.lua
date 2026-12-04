@@ -241,6 +241,11 @@ function B.new(ctx)
  self.title=F.text(head,'DRONE BAY',14,F.ON_MESH.dusk,{FontFace=F.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
  self.count=F.text(head,'',14,F.ON_MESH.dusk,{FontFace=F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,TextTransparency=.35,
   Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
+ -- Your drone cores, beside the title (owner, Dec 3: "in your inventory at
+ -- the drones section next to the drones text draw these circles and it goes
+ -- Drone cores: 4"): one white circle a drone (Flat.cores), then the count.
+ -- Placed in refresh, once the title and the count are known.
+ self.cores=F.cores(head,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,PAD,.5,0),Size=UDim2.fromOffset(0,14),ZIndex=4})
  local close=F.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=F.C.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);F.cross(close.root,F.C.bone,2)
  -- The drones.
@@ -810,7 +815,24 @@ function B:refresh()
  for key,c in pairs(self.cells) do
   if not seen[key] then c.button:Destroy();self.cells[key]=nil end
  end
- self.count.Text=#list==1 and '1 DRONE' or (#list..' DRONES')
+ -- (The server's count, MA_Drones: what the Shield Shop goes by.)
+ local cores=game:GetService('Players').LocalPlayer:GetAttribute('MA_Drones')
+ if type(cores)~='number' then cores=#list end
+ local label='Drone cores: '..cores
+ if self.coresShown~=label..self.title.Text..self.panel.Size.X.Offset then
+  self.coresShown=label..self.title.Text..self.panel.Size.X.Offset
+  local TextService=game:GetService('TextService')
+  local far=Vector2.new(2000,HEAD)
+  local titleW=TextService:GetTextSize(self.title.Text,14,Enum.Font.BuilderSansBold,far).X
+  local labelW=TextService:GetTextSize(label,14,Enum.Font.BuilderSansBold,far).X+6
+  local x=PAD+titleW+16
+  local room=self.panel.Size.X.Offset-HEAD-PAD-x-10-labelW
+  local w=self.cores.set(cores,14,math.max(14,room))
+  self.cores.root.Position=UDim2.new(0,x,.5,0)
+  self.count.Text=label
+  self.count.TextXAlignment=Enum.TextXAlignment.Left
+  self.count.Position=UDim2.fromOffset(x+w+10,0);self.count.Size=UDim2.new(0,labelW,1,0)
+ end
  -- (A drone that came back with a new shell: its copy once it has a body.)
  for _,c in pairs(self.cells) do
   if c.d.helper and c.d.conf and not c.live then

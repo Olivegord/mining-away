@@ -431,7 +431,7 @@ local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),pa
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
 local function inspectingFleet() return fleetView and fleetView:isOpen() end
-local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) end
+local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) end
 local selectorView=SelectorView.new({world=world,player=player,parent=localFX,command=command,profile=function() return profile end,
  reducedMotion=CrystalImpactView.reducedMotion,
  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2 end,
@@ -791,6 +791,21 @@ ShopView.stockShop=ShopView.stock({parent=player:WaitForChild('PlayerGui'),audio
   if not profile or not profile.run or profile.pendingTransaction then return false end
   command:FireServer('BuyStock',{txId=tx(),runId=profile.run.id,shellId=id,round=round});return true
  end})
+-- The Shield Shop (ShopView.areas, Shops.unlockArea): drone cores open the
+-- ore areas. Kept on ShopView too (no new local).
+ShopView.areaShop=ShopView.areas({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
+ dig=DigCubeView.DigCube,
+ seed=function() local f=world:FindFirstChild('DigField');return f and f:GetAttribute('WorldSeed') end,
+ cores=function() return player:GetAttribute('MA_Drones') or 0 end,
+ profile=function() return profile end,
+ root=function() return player.Character and player.Character:FindFirstChild('HumanoidRootPart') end,
+ station=function() return world.Map:FindFirstChild('AreaStation') end,
+ notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
+ onVisibility=function() syncModalTouch() end,
+ send=function(ore)
+  if not profile or not profile.run or profile.pendingTransaction then return false end
+  command:FireServer('UnlockArea',{txId=tx(),runId=profile.run.id,ore=ore});return true
+ end})
 -- The drone bay (Presentation.Bay, DroneBayView): your drones, their shells
 -- and gadgets, and the backpack. Kept on ShopView too (no new local).
 ShopView.bay=Presentation.Bay.new({parent=player:WaitForChild('PlayerGui'),hud=safeRoot,localFX=localFX,net=command.Parent,
@@ -1068,6 +1083,7 @@ do
   profile=p
   if ShopView.shop then ShopView.shop:update(p) end
   if ShopView.stockShop then ShopView.stockShop:update(p) end
+  if ShopView.areaShop then ShopView.areaShop:update(p) end
   if pickupView.sales then pickupView.sales:receiveProfile(p) end
   if changedRun then closeFleetInspection(false) end
   local access={p.run.id}
@@ -2350,6 +2366,7 @@ local function stationAction(station)
   return function() ShopView.shop:open(kind:sub(6)) end
  elseif kind=='Bay' then return function() ShopView.bay:openBay(station) end
  elseif kind=='Stock' then return function() ShopView.stockShop:open() end
+ elseif kind=='Areas' then return function() ShopView.areaShop:open() end
  elseif kind=='Printer' then return function() logisticsView:toggle() end,'Drone yard','Manage your permanent fleet and transport','Browse'
  elseif kind=='Prestige' then return openPrestige,'Prestige','Keep your drones · gain permanent mining power','Review'
  elseif kind=='Sell' then

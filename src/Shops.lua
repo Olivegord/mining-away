@@ -615,4 +615,60 @@ function S.buyStock(p,id,round,seenRound,tx,expectedRun)
  while #p.receipts>64 do table.remove(p.receipts,1) end
  return true,result
 end
+-- The Shield Shop (owner, Dec 3: "add the means by which to unlock new
+-- areas. this should be a shop that requires drones ofc ... you can unlock
+-- it for free in this shop if you have the correct amount of drone points
+-- ... of course this needs an in game explanation ... to explain unlocking
+-- areas that damage you"). Every drone has a core, and cores are the
+-- points: one each for now (merged drones will make coloured cores worth
+-- more; S.CORE_KINDS is where they go). The explanation is a shield: the
+-- wild ground hurts, your cores power a shield against it, and a bigger
+-- area takes more cores to cover. So nothing is spent: with enough cores
+-- (the gates: DigCube.RING_DRONES, one per ore, Amber open from the start)
+-- you extend the shield at the shop, one ore area after another, and it is
+-- kept for good (profile.areas: the last ore area open, 1 Amber .. 5
+-- Diamond). The map's cells differ on every server, so what is saved is
+-- the ore, not the cells. Before this the rings opened by themselves at
+-- the same counts; saves from then have no `areas` and start at Amber
+-- (their drones still count, so the shop opens theirs at once).
+S.AREA_FIRST=1
+S.CORE_KINDS={{name='Drone core',worth=1,color={255,255,255}}}
+function S.areas(p)
+ local a=p and tonumber(p.areas)
+ if not a or a~=a then return S.AREA_FIRST end
+ return math.max(S.AREA_FIRST,math.floor(a))
+end
+function S.validateAreas(a)
+ if a==nil then return true end
+ if type(a)~='number' or a%1~=0 or a<S.AREA_FIRST or a>16 then return false,'Invalid areas' end
+ return true
+end
+-- The next ore area and the cores it takes (nil: every one is open).
+function S.areaNext(p,gates)
+ local ore=S.areas(p)+1
+ local need=gates[ore]
+ if not need then return nil end
+ return ore,need
+end
+-- Extends the shield over ore area `ore` (free; the next one only).
+function S.unlockArea(p,ore,cores,gates,tx,expectedRun)
+ if type(tx)~='string' or #tx<1 or #tx>128 then return false,'Invalid transaction ID' end
+ if expectedRun~=p.run.id then return false,'Stale run' end
+ for i=#p.receipts,1,-1 do local receipt=p.receipts[i]
+  if receipt.operation=='Area' and receipt.id==tx then
+   if receipt.result.ore~=ore then return false,'Transaction ID already used' end
+   return true,receipt.result
+  end
+ end
+ local nextOre,need=S.areaNext(p,gates)
+ if not nextOre then return false,'Every area is open' end
+ if type(ore)~='number' or ore~=nextOre then return false,'Open the areas in order' end
+ cores=tonumber(cores) or 0
+ if cores<need then return false,'Need '..(need-cores)..' more drone cores' end
+ p.areas=ore
+ local result={ore=ore,need=need,runId=p.run.id}
+ table.insert(p.receipts,{operation='Area',id=tx,runId=p.run.id,result=result})
+ while #p.receipts>64 do table.remove(p.receipts,1) end
+ return true,result
+end
 return S

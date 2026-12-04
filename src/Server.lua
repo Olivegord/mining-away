@@ -9698,6 +9698,24 @@ function scene.buyStock(p,payload)
   p.publishDirty=true
  end)
 end
+-- The Shield Shop (Shops.unlockArea): the next ore area, free with enough
+-- drone cores (p.droneCount, worked out in scene.zoneStep).
+function scene.unlockArea(p,payload)
+ if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
+ if scene.introStep(p) then notice(p,'Not yet');return end
+ if not atStation(p,shopStations.Areas,22) then notice(p,'Visit the Shield Shop.');return end
+ local D=Config.DigCube
+ -- (A refusal is told by transact.)
+ transact(p,'area:'..payload.txId,function(copy)
+  local ok,result=Shops.unlockArea(copy,payload.ore,p.droneCount or 0,D.RING_DRONES,payload.txId,payload.runId)
+  if ok then return result end;return nil,result
+ end,function(result)
+  local ore=D.ORES[result.ore]
+  p.rings=Shops.areas(data(p));p.player:SetAttribute('MA_Rings',p.rings)
+  notice(p,(ore and ore.name or 'New')..' ground is shielded!')
+  p.publishDirty=true
+ end)
+end
 function scene.buyStarUpgrade(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
  if not atStation(p,shopStations.Ruby,12) then notice(p,'Visit the Star Shop.');return end
@@ -10226,6 +10244,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.orderClaim(p,payload)
  elseif action=='BuyStock' then
   scene.buyStock(p,payload)
+ elseif action=='UnlockArea' then
+  scene.unlockArea(p,payload)
  elseif action=='PlaceSelector' then
   scene.placeSquare(p,payload)
  elseif action=='FocusResource' then
@@ -10994,12 +11014,26 @@ function scene.zoneStep(_dt: number)
   local profile=data(p)
   local count=#profile.fleet
   for _,n in pairs(scene.itemGear(p)) do count+=n end
-  local rings=DigCube.ringsFor(count)
+  -- (Dec 3, later: the rings no longer open by themselves. The count is
+  -- your drone cores, and the shield is extended at the Shield Shop once
+  -- you have enough: Shops.areas, scene.unlockArea. Told once when the
+  -- next area comes within reach.)
+  local rings=Shops.areas(profile)
   if p.rings~=rings or p.droneCount~=count then
-   if p.rings and rings>p.rings then notice(p,DigCube.ORES[rings].name..' ground is open!') end
    p.rings,p.droneCount=rings,count
    p.player:SetAttribute('MA_Drones',count);p.player:SetAttribute('MA_Rings',rings)
   end
+  local nextOre,nextNeed=Shops.areaNext(profile,DigCube.RING_DRONES)
+  if nextOre and count>=nextNeed and not scene.introStep(p) then
+   -- (A few seconds in, so it is not lost under the boot screen.)
+   if p.areaTold~=nextOre then
+    p.areaTellAt=p.areaTellAt or now+6
+    if now>=p.areaTellAt then
+     p.areaTold,p.areaTellAt=nextOre,nil
+     notice(p,count..' drone cores · shield '..DigCube.ORES[nextOre].name..' at the Shield Shop')
+    end
+   end
+  else p.areaTellAt=nil end
   scene.plotDisplayStep(p)
   scene.printersStep(p)
   local depth=Shops.gearValue(profile,'depth')
@@ -11036,7 +11070,7 @@ function scene.zoneStep(_dt: number)
     if humanoid and humanoid.Health>0 then
      humanoid:TakeDamage(rate*Z.every*humanoid.MaxHealth)
      p.strain=1-math.clamp(humanoid.Health/humanoid.MaxHealth,0,1)
-     if humanoid.Health<=0 then notice(p,'You died on locked ground.') end
+     if humanoid.Health<=0 then notice(p,'No shield out there · extend it at the Shield Shop') end
     end
    else
     p.zoneSafe=pos
