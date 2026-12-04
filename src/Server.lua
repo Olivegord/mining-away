@@ -8893,7 +8893,7 @@ local function snapshotDrone(d)
   CanMine=DroneRoles.isWorker(d.role),AutomationMineEnabled=DroneRoles.isWorker(d.role) and (d.stats.plotAuto or 0)>0,AutomationHaulEnabled=d.role=='Courier',WorkRole=DroneRoles.job(d.role),ImpactSerial=d.impactSerial or 0,
   MineBreakSerial=d.mineBreakSerial,MineBreakAt=breakContact and breakContact.at or 0,MineBreakUntil=breakContact and breakContact.untilTime or 0,
   MineBreakPrimaryId=breakContact and breakContact.primaryId or '',MineBreakSecondaryId=breakContact and breakContact.secondaryId or '',MineBreakBeamSince=breakContact and breakContact.beamSince or 0,
-  ReprintAt=d.hp<=0 and d.readyAt or 0,DropAt=d.dropIn and d.dropIn.at or 0,DropTo=d.dropIn and d.dropIn.to or Vector3.zero,SnapshotAt=now,ShotSerial=d.shotSerial,ShotAt=d.lastShotAt,LastCritAt=d.lastCritAt,Shield=d.shield,
+  ReprintAt=(d.hp<=0 and d.readyAt<math.huge) and d.readyAt or 0,DropAt=d.dropIn and d.dropIn.at or 0,DropTo=d.dropIn and d.dropIn.to or Vector3.zero,SnapshotAt=now,ShotSerial=d.shotSerial,ShotAt=d.lastShotAt,LastCritAt=d.lastCritAt,Shield=d.shield,
   ForkTargetPosition=d.forkTarget or d.pos,ForkTargetId=(d.forkUntil or 0)>now and (d.forkTargetId or '') or '',ForkUntil=d.forkUntil or 0,
   ChainTargetPosition=d.chainTarget or d.pos,ChainTargetId=(d.chainUntil or 0)>now and (d.chainTargetId or '') or '',ChainUntil=d.chainUntil or 0,
   GeodeMultiplier=d.stats.geodeMultiplier,FinisherMultiplier=d.stats.finisherMultiplier,SalvageFraction=d.stats.salvageFraction,ChainRange=d.stats.splashRange}
@@ -10736,7 +10736,57 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
 -- When you die every drone is gone (the old Destroyed / Reprinting states)
 -- and comes back on its own printer, one after another from just after you
 -- wake (PRINT.first, PRINT.each). Helper drones are not printed.
-scene.PRINT={first=4.5,each=.6,gap=6,row=10}
+-- (Owner, Dec 3, later still: "make sure the printers have timers on them
+-- (up to a minute for the best shells) also make them cost money. so you
+-- walk over to the main printer kiosk (you get this when you get first
+-- drone, and futuer drones add more printers next to it. the kiosk costs
+-- MONEY to print the drones . to deincintiize from dying".) Nothing prints
+-- by itself any more: your dead drones wait until you pay at the kiosk at
+-- the head of the row (E, scene.printPay). A drone costs PRINT.cost by its
+-- type's tier (DroneCatalog, 1 to 4), or PRINT.share of the money you had
+-- when you died if that is more, and takes PRINT.time seconds on its
+-- printer; all the ones you paid for print at once. Each printer shows its
+-- price (gold) and then its countdown (green).
+scene.PRINT={gap=6,row=10,time={12,25,40,60},cost={30,120,500,2000},share=.005}
+scene.PRINT_TIER={}
+for _,e in ipairs(DroneCatalog.PrestigeRewards or {}) do scene.PRINT_TIER[e.kind]=e.tier end
+function scene.printTier(d)
+ return math.clamp(scene.PRINT_TIER[d.owned and d.owned.type or ''] or scene.PRINT_TIER[d.role or ''] or 1,1,4)
+end
+function scene.printWaiting(d) return d.hp<=0 and d.readyAt==math.huge end
+function scene.moneyText(n)
+ n=math.floor(n+.5)
+ if n>=1e9 then return string.format('$%.1fB',n/1e9) elseif n>=1e6 then return string.format('$%.1fM',n/1e6)
+ elseif n>=1e4 then return string.format('$%.1fK',n/1e3) end
+ return '$'..n
+end
+function scene.printPay(p)
+ if p.leaving or p.busy or not healthy(p) then return end
+ local list={}
+ for _,d in ipairs(p.drones or {}) do if scene.printWaiting(d) then table.insert(list,d) end end
+ if #list==0 then return end
+ p.printSerial=(p.printSerial or 0)+1
+ transact(p,'print:'..p.printSerial..':'..math.floor(now),function(copy)
+  copy.run.wallet=copy.run.wallet or {}
+  local have=copy.run.wallet.Quartz or 0
+  local ids={}
+  for _,d in ipairs(list) do
+   local cost=d.printCost or 0
+   if have>=cost then have-=cost;table.insert(ids,d.id) end
+  end
+  if #ids==0 then return nil,'Not enough money to print a drone' end
+  copy.run.wallet.Quartz=have
+  return {ids=ids}
+ end,function(result)
+  local n=0
+  for _,id in ipairs(result.ids or {}) do
+   local d=drones[id]
+   if d and scene.printWaiting(d) then d.readyAt=now+scene.PRINT.time[scene.printTier(d)];n+=1 end
+  end
+  if n<#list then notice(p,'Printing '..n..' of '..#list..'. Come back with more money for the rest.') end
+  p.printShown=nil;p.publishDirty=true
+ end)
+end
 Players.RespawnTime=3
 function scene.plotFloor()
  local D=Config.DigCube
@@ -10759,14 +10809,15 @@ function scene.printSpot(p,d)
  local P=scene.PRINT
  local row=math.floor((index-1)/P.row)
  local col=(index-1)%P.row
- local at=c+out*(Config.PlotDisplays.HALF-8-row*P.gap)+right*((col-(P.row-1)/2)*P.gap)
+ local at=c+out*(Config.PlotDisplays.HALF-8-row*P.gap)+right*(-29+col*P.gap)
  return Vector3.new(at.X,scene.plotFloor()+2.4,at.Z)
 end
 function scene.printersStep(p)
  local plot=p.plot
  if not plot or not plot.Parent or plot:GetAttribute('Owner')~=p.player.UserId then return end
  local count=#(p.drones or {})
- if p.printerCount==count and plot:FindFirstChild('Printers') then return end
+ if p.printerCount==count and plot:FindFirstChild('Printers') then scene.printerLabels(p);return end
+ if count==0 then local gone=plot:FindFirstChild('Printers');if gone then gone:Destroy() end;p.printerCount=0;return end
  local old=plot:FindFirstChild('Printers');if old then old:Destroy() end
  local c,out=Config.PlotDisplays.frame(plot)
  if not c then return end
@@ -10789,9 +10840,73 @@ function scene.printersStep(p)
   block('Post',Vector3.new(.4,4.6,.4),base*CFrame.new(1.9,2.3,1.9),DARK,Enum.Material.Metal)
   block('Gantry',Vector3.new(4.2,.4,.4),base*CFrame.new(0,4.6,1.9),STEEL,Enum.Material.Metal)
   block('Arm',Vector3.new(.3,.3,2.2),base*CFrame.new(0,4.6,.8),STEEL,Enum.Material.Metal)
-  block('Head',Vector3.new(.5,.5,.5),base*CFrame.new(0,4.3,0),MINT,Enum.Material.Neon)
+  local head=block('Head',Vector3.new(.5,.5,.5),base*CFrame.new(0,4.3,0),MINT,Enum.Material.Neon)
+  -- Its price, then its countdown (scene.printerLabels).
+  local board=Instance.new('BillboardGui');board.Name='Timer';board.Size=UDim2.fromScale(5,1.6);board.StudsOffset=Vector3.new(0,1.6,0)
+  board.MaxDistance=140;board.LightInfluence=0;board.Enabled=false;board.Parent=head
+  local label=Instance.new('TextLabel');label.Name='Text';label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1)
+  label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy);label.TextScaled=true;label.Text=''
+  label.TextColor3=MINT;label.Parent=board
+  local stroke=Instance.new('UIStroke');stroke.Thickness=2.5;stroke.Color=Color3.fromRGB(24,22,30);stroke.Parent=label
+  head:SetAttribute('DroneId',d.id)
  end
+ -- The kiosk at the head of the row: a console you pay at (E).
+ do
+  local P=scene.PRINT
+  local c2,out2,right2=Config.PlotDisplays.frame(plot)
+  local at=c2+out2*(Config.PlotDisplays.HALF-8)+right2*(-29-P.gap)
+  local base=CFrame.lookAt(Vector3.new(at.X,floor,at.Z),Vector3.new(at.X,floor,at.Z)-out2)
+  block('KioskFoot',Vector3.new(3,.4,3),base*CFrame.new(0,.2,0),STEEL,Enum.Material.Metal)
+  block('KioskPost',Vector3.new(1.2,3,1.2),base*CFrame.new(0,1.9,0),DARK,Enum.Material.Metal)
+  local desk=block('Kiosk',Vector3.new(3.2,.5,2.2),base*CFrame.new(0,3.5,-.3)*CFrame.Angles(math.rad(-28),0,0),STEEL,Enum.Material.Metal)
+  block('KioskScreen',Vector3.new(2.6,.1,1.6),base*CFrame.new(0,3.5,-.3)*CFrame.Angles(math.rad(-28),0,0)*CFrame.new(0,.3,0),Color3.fromRGB(255,196,56),Enum.Material.Neon)
+  local prompt=Instance.new('ProximityPrompt');prompt.Name='PrintDrones';prompt.ActionText='Print drones';prompt.ObjectText='Printer'
+  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.HoldDuration=.4
+  prompt.MaxActivationDistance=12;prompt.RequiresLineOfSight=false;prompt.Enabled=false;prompt.Parent=desk
+  prompt.Triggered:Connect(function(pl) if pl==p.player then scene.printPay(p) end end)
+ end
+ p.printShown=nil
  model.Parent=plot
+ scene.printerLabels(p)
+end
+-- What each printer and the kiosk read right now (written only on change).
+function scene.printerLabels(p)
+ local model=p.plot and p.plot:FindFirstChild('Printers')
+ if not model then return end
+ local GOLD,MINT=Color3.fromRGB(255,196,56),Color3.fromRGB(120,232,164)
+ local byId={}
+ for _,d in ipairs(p.drones or {}) do byId[d.id]=d end
+ local owed,waiting=0,0
+ local shown=p.printShown or {};p.printShown=shown
+ for _,head in ipairs(model:GetChildren()) do
+  local d=head.Name=='Head' and byId[head:GetAttribute('DroneId')]
+  local board=head:FindFirstChild('Timer')
+  if board then
+   local text,color='',MINT
+   if d and scene.printWaiting(d) then
+    text=scene.moneyText(d.printCost or 0);color=GOLD
+    owed+=d.printCost or 0;waiting+=1
+   elseif d and d.hp<=0 and d.readyAt>now then
+    local left=math.ceil(d.readyAt-now)
+    text=string.format('%d:%02d',math.floor(left/60),left%60)
+   end
+   if shown[head]~=text then
+    shown[head]=text
+    board.Enabled=text~=''
+    local label=board:FindFirstChild('Text')
+    if label then label.Text=text;label.TextColor3=color end
+   end
+  end
+ end
+ local desk=model:FindFirstChild('Kiosk')
+ local prompt=desk and desk:FindFirstChild('PrintDrones')
+ if prompt then
+  local text=waiting>0 and (waiting..(waiting==1 and ' drone, ' or ' drones, ')..scene.moneyText(owed)) or ''
+  if shown.kiosk~=text then
+   shown.kiosk=text
+   prompt.Enabled=waiting>0;prompt.ObjectText=text
+  end
+ end
 end
 function scene.playerDied(p)
  if p.leaving then return end
@@ -10802,16 +10917,20 @@ function scene.playerDied(p)
  pcall(function() scene.digRelease(p);scene.digShovelBack(p) end)
  local P=scene.PRINT
  local n=0
+ local share=math.floor(Shops.balance(data(p),'Quartz')*P.share)
  for _,d in ipairs(p.drones or {}) do
   if d.hp>0 then
    if d.digJob then scene.digDrop(d) end
    d.nap=nil;d.dropIn=nil
    kill(d)
-   d.readyAt=now+P.first+n*P.each
+   -- Waiting for you to pay at the kiosk (scene.printPay).
+   d.readyAt=math.huge
+   d.printCost=math.max(P.cost[scene.printTier(d)],share)
    n+=1
   end
  end
- if n>0 then notice(p,'Your drones are being printed on your plot.') end
+ p.printShown=nil
+ if n>0 then notice(p,'Your drones are gone. Pay at the printer kiosk on your plot to print them.') end
 end
 -- The crew after a trip (it replaced SkyStation.catchUp). Owner, Dec 3,
 -- later: "when falling down, your drones dont fall at first. then once you

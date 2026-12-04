@@ -12,6 +12,16 @@ Owner, Dec 3: "rework the shops. taking a page from the beeswarm research ... th
 - **Checked**: all seven Sources compile; the catalogue logic run in Studio against the real `Shops.lua` (shelves, gates, caps, legacy levels, skipping ahead). One muted Play look: the four kiosks stand on their slabs in their colours.
 - **Not seen**: the shop screen itself (the test profile was in the intro, then Studio went into someone's Play), the floating names. Prices are first guesses; pacing is the owner's to test.
 
+## December 3 (printer kiosk) — printing costs money and takes time; each printer shows it
+
+Owner, Dec 3: "make sure the printers have timers on them (up to a minute for the best shells) also make them cost money. so you walk over to the main printer kiosk (you get this when you get first drone, and futuer drones add more printers next to it. the kiosk costs MONEY to print the drones . to deincintiize from dying". **Not published. Not playtested by an agent**; all seven Sources compile in Studio.
+
+- **Nothing prints by itself** (`Server.lua` `scene.playerDied`, `scene.printPay`, `scene.PRINT`): after you die your drones wait, gone, until you pay at the kiosk on your plot (E, hold 0.4 s; only the owner's press counts). One press pays for every waiting drone you can afford, in fleet order; the rest wait for another press.
+- **Price**: by the drone type's tier in `DroneCatalog` (1 to 4): $30, $120, $500, $2,000 a drone, or 0.5% of the money you held when you died if that is more (so a 20-drone crew costs at least a tenth of your money). Fixed at death.
+- **Time**: 12, 25, 40, 60 s by the same tier; all paid drones print at once, each on its own printer.
+- **The row** (`scene.printSpot`, `scene.printersStep`, `scene.printerLabels`): the kiosk stands at the left end of the row on the plot's outer edge with the printers running right from it, ten a row; it is there from your first drone. Over each printer: its price in gold while it waits, then a green countdown. The kiosk's prompt reads the count and total.
+- **Open:** leaving and rejoining (or anything that rebuilds the fleet) brings the drones back without paying. The prices are a first guess. Helper drones are still not part of this.
+
 ## December 3 (dying, the crew's drop, the lift) — health is back; drones are reprinted on your plot; they drop in after you land; the lift is a show
 
 Owner, Dec 3: "also change the dying behavior. i know i said earlier no actual dying. well i take that back. bring back the healthbar ... when you die you wake up on your plot. also for each drone you have there is like a drone printer thingy ... when falling down, your drones dont fall at first. then once you land, your drones fly down and hit the ground with a mettalic thud ... for going back up, your entire player characters parts start to glow random neon colors ...". **Not published. Not playtested by an agent** (none of this has been seen running; all seven Sources compile in Studio).
