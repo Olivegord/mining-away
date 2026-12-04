@@ -1,3 +1,16 @@
+## December 3 (economy) — the endless ladder
+
+Owner, Dec 3: "work on endless ladder" (after [FINAL_LOOP](FINAL_LOOP.md) §4.1: everything maxed at about $58,000 and the last ring opened at 17 of 21 drones).
+
+- **Longer gear** (`Shops.GEAR`): Mining Drone (crew) 4 → 26 levels at x1.42 ($400 to $2.57M), Sharp Drills 6 → 30 at x1.55 ($90 to $29.8M, up to 700% dig speed), Appraiser 5 → 30 at x1.55 ($150 to $49.6M, up to +300%), Big Backpack 5 → 20 at x1.5 (to 2,300 rock), Fast Rotors 4 → 8, Big Plots 4 → 6. These six together: about $233M. Saved levels stay valid (only the max rose).
+- **Ring gates** (`DigCube.RING_DRONES`): 8/11/14/17 → **10/16/24/32**, Bee Swarm's spread. From the usual 7-drone start, the crew alone reaches Ruby for about $1.8k, Quartz $21k, Violet $369k, Diamond $6.1M; helper shells bought at the Stock Shop count too and shorten it.
+- **Ring pay** (`DigCube.RING_PAY={1,2,4,8,16}`, `ringPayMul`, Server rock value): rock pays by its ring on top of layer and toughness, so each new ring is a jump in income. Gems unchanged (already priced by ore).
+- **Orders** (`Orders.STORY`): the drone tasks follow the new gates (10, 16, 24, 32) and the later rewards grew ($6k, $10k, $30k, $120k); daily orders pay `250 x 4^(tier-1)`.
+- **Gear Shop** (`ShopView`): a ladder past ten levels shows ten squares at a time (the block the next level is in) with `LV n` after them.
+- **Not changed**: the dig depth stays at 4 layers (owner, Nov 23: "ok make it 4 layers"), so Deep Dig keeps its three levels.
+- **Checked**: all seven Sources compile; installed `3185b8a` in shared Edit (place 124078027733625, universe 10774898335), canonical refreshed. Not published.
+- **Not verified**: pacing in Play (the owner tests); whether 30+ drones per player hold up on a full server (each fleet miner is a server drone); `tests/gear-max.spec.lua` was not run.
+
 ## December 3 (ground, later) — salt Quartz, wood Amber; borders you can walk through
 
 Owner, Dec 3: "i care more about the sounds"; "ok i really like salt. for the blue areas make it salt. for amber i like wood and sort of deep earthy noises. keep the others for now. find sounds and differentiate the areas." Then: "keep the border gradients, but you can pass through now. instead you start to take damage with a pulsing vignette. the damage increase over time. and it starts with very little damage as a warning".
