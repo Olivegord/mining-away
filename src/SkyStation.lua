@@ -14,6 +14,14 @@ local RunService=game:GetService('RunService')
 local Players=game:GetService('Players')
 local S={}
 S.CATCH_UP=260    -- a following drone farther than this from its player jumps to them
+-- The lift (owner, Dec 3, later): glow seconds of neon and jitter on the pad,
+-- then you are gone; the camera waits, rises for `rise` seconds (quartic in
+-- and out) and at the half jumps from n studs over where it was on the
+-- ground to n studs under where it will be on the station.
+S.LIFT={glow=1.3,wait=1,rise=3,n=60}
+-- The crew's drop after you land (Server scene.crewCatchUp, Client): from
+-- `height` over its spot, `fall` seconds down, `rest` on the ground.
+S.DROP={height=70,fall=.42,rest=1}
 local MINT=Color3.fromRGB(120,232,164) -- go (Flat.VIVID green)
 local PAD=Color3.fromRGB(150,152,156)
 
@@ -69,7 +77,7 @@ function S.step(D,ctx,players,dt)
  for _,p in pairs(players) do
   local hr=ctx.root(p)
   local on=nil
-  if hr and not p.leaving then
+  if hr and not p.leaving and not p.lifting then
    local pos=hr.Position
    if math.abs(pos.Y-D.GROUND)<9 then
     for i,s in ipairs(E.sites) do
@@ -82,13 +90,27 @@ function S.step(D,ctx,players,dt)
   p.liftPad=on
   local share=on and math.clamp(p.liftHeld/E.hold,0,1) or 0
   if share>=1 and hr then
+   -- Held where you stand through the glow (S.liftFx draws it for everyone),
+   -- then set down on the deck; let go once the camera has arrived.
    local from=hr.Position
    local to=S.arrival(D,R)
-   p.player.Character:PivotTo(to)
-   hr.AssemblyLinearVelocity=Vector3.zero
+   local ch=p.player.Character
+   local L=S.LIFT
    p.liftHeld=0;p.liftPad=nil;share=0
-   p.player:SetAttribute('MA_LiftedAt',workspace:GetServerTimeNow())
-   if ctx.onLift then ctx.onLift(p,from,to.Position) end
+   p.lifting=true
+   hr.AssemblyLinearVelocity=Vector3.zero;hr.Anchored=true
+   p.player:SetAttribute('MA_LiftTo',to.Position)
+   p.player:SetAttribute('MA_LiftFx',workspace:GetServerTimeNow())
+   task.delay(L.glow,function()
+    if p.leaving or not ch.Parent or not hr.Parent then return end
+    ch:PivotTo(to)
+    p.player:SetAttribute('MA_LiftedAt',workspace:GetServerTimeNow())
+    if ctx.onLift then ctx.onLift(p,from,to.Position) end
+   end)
+   task.delay(L.glow+L.wait+L.rise+.2,function()
+    p.lifting=nil
+    if hr.Parent then hr.Anchored=false;hr.AssemblyLinearVelocity=Vector3.zero end
+   end)
   end
   local shown=math.floor(share*10+.5)/10
   if p.player:GetAttribute('MA_Lift')~=shown then p.player:SetAttribute('MA_Lift',shown) end
@@ -293,6 +315,269 @@ function S.space(D,player,fun)
   t=t*t*(3-2*t)
   fun.lightState.spaceShare=t
   swap(t>.5)
+ end)
+end
+
+-- Client: the lift, drawn for every player (owner, Dec 3: "your entire
+-- player characters parts start to glow random neon colors ... switches
+-- between different neon pastel colors before settling on mostly green. as
+-- this happens each invidivudal part starts to jitter ... then it teleports
+-- up ... particles that appear from all your parts and move upwards with
+-- super a lot velocity but lots of drag. then some other particles just go
+-- much further up ... this happnes to drones too. then the camera waits a
+-- second, starts to animte up with 3 second quartic in out ... at the
+-- halfway point, the camera jumps ... as the reverse of the animation on
+-- the player and drones happnes").
+-- opts.drones() lists your drones' drawn models; opts.audio plays a cue.
+local PASTEL={Color3.fromRGB(255,150,210),Color3.fromRGB(150,200,255),Color3.fromRGB(255,236,130),
+ Color3.fromRGB(196,160,255),Color3.fromRGB(255,176,130),Color3.fromRGB(130,246,236)}
+local function liftColor(green)
+ if math.random()<green then return MINT:Lerp(Color3.new(1,1,1),math.random()*.18) end
+ return PASTEL[math.random(#PASTEL)]
+end
+local function motes(at,down,color)
+ local host=Instance.new('Part');host.Name='LiftMotes';host.Anchored=true;host.CanCollide=false;host.CanQuery=false;host.CanTouch=false
+ host.Transparency=1;host.Size=Vector3.new(1.2,1.2,1.2)
+ local function emitter(count,speed,drag,life,size,accel)
+  local e=Instance.new('ParticleEmitter');e.Rate=0;e.Enabled=false
+  e.Speed=NumberRange.new(speed[1],speed[2]);e.Drag=drag;e.Lifetime=NumberRange.new(life[1],life[2])
+  e.SpreadAngle=Vector2.new(5,5);e.EmissionDirection=down and Enum.NormalId.Bottom or Enum.NormalId.Top
+  e.Acceleration=Vector3.new(0,accel or 0,0)
+  e.LightEmission=1;e.LightInfluence=0;e.Brightness=3
+  e.Color=ColorSequence.new(color,Color3.new(1,1,1))
+  e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,size),NumberSequenceKeypoint.new(1,0)})
+  e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.7,.2),NumberSequenceKeypoint.new(1,1)})
+  e.Parent=host
+  task.defer(function() if e.Parent then e:Emit(count) end end)
+ end
+ if down then
+  -- the reverse: they come down out of the sky onto the part
+  host.CFrame=CFrame.new(at+Vector3.yAxis*30)
+  emitter(9,{6,14},0,{.3,.34},.5,-620)
+  emitter(3,{120,170},0,{.42,.5},.3,-260)
+ else
+  host.CFrame=CFrame.new(at)
+  emitter(9,{150,230},7,{.4,.7},.5)      -- fast, stopped short by drag
+  emitter(3,{240,400},1.1,{.9,1.5},.3)   -- a few that keep going
+ end
+ host.Parent=workspace
+ game:GetService('Debris'):AddItem(host,2.2)
+end
+local function quartInOut(u)
+ u=math.clamp(u,0,1)
+ return u<.5 and 8*u^4 or 1-(-2*u+2)^4/2
+end
+function S.liftFx(D,localPlayer,opts)
+ opts=opts or {}
+ local L=S.LIFT
+ local function cue(name,at,o) if opts.audio then pcall(function() opts.audio:play(name,at,o) end) end end
+ local function run(pl,t0)
+  local ch=pl.Character
+  local hr=ch and ch:FindFirstChild('HumanoidRootPart')
+  if not (ch and hr) then return end
+  local mine=pl==localPlayer
+  local function clock() return workspace:GetServerTimeNow()-t0 end
+  if clock()>L.glow+L.wait+L.rise then return end
+  local parts,decals,joints={},{},{}
+  for _,x in ipairs(ch:GetDescendants()) do
+   if x:IsA('BasePart') and x~=hr and x.Transparency<1 then
+    local e={part=x,color=x.Color,material=x.Material,transparency=x.Transparency,nextAt=0}
+    if x:IsA('MeshPart') then e.texture=x.TextureID end
+    table.insert(parts,e)
+   elseif x:IsA('Decal') then table.insert(decals,{decal=x,transparency=x.Transparency})
+   elseif x:IsA('Motor6D') then table.insert(joints,{joint=x,c0=x.C0}) end
+  end
+  -- your drones close by go with you
+  local drones={}
+  if mine and opts.drones then
+   local ok,list=pcall(opts.drones)
+   for _,m in ipairs(ok and list or {}) do
+    if m:IsA('Model') and (m:GetPivot().Position-hr.Position).Magnitude<90 then
+     local d={model=m,parts={}}
+     for _,x in ipairs(m:GetDescendants()) do
+      if x:IsA('BasePart') and x.Transparency<1 then table.insert(d.parts,{part=x,color=x.Color,material=x.Material,nextAt=0}) end
+     end
+     table.insert(drones,d)
+    end
+   end
+  end
+  local function tint(list,t,green)
+   for _,e in ipairs(list) do
+    if e.part.Parent and t>=e.nextAt then
+     e.nextAt=t+.05+math.random()*.1
+     e.part.Material=Enum.Material.Neon;e.part.Color=liftColor(green)
+     if e.texture and e.texture~='' then pcall(function() e.part.TextureID='' end) end
+    end
+   end
+  end
+  local function untint(list)
+   for _,e in ipairs(list) do
+    if e.part.Parent then
+     e.part.Color=e.color;e.part.Material=e.material
+     if e.texture and e.texture~='' then pcall(function() e.part.TextureID=e.texture end) end
+    end
+   end
+  end
+  local function jitter(amount)
+   for _,j in ipairs(joints) do
+    if j.joint.Parent then
+     if amount<=0 then j.joint.C0=j.c0
+     else
+      local a=amount
+      j.joint.C0=j.c0*CFrame.new((math.random()-.5)*a,(math.random()-.5)*a,(math.random()-.5)*a)
+       *CFrame.Angles((math.random()-.5)*a*.8,(math.random()-.5)*a*.8,(math.random()-.5)*a*.8)
+     end
+    end
+   end
+  end
+  local function show(visible)
+   for _,e in ipairs(parts) do if e.part.Parent then e.part.Transparency=visible and e.transparency or 1 end end
+   for _,e in ipairs(decals) do if e.decal.Parent then e.decal.Transparency=visible and e.transparency or 1 end end
+  end
+  local camera=workspace.CurrentCamera
+  local groundAt=hr.Position
+  local camFrom,camType=nil,nil
+  local phase='glow'
+  local conn
+  local function done()
+   if conn then conn:Disconnect();conn=nil end
+   jitter(0);untint(parts);show(true)
+   for _,d in ipairs(drones) do untint(d.parts) end
+   if camType and camera then camera.CameraType=camType;camType=nil end
+  end
+  cue('flag_charge',groundAt,{level=.7,pitch=1.3})
+  conn=RunService.RenderStepped:Connect(function()
+   if not ch.Parent or not hr.Parent then done();return end
+   local t=clock()
+   local arriveAt=L.glow+L.wait+L.rise*.5
+   if phase=='glow' then
+    local u=math.clamp(t/L.glow,0,1)
+    tint(parts,t,u^2.2);jitter(.05+.5*u*u)
+    for _,d in ipairs(drones) do
+     tint(d.parts,t,u^2.2)
+     local at=d.model.Parent and d.model:GetPivot().Position
+     if at and (at-groundAt).Magnitude<120 then d.at=at end
+    end
+    if t>=L.glow then
+     phase='gone'
+     jitter(0)
+     -- (if the server has already moved you, they still leave from the pad)
+     local shift=groundAt-hr.Position
+     if shift.Magnitude<20 then shift=Vector3.zero end
+     for _,e in ipairs(parts) do if e.part.Parent then motes(e.part.Position+shift,false,e.part.Color) end end
+     for _,d in ipairs(drones) do
+      if d.at then motes(d.at,false,MINT) end
+      untint(d.parts)
+     end
+     show(false)
+     cue('jav_whoosh',groundAt,{level=.9,pitch=.8})
+     if mine and camera then camFrom=camera.CFrame;camType=camera.CameraType;camera.CameraType=Enum.CameraType.Scriptable end
+    end
+   elseif phase=='gone' then
+    if t>=arriveAt then
+     phase='back'
+     for _,e in ipairs(parts) do if e.part.Parent then motes(e.part.Position,true,MINT);e.nextAt=0 end end
+     for _,d in ipairs(drones) do
+      if d.model.Parent then motes(d.model:GetPivot().Position,true,MINT) end
+      for _,e in ipairs(d.parts) do e.nextAt=0 end
+     end
+     cue('jav_whoosh',hr.Position,{level=.7,pitch=1.2})
+    end
+   elseif phase=='back' then
+    -- the reverse: it lands a beat after the motes start down, mostly
+    -- green, shaking, and settles through the colours to itself
+    local u=math.clamp((t-arriveAt-.3)/L.glow,0,1)
+    if t>=arriveAt+.3 then
+     show(true)
+     tint(parts,t,(1-u)^2.2);jitter(.05+.5*(1-u)^2)
+     for _,d in ipairs(drones) do tint(d.parts,t,(1-u)^2.2) end
+    end
+    if u>=1 then phase='end' end
+   end
+   -- the camera: held, then up; at the half it is under the station
+   if camFrom and camera then
+    local T=t-L.glow
+    local to=pl:GetAttribute('MA_LiftTo')
+    local delta=typeof(to)=='Vector3' and (to-groundAt) or Vector3.zero
+    if T<L.wait then camera.CFrame=camFrom
+    else
+     local u=(T-L.wait)/L.rise
+     local e=quartInOut(u)
+     if u<.5 then camera.CFrame=camFrom+Vector3.yAxis*(L.n*2*e)
+     else camera.CFrame=camFrom+delta-Vector3.yAxis*(L.n*(2-2*e)) end
+     if u>=1 then camera.CameraType=camType or Enum.CameraType.Custom;camType=nil;camFrom=nil end
+    end
+   end
+   if phase=='end' and not camFrom then done() end
+   if t>L.glow+L.wait+L.rise+3 then done() end
+  end)
+ end
+ local function watch(pl)
+  pl:GetAttributeChangedSignal('MA_LiftFx'):Connect(function()
+   local t0=pl:GetAttribute('MA_LiftFx')
+   if type(t0)=='number' then
+    local ok,err=pcall(run,pl,t0)
+    if not ok then warn('[SkyStation] lift '..tostring(err)) end
+   end
+  end)
+ end
+ for _,pl in ipairs(Players:GetPlayers()) do watch(pl) end
+ Players.PlayerAdded:Connect(watch)
+end
+
+-- Client: health and waking up (owner, Dec 3, later: "bring back the
+-- healthbar for taking damage. when you die you wake up on your plot"). A
+-- square bar over the toolbar, there only while you are hurt: green, red
+-- when low. Dying fades to black; you open your eyes on your plot.
+function S.vitals(player)
+ local gui=Instance.new('ScreenGui');gui.Name='Vitals';gui.ResetOnSpawn=false;gui.IgnoreGuiInset=true;gui.DisplayOrder=40
+ gui.Parent=player:WaitForChild('PlayerGui')
+ local INK=Color3.fromRGB(24,22,30)
+ local back=Instance.new('Frame');back.Name='Health';back.AnchorPoint=Vector2.new(.5,1);back.Position=UDim2.new(.5,0,1,-112)
+ back.Size=UDim2.fromOffset(240,16);back.BackgroundColor3=INK;back.BorderSizePixel=0;back.Visible=false;back.Parent=gui
+ local fill=Instance.new('Frame');fill.Name='Fill';fill.Position=UDim2.fromOffset(2,2);fill.Size=UDim2.new(1,-4,1,-4)
+ fill.BackgroundColor3=MINT;fill.BorderSizePixel=0;fill.Parent=back
+ local flash=Instance.new('Frame');flash.Name='Hit';flash.Size=UDim2.fromScale(1,1);flash.BackgroundColor3=Color3.new(1,1,1)
+ flash.BackgroundTransparency=1;flash.BorderSizePixel=0;flash.ZIndex=2;flash.Parent=back
+ local dark=Instance.new('Frame');dark.Name='Sleep';dark.Size=UDim2.fromScale(1,1);dark.BackgroundColor3=Color3.new(0,0,0)
+ dark.BackgroundTransparency=1;dark.BorderSizePixel=0;dark.ZIndex=10;dark.Parent=gui
+ local Tween=game:GetService('TweenService')
+ local RED=Color3.fromRGB(255,84,92)
+ local shown,last=1,1
+ local hurtAt=-10
+ pcall(function() game:GetService('StarterGui'):SetCoreGuiEnabled(Enum.CoreGuiType.Health,false) end)
+ local function bind(ch)
+  local hum=ch:WaitForChild('Humanoid',10)
+  if not hum then return end
+  last=1
+  if dark.BackgroundTransparency<1 then
+   -- waking up
+   Tween:Create(dark,TweenInfo.new(1.4,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{BackgroundTransparency=1}):Play()
+  end
+  hum.Died:Connect(function()
+   Tween:Create(dark,TweenInfo.new(.9,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{BackgroundTransparency=0}):Play()
+  end)
+ end
+ if player.Character then task.spawn(bind,player.Character) end
+ player.CharacterAdded:Connect(bind)
+ local coreAt=0
+ RunService.RenderStepped:Connect(function(dt)
+  -- (the title screen turns Roblox's own health bar back on when it leaves)
+  if os.clock()>coreAt then
+   coreAt=os.clock()+2
+   pcall(function() game:GetService('StarterGui'):SetCoreGuiEnabled(Enum.CoreGuiType.Health,false) end)
+  end
+  local ch=player.Character
+  local hum=ch and ch:FindFirstChildOfClass('Humanoid')
+  local max=hum and hum.MaxHealth or 100
+  local share=(hum and max>0 and max<math.huge) and math.clamp(hum.Health/max,0,1) or 1
+  if share<last-.001 then hurtAt=os.clock() end
+  last=share
+  shown+=(share-shown)*math.min(1,dt*12)
+  fill.Size=UDim2.new(shown,-4,1,-4)
+  fill.BackgroundColor3=share<.35 and RED or MINT
+  flash.BackgroundTransparency=math.clamp(.35+(os.clock()-hurtAt)/.18,.35,1)
+  back.Visible=share<.999 or os.clock()-hurtAt<1.5
  end)
 end
 

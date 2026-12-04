@@ -4643,6 +4643,8 @@ function scene.releasePlot(p)
   plot:SetAttribute('Owner',nil);plot:SetAttribute('OwnerName',nil)
   scene.plotSign(plot)
   Config.PlotDisplays.clear(plot)
+  local printers=plot:FindFirstChild('Printers');if printers then printers:Destroy() end
+  p.printerCount=nil
  end
  p.displaySig=nil
  if p.player.Parent then p.player:SetAttribute('MA_Plot',nil) end
@@ -8556,9 +8558,21 @@ local function droneStep(d: any,dt: number)
  if d.hp<=0 then
   if d.digJob then scene.digDrop(d) end
   d.nap=nil;d.velocity=Vector3.zero
-  d.state=now>=d.readyAt-C.Assembly and 'Reprinting' or 'Destroyed';d.pos=scene.printer.Position+Vector3.new((d.slot-1)%4*2,3,math.floor((d.slot-1)/4)*2);d.goal=d.pos
+  d.state=now>=d.readyAt-C.Assembly and 'Reprinting' or 'Destroyed';d.pos=scene.printSpot(p,d);d.goal=d.pos;d.dropIn=nil
   if R.finishReprint(d,now,d.stats.maxHealth) then d.field=nil;d.commandOutAt=nil end
   return
+ end
+ -- Dropping in after you land (scene.crewCatchUp): held over its spot, down
+ -- in DROP.fall seconds, DROP.rest on the ground, then back to following.
+ -- (The client draws the fall itself from DropAt / DropTo.)
+ if d.dropIn then
+  local q=d.dropIn;local DR=Shops.SkyStation.DROP
+  if d.digJob then scene.digDrop(d) end
+  d.mining=false;d.velocity=Vector3.zero;d.state='Follow'
+  local u=math.clamp((now-q.at)/DR.fall,0,1)
+  d.pos=q.to+Vector3.yAxis*(DR.height*(1-u*u));d.goal=d.pos;d.intentGoal=d.pos
+  if now<q.at+DR.fall+DR.rest then return end
+  d.dropIn=nil
  end
  -- Freeze the job during a yielding save; no damage or profile mutation occurs.
  -- Shift the warmup clock so storage latency cannot skip weapon startup.
@@ -8879,7 +8893,7 @@ local function snapshotDrone(d)
   CanMine=DroneRoles.isWorker(d.role),AutomationMineEnabled=DroneRoles.isWorker(d.role) and (d.stats.plotAuto or 0)>0,AutomationHaulEnabled=d.role=='Courier',WorkRole=DroneRoles.job(d.role),ImpactSerial=d.impactSerial or 0,
   MineBreakSerial=d.mineBreakSerial,MineBreakAt=breakContact and breakContact.at or 0,MineBreakUntil=breakContact and breakContact.untilTime or 0,
   MineBreakPrimaryId=breakContact and breakContact.primaryId or '',MineBreakSecondaryId=breakContact and breakContact.secondaryId or '',MineBreakBeamSince=breakContact and breakContact.beamSince or 0,
-  ReprintAt=d.hp<=0 and d.readyAt or 0,SnapshotAt=now,ShotSerial=d.shotSerial,ShotAt=d.lastShotAt,LastCritAt=d.lastCritAt,Shield=d.shield,
+  ReprintAt=d.hp<=0 and d.readyAt or 0,DropAt=d.dropIn and d.dropIn.at or 0,DropTo=d.dropIn and d.dropIn.to or Vector3.zero,SnapshotAt=now,ShotSerial=d.shotSerial,ShotAt=d.lastShotAt,LastCritAt=d.lastCritAt,Shield=d.shield,
   ForkTargetPosition=d.forkTarget or d.pos,ForkTargetId=(d.forkUntil or 0)>now and (d.forkTargetId or '') or '',ForkUntil=d.forkUntil or 0,
   ChainTargetPosition=d.chainTarget or d.pos,ChainTargetId=(d.chainUntil or 0)>now and (d.chainTargetId or '') or '',ChainUntil=d.chainUntil or 0,
   GeodeMultiplier=d.stats.geodeMultiplier,FinisherMultiplier=d.stats.finisherMultiplier,SalvageFraction=d.stats.salvageFraction,ChainRange=d.stats.splashRange}
@@ -10576,17 +10590,21 @@ addPlayer=function(pl)
   -- (Locked ground hurt for a while on Nov 27; now its borders stop you.)
   local humanoid=ch:FindFirstChildOfClass('Humanoid') or ch:WaitForChild('Humanoid',5)
   if humanoid then
+   -- (Owner, Dec 3, later: dying is back. 100 health, hits take it
+   -- (PlayerHazards, locked ground), it comes back on its own; at none you
+   -- die, wake on your plot and your drones are printed again there.)
    humanoid.BreakJointsOnDeath=false
-   humanoid.MaxHealth=math.huge;humanoid.Health=math.huge
-   humanoid.HealthChanged:Connect(function(health)
-    if health>0 and health<humanoid.MaxHealth then humanoid.Health=humanoid.MaxHealth end
-   end)
+   humanoid.MaxHealth=100;humanoid.Health=100
+   humanoid.Died:Connect(function() scene.playerDied(p) end)
   end
   p.zoneSafe=nil
   if p.characterReady then leaveField(p,nil,nil,true) end
   p.characterReady=true
   scene.applyWalkSpeed(p)
-  ch:PivotTo(CFrame.lookAt(spawnAt,Vector3.new(firstField.X,spawnAt.Y,firstField.Z)))
+  -- (After dying you wake on your own plot: scene.playerDied.)
+  local wake=p.wakeOnPlot and scene.plotWake(p) or nil
+  p.wakeOnPlot=nil
+  ch:PivotTo(wake or CFrame.lookAt(spawnAt,Vector3.new(firstField.X,spawnAt.Y,firstField.Z)))
   if inStudio and scene.fieldTools and not p.previewToolsGranted then
    p.previewToolsGranted=true;scene.fieldTools:previewLoadout(p)
   end
@@ -10710,6 +10728,133 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
 -- down (the storm-rock ragdoll), strain cleared. Published as MA_Strain and
 -- MA_StrainRate (the rate's share of STRAIN_RATE_MAX) for the client's
 -- pulsing vignette (BorderField).
+-- Dying (owner, Dec 3, later: "when you die you wake up on your plot. also
+-- for each drone you have there is like a drone printer thingy, and then
+-- when you die, it has to reprint your drones (so they dont have to fly
+-- back up)"). Each drone has a printer on your plot (a bed under a gantry,
+-- in rows along the plot's outer edge: scene.printSpot, scene.printersStep).
+-- When you die every drone is gone (the old Destroyed / Reprinting states)
+-- and comes back on its own printer, one after another from just after you
+-- wake (PRINT.first, PRINT.each). Helper drones are not printed.
+scene.PRINT={first=4.5,each=.6,gap=6,row=10}
+Players.RespawnTime=3
+function scene.plotFloor()
+ local D=Config.DigCube
+ return D.HUB_GROUND_R<=0 and D.STATION.deck or D.GROUND
+end
+function scene.plotWake(p)
+ local plot=p.plot
+ local c,out=nil,nil
+ if plot and plot.Parent then c,out=Config.PlotDisplays.frame(plot) end
+ if not c then return nil end
+ local at=Vector3.new(c.X,scene.plotFloor()+4,c.Z)
+ return CFrame.lookAt(at,at-out)
+end
+function scene.printSpot(p,d)
+ local plot=p.plot
+ local c,out,right=nil,nil,nil
+ if plot and plot.Parent then c,out,right=Config.PlotDisplays.frame(plot) end
+ local index=table.find(p.drones or {},d) or d.slot or 1
+ if not c then return (scene.spawnPosition or home)+Vector3.new((index-1)%6*4-10,4,10+math.floor((index-1)/6)*4) end
+ local P=scene.PRINT
+ local row=math.floor((index-1)/P.row)
+ local col=(index-1)%P.row
+ local at=c+out*(Config.PlotDisplays.HALF-8-row*P.gap)+right*((col-(P.row-1)/2)*P.gap)
+ return Vector3.new(at.X,scene.plotFloor()+2.4,at.Z)
+end
+function scene.printersStep(p)
+ local plot=p.plot
+ if not plot or not plot.Parent or plot:GetAttribute('Owner')~=p.player.UserId then return end
+ local count=#(p.drones or {})
+ if p.printerCount==count and plot:FindFirstChild('Printers') then return end
+ local old=plot:FindFirstChild('Printers');if old then old:Destroy() end
+ local c,out=Config.PlotDisplays.frame(plot)
+ if not c then return end
+ p.printerCount=count
+ local model=Instance.new('Model');model.Name='Printers'
+ local STEEL,DARK,MINT=Color3.fromRGB(176,178,184),Color3.fromRGB(96,98,106),Color3.fromRGB(120,232,164)
+ local function block(name,size,cf,color,material)
+  local b=Instance.new('Part');b.Name=name;b.Size=size;b.CFrame=cf;b.Color=color;b.Material=material or Enum.Material.SmoothPlastic
+  b.Anchored=true;b.CanCollide=false;b.CanTouch=false;b.CanQuery=false
+  b.TopSurface=Enum.SurfaceType.Smooth;b.BottomSurface=Enum.SurfaceType.Smooth;b.Parent=model
+  return b
+ end
+ local floor=scene.plotFloor()
+ for _,d in ipairs(p.drones) do
+  local s=scene.printSpot(p,d)
+  local base=CFrame.lookAt(Vector3.new(s.X,floor,s.Z),Vector3.new(s.X,floor,s.Z)-out)
+  block('Bed',Vector3.new(4,.4,4),base*CFrame.new(0,.2,0),STEEL,Enum.Material.Metal)
+  block('Plate',Vector3.new(3.2,.1,3.2),base*CFrame.new(0,.45,0),DARK)
+  block('Post',Vector3.new(.4,4.6,.4),base*CFrame.new(-1.9,2.3,1.9),DARK,Enum.Material.Metal)
+  block('Post',Vector3.new(.4,4.6,.4),base*CFrame.new(1.9,2.3,1.9),DARK,Enum.Material.Metal)
+  block('Gantry',Vector3.new(4.2,.4,.4),base*CFrame.new(0,4.6,1.9),STEEL,Enum.Material.Metal)
+  block('Arm',Vector3.new(.3,.3,2.2),base*CFrame.new(0,4.6,.8),STEEL,Enum.Material.Metal)
+  block('Head',Vector3.new(.5,.5,.5),base*CFrame.new(0,4.3,0),MINT,Enum.Material.Neon)
+ end
+ model.Parent=plot
+end
+function scene.playerDied(p)
+ if p.leaving then return end
+ p.wakeOnPlot=true
+ p.strain,p.strainFor,p.strainRate=0,0,0
+ p.lifting=nil
+ p.player:SetAttribute('MA_DiedAt',now)
+ pcall(function() scene.digRelease(p);scene.digShovelBack(p) end)
+ local P=scene.PRINT
+ local n=0
+ for _,d in ipairs(p.drones or {}) do
+  if d.hp>0 then
+   if d.digJob then scene.digDrop(d) end
+   d.nap=nil;d.dropIn=nil
+   kill(d)
+   d.readyAt=now+P.first+n*P.each
+   n+=1
+  end
+ end
+ if n>0 then notice(p,'Your drones are being printed on your plot.') end
+end
+-- The crew after a trip (it replaced SkyStation.catchUp). Owner, Dec 3,
+-- later: "when falling down, your drones dont fall at first. then once you
+-- land, your drones fly down and hit the ground with a mettalic thud ...
+-- make them appear sort of randomly scattered where you land. then they
+-- brush off and fly into formation". A following drone far from you: up on
+-- the station it jumps to you (the lift draws that); while you are still
+-- coming down it waits where it is; once you stand on the ground each one
+-- is given a spot 5 to 13 studs round you and dropped onto it, one after
+-- another (d.dropIn, droneStep).
+function scene.crewCatchUp(p,hr)
+ local D=Config.DigCube
+ local Sky=Shops.SkyStation
+ local pos=hr.Position
+ local low=not D.inSky(pos.Y)
+ local landed=low and math.abs(hr.AssemblyLinearVelocity.Y)<4
+ local params
+ local n=0
+ for _,d in ipairs(p.drones or {}) do
+  if d.state=='Follow' and d.hp>0 and not d.dropIn and d.pos and (d.pos-pos).Magnitude>Sky.CATCH_UP then
+   if not low then
+    local a=(d.slot or d.id or 0)*2.39996
+    local at=pos+Vector3.new(math.cos(a)*6,6,math.sin(a)*6)
+    d.pos=at;d.goal=at;d.velocity=Vector3.zero;d.flightSteering=Vector3.zero;d.descentOrigin=nil
+   elseif landed then
+    if not params then
+     params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+     local skip={droneFolder}
+     for _,pl in ipairs(Players:GetPlayers()) do if pl.Character then table.insert(skip,pl.Character) end end
+     params.FilterDescendantsInstances=skip;params.RespectCanCollide=true
+    end
+    local a=math.random()*math.pi*2
+    local r=5+math.random()*8
+    local x,z=pos.X+math.cos(a)*r,pos.Z+math.sin(a)*r
+    local hit=workspace:Raycast(Vector3.new(x,pos.Y+12,z),Vector3.new(0,-60,0),params)
+    local to=Vector3.new(x,(hit and hit.Position.Y or pos.Y-3)+1.5,z)
+    d.dropIn={at=now+.3+n*.13+math.random()*.08,to=to}
+    d.pos=to+Vector3.yAxis*Sky.DROP.height;d.goal=d.pos;d.velocity=Vector3.zero;d.flightSteering=Vector3.zero;d.descentOrigin=nil
+    n+=1
+   end
+  end
+ end
+end
 scene.zone={every=.25,at=0}
 scene.STRAIN_RATE,scene.STRAIN_GROW,scene.STRAIN_HEAL,scene.STRAIN_RATE_MAX=.008,.0006,.15,.2
 function scene.zoneStep(_dt: number)
@@ -10721,7 +10866,7 @@ function scene.zoneStep(_dt: number)
  Z.at=now+Z.every
  -- Extraction pads: stand on one to be lifted to the sky station.
  if scene.skyHub then
-  Shops.SkyStation.step(DigCube,{root=characterRoot,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.') end},profiles,Z.every)
+  Shops.SkyStation.step(DigCube,{root=characterRoot,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.');local hr=characterRoot(p);if hr then scene.crewCatchUp(p,hr) end end},profiles,Z.every)
  end
  for _,p in pairs(profiles) do
   -- Drone count opens the ore rings (DigCube.RING_DRONES); the depth you
@@ -10737,6 +10882,7 @@ function scene.zoneStep(_dt: number)
    p.player:SetAttribute('MA_Drones',count);p.player:SetAttribute('MA_Rings',rings)
   end
   scene.plotDisplayStep(p)
+  scene.printersStep(p)
   local depth=Shops.gearValue(profile,'depth')
   if p.digDepth~=depth then p.digDepth=depth;p.player:SetAttribute('MA_DigDepth',depth) end
   -- (The client counts its own blows with it: CrewView biteShovel.)
@@ -10763,23 +10909,15 @@ function scene.zoneStep(_dt: number)
     p.strainFor=(p.strainFor or 0)+Z.every
     local t=p.strainFor
     local rate=scene.STRAIN_RATE+scene.STRAIN_GROW*t*t
-    p.strain=math.min(1,(p.strain or 0)+rate*Z.every)
     p.strainRate=rate
-    if p.strain>=1 then
-     -- Collapse: unseated, back on open ground, knocked down.
-     local humanoid=p.player.Character:FindFirstChildOfClass('Humanoid')
-     local seat=humanoid and humanoid.SeatPart
-     local weld=seat and seat:FindFirstChild('SeatWeld')
-     if weld then weld:Destroy() end
-     if humanoid then humanoid.Sit=false end
-     local back=p.zoneSafe or ((scene.spawnPosition or home)+Vector3.new(0,4,0))
-     p.player.Character:PivotTo(CFrame.new(back)*hr.CFrame.Rotation)
-     hr.AssemblyLinearVelocity=Vector3.zero
-     p.player:SetAttribute('MA_PutBackAt',now)
-     p.strain,p.strainFor,p.strainRate=0,0,0
-     notice(p,'You passed out on locked ground.')
-     local knock=scene.hazards and scene.hazards.ctx and scene.hazards.ctx.knock
-     if knock then knock(p,Vector3.new(0,10,0)) end
+    -- (Dec 3, later: dying is back. Locked ground takes your health at that
+    -- rate; MA_Strain is the health gone, for the vignette. At none you die
+    -- and wake on your plot: scene.playerDied.)
+    local humanoid=p.player.Character:FindFirstChildOfClass('Humanoid')
+    if humanoid and humanoid.Health>0 then
+     humanoid:TakeDamage(rate*Z.every*humanoid.MaxHealth)
+     p.strain=1-math.clamp(humanoid.Health/humanoid.MaxHealth,0,1)
+     if humanoid.Health<=0 then notice(p,'You died on locked ground.') end
     end
    else
     p.zoneSafe=pos
@@ -10788,7 +10926,7 @@ function scene.zoneStep(_dt: number)
    end
    -- The crew catches up after a drop or a lift (Shops.SkyStation).
    if scene.skyHub then
-    Shops.SkyStation.catchUp(p,hr,function(d,at) d.pos=at;d.goal=at;d.velocity=Vector3.zero;d.flightSteering=Vector3.zero;d.descentOrigin=nil end)
+    scene.crewCatchUp(p,hr)
    end
    -- (Published only when it moves, rounded: a few writes a second at most.)
    local shown=math.floor((p.strain or 0)*100+.5)/100

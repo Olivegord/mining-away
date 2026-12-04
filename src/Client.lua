@@ -130,7 +130,23 @@ do
   if not ok then warn('[SkyStation] '..tostring(err)) end
   ok,err=pcall(Shops.SkyStation.padGlow,world:WaitForChild('Map',10) or world,player)
   if not ok then warn('[SkyStation] '..tostring(err)) end
+  -- The lift itself: neon, jitter, motes, the camera's climb (every player's is drawn).
+  ok,err=pcall(Shops.SkyStation.liftFx,DigCubeView.DigCube,player,{audio=soundscape,drones=function()
+   local list={}
+   local folder=world:FindFirstChild('Drones')
+   for _,source in ipairs(folder and folder:GetChildren() or {}) do
+    if source:GetAttribute('Owner')==player.UserId then
+     local view=localFX:FindFirstChild('View_'..tostring(source:GetAttribute('DroneId')))
+     if view then table.insert(list,view) end
+    end
+   end
+   return list
+  end})
+  if not ok then warn('[SkyStation] '..tostring(err)) end
  end
+ -- Health is back (Dec 3, later): a bar while you are hurt, black out and wake on your plot.
+ ok,err=pcall(Shops.SkyStation.vitals,player)
+ if not ok then warn('[SkyStation] '..tostring(err)) end
  ok,err=pcall(Presentation.Flare.new,player)
  if not ok then warn('[Flare] '..tostring(err)) end
 end
@@ -1575,7 +1591,38 @@ local function renderDrone(d,dt,now)
    goal=Feel.followGoal(hr.Position,slot,count,now,phaseStep,isRamiel,height)
   end
  end
- if state=='Destroyed' or state=='Reprinting' or state=='Docked' then d.pos=logical;d.velocity=Vector3.zero;d.flightImpulseAt=impulseAt
+ -- Dropping in after you land (Server scene.crewCatchUp; owner, Dec 3,
+ -- later): drawn here from DropAt / DropTo so the fall is smooth: down from
+ -- DROP.height in DROP.fall seconds, a metal thud, rock bits and a small
+ -- camera beat where it hits, a quick shimmy (brushing off), then it follows.
+ local dropAt=s:GetAttribute('DropAt') or 0
+ if dropAt>0 then
+  local DR=Shops.SkyStation.DROP
+  local to=s:GetAttribute('DropTo')
+  if typeof(to)~='Vector3' or to==Vector3.zero then to=logical end
+  local T=now-dropAt
+  local u=math.clamp(T/DR.fall,0,1)
+  local at=to+Vector3.yAxis*(DR.height*(1-u*u))
+  if T>=DR.fall and d.dropSeen~=dropAt then
+   d.dropSeen=dropAt
+   if T<DR.fall+.6 then
+    local foot=to-Vector3.yAxis*1.4
+    soundscape:play('metal_land',foot,{pitch=.78+math.random()*.14,level=.95})
+    soundscape:play('stone_land',foot,{pitch=.7,level=.55})
+    if not CrystalImpactView.reducedMotion() then
+     pcall(function()
+      local dig=pickupView.dig
+      local color=dig and DigCubeView.rockColorAt(dig.views,foot-Vector3.yAxis) or Color3.fromRGB(150,140,130)
+      DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),9,1.1)
+     end)
+     if s:GetAttribute('Owner')==player.UserId then cameraBeat('Hit',foot,now,1.4) end
+    end
+   end
+  end
+  local b=T-DR.fall-.3
+  if b>0 and b<.55 then at+=Vector3.new(math.sin(b*46),0,math.cos(b*39))*(.18*math.sin(math.pi*b/.55)) end
+  d.pos=at;d.velocity=Vector3.zero;d.flightImpulseAt=impulseAt
+ elseif state=='Destroyed' or state=='Reprinting' or state=='Docked' then d.pos=logical;d.velocity=Vector3.zero;d.flightImpulseAt=impulseAt
  elseif docking then
   local swoop=typeof(entryVelocity)=='Vector3' and type(dockYaw)=='number'
   local entryOffset=s:GetAttribute('CourierEntryOffset') or Vector3.zero

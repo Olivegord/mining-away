@@ -1,4 +1,8 @@
 -- Every hit is server-owned. Safe home, spawn shields and cover are respected.
+-- (Owner, Dec 3, later: "i know i said earlier no actual dying. well i take
+-- that back. bring back the healthbar for taking damage": a hit takes its
+-- amount of health again, at most H.MAX_HIT of it, and still knocks you
+-- down. The text below is the Nov 26 rule it replaced.)
 -- Nobody dies (owner, Nov 26: "the game should be a lot more chill, so no
 -- dying. instead, just keep the ragdolls as that is punishment enough"): a
 -- hit never takes health. A hard hit (a blast, a strike, a storm rock)
@@ -6,6 +10,7 @@
 -- the storm rocks use; grazing a beam does nothing.
 local H={};H.__index=H
 H.KNOCK_INTERVAL=2.4 -- seconds before the same player can be knocked down again
+H.MAX_HIT=45 -- health one hit can take (of 100)
 function H.new(ctx) return setmetatable({ctx=ctx},H) end
 function H:hit(p,amount,from,key,interval,impulse)
  if not impulse then return end
@@ -21,6 +26,7 @@ function H:hit(p,amount,from,key,interval,impulse)
  p.hazardAt[key]=now+(interval or .25)
  p.hazardAt.knock=now+H.KNOCK_INTERVAL
  p.player:SetAttribute('MA_HurtAt',now)
+ humanoid:TakeDamage(math.clamp(amount or 0,0,H.MAX_HIT))
  local away=hr.Position-from;away=Vector3.new(away.X,0,away.Z)
  if away.Magnitude>.01 then away=away.Unit else away=Vector3.new(1,0,0) end
  local strength=math.clamp((amount or 0)/30,.35,1)

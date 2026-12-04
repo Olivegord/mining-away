@@ -25,8 +25,10 @@ Nap.SIZE=2.8
 -- Asleep it drops like a weight (owner: "their bodies should have a LOT of
 -- weight when they hit the ground"): dense and dead (no bounce), pulled
 -- down HEAVY times harder than gravity, thrown down at DROP studs/s.
-Nap.HEAVY=1.6
-Nap.DROP=18
+-- (Owner, Dec 3, later: "make that fall for charging LESS heavy" and give
+-- it the metallic thud: half again of gravity was 1.6 times, thrown down at 18.)
+Nap.HEAVY=.5
+Nap.DROP=8
 -- Each drone's own pitch, picked by its id: the same drone always sounds the same.
 Nap.VOICES={.62,.7,.56,.76,.66,.52,.8,.59}
 -- {pitch ratio, seconds after the first note, level}
@@ -281,8 +283,9 @@ local function thud(hull,speed,audio)
  local k=math.clamp(speed/30,.4,1.3)
  local at=hull.Position-Vector3.yAxis*hull.Size.Y*.5
  if audio and audio.play then
-  audio:play('stone_land',at,{level=1.1+.5*k,pitch=.5+.05*k})
-  audio:play('gravel_step',at,{level=.9+.4*k,pitch=.55})
+  audio:play('metal_land',at,{level=.7+.3*k,pitch=.8+.06*k})
+  audio:play('stone_land',at,{level=.5+.3*k,pitch=.6+.05*k})
+  audio:play('gravel_step',at,{level=.6+.3*k,pitch=.55})
   audio:play('gravel_clink',at,{level=.5*k,pitch=.6})
  end
  local folder=(hull.Parent and hull.Parent.Parent) or workspace
@@ -447,7 +450,7 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
   if nap.phase=='fall' then
    -- The first hard stop is the landing.
    local vy=hull.AssemblyLinearVelocity.Y
-   if not nap.landed and (nap.vy or 0)<-8 and vy>(nap.vy or 0)*.35 then
+   if not nap.landed and (nap.vy or 0)<-5 and vy>(nap.vy or 0)*.35 then
     nap.landed=true
     thud(hull,-(nap.vy or 0),audio)
    end
