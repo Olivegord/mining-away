@@ -1,6 +1,7 @@
 -- Grounded, named counters at the depot. Reuse the captured PackStation shell;
 -- never move the original machine or replace field/world assets.
 local Stands={}
+local storeKiosks
 function Stands.position(home,index,groundY)
  local offset=({-16,-20,12,24,36})[index]
  return Vector3.new(home.X+offset,groundY+1.5,home.Z+(index==1 and 32 or 18))
@@ -140,6 +141,81 @@ local function stockKiosk(map,station,gear)
  station.Transparency=1;station.CanCollide=false;station.CastShadow=false
  station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
 end
+-- The shops (Shops.STORES; owner, Dec 3: "basic shop, advanced shop etc
+-- ... you can reuse and recolor the shop models"). Bee Swarm's shops are
+-- one building in different colours (docs/research/beeswarm/shop_media).
+-- Each shop is the gear kiosk painted in its colour on its slab of the
+-- station's ring, its name on the sign. Interaction 'Store<id>' opens
+-- ShopView.gear on that shop's shelf.
+Stands.STORE_SLABS={Basic='VacuumSlab',Advanced='CrewSlab',Expert='PackSlab',Master='PrestigeSlab'}
+Stands.STORE_DECOR={Basic='Vacuum',Advanced='Crew'}
+local function shade(c,k) return Color3.new(math.min(1,c.R*k),math.min(1,c.G*k),math.min(1,c.B*k)) end
+local function storePaint(st)
+ local body=Color3.fromRGB(table.unpack(st.color))
+ local gold=Color3.fromRGB(255,206,84)
+ local dark=st.id=='Master'
+ return {Yellow=body,Black=dark and Color3.fromRGB(18,18,22) or Color3.fromRGB(36,36,40),Glass=Color3.fromRGB(52,62,70),
+  Inside=dark and Color3.fromRGB(60,56,52) or shade(body,.62),Lemon=dark and gold or body:Lerp(Color3.new(1,1,1),.45),
+  Teal=dark and gold or Color3.fromRGB(54,140,146),SignFace=Color3.fromRGB(246,246,240)}
+end
+function Stands.storeStation(map,st,existing)
+ local slab=map:FindFirstChild(Stands.STORE_SLABS[st.id],true)
+ if not (slab or existing) then return nil end
+ local station=existing or map:FindFirstChild('Store'..st.id) or Instance.new('Part')
+ if not existing then
+  station.Name='Store'..st.id;station.Size=Vector3.new(6,3,4)
+  local top=slab.Position.Y+slab.Size.Y/2
+  station.CFrame=CFrame.lookAt(Vector3.new(slab.Position.X,top+1.5,slab.Position.Z),Vector3.new(0,top+1.5,0))
+  station.Parent=map
+ end
+ station.Anchored=true;station.CanCollide=true;station.CanTouch=false;station.CastShadow=true;station.Transparency=0
+ station.Material=Enum.Material.SmoothPlastic;station.Color=Color3.fromRGB(table.unpack(st.color))
+ station:SetAttribute('Interaction','Store'..st.id);station:SetAttribute('StoreId',st.id);station:SetAttribute('ShopKey',nil)
+ for _,c in ipairs(station:GetChildren()) do if c.Name=='ShopSign' or c:IsA('SurfaceGui') then c:Destroy() end end
+ local prompt=station:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
+ prompt.ActionText='Shop';prompt.ObjectText=st.drones>0 and (st.title..' · '..st.drones..' drones') or st.title
+ prompt.HoldDuration=0;prompt.MaxActivationDistance=12;prompt.RequiresLineOfSight=false
+ prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.Enabled=true;prompt.Parent=station
+ return station
+end
+-- The shop's name on its kiosk's sign, over the gradient.
+local function storeSign(kiosk,st)
+ for _,gui in ipairs(kiosk:GetDescendants()) do
+  if gui:IsA('SurfaceGui') and gui.Name:match('^Sign') then
+   local t=Instance.new('TextLabel');t.Name='StoreName';t.Size=UDim2.fromScale(1,1);t.BackgroundTransparency=1
+   t.Text=string.upper(st.id);t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
+   t.TextColor3=Color3.new(1,1,1);t.TextStrokeColor3=Color3.fromRGB(26,24,30);t.TextStrokeTransparency=0;t.ZIndex=2;t.Parent=gui
+   local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(.08,0);pad.PaddingRight=UDim.new(.08,0);pad.PaddingTop=UDim.new(.12,0);pad.PaddingBottom=UDim.new(.12,0);pad.Parent=t
+  end
+ end
+end
+-- Builds every shop's kiosk; returns the Basic one (the others, and the
+-- Stock Shop's, are placed from it, turned round the hub to their slab).
+storeKiosks=function(map,stations)
+ local vacuum=map:FindFirstChild('VacuumSlab',true)
+ local basic
+ for _,st in ipairs(Shops.STORES) do
+  local station=stations[st.id]
+  local slab=map:FindFirstChild(Stands.STORE_SLABS[st.id],true)
+  if not (station and slab and vacuum) then continue end
+  local kiosk=loadKiosk(st.id..'Kiosk',87719447397925,GEAR_SCALE,storePaint(st))
+  if not kiosk then continue end
+  if st.id=='Basic' then
+   local frame=station.CFrame*CFrame.Angles(0,math.pi,0)*CFrame.new(5.95,0,3.1)
+   local ground=groundUnder(station)
+   kiosk:PivotTo(CFrame.new(frame.Position.X,ground,frame.Position.Z)*frame.Rotation)
+   basic=kiosk
+  elseif basic then
+   kiosk:PivotTo(hubFrame(slab)*hubFrame(vacuum):Inverse()*basic:GetPivot())
+  else kiosk:Destroy();continue end
+  storeSign(kiosk,st)
+  kiosk.Parent=map
+  local decor=Stands.STORE_DECOR[st.id]
+  if decor then retire(map,station,decor) else station.Transparency=1;station.CanCollide=false;station.CastShadow=false end
+  station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
+ end
+ return basic
+end
 -- Sell station: the red two-module kiosk (owner, Nov 27: "similar to the other one, but
 -- also different"), its whole footprint centred on the Sell slab, the service bay facing
 -- the hub; the Converter (the sell station part) stands in front of the bay's counter.
@@ -245,11 +321,18 @@ function Stands.mount(map,home,template)
    prompt.MaxActivationDistance=12;prompt.RequiresLineOfSight=false;prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.HoldDuration=0;prompt.Enabled=true;prompt.Parent=station
    stations[key]=station
   end
-  quartzWorkshop(stations)
   stations.Stock=Stands.stockStation(map)
-  if stations.Quartz then task.spawn(function()
-   local gear=gearKiosk(map,stations.Quartz)
-   stockKiosk(map,stations.Stock,gear)
+  -- The four shops (Shops.STORES): the Quartz stand is the Basic Shop and
+  -- the Crew stand the Advanced Shop (both keep their parts: the Quartz
+  -- one is also a sell point); Expert and Master get new parts on the two
+  -- empty slabs. Each is the gear kiosk in its own colour.
+  for _,st in ipairs(Shops.STORES) do
+   local station=Stands.storeStation(map,st,st.id=='Basic' and stations.Quartz or st.id=='Advanced' and stations.Ruby or nil)
+   if station then stations[st.id]=station end
+  end
+  if stations.Basic then task.spawn(function()
+   local basic=storeKiosks(map,stations)
+   stockKiosk(map,stations.Stock,basic)
   end) end
   return stations
  end

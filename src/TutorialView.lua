@@ -40,8 +40,10 @@ T.BUILDINGS={
  {interaction='Sell',kiosk='SellKiosk',opens=2},
  {interaction='Stock',kiosk='StockKiosk',opens=3},
  {interaction='Bay',opens=4},
- {interaction='Shop',kiosk='GearKiosk',opens=99},
- {interaction='Stars',opens=99},
+ {interaction='StoreBasic',kiosk='BasicKiosk',opens=99},
+ {interaction='StoreAdvanced',kiosk='AdvancedKiosk',opens=99},
+ {interaction='StoreExpert',kiosk='ExpertKiosk',opens=99},
+ {interaction='StoreMaster',kiosk='MasterKiosk',opens=99},
 }
 T.GREY=Color3.fromRGB(150,150,154)
 T.GLOW=Color3.fromRGB(255,206,96)

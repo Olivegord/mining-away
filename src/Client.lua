@@ -748,12 +748,14 @@ end
 ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
  profile=function() return profile end,
  root=function() return player.Character and player.Character:FindFirstChild('HumanoidRootPart') end,
- stations=function() return {world.Map:FindFirstChild('QuartzShop',true),world.Map:FindFirstChild('RubyShop',true)} end,
+ -- The shop's station part (Shops.STORES; the Basic and Advanced ones are the old Quartz and Crew stands).
+ station=function(store) for _,d in ipairs(world.Map:GetDescendants()) do if d:IsA('BasePart') and d:GetAttribute('StoreId')==store then return d end end;return nil end,
+ drones=function() return player:GetAttribute('MA_Drones') or 0 end,
  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
  onVisibility=function() syncModalTouch() end,
  send=function(id,level,count)
   if not profile or not profile.run or profile.pendingTransaction then return false end
-  command:FireServer('BuyGear',{txId=tx(),runId=profile.run.id,upgradeId=id,level=level,count=count or 1});return true
+  command:FireServer('BuyGear',{txId=tx(),runId=profile.run.id,upgradeId=id,level=level,count=count or 1,store=ShopView.shop.store});return true
  end})
 -- (Crystal ground's glass sounds: Soundscape asks the field's own DigCube.)
 soundscape.glassAt=DigCubeView.DigCube.glassAt
@@ -2157,7 +2159,8 @@ local tacticalHUD=TacticalHUD.new({interface=U,root=safeRoot,gui=gui,modal=modal
   local best,bestPrice
   for _,e in ipairs(Shops.GEAR) do
    local level=Shops.gearLevel(profile,e.id)
-   if level<e.max and Shops.gearShown(e,profile) and not Shops.gearLocked(profile,e) then local price=Shops.gearPrice(e,level);if not bestPrice or price<bestPrice then best,bestPrice=e,price end end
+   local st=Shops.gearShown(e,profile) and Shops.storeOf(e)
+   if st and Shops.storeOpen(st.id,player:GetAttribute('MA_Drones') or 0) and level<Shops.gearMax(e,st.id) and not (e.once and e.give<=Shops.current(profile,e)) then local price=Shops.gearPrice(e,level);if not bestPrice or price<bestPrice then best,bestPrice=e,price end end
   end
   return best and {title=best.title,price=bestPrice,color=Color3.fromRGB(table.unpack(best.color))} or nil
  end,
@@ -2294,12 +2297,8 @@ end
 local function ownerRoot() return player.Character and player.Character:FindFirstChild('HumanoidRootPart') end
 local function stationAction(station)
  local kind=station:GetAttribute('Interaction')
- if kind=='Shop' then
-  local key=station:GetAttribute('ShopKey')
-  if key=='Quartz' and profile then return function() ShopView.shop:open('Vacuum') end end
-  return nil
- elseif kind=='Stars' then
-  return function() ShopView.shop:open('Crew') end
+ if type(kind)=='string' and kind:sub(1,5)=='Store' then
+  return function() ShopView.shop:open(kind:sub(6)) end
  elseif kind=='Bay' then return function() ShopView.bay:openBay(station) end
  elseif kind=='Stock' then return function() ShopView.stockShop:open() end
  elseif kind=='Printer' then return function() logisticsView:toggle() end,'Drone yard','Manage your permanent fleet and transport','Browse'

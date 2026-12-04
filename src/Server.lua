@@ -7862,7 +7862,7 @@ function scene.digShovel(p,payload)
  if (cube.fixed and cube.fixed[id]) or (cube.sealed and cube.sealed[id]) or dig.geodes[id] then return end
  -- Deep Dig (Shops.GEAR 'depth'): no deeper than you have bought.
  if cube.cells[id].layer>Shops.gearValue(data(p),'depth') then
-  if now-(p.depthToldAt or -10)>4 then p.depthToldAt=now;notice(p,'Too deep. Buy Deep Dig at the Gear Shop.') end
+  if now-(p.depthToldAt or -10)>4 then p.depthToldAt=now;notice(p,'Too deep. Buy a dig tool at the Basic Shop.') end
   return
  end
  -- Only rock you can reach from where you stand (not the floor of a deep pit).
@@ -9069,9 +9069,12 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  -- Cards are tabled (Nov 25): the sale names gear it just made affordable.
  for _,e in ipairs(Shops.GEAR) do
   local level=Shops.gearLevel(profile,e.id)
-  local cost=level<e.max and Shops.gearShown(e,profile) and not Shops.gearLocked(profile,e) and Shops.gearPrice(e,level)
-  -- (Named as its stand is: Vacuum Shop or Crew Shop; there is no "Gear Shop" sign.)
-  if cost and balance>=cost and balance-saleQuartz<cost then return e.title..' ready at the '..(e.tab=='Crew' and 'Crew' or 'Vacuum')..' Shop' end
+  -- (Named by the cheapest open shop that sells it; a thing already beaten
+  -- by what you hold is not news.)
+  local st=Shops.gearShown(e,profile) and Shops.storeOf(e)
+  local open=st and Shops.storeOpen(st.id,p.droneCount or 0)
+  local cost=open and level<Shops.gearMax(e,st.id) and not (e.once and e.give<=Shops.current(profile,e)) and Shops.gearPrice(e,level)
+  if cost and balance>=cost and balance-saleQuartz<cost then return e.title..' ready at the '..st.title end
  end
 end
 function scene.sendSaleReceipt(p,id,result,full,target,auto)
@@ -9632,10 +9635,14 @@ end
 function scene.buyGear(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
  if scene.introStep(p) then notice(p,'Not yet');return end
- if not atStation(p,shopStations.Quartz,20) and not atStation(p,shopStations.Ruby,20) then notice(p,'Visit a shop stand.');return end
+ -- (The shops, Shops.STORES: bought at the shop you stand at, if your
+ -- drones have opened it.)
+ local store=type(payload.store)=='string' and Shops.STORE_BY_ID[payload.store] and payload.store or nil
+ if not (store and atStation(p,shopStations[store],20)) then notice(p,'Visit a shop.');return end
+ if not Shops.storeOpen(store,p.droneCount or 0) then local st=Shops.STORE_BY_ID[store];notice(p,'The '..st.title..' opens at '..st.drones..' drones');return end
  transact(p,'gear:'..payload.txId,function(copy)
   local before=Shops.gearLevel(copy,'crew')
-  local ok,result=Shops.buyGear(copy,payload.upgradeId,payload.level,payload.txId,payload.runId,payload.count)
+  local ok,result=Shops.buyGear(copy,payload.upgradeId,payload.level,payload.txId,payload.runId,payload.count,store,p.droneCount or 0)
   -- (A replayed receipt changes no level, so it adds no miner.)
   if ok and result.id=='crew' then for _=1,Shops.gearLevel(copy,'crew')-before do Pro.addMiner(copy) end end
   if ok then return result end;return nil,result
@@ -9644,7 +9651,7 @@ function scene.buyGear(p,payload)
   if result.id=='crew' then scene.syncRuntimeFleet(p) end
   local bought=Shops.GEAR_BY_ID[result.id]
   if bought and bought.line=='boots' then scene.applyWalkSpeed(p) end
-  if bought and bought.line=='pick' then p.pickBreaks=0;p.player:SetAttribute('MA_PickCount',bought.pick.every or nil) end
+  if bought and bought.line=='pick' then p.pickBreaks=0;p.player:SetAttribute('MA_PickCount',Shops.pick(data(p)).every or nil) end
   refreshStats(p)
   if p.digging then p.player:SetAttribute('MA_DigPlotSize',Shops.gearValue(data(p),'plot')) end
   p.player:SetAttribute('MA_GearBought',result.id..':'..result.level)

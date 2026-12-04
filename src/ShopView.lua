@@ -183,7 +183,7 @@ local function blockBase(e,level)
 end
 V.blockBase=blockBase
 function V.gear(o)
- local self={tab='Vacuum',rows={},pending={}}
+ local self={store='Basic',rows={},pending={}}
  local gui=fnew('ScreenGui',o.parent,{Name='GearShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
  -- The world behind goes warm grey, under grain that never holds still.
  -- (Owner, Nov 25 later: "get the old shop back. this new one makes no
@@ -219,10 +219,12 @@ function V.gear(o)
  local function balance() local p=o.profile();return p and Shops.balance(p,'Quartz') or 0 end
  local function near()
   local root=o.root();if not root then return false end
-  for _,st in ipairs(o.stations()) do if st and (st.Position-root.Position).Magnitude<20 then return true end end
-  return false
+  local st=o.station(self.store)
+  return st~=nil and (st.Position-root.Position).Magnitude<20
  end
- local function count(tab) local p=o.profile();local n=0;for _,e in ipairs(Shops.GEAR) do if e.tab==tab and Shops.gearShown(e,p) then n+=1 end end;return n end
+ -- (The shops, Shops.STORES: whether this one is open to your drones.)
+ local function storeOpen() return Shops.storeOpen(self.store,o.drones()) end
+ local function count(store) return #Shops.shelf(store,o.profile()) end
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
@@ -230,7 +232,7 @@ function V.gear(o)
   local cols=W>=600 and 3 or W>=380 and 2 or 1
   local cw=math.floor((W-PAD*2-(cols-1)*GAP)/cols)
   grid.CellSize=UDim2.fromOffset(cw,CELL)
-  local rows=math.max(1,math.ceil(count(self.tab)/cols))
+  local rows=math.max(1,math.ceil(count(self.store)/cols))
   local H=math.min(HEAD+4+PAD*2+rows*CELL+(rows-1)*GAP,math.floor(v.Y-96))
   panel.Size=UDim2.fromOffset(W,H)
  end
@@ -239,7 +241,7 @@ function V.gear(o)
   local e=row.entry;local level=Shops.gearLevel(p,e.id)
   if level>=e.max or self.pending[e.id] then return end
   local b=which=='max' and row.max or row.one
-  if Shops.gearLocked(p,e) then shake(b.root);o.notify('Buy the '..Shops.GEAR_BY_ID[e.after].title..' first');return end
+  if not storeOpen() then local st=Shops.STORE_BY_ID[self.store];shake(b.root);o.notify('The '..st.title..' opens at '..st.drones..' drones');return end
   if not near() then o.notify('Walk back to the shop');shake(b.root);return end
   local n=affordable(e,level,balance())
   if n<1 then
@@ -256,7 +258,13 @@ function V.gear(o)
   Flat.text(cell,string.upper(e.title),13,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,10),Size=UDim2.new(1,-24,0,16),
    TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=5})
   local strip=fnew('Frame',cell,{BackgroundTransparency=1,Position=UDim2.fromOffset(12,34),Size=UDim2.new(1,-24,0,12),ZIndex=5})
-  row.squares=Flat.squares(strip,squareCount(e),12,4,FC.stone)
+  -- A one-time thing (Shops.once): its slot in its colour where a ladder has squares.
+  if e.once then
+   local swatch=fnew('Frame',strip,{BackgroundColor3=Color3.fromRGB(table.unpack(e.color)),Size=UDim2.fromOffset(12,12),ZIndex=5})
+   Flat.flatten(swatch)
+   row.slot=Flat.text(strip,string.upper(e.slot or ''),12,FC.ash,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(18,-2),Size=UDim2.new(1,-18,0,16),ZIndex=5})
+  end
+  row.squares=e.once and {} or Flat.squares(strip,squareCount(e),12,4,FC.stone)
   -- On a long ladder the level number sits after the squares.
   if e.max>BLOCK then row.lv=Flat.text(strip,'',12,FC.ash,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(BLOCK*16,-2),Size=UDim2.fromOffset(52,16),ZIndex=5}) end
   row.grains={}
@@ -266,8 +274,9 @@ function V.gear(o)
    TextTruncate=Enum.TextTruncate.AtEnd})
   row.max=Flat.button(cell,{text='MAX',textSize=13,size=UDim2.fromOffset(56,32),mesh='gold',onClick=function() buy(row,'max') end})
   row.max.root.Name='BuyMax';row.max.root.AnchorPoint=Vector2.new(1,1);row.max.root.Position=UDim2.new(1,-12,1,-12)
-  row.one=Flat.button(cell,{text='1x',textSize=13,size=UDim2.fromOffset(44,32),mesh='mint',onClick=function() buy(row,'one') end})
-  row.one.root.Name='BuyOne';row.one.root.AnchorPoint=Vector2.new(1,1);row.one.root.Position=UDim2.new(1,-12-56-4,1,-12)
+  row.one=Flat.button(cell,{text=e.once and 'BUY' or '1x',textSize=13,size=UDim2.fromOffset(44,32),mesh='mint',onClick=function() buy(row,'one') end})
+  row.one.root.Name='BuyOne';row.one.root.AnchorPoint=Vector2.new(1,1);row.one.root.Position=e.once and UDim2.new(1,-12,1,-12) or UDim2.new(1,-12-56-4,1,-12)
+  if e.once then row.one.root.Size=UDim2.fromOffset(64,32) end
   -- Pointing at a button previews what it buys: the squares it would
   -- fill, the value after, and (for MAX) the whole price.
   for which,b in pairs({one=row.one,max=row.max}) do
@@ -281,7 +290,7 @@ function V.gear(o)
  function self:paintRow(row,p,celebrate)
   local e=row.entry;local level=Shops.gearLevel(p,e.id)
   local maxed=level>=e.max
-  local locked=Shops.gearLocked(p,e)
+  local locked=not storeOpen()
   local n,total=affordable(e,level,balance())
   if locked then n,total=0,0 end
   local reach=maxed and 0 or (row.hover=='max' and math.max(1,n) or 1)
@@ -293,18 +302,26 @@ function V.gear(o)
    sq.BackgroundColor3=i<=level and FC.soot or nextOne and FC.taupe or FC.stone
    row.grains[k].ImageTransparency=nextOne and (n>0 and .4 or .82) or 1
   end
-  -- (A ladder's step, Shops.PICKS/BOOTS: one purchase, no MAX; it says
-  -- what it does, and the one after the next is LOCKED.)
-  row.one.root.Visible=not maxed and not locked;row.max.root.Visible=not maxed and not e.line
-  row.cell.BackgroundTransparency=locked and .65 or .3
-  if locked then
-   row.stat.Text=e.blurb
-   row.price.Text='LOCKED';row.price.TextColor3=FC.ash
+  -- A one-time thing says what it changes for you: "Power 2x -> 3x"; once
+  -- owned IN USE (or OWNED, when something better is); faint when what you
+  -- hold already beats it.
+  row.price.TextSize=20
+  local cur=e.once and Shops.current(p,e)
+  local beaten=e.once and not maxed and e.give<=cur
+  row.one.root.Visible=not maxed and not locked;row.max.root.Visible=not maxed and not e.once and not locked
+  row.cell.BackgroundTransparency=(locked or beaten) and .65 or .3
+  if e.once and maxed then
+   row.stat.Text=e.give>=cur and 'IN USE' or 'OWNED'
+   row.price.Text='';row.price.TextColor3=FC.ash
   elseif maxed then
-   row.stat.Text=e.line and 'OWNED' or string.format('%g%s',e.value(level),unit(e))
-   row.price.Text=e.line and '' or 'MAX';row.price.TextColor3=FC.ash
+   row.stat.Text=string.format('%g%s',e.value(level),unit(e))
+   local more=e.caps and self.store~='Master'
+   row.price.Text=more and 'MORE AT THE NEXT SHOP' or 'MAX';row.price.TextColor3=FC.ash
+   row.price.TextSize=more and 12 or 20
   else
-   row.stat.Text=e.line and e.blurb or delta(e,level,level+reach)
+   if e.once then
+    row.stat.Text=beaten and string.format('%s %g%s · yours is better',e.stat,e.give,unit(e)) or string.format('%s %g → %g%s',e.stat,cur,e.give,unit(e))
+   else row.stat.Text=delta(e,level,level+reach) end
    if not self.pending[e.id] then row.price.Text=Flat.money(row.hover=='max' and n>1 and total or Shops.gearPrice(e,level)) end
    local on=n>0
    row.price.TextColor3=on and FC.soot or FC.ash
@@ -328,23 +345,24 @@ function V.gear(o)
  end
  function self:shownSet(p)
   local out={}
-  for _,e in ipairs(Shops.GEAR) do if e.tab==self.tab and Shops.gearShown(e,p) then table.insert(out,e.id) end end
-  return table.concat(out,',')
+  for _,e in ipairs(Shops.shelf(self.store,p)) do table.insert(out,e.id) end
+  return table.concat(out,',')..(storeOpen() and '+' or '-')
  end
- function self:setTab(name)
-  self.tab=name
-  -- Two shops, one per stand (owner, Nov 25: "they should be seperate shops").
-  title.Text=name=='Crew' and 'CREW' or 'TOOLS'
+ function self:setTab(store)
+  self.store=Shops.STORE_BY_ID[store] and store or 'Basic'
+  local st=Shops.STORE_BY_ID[self.store]
+  -- Its name, and until your drones open it, how many it needs.
+  title.Text=string.upper(st.title)..(storeOpen() and '' or ('  ·  '..st.drones..' DRONES TO OPEN ('..o.drones()..')'))
+  Flat.linear(band,{Color3.fromRGB(table.unpack(st.color)),Color3.fromRGB(table.unpack(st.color))})
   for _,row in ipairs(self.rows) do row.cell:Destroy() end
   table.clear(self.rows)
   local p=o.profile()
-  local i=0
   self.shownKey=self:shownSet(p)
-  for _,e in ipairs(Shops.GEAR) do
-   if e.tab==name and Shops.gearShown(e,p) then
-    i+=1;local row=buildCell(e,i);table.insert(self.rows,row)
-    if p then self:paintRow(row,p,false) end
-   end
+  for i,e in ipairs(Shops.shelf(self.store,p)) do
+   -- (The Mining Drone is sold at every shop, each up to its own cap.)
+   local view=e.caps and setmetatable({max=Shops.gearMax(e,self.store)},{__index=e}) or e
+   local row=buildCell(view,i);table.insert(self.rows,row)
+   if p then self:paintRow(row,p,false) end
   end
   layout()
   list.CanvasPosition=Vector2.zero
@@ -355,7 +373,7 @@ function V.gear(o)
   -- (A ladder moved on: the next step comes onto the shelf.)
   if gui.Enabled and not self.closing and self.shownKey~=self:shownSet(p) then
    local scroll=list.CanvasPosition
-   self:setTab(self.tab);list.CanvasPosition=scroll
+   self:setTab(self.store);list.CanvasPosition=scroll
   end
   for _,row in ipairs(self.rows) do
    if self.pending[row.entry.id] and Shops.gearLevel(p,row.entry.id)~=row.level then self.pending[row.entry.id]=nil end
@@ -376,7 +394,7 @@ function V.gear(o)
   local p=o.profile();if not p then return end
   local was=gui.Enabled
   gui.Enabled=true;shownMoney=Shops.balance(p,'Quartz');wallet.Text=Flat.money(shownMoney)
-  if not was or tab~=self.tab or #self.rows==0 then self:setTab(tab or self.tab) else layout() end
+  if not was or tab~=self.store or #self.rows==0 then self:setTab(tab or self.store) else layout() end
   if not was then
    veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.7});Flat.blur(true,.35)
    panel.Position=UDim2.new(.5,0,.5,18);tween(panel,.28,{Position=UDim2.fromScale(.5,.5)})

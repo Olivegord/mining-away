@@ -1,0 +1,66 @@
+# The shops: Basic, Advanced, Expert, Master
+
+Owner, Dec 3: "rework the shops. taking a page from the beeswarm research md files. instead of having one or two shops for specific items. the items are BOUGHT in the shops and are the upgrades. so there is the basic shop, advanced shop etc. and there are DIFFERENT selections of items in there. (get images of how beeswarm organizes their shops) you can reuse and recolor the shop models".
+
+## How Bee Swarm does it
+
+Images from the Bee Swarm Simulator Fandom wiki, fetched Dec 3 (`shop_media/`). Item lists: [research/beeswarm/6_shops.md](research/beeswarm/6_shops.md).
+
+| | |
+| --- | --- |
+| ![Noob Shop](research/beeswarm/shop_media/Shop1New.png) | ![Pro Shop](research/beeswarm/shop_media/Shop2New.png) |
+| Noob Shop, open from the start: a green box with "Shop" on it | Pro Shop, behind the 10-bee gate: the same box in yellow and blue |
+| ![Noob Shop inside](research/beeswarm/shop_media/Shopinterior.png) | ![Pro Shop inside](research/beeswarm/shop_media/InnerProshop2.png) |
+| Inside: tools on one counter, bags on another, the bear behind | Pro Shop from above: tools along the left, hats, guards and boots on the back shelf, bags on the front counter |
+| ![Mountain Top Shop](research/beeswarm/shop_media/GliderShop.png) | ![Red HQ](research/beeswarm/shop_media/RedHQShop.png) |
+| Mountain Top Shop, 25 bees: a dark version | Red HQ: one shelf, gear in price order |
+
+What we take from it:
+
+1. **The same building in a new colour** for each shop. Nothing tells you which shop is which but its colour and its sign.
+2. **Each shop is opened by a count** (bees: 0, 10, 25), not by money.
+3. **Every shop sells every kind of thing** (a tool, a bag, boots, a hat), each a step up from the last shop's. You don't go to "the bag shop"; you go to the next shop and find a better bag.
+4. **Things are bought once and are yours.** The best one you own is the one in use. You can skip to an expensive one.
+5. **One repeatable** (hive slots) at a rising price.
+
+## Ours
+
+Four shops on the sky station's ring of slabs, each the gear kiosk model (`87719447397925`) painted in its colour with its name on the sign (`ShopStands` `storeStation`, `storeKiosks`). The prompt shows the drones needed.
+
+| Shop | Opens at | Colour | Slab | Price band |
+| --- | --- | --- | --- | --- |
+| Basic | 0 drones | green | old Vacuum slab | $100 – $8k |
+| Advanced | 10 drones (with Ruby ground) | yellow | old Crew slab | $1.7k – $200k |
+| Expert | 24 drones (with Violet) | violet | old Pack slab | $300k – $6.5M |
+| Master | 32 drones (with Diamond) | black and gold | old Prestige slab | $10M – $600M |
+
+Each shelf (`Shops.shelf`) is sorted like Bee Swarm's: by slot, then price.
+
+| Slot | Basic | Advanced | Expert | Master |
+| --- | --- | --- | --- | --- |
+| Pickaxe | Copper, Iron, Amber | Ruby, Cobalt | Violet, Emerald | Diamond, Prism, Star |
+| Vacuum (reach, cone) | Hand Vac 21/70° | Shop Vac 27/80° | Turbo Vac 30/90° | Storm Vac 33/100° |
+| Backpack | Canvas Sack 400, Rucksack 600 | Duffel 900, Ore Crate 1,200 | Cargo Pack 1,700, Mine Cart Pack 2,200 | Hauler 2,800, Star Hold 3,500 |
+| Boots | Trail, Hiking | Climbing, Runner | Rocket | Comet |
+| Drill bits (crew dig speed) | Steel 140%, Hard 200% | Carbide 280%, Tungsten 360% | Diamond 460%, Laser 560% | Plasma 700%, Star 900% |
+| Rotors (drone speed) | Light 130% | Fast 160% | Jet 190% | Comet 220% |
+| Scale (sale bonus) | Magnifier +20%, Brass Scale +50% | Jeweler's Loupe +90%, Assay Kit +130% | Gold Scale +180%, Assay Lab +230% | Crystal Loupe +300%, Star Ledger +400% |
+| Lasso (gem rope) | Twine 21 | Hemp 26 | Steel Cable 31 | Star Line 36 |
+| Stakes (crew patch) | Survey Stakes 56 | Field Flags 72 | Wide Claim 88 | Grand Claim 96 |
+| Dig tool (depth) | Trench Spade 2, Shaft Drill 3 | Core Borer 4 | | |
+| Javelin | | Javelin Pickaxe | | |
+| Mining Drone (repeatable) | up to 6 | up to 14 | up to 20 | up to 26 |
+
+Shells (vacuum, seller, charger, research) stay at the Stock Shop.
+
+## Rules
+
+- A thing is one purchase (`Gear` level 1). In a slot the best owned is used (`Shops.current`, `lineBest`, `gearValue`), whatever order they were bought in. The shelf says "Power 2x → 3x", IN USE, OWNED, or faint "yours is better".
+- The server sells only what that shop sells, only at that shop's station, and only if your drones have opened it (`Shops.buyGear` `store`, `drones`; `scene.buyGear`).
+- Mining Drones: one ladder (`crew`, same prices) sold in every shop up to that shop's cap; past it the cell says MORE AT THE NEXT SHOP.
+- **Saves**: the old ladders (Sharp Drills, Appraiser, Big Backpack, Long Nozzle, Wide Mouth, Long Rope, Fast Rotors, Big Plots, Deep Dig) are off the shelves but their saved levels still count: each stat is the better of the saved ladder level and the best thing owned. Pickaxe and boots ids (`pick1`–`pick10`, `boots1`–`boots6`) are unchanged.
+
+## Not done
+
+- Bee Swarm shows the things themselves on counters inside; ours show a grid of cells. Models of each thing on the kiosk's counter would be the next step.
+- Prices are first guesses on the old ladders' bands; the owner tests pacing.

@@ -218,11 +218,11 @@ S.GEAR={
  -- the next layer (you start at only the top)". value = the deepest layer
  -- your pickaxe and crew cut (DigCube.LAYERS is 4, so three levels). Deeper
  -- rock pays more and holds the better gems. Items still blast any depth.
- {id='depth',tab='Vacuum',title='Deep Dig',blurb='Dig one layer deeper',stat='Depth',unit=' layers',icon='drill',color={255,150,60},max=3,cost=150,growth=4,value=function(l) return 1+l end},
- {id='backpack',tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=20,cost=80,growth=1.5,value=function(l) return 300+100*l end},
- {id='reach',tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
- {id='mouth',tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
- {id='rope',tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
+ {id='depth',hidden=true,tab='Vacuum',title='Deep Dig',blurb='Dig one layer deeper',stat='Depth',unit=' layers',icon='drill',color={255,150,60},max=3,cost=150,growth=4,value=function(l) return 1+l end},
+ {id='backpack',hidden=true,tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=20,cost=80,growth=1.5,value=function(l) return 300+100*l end},
+ {id='reach',hidden=true,tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
+ {id='mouth',hidden=true,tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
+ {id='rope',hidden=true,tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
  -- The endless ladder (owner, Dec 3: "work on endless ladder";
  -- docs/FINAL_LOOP.md 4.1). Bee Swarm's money never runs out of things to
  -- buy; here everything once maxed at about $58,000. The crew, Sharp Drills,
@@ -232,16 +232,16 @@ S.GEAR={
  -- More miners (owner, Dec 1: drone count opens the ore rings,
  -- DigCube.RING_DRONES). Each level adds a permanent mining drone to the
  -- fleet (Server scene.buyGear, Profile.addMiner).
- {id='crew',tab='Crew',title='Mining Drone',blurb='Another drone that digs beside you',stat='Extra miners',unit='',icon='drill',color={86,190,255},max=26,cost=400,growth=1.42,value=function(l) return l end},
- {id='drill',tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=30,cost=90,growth=1.55,value=function(l) return 100+20*l end},
- {id='rotors',tab='Crew',title='Fast Rotors',blurb='Drones fly faster',stat='Speed',unit='%',icon='rotors',color={90,200,255},max=8,cost=120,growth=2,value=function(l) return 100+15*l end},
- {id='plot',tab='Crew',title='Big Plots',blurb='Your crew digs a wider patch',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=6,cost=220,growth=2.2,value=function(l) return 48+8*l end},
+ {id='crew',tab='Crew',caps={Basic=6,Advanced=14,Expert=20,Master=26},title='Mining Drone',blurb='Another drone that digs beside you',stat='Extra miners',unit='',icon='drill',color={86,190,255},max=26,cost=400,growth=1.42,value=function(l) return l end},
+ {id='drill',hidden=true,tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=30,cost=90,growth=1.55,value=function(l) return 100+20*l end},
+ {id='rotors',hidden=true,tab='Crew',title='Fast Rotors',blurb='Drones fly faster',stat='Speed',unit='%',icon='rotors',color={90,200,255},max=8,cost=120,growth=2,value=function(l) return 100+15*l end},
+ {id='plot',hidden=true,tab='Crew',title='Big Plots',blurb='Your crew digs a wider patch',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=6,cost=220,growth=2.2,value=function(l) return 48+8*l end},
  -- Owner, Nov 26: the old plot marker "is then going to be a later gear
  -- upgrade for javelin shovel where you throw it and have to pick it up to
  -- start mining again, but it lets your drones get a head start". value is
  -- how far it can be thrown (CrewView; the server allows DigCube.PLOT.throw).
- {id='javelin',tab='Crew',title='Javelin Pickaxe',blurb='Throw it, the crew starts first',stat='Throw',unit=' studs',icon='plot',color={255,0,0},max=1,cost=450,growth=1,value=function(l) return l>0 and 46 or 0 end},
- {id='appraise',tab='Crew',title='Appraiser',blurb='Every sale pays more',stat='Sale bonus',unit='%',icon='coin',color={255,196,64},max=30,cost=150,growth=1.55,value=function(l) return 10*l end},
+ {id='javelin',store='Advanced',slot='Javelin',tab='Crew',title='Javelin Pickaxe',blurb='Throw it, the crew starts first',stat='Throw',unit=' studs',icon='plot',color={255,0,0},max=1,cost=3000,growth=1,value=function(l) return l>0 and 46 or 0 end},
+ {id='appraise',hidden=true,tab='Crew',title='Appraiser',blurb='Every sale pays more',stat='Sale bonus',unit='%',icon='coin',color={255,196,64},max=30,cost=150,growth=1.55,value=function(l) return 10*l end},
  -- Automation drones (owner, Nov 26; server Helpers). Everyone starts with
  -- one vacuum drone (value = 1 + level); sellers and chargers are bought.
  {id='vacbot',tab='Crew',title='Vacuum Drone',blurb='Another drone that vacuums rock for you',stat='Vacuum drones',unit='',icon='suction',color={124,214,96},max=2,cost=300,growth=3,value=function(l) return 1+l end},
@@ -252,84 +252,195 @@ S.GEAR={
  -- 1 + level); it only works once you have pulled a formula for it.
  {id='research',tab='Crew',title='Research Shell',blurb='Another drone that copies a formula into items for you',stat='Research shells',unit='',icon='rotors',color={120,220,90},max=3,cost=500,growth=3,value=function(l) return 1+l end},
 }
--- Ladders of named things (owner, Dec 3: "there are basically infinite things
--- to buy in beeswarm. our game is stagnant"). Each step is its own purchase,
--- one level, sold at the tools stand (tab Vacuum) in order: the stand shows
--- the next one and, greyed, the one after it (S.lineShown); a step can only
--- be bought once the one before it is owned (`after`, S.gearLocked).
+-- The shops (owner, Dec 3: "rework the shops. taking a page from the
+-- beeswarm research ... the items are BOUGHT in the shops and are the
+-- upgrades. so there is the basic shop, advanced shop etc. and there are
+-- DIFFERENT selections of items in there"; docs/research/beeswarm/6_shops.md,
+-- docs/SHOPS.md). Bee Swarm's Noob, Pro and Mountain Top shops are one
+-- building in three colours, each opened by a bee count and each selling
+-- its own row of named tools, bags and boots: buy one and it is yours,
+-- used at once if it beats what you hold. Here four stations on the sky
+-- station, opened by drone count like the rings. Every upgrade is a named
+-- thing bought once (pickaxes, vacuums, backpacks, boots, drill bits,
+-- rotors, scales, lassos, claim stakes, dig tools); only the Mining Drone
+-- is bought again and again, and each shop sells it up to its own cap.
+S.STORES={
+ {id='Basic',title='Basic Shop',drones=0,color={92,196,120}},
+ {id='Advanced',title='Advanced Shop',drones=10,color={236,186,48}},
+ {id='Expert',title='Expert Shop',drones=24,color={150,104,228}},
+ {id='Master',title='Master Shop',drones=32,color={40,40,48}},
+}
+S.STORE_BY_ID={};for i,st in ipairs(S.STORES) do st.index=i;S.STORE_BY_ID[st.id]=st end
+-- What a slot is called on the shelf, in shelf order.
+S.SLOTS={'Pickaxe','Vacuum','Backpack','Boots','Drill bits','Rotors','Scale','Lasso','Stakes','Dig tool','Javelin','Drones'}
+S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 -- Pickaxes: power multiplies every blow (fewer blows a cell); shape is what
 -- else a breaking blow takes with it (Server scene.pickShape: 'one', a
 -- 'cross' of four, a 'ring' of eight, 'wide' two rings); every `every`th
 -- cell you break bursts: the rock within `burst` studs goes with it.
+-- (Ids pick1..pick10 and boots1..boots6 are kept: saves hold them.)
 S.PICKS={
- {title='Copper Pick',price=250,power=1.5,shape='one',color={214,128,76}},
- {title='Iron Pick',price=1500,power=2,shape='cross',color={168,176,188}},
- {title='Amber Pick',price=8000,power=2.5,shape='cross',every=12,burst=9,color={255,170,60}},
- {title='Ruby Pick',price=40000,power=3,shape='ring',every=10,burst=10,color={226,75,112}},
- {title='Cobalt Pick',price=200000,power=3.5,shape='ring',every=10,burst=12,color={89,150,234}},
- {title='Violet Pick',price=1000000,power=4,shape='ring',every=8,burst=13,color={166,115,217}},
- {title='Emerald Pick',price=5000000,power=5,shape='wide',every=8,burst=14,color={70,184,139}},
- {title='Diamond Pick',price=25000000,power=6,shape='wide',every=6,burst=15,color={150,230,255}},
- {title='Prism Pick',price=125000000,power=7,shape='wide',every=6,burst=17,color={255,120,220}},
- {title='Star Pick',price=600000000,power=8,shape='wide',every=4,burst=19,color={255,230,90}},
+ {title='Copper Pick',store='Basic',price=250,power=1.5,shape='one',color={214,128,76}},
+ {title='Iron Pick',store='Basic',price=1500,power=2,shape='cross',color={168,176,188}},
+ {title='Amber Pick',store='Basic',price=8000,power=2.5,shape='cross',every=12,burst=9,color={255,170,60}},
+ {title='Ruby Pick',store='Advanced',price=40000,power=3,shape='ring',every=10,burst=10,color={226,75,112}},
+ {title='Cobalt Pick',store='Advanced',price=200000,power=3.5,shape='ring',every=10,burst=12,color={89,150,234}},
+ {title='Violet Pick',store='Expert',price=1000000,power=4,shape='ring',every=8,burst=13,color={166,115,217}},
+ {title='Emerald Pick',store='Expert',price=5000000,power=5,shape='wide',every=8,burst=14,color={70,184,139}},
+ {title='Diamond Pick',store='Master',price=25000000,power=6,shape='wide',every=6,burst=15,color={150,230,255}},
+ {title='Prism Pick',store='Master',price=125000000,power=7,shape='wide',every=6,burst=17,color={255,120,220}},
+ {title='Star Pick',store='Master',price=600000000,power=8,shape='wide',every=4,burst=19,color={255,230,90}},
 }
 -- Boots: walk faster (studs a second on top of 16).
 S.BOOTS={
- {title='Trail Boots',price=300,speed=3,color={176,132,92}},
- {title='Hiking Boots',price=2500,speed=6,color={120,160,90}},
- {title='Climbing Boots',price=20000,speed=9,color={90,140,200}},
- {title='Runner Boots',price=150000,speed=12,color={255,120,80}},
- {title='Rocket Boots',price=1200000,speed=16,color={255,84,92}},
- {title='Comet Boots',price=10000000,speed=20,color={190,150,255}},
+ {title='Trail Boots',store='Basic',price=300,speed=3,color={176,132,92}},
+ {title='Hiking Boots',store='Basic',price=2500,speed=6,color={120,160,90}},
+ {title='Climbing Boots',store='Advanced',price=20000,speed=9,color={90,140,200}},
+ {title='Runner Boots',store='Advanced',price=150000,speed=12,color={255,120,80}},
+ {title='Rocket Boots',store='Expert',price=1200000,speed=16,color={255,84,92}},
+ {title='Comet Boots',store='Master',price=10000000,speed=20,color={190,150,255}},
+}
+-- Everything else: what it sets (`gives`, by the old ladder's stat id, so a
+-- saved ladder level still counts: S.gearValue takes the better of the two)
+-- and the number the shelf compares (`main`).
+local function thing(id,store,slot,title,price,main,gives,color,icon,stat,unit,blurb)
+ return {id=id,store=store,slot=slot,title=title,price=price,main=main,gives=gives,color=color,icon=icon,stat=stat,unit=unit,blurb=blurb}
+end
+S.THINGS={
+ -- Vacuums: reach and cone together (was Long Nozzle and Wide Mouth).
+ thing('vac1','Basic','Vacuum','Hand Vac',150,'reach',{reach=21,mouth=70},{124,214,96},'suction','Reach',' studs','Reaches 21 studs, 70° wide'),
+ thing('vac2','Advanced','Vacuum','Shop Vac',2000,'reach',{reach=27,mouth=80},{64,196,222},'suction','Reach',' studs','Reaches 27 studs, 80° wide'),
+ thing('vac3','Expert','Vacuum','Turbo Vac',400000,'reach',{reach=30,mouth=90},{255,96,132},'suction','Reach',' studs','Reaches 30 studs, 90° wide'),
+ thing('vac4','Master','Vacuum','Storm Vac',12000000,'reach',{reach=33,mouth=100},{120,150,255},'suction','Reach',' studs','Reaches 33 studs, 100° wide'),
+ -- Backpacks (was Big Backpack).
+ thing('bag1','Basic','Backpack','Canvas Sack',100,'backpack',{backpack=400},{214,190,140},'backpack','Bag','','Holds 400 rock'),
+ thing('bag2','Basic','Backpack','Rucksack',450,'backpack',{backpack=600},{150,110,255},'backpack','Bag','','Holds 600 rock'),
+ thing('bag3','Advanced','Backpack','Duffel',1700,'backpack',{backpack=900},{90,160,230},'backpack','Bag','','Holds 900 rock'),
+ thing('bag4','Advanced','Backpack','Ore Crate',6000,'backpack',{backpack=1200},{200,140,80},'backpack','Bag','','Holds 1,200 rock'),
+ thing('bag5','Expert','Backpack','Cargo Pack',300000,'backpack',{backpack=1700},{120,200,120},'backpack','Bag','','Holds 1,700 rock'),
+ thing('bag6','Expert','Backpack','Mine Cart Pack',2000000,'backpack',{backpack=2200},{140,140,160},'backpack','Bag','','Holds 2,200 rock'),
+ thing('bag7','Master','Backpack','Hauler',15000000,'backpack',{backpack=2800},{255,170,60},'backpack','Bag','','Holds 2,800 rock'),
+ thing('bag8','Master','Backpack','Star Hold',80000000,'backpack',{backpack=3500},{255,230,90},'backpack','Bag','','Holds 3,500 rock'),
+ -- Drill bits: the crew digs faster (was Sharp Drills).
+ thing('bits1','Basic','Drill bits','Steel Bits',250,'drill',{drill=140},{168,176,188},'drill','Dig speed','%','Crew digs at 140%'),
+ thing('bits2','Basic','Drill bits','Hard Bits',1500,'drill',{drill=200},{214,128,76},'drill','Dig speed','%','Crew digs at 200%'),
+ thing('bits3','Advanced','Drill bits','Carbide Bits',9000,'drill',{drill=280},{120,120,140},'drill','Dig speed','%','Crew digs at 280%'),
+ thing('bits4','Advanced','Drill bits','Tungsten Bits',50000,'drill',{drill=360},{90,150,234},'drill','Dig speed','%','Crew digs at 360%'),
+ thing('bits5','Expert','Drill bits','Diamond Bits',450000,'drill',{drill=460},{150,230,255},'drill','Dig speed','%','Crew digs at 460%'),
+ thing('bits6','Expert','Drill bits','Laser Bits',4000000,'drill',{drill=560},{255,84,92},'drill','Dig speed','%','Crew digs at 560%'),
+ thing('bits7','Master','Drill bits','Plasma Bits',25000000,'drill',{drill=700},{190,150,255},'drill','Dig speed','%','Crew digs at 700%'),
+ thing('bits8','Master','Drill bits','Star Bits',150000000,'drill',{drill=900},{255,230,90},'drill','Dig speed','%','Crew digs at 900%'),
+ -- Rotors: drones fly faster (was Fast Rotors).
+ thing('rot1','Basic','Rotors','Light Rotors',400,'rotors',{rotors=130},{90,200,255},'rotors','Speed','%','Drones fly at 130%'),
+ thing('rot2','Advanced','Rotors','Fast Rotors',3000,'rotors',{rotors=160},{255,150,60},'rotors','Speed','%','Drones fly at 160%'),
+ thing('rot3','Expert','Rotors','Jet Rotors',500000,'rotors',{rotors=190},{255,96,132},'rotors','Speed','%','Drones fly at 190%'),
+ thing('rot4','Master','Rotors','Comet Rotors',20000000,'rotors',{rotors=220},{190,150,255},'rotors','Speed','%','Drones fly at 220%'),
+ -- Scales: every sale pays more (was Appraiser).
+ thing('scale1','Basic','Scale','Magnifier',400,'appraise',{appraise=20},{255,214,120},'coin','Sale bonus','%','Sales pay +20%'),
+ thing('scale2','Basic','Scale','Brass Scale',2500,'appraise',{appraise=50},{214,170,76},'coin','Sale bonus','%','Sales pay +50%'),
+ thing('scale3','Advanced','Scale',"Jeweler's Loupe",14000,'appraise',{appraise=90},{255,196,64},'coin','Sale bonus','%','Sales pay +90%'),
+ thing('scale4','Advanced','Scale','Assay Kit',80000,'appraise',{appraise=130},{226,75,112},'coin','Sale bonus','%','Sales pay +130%'),
+ thing('scale5','Expert','Scale','Gold Scale',750000,'appraise',{appraise=180},{255,200,40},'coin','Sale bonus','%','Sales pay +180%'),
+ thing('scale6','Expert','Scale','Assay Lab',6500000,'appraise',{appraise=230},{70,184,139},'coin','Sale bonus','%','Sales pay +230%'),
+ thing('scale7','Master','Scale','Crystal Loupe',40000000,'appraise',{appraise=300},{150,230,255},'coin','Sale bonus','%','Sales pay +300%'),
+ thing('scale8','Master','Scale','Star Ledger',200000000,'appraise',{appraise=400},{255,230,90},'coin','Sale bonus','%','Sales pay +400%'),
+ -- Lassos: gems from further away (was Long Rope).
+ thing('lasso1','Basic','Lasso','Twine Lasso',120,'rope',{rope=21},{232,170,92},'rope','Lasso',' studs','Lassos gems 21 studs away'),
+ thing('lasso2','Advanced','Lasso','Hemp Lasso',2500,'rope',{rope=26},{176,132,92},'rope','Lasso',' studs','Lassos gems 26 studs away'),
+ thing('lasso3','Expert','Lasso','Steel Cable',350000,'rope',{rope=31},{168,176,188},'rope','Lasso',' studs','Lassos gems 31 studs away'),
+ thing('lasso4','Master','Lasso','Star Line',10000000,'rope',{rope=36},{255,230,90},'rope','Lasso',' studs','Lassos gems 36 studs away'),
+ -- Claim stakes: the crew digs a wider patch (was Big Plots).
+ thing('stakes1','Basic','Stakes','Survey Stakes',250,'plot',{plot=56},{166,122,232},'plot','Plot',' studs','Crew patch 56 studs'),
+ thing('stakes2','Advanced','Stakes','Field Flags',4000,'plot',{plot=72},{226,75,112},'plot','Plot',' studs','Crew patch 72 studs'),
+ thing('stakes3','Expert','Stakes','Wide Claim',600000,'plot',{plot=88},{89,150,234},'plot','Plot',' studs','Crew patch 88 studs'),
+ thing('stakes4','Master','Stakes','Grand Claim',30000000,'plot',{plot=96},{255,230,90},'plot','Plot',' studs','Crew patch 96 studs'),
+ -- Dig tools: dig one layer deeper (was Deep Dig).
+ thing('dig1','Basic','Dig tool','Trench Spade',150,'depth',{depth=2},{255,150,60},'drill','Depth',' layers','Dig 2 layers down'),
+ thing('dig2','Basic','Dig tool','Shaft Drill',600,'depth',{depth=3},{226,120,60},'drill','Depth',' layers','Dig 3 layers down'),
+ thing('dig3','Advanced','Dig tool','Core Borer',2400,'depth',{depth=4},{200,90,60},'drill','Depth',' layers','Dig all 4 layers'),
 }
 local SHAPE_WORD={one='one cell',cross='a cross',ring='a ring',wide='two rings'}
 S.LINES={pick={},boots={}}
+-- A one-time thing: one level, max 1; value(l) is its main number once owned.
+local function once(e) e.max=1;e.growth=1;e.cost=e.price;e.tab=e.store;e.once=true;return e end
 for i,k in ipairs(S.PICKS) do
- local prev=S.PICKS[i-1]
  local words=k.power..'x power, breaks '..SHAPE_WORD[k.shape]..(k.every and (', every '..k.every..'th bursts') or '')
- local e={id='pick'..i,tab='Vacuum',line='pick',step=i,after=i>1 and 'pick'..(i-1) or nil,title=k.title,blurb=words,stat='Power',unit='x',icon='drill',
-  color=k.color,max=1,cost=k.price,growth=1,value=function(l) return l>0 and k.power or (prev and prev.power or 1) end,pick=k}
+ local e=once({id='pick'..i,store=k.store,slot='Pickaxe',line='pick',step=i,title=k.title,blurb=words,stat='Power',unit='x',icon='drill',
+  color=k.color,price=k.price,give=k.power,value=function(l) return k.power end,pick=k})
  table.insert(S.LINES.pick,e);table.insert(S.GEAR,e)
 end
 for i,k in ipairs(S.BOOTS) do
- local prev=S.BOOTS[i-1]
- local e={id='boots'..i,tab='Vacuum',line='boots',step=i,after=i>1 and 'boots'..(i-1) or nil,title=k.title,blurb='Walk '..(16+k.speed)..' studs a second',
-  stat='Speed',unit='',icon='rotors',color=k.color,max=1,cost=k.price,growth=1,value=function(l) return 16+(l>0 and k.speed or (prev and prev.speed or 0)) end,boots=k}
+ local e=once({id='boots'..i,store=k.store,slot='Boots',line='boots',step=i,title=k.title,blurb='Walk '..(16+k.speed)..' studs a second',
+  stat='Walk',unit='',icon='rotors',color=k.color,price=k.price,give=16+k.speed,value=function(l) return 16+k.speed end,boots=k})
  table.insert(S.LINES.boots,e);table.insert(S.GEAR,e)
 end
+S.GIVERS={}
+for _,e in ipairs(S.THINGS) do
+ once(e);e.give=e.gives[e.main];e.value=function(l) return e.give end
+ for stat in pairs(e.gives) do S.GIVERS[stat]=S.GIVERS[stat] or {};table.insert(S.GIVERS[stat],e) end
+ table.insert(S.GEAR,e)
+end
 S.GEAR_BY_ID={};for _,entry in ipairs(S.GEAR) do S.GEAR_BY_ID[entry.id]=entry end
--- How far along a ladder p is (its steps owned in a row from the first).
-function S.lineOwned(p,line)
- local n=0
- for i,e in ipairs(S.LINES[line]) do if S.gearLevel(p,e.id)>=1 then n=i else break end end
- return n
-end
--- The best step owned (nil before the first).
+-- The best of a line owned (nil before any): the highest step you own,
+-- whichever you bought first (Bee Swarm: you can skip to the Vacuum).
 function S.lineBest(p,line)
- local n=S.lineOwned(p,line)
- return n>0 and S.LINES[line][n] or nil
+ local best
+ for _,e in ipairs(S.LINES[line]) do if S.gearLevel(p,e.id)>=1 then best=e end end
+ return best
 end
+function S.lineOwned(p,line) local e=S.lineBest(p,line);return e and e.step or 0 end
 -- The pickaxe in hand: its power, shape and burst (the bare pick: 1x, one cell).
 S.BARE_PICK={title='Pickaxe',power=1,shape='one'}
 function S.pick(p) local e=S.lineBest(p,'pick');return e and e.pick or S.BARE_PICK end
 function S.bootSpeed(p) local e=S.lineBest(p,'boots');return e and e.boots.speed or 0 end
--- The stand shows a ladder's next step and the one after it (greyed), and
--- the last once all are owned.
-function S.lineShown(entry,p)
- local n=S.lineOwned(p,entry.line);local last=#S.LINES[entry.line]
- return entry.step==n+1 or entry.step==n+2 or (n==last and entry.step==last)
+-- What a one-time thing's number is for you now (to compare on the shelf).
+function S.current(p,e)
+ if e.line=='pick' then return S.pick(p).power end
+ if e.line=='boots' then return 16+S.bootSpeed(p) end
+ if e.main then return S.gearValue(p,e.main) end
+ return e.value(S.gearLevel(p,e.id))
 end
-function S.gearLocked(p,entry) return entry.after~=nil and S.gearLevel(p,entry.after)<1 end
--- Whether a profile sees a gear entry in the shop.
--- (Shells are sold at the Stock Shop now, S.STOCK below, not on the grid.)
-function S.gearShown(entry,p)
+-- Which shops sell an entry; the most a shop sells of it.
+function S.sells(store,e)
+ if e.caps then return e.caps[store]~=nil end
+ return e.store==store
+end
+function S.gearMax(e,store) return e.caps and store and e.caps[store] or e.max end
+-- Whether a shop is open to someone with this many drones.
+function S.storeOpen(store,drones) local st=S.STORE_BY_ID[store];return st~=nil and (drones or 0)>=st.drones end
+-- The cheapest shop selling an entry (for "ready at the ... Shop").
+function S.storeOf(e)
+ for _,st in ipairs(S.STORES) do if S.sells(st.id,e) then return st end end
+ return nil
+end
+-- (No order inside a slot: any thing on an open shelf can be bought.)
+function S.gearLocked(_p,_entry) return false end
+-- Whether a profile sees a gear entry on a shop's shelf (store nil: any).
+-- (Shells are sold at the Stock Shop, S.STOCK below, not here.)
+function S.gearShown(entry,p,store)
  if entry.hidden or entry.stock or (entry.show~=nil and not entry.show(p)) then return false end
- if entry.line then return S.lineShown(entry,p or {}) end
+ if not (entry.store or entry.caps) then return false end
+ if store then return S.sells(store,entry) end
  return true
+end
+-- A shop's shelf, in Bee Swarm's order: by slot, then price.
+function S.shelf(store,p)
+ local out={}
+ for _,e in ipairs(S.GEAR) do if S.gearShown(e,p,store) then table.insert(out,e) end end
+ table.sort(out,function(a,b)
+  local sa,sb=S.SLOT_ORDER[a.slot or 'Drones'] or 99,S.SLOT_ORDER[b.slot or 'Drones'] or 99
+  if sa~=sb then return sa<sb end
+  return (a.cost or 0)<(b.cost or 0)
+ end)
+ return out
 end
 function S.gearLevel(p,id) local g=p and p.gear;local n=type(g)=='table' and g[id];return type(n)=='number' and n or 0 end
 function S.gearPrice(entry,level) return math.floor(entry.cost*entry.growth^(level or 0)/5+.5)*5 end
-function S.gearValue(p,id) local e=S.GEAR_BY_ID[id];return e.value(math.min(e.max,S.gearLevel(p,id))) end
+function S.gearValue(p,id)
+ local e=S.GEAR_BY_ID[id];local v=e.value(math.min(e.max,S.gearLevel(p,id)))
+ for _,t in ipairs(S.GIVERS[id] or {}) do if S.gearLevel(p,t.id)>=1 and t.gives[id]>v then v=t.gives[id] end end
+ return v
+end
 function S.validateGear(g)
  if g==nil then return true end
  if type(g)~='table' then return false,'Invalid gear' end
@@ -340,7 +451,7 @@ function S.validateGear(g)
 end
 -- count: how many levels to buy in one go (1 for "1x", the max for "MAX");
 -- it stops at the first level the wallet cannot cover, and needs at least one.
-function S.buyGear(p,id,level,tx,expectedRun,count)
+function S.buyGear(p,id,level,tx,expectedRun,count,store,drones)
  if type(tx)~='string' or #tx<1 or #tx>128 then return false,'Invalid transaction ID' end
  if expectedRun~=p.run.id then return false,'Stale run' end
  for i=#p.receipts,1,-1 do local receipt=p.receipts[i]
@@ -352,16 +463,18 @@ function S.buyGear(p,id,level,tx,expectedRun,count)
  local entry=type(id)=='string' and S.GEAR_BY_ID[id]
  if not entry or entry.hidden or entry.stock then return false,'Unknown upgrade' end
  if entry.show and not entry.show(p) then return false,'Unknown upgrade' end
- if S.gearLocked(p,entry) then return false,'Buy the '..S.GEAR_BY_ID[entry.after].title..' first' end
+ if type(store)~='string' or not S.STORE_BY_ID[store] or not S.sells(store,entry) then return false,'Not sold here' end
+ if not S.storeOpen(store,drones) then return false,'The '..S.STORE_BY_ID[store].title..' opens at '..S.STORE_BY_ID[store].drones..' drones' end
  p.gear=type(p.gear)=='table' and p.gear or {}
  local owned=S.gearLevel(p,id)
+ local most=S.gearMax(entry,store)
  if not integer(level) or level~=owned then return false,'Price changed; refresh the shop' end
- if owned>=entry.max then return false,'Already maxed' end
- count=integer(count) and math.clamp(count,1,entry.max) or 1
+ if owned>=most then return false,entry.caps and ('The next one is sold at a bigger shop') or 'Already owned' end
+ count=integer(count) and math.clamp(count,1,most) or 1
  local first=S.gearPrice(entry,owned)
  if S.balance(p,'Quartz')<first then return false,'Need $'..first end
  local cost,bought=0,0
- while bought<count and owned+bought<entry.max do
+ while bought<count and owned+bought<most do
   local price=S.gearPrice(entry,owned+bought)
   if S.balance(p,'Quartz')-cost<price then break end
   cost+=price;bought+=1
