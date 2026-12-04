@@ -142,15 +142,22 @@ local function stockKiosk(map,station,gear)
  station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
 end
 -- The Shield Shop (owner, Dec 3; Shops.unlockArea): where drone cores
--- extend your shield over the next ore area. It stands on the station's one
--- free spoke (112.5 degrees, r 85, across the walkway from the Stock Shop):
--- a slab like the others (made here; the authored map has none on that
--- spoke), the gear kiosk painted bone white with ink trim, and over it a
--- drone core: a white sphere outlined in black, as the cores are drawn
--- everywhere. Interaction 'Areas' opens ShopView.areas.
+-- extend your shield over the next ore area. It is a war table (owner:
+-- "how about like a war table thing where it is a hologram"): a round dark
+-- table on the station's one free spoke (112.5 degrees, r 85, across the
+-- walkway from the Stock Shop), on a slab like the others (made here; the
+-- authored map has none on that spoke). Each client floats its own small
+-- copy of the ground over it (ShopView.areas: what is locked differs by
+-- player). Over the table hangs a drone core, a white sphere outlined in
+-- black as the cores are drawn everywhere, lighting it. Interaction
+-- 'Areas' opens ShopView.areas. The station part is the table; its
+-- attributes say where the hologram goes (HoloY: its height over the
+-- part's middle; HoloSize: studs across).
 local AREA_ANGLE,AREA_R=math.rad(112.5),85
 local CORE_INK=Color3.fromRGB(24,22,28)
+Stands.AREA_TABLE={height=3.2,across=15,map=10}
 function Stands.areaStation(map)
+ local T=Stands.AREA_TABLE
  local slab=map:FindFirstChild('AreaSlab',true)
  if not slab then
   local like=map:FindFirstChild('StockSlab',true)
@@ -163,22 +170,33 @@ function Stands.areaStation(map)
   slab.Parent=map
  end
  local top=slab.Position.Y+slab.Size.Y/2
+ local at=Vector3.new(slab.Position.X,top+T.height/2,slab.Position.Z)
+ for _,name in ipairs({'AreaKiosk','AreaCore','AreaTableTop','AreaTableRim'}) do local old=map:FindFirstChild(name);if old then old:Destroy() end end
+ local function disc(name,y,thick,across,color,material)
+  local d=Instance.new('Part');d.Name=name;d.Shape=Enum.PartType.Cylinder;d.Anchored=true;d.CanTouch=false;d.CastShadow=true
+  d.TopSurface=Enum.SurfaceType.Smooth;d.BottomSurface=Enum.SurfaceType.Smooth
+  d.Material=material or Enum.Material.SmoothPlastic;d.Color=color;d.Size=Vector3.new(thick,across,across)
+  d.CFrame=CFrame.new(at.X,y,at.Z)*CFrame.Angles(0,0,math.pi/2)
+  return d
+ end
  local found=map:FindFirstChild('AreaStation')
- local station=(found and found:IsA('BasePart')) and found or Instance.new('Part')
- station.Name='AreaStation';station.Anchored=true;station.CanCollide=true;station.CanTouch=false;station.CastShadow=true
- station.Material=Enum.Material.SmoothPlastic;station.Color=Color3.fromRGB(240,238,232);station.Size=Vector3.new(6,3,4)
- station.TopSurface=Enum.SurfaceType.Smooth;station.BottomSurface=Enum.SurfaceType.Smooth
- station.CFrame=CFrame.lookAt(Vector3.new(slab.Position.X,top+1.5,slab.Position.Z),Vector3.new(0,top+1.5,0))
+ if found then found:Destroy() end
+ -- The table: a dark drum, a bone rim round its top, a deep blue glass the
+ -- hologram stands over.
+ local station=disc('AreaStation',at.Y,T.height,T.across,Color3.fromRGB(44,42,50))
+ station.CanCollide=true
  station:SetAttribute('Interaction','Areas')
- local prompt=station:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
- prompt.ActionText='Open';prompt.ObjectText='Shield Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=12
+ station:SetAttribute('HoloY',T.height/2+1.1);station:SetAttribute('HoloSize',T.map)
+ local rim=disc('AreaTableRim',top+T.height+.1,.2,T.across+.5,Color3.fromRGB(240,238,232));rim.CanCollide=false;rim.Parent=map
+ local glass=disc('AreaTableTop',top+T.height+.22,.06,T.across-.8,Color3.fromRGB(22,30,62),Enum.Material.Glass);glass.CanCollide=false;glass.Reflectance=.08;glass.Parent=map
+ local prompt=Instance.new('ProximityPrompt')
+ prompt.ActionText='Open';prompt.ObjectText='Shield Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=15
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
  prompt.Parent=station
  -- Its name floats over it, as the shops' do, and what it takes.
- local board=station:FindFirstChild('StoreTitle') or Instance.new('BillboardGui')
- board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,13,0)
+ local board=Instance.new('BillboardGui')
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,T.height/2+12.5,0)
  board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false;board.Parent=station
- for _,c in ipairs(board:GetChildren()) do c:Destroy() end
  local function line(text,y,h)
   local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,y);t.Size=UDim2.fromScale(1,h)
   t.Text=text;t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
@@ -187,39 +205,16 @@ function Stands.areaStation(map)
  end
  line('SHIELD SHOP',0,.64);line('DRONE CORES',.66,.34)
  station.Parent=map
- return station
-end
--- The core over the kiosk (a Highlight draws its black outline).
-local function areaCore(map,at)
- local old=map:FindFirstChild('AreaCore');if old then old:Destroy() end
+ -- The core over the table (a Highlight draws its black outline).
  local core=Instance.new('Part');core.Name='AreaCore';core.Shape=Enum.PartType.Ball;core.Anchored=true
  core.CanCollide=false;core.CanTouch=false;core.CanQuery=false;core.CastShadow=false
- core.Material=Enum.Material.SmoothPlastic;core.Color=Color3.new(1,1,1);core.Size=Vector3.new(5,5,5)
- core.CFrame=CFrame.new(at)
- local rim=Instance.new('Highlight');rim.FillTransparency=1;rim.OutlineColor=CORE_INK;rim.OutlineTransparency=0
- rim.DepthMode=Enum.HighlightDepthMode.Occluded;rim.Parent=core
+ core.Material=Enum.Material.SmoothPlastic;core.Color=Color3.new(1,1,1);core.Size=Vector3.new(2.6,2.6,2.6)
+ core.CFrame=CFrame.new(at.X,top+T.height+7.5,at.Z)
+ local outline=Instance.new('Highlight');outline.FillTransparency=1;outline.OutlineColor=CORE_INK;outline.OutlineTransparency=0
+ outline.DepthMode=Enum.HighlightDepthMode.Occluded;outline.Parent=core
+ local light=Instance.new('PointLight');light.Color=Color3.fromRGB(190,220,255);light.Brightness=1.2;light.Range=22;light.Shadows=false;light.Parent=core
  core.Parent=map
- return core
-end
-local function areaKiosk(map,station,gear)
- local slab=map:FindFirstChild('AreaSlab',true)
- local vacuum=map:FindFirstChild('VacuumSlab',true)
- if not slab then return end
- if not (vacuum and gear) then areaCore(map,station.Position+Vector3.new(0,7,0));return end
- local bone=Color3.fromRGB(240,238,232)
- local kiosk=loadKiosk('AreaKiosk',87719447397925,GEAR_SCALE,{Yellow=bone,Black=CORE_INK,
-  Glass=Color3.fromRGB(52,62,70),Inside=Color3.fromRGB(150,146,140),Lemon=Color3.new(1,1,1),Teal=CORE_INK,SignFace=Color3.fromRGB(246,246,240)})
- if not kiosk then areaCore(map,station.Position+Vector3.new(0,7,0));return end
- kiosk:PivotTo(hubFrame(slab)*hubFrame(vacuum):Inverse()*gear:GetPivot())
- kiosk.Parent=map
- station.Transparency=1;station.CanCollide=false;station.CastShadow=false
- station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
- -- (The core floats just over the roof, and the name over the core.)
- local box,size=kiosk:GetBoundingBox()
- local roof=box.Position.Y+size.Y/2
- areaCore(map,Vector3.new(box.Position.X,roof+3.4,box.Position.Z))
- local board=station:FindFirstChild('StoreTitle')
- if board then board.StudsOffsetWorldSpace=Vector3.new(box.Position.X-station.Position.X,roof+3.4+2.5+2.6-station.Position.Y,box.Position.Z-station.Position.Z) end
+ return station
 end
 -- The shops (Shops.STORES; owner, Dec 3: "basic shop, advanced shop etc
 -- ... you can reuse and recolor the shop models"). Bee Swarm's shops are
@@ -418,7 +413,6 @@ function Stands.mount(map,home,template)
   if stations.Basic then task.spawn(function()
    local basic=storeKiosks(map,stations)
    stockKiosk(map,stations.Stock,basic)
-   if stations.Areas then areaKiosk(map,stations.Areas,basic) end
   end) end
   return stations
  end

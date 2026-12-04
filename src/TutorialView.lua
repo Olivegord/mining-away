@@ -44,7 +44,7 @@ T.BUILDINGS={
  {interaction='StoreAdvanced',kiosk='AdvancedKiosk',opens=99},
  {interaction='StoreExpert',kiosk='ExpertKiosk',opens=99},
  {interaction='StoreMaster',kiosk='MasterKiosk',opens=99},
- {interaction='Areas',kiosk='AreaKiosk',opens=99},
+ {interaction='Areas',opens=99},
 }
 T.GREY=Color3.fromRGB(150,150,154)
 T.GLOW=Color3.fromRGB(255,206,96)

@@ -748,149 +748,174 @@ end
 -- shows a map of the area with the cells and then you can unlock it for free
 -- in this shop if you have the correct amount of drone points. there is then
 -- a nice animation and those cells turn from grey to their correct color").
--- Like the Stock Shop there is no panel: over the dimmed world float the
--- shop's name and one line saying what a shield is; on the left the map
--- (below: the ground itself, small, with locked ore ground grey and the
--- next area breathing);
--- on the right your drone cores as circles (Flat.cores: whole ones you
--- have, hollow ones the next area still needs), the ore areas in order and
--- one button that says what it will do. An unlock washes that area's cells
--- white and into their colours, outward from the middle, under its name.
+-- The map is not on the screen: it is a hologram over the shop's war table
+-- (owner: "it should be a replica of the map"; "we dont even need viewport
+-- then ... a war table thing where it is a hologram"; "because it is actual
+-- 3d pieces, you can make the pieces in the hologram move downwards a bit
+-- along with being colored so the uncolored cells form walls"). The ground
+-- is made of parts, so the hologram is the ground again, small: every
+-- colour patch of every cell (DigCube.biomePatches, the very polygons the
+-- server lays as the ground's slabs) as a thin glowing floor, north to the
+-- north. Each ore cell you have not opened stands on it as a grey block
+-- (DigCube.biomePoly), so locked ground is walls round the open floor. An
+-- unlock turns that area's blocks white and sinks them into the floor,
+-- nearest first, and the colours are there. It is each client's own (what
+-- is locked differs by player), built once you are on the server and
+-- always there to walk past.
+-- Opening the shop turns the camera down onto the table and floats beside
+-- it the shop's name, one line saying what a shield is, your drone cores
+-- as circles (Flat.cores: whole ones you have, hollow ones the next area
+-- still needs), the ore areas in order and one button that says what it
+-- will do. The next area's blocks thin and thicken while it is open.
 function V.areas(o)
  local self={cells={},rows={},serial=0}
  local D=o.dig
  local gui=fnew('ScreenGui',o.parent,{Name='ShieldShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
- local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Flat.INK,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
- local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
+ -- (Nothing dims or blurs: the table is what you are looking at. The veil
+ -- only takes a press outside the words, which closes.)
+ local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local SIDE,TOP,LIST=288,104,64+5*42+16+52
+ local W,H=SIDE,TOP+LIST
+ local REST=UDim2.new(1,-48,.5,0)
+ local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(1,.5),Position=REST,Size=UDim2.fromOffset(W,H),BackgroundTransparency=1,ZIndex=2})
  local scale=fnew('UIScale',panel,{})
- local MAP,SIDE,GAP,TOP=336,264,24,88
- local W,H=MAP+GAP+SIDE,TOP+MAP
- panel.Size=UDim2.fromOffset(W,H)
  local WHITE=Color3.new(1,1,1)
  local DEEP=Color3.fromRGB(26,20,44)
  local RED=Color3.fromRGB(255,138,138)
  local SHUT=Color3.fromRGB(112,112,124)
+ -- (Words on the world: heavy, with the ink outline.)
  local function plain(parent,text,size,color,props)
   local t=Flat.text(parent,text,size,color or WHITE,props)
   t.FontFace=props and props.FontFace or Flat.HEAVY
+  Flat.outline(t,size>=24 and 3 or 2)
   return t
  end
- plain(panel,'SHIELD SHOP',32,WHITE,{Name='Title',Size=UDim2.new(1,-56,0,40),ZIndex=3})
- plain(panel,'Wild ground hurts. Drone cores power a shield over it.',15,WHITE,{Name='Why',FontFace=Flat.SANS_BOLD,TextTransparency=.25,
-  Position=UDim2.fromOffset(1,40),Size=UDim2.new(1,0,0,22),ZIndex=3})
+ plain(panel,'SHIELD SHOP',32,WHITE,{Name='Title',Size=UDim2.new(1,-48,0,40),ZIndex=3})
+ plain(panel,'Wild ground hurts. Drone cores power a shield over it.',15,WHITE,{Name='Why',FontFace=Flat.SANS_BOLD,TextWrapped=true,
+  TextYAlignment=Enum.TextYAlignment.Top,Position=UDim2.fromOffset(1,44),Size=UDim2.new(1,0,0,40),ZIndex=3})
  local close=Flat.button(panel,{size=UDim2.fromOffset(40,40),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  Flat.cross(close.root,FC.bone,2)
- -- The map.
- local map=fnew('Frame',panel,{Name='Map',Position=UDim2.fromOffset(0,TOP),Size=UDim2.fromOffset(MAP,MAP),BackgroundColor3=DEEP,ZIndex=3,ClipsDescendants=true})
- -- The map is a replica of the ground (owner, Dec 3: "it should be a
- -- replica of the map"; first it was squares sampled from the biomes). The
- -- ground is made of parts, so the map is too: every colour patch of every
- -- cell (DigCube.biomePatches, the very polygons the server lays as the
- -- ground's slabs) as flat wedges in a viewport seen from straight above,
- -- north up, lit flat so each shows its own colour. Over it a second
- -- viewport holds one grey lid per ore cell (DigCube.biomePoly): a locked
- -- cell's lid is solid, the next area's thins and thickens, and an unlock
- -- turns the lids white and fades them off the colours underneath. Only
- -- the lids ever change, so the big viewport is drawn once.
- local function port(name,zindex)
-  local vp=fnew('ViewportFrame',map,{Name=name,BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=zindex,Active=false,
-   Ambient=WHITE,LightColor=Color3.new(0,0,0)})
-  local cam=Instance.new('Camera');cam.FieldOfView=20;cam.Parent=vp;vp.CurrentCamera=cam
-  return fnew('Folder',vp,{Name='Parts'}),cam
- end
- local ground,groundCam=port('Ground',4)
- local lids,lidCam=port('Lids',5)
- local function wedge(w,color,parent)
+ -- An unlock's words, over the table's side of the screen.
+ local word=Flat.label(gui,'',52,WHITE,{Name='Word',ZIndex=9,TextTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.38,.2),Size=UDim2.fromOffset(600,64)})
+ local wordSub=Flat.label(gui,'SHIELDED',20,WHITE,{Name='WordSub',ZIndex=9,TextTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.38,0,.2,46),Size=UDim2.fromOffset(600,26)})
+ word.Ink.Transparency=1;wordSub.Ink.Transparency=1
+ local wordScale=fnew('UIScale',word,{})
+ local function oreColor(ore) local c=D.ORES[ore].color;return Color3.fromRGB(c[1],c[2],c[3]) end
+ -- (Locked blocks are not one grey: each cell its own, so the cells show.)
+ local function grey(k) local g=(96+((k*7)%5)*11)/255;return Color3.new(g,g,math.min(1,g*1.07)) end
+ -- The hologram. WALL: how tall a locked cell stands over the floor.
+ local WALL,FLOOR=.42,.05
+ local function piece(w,at,color,material,parent)
   local part=Instance.new('WedgePart')
-  part.Anchored=true;part.Material=Enum.Material.SmoothPlastic;part.Color=color
+  part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.CastShadow=false
+  part.Material=material;part.Color=color
   part.TopSurface=Enum.SurfaceType.Smooth;part.BottomSurface=Enum.SurfaceType.Smooth
   part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
-  part.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
+  part.CFrame=CFrame.fromMatrix(at+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
    Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
   part.Parent=parent
   return part
  end
- local you=fnew('Frame',map,{Name='You',AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(8,8),BackgroundColor3=WHITE,ZIndex=7,Visible=false})
- Flat.outline(you,2,Flat.CORE_INK)
- local flash=fnew('Frame',map,{Name='Flash',Size=UDim2.fromScale(1,1),BackgroundColor3=WHITE,BackgroundTransparency=1,ZIndex=8,Active=false})
- local word=Flat.label(map,'',46,WHITE,{Name='Word',ZIndex=9,TextTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.45),Size=UDim2.new(1,0,0,56)})
- local wordSub=Flat.label(map,'SHIELDED',18,WHITE,{Name='WordSub',ZIndex=9,TextTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.45,40),Size=UDim2.new(1,0,0,24)})
- word.Ink.Transparency=1;wordSub.Ink.Transparency=1
- local wordScale=fnew('UIScale',word,{})
- local function oreColor(ore) local c=D.ORES[ore].color;return Color3.fromRGB(c[1],c[2],c[3]) end
- -- (Shut cells are not one grey: each cell its own, so the cells still show.)
- local function grey(k) local g=(86+((k*7)%5)*9)/255;return Color3.new(g,g,math.min(1,g*1.07)) end
- -- Made once the biomes are (again if the seed changed): the lids at once,
- -- the ground a few hundred parts a frame behind them.
  local function build()
   if not D.BIOME_SEEDS then local seed=o.seed();if type(seed)=='number' then D.useBiomes(seed) end end
-  if not D.BIOME_SEEDS then return false end
-  if self.builtFor==D.biomeSeed then return true end
+  local stand=o.station()
+  if not D.BIOME_SEEDS or not stand then return false end
+  if self.builtFor==D.biomeSeed and self.holo and self.holo.Parent then return true end
   self.builtFor=D.biomeSeed
   self.serial+=1
   local serial=self.serial
-  ground:ClearAllChildren();lids:ClearAllChildren();table.clear(self.cells)
-  local view=CFrame.lookAt(Vector3.new(0,D.GROUND_HALF/math.tan(math.rad(10)),0),Vector3.zero,Vector3.new(0,0,-1))
-  groundCam.CFrame=view;lidCam.CFrame=view
+  if self.holo then self.holo:Destroy() end
+  for k in pairs(self.cells) do self.cells[k]=nil end
+  local across=stand:GetAttribute('HoloSize') or 10
+  local at=stand.Position+Vector3.new(0,stand:GetAttribute('HoloY') or 2.7,0)
+  local k0=across/(D.GROUND_HALF*2)
+  self.center,self.across,self.k0=at,across,k0
+  local holo=Instance.new('Folder');holo.Name='ShieldHologram'
+  self.holo=holo
+  local function small(poly)
+   local out={}
+   for i,pt in ipairs(poly) do out[i]={pt[1]*k0,pt[2]*k0} end
+   return out
+  end
+  -- A pale sheet of light under the floor, a little wider: its edge.
+  local sheet=Instance.new('Part');sheet.Name='Sheet';sheet.Anchored=true;sheet.CanCollide=false;sheet.CanQuery=false;sheet.CanTouch=false;sheet.CastShadow=false
+  sheet.Material=Enum.Material.Neon;sheet.Color=Color3.fromRGB(130,196,255);sheet.Transparency=.45
+  sheet.Size=Vector3.new(across+.3,.02,across+.3);sheet.CFrame=CFrame.new(at-Vector3.new(0,FLOOR+.02,0));sheet.Parent=holo
+  -- Where you are: a small white block.
+  local you=Instance.new('Part');you.Name='You';you.Anchored=true;you.CanCollide=false;you.CanQuery=false;you.CanTouch=false;you.CastShadow=false
+  you.Material=Enum.Material.Neon;you.Color=WHITE;you.Size=Vector3.new(.16,.16,.16);you.CFrame=CFrame.new(at);you.Parent=holo
+  self.you=you
+  local blocks=Instance.new('Folder');blocks.Name='Locked';blocks.Parent=holo
   for k,seed in ipairs(D.BIOME_SEEDS) do
    local b=D.BIOMES[seed[3]]
    if k~=D.HUB_K and b and b.ore and b.ore>Shops.AREA_FIRST then
-    local cell={parts={},ore=b.ore,grey=grey(k),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
+    local cell={parts={},rest={},ore=b.ore,grey=grey(k),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
     local poly=D.biomePoly(k)
-    if #poly>=3 then for _,w in ipairs(D.polyWedges(poly,40,41)) do table.insert(cell.parts,wedge(w,cell.grey,lids)) end end
+    if #poly>=3 then
+     for _,w in ipairs(D.polyWedges(small(poly),.004,WALL)) do
+      local part=piece(w,at,cell.grey,Enum.Material.SmoothPlastic,blocks)
+      table.insert(cell.parts,part);table.insert(cell.rest,part.CFrame)
+     end
+    end
     table.insert(self.cells,cell)
    end
   end
+  holo.Parent=o.fx
+  -- The floor, a few hundred parts a frame.
   task.spawn(function()
    local made=0
    for k in ipairs(D.BIOME_SEEDS) do
-    if serial~=self.serial then return end
-    local holder=Instance.new('Folder');holder.Name='R'..k
+    if serial~=self.serial or not holo.Parent then return end
+    local region=Instance.new('Folder');region.Name='R'..k
     for _,pt in ipairs(D.biomePatches(k)) do
      if #pt.poly>=3 then
-      -- (A lifted patch, the plots' grey, well clear of what it lies on.)
-      local top=(pt.lift or 0)*60
-      for _,w in ipairs(D.polyWedges(pt.poly,top-1,top)) do wedge(w,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),holder);made+=1 end
+      -- (A lifted patch, the plots' grey, a hair over what it lies on.)
+      local top=(pt.lift or 0)*.1
+      for _,w in ipairs(D.polyWedges(small(pt.poly),top-FLOOR,top)) do
+       piece(w,at,Color3.fromRGB(pt.color[1],pt.color[2],pt.color[3]),Enum.Material.Neon,region);made+=1
+      end
      end
     end
-    holder.Parent=ground
-    if made>=500 then made=0;task.wait() end
+    region.Parent=holo
+    if made>=400 then made=0;task.wait() end
    end
   end)
   return true
  end
- local function lid(cell,color,t)
-  for _,part in ipairs(cell.parts) do part.Color=color;part.Transparency=t end
+ -- A cell's block: its colour and how solid, standing at its full height.
+ local function block(cell,color,t)
+  for i,part in ipairs(cell.parts) do part.Color=color;part.Transparency=t;part.CFrame=cell.rest[i] end
  end
  local function paintMap(open)
   for _,c in ipairs(self.cells) do
-   if not c.busy then lid(c,c.grey,c.ore>open and 0 or 1) end
+   if not c.busy then block(c,c.grey,c.ore>open and 0 or 1) end
   end
  end
  -- The side: your cores, the areas, the button.
- local side=fnew('Frame',panel,{Name='Side',BackgroundTransparency=1,Position=UDim2.fromOffset(MAP+GAP,TOP),Size=UDim2.fromOffset(SIDE,MAP),ZIndex=3})
+ local side=fnew('Frame',panel,{Name='Side',BackgroundTransparency=1,Position=UDim2.fromOffset(0,TOP),Size=UDim2.fromOffset(SIDE,LIST),ZIndex=3})
  local cores=Flat.cores(side,{Position=UDim2.fromOffset(2,2),Size=UDim2.fromOffset(0,16),ZIndex=4})
  local coresText=plain(side,'',18,WHITE,{Name='CoreCount',Position=UDim2.fromOffset(0,26),Size=UDim2.new(1,0,0,24),ZIndex=4})
  for ore,info in ipairs(D.ORES) do
   local y=64+(ore-1)*42
   local row={}
   row.swatch=fnew('Frame',side,{Name=info.name,Position=UDim2.fromOffset(2,y+13),Size=UDim2.fromOffset(16,16),BackgroundColor3=SHUT,ZIndex=4})
-  row.name=plain(side,string.upper(info.name),20,WHITE,{Position=UDim2.fromOffset(28,y),Size=UDim2.new(1,-140,0,42),ZIndex=4})
+  Flat.outline(row.swatch,2)
+  row.name=plain(side,string.upper(info.name),20,WHITE,{Position=UDim2.fromOffset(30,y),Size=UDim2.new(1,-140,0,42),ZIndex=4})
   row.state=plain(side,'',13,WHITE,{FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
    Position=UDim2.new(1,0,0,y),Size=UDim2.fromOffset(110,42),ZIndex=4})
   self.rows[ore]=row
  end
  local function near()
   local root,st=o.root(),o.station()
-  return root and st and (st.Position-root.Position).Magnitude<22 or false
+  return root and st and (st.Position-root.Position).Magnitude<24 or false
  end
  local act
  local function press()
   local p=o.profile();if not p then return end
   local ore,need=Shops.areaNext(p,D.RING_DRONES)
   if not ore or (self.pending and os.clock()-self.pending<4) then return end
-  if not near() then o.notify('Walk back to the shop');shake(act.root);return end
+  if not near() then o.notify('Walk back to the table');shake(act.root);return end
   local have=o.cores()
   if have<need then
    shake(act.root)
@@ -905,6 +930,10 @@ function V.areas(o)
   local open=Shops.areas(p)
   local have=o.cores()
   local nextOre,need=Shops.areaNext(p,D.RING_DRONES)
+  self.next,self.have=nextOre,have
+  self.ready=nextOre~=nil and have>=need
+  paintMap(open)
+  if not gui.Enabled then return end
   -- (Hollow circles: what the next area still needs.)
   cores.set(nextOre and math.max(need,have) or have,16,SIDE-4,have)
   coresText.Text='Drone cores: '..have..(nextOre and (' / '..need) or '')
@@ -913,26 +942,24 @@ function V.areas(o)
    local c=oreColor(ore)
    row.swatch.BackgroundColor3=isOpen and c or SHUT
    row.name.TextColor3=isOpen and c:Lerp(WHITE,.2) or WHITE
-   row.name.TextTransparency=(isOpen or ore==nextOre) and 0 or .55
+   row.name.TextTransparency=(isOpen or ore==nextOre) and 0 or .4
    row.state.Text=isOpen and 'OPEN' or ((D.RING_DRONES[ore] or 0)..' CORES')
    row.state.TextColor3=isOpen and Flat.VIVID.go or WHITE
-   row.state.TextTransparency=isOpen and 0 or (ore==nextOre and .1 or .55)
+   row.state.TextTransparency=isOpen and 0 or (ore==nextOre and 0 or .4)
   end
   -- The button says what it will do: mint when you have the cores, dark with
   -- what is missing in red when you do not.
-  local can=nextOre~=nil and have>=need
+  local can=self.ready
   if self.pending and os.clock()-self.pending>4 then self.pending=nil end
   if not self.pending then
    act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].name)..' · FREE') or ((need-have)..' MORE CORES'))
   end
   act.set(nil,DEEP,can and Flat.ON_MESH.mint or (nextOre and RED or WHITE),can)
-  act.root.BackgroundTransparency=can and 0 or .35
-  self.next,self.ready=nextOre,can
-  self.have=have
-  paintMap(open)
+  act.root.BackgroundTransparency=can and 0 or .2
  end
- -- An area opens: its cells' lids go white and fade off their colours, the
- -- nearest first; its name lands over the map; rising ticks and a chime.
+ -- An area opens: its blocks go white and sink into the floor, the nearest
+ -- first, leaving its colours; its name lands on the screen; rising ticks
+ -- and a chime.
  function self:reveal(ore)
   local info=D.ORES[ore];if not info then return end
   local color=oreColor(ore)
@@ -941,26 +968,35 @@ function V.areas(o)
   for _,c in ipairs(self.cells) do
    if c.ore==ore then
     c.busy=true
-    task.delay(.25+(c.dist-first)/math.max(1,last-first)*1.1,function()
-     lid(c,WHITE,0)
-     for _,part in ipairs(c.parts) do tween(part,.9,{Transparency=1},Enum.EasingStyle.Quad) end
-     task.delay(1,function() c.busy=nil;lid(c,c.grey,1) end)
+    block(c,c.grey,0)
+    task.delay(.3+(c.dist-first)/math.max(1,last-first)*1.3,function()
+     block(c,WHITE,0)
+     for i,part in ipairs(c.parts) do
+      part.Material=Enum.Material.Neon
+      tween(part,.85,{CFrame=c.rest[i]-Vector3.new(0,WALL,0)},Enum.EasingStyle.Quad,Enum.EasingDirection.InOut)
+      tween(part,.85,{Transparency=1},Enum.EasingStyle.Quint,Enum.EasingDirection.In)
+     end
+     task.delay(.95,function()
+      c.busy=nil
+      for _,part in ipairs(c.parts) do part.Material=Enum.Material.SmoothPlastic end
+      block(c,c.grey,1)
+     end)
     end)
    end
   end
-  flash.BackgroundTransparency=.5;tween(flash,.9,{BackgroundTransparency=1})
+  if not gui.Enabled then return end
   word.Text=string.upper(info.name);word.TextColor3=WHITE;Flat.shine(word,color:Lerp(WHITE,.15))
   for _,t in ipairs({word,wordSub}) do t.TextTransparency=0;t.Ink.Transparency=0 end
   wordScale.Scale=.55;tween(wordScale,.55,{Scale=1},Enum.EasingStyle.Back)
   self.wordSerial=(self.wordSerial or 0)+1
   local serial=self.wordSerial
-  task.delay(2.3,function()
+  task.delay(2.6,function()
    if serial~=self.wordSerial then return end
    for _,t in ipairs({word,wordSub}) do tween(t,.6,{TextTransparency=1});tween(t.Ink,.6,{Transparency=1}) end
   end)
   if o.audio then
-   for i=0,6 do task.delay(.25+i*.16,function() if gui.Enabled then o.audio:play('sale_gem',nil,{level=.4,pitch=.9+i*.09}) end end) end
-   task.delay(1.45,function() o.audio:play('sale_credit',nil,{level=.6}) end)
+   for i=0,7 do task.delay(.3+i*.17,function() if gui.Enabled then o.audio:play('sale_gem',nil,{level=.4,pitch=.9+i*.09}) end end) end
+   task.delay(1.75,function() o.audio:play('sale_credit',nil,{level=.6}) end)
   end
  end
  function self:update(p)
@@ -968,15 +1004,34 @@ function V.areas(o)
   local open=Shops.areas(p)
   if self.shownOpen and open>self.shownOpen then
    self.pending=nil
-   if gui.Enabled then for ore=self.shownOpen+1,open do self:reveal(ore) end end
+   for ore=self.shownOpen+1,open do self:reveal(ore) end
   end
   self.shownOpen=open
-  if gui.Enabled then self:paint(p) end
+  self:paint(p)
  end
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  scale.Scale=math.min(1,(v.X-32)/W,(v.Y-32)/H)
+  scale.Scale=math.min(1,(v.X*.46)/W,(v.Y-32)/H)
+ end
+ -- The camera comes down over the table, from the station's middle, the
+ -- table a little left of centre (the words are on the right), and goes
+ -- back to you on closing.
+ local function focus(on)
+  local cam=workspace.CurrentCamera
+  if not cam then return end
+  if on then
+   local c=self.center;if not c then return end
+   if not self.camWas then self.camWas=cam.CameraType end
+   cam.CameraType=Enum.CameraType.Scriptable
+   local out=Vector3.new(-c.X,0,-c.Z)
+   out=out.Magnitude>1 and out.Unit or Vector3.zAxis
+   local right=Vector3.yAxis:Cross(out)
+   local look=c+right*(self.across*.3)
+   tween(cam,.6,{CFrame=CFrame.lookAt(look+out*(self.across*.62)+Vector3.new(0,self.across*1.15,0),look)})
+  elseif self.camWas then
+   cam.CameraType=self.camWas;self.camWas=nil
+  end
  end
  function self:isOpen() return gui.Enabled end
  function self:open()
@@ -987,8 +1042,8 @@ function V.areas(o)
   self.shownOpen=Shops.areas(p)
   self:paint(p)
   if not was then
-   veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.3});Flat.blur(true,.35)
-   panel.Position=UDim2.new(.5,0,.5,24);tween(panel,.3,{Position=UDim2.fromScale(.5,.5)})
+   focus(true)
+   panel.Position=REST+UDim2.fromOffset(32,0);tween(panel,.35,{Position=REST})
    if o.audio then o.audio:play('click') end
    if UIS.GamepadEnabled then GS.SelectedObject=act.root end
   end
@@ -997,37 +1052,40 @@ function V.areas(o)
  function self:close()
   if not gui.Enabled or self.closing then return end
   self.closing=true
-  tween(veil,.14,{BackgroundTransparency=1});Flat.blur(false,.2)
-  tween(panel,.14,{Position=UDim2.new(.5,0,.5,12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
-   gui.Enabled=false;self.closing=false;panel.Position=UDim2.fromScale(.5,.5)
+  focus(false)
+  tween(panel,.14,{Position=REST+UDim2.fromOffset(24,0)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
+   gui.Enabled=false;self.closing=false;panel.Position=REST
    if GS.SelectedObject and GS.SelectedObject:IsDescendantOf(gui) then GS.SelectedObject=nil end
+   local p=o.profile();if p then paintMap(Shops.areas(p)) end
    if o.onVisibility then o.onVisibility() end
   end)
  end
- -- While it is open: the next area's cells breathe toward their colour
- -- (more once you have the cores), and the square that is you.
+ -- While it is open: the next area's blocks thin and thicken (more once
+ -- you have the cores).
  RS.RenderStepped:Connect(function()
-  if not gui.Enabled then return end
-  if self.next then
-   local k=(self.ready and .5 or .16)*(.5+.5*math.sin(os.clock()*(self.ready and 3.2 or 1.8)))
-   for _,c in ipairs(self.cells) do
-    if c.ore==self.next and not c.busy then lid(c,c.grey,k) end
+  if not gui.Enabled or not self.next then return end
+  local k=(self.ready and .6 or .22)*(.5+.5*math.sin(os.clock()*(self.ready and 3.2 or 1.8)))
+  for _,c in ipairs(self.cells) do
+   if c.ore==self.next and not c.busy then
+    for _,part in ipairs(c.parts) do part.Transparency=k end
    end
   end
  end)
+ -- Each fifth of a second: the hologram once it can be made, the block
+ -- that is you, your cores, walking away.
  local last=0
  RS.Heartbeat:Connect(function()
-  if not gui.Enabled or os.clock()-last<.2 then return end
+  if os.clock()-last<.2 then return end
   last=os.clock()
   local p=o.profile()
-  if p and (o.cores()~=self.have or (self.pending and os.clock()-self.pending>4)) then self:paint(p) end
-  if not self.builtFor and build() and p then self:paint(p) end
+  if not (self.holo and self.holo.Parent) and p and build() then self.shownOpen=self.shownOpen or Shops.areas(p);self:paint(p) end
   local root=o.root()
-  local half=D.GROUND_HALF
-  you.Visible=root~=nil and self.builtFor~=nil
-  if root then
-   you.Position=UDim2.fromScale(math.clamp((root.Position.X+half)/(half*2),0,1),math.clamp((root.Position.Z+half)/(half*2),0,1))
+  if self.you and self.you.Parent and root then
+   local half=D.GROUND_HALF
+   self.you.CFrame=CFrame.new(self.center+Vector3.new(math.clamp(root.Position.X,-half,half)*self.k0,.2,math.clamp(root.Position.Z,-half,half)*self.k0))
   end
+  if not gui.Enabled then return end
+  if p and (o.cores()~=self.have or (self.pending and os.clock()-self.pending>4)) then self:paint(p) end
   if not self.closing and not near() then self:close() end
  end)
  veil.Activated:Connect(function()

@@ -794,7 +794,7 @@ ShopView.stockShop=ShopView.stock({parent=player:WaitForChild('PlayerGui'),audio
 -- The Shield Shop (ShopView.areas, Shops.unlockArea): drone cores open the
 -- ore areas. Kept on ShopView too (no new local).
 ShopView.areaShop=ShopView.areas({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
- dig=DigCubeView.DigCube,
+ dig=DigCubeView.DigCube,fx=localFX,
  seed=function() local f=world:FindFirstChild('DigField');return f and f:GetAttribute('WorldSeed') end,
  cores=function() return player:GetAttribute('MA_Drones') or 0 end,
  profile=function() return profile end,
