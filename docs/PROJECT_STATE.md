@@ -1,3 +1,11 @@
+## December 4 (map) — the main ring is thick again and flies on four booster bays
+
+Owner, Dec 4 (a drawing of a three-thruster engine bay): "keep some of the thickness. its paper thin now. moreover. it should be flying. in the thickness, add these inset glowing boosters. add a few of them around. make sure to model the: 1. edges or like covers around it 2. those 4 little rectnalges around and going outwards next to teh middle one. the multiple layers of insets to get to the thrusters". Commit `8b184a5`, applied in shared Edit, canonical sha256 `1599b617…`. **Not published.** Seen by an agent in Edit screenshots only (one bay close up, the ring from the side).
+
+- `Map.SkyStation.MainRing.RingHull` (`tools/studio_station_boosters.lua`, saver `tools/refresh_station_boosters.py`): a band round the outer deck, 198..210 out, 668 up to 699.7 (.1 under the deck), window line, seam, ribs, amber lights; a keel stepping in under it (to 660).
+- `MainRing.Boosters`: four `Bay` models let into the band, facing outward, at 22.5, 112.5, 202.5 and 292.5 degrees (lanes between plots). Each: a 46 x 22 mouth under a hood, cheek covers with lit slatted vents, a sill; three stepped insets (corners cut) down to a blue back plate; three thrusters (dark housing, lit blue ring, white core, faint plume, the middle one bigger, one PointLight); four brackets beside the middle thruster from the back plate out to the mouth. The lit parts are static Neon; nothing animates.
+- Nothing a player stands on changed. The old station is in `ServerStorage.StationBoostersArchive`.
+
 ## December 4 (map) — the station is two rings; the ship is out
 
 Owner, Dec 4: "just make it rings. remove everything that is not part of teh two rings". Commit `155d1e8`, applied in shared Edit, canonical sha256 `c8bdf1bb…`. **Not published.** Seen by an agent in one Edit screenshot. Not playtested.
