@@ -175,7 +175,7 @@ local ROLE_FX={
  -- ground and is driven a little into it by each blow (still, punchAt);
  -- its chips and pebbles go low, away from you.)
  S={proxy={tone=C3(96,82,68),cap=.34,still=true,mesh={hits=true}},
-  rubble={per=2.6,min=2,max=5,up={6,10},pebbleUp={4,8},out={2,5},spin={2,5},dark={.02,.06},near=.1,dcap=.2,friction=.7,pattern='crumble',
+  rubble={per=2.6,min=2,max=5,up={6,10},pebbleUp={4,8},out={2,5},spin={2,5},dark={.02,.06},near=.1,dcap=.2,friction=.7,pattern='crumble',quick=.06,
    trail={{smoke=true,color=C3(200,184,160),tr={.8,1},size={.5,1.3},speed={.3,.8},life={.5,.9},rate=6,accel=.5,most=6,stop=.7}}},
   spray={{color={C3(158,128,98),C3(112,94,80)},tr={0,1},size={.34,0},speed={8,16},life={.35,.7},drag=2,accel=-50,spread=55,count=22},
    {smoke=true,color=C3(214,200,182),tr={.55,1},size={1.2,3.4},speed={1,3},life={.8,1.3},drag=2,accel=.6,spread=140,count=8}},
@@ -1207,10 +1207,13 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
     elseif pattern=='ring' then delay+=dist*.035          -- a shockwave from the slam
     elseif pattern=='waves' then delay+=math.floor(dist/1.5)*.12 -- ringing out in steps
     elseif pattern=='rows' then delay+=math.max(0,(flat:Dot(jetAxis)+8))*.045 -- a sweep across
-    elseif pattern=='crumble' then delay+=self.random:NextNumber(0,.35)
+    -- (quick: the pickaxe's cell is open and gone in about four frames;
+    -- owner, Dec 3: "shorten the animation for the rocks moving outwards. it
+    -- should be like 4 frames max".)
+    elseif pattern=='crumble' then delay+=self.random:NextNumber(0,fx.quick or .35)
     elseif pattern=='fountain' then delay+=self.random:NextNumber(0,.4)
     elseif pattern=='levitate' then delay+=self.random:NextNumber(0,.12) end
-    local ripple=not RIPPLE_OWN[pattern or ''] and not cellSplit
+    local ripple=not RIPPLE_OWN[pattern or ''] and not cellSplit and not fx.quick
     if ripple then delay+=dist*RIPPLE_DELAY end
     local f={ripple=ripple and dist*RIPPLE_DELAY>.01,parts=parts,pattern=pattern,jet=jetAxis,k=k,scale=k,axis=axis.Magnitude>.05 and axis.Unit or Vector3.xAxis,
      turn=self.random:NextNumber(.6,1.8),
@@ -1687,7 +1690,7 @@ end
 function V:charPose(f: any,now: number): any
  local h=f.char
  local age=now-f.born-(h.start or 0)
- local open=1-(1-math.clamp(age/CHAR_OPEN,0,1))^3
+ local open=1-(1-math.clamp(age/math.min(CHAR_OPEN,f.fx and f.fx.quick or CHAR_OPEN),0,1))^3
  local settle=math.clamp((age-CHAR_OPEN)/.38,0,1)
  local angle=open*h.angle+settle*.10
  if self:reduced() then angle=h.angle;open=1 end
@@ -5749,6 +5752,38 @@ function Field:shovelCell(at: Vector3): (any?,number?,string?)
  if type(depth)=='number' and cube.cells[id].layer>depth then return nil end
  if (cube.fixed and cube.fixed[id]) or (cube.sealed and cube.sealed[id]) or view.sealedIds[id] or (view.geodes[id] and not view.geodes[id].vein) then return nil end
  return view,id,key
+end
+-- Rock a blow can break near `from`, looking `toward` first (CrewView
+-- digTarget, when what you clicked cannot be dug: rock deeper than your dig
+-- tool, a sealed cell, a hole). Fans out from straight ahead to all round,
+-- near to far, and returns a point just inside the top of the first cell
+-- shovelCell accepts, or nil. (Dec 3: with the short reach and one layer of
+-- depth, a click into your own pit hit rock that was too deep and nothing
+-- broke; the blow now goes to the nearest rock that will.)
+function Field:shovelNear(from: Vector3,toward: Vector3,reach: number): Vector3?
+ local flat=Vector3.new(toward.X,0,toward.Z)
+ flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zAxis
+ for _,turn in ipairs({0,.45,-.45,.9,-.9,1.5,-1.5,2.2,-2.2,math.pi}) do
+  local dir=CFrame.Angles(0,turn,0):VectorToWorldSpace(flat)
+  for dist=1.5,reach,1.5 do
+   local x,z=from.X+dir.X*dist,from.Z+dir.Z*dist
+   local i,j=DigCube.chunkAt(x,z)
+   local view=self.views[DigCube.chunkKey(i,j)]
+   local cube=view and view.cube
+   if cube and view.origin then
+    local o=view.origin
+    for L=1,#cube.layers do
+     local c=DigCube.cellAt(cube,L,x-o.X,z-o.Z)
+     if c and not cube.removed[c] then
+      local at=Vector3.new(x,o.Y+cube.cells[c].y1-.35,z)
+      if math.abs(at.Y-from.Y)<12 and self:shovelCell(at) then return at end
+      break
+     end
+    end
+   end
+  end
+ end
+ return nil
 end
 -- What the next blow does, here and now instead of a round trip later: the
 -- cell's blows so far (this client's own count, else the server's last

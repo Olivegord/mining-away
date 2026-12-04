@@ -704,6 +704,21 @@ function View:gemTarget(root,ray)
  return nil
 end
 function View:digTarget(root,screen)
+ local at,gem,toward=self:digAim(root,screen)
+ if gem then return at,gem end
+ -- What you aimed at cannot be dug (too deep for your dig tool, sealed, a
+ -- hole): the nearest rock that can, that way first.
+ local dig=self.refs.dig and self.refs.dig()
+ if dig and dig.shovelCell and dig.shovelNear then
+  local ok,point=pcall(function()
+   if dig:shovelCell(at) then return at end
+   return dig:shovelNear(root.Position,toward or self:heading(root),DIG_REACH)
+  end)
+  if ok and point then return point end
+ end
+ return at
+end
+function View:digAim(root,screen)
  local camera=workspace.CurrentCamera
  local ray
  if camera then
@@ -727,7 +742,7 @@ function View:digTarget(root,screen)
    local d=hit.Position-root.Position
    local flat=Vector3.new(d.X,0,d.Z)
    -- In reach: exactly there, a little inside the face you clicked.
-   if flat.Magnitude<=DIG_REACH and math.abs(d.Y)<12 then return hit.Position-hit.Normal*.35 end
+   if flat.Magnitude<=DIG_REACH and math.abs(d.Y)<12 then return hit.Position-hit.Normal*.35,nil,flat.Magnitude>.5 and flat.Unit or nil end
    toward=flat.Magnitude>.5 and flat.Unit or nil
   else
    -- Aimed at the sky: the way the cursor points.
@@ -741,12 +756,12 @@ function View:digTarget(root,screen)
   for _,dist in ipairs({DIG_REACH*.6,3}) do
    local at=root.Position+toward*dist
    local y=self:rockY(at)
-   if y and math.abs(y-root.Position.Y)<12 then return Vector3.new(at.X,y-.35,at.Z) end
+   if y and math.abs(y-root.Position.Y)<12 then return Vector3.new(at.X,y-.35,at.Z),nil,toward end
   end
  end
  local at=root.Position+(toward or self:heading(root))*3
  local y=self:rockY(at) or self.ground or (root.Position.Y-3)
- return Vector3.new(at.X,y-.3,at.Z)
+ return Vector3.new(at.X,y-.3,at.Z),nil,toward
 end
 -- Where a thrown item lands: whatever the cursor (or touch) points at within
 -- Items.THROW, else that way at full reach, dropped onto the ground there;

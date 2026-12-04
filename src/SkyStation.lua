@@ -19,7 +19,12 @@ S.CATCH_UP=260    -- a following drone farther than this from its player jumps t
 -- and out) and at the half jumps from n studs over where it was on the
 -- ground to n studs under where it will be on the station (n was 60: too
 -- short a climb to read as going anywhere).
-S.LIFT={glow=1.3,wait=1,rise=3,n=150}
+-- (Dec 3, third pass: "you should not have to stand and wait for it to light
+-- up ... the camera should go up as you teleport up, not after": stepping on
+-- the pad is the lift. `glow` is the half second your parts catch in; the
+-- camera leaves at `cam` and climbs for `rise`, so it is already moving when
+-- you go.)
+S.LIFT={glow=.5,cam=.2,rise=2.2,n=150}
 -- The crew's drop after you land (Server scene.crewCatchUp, Client): from
 -- `height` over its spot, `fall` seconds down, `rest` on the ground.
 S.DROP={height=70,fall=.42,rest=1}
@@ -34,8 +39,9 @@ local function part(parent,name,size,cf,color,material)
  return p
 end
 
--- Server: build the pads (a grey disc, a mint ring, a faint light column up
--- to the station so you can see them from the deck). Map.ExtractPads.
+-- Server: build the pads (a grey disc with a small lamp in it, and a beam
+-- with a flare at its foot that you see from far off and from the deck).
+-- Map.ExtractPads.
 function S.mount(D,map)
  local folder=map:FindFirstChild('ExtractPads')
  if folder then folder:Destroy() end
@@ -48,12 +54,46 @@ function S.mount(D,map)
   m:SetAttribute('PadIndex',i)
   local disc=part(m,'Disc',Vector3.new(.44,E.r*2,E.r*2),CFrame.new(x,top+.2,z)*CFrame.Angles(0,0,math.pi/2),PAD)
   disc.Shape=Enum.PartType.Cylinder;disc.CanCollide=true
-  local ring=part(m,'Ring',Vector3.new(.08,E.r*2+1.6,E.r*2+1.6),CFrame.new(x,top+.36,z)*CFrame.Angles(0,0,math.pi/2),MINT,Enum.Material.Neon)
-  ring.Shape=Enum.PartType.Cylinder;ring.CanCollide=false;ring.CanQuery=false;ring.CanTouch=false
-  -- (the disc covers the ring's middle: only a mint edge shows)
+  -- (Dec 3, third pass: "those cylinders should not even be a thing. instead
+  -- there should be beams with the pointy lens flare at the bottom. and when
+  -- you get closer, those fade, revealing the pad (no cylinder around it)
+  -- and also a tiny circular light that is the source of the beam": the
+  -- mint ring and the wide column are gone. S.padGlow fades Glow, Core and
+  -- Flare by how far your camera is.)
+  local lamp=part(m,'Lamp',Vector3.new(.1,1.3,1.3),CFrame.new(x,top+.44,z)*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(214,255,232),Enum.Material.Neon)
+  lamp.Shape=Enum.PartType.Cylinder;lamp.CanCollide=false;lamp.CanQuery=false;lamp.CanTouch=false;lamp.CastShadow=false
+  local glow=Instance.new('PointLight');glow.Color=MINT;glow.Range=9;glow.Brightness=1.2;glow.Shadows=false;glow.Parent=lamp
   local h=D.STATION.y-top-8
-  local beam=part(m,'Column',Vector3.new(h,E.r*1.2,E.r*1.2),CFrame.new(x,top+h/2,z)*CFrame.Angles(0,0,math.pi/2),MINT,Enum.Material.Neon)
-  beam.Shape=Enum.PartType.Cylinder;beam.Transparency=.93;beam.CanCollide=false;beam.CanQuery=false;beam.CanTouch=false;beam.CastShadow=false
+  local base=part(m,'BeamBase',Vector3.new(.2,.2,.2),CFrame.new(x,top+.6,z),MINT)
+  base.Transparency=1;base.CanCollide=false;base.CanQuery=false;base.CanTouch=false;base.CastShadow=false
+  local a0=Instance.new('Attachment');a0.Name='Foot';a0.Parent=base
+  local a1=Instance.new('Attachment');a1.Name='Head';a1.Position=Vector3.new(0,h,0);a1.Parent=base
+  for _,b in ipairs({{'Glow',7,MINT,.72},{'Core',1.1,Color3.fromRGB(226,255,238),.08}}) do
+   local beam=Instance.new('Beam');beam.Name=b[1];beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=1
+   beam.Width0=b[2];beam.Width1=b[2]*.5;beam.Color=ColorSequence.new(b[3]);beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=2
+   beam:SetAttribute('Base',b[4])
+   beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,b[4]),NumberSequenceKeypoint.new(.6,b[4]+(1-b[4])*.35),NumberSequenceKeypoint.new(1,1)})
+   beam.Parent=base
+  end
+  -- the flare at its foot: a four-point star (long thin spikes that fade to
+  -- their tips), two short diagonals and a soft core
+  local bb=Instance.new('BillboardGui');bb.Name='Flare';bb.Size=UDim2.fromScale(46,46);bb.LightInfluence=0;bb.Brightness=2
+  bb.ClipsDescendants=false;bb.ResetOnSpawn=false
+  local fade=Instance.new('CanvasGroup');fade.Name='Fade';fade.Size=UDim2.fromScale(1,1);fade.BackgroundTransparency=1;fade.Parent=bb
+  local TIP=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,0),NumberSequenceKeypoint.new(1,1)})
+  local function spike(w,t,turn,color)
+   local f=Instance.new('Frame');f.AnchorPoint=Vector2.new(.5,.5);f.Position=UDim2.fromScale(.5,.5);f.Size=UDim2.fromScale(w,t)
+   f.BackgroundColor3=color;f.BorderSizePixel=0;f.Rotation=turn
+   local g=Instance.new('UIGradient');g.Transparency=TIP;g.Parent=f
+   f.Parent=fade
+  end
+  local WHITE=Color3.new(1,1,1)
+  spike(1,.012,0,MINT);spike(.6,.03,0,WHITE)
+  spike(.8,.012,90,MINT);spike(.45,.03,90,WHITE)
+  spike(.4,.01,45,WHITE);spike(.4,.01,-45,WHITE)
+  local core=Instance.new('ImageLabel');core.AnchorPoint=Vector2.new(.5,.5);core.Position=UDim2.fromScale(.5,.5);core.Size=UDim2.fromScale(.3,.3)
+  core.BackgroundTransparency=1;core.Image='rbxasset://textures/ui/AvatarExperience/glowLight.png';core.ImageColor3=Color3.fromRGB(214,255,232);core.Parent=fade
+  bb.Parent=base
   m.PrimaryPart=disc
   m.Parent=folder
  end
@@ -78,18 +118,25 @@ function S.step(D,ctx,players,dt)
  for _,p in pairs(players) do
   local hr=ctx.root(p)
   local on=nil
+  local ground=false
   if hr and not p.leaving and not p.lifting then
    local pos=hr.Position
-   if math.abs(pos.Y-D.GROUND)<9 then
+   ground=math.abs(pos.Y-D.GROUND)<9
+   if ground then
     for i,s in ipairs(E.sites) do
      local dx,dz=pos.X-s[1],pos.Z-s[2]
      if dx*dx+dz*dz<E.r*E.r then on=i;break end
     end
    end
   end
+  -- No waiting on the pad: walking onto it is the lift. Armed by standing
+  -- on the ground off every pad first, so a parachute that sets you down
+  -- on one does not send you straight back up.
+  if not ground then p.liftArmed=nil elseif not on then p.liftArmed=true end
   if on and on==p.liftPad then p.liftHeld=(p.liftHeld or 0)+dt else p.liftHeld=0 end
   p.liftPad=on
-  local share=on and math.clamp(p.liftHeld/E.hold,0,1) or 0
+  local hold=E.hold or 0
+  local share=(on and p.liftArmed) and (hold<=0 and 1 or math.clamp(p.liftHeld/hold,0,1)) or 0
   if share>=1 and hr then
    -- Held where you stand through the glow (S.liftFx draws it for everyone),
    -- then set down on the deck; let go once the camera has arrived.
@@ -97,7 +144,7 @@ function S.step(D,ctx,players,dt)
    local to=S.arrival(D,R)
    local ch=p.player.Character
    local L=S.LIFT
-   p.liftHeld=0;p.liftPad=nil;share=0
+   p.liftHeld=0;p.liftPad=nil;p.liftArmed=nil;share=0
    p.lifting=true
    hr.AssemblyLinearVelocity=Vector3.zero;hr.Anchored=true
    p.player:SetAttribute('MA_LiftTo',to.Position)
@@ -108,7 +155,7 @@ function S.step(D,ctx,players,dt)
     p.player:SetAttribute('MA_LiftedAt',workspace:GetServerTimeNow())
     if ctx.onLift then ctx.onLift(p,from,to.Position) end
    end)
-   task.delay(L.glow+L.wait+L.rise+.2,function()
+   task.delay(L.cam+L.rise+.2,function()
     p.lifting=nil
     if hr.Parent then hr.Anchored=false;hr.AssemblyLinearVelocity=Vector3.zero end
    end)
@@ -431,6 +478,33 @@ local function bang(at,floorY,color)
  host.Parent=workspace;Debris:AddItem(host,1)
  task.defer(function() if e.Parent then e:Emit(26) end end)
 end
+-- Motes off the whole body in the five colours (owner: "partciles that
+-- appear from all your parts and move upwards with super a lot velocity but
+-- lots of drag. then some other particles just go much further up"): a fast
+-- burst that the air stops, and thin ones that keep climbing. `down` turns
+-- them to rain in at the landing.
+local function motes(at,down)
+ local host=glowPart('LiftMotes',WHITE);host.Transparency=1;host.Size=Vector3.new(3,5,3);host.CFrame=CFrame.new(at)
+ local made={}
+ for _,color in ipairs(NEON) do
+  local a=Instance.new('ParticleEmitter');a.Rate=0;a.Enabled=false;a.Speed=NumberRange.new(90,170);a.Drag=6;a.Lifetime=NumberRange.new(.45,.9)
+  a.EmissionDirection=down and Enum.NormalId.Bottom or Enum.NormalId.Top;a.SpreadAngle=Vector2.new(16,16)
+  a.LightEmission=1;a.LightInfluence=0;a.Color=ColorSequence.new(WHITE,color)
+  a.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.55),NumberSequenceKeypoint.new(1,0)});a.Parent=host
+  local b=Instance.new('ParticleEmitter');b.Rate=0;b.Enabled=false;b.Speed=NumberRange.new(70,130);b.Drag=.25;b.Lifetime=NumberRange.new(1,1.7)
+  b.EmissionDirection=Enum.NormalId.Top;b.SpreadAngle=Vector2.new(5,5);b.Squash=NumberSequence.new(2.5)
+  b.LightEmission=1;b.LightInfluence=0;b.Color=ColorSequence.new(color)
+  b.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.3),NumberSequenceKeypoint.new(1,0)});b.Parent=host
+  table.insert(made,{a,b})
+ end
+ host.Parent=workspace;Debris:AddItem(host,2.2)
+ task.defer(function()
+  for _,m in ipairs(made) do
+   if m[1].Parent then m[1]:Emit(down and 10 or 20) end
+   if m[2].Parent and not down then m[2]:Emit(6) end
+  end
+ end)
+end
 local function quartInOut(u)
  u=math.clamp(u,0,1)
  return u<.5 and 8*u^4 or 1-(-2*u+2)^4/2
@@ -439,8 +513,8 @@ local function smooth(u) u=math.clamp(u,0,1);return u*u*(3-2*u) end
 function S.liftFx(D,localPlayer,opts)
  opts=opts or {}
  local L=S.LIFT
- local ZIP=.2       -- seconds the zip takes to run up your body
- local CATCH=.75    -- seconds over which your parts catch, feet first
+ local ZIP=.12      -- seconds the zip takes to run up your body
+ local CATCH=.28    -- seconds over which your parts catch, feet first
  local SETTLE=.9    -- seconds the colours take to drain off after you land
  local function cue(name,at,o) if opts.audio then pcall(function() opts.audio:play(name,at,o) end) end end
  local gui=nil
@@ -458,7 +532,7 @@ function S.liftFx(D,localPlayer,opts)
   if not (ch and hr) then return end
   local mine=pl==localPlayer
   local function clock() return workspace:GetServerTimeNow()-t0 end
-  if clock()>L.glow+L.wait+L.rise then return end
+  if clock()>L.cam+L.rise then return end
   local groundAt=hr.Position
   local floorY=groundAt.Y-3
   -- every part: its own colour, and its turn (feet first, a little ragged)
@@ -538,6 +612,7 @@ function S.liftFx(D,localPlayer,opts)
   local camera=workspace.CurrentCamera
   local camFrom,camType,baseFov=nil,nil,camera and camera.FieldOfView or 70
   local camShake=0
+  local camDone=false
   local phase='charge'
   local zipped,landed=false,false
   local conn
@@ -554,15 +629,18 @@ function S.liftFx(D,localPlayer,opts)
     if gui then gui.BackgroundTransparency=1 end
    end
   end
-  cue('flag_charge',groundAt,{level=.8,pitch=.9})
+  -- (Your own lift is heard in your head: the camera leaves the pad.)
+  local function heard(at) if mine then return nil end;return at end
+  cue('flag_charge',heard(groundAt),{level=1.4,pitch=1.5})
+  cue('wx_dome_zap',heard(groundAt),{level=.8,pitch=.7})
   conn=RunService.RenderStepped:Connect(function(dt)
    if not ch.Parent or not hr.Parent then done();return end
    camera=workspace.CurrentCamera
    local t=clock()
-   local arriveAt=L.glow+L.wait+L.rise*.5
+   local arriveAt=L.cam+L.rise*.5
    if phase=='charge' then
     local u=math.clamp(t/L.glow,0,1)
-    setColumn(groundAt,.3+2.6*u*u,.75-.45*u)
+    setColumn(groundAt,.15+.9*u*u,.6-.5*u)
     for _,e in ipairs(parts) do
      local k=math.clamp((t-e.rank*CATCH)/(L.glow-CATCH),0,1)
      e.live=t>=e.rank*CATCH and .25+.75*k or 0
@@ -576,8 +654,7 @@ function S.liftFx(D,localPlayer,opts)
      local at=dr.model.Parent and dr.model:GetPivot().Position
      if at and (at-groundAt).Magnitude<120 then dr.at=at end
     end
-    shake(t,.1+.34*u*u)
-    if mine and camera then camera.FieldOfView=baseFov-7*u*u end
+    shake(t,.14+.4*u*u)
     if t>=L.glow-ZIP then phase='zip' end
    end
    if phase=='zip' then
@@ -593,7 +670,7 @@ function S.liftFx(D,localPlayer,opts)
      end
     end
     shake(t,.4)
-    setColumn(groundAt,3+3*z,.25)
+    setColumn(groundAt,1.1+1.6*z,.05)
     if z>=1 and not zipped then
      zipped=true
      faces(false)
@@ -603,12 +680,11 @@ function S.liftFx(D,localPlayer,opts)
      end
      bang(groundAt,floorY,NEON[1])
      Tween:Create(column,TweenInfo.new(.3,Enum.EasingStyle.Quart,Enum.EasingDirection.In),{Size=Vector3.new(500,.05,.05),Transparency=1}):Play()
-     cue('jav_whoosh',groundAt,{level=1,pitch=.7})
-     cue('metal_land',groundAt,{level=.6,pitch=1.6})
-     if mine and camera then
-      camFrom=camera.CFrame;camType=camera.CameraType;camera.CameraType=Enum.CameraType.Scriptable
-      camShake=.03
-     end
+     motes(groundAt,false)
+     cue('wx_dome_thud',heard(groundAt),{level=1.3,pitch=1.15})
+     cue('jav_whoosh',heard(groundAt),{level=1.8,pitch=.6})
+     cue('metal_land',heard(groundAt),{level=1.2,pitch=1.6})
+     if mine then camShake=.075 end
      phase='gone'
     end
    elseif phase=='gone' then
@@ -617,7 +693,7 @@ function S.liftFx(D,localPlayer,opts)
      local at=hr.Position
      floorY=at.Y-3
      local u=math.clamp((t-(arriveAt-.25))/.25,0,1)
-     setColumn(at,6*u,.9-.6*u)
+     setColumn(at,1.6*u,.9-.8*u)
     end
     if t>=arriveAt then
      phase='land'
@@ -648,15 +724,17 @@ function S.liftFx(D,localPlayer,opts)
      landed=true
      faces(true)
      bang(at,floorY,NEON[1])
-     cue('metal_land',at,{level=.8,pitch=1.2})
-     cue('jav_whoosh',at,{level=.6,pitch=1.3})
+     motes(at+Vector3.yAxis*14,true)
+     cue('wx_dome_thud',heard(at),{level=1.1,pitch=.85})
+     cue('metal_land',heard(at),{level=1.3,pitch=1.1})
+     cue('jav_whoosh',heard(at),{level=1,pitch=1.3})
      Tween:Create(column,TweenInfo.new(.35,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=Vector3.new(500,.05,.05),Transparency=1}):Play()
      for _,dr in ipairs(drones) do
       if dr.model.Parent then streak(dr.model:GetPivot().Position,Vector3.new(2.8,2.8,2.8),dr.neon,true) end
       dr.landAt=t
      end
-     if mine then camShake=math.max(camShake,.02) end
-    elseif not landed then setColumn(at,6,.3) end
+     if mine then camShake=math.max(camShake,.05) end
+    elseif not landed then setColumn(at,1.6,.1) end
     for _,dr in ipairs(drones) do
      if dr.landAt then
       local k=math.clamp((t-dr.landAt)/SETTLE,0,1)
@@ -667,43 +745,43 @@ function S.liftFx(D,localPlayer,opts)
     shake(t,.3)
     if all and landed and t>=arriveAt+ZIP+.26+SETTLE then phase='end' end
    end
-   -- the camera
+   -- the camera: it leaves with you (L.cam, before your last part has
+   -- gone), tips up the beam, climbs (quartic in and out) and at the half
+   -- jumps under the station behind a white frame; it shakes at the zip, at
+   -- the landing, and a little with its own speed
+   if mine and camera and not camFrom and not camDone and t>=L.cam then
+    camFrom=camera.CFrame;camType=camera.CameraType;camera.CameraType=Enum.CameraType.Scriptable
+   end
    if camFrom and camera then
-    local T=t-L.glow
     local to=pl:GetAttribute('MA_LiftTo')
     local delta=typeof(to)=='Vector3' and (to-groundAt) or Vector3.zero
-    local pos,pitch,fov,flash=camFrom.Position,0,baseFov-7,1
     local LOOK=math.rad(58)
-    if T<L.wait then
-     -- it looks up after you
-     local u=smooth(T/L.wait)
-     pitch=LOOK*u;fov=baseFov-7+7*u
+    local u=math.clamp((t-L.cam)/L.rise,0,1)
+    local e=quartInOut(u)
+    local pos,pitch
+    if u<.5 then pos=camFrom.Position+Vector3.yAxis*(L.n*2*e);pitch=LOOK*smooth(u/.22)
     else
-     local u=math.clamp((T-L.wait)/L.rise,0,1)
-     local e=quartInOut(u)
-     if u<.5 then pos=camFrom.Position+Vector3.yAxis*(L.n*2*e);pitch=LOOK
-     else
-      pos=camFrom.Position+delta-Vector3.yAxis*(L.n*(2-2*e))
-      pitch=LOOK*(1-smooth((u-.5)/.5))
-     end
-     local speed=math.sin(math.pi*u)^2
-     fov=baseFov+34*speed
-     flash=math.clamp(math.abs(u-.5)/.09,0,1)^2
-     if u>=1 then
-      camera.CameraType=camType or Enum.CameraType.Custom;camType=nil;camFrom=nil
-      camera.FieldOfView=baseFov;white().BackgroundTransparency=1
-     end
+     pos=camFrom.Position+delta-Vector3.yAxis*(L.n*(2-2*e))
+     pitch=LOOK*(1-smooth((u-.5)/.5))
     end
-    if camFrom then
-     camShake*=math.exp(-dt*6)
-     local s=camShake
-     camera.CFrame=CFrame.new(pos)*camFrom.Rotation*CFrame.Angles(pitch+(math.random()-.5)*s,(math.random()-.5)*s,0)
-     camera.FieldOfView=fov
-     white().BackgroundTransparency=flash
+    local speed=math.sin(math.pi*u)^2
+    local flash=math.clamp(math.abs(u-.5)/.09,0,1)^2
+    -- (a white blink on the zip itself)
+    local blink=math.clamp(math.abs(t-L.glow)/.09,0,1)
+    if u>=1 then
+     camera.CameraType=camType or Enum.CameraType.Custom;camType=nil;camFrom=nil;camDone=true
+     camera.FieldOfView=baseFov;white().BackgroundTransparency=1
+    else
+     camShake*=math.exp(-dt*5)
+     local k=camShake+.014*speed
+     camera.CFrame=CFrame.new(pos+Vector3.new((math.random()-.5),(math.random()-.5),(math.random()-.5))*k*14)
+      *camFrom.Rotation*CFrame.Angles(pitch+(math.random()-.5)*k,(math.random()-.5)*k,(math.random()-.5)*k*.6)
+     camera.FieldOfView=baseFov+40*speed
+     white().BackgroundTransparency=math.min(flash,.35+.65*blink)
     end
    end
    if phase=='end' and not camFrom then done() end
-   if t>L.glow+L.wait+L.rise+3 then done() end
+   if t>L.cam+L.rise+3 then done() end
   end)
  end
  local function watch(pl)
@@ -775,22 +853,43 @@ function S.vitals(player)
  end)
 end
 
--- Client: your pad's column brightens as you are lifted (MA_Lift).
+-- Client: each pad's beam and flare by how far your camera is: whole from
+-- FAR studs out (and from the station), gone inside NEAR, where the pad and
+-- its small lamp are what you see.
 function S.padGlow(map,player)
- local function update()
+ local NEAR,FAR=38,130
+ local shown={}
+ local acc=0
+ RunService.Heartbeat:Connect(function(dt)
+  acc+=dt
+  if acc<.05 then return end
+  acc=0
   local pads=map:FindFirstChild('ExtractPads')
-  if not pads then return end
-  local on=player:GetAttribute('MA_LiftPad')
-  local share=player:GetAttribute('MA_Lift') or 0
+  local camera=workspace.CurrentCamera
+  if not pads or not camera then return end
   for _,m in ipairs(pads:GetChildren()) do
-   local col=m:FindFirstChild('Column')
-   local mine=m:GetAttribute('PadIndex')==on
-   -- (a local change: only you see your column light up)
-   if col and col:IsA('BasePart') then col.Transparency=mine and .93-.6*share or .93 end
+   local base=m:FindFirstChild('BeamBase')
+   if base then
+    local d=(camera.CFrame.Position-base.Position).Magnitude
+    local k=math.clamp((d-NEAR)/(FAR-NEAR),0,1)
+    k=k*k*(3-2*k)
+    if math.abs((shown[m] or -1)-k)>.01 then
+     shown[m]=k
+     for _,x in ipairs(base:GetChildren()) do
+      if x:IsA('Beam') then
+       local t=1-(1-(x:GetAttribute('Base') or .5))*k
+       x.Enabled=k>.01
+       x.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,t),NumberSequenceKeypoint.new(.6,t+(1-t)*.35),NumberSequenceKeypoint.new(1,1)})
+      elseif x:IsA('BillboardGui') then
+       x.Enabled=k>.01
+       local fade=x:FindFirstChild('Fade')
+       if fade then fade.GroupTransparency=1-k end
+      end
+     end
+    end
+   end
   end
- end
- player:GetAttributeChangedSignal('MA_Lift'):Connect(update)
- player:GetAttributeChangedSignal('MA_LiftPad'):Connect(update)
+ end)
 end
 
 return S
