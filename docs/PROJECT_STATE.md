@@ -34,7 +34,17 @@ Owner, Dec 3: "also change the dying behavior. i know i said earlier no actual d
 - **The lift** (`SkyStation.step`, `SkyStation.liftFx`, `SkyStation.LIFT`): the pad now holds you anchored for 1.3 s while every part of you switches between neon pastels, settling on green, and the joints jitter harder; then you are gone in two bursts of motes (fast and stopped by drag; a few that keep going). The camera stays, waits 1 s, climbs for 3 s (quartic in and out) and at the half jumps from 60 studs over the ground view to 60 under the station view, while the reverse plays on you. Your drones within 90 studs get the colours and motes (not the jitter, and they are not hidden in between). Every player's lift is drawn on every client; only yours moves your camera.
 - **Open:** the printers are plain blocks and do not animate; a drone on its printer only fades in (the old reprint look). Dropped drones are not hidden while they wait overhead. Fall damage is off. `AGENTS.md` and the cozy memory were changed to say dying is back.
 
-## December 3 (map, latest) — station shops off the glass, benches gone, ground light
+## December 3 (map, latest) — the main ring holds all the plots
+
+Owner, Dec 3: "extend the ring further to hold all plots. the gaps are funky. of course one gap will hold the body of the ship".
+
+- `Map.SkyStation.MainRing.OuterDeck`: a solid deck from the wall (113) out to 198, past the plots' far corners, so the eight plots stand on one continuous ring instead of jutting out with sky between them. Its top is 699.8, .1 under the plot decks (699.9), so the plots read as panels on it with no coplanar faces. A dark band and a seam run round its outer face.
+- Between the 180° and 225° plots the deck stops at 189: a notch the spine's tower (202.5°, 190..220 out) docks into.
+- The station before this is in `ServerStorage.StationRingArchive`. Stage `tools/studio_station_ring.lua`, saver `tools/refresh_station_ring.py`.
+
+Commit `40e8aea` (map only; no Source changed), saved in Team Create, canonical sha256 `df292440…`. **Not published.** Checked in Edit screenshots only.
+
+## December 3 (map) — station shops off the glass, benches gone, ground light
 
 Owner, Dec 3: "move the shops back a good ways and make the only the inner half radius of the glass portion glass. so the shops arent on glass", "test having the hub having the exact same lighting and effects as the ground so the ONLY change is the skybox", and "the benches and lights look silly and remove them now".
 
