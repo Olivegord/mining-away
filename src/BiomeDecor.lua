@@ -256,8 +256,8 @@ local function build(r: Random,kind: number,tone: Color3,at: Vector3,near: boole
    local s=r:NextNumber(.35,.8)
    part(m,Vector3.new(s*1.3,s*.6,s),CFrame.new(at+Vector3.new(0,s*.2,0))*tilt(r,10),PEBBLE:Lerp(tone,.2))
   end
- elseif kind==1 or kind==2 then
-  -- Little boulders: a block or two of the biome's rock, half sunk.
+ elseif kind==1 or kind==2 or kind==9 then
+  -- Little boulders (Amber, Ruby and the placeholder Rock): a block or two of the biome's rock, half sunk.
   local base=tone:Lerp(Color3.fromRGB(120,110,104),.45)
   for i=1,r:NextInteger(1,2) do
    local s=r:NextNumber(.7,1.8)/i

@@ -194,11 +194,12 @@ D.TOP_LOOK=nil :: {color:{number}}?
 -- be larger"). 81 regions about 228 studs across, each one flat colour,
 -- borders running through plots at any angle; the earlier smooth
 -- mesh-gradient wash (same day) is gone.
---  * kind (hue) = what the ground holds, in rings round the hub ("somewhat
---    circular, so the better ores are GENERALLY further out"): grass
---    over dirt (warm or cool green) at the hub, then Amber (orange), Ruby (red),
---    Quartz (blue) and Violet (purple) farthest out. In an ore biome most
---    gems are its ore (groundGemTier); plain ground gives any ore.
+--  * kind (hue) = what the ground holds: grass over dirt (warm or cool
+--    green) round the hub, then Amber (orange), Ruby (red), Quartz (blue)
+--    and Violet (purple) by direction, Diamond on one far side and a
+--    placeholder Rock on the other (the layout, BIOME_GREEN below; rings
+--    until Dec 3). In an ore biome most gems are its ore (groundGemTier);
+--    plain ground gives any ore.
 --  * tier (depth of colour) = toughness: soft (pale, by the hub), firm, hard
 --    (deep, the far field). Tough ground has more HP and more shovel scoops
 --    (groundHardMul, shovelHits) and its rock pays more (groundPriceMul);
@@ -226,13 +227,15 @@ D.BIOME_DEEP={
  {60,36,130}, -- Violet: indigo
  {88,94,112}, -- Stone: cool slate
  {40,48,120}, -- Diamond: deep crystal (midnight until Dec 3)
+ {70,64,60}, -- Rock: dark basalt
 }
 D.BIOME_DEPTH=.72 -- how far the bottom layer runs to its deep tone
 D.BIOME_STRATA=.18 -- share of the pastel ramp kept in every layer
 D.BIOMES={
  {name='Ruby',ore=2},{name='Amber',ore=1,ground='wood'},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3,ground='salt'},{name='Violet',ore=4},
  {name='Stone'}, -- 7: the hub ground only (HUB_K)
- {name='Diamond',ore=5,reflect=.16,ground='glass'}, -- 8: the field's far corners, past Violet (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
+ {name='Diamond',ore=5,reflect=.16,ground='glass'}, -- 8: the far rim on one side (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
+ {name='Rock',placeholder=true}, -- 9: the far rim opposite Diamond, a placeholder (owner, Dec 3)
 }
 -- Ground kinds (owner, Dec 3): a biome's `ground` says what its rock is
 -- made of, top to bottom: how it looks (material, see-through share, shine)
@@ -282,14 +285,31 @@ D.DIRT_SHARE=.82
 D.BIOME_TIERS={{name='soft',tough=0,lean=.5},{name='firm',tough=.5,lean=.65},{name='hard',tough=1,lean=.8}}
 D.BIOME_N=11 -- seeds per side: regions about 186 studs across ("more cells than that")
 D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
--- Rings ("somewhat circular, so the better ores are GENERALLY further
--- out"): grass over dirt at the hub, then Amber, Ruby, Quartz,
--- Violet from these distances out, the edges wobbling round the hub.
--- Past Violet, the far corners are Diamond: dark slate ground, mostly
--- Diamond (owner, Nov 27: "this is the diamond area one", the star-spire
--- landmark).
-D.BIOME_RINGS={270,500,730,960,1180}
-D.BIOME_RING_KINDS={2,1,5,6,8}
+-- The layout (owner, Dec 3: "first there is the main area. then there is
+-- green all around for some ways. then it splits into orange, red, blue,
+-- and purple. these should not be exact quadrants and have some ringed
+-- influence ... then on one side of the map there will be the
+-- diamond/black formations, and then on the other side a placeholder
+-- rock"). It was rings (Amber, Ruby, Quartz, Violet, Diamond corners).
+--  * green: a wobbly belt round the hub out to about BIOME_GREEN.
+--  * past it the four ores by direction, in order round the hub (Amber,
+--    Ruby, Quartz, Violet), each centred on its own spoke. The borders twist
+--    with distance (BIOME_TWIST) and wobble, so the regions are not
+--    quadrants; a region leans toward the ore before it near the green and
+--    the one after it far out (BIOME_RING_LEAN, the rings' leftover pull),
+--    and the odd cell is a patch of a neighbour (BIOME_PATCH).
+--  * the far rim on one side (BIOME_EDGE out, BIOME_EDGE_ARC either side of
+--    a spoke between Quartz and Violet) is Diamond, the star spires' ground;
+--    the far rim opposite (between Amber and Ruby) is Rock, a placeholder.
+-- The spoke the Diamond side faces turns with the world seed.
+D.BIOME_GREEN=430
+D.BIOME_ORES={2,1,5,6} -- Amber, Ruby, Quartz, Violet, round the hub
+D.BIOME_TWIST=.32 -- radians the borders turn per 1000 studs out
+D.BIOME_RING_LEAN=.22 -- most a cell leans to the ore before/after it
+D.BIOME_PATCH=.1 -- share of ore cells that are a patch of a neighbour
+D.BIOME_EDGE=800
+D.BIOME_EDGE_ARC=math.rad(52)
+D.BIOME_ROCK=9 -- the placeholder rock kind
 D.BIOME_PLAIN={3,4}
 D.BIOME_SOFT,D.BIOME_FIRM=380,760 -- toughness by distance: firm, then hard
 -- Colour per kind and tier (soft, firm, hard). The plain ground round the
@@ -307,6 +327,7 @@ D.BIOME_COLORS={
  {{184,148,246},{144,102,230},{106,64,196}},
  {{174,176,178},{150,152,156},{124,126,130}},
  {{214,236,242},{180,218,232},{140,190,214}}, -- Diamond: clear near-white crystal (night slate until Dec 3: too dark to read as glass; not blue, so it never reads as the Quartz salt)
+ {{168,156,146},{140,130,122},{112,104,98}}, -- Rock: warm grey-brown (placeholder)
 }
 D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
 D.biomeSeed=nil :: number?
@@ -480,11 +501,33 @@ function D.useBiomes(seed: number)
    local x=-H+(i+.5+R(-J,J))*cs
    local z=-H+(j+.5+R(-J,J))*cs
    local d=math.sqrt(x*x+z*z)
-   local r=d+70*math.sin(3*math.atan2(z,x)+phase)+R(-60,60)
-   local ring=0
-   for _,edge in ipairs(D.BIOME_RINGS) do if r>=edge then ring+=1 end end
-   local plain=R()<.5 and 1 or 2
-   local kind=ring>0 and D.BIOME_RING_KINDS[ring] or D.BIOME_PLAIN[plain]
+   local a=math.atan2(z,x)
+   local r=d+60*math.sin(3*a+phase)+R(-55,55)
+   local kind
+   if r<D.BIOME_GREEN then
+    kind=D.BIOME_PLAIN[R()<.5 and 1 or 2]
+   else
+    -- the Diamond spoke is `phase`; Rock faces it across the hub
+    local function off(to: number): number return math.abs((a-to+math.pi)%(math.pi*2)-math.pi) end
+    local arc=D.BIOME_EDGE_ARC+R(-.15,.15)
+    if r>=D.BIOME_EDGE and off(phase)<arc then
+     kind=8
+    elseif r>=D.BIOME_EDGE and off(phase+math.pi)<arc then
+     kind=D.BIOME_ROCK
+    else
+     -- spokes: Amber at Rock-45 deg, Ruby Rock+45, Quartz Diamond-45,
+     -- Violet Diamond+45 (so Diamond sits between Quartz and Violet)
+     local t=(a-(phase+math.pi)+math.pi*.5-D.BIOME_TWIST*(d/1000)+R(-.22,.22))%(math.pi*2)
+     local slot=math.floor(t/(math.pi/2))
+     -- out past the green, lean back near it and on far out
+     local u=math.clamp((r-D.BIOME_GREEN)/(D.GROUND_HALF*1.2-D.BIOME_GREEN),0,1)
+     local roll=R()
+     if roll<D.BIOME_RING_LEAN*(1-u)*(1-u) and slot>0 then slot-=1
+     elseif roll>1-D.BIOME_RING_LEAN*u*u and slot<3 then slot+=1 end
+     if R()<D.BIOME_PATCH then slot=(slot+(R()<.5 and 1 or 3))%4 end
+     kind=D.BIOME_ORES[slot+1]
+    end
+   end
    local tier=d<D.BIOME_SOFT and 1 or d<D.BIOME_FIRM and 2 or 3
    -- A faint shade apart, so two of one kind side by side still read as two.
    local shade=1+R(-.025,.025)

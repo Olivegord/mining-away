@@ -124,7 +124,7 @@ function S.sites(D: any): {any}
   local kind=D.BIOMES[seed[3]]
   local f=D.BIOME_TIERS[seed[4]].tough
   local tier,diamond=kind.ore,false
-  if not tier and f>=S.DIAMOND_TOUGH then tier,diamond=#D.ORES,true end
+  if not tier and not kind.placeholder and f>=S.DIAMOND_TOUGH then tier,diamond=#D.ORES,true end
   if tier then
    local R=D.rng(S.SEED+k*7919)
    local list,reach=crystals(R,tier,f,diamond)
