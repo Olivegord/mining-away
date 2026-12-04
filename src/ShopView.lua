@@ -239,6 +239,7 @@ function V.gear(o)
   local e=row.entry;local level=Shops.gearLevel(p,e.id)
   if level>=e.max or self.pending[e.id] then return end
   local b=which=='max' and row.max or row.one
+  if Shops.gearLocked(p,e) then shake(b.root);o.notify('Buy the '..Shops.GEAR_BY_ID[e.after].title..' first');return end
   if not near() then o.notify('Walk back to the shop');shake(b.root);return end
   local n=affordable(e,level,balance())
   if n<1 then
@@ -280,7 +281,9 @@ function V.gear(o)
  function self:paintRow(row,p,celebrate)
   local e=row.entry;local level=Shops.gearLevel(p,e.id)
   local maxed=level>=e.max
+  local locked=Shops.gearLocked(p,e)
   local n,total=affordable(e,level,balance())
+  if locked then n,total=0,0 end
   local reach=maxed and 0 or (row.hover=='max' and math.max(1,n) or 1)
   local base=blockBase(e,level)
   if row.lv then row.lv.Text='LV '..level end
@@ -290,12 +293,18 @@ function V.gear(o)
    sq.BackgroundColor3=i<=level and FC.soot or nextOne and FC.taupe or FC.stone
    row.grains[k].ImageTransparency=nextOne and (n>0 and .4 or .82) or 1
   end
-  row.one.root.Visible=not maxed;row.max.root.Visible=not maxed
-  if maxed then
-   row.stat.Text=string.format('%g%s',e.value(level),unit(e))
-   row.price.Text='MAX';row.price.TextColor3=FC.ash
+  -- (A ladder's step, Shops.PICKS/BOOTS: one purchase, no MAX; it says
+  -- what it does, and the one after the next is LOCKED.)
+  row.one.root.Visible=not maxed and not locked;row.max.root.Visible=not maxed and not e.line
+  row.cell.BackgroundTransparency=locked and .65 or .3
+  if locked then
+   row.stat.Text=e.blurb
+   row.price.Text='LOCKED';row.price.TextColor3=FC.ash
+  elseif maxed then
+   row.stat.Text=e.line and 'OWNED' or string.format('%g%s',e.value(level),unit(e))
+   row.price.Text=e.line and '' or 'MAX';row.price.TextColor3=FC.ash
   else
-   row.stat.Text=delta(e,level,level+reach)
+   row.stat.Text=e.line and e.blurb or delta(e,level,level+reach)
    if not self.pending[e.id] then row.price.Text=Flat.money(row.hover=='max' and n>1 and total or Shops.gearPrice(e,level)) end
    local on=n>0
    row.price.TextColor3=on and FC.soot or FC.ash
@@ -317,14 +326,20 @@ function V.gear(o)
   end
   if o.audio then o.audio:play('sale_gem',nil,{level=.5});task.delay(.1,function() o.audio:play('sale_credit',nil,{level=.5}) end) end
  end
+ function self:shownSet(p)
+  local out={}
+  for _,e in ipairs(Shops.GEAR) do if e.tab==self.tab and Shops.gearShown(e,p) then table.insert(out,e.id) end end
+  return table.concat(out,',')
+ end
  function self:setTab(name)
   self.tab=name
   -- Two shops, one per stand (owner, Nov 25: "they should be seperate shops").
-  title.Text=name=='Crew' and 'CREW' or 'VACUUM'
+  title.Text=name=='Crew' and 'CREW' or 'TOOLS'
   for _,row in ipairs(self.rows) do row.cell:Destroy() end
   table.clear(self.rows)
   local p=o.profile()
   local i=0
+  self.shownKey=self:shownSet(p)
   for _,e in ipairs(Shops.GEAR) do
    if e.tab==name and Shops.gearShown(e,p) then
     i+=1;local row=buildCell(e,i);table.insert(self.rows,row)
@@ -337,6 +352,11 @@ function V.gear(o)
  function self:update(p)
   for id,at in pairs(self.pending) do if os.clock()-at>4 then self.pending[id]=nil end end
   if not p then return end
+  -- (A ladder moved on: the next step comes onto the shelf.)
+  if gui.Enabled and not self.closing and self.shownKey~=self:shownSet(p) then
+   local scroll=list.CanvasPosition
+   self:setTab(self.tab);list.CanvasPosition=scroll
+  end
   for _,row in ipairs(self.rows) do
    if self.pending[row.entry.id] and Shops.gearLevel(p,row.entry.id)~=row.level then self.pending[row.entry.id]=nil end
    self:paintRow(row,p,true)

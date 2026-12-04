@@ -252,9 +252,9 @@ local function publish(p)
  if scene.fieldTools then scene.fieldTools:refreshStock(p) end
  p.player:SetAttribute('MA_SaveStatus',p.session.lost and 'Session lost — progress paused' or (p.session.readOnly and 'Save uncertain — reconciling' or (preview and 'PREVIEW • not saved across restarts' or 'Saved • autosave active')))
 end
-function scene.applyWalkSpeed(p)
+function scene.applyWalkSpeed(p) -- (+ the boots you bought, Shops.BOOTS)
  local humanoid=p.player.Character and p.player.Character:FindFirstChildOfClass('Humanoid')
- if humanoid then humanoid.WalkSpeed=16+2*Workshop.starLevel(data(p),'walk') end
+ if humanoid then humanoid.WalkSpeed=16+2*Workshop.starLevel(data(p),'walk')+Shops.bootSpeed(data(p)) end
 end
 local function characterRoot(p: any): any
  local ch=p.player.Character;local h=ch and ch:FindFirstChildOfClass('Humanoid');local hr=ch and ch:FindFirstChild('HumanoidRootPart')
@@ -7743,7 +7743,9 @@ function scene.digShovel(p,payload)
  local combo=cfg.combo
  p.shovelCombo=(now-(p.shovelLastHit or -10)<=combo.window) and math.min(combo.max,(p.shovelCombo or 0)+1) or 0
  p.shovelLastHit=now
- local power=1+combo.step*p.shovelCombo
+ -- (Dec 3: the pickaxe you bought, Shops.PICKS, hits that much harder.)
+ local pick=Shops.pick(data(p))
+ local power=(1+combo.step*p.shovelCombo)*pick.power
  local i,j=DigCube.chunkAt(point.X,point.Z)
  local dig=scene.digField.chunks[DigCube.chunkKey(i,j)]
  if not dig or not dig.ready or not dig.cube or scene.digBlocked(i,j) then return end
@@ -7799,7 +7801,57 @@ function scene.digShovel(p,payload)
  local style=DigCube.STYLES.Shovel
  local digger={owner=p.player.UserId,role=style.role,id='shovel'..p.player.UserId}
  p.tutorialDug=true
- scene.digBreak({ch=dig,ids={id},left={id},style=style,code=style.code},digger,p)
+ local ids,burst=scene.pickCells(p,dig,id,pick)
+ scene.digBreak({ch=dig,ids=ids,left=table.clone(ids),style=style,code=style.code},digger,p)
+ if burst and #burst>0 then
+  local blast=DigCube.STYLES.Blast or style
+  scene.digBreak({ch=dig,ids=burst,left=table.clone(burst),style=blast,code=blast.code},{owner=digger.owner,role=blast.role,id=digger.id},p)
+  p.player:SetAttribute('MA_PickBurst',now)
+ end
+end
+-- A pickaxe's break (Shops.PICKS): the cell, the cells its shape takes with
+-- it on the same layer, and every `every`th break a burst of everything
+-- within `burst` studs (returned apart: it breaks with the Blast look).
+-- Only rock the pickaxe could take on its own: open on top, not a geode,
+-- not sealed, no deeper than Deep Dig allows.
+scene.PICK_SHAPES={
+ one={},
+ cross={{6.5,0},{-6.5,0},{0,6.5},{0,-6.5}},
+ ring={{6.5,0},{-6.5,0},{0,6.5},{0,-6.5},{4.6,4.6},{-4.6,4.6},{4.6,-4.6},{-4.6,-4.6}},
+}
+do
+ local wide=table.clone(scene.PICK_SHAPES.ring)
+ for k=0,11 do local a=k*math.pi/6;table.insert(wide,{math.cos(a)*12,math.sin(a)*12}) end
+ scene.PICK_SHAPES.wide=wide
+end
+function scene.pickCells(p,dig,id,pick)
+ local cube=dig.cube
+ local c=cube.cells[id]
+ local depth=Shops.gearValue(data(p),'depth')
+ local seen={[id]=true}
+ local function take(x,z,list)
+  local o=DigCube.cellAt(cube,c.layer,x,z)
+  if not o or seen[o] or cube.removed[o] or dig.geodes[o] then return end
+  if (cube.fixed and cube.fixed[o]) or (cube.sealed and cube.sealed[o]) then return end
+  if cube.cells[o].layer>depth or not DigCube.diggable(cube,o) then return end
+  seen[o]=true;table.insert(list,o)
+ end
+ local ids={id}
+ for _,off in ipairs(scene.PICK_SHAPES[pick.shape] or {}) do take(c.cx+off[1],c.cz+off[2],ids) end
+ local burst
+ if pick.every then
+  p.pickBreaks=(p.pickBreaks or 0)+1
+  local left=pick.every-p.pickBreaks%pick.every
+  p.player:SetAttribute('MA_PickCount',left%pick.every)
+  if p.pickBreaks%pick.every==0 then
+   burst={}
+   local r=pick.burst or 10
+   for x=-r,r,3 do for z=-r,r,3 do
+    if x*x+z*z<=r*r and #burst<40 then take(c.cx+x,c.cz+z,burst) end
+   end end
+  end
+ end
+ return ids,burst
 end
 -- Plant the flag at `at` unless it already stands over it.
 function scene.digSetFlagNear(p,at)
@@ -8920,7 +8972,7 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  -- Cards are tabled (Nov 25): the sale names gear it just made affordable.
  for _,e in ipairs(Shops.GEAR) do
   local level=Shops.gearLevel(profile,e.id)
-  local cost=level<e.max and Shops.gearShown(e,profile) and Shops.gearPrice(e,level)
+  local cost=level<e.max and Shops.gearShown(e,profile) and not Shops.gearLocked(profile,e) and Shops.gearPrice(e,level)
   -- (Named as its stand is: Vacuum Shop or Crew Shop; there is no "Gear Shop" sign.)
   if cost and balance>=cost and balance-saleQuartz<cost then return e.title..' ready at the '..(e.tab=='Crew' and 'Crew' or 'Vacuum')..' Shop' end
  end
@@ -9493,6 +9545,9 @@ function scene.buyGear(p,payload)
  end,function(result)
   if result.id=='miner' then scene.syncRuntimeFleet(p);scene.tutorialTick(p) end
   if result.id=='crew' then scene.syncRuntimeFleet(p) end
+  local bought=Shops.GEAR_BY_ID[result.id]
+  if bought and bought.line=='boots' then scene.applyWalkSpeed(p) end
+  if bought and bought.line=='pick' then p.pickBreaks=0;p.player:SetAttribute('MA_PickCount',bought.pick.every or nil) end
   refreshStats(p)
   if p.digging then p.player:SetAttribute('MA_DigPlotSize',Shops.gearValue(data(p),'plot')) end
   p.player:SetAttribute('MA_GearBought',result.id..':'..result.level)

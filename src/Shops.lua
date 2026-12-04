@@ -252,10 +252,81 @@ S.GEAR={
  -- 1 + level); it only works once you have pulled a formula for it.
  {id='research',tab='Crew',title='Research Shell',blurb='Another drone that copies a formula into items for you',stat='Research shells',unit='',icon='rotors',color={120,220,90},max=3,cost=500,growth=3,value=function(l) return 1+l end},
 }
+-- Ladders of named things (owner, Dec 3: "there are basically infinite things
+-- to buy in beeswarm. our game is stagnant"). Each step is its own purchase,
+-- one level, sold at the tools stand (tab Vacuum) in order: the stand shows
+-- the next one and, greyed, the one after it (S.lineShown); a step can only
+-- be bought once the one before it is owned (`after`, S.gearLocked).
+-- Pickaxes: power multiplies every blow (fewer blows a cell); shape is what
+-- else a breaking blow takes with it (Server scene.pickShape: 'one', a
+-- 'cross' of four, a 'ring' of eight, 'wide' two rings); every `every`th
+-- cell you break bursts: the rock within `burst` studs goes with it.
+S.PICKS={
+ {title='Copper Pick',price=250,power=1.5,shape='one',color={214,128,76}},
+ {title='Iron Pick',price=1500,power=2,shape='cross',color={168,176,188}},
+ {title='Amber Pick',price=8000,power=2.5,shape='cross',every=12,burst=9,color={255,170,60}},
+ {title='Ruby Pick',price=40000,power=3,shape='ring',every=10,burst=10,color={226,75,112}},
+ {title='Cobalt Pick',price=200000,power=3.5,shape='ring',every=10,burst=12,color={89,150,234}},
+ {title='Violet Pick',price=1000000,power=4,shape='ring',every=8,burst=13,color={166,115,217}},
+ {title='Emerald Pick',price=5000000,power=5,shape='wide',every=8,burst=14,color={70,184,139}},
+ {title='Diamond Pick',price=25000000,power=6,shape='wide',every=6,burst=15,color={150,230,255}},
+ {title='Prism Pick',price=125000000,power=7,shape='wide',every=6,burst=17,color={255,120,220}},
+ {title='Star Pick',price=600000000,power=8,shape='wide',every=4,burst=19,color={255,230,90}},
+}
+-- Boots: walk faster (studs a second on top of 16).
+S.BOOTS={
+ {title='Trail Boots',price=300,speed=3,color={176,132,92}},
+ {title='Hiking Boots',price=2500,speed=6,color={120,160,90}},
+ {title='Climbing Boots',price=20000,speed=9,color={90,140,200}},
+ {title='Runner Boots',price=150000,speed=12,color={255,120,80}},
+ {title='Rocket Boots',price=1200000,speed=16,color={255,84,92}},
+ {title='Comet Boots',price=10000000,speed=20,color={190,150,255}},
+}
+local SHAPE_WORD={one='one cell',cross='a cross',ring='a ring',wide='two rings'}
+S.LINES={pick={},boots={}}
+for i,k in ipairs(S.PICKS) do
+ local prev=S.PICKS[i-1]
+ local words=k.power..'x power, breaks '..SHAPE_WORD[k.shape]..(k.every and (', every '..k.every..'th bursts') or '')
+ local e={id='pick'..i,tab='Vacuum',line='pick',step=i,after=i>1 and 'pick'..(i-1) or nil,title=k.title,blurb=words,stat='Power',unit='x',icon='drill',
+  color=k.color,max=1,cost=k.price,growth=1,value=function(l) return l>0 and k.power or (prev and prev.power or 1) end,pick=k}
+ table.insert(S.LINES.pick,e);table.insert(S.GEAR,e)
+end
+for i,k in ipairs(S.BOOTS) do
+ local prev=S.BOOTS[i-1]
+ local e={id='boots'..i,tab='Vacuum',line='boots',step=i,after=i>1 and 'boots'..(i-1) or nil,title=k.title,blurb='Walk '..(16+k.speed)..' studs a second',
+  stat='Speed',unit='',icon='rotors',color=k.color,max=1,cost=k.price,growth=1,value=function(l) return 16+(l>0 and k.speed or (prev and prev.speed or 0)) end,boots=k}
+ table.insert(S.LINES.boots,e);table.insert(S.GEAR,e)
+end
 S.GEAR_BY_ID={};for _,entry in ipairs(S.GEAR) do S.GEAR_BY_ID[entry.id]=entry end
+-- How far along a ladder p is (its steps owned in a row from the first).
+function S.lineOwned(p,line)
+ local n=0
+ for i,e in ipairs(S.LINES[line]) do if S.gearLevel(p,e.id)>=1 then n=i else break end end
+ return n
+end
+-- The best step owned (nil before the first).
+function S.lineBest(p,line)
+ local n=S.lineOwned(p,line)
+ return n>0 and S.LINES[line][n] or nil
+end
+-- The pickaxe in hand: its power, shape and burst (the bare pick: 1x, one cell).
+S.BARE_PICK={title='Pickaxe',power=1,shape='one'}
+function S.pick(p) local e=S.lineBest(p,'pick');return e and e.pick or S.BARE_PICK end
+function S.bootSpeed(p) local e=S.lineBest(p,'boots');return e and e.boots.speed or 0 end
+-- The stand shows a ladder's next step and the one after it (greyed), and
+-- the last once all are owned.
+function S.lineShown(entry,p)
+ local n=S.lineOwned(p,entry.line);local last=#S.LINES[entry.line]
+ return entry.step==n+1 or entry.step==n+2 or (n==last and entry.step==last)
+end
+function S.gearLocked(p,entry) return entry.after~=nil and S.gearLevel(p,entry.after)<1 end
 -- Whether a profile sees a gear entry in the shop.
 -- (Shells are sold at the Stock Shop now, S.STOCK below, not on the grid.)
-function S.gearShown(entry,p) return not entry.hidden and not entry.stock and (entry.show==nil or entry.show(p)) end
+function S.gearShown(entry,p)
+ if entry.hidden or entry.stock or (entry.show~=nil and not entry.show(p)) then return false end
+ if entry.line then return S.lineShown(entry,p or {}) end
+ return true
+end
 function S.gearLevel(p,id) local g=p and p.gear;local n=type(g)=='table' and g[id];return type(n)=='number' and n or 0 end
 function S.gearPrice(entry,level) return math.floor(entry.cost*entry.growth^(level or 0)/5+.5)*5 end
 function S.gearValue(p,id) local e=S.GEAR_BY_ID[id];return e.value(math.min(e.max,S.gearLevel(p,id))) end
@@ -281,6 +352,7 @@ function S.buyGear(p,id,level,tx,expectedRun,count)
  local entry=type(id)=='string' and S.GEAR_BY_ID[id]
  if not entry or entry.hidden or entry.stock then return false,'Unknown upgrade' end
  if entry.show and not entry.show(p) then return false,'Unknown upgrade' end
+ if S.gearLocked(p,entry) then return false,'Buy the '..S.GEAR_BY_ID[entry.after].title..' first' end
  p.gear=type(p.gear)=='table' and p.gear or {}
  local owned=S.gearLevel(p,id)
  if not integer(level) or level~=owned then return false,'Price changed; refresh the shop' end
