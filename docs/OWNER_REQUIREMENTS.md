@@ -4,6 +4,8 @@
 
 Then, of the first screen (a map of squares): "yeah well it should be a replica of the map. is that impossibe because no shaders in roblox?"; "well we dont even need viewport then ehh?? how about like a war table thing where it is a hologram"; "and becuse it is actual 3d pieces, you can make the pieces in teh hologram move downwards a bit along with being colored so the uncolored cells form walls"; "also send a picture here when done".
 
+Then, of the table: "in the hologram remove teh war table, and just have it be the pieces extending all the way down. also remove all the texture variation within the cells. eahc cell of each rock type should be one color. also in the ui you are saying n/10 like 3 different places. change teh bottom text to say not enough cores, and the /10 bar to have no limit or the unfliied circles. just show only the circles you have".
+
 Read: areas stop opening by themselves at a drone count; you open them at a shop, free, once you have the cores (one a drone for now; merged, coloured cores are later work and are not built). The explanation was left open: chosen here, a shield that drone cores power (the Shield Shop), which also says why nothing is spent and why locked ground hurts. The circles are an exception to "no rounded corners", because a core is a sphere. Built in [PROJECT_STATE](PROJECT_STATE.md).
 
 ## December 3 — friends the Bee Swarm way: small kindnesses; plot displays of what you have
