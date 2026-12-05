@@ -1,3 +1,13 @@
+## December 4 (night, UI) — depth on main buttons and title bars
+
+Owner quotes in `docs/OWNER_REQUIREMENTS.md`. Sources only; compiled (`tools/studio_compile_check.py`), looked at once in Edit on a temporary panel built from the real `src/Flat.lua` (`docs/review/media/dec4-depth/edit-preview.jpg`), **not played by an agent, not published**.
+
+- **`Flat.depth(parent,o)`** (`src/Flat.lua`, section "depth"): a clipped holder over a surface's mesh holding, in order, top light (a white fall to clear), a tiled texture (`Flat.pattern`: `diamonds` with a fade in from both ends, or `gears`/`cubes`), the reflections (`shine`, one image twice as wide as the surface is tall, centred), the inner glow (nine-sliced), a 2 px rim, a 4 px lip, and a 3 px ink `UIStroke` named `DepthInk` on the parent. `tone='dark'` fades the lights for a dark surface; `outline=false` for a bar inside a panel.
+- **`Flat.button`**: a mesh button larger than 48 px square gets the stack by itself (hidden while disabled); `depth=false` leaves one plain, `depth=true` forces it, `pattern` picks the texture. So the HUD's 72 px squares, BUY, the bay's action and CLAIM have it; close, 1x, MAX and colour-only buttons do not.
+- **Title bars**: the Gear Shop's wears gears (`src/ShopView.lua`), the Drone Bay's cubes (`src/DroneBayView.lua`). The Shell Shop and Shield Shop have no bar; only their buttons changed.
+- Images: `tools/ui_patterns.swift` writes `assets/pattern/*.png`; ids in `assets/pattern/ids.json` (uploaded through Studio, Dec 4). Three earlier uploads from the rejected first try (stripes and the first gears and cubes) are unused.
+- To check in Play: the ink outline adds 3 px round each main button (neighbours 8 px apart); the HUD squares' marks over the reflections; words on the BUY buttons against the halftone.
+
 ## December 4 (night) — the fly-up bug, a heavier drop-in, a bigger round map with the Far Lands
 
 Owner quotes in `docs/OWNER_REQUIREMENTS.md`. Sources only. **Not played by an agent, not published.** The map change is large and was written blind: the owner's first Play of it is the test.
