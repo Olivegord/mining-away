@@ -717,6 +717,61 @@ function B:paintInfo()
   self.infoText.Size=UDim2.new(1,-PAD*2,0,math.max(16,foot-y))
  end
 end
+-- (Put back, Dec 4: slotPick, bagSquare, bagPick and bagEntries were deleted
+-- by mistake in 0645245 while the screen still called them, so opening the
+-- bay threw "missing method 'bagEntries'" and the panel showed stale words.)
+function B:slotPick(which)
+ local c=self:selectedCell()
+ if not c then return nil end
+ local d=c.d
+ local kind=which=='shell' and d.shell or (d.research and d.gadget)
+ if not kind then return nil end
+ local t={what=which,kind=kind,from=d.ref}
+ return {drag=not self.viewOnly and t or nil,tap=function() self:inspect(t) end}
+end
+
+------------------------------------------------------------------ backpack
+function B:bagSquare(r,i)
+ local F=self.F
+ local s=r.squares[i]
+ if not s then
+  local b=F.new('TextButton',r.list,{Name='Slot'..i,Text='',AutoButtonColor=false,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,
+   Size=UDim2.fromOffset(SLOT,SLOT),LayoutOrder=i,ZIndex=5,Selectable=false})
+  F.grain(b,.05,5)
+  local v=viewport(b,6,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,1,-12)})
+  local count=F.text(b,'',13,F.C.soot,{FontFace=F.MONO_BOLD,AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-6,1,-3),Size=UDim2.fromOffset(40,16),
+   TextXAlignment=Enum.TextXAlignment.Right,ZIndex=9})
+  F.new('UIScale',b,{})
+  s={button=b,view=v,count=count,row=r,seed=i*1.7+(r.key=='gadget' and .9 or 0)}
+  self:hookDrag(b,function() return self:bagPick(s) end)
+  r.squares[i]=s
+ end
+ return s
+end
+function B:bagPick(s)
+ local e=s.entry
+ if not e then return nil end
+ local t={what=e.what,kind=e.kind}
+ -- (A press shows what it is; the sidebar's button puts it on.)
+ return {drag=not self.viewOnly and t or nil,tap=function() self:inspect(t) end}
+end
+-- Only what goes on a drone, in two rows: shells on no body, formulas in
+-- no drone.
+function B:bagEntries(p)
+ local Items=self.ctx.items
+ local gear=self:gear(p)
+ local shells,gadgets={},{}
+ local loose=Items.looseShells(p,gear,self:fleetSet(p))
+ for _,k in ipairs(SHELL_ORDER) do
+  if (loose[k] or 0)>0 then table.insert(shells,{what='shell',kind=k,count=loose[k]}) end
+ end
+ for _,kind in ipairs(Items.ORDER) do
+  local n=Items.free(p,kind,gear)
+  if n>0 then table.insert(gadgets,{what='gadget',kind=kind,count=n}) end
+ end
+ return {shell=shells,gadget=gadgets}
+end
+
 function B:layout()
  local v=self.gui.AbsoluteSize
  local cam=workspace.CurrentCamera
