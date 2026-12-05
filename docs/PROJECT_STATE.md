@@ -1,3 +1,11 @@
+## December 4 (map) — the boosters are pods under the ring
+
+Owner, Dec 4, of the outward bays below: "the boosters should be on the bottom. also you added extra details like the rungs on the side, and did not capture the overall shape of the ref. try again". Commit `4717949`, applied in shared Edit, canonical sha256 `7a5c6b99…`. **Not published.** Seen by an agent in Edit screenshots only (a pod from below, the ring's underside).
+
+- **This replaces the outward bays in the entry below** (the band and keel stay, now unbroken). `Map.SkyStation.MainRing.Boosters` (`tools/studio_station_underboosters.lua`, saver `tools/refresh_station_underboosters.py`): four `Pod` models hanging under the keel, mouths down, 197 out at 22.5, 112.5, 202.5 and 292.5 degrees.
+- A pod, after the drawing: a narrow root chamfered out to the body, one plain panel a side; a thick rim of covers standing proud round the mouth, ends flared, the mouth's corners cut; two stepped frames up to a blue back plate; three thrusters filling the mouth (dark housing, lit blue ring, white core, a very faint plume), the middle one bigger; four small brackets on the rim's edge beside the middle thruster. No vents or slats. Static Neon, one PointLight a pod.
+- The old station is in `ServerStorage.StationUnderBoostersArchive`.
+
 ## December 4 (map) — the main ring is thick again and flies on four booster bays
 
 Owner, Dec 4 (a drawing of a three-thruster engine bay): "keep some of the thickness. its paper thin now. moreover. it should be flying. in the thickness, add these inset glowing boosters. add a few of them around. make sure to model the: 1. edges or like covers around it 2. those 4 little rectnalges around and going outwards next to teh middle one. the multiple layers of insets to get to the thrusters". Commit `8b184a5`, applied in shared Edit, canonical sha256 `1599b617…`. **Not published.** Seen by an agent in Edit screenshots only (one bay close up, the ring from the side).
