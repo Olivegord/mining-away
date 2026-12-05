@@ -1,3 +1,16 @@
+## December 4 (late) — blind playtest fixes, second batch: what pushes the camera
+
+Owner, Dec 4: "fix camera hat issue. i dont like see through ground, but other stuff liek drones should not push the camera. fix all the stuff in the not yet list". Sources only, commit b676ac0 (first batch: f649396). **Not played by an agent, not published.**
+
+- **Camera** (`src/Client.lua`, after `restoreCamera`): Roblox's Zoom occlusion (Popper) casts rays with `RespectCanCollide`, so any solid, queryable, opaque part pulls the camera in. Measured in a running session: drones never did (no ray queries on their parts); the kiosks, `StockShop`, `DroneBay`, `PlotRing` posts and boards, `ExtractPads` posts and the hover bike did. On each client those parts now get `CanQuery=false` (still solid). Dig rock, the sky station, landmarks, slabs and pad discs still stop the camera; nothing goes see-through. Side effect: this client's own rays (dig aim, ground probes) pass through those parts too.
+- **The hat**: when rock does pull the camera in, the character fades from 7 studs and is gone by 3.5 (`MiningAwayCloseFade`, after the camera step; Roblox alone starts at 2). Only while `CameraType` is Custom.
+- **Seller drone**: a notice "Seller drone · +$N" on each sale (`sellCell` in `src/Server.lua`); the chip at the counter is out of sight from the ground.
+- **Bay** (`src/DroneBayView.lua`): the grid keeps the sidebar's room when wide (no 7-to-5 reflow); opened from the HUD it closes 10 studs from where you opened it.
+- **Numbers**: item counts on the toolbar read `x3` (the other corner is the key); pressing a row in the Drones list names its two numbers in place for 4 s (`HUD.STORE_WORD`).
+- **Boxes**: the notice toast is outlined words with no panel. The dock hint hides while the BAY square makes its entrance.
+- **Left**: the ~50 "not authorized" sounds are all in `ServerStorage.EditShowroom.Meshes.VFX` (SFX, Thunder SFX), a stored reference pack no script plays; clearing them is a native edit, not done. `rbxassetid://9119050085` (`CrystalAudio` crack) is the wrong asset type, so that crack is silent; the right id is unknown. The seller drone's description reads right in code (`paintInfo`), not reproduced. The 6-unit starting bag on a preview profile was not traced. The bag bar and the title's rectangles are owner designs and stay.
+- To check in Play: camera beside a kiosk and in a one-cell pit; walking on kiosk floors and pad posts still solid; the toast's readability on bright ground.
+
 ## December 4 (night, UI second pass) — the 3D depth stack everywhere
 
 Owner quotes in `docs/OWNER_REQUIREMENTS.md`. Installed as e4b9670; compiled and looked at once in Edit on a temporary panel built from the real `src/Flat.lua` (`docs/review/media/dec4-depth/edit-preview-2.jpg`); **not played by an agent, not published**.
