@@ -1,3 +1,9 @@
+## December 4 (night, UI second pass) — wider softer shines, no clipping, zoomed-out patterns, the 3D look, everywhere
+
+After the first depth pass: "not bad. make sure that the shines are wider, more subtle and fill more of it. fix the clipping issues, make the patterns more zoomed out and mor esubtle. figure out how the exemplar captuers the 3d look versus ours looking flat"; then: "then apply everywhere".
+
+Read: what makes the AFTER button 3D is that it is lit (light tint of its own colour on top, deeper at the bottom), has a side (a solid darker band of its own hue under a step line), its light is coloured not white, its texture is a real halftone shrinking from the ends, its words are 3D (white, ink outline, ink drop), and its outline wraps everything inside its own bounds. "Everywhere" is every main surface (title bars, buttons that act, PLAY, the prompt and geode keys, the tether chip), still not the secondary ones the first message excluded. The side band reverses the Nov 25 "no lipped buttons" rule for main surfaces; corners stay square.
+
 ## December 4 (night, UI) — depth on the main buttons and title bars: texture, reflections, inner glow
 
 With two pictures (a cartoon Settings panel whose title bar has faint gears; a flat red BEFORE button beside a green AFTER one): "ui redesign. look at the before and after. the main thing is the texture behind the buttons. make it applicable to the ui. for example the settings button bg has gears. additionally the buttons have those diagonal lines. also not every button needs this treatment. in settings note how secondary buttons or sections dont have the bg".

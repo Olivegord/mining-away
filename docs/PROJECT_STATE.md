@@ -1,3 +1,12 @@
+## December 4 (night, UI second pass) — the 3D depth stack everywhere
+
+Owner quotes in `docs/OWNER_REQUIREMENTS.md`. Installed as e4b9670; compiled and looked at once in Edit on a temporary panel built from the real `src/Flat.lua` (`docs/review/media/dec4-depth/edit-preview-2.jpg`); **not played by an agent, not published**.
+
+- `Flat.depth` (bottom to top, all inside the surface): shade (black fall to the bottom), light (a tint of the face on its top 55%), texture (`halftone`: two 256 px end patches, the right one turned 180, sized from the surface; or `gears`/`cubes` at a 72 px tile, faint), the reflections (`shine`, 1024 x 256, cropped to fill), the inner glow (nine-sliced, tinted), a tinted 2 px rim, the side band (18% of the height, 5 to 14 px, the face colour 40% toward black) under a 1 px step line, and an ink outline drawn as four frames inside the bounds. Tints come from `o.color` or the parent's colour. Replaces the first pass's outside `UIStroke` (`DepthInk`), which a clipping panel cut off.
+- `Flat.depthText(label)`: white words, ink outline, and an ink copy 2+ px under them that follows the label. `Flat.button` puts it on its words while enabled; disabled, the stack hides and the words take the caller's colour (the red out-of-reach price).
+- Wearing it: every mesh `Flat.button` over 48 px square, the Gear Shop and Drone Bay title bars and their titles, Roblox prompts' key squares (`Flat.prompts`), PLAY on the boot screen (stack and drops shown once PLAY has come in, since they cannot fade with it), the geode pull key, the rope key, the gem tether chip.
+- To check in Play: the boot screen's PLAY as it appears and leaves; the 3D words on narrow buttons (DroneBay action 120 x 40); the prompt key at 40 px.
+
 ## December 4 (night, UI) — depth on main buttons and title bars
 
 Owner quotes in `docs/OWNER_REQUIREMENTS.md`. Sources only; compiled (`tools/studio_compile_check.py`), looked at once in Edit on a temporary panel built from the real `src/Flat.lua` (`docs/review/media/dec4-depth/edit-preview.jpg`), **not played by an agent, not published**.
