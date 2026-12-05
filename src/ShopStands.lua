@@ -309,6 +309,31 @@ function Stands.sellKiosk(map,converter)
  retire(map,converter,'Sell')
  converter.CFrame=kiosk:GetPivot()*CFrame.new(0,converter.Size.Y/2,-4.4*SELL_SCALE)
 end
+-- The ground sell station (owner, Dec 4: "add a sell station at the very middle of
+-- the map where selling drones will go"): the red sell kiosk again, on the ground
+-- beside the middle pad, its counter toward the pad. The counter part it returns is
+-- there at once (the server's sell point: you, towed gems and the selling drones);
+-- it is a plain red block with a sign until the model loads, or if it cannot.
+function Stands.groundSell(map,at,toward)
+ local counter=Instance.new('Part');counter.Name='GroundSell';counter.Anchored=true;counter.CanTouch=false
+ counter.Material=Enum.Material.SmoothPlastic;counter.Color=Color3.fromRGB(214,48,40);counter.Size=Vector3.new(8,4,5)
+ counter.TopSurface=Enum.SurfaceType.Smooth;counter.BottomSurface=Enum.SurfaceType.Smooth
+ local frame=CFrame.lookAt(at,Vector3.new(toward.X,at.Y,toward.Z))
+ counter.CFrame=frame*CFrame.new(0,counter.Size.Y/2,0)
+ addSign(counter,'SELL',2.4)
+ counter.Parent=map
+ task.spawn(function()
+  local kiosk=loadKiosk('GroundSellKiosk',111229099027603,SELL_SCALE,{Red=Color3.fromRGB(214,48,40),Black=Color3.fromRGB(30,28,30),
+   Glass=Color3.fromRGB(52,62,70),Inside=Color3.fromRGB(92,58,46),Cream=Color3.fromRGB(240,232,214),SignFace=Color3.fromRGB(246,246,240)})
+  if not kiosk or not counter.Parent then return end
+  local box=kiosk:GetBoundingBox().Position
+  kiosk:PivotTo(frame*CFrame.new(-box.X,0,-box.Z))
+  kiosk.Parent=map
+  retire(map,counter,'GroundSell')
+  counter.CFrame=kiosk:GetPivot()*CFrame.new(0,counter.Size.Y/2,-4.4*SELL_SCALE)
+ end)
+ return counter
+end
 -- The hub, pared down (owner, Nov 29: "remove all other buildings so there
 -- should only be shop, seller, and this one along with testing stuff but no
 -- more pack seller or prestige reviewer, or orbital launch stuff"): the Pack

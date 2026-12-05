@@ -561,7 +561,7 @@ function B:dropTarget(at,t)
  if self.side.Visible and sel then
   local slot=t.what=='shell' and self.shellSlot or t.what=='gadget' and self.gadgetSlot or nil
   -- (A little slack round the slot: a near miss still lands.)
-  if slot and self:inside(slot.button,at,10) then return fits(t,sel.d) and {ref=sel.d.ref,button=slot.button} or nil end
+  if slot and slot.button.Visible and self:inside(slot.button,at,10) then return fits(t,sel.d) and {ref=sel.d.ref,button=slot.button} or nil end
   if self:inside(self.side,at) then return nil end
  end
  if self:inside(self.bagFrame,at) then return {bag=true,button=self.rows[t.what] and self.rows[t.what].list or self.bagFrame} end
@@ -630,40 +630,53 @@ function B:shellWords(kind)
  local line=self.ctx.shops.STOCK_BY_ID and self.ctx.shops.STOCK_BY_ID[kind]
  return line and (line.blurb..'. Fits any helper drone.') or ''
 end
--- The sidebar's words and its button, for what is shown.
+-- (Something that has since moved is no longer shown.)
+function B:checkInfo()
+ local t=self.info
+ if not t then return end
+ local c=self:selectedCell()
+ if t.from then
+  local on=c and (t.what=='shell' and c.d.shell or (c.d.research and c.d.gadget))
+  if not c or t.from~=c.d.ref or on~=t.kind then t=nil end
+ else
+  local p=self.ctx.profile()
+  local found=false
+  for _,e in ipairs(p and self:bagEntries(p)[t.what] or {}) do if e.kind==t.kind then found=true end end
+  if not found then t=nil end
+ end
+ self.info=t
+end
+function B:thingTitle(t)
+ if t.what=='shell' then return (NAMES[t.kind] or string.upper(t.kind))..' SHELL' end
+ local item=self.ctx.items.ITEMS[t.kind]
+ return string.upper(item and item.source or t.kind)
+end
+-- The right panel is the description of one thing (owner, Dec 4: "the right
+-- panel is just the description panel. so if you click an item that item
+-- description fills the entire thing. not just the bottom"). A thing you
+-- pressed (a shell, a formula) takes the whole panel: it turning large, its
+-- name, its words in full, and the one button. Otherwise it describes the
+-- drone you picked, with what it wears.
 function B:paintInfo()
  if not self.infoTitle then return end
  local F=self.F
  local Items=self.ctx.items
+ self:checkInfo()
  local c=self:selectedCell()
  local t=self.info
- -- (Something that has since moved is no longer shown.)
- if t and c then
-  if t.from then
-   local on=t.what=='shell' and c.d.shell or (c.d.research and c.d.gadget)
-   if t.from~=c.d.ref or on~=t.kind then t=nil end
-  else
-   local p=self.ctx.profile()
-   local found=false
-   for _,e in ipairs(p and self:bagEntries(p)[t.what] or {}) do if e.kind==t.kind then found=true end end
-   if not found then t=nil end
-  end
- end
- if not c then t=nil end
- self.info=t
- local title,words,label,can='','',nil,false
+ local words,label,can='',nil,false
  if t then
   if t.what=='shell' then
-   title=(NAMES[t.kind] or string.upper(t.kind))..' SHELL'
    words=self:shellWords(t.kind)
    if t.from then label,can='TAKE OFF',true
+   elseif not c then label='PICK A DRONE'
    elseif fits(t,c.d) then label,can='PUT ON THIS DRONE',true
    else label=t.kind=='Mining' and 'PICK A MINER' or 'PICK A HELPER DRONE' end
   else
    local item=Items.ITEMS[t.kind]
-   title=string.upper(item and item.source or t.kind)
    words=item and string.format('A research drone copies it into a %s every %ds: %s.',item.name,math.floor(item.research),SHAPE[item.shape] or 'breaks ground') or ''
    if t.from then label,can='TAKE OUT',true
+   elseif not c then label='PICK A RESEARCH DRONE'
    elseif fits(t,c.d) then label,can='PUT IN THIS DRONE',true
    else label='PICK A RESEARCH DRONE' end
   end
@@ -675,72 +688,23 @@ function B:paintInfo()
    words=item and string.format('Copying its %s into a %s every %ds.',item.source,item.name,math.floor(item.research)) or 'Copies a formula into items. It has no formula yet.'
   else words=self:shellWords(d.shell):gsub(' Fits any helper drone%.',''):gsub(' Only fits a miner%.','') end
  end
- self.infoTitle.Text=title
+ local full=t~=nil
+ self.infoTitle.Visible=false
  self.infoText.Text=words
- self.infoTitle.Visible=title~=''
+ self.infoText.TextSize=full and 17 or 14
+ self.infoText.TextTransparency=0
+ for _,s in ipairs({self.shellSlot,self.gadgetSlot}) do s.button.Visible=not full;s.caption.Visible=not full end
  local shown=label~=nil and not self.viewOnly
  self.act.root.Visible=shown
  if shown then self.act.set(label,can and F.C.soot or F.C.stone,can and F.ON_MESH.mint or F.C.ash,can) end
  self.lock.Visible=self.viewOnly==true
  if self.sideInfoY then
-  local y=self.sideInfoY+(title~='' and 22 or 0)
+  local y=full and self.sideWordsY or self.sideInfoY
+  local foot=(shown or self.viewOnly) and self.sideActY-8 or self.sideActY+40
   self.infoText.Position=UDim2.fromOffset(PAD,y)
-  self.infoText.Size=UDim2.new(1,-PAD*2,0,math.max(16,self.sideActY-8-y))
+  self.infoText.Size=UDim2.new(1,-PAD*2,0,math.max(16,foot-y))
  end
 end
-function B:slotPick(which)
- local c=self:selectedCell()
- if not c then return nil end
- local d=c.d
- local kind=which=='shell' and d.shell or (d.research and d.gadget)
- if not kind then return nil end
- local t={what=which,kind=kind,from=d.ref}
- return {drag=not self.viewOnly and t or nil,tap=function() self:inspect(t) end}
-end
-
------------------------------------------------------------------- backpack
-function B:bagSquare(r,i)
- local F=self.F
- local s=r.squares[i]
- if not s then
-  local b=F.new('TextButton',r.list,{Name='Slot'..i,Text='',AutoButtonColor=false,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,
-   Size=UDim2.fromOffset(SLOT,SLOT),LayoutOrder=i,ZIndex=5,Selectable=false})
-  F.grain(b,.05,5)
-  local v=viewport(b,6,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,1,-12)})
-  local count=F.text(b,'',13,F.C.soot,{FontFace=F.MONO_BOLD,AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-6,1,-3),Size=UDim2.fromOffset(40,16),
-   TextXAlignment=Enum.TextXAlignment.Right,ZIndex=9})
-  F.new('UIScale',b,{})
-  s={button=b,view=v,count=count,row=r,seed=i*1.7+(r.key=='gadget' and .9 or 0)}
-  self:hookDrag(b,function() return self:bagPick(s) end)
-  r.squares[i]=s
- end
- return s
-end
-function B:bagPick(s)
- local e=s.entry
- if not e then return nil end
- local t={what=e.what,kind=e.kind}
- -- (A press shows what it is; the sidebar's button puts it on.)
- return {drag=not self.viewOnly and t or nil,tap=function() self:inspect(t) end}
-end
--- Only what goes on a drone, in two rows: shells on no body, formulas in
--- no drone.
-function B:bagEntries(p)
- local Items=self.ctx.items
- local gear=self:gear(p)
- local shells,gadgets={},{}
- local loose=Items.looseShells(p,gear,self:fleetSet(p))
- for _,k in ipairs(SHELL_ORDER) do
-  if (loose[k] or 0)>0 then table.insert(shells,{what='shell',kind=k,count=loose[k]}) end
- end
- for _,kind in ipairs(Items.ORDER) do
-  local n=Items.free(p,kind,gear)
-  if n>0 then table.insert(gadgets,{what='gadget',kind=kind,count=n}) end
- end
- return {shell=shells,gadget=gadgets}
-end
-
------------------------------------------------------------------- layout
 function B:layout()
  local v=self.gui.AbsoluteSize
  local cam=workspace.CurrentCamera
@@ -755,7 +719,7 @@ function B:layout()
  local BH=PAD+rowH*2
  local top=HEAD+4
  local TH=H-top-BH
- local hasSide=self:selectedCell()~=nil
+ local hasSide=self:selectedCell()~=nil or self.info~=nil
  -- Narrow: the sidebar lies over the grid instead of beside it.
  local over=W<640
  local sw=over and W or SIDE
@@ -780,6 +744,7 @@ function B:layout()
  local y=PAD+big+4
  self.sideName.Position=UDim2.fromOffset(PAD,y)
  y+=22+12
+ self.sideWordsY=y
  self.sideInfoY=y+CAP+slot+12;self.sideActY=sideH-PAD-40
  self.infoTitle.Position=UDim2.fromOffset(PAD,self.sideInfoY);self.infoTitle.Size=UDim2.new(1,-PAD*2,0,18)
  self.act.root.Position=UDim2.fromOffset(PAD,self.sideActY);self.act.root.Size=UDim2.new(1,-PAD*2,0,40)
@@ -840,7 +805,8 @@ function B:refresh()
    if f and f:FindFirstChild('Helper_'..c.d.conf.Name) then c.live=true;show(c.view,self:droneModel(c.d)) end
   end
  end
- local hasSide=self:selectedCell()~=nil
+ self:checkInfo()
+ local hasSide=self:selectedCell()~=nil or self.info~=nil
  if hasSide~=self.side.Visible then self:layout() end
  for _,c in pairs(self.cells) do
   local d=c.d
@@ -858,10 +824,20 @@ function B:refresh()
  end
  -- The sidebar.
  local c=self:selectedCell()
+ local t=self.info
+ if t then
+  local key='info:'..t.what..':'..tostring(t.kind)
+  if self.shownBig~=key then
+   self.shownBig=key
+   show(self.big,self:thingModel(t))
+   rim(self.big,self:thingColor(t),.45)
+   self.sideName.Text=self:thingTitle(t)
+  end
+ end
  if c then
   local d=c.d
   local key=d.key..':'..tostring(c.live)
-  if self.shownBig~=key then
+  if not t and self.shownBig~=key then
    self.shownBig=key
    show(self.big,self:droneModel(d))
    rim(self.big,d.shell and self:thingColor({what='shell',kind=d.shell}) or nil,.55)

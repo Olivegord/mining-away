@@ -1221,6 +1221,13 @@ do local ok,err=pcall(function()
 end);if not ok then warn('[HoverBike] '..tostring(err)) end end
 -- The extraction pads (Shops.SkyStation): the way back up to the station.
 if scene.skyHub then local ok,err=pcall(Shops.SkyStation.mount,Config.DigCube,scene.map);if not ok then warn('[SkyStation] '..tostring(err)) end end
+-- The ground sell station by the middle pad (owner, Dec 4; DigCube.SELL): you, towed
+-- gems and the selling drones sell there as at the station's kiosk.
+if scene.skyHub then
+ local G=Config.DigCube.SELL
+ local ok,made=pcall(ShopStands.groundSell,scene.map,Vector3.new(G.x,Config.DigCube.GROUND,G.z),Vector3.zero)
+ if ok then scene.groundSell=made else warn('[GroundSell] '..tostring(made)) end
+end
 local prices={};for _,field in ipairs(patches) do prices[field.cfg.Material or field.cfg.Key or field.cfg.Name]=field.cfg.Value end
 local discoveries=DiscoveryService.new(root,RoleConfig.Discoveries,function(player)
  if scene.runStart then return nil end
@@ -3714,7 +3721,7 @@ end
 function scene.sellStationNear(p)
  local hr=characterRoot(p)
  if not hr then return nil end
- for _,entry in ipairs({{scene.converter or scene.packStation,14},{scene.packStation,16},{shopStations.Quartz,16}}) do
+ for _,entry in ipairs({{scene.converter or scene.packStation,14},{scene.packStation,16},{shopStations.Quartz,16},{scene.groundSell,16}}) do
   local station,radius=entry[1],entry[2]
   if station and (station.Position-hr.Position).Magnitude<radius then return station end
  end
@@ -3967,6 +3974,7 @@ do
  -- is on the ground, so only the extraction pads are kept from digging.
  if DigCube.HUB_GROUND_R<=0 then
   for _,e in ipairs(DigCube.EXTRACT.sites) do table.insert(F.blocked,{e[1],e[2],DigCube.EXTRACT.clear}) end
+  table.insert(F.blocked,{DigCube.SELL.x,DigCube.SELL.z,DigCube.SELL.clear})
  elseif pad and pad:IsA('Part') and pad.Shape==Enum.PartType.Cylinder then
   table.insert(F.blocked,{pad.Position.X,pad.Position.Z,math.min(pad.Size.Y,pad.Size.Z)*.5+2})
  elseif hub and hub:IsA('Model') then
@@ -9189,7 +9197,7 @@ local function sellBackpack(p: any,automatic: boolean?)
  if not automatic then
   local origin=characterRoot(p).Position
   local nearest=math.huge
-  for _,entry in ipairs({{scene.converter or scene.packStation,18},{scene.packStation,20},{shopStations.Quartz,20}}) do
+  for _,entry in ipairs({{scene.converter or scene.packStation,18},{scene.packStation,20},{shopStations.Quartz,20},{scene.groundSell,20}}) do
    local station,radius=entry[1],entry[2]
    if not station then continue end
    local distance=(station.Position-origin).Magnitude
@@ -9255,7 +9263,7 @@ function scene.towGems(p,payload)
  end
  if #towed==0 or activeAssault(p) then return end
  local target,nearest
- for _,entry in ipairs({{scene.converter or scene.packStation,18},{scene.packStation,20},{shopStations.Quartz,20}}) do
+ for _,entry in ipairs({{scene.converter or scene.packStation,18},{scene.packStation,20},{shopStations.Quartz,20},{scene.groundSell,20}}) do
   local station,radius=entry[1],entry[2]
   if station then
    local distance=(station.Position-hr.Position).Magnitude
@@ -10735,6 +10743,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
   for _,station in ipairs({scene.converter or scene.packStation,shopStations.Quartz}) do
    if station and station:IsA('BasePart') then table.insert(out,station.Position+Vector3.yAxis*(station.Size.Y*.5)) end
   end
+  if scene.groundSell then table.insert(out,scene.groundSell.Position+Vector3.yAxis*(scene.groundSell.Size.Y*.5)) end
   return out
  end})
 -- Locked ground (DigCube.lockedAt). Owner, Dec 3: "keep the border

@@ -369,6 +369,10 @@ function D.inSky(y: number): boolean return y>D.GROUND+D.SKY_OVER end
 D.EXTRACT={r=9,hold=3,clear=16,sites={{0,0}}}
 for i=0,4 do local a=math.rad(18+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*215,math.sin(a)*215}) end
 for i=0,4 do local a=math.rad(54+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*480,math.sin(a)*480}) end
+-- The ground sell station (owner, Dec 4: "add a sell station at the very middle
+-- of the map where selling drones will go"): beside the middle pad, where you
+-- land. Its ground is never dug (Server F.blocked).
+D.SELL={x=0,z=-30,clear=14}
 function D.inExtract(x: number,z: number,margin: number?): boolean
  local r=D.EXTRACT.r+(margin or 0)
  for _,s in ipairs(D.EXTRACT.sites) do

@@ -195,14 +195,18 @@ function V.gear(o)
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=FC.bone,ZIndex=2})
  self.gui,self.holder=gui,panel
  local HEAD,PAD,GAP,CELL=48,16,8,128
+ -- (Owner, Dec 4, of the Shield Shop and then "all shop panels": "just maek
+ -- the text black with no outline and larger". The cells' words were soot
+ -- and ash at 12 to 14 px; they are black and a size or two up.)
+ local INK=Color3.fromRGB(24,22,30)
  -- (Owner, Nov 26: gradients everywhere, real mesh gradients.) The panel is
  -- the ground's pastel rainbow, the header dusk, the cells frosted white over
  -- it; buying is mint, MAX is gold, closing is ember.
  Flat.mesh(panel,'ore')
  local head=Flat.block(panel,FC.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
  Flat.mesh(head,'dusk')
- local title=Flat.text(head,'',14,Flat.ON_MESH.dusk,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
- local wallet=Flat.text(head,'$0',20,Color3.fromRGB(255,214,120),{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
+ local title=Flat.text(head,'',18,Flat.ON_MESH.dusk,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
+ local wallet=Flat.text(head,'$0',24,Color3.fromRGB(255,214,120),{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
   Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
  local close=Flat.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0)
@@ -255,22 +259,22 @@ function V.gear(o)
   local cell=fnew('Frame',list,{Name=e.id,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,LayoutOrder=index,ZIndex=4,ClipsDescendants=true})
   local _,cellGrain=Flat.grain(cell,.05,4)
   local row={entry=e,cell=cell,level=-1,grain=cellGrain}
-  Flat.text(cell,string.upper(e.title),13,FC.soot,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,10),Size=UDim2.new(1,-24,0,16),
+  Flat.text(cell,string.upper(e.title),17,INK,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,8),Size=UDim2.new(1,-24,0,22),
    TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=5})
   local strip=fnew('Frame',cell,{BackgroundTransparency=1,Position=UDim2.fromOffset(12,34),Size=UDim2.new(1,-24,0,12),ZIndex=5})
   -- A one-time thing (Shops.once): its slot in its colour where a ladder has squares.
   if e.once then
    local swatch=fnew('Frame',strip,{BackgroundColor3=Color3.fromRGB(table.unpack(e.color)),Size=UDim2.fromOffset(12,12),ZIndex=5})
    Flat.flatten(swatch)
-   row.slot=Flat.text(strip,string.upper(e.slot or ''),12,FC.ash,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(18,-2),Size=UDim2.new(1,-18,0,16),ZIndex=5})
+   row.slot=Flat.text(strip,string.upper(e.slot or ''),14,INK,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(18,-2),Size=UDim2.new(1,-18,0,16),ZIndex=5})
   end
   row.squares=e.once and {} or Flat.squares(strip,squareCount(e),12,4,FC.stone)
   -- On a long ladder the level number sits after the squares.
-  if e.max>BLOCK then row.lv=Flat.text(strip,'',12,FC.ash,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(BLOCK*16,-2),Size=UDim2.fromOffset(52,16),ZIndex=5}) end
+  if e.max>BLOCK then row.lv=Flat.text(strip,'',14,INK,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(BLOCK*16,-2),Size=UDim2.fromOffset(64,16),ZIndex=5}) end
   row.grains={}
   for i,sq in ipairs(row.squares) do sq.ZIndex=5;local _,img=Flat.grain(sq,0,6);row.grains[i]=img end
-  row.stat=Flat.text(cell,'',12,FC.ash,{Position=UDim2.fromOffset(12,52),Size=UDim2.new(1,-24,0,16),ZIndex=5})
-  row.price=Flat.text(cell,'',20,FC.soot,{FontFace=Flat.MONO_BOLD,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,12,1,-12),Size=UDim2.new(1,-140,0,32),ZIndex=5,
+  row.stat=Flat.text(cell,'',15,INK,{Position=UDim2.fromOffset(12,54),Size=UDim2.new(1,-24,0,20),ZIndex=5})
+  row.price=Flat.text(cell,'',24,INK,{FontFace=Flat.MONO_BOLD,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,12,1,-12),Size=UDim2.new(1,-140,0,32),ZIndex=5,
    TextTruncate=Enum.TextTruncate.AtEnd})
   row.max=Flat.button(cell,{text='MAX',textSize=13,size=UDim2.fromOffset(56,32),mesh='gold',onClick=function() buy(row,'max') end})
   row.max.root.Name='BuyMax';row.max.root.AnchorPoint=Vector2.new(1,1);row.max.root.Position=UDim2.new(1,-12,1,-12)
@@ -305,7 +309,7 @@ function V.gear(o)
   -- A one-time thing says what it changes for you: "Power 2x -> 3x"; once
   -- owned IN USE (or OWNED, when something better is); faint when what you
   -- hold already beats it.
-  row.price.TextSize=20
+  row.price.TextSize=24
   local cur=e.once and Shops.current(p,e)
   local beaten=e.once and not maxed and e.give<=cur
   row.one.root.Visible=not maxed and not locked;row.max.root.Visible=not maxed and not e.once and not locked
@@ -317,14 +321,14 @@ function V.gear(o)
    row.stat.Text=string.format('%g%s',e.value(level),unit(e))
    local more=e.caps and self.store~='Master'
    row.price.Text=more and 'MORE AT THE NEXT SHOP' or 'MAX';row.price.TextColor3=FC.ash
-   row.price.TextSize=more and 12 or 20
+   row.price.TextSize=more and 14 or 24
   else
    if e.once then
     row.stat.Text=beaten and string.format('%s %g%s · yours is better',e.stat,e.give,unit(e)) or string.format('%s %g → %g%s',e.stat,cur,e.give,unit(e))
    else row.stat.Text=delta(e,level,level+reach) end
    if not self.pending[e.id] then row.price.Text=Flat.money(row.hover=='max' and n>1 and total or Shops.gearPrice(e,level)) end
    local on=n>0
-   row.price.TextColor3=on and FC.soot or FC.ash
+   row.price.TextColor3=on and INK or FC.ash
    row.one.set(nil,on and FC.soot or FC.stone,on and Flat.ON_MESH.mint or FC.ash,on)
    row.max.set(nil,on and FC.soot or FC.stone,on and Flat.ON_MESH.gold or FC.ash,on)
   end
@@ -458,10 +462,10 @@ function V.stock(o)
  local self={rows={},pending={},round=-1}
  local Bay=o.bay
  local gui=fnew('ScreenGui',o.parent,{Name='StockShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
- local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Flat.INK,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
  local scale=fnew('UIScale',panel,{})
- local CW,CH,GAP,PAD,TOP,STAGE=216,336,16,14,84,168
+ local CW,CH,GAP,PAD,TOP,STAGE=216,336,16,14,92,168
  local WHITE=Color3.new(1,1,1)
  local DEEP=Color3.fromRGB(26,20,44)
  -- (Fourth look, owner, Dec 3: "this looks pretttttty ugly ... i dont think
@@ -474,19 +478,25 @@ function V.stock(o)
  -- fall, so the light end still shifts), the shell large on the light end,
  -- white words on the dark end: the name big, what it does small and
  -- faint, how many you own, and the price on the one button.)
- local function plain(parent,text,size,color,props)
-  local t=Flat.text(parent,text,size,color or WHITE,props)
+ -- (Owner, Dec 4, of the Shield Shop and then "all shop panels": "just maek
+ -- the text black with no outline and larger". So the world behind goes
+ -- pale, not dark; a card runs from its rarity's colour down into pale
+ -- paper, not into dark; and every word is black, a size up.)
+ local INK=Color3.fromRGB(24,22,30)
+ local PALE=Color3.fromRGB(246,242,236)
+ local function plain(parent,text,size,_color,props)
+  local t=Flat.text(parent,text,size,INK,props)
   t.FontFace=props and props.FontFace or Flat.HEAVY
   return t
  end
- local title=plain(panel,'SHELL SHOP',32,WHITE,{Name='Title',Size=UDim2.new(1,-200,0,40),ZIndex=3})
+ local title=plain(panel,'SHELL SHOP',40,INK,{Name='Title',Size=UDim2.new(1,-290,0,48),ZIndex=3})
  -- "Restocks in 4:32".
- local timer=plain(panel,'',15,WHITE,{Name='Restock',FontFace=Flat.SANS_BOLD,TextTransparency=.25,Position=UDim2.fromOffset(1,40),Size=UDim2.new(1,0,0,22),ZIndex=3})
- local close=Flat.button(panel,{size=UDim2.fromOffset(40,40),color=FC.soot,mesh='ember',onClick=function() self:close() end})
+ local timer=plain(panel,'',20,INK,{Name='Restock',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(1,50),Size=UDim2.new(1,0,0,26),ZIndex=3})
+ local close=Flat.button(panel,{size=UDim2.fromOffset(48,48),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  Flat.cross(close.root,FC.bone,2)
- local wallet=plain(panel,'$0',26,Flat.VIVID.cash,{Name='Wallet',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
-  Position=UDim2.new(1,-56,0,0),Size=UDim2.fromOffset(200,40),ZIndex=3})
+ local wallet=plain(panel,'$0',32,INK,{Name='Wallet',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
+  Position=UDim2.new(1,-64,0,0),Size=UDim2.fromOffset(220,48),ZIndex=3})
  local shownMoney=0
  local function now() return workspace:GetServerTimeNow() end
  local function balance() local p=o.profile();return p and Shops.balance(p,'Quartz') or 0 end
@@ -511,8 +521,8 @@ function V.stock(o)
   local W,H=cols*CW+(cols-1)*GAP,TOP+lines*CH+(lines-1)*GAP
   panel.Size=UDim2.fromOffset(W,H)
   scale.Scale=math.min(1,(v.X-32)/W,(v.Y-32)/H)
-  title.TextSize=cols<n and 26 or 32
-  wallet.Size=UDim2.fromOffset(cols<n and 150 or 200,40);wallet.TextSize=cols<n and 22 or 26
+  title.TextSize=cols<n and 28 or 40
+  wallet.Size=UDim2.fromOffset(cols<n and 150 or 220,48);wallet.TextSize=cols<n and 24 or 32
   for i,row in ipairs(list) do
    row.base=UDim2.fromOffset(((i-1)%cols)*(CW+GAP),TOP+((i-1)//cols)*(CH+GAP))
    row.cell.Position=row.base
@@ -537,21 +547,21 @@ function V.stock(o)
  -- A card's fall of colour: its rarity light at the top, itself, then dark.
  local function fall(color)
   return ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.38)),ColorSequenceKeypoint.new(.34,color),
-   ColorSequenceKeypoint.new(.66,color:Lerp(DEEP,.72)),ColorSequenceKeypoint.new(1,DEEP)})
+   ColorSequenceKeypoint.new(.66,color:Lerp(PALE,.78)),ColorSequenceKeypoint.new(1,PALE)})
  end
  local SLATE=Color3.fromRGB(150,158,178)
  local function chip(cell,text,right)
-  local c=fnew('Frame',cell,{BackgroundColor3=DEEP,BackgroundTransparency=.45,AnchorPoint=Vector2.new(right and 1 or 0,0),
+  local c=fnew('Frame',cell,{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,AnchorPoint=Vector2.new(right and 1 or 0,0),
    Position=right and UDim2.new(1,-10,0,10) or UDim2.fromOffset(10,10),Size=UDim2.fromOffset(0,22),AutomaticSize=Enum.AutomaticSize.X,ZIndex=8})
   fnew('UIPadding',c,{PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)})
-  return plain(c,text,12,WHITE,{FontFace=Flat.MONO_BOLD,Size=UDim2.fromOffset(0,22),AutomaticSize=Enum.AutomaticSize.X,ZIndex=9})
+  return plain(c,text,13,INK,{FontFace=Flat.MONO_BOLD,Size=UDim2.fromOffset(0,22),AutomaticSize=Enum.AutomaticSize.X,ZIndex=9})
  end
  for i,line in ipairs(Shops.STOCK) do
   local tier=Shops.STOCK_TIERS[line.tier]
   -- (Common's white would be a white card: it is slate.)
   local color=line.tier==1 and SLATE or Color3.fromRGB(unpack(tier.color))
-  local cell=fnew('Frame',panel,{Name=line.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=DEEP,ZIndex=4,ClipsDescendants=true})
-  local face=Flat.mesh(cell,'paper');cell.BackgroundColor3=DEEP
+  local cell=fnew('Frame',panel,{Name=line.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
+  local face=Flat.mesh(cell,'paper');cell.BackgroundColor3=PALE
   local grad=fnew('UIGradient',face,{Rotation=90,Color=fall(color)})
   local row={line=line,cell=cell,face=face,grad=grad,color=color,spin=0,seed=i*1.7,on=true}
   -- The shell.
@@ -564,9 +574,9 @@ function V.stock(o)
   -- What this round left you.
   row.left=chip(cell,'',true)
   plain(cell,(line.title:gsub(' Shell$','')),24,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+40),Size=UDim2.new(1,-PAD*2-64,0,28),ZIndex=8})
-  row.own=plain(cell,'',12,WHITE,{Name='Own',FontFace=Flat.MONO_BOLD,TextTransparency=.4,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
+  row.own=plain(cell,'',14,INK,{Name='Own',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
    Position=UDim2.new(1,-PAD,0,STAGE+46),Size=UDim2.fromOffset(64,20),ZIndex=8})
-  plain(cell,line.blurb,13,WHITE,{Name='Blurb',FontFace=Flat.SANS,TextTransparency=.3,Position=UDim2.fromOffset(PAD,STAGE+70),Size=UDim2.new(1,-PAD*2,0,34),
+  plain(cell,line.blurb,15,INK,{Name='Blurb',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+70),Size=UDim2.new(1,-PAD*2,0,34),
    TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=8})
   row.buy=Flat.button(cell,{text='',textSize=20,size=UDim2.new(1,-PAD*2,0,44),mesh='mint',font=Flat.HEAVY,onClick=function() buy(row) end})
   row.buy.root.Name='Buy';row.buy.root.AnchorPoint=Vector2.new(0,1);row.buy.root.Position=UDim2.new(0,PAD,1,-PAD);row.buy.root.ZIndex=8
@@ -611,7 +621,7 @@ function V.stock(o)
    -- shell faint, and says so.)
    local locked=why=='Locked'
    row.left.Text=on and (left..' LEFT') or locked and 'LOCKED' or 'NONE'
-   row.left.TextColor3=on and WHITE or locked and WHITE or RED
+   row.left.TextColor3=on and INK or locked and INK or Color3.fromRGB(190,40,52)
    local entry=Shops.GEAR_BY_ID[line.gear]
    local most=line.starter and math.min(entry.max,tonumber(p.starterDrones) or entry.max) or entry.max
    row.own.Text=locked and '' or ('OWN '..Shops.gearLevel(p,line.gear)..'/'..most)
@@ -619,7 +629,7 @@ function V.stock(o)
    -- The button is the price: mint when you can pay, dark with the price in
    -- red when you cannot, and why when there is none for you.
    if not self.pending[line.id] then row.buy.set(on and Flat.money(price) or string.upper(why or 'No stock')) end
-   row.buy.label.TextSize=on and 20 or 13
+   row.buy.label.TextSize=on and 22 or 14
    row.buy.set(nil,DEEP,afford and Flat.ON_MESH.mint or (on and RED or WHITE),afford)
    row.buy.root.BackgroundTransparency=afford and 0 or .35
    row.buy.label.TextTransparency=(on or afford) and 0 or .5

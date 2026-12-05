@@ -69,6 +69,9 @@ end
 S.PAD_STAR={y=4.4,up=8,side=5,width=.7,ray=.3,core=3.2,near=1.45}
 -- A pad beam's transparency along its length: clear at its foot, in over
 -- the first twentieth, thinning out to nothing at the station.
+-- The middle pad and the ones you open later (S.mount; owner, Dec 4).
+S.PAD_MAIN={star=1.7,lamp=2.8,post=5,wide=1.8,out=3.4,range=44,bright=6,halo=12,beam=2.2}
+S.PAD_LATER={star=.7,lamp=1.3,post=2.4,wide=1,out=2,range=18,bright=3,halo=5,beam=.7}
 function S.padBeamFade(t)
  return NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.05,t),NumberSequenceKeypoint.new(.6,t+(1-t)*.35),NumberSequenceKeypoint.new(1,1)})
 end
@@ -85,8 +88,22 @@ function S.mount(D,map)
   local x,z=site[1],site[2]
   local m=Instance.new('Model');m.Name='Pad'..i
   m:SetAttribute('PadIndex',i)
+  -- (Owner, Dec 4: "differentiate the main teleport pad where you drop down. it
+  -- should look more prominent": the middle pad stands on a wide dark base with a
+  -- lit mint ring round the disc, its post is taller, its ball, light, star and
+  -- beam larger. The pads you open later are the small ones: a lower ball, a
+  -- smaller star, a thinner beam.)
+  local main=i==1
+  local K=main and S.PAD_MAIN or S.PAD_LATER
+  m:SetAttribute('Main',main);m:SetAttribute('Star',K.star);m:SetAttribute('Lamp',K.lamp)
   local disc=part(m,'Disc',Vector3.new(.44,E.r*2,E.r*2),CFrame.new(x,top+.2,z)*CFrame.Angles(0,0,math.pi/2),PAD)
   disc.Shape=Enum.PartType.Cylinder;disc.CanCollide=true
+  if main then
+   local base=part(m,'Base',Vector3.new(.2,(E.r+5)*2,(E.r+5)*2),CFrame.new(x,top+.1,z)*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(58,62,70))
+   base.Shape=Enum.PartType.Cylinder;base.CanCollide=true
+   local ring=part(m,'Ring',Vector3.new(.3,(E.r+1.4)*2,(E.r+1.4)*2),CFrame.new(x,top+.15,z)*CFrame.Angles(0,0,math.pi/2),MINT,Enum.Material.Neon)
+   ring.Shape=Enum.PartType.Cylinder;ring.CanCollide=false;ring.CanQuery=false;ring.CanTouch=false;ring.CastShadow=false
+  end
   -- (Dec 3, third pass: "those cylinders should not even be a thing. instead
   -- there should be beams with the pointy lens flare at the bottom. and when
   -- you get closer, those fade, revealing the pad (no cylinder around it)
@@ -104,16 +121,17 @@ function S.mount(D,map)
   -- and beam stand over the ball: it is their source.)
   local out=Vector3.new(x,0,z)
   out=out.Magnitude>1 and out.Unit or Vector3.xAxis
-  local px,pz=x+out.X*(E.r+2.2),z+out.Z*(E.r+2.2)
-  local post=part(m,'Post',Vector3.new(1.2,3,1.2),CFrame.new(px,top+1.5,pz),Color3.fromRGB(92,96,104))
+  local px,pz=x+out.X*(E.r+K.out),z+out.Z*(E.r+K.out)
+  local PH=K.post
+  local post=part(m,'Post',Vector3.new(K.wide,PH,K.wide),CFrame.new(px,top+PH/2,pz),Color3.fromRGB(92,96,104))
   post.CanCollide=true
-  local cap=part(m,'PostCap',Vector3.new(1.5,.25,1.5),CFrame.new(px,top+3.12,pz),MINT,Enum.Material.Neon)
+  local cap=part(m,'PostCap',Vector3.new(K.wide+.3,.25,K.wide+.3),CFrame.new(px,top+PH+.12,pz),MINT,Enum.Material.Neon)
   cap.CanCollide=false;cap.CanQuery=false;cap.CanTouch=false;cap.CastShadow=false
-  local lamp=part(m,'Lamp',Vector3.new(1.7,1.7,1.7),CFrame.new(px,top+5,pz),Color3.fromRGB(214,255,232),Enum.Material.Neon)
+  local lamp=part(m,'Lamp',Vector3.one*K.lamp,CFrame.new(px,top+PH+1.2+K.lamp*.5,pz),Color3.fromRGB(214,255,232),Enum.Material.Neon)
   lamp.Shape=Enum.PartType.Ball;lamp.CanCollide=false;lamp.CanQuery=false;lamp.CanTouch=false;lamp.CastShadow=false
   lamp:SetAttribute('Rest',lamp.Position)
-  local glow=Instance.new('PointLight');glow.Color=MINT;glow.Range=26;glow.Brightness=4;glow.Shadows=false;glow.Parent=lamp
-  local halo=Instance.new('BillboardGui');halo.Name='Halo';halo.Size=UDim2.fromScale(7,7);halo.LightInfluence=0;halo.ResetOnSpawn=false
+  local glow=Instance.new('PointLight');glow.Color=MINT;glow.Range=K.range;glow.Brightness=K.bright;glow.Shadows=false;glow.Parent=lamp
+  local halo=Instance.new('BillboardGui');halo.Name='Halo';halo.Size=UDim2.fromScale(K.halo,K.halo);halo.LightInfluence=0;halo.ResetOnSpawn=false
   local soft=Instance.new('ImageLabel');soft.BackgroundTransparency=1;soft.Size=UDim2.fromScale(1,1)
   soft.Image='rbxasset://textures/ui/AvatarExperience/glowLight.png';soft.ImageColor3=MINT;soft.ImageTransparency=.45;soft.Parent=halo
   halo.Parent=lamp
@@ -139,13 +157,13 @@ function S.mount(D,map)
   local a1=Instance.new('Attachment');a1.Name='Head';a1.Position=Vector3.new(0,h,0);a1.Parent=base
   for _,b in ipairs({{'Glow',1.3,MINT,.88},{'Core',.4,Color3.fromRGB(226,255,238),.3}}) do
    local beam=Instance.new('Beam');beam.Name=b[1];beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=20 -- (one segment only reads the ends, both clear: no beam)
-   beam.Width0=b[2];beam.Width1=b[2]*.5;beam.Color=ColorSequence.new(b[3]);beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=2
+   beam.Width0=b[2]*K.beam;beam.Width1=b[2]*.5*K.beam;beam.Color=ColorSequence.new(b[3]);beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=2
    beam:SetAttribute('Base',b[4])
    beam.Transparency=S.padBeamFade(b[4])
    beam.Parent=base
   end
   local centre=Instance.new('Attachment');centre.Name='StarCentre';centre.Position=Vector3.new(0,STAR_Y,0);centre.Parent=base
-  local bb=Instance.new('BillboardGui');bb.Name='Core';bb.Size=UDim2.fromScale(S.PAD_STAR.core,S.PAD_STAR.core);bb.StudsOffsetWorldSpace=Vector3.new(0,STAR_Y,0)
+  local bb=Instance.new('BillboardGui');bb.Name='Core';bb.Size=UDim2.fromScale(S.PAD_STAR.core*K.star,S.PAD_STAR.core*K.star);bb.StudsOffsetWorldSpace=Vector3.new(0,STAR_Y,0)
   bb.LightInfluence=0;bb.ResetOnSpawn=false
   local dot=Instance.new('ImageLabel');dot.Name='Fade';dot.BackgroundTransparency=1;dot.Size=UDim2.fromScale(1,1)
   dot.Image='rbxasset://textures/ui/AvatarExperience/glowLight.png';dot.ImageColor3=Color3.fromRGB(232,255,242);dot.ImageTransparency=.35;dot.Parent=bb
@@ -153,7 +171,7 @@ function S.mount(D,map)
   for i,off in ipairs({Vector3.new(0,UP,0),Vector3.new(0,-UP,0),Vector3.new(SIDE,0,0),Vector3.new(-SIDE,0,0)}) do
    local tip=Instance.new('Attachment');tip.Name='StarTip'..i;tip.Position=centre.Position+off;tip.Parent=base
    local ray=Instance.new('Beam');ray.Name='Star'..i;ray.Attachment0=centre;ray.Attachment1=tip;ray.FaceCamera=true;ray.Segments=8
-   ray.Width0=S.PAD_STAR.width;ray.Width1=0;ray.Color=ColorSequence.new(Color3.fromRGB(232,255,242));ray.LightEmission=1;ray.LightInfluence=0;ray.Brightness=1.6
+   ray.Width0=S.PAD_STAR.width*K.star;ray.Width1=0;ray.Color=ColorSequence.new(Color3.fromRGB(232,255,242));ray.LightEmission=1;ray.LightInfluence=0;ray.Brightness=1.6
    ray.Transparency=S.padRayFade(S.PAD_STAR.ray);ray:SetAttribute('Star',i)
    ray.Parent=base
   end
@@ -1015,7 +1033,7 @@ function S.padGlow(map,player)
     local w=math.noise(now*.9,n*7.3)+.5*math.noise(now*2.3,n*3.1+9)
     -- (a LOT more subtle: a few percent, slow)
     local dim=(.02+.05*far)*math.clamp(.5+w,0,1)
-    local size=(1+(.01+.015*far)*w)*(1+(P.near-1)*math.clamp((600-d)/450,0,1))
+    local size=(1+(.01+.015*far)*w)*(1+(P.near-1)*math.clamp((600-d)/450,0,1))*(m:GetAttribute('Star') or 1)
     -- the ball swells and brightens while you stand on its pad
     local lamp=m:FindFirstChild('Lamp')
     if lamp then
@@ -1026,11 +1044,12 @@ function S.padGlow(map,player)
       if math.abs(want-have)<.005 then have=want end
       charge[m]=have
       local pulse=1+.08*have*math.sin(now*(8+14*have))
-      lamp.Size=Vector3.one*1.7*(1+1.1*have)*pulse
+      local L=m:GetAttribute('Lamp') or 1.7;local big=L/1.7
+      lamp.Size=Vector3.one*L*(1+1.1*have)*pulse
       local light=lamp:FindFirstChildOfClass('PointLight')
-      if light then light.Brightness=4+6*have;light.Range=26+16*have end
+      if light then light.Brightness=(4+6*have)*math.max(.75,big);light.Range=(26+16*have)*big end
       local halo=lamp:FindFirstChild('Halo')
-      if halo then halo.Size=UDim2.fromScale(7+7*have,7+7*have) end
+      if halo then halo.Size=UDim2.fromScale((7+7*have)*big,(7+7*have)*big) end
      end
      -- it floats: a slow bob over its post
      local rest=lamp:GetAttribute('Rest')

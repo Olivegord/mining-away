@@ -1,3 +1,13 @@
+## December 4 (later) — shop words, the bay's description panel, a ground sell station, the main pad
+
+Owner quotes in `docs/OWNER_REQUIREMENTS.md`. Sources only; compiled (`tools/studio_compile_check.py`), **not played by an agent, not published**.
+
+- **Shop words** (`src/ShopView.lua`): Gear Shop and Shell Shop words are near-black with no outline and larger (the Shell Shop's veil and cards are pale so black reads), as the Shield Shop's already were.
+- **Drone Bay** (`src/DroneBayView.lua`): the right panel is one description. A pressed shell or formula fills it (the thing turning large, its name, its words at 17, the one button); the slots are hidden then. With nothing pressed it describes the picked drone and shows its slots. A backpack thing pressed with no drone picked opens the panel too (`B:checkInfo`, `B:thingTitle`, `B:paintInfo`).
+- **Ground sell station** (`DigCube.SELL` = 30 studs from the middle pad, `ShopStands.groundSell`, `scene.groundSell`): the red sell kiosk again, built in play beside the middle pad (a red block with a SELL sign until the model loads). It is in every sell list: `scene.sellStationNear`, `sellBackpack`, `scene.towGems`, and the selling helpers' `stations()`, so on the ground they fly to it. Its ground is never dug.
+- **Pads** (`SkyStation.PAD_MAIN`, `PAD_LATER`, `S.mount`, `S.padGlow`): the middle pad has a wide dark base, a lit mint ring, a taller post, a larger ball, light, star and beam; the ten others are smaller than before.
+- To check in Play: the kiosk's place and facing by the pad; the main pad's star size from the deck; the bay panel on a narrow screen.
+
 ## December 4 (map) — the station's flicker: no two faces on one plane
 
 Owner, Dec 4: "there is INSANE z fighting and flickering in the space station. go union piecies or other things to fix". Applied in shared Edit, canonical sha256 `7689c604…`. **Not published.** Seen by an agent in two Edit screenshots (from straight above and from a plot); flicker itself only shows in motion and was **not** watched in Play.
