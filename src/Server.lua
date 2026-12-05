@@ -6501,6 +6501,23 @@ function scene.itemUse(p,payload)
  if not root or p.busy or now<(p.itemAt or 0) then return end
  local flat=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z).Magnitude
  if flat>Items.THROW+2 or math.abs(point.Y-root.Position.Y)>40 then return end
+ -- (Blind playtest, Dec 5: a Gravity Well thrown onto the landing plot took
+ -- its charge and did nothing. Where its whole reach is ground that is
+ -- never dug, DigCube.inLandmark, it is not spent.)
+ do
+  local reach=math.max(tonumber(item.radius) or 0,tonumber(item.reach) or 0)
+  local at=point
+  if item.use=='aim' then
+   local dir=Vector3.new(point.X-root.Position.X,0,point.Z-root.Position.Z)
+   if dir.Magnitude<1 then dir=Vector3.new(root.CFrame.LookVector.X,0,root.CFrame.LookVector.Z) end
+   dir=dir.Magnitude>1e-3 and dir.Unit or Vector3.zAxis
+   at=root.Position+dir*(3+(tonumber(item.length) or 0));reach=0
+  end
+  if DigCube.inLandmark(at.X,at.Z,-reach) and DigCube.inLandmark(point.X,point.Z,-reach) then
+   p.itemAt=now+.35
+   notice(p,'Solid stone here · use it out on the grass');return
+  end
+ end
  if not Items.take(data(p),kind) then notice(p,'No '..item.name..' left');return end
  scene.orderTick(p,'item',1)
  p.itemAt=now+.35;p.dirty=true;p.publishDirty=true

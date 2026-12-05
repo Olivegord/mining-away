@@ -128,6 +128,8 @@ function Sale:show(batch)
  local card=Instance.new('Frame');card.Name='OreSaleTotal'
  card.AnchorPoint=Vector2.new(.5,0);card.Position=UDim2.new(.5,0,.12,0)
  card.Size=UDim2.new(1,-32,0,150);card.BackgroundTransparency=1;card.Parent=self.refs.gui
+ -- (The intro's line stands aside while a sale reads out: TutorialView, MA_SaleUntil.)
+ self.refs.player:SetAttribute('MA_SaleUntil',os.clock()+60)
  local limit=Instance.new('UISizeConstraint');limit.MaxSize=Vector2.new(620,150);limit.Parent=card
  local totalBox=Instance.new('Frame');totalBox.BackgroundTransparency=1;totalBox.Size=UDim2.new(1,0,0,78);totalBox.Parent=card
  local scale=Instance.new('UIScale');scale.Parent=totalBox
@@ -231,6 +233,7 @@ function Sale:clear()
  if not batch then return end
  self:credit(batch)
  if batch.gui then batch.gui:Destroy() end
+ self.refs.player:SetAttribute('MA_SaleUntil',math.max(os.clock()+.4,math.min(tonumber(self.refs.player:GetAttribute('MA_SaleUntil')) or 0,os.clock()+3)))
  for _,rock in ipairs(batch.rocks or {}) do rock.ore:Destroy() end
  self.batch=nil
 end
@@ -417,6 +420,7 @@ function Sale:cashOut(receipt)
   if onScreen then origin=Vector2.new(v.X,v.Y)-inset end
  end
  local cash={receipt=receipt,amounts=amounts,start=os.clock(),coins={},reduced=reduced,landed=0,paid=0}
+ self.refs.player:SetAttribute('MA_SaleUntil',math.max(tonumber(self.refs.player:GetAttribute('MA_SaleUntil')) or 0,os.clock()+1.6))
  if root then
   RoleVisuals.ImpactParticles(root.Position+Vector3.yAxis*1.5,COIN,1,'CrystalBreak',nil,nil,nil,.6)
   self.refs.audio:play('sale_finish',root.Position,{level=.9})

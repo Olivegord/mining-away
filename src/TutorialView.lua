@@ -268,7 +268,10 @@ function T.new(o: any)
  RunService.RenderStepped:Connect(function(dt)
   local info=type(step)=='number' and T.STEPS[step]
   -- (Not over an open shop: its line lay across the Shield Shop's map.)
-  local want=(info and player:GetAttribute('MA_TitleUp')~=true and not (o.shopOpen and o.shopOpen())) and true or false
+  -- (Blind playtest, Dec 5: the sale's number, its count and the next step's
+  -- line landed on each other. The line waits for the sale: SaleView.)
+  local selling=os.clock()<(tonumber(player:GetAttribute('MA_SaleUntil')) or 0)
+  local want=(info and player:GetAttribute('MA_TitleUp')~=true and not selling and not (o.shopOpen and o.shopOpen())) and true or false
   if gui.Enabled~=want then gui.Enabled=want end
   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
   local target: Vector3?=nil

@@ -164,7 +164,9 @@ end
 -- The join tutorial's beam arrow and line of text (Server scene.tutorialTick).
 do
  local ok,err=pcall(Presentation.Tutorial.new,{player=player,world=world,localFX=localFX,
-  shopOpen=function() return (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) end})
+  -- (and the shell shop and the bay: its words showed between their cards)
+  shopOpen=function() return (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen())
+   or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) end})
  if not ok then warn('[Tutorial] '..tostring(err)) end
 end
 -- The order log (Shops.Orders, Presentation.Orders): the Foreman's line and the day's three.
@@ -465,6 +467,83 @@ do
   faded=t
   for _,item in ipairs(character:GetDescendants()) do
    if item:IsA('BasePart') or item:IsA('Decal') then item.LocalTransparencyModifier=t end
+  end
+ end)
+end
+-- The kiosks and the bay no longer push the camera (above), so it can end
+-- up behind or inside one (blind playtest, Dec 5: landing beside the ground
+-- seller the whole screen was its red inside; at the station's seller half
+-- of it). A building standing between you and the camera goes see-through
+-- on this client while it does, and comes back after.
+do
+ local map=world:FindFirstChild('Map')
+ local seen={} -- [Instance]={parts,cf,size,t,at}
+ local scanAt=0
+ local function watch(inst)
+  if seen[inst] then return end
+  seen[inst]={t=0,at=0}
+ end
+ local function scan()
+  map=map or world:FindFirstChild('Map')
+  if not map then return end
+  for _,c in ipairs(map:GetChildren()) do
+   if (c:IsA('Model') and c.Name:sub(-5)=='Kiosk') or (c:IsA('BasePart') and c.Name=='DroneBay') then watch(c) end
+  end
+  for inst in pairs(seen) do if not inst.Parent then seen[inst]=nil end end
+ end
+ local function box(inst,e,clock)
+  if e.cf and clock<e.at then return end
+  e.at=clock+2
+  if inst:IsA('Model') then
+   e.cf,e.size=inst:GetBoundingBox()
+   e.parts={}
+   for _,d in ipairs(inst:GetDescendants()) do if d:IsA('BasePart') or d:IsA('Decal') or d:IsA('Texture') then table.insert(e.parts,d) end end
+  else
+   e.cf,e.size=inst.CFrame,inst.Size
+   e.parts={inst}
+  end
+ end
+ -- Does the segment a..b pass through the box (slab test in its own space)?
+ local function crosses(cf,size,a,b)
+  local la,lb=cf:PointToObjectSpace(a),cf:PointToObjectSpace(b)
+  local d=lb-la
+  local t0,t1=0,1
+  for _,axis in ipairs({'X','Y','Z'}) do
+   local h=size[axis]*.5+.5
+   local o,v=la[axis],d[axis]
+   if math.abs(v)<1e-6 then
+    if o<-h or o>h then return false end
+   else
+    local n,f=(-h-o)/v,(h-o)/v
+    if n>f then n,f=f,n end
+    t0=math.max(t0,n);t1=math.min(t1,f)
+    if t0>t1 then return false end
+   end
+  end
+  -- (more than a corner of it: standing under its awning does not count)
+  return (t1-t0)*d.Magnitude>4
+ end
+ RunService:BindToRenderStep('MiningAwaySeeThrough',Enum.RenderPriority.Camera.Value+2,function(dt)
+  local character,camera=player.Character,workspace.CurrentCamera
+  local root=character and character:FindFirstChild('HumanoidRootPart')
+  if not root or not camera then return end
+  local clock=os.clock()
+  if clock>=scanAt then scanAt=clock+1;scan() end
+  local eye,at=camera.CFrame.Position,root.Position+Vector3.yAxis*1.5
+  for inst,e in pairs(seen) do
+   -- (only those near enough to matter)
+   local pos=inst:IsA('Model') and inst:GetPivot().Position or inst.Position
+   local near=(pos-at).Magnitude<90
+   local want=0
+   if near then
+    box(inst,e,clock)
+    if e.cf and crosses(e.cf,e.size,at,eye) then want=.82 end
+   end
+   if want~=e.t then
+    local t=e.t+math.clamp(want-e.t,-dt*5,dt*5)
+    e.t=t
+    if e.parts then for _,part in ipairs(e.parts) do if part.Parent then part.LocalTransparencyModifier=t end end end
+   end
   end
  end)
 end

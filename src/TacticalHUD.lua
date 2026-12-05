@@ -1545,7 +1545,9 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    -- down onto the toolbar and off the screen. They stand in a column of
    -- their own, left of the two every player has.)
    local testers=e.key=='tutorial' or e.key=='loadout'
-   if on and testers then e.button.root.Position=UDim2.fromOffset(WIDTH-152,nT*80);nT+=1
+   -- (Blind playtest, Dec 5: the second one, a row down, sat under the
+   -- orders' bars. Both stand in the top row, leftward of MUSIC.)
+   if on and testers then e.button.root.Position=UDim2.fromOffset(WIDTH-152-nT*80,0);nT+=1
    elseif on and e.right then e.button.root.Position=UDim2.fromOffset(WIDTH-72,nR*80);nR+=1
    elseif on then e.button.root.Position=UDim2.fromOffset(0,n*80);n+=1 end
   end
