@@ -1,3 +1,11 @@
+## December 4 (map) — plain boosters, no gaps beside them, the ring's underside covered
+
+Owner, Dec 4: "make it less complicated! remove the 4 tiny black squares and make the thursters white with a blue glow, not multiple rings. i also dont like seeing the plots from the bottom. make sure that the bottom is covered. i also dont like the gap between the thursters and teh rest of the ring". Applied in shared Edit, canonical sha256 `59ee36ba…`. **Not published.** Seen by an agent in one Edit screenshot from below.
+
+- **This replaces the booster detail in the entry below** (`tools/studio_station_belly.lua`, saver `tools/refresh_station_belly.py`). A `Booster` is now: one keel block over the whole opening (the old one was 20 short at each end, which was the gap), a cover plate with cut corners, one inset frame, a Neon blue back plate with the PointLight (the glow), three plain white Neon thrusters (the middle one bigger; no rings, lips or cores), four plain brackets (no bolts). Still let into the keel, mouth level with its underside.
+- `Map.SkyStation.MainRing.Belly`: a plain plate under the ring from the glass's edge (66 out) to the keel (181), top 689.5, and a lip up to the glass's hoop. From below the plot decks, their frames and the deck's underside are hidden; the glass floor and the hole still look down through the middle.
+- The old station is in `ServerStorage.StationBellyArchive`.
+
 ## December 4 (map) — the boosters are let into the ring's underside
 
 Owner, Dec 4, of the pods below: "these should be inset into the bottom of the ring, not sticking out like feet"; "and remove those silly beam parts under it". Applied in shared Edit, canonical sha256 `5f0b0d48…`. **Not published.** Seen by an agent in one Edit screenshot from below.
