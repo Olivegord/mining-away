@@ -289,7 +289,7 @@ function B.new(ctx)
  self.act=F.button(side,{text='',textSize=13,size=UDim2.fromOffset(120,40),mesh='mint',onClick=function() self:doAct() end})
  self.act.root.Name='Act';self.act.root.ZIndex=8
  -- (Opened from the HUD's square you only look.)
- self.lock=F.text(side,'Change drones at the Drone Bay',12,F.C.ash,{Name='Lock',ZIndex=8,TextXAlignment=Enum.TextXAlignment.Center,Visible=false})
+ self.lock=F.text(side,'Looking only  ·  change drones at the Drone Bay building',12,F.C.ash,{Name='Lock',ZIndex=8,TextXAlignment=Enum.TextXAlignment.Center,Visible=false})
  -- The backpack: a hairline, then a row of shells and a row of formulas.
  local bag=F.new('Frame',panel,{Name='Backpack',BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=3})
  F.block(bag,F.C.bone,{Name='Rule',Size=UDim2.new(1,0,0,1),BackgroundTransparency=.8,ZIndex=3})

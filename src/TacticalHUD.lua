@@ -433,13 +433,15 @@ function HUD.new(refs: any)
    return nil
   end)
   add('music','MUSIC','mint',true,function(art,tone) return F.soundMark(art,tone) end)
-  add('tutorial','HELP','paper',true,function(art,tone)
+  -- (Testers only. Playtest, Dec 4: it read HELP and gave none; it starts
+  -- and leaves the intro.)
+  add('tutorial','INTRO','paper',true,function(art,tone)
    F.text(art,'?',24,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center})
    return nil
   end)
   -- (Testers, owner Dec 3: "a test button to get back the default
   -- loadout": out of the intro, every drone flying in its shell.)
-  add('loadout','RESET','ember',true,function(art,tone)
+  add('loadout','FLEET','ember',true,function(art,tone)
    for i=0,2 do F.block(art,tone,{Position=UDim2.fromOffset(2+i*9,4+(2-i)*5),Size=UDim2.fromOffset(6,16-(2-i)*5)}) end
    return nil
   end)
@@ -1518,7 +1520,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  if self.menu then
   local calls=self.menuCalls
   local tester=calls~=nil and calls.tester~=nil and calls.tester()==true
-  local n,nR=0,0
+  local n,nR,nT=0,0,0
   -- (Owner, Dec 3: the intro opens the game one piece at a time; "then the
   -- inventory button appears with a long animation".) While MA_Tutorial is
   -- a step, BAY, DRONES and ORDERS are not there; when it ends, BAY comes in
@@ -1531,7 +1533,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    local gated=e.key=='bay' or e.key=='drones' or e.key=='orders'
    local on=((e.key~='tutorial' and e.key~='loadout') or tester) and not (gated and intro) and not (self.revealing and gated and e.key~='bay')
    e.button.root.Visible=on
-   if on and e.right then e.button.root.Position=UDim2.fromOffset(WIDTH-72,nR*80);nR+=1
+   -- (Playtest, Dec 4: the two testers' buttons pushed ORDERS and its list
+   -- down onto the toolbar and off the screen. They stand in a column of
+   -- their own, left of the two every player has.)
+   local testers=e.key=='tutorial' or e.key=='loadout'
+   if on and testers then e.button.root.Position=UDim2.fromOffset(WIDTH-152,nT*80);nT+=1
+   elseif on and e.right then e.button.root.Position=UDim2.fromOffset(WIDTH-72,nR*80);nR+=1
    elseif on then e.button.root.Position=UDim2.fromOffset(0,n*80);n+=1 end
   end
   self.menuBy.orders.mark.Visible=self.ordersOpen==true
@@ -1651,7 +1658,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    local deposit=Players.LocalPlayer:GetAttribute('MA_PlotDeposit')
    local plotted=Players.LocalPlayer:GetAttribute('MA_DigPlot')~=nil
    guidance=Players.LocalPlayer:GetAttribute('MA_Digging')==true and (plotted and (type(deposit)=='string' and (deposit..' below')
-    or 'Vacuum rock, then sell') or 'Dig with the pickaxe')
+    or 'Face rock to vacuum it') or 'Dig with the pickaxe')
     -- Off the field with a cell or more in the bag: sell it (it said "Walk
     -- out to dig" while the tutorial said to sell).
     -- (No "Sell at the shop" line: owner, Nov 29 later.)

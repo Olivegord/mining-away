@@ -270,7 +270,12 @@ function T.new(o: any)
    elseif player:GetAttribute('MA_Digging')~=true then target=fieldSpot() end
    -- On the ground with the station's stands to reach: the nearest pad up.
    local dig=DigCubeView and DigCubeView.DigCube
-   if target and dig and dig.HUB_GROUND_R<=0 and dig.inSky(target.Y) and not dig.inSky(hr.Position.Y) then
+   -- (Playtest, Dec 4: "Sell it" led to a pad and up to the station while the
+   -- ground sell station stood beside you. On the ground, selling is there.)
+   local groundSell=info.target=='Sell' and dig and not dig.inSky(hr.Position.Y)
+    and find('groundSell',function() local g=world:FindFirstChild('GroundSell',true);return g and g:IsA('BasePart') and g or nil end)
+   if groundSell then target=groundSell.Position
+   elseif target and dig and dig.HUB_GROUND_R<=0 and dig.inSky(target.Y) and not dig.inSky(hr.Position.Y) then
     local best,bestD=nil,math.huge
     for _,e in ipairs(dig.EXTRACT.sites) do
      local d=(Vector3.new(e[1],0,e[2])-Vector3.new(hr.Position.X,0,hr.Position.Z)).Magnitude

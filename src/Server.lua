@@ -3668,7 +3668,7 @@ function scene.defaultLoadout(p)
  rebuildFleet(p)
  scene.tutorialTick(p)
  if scene.helpers then scene.helpers:sync(p) end
- notice(p,'Default loadout')
+ notice(p,'Intro off  ·  every drone flying')
 end
 -- The intro's step while it runs (1 dig, 2 sell, 3 shell, 4 equip, 5 dig
 -- again; Profile.TUTORIAL_DONE), else nil. What it has opened: the sell
