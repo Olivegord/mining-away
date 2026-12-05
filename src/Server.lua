@@ -3685,7 +3685,7 @@ function scene.introStep(p)
  if type(step)~='number' or step>=Pro.TUTORIAL_DONE then return nil end
  return step
 end
-scene.INTRO_OPENS={sell=2,stock=3,bay=4,items=6} -- (the bay opens with the shell's step, 4: buying a drone already made a ball to look at)
+scene.INTRO_OPENS={sell=2,bay=3,stock=4,items=6} -- (Dec 5: the drone is bought at the bay, step 3; the shell shop opens for its shell, step 4)
 function scene.introOpen(p,what)
  local step=scene.introStep(p)
  if not step then return true end
@@ -9775,9 +9775,16 @@ end
 -- The Stock Shop (Shops.STOCK): one shell off this round's shelf.
 function scene.buyStock(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
- if not scene.introOpen(p,'stock') then return end
+ -- (Dec 5: a Drone is bought at the drone bay, shells at the shell shop.)
+ local line=type(payload.shellId)=='string' and Shops.STOCK_BY_ID[payload.shellId]
+ if not line then return end
+ if line.at=='bay' then
+  if not scene.introOpen(p,'bay') then return end
+ else
+  if not scene.introOpen(p,'stock') then return end
+  if not atStation(p,shopStations.Stock,20) then notice(p,'Visit the Shell Shop.');return end
+ end
  scene.itemBodies(p) -- (the bay's bodies are laid out before a drone is added to them)
- if not atStation(p,shopStations.Stock,20) then notice(p,'Visit the Stock Shop.');return end
  local round=Shops.stockRound(os.time())
  transact(p,'stock:'..payload.txId,function(copy)
   local ok,result=Shops.buyStock(copy,payload.shellId,round,payload.round,payload.txId,payload.runId)
@@ -9787,7 +9794,7 @@ function scene.buyStock(p,payload)
   -- lies in the bay's backpack until you put it on one. Shops.STOCK.)
   scene.tutorialTick(p)
   if scene.helpers then scene.helpers:sync(p) end
-  if result.gear=='ball' then notice(p,'A drone! Give it a shell at the drone bay')
+  if result.gear=='ball' then notice(p,'A drone! Buy it a shell at the shell shop')
   elseif scene.introStep(p)==nil then notice(p,result.title..' is in your drone bay') end
   refreshStats(p)
   p.player:SetAttribute('MA_GearBought',result.gear..':'..result.level)
@@ -11363,10 +11370,9 @@ RunService.Heartbeat:Connect(function(dt: number)
    if p.digPlotPay then p.digPlotPay=nil;if not p.digPlot then p.digHaul=0 end end
    local units=Pro.cargoUnits(profile)
    scene.tutorialTick(p)
-   if units>0 and healthy(p) and not p.busy and now>=(p.padSellAt or 0) and scene.sellStationNear(p) and not activeAssault(p) then
-    p.padSellAt=now+3
-    sellBackpack(p,false)
-   elseif healthy(p) and characterRoot(p) and scene.autoSellReady(p,profile,units) then sellBackpack(p,true) end
+   -- (Owner, Dec 5: "selling should be pressing a button": walking up to a
+   -- sell station no longer sells; its prompt does, or U beside it.)
+   if healthy(p) and characterRoot(p) and scene.autoSellReady(p,profile,units) then sellBackpack(p,true) end
    if p.publishDirty then p.publishDirty=false;publish(p) end
   end
  end

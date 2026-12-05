@@ -31,9 +31,9 @@ T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
 T.TRAVEL={down={'Jump down the hole','In the middle of the station'},up={'Stand on the teleport pad','It lifts you back to the station'}}
 T.STEPS={
  {text='Dig and vacuum the rock',sub='Fill your bag',target='field'},
- {text='Your bag is full',sub='Sell it',target='Sell'},
- {text='Buy your first drone',sub='The drone shop is open',target='Stock'},
- {text='Buy it a Mining Shell',sub='At the same shop',target='Stock'},
+ {text='Your bag is full',sub='Press E at the sell station',target='Sell'},
+ {text='Buy your first drone',sub='At the drone bay',target='Bay'},
+ {text='Buy it a Mining Shell',sub='At the shell shop',target='Stock'},
  {text='Put the shell on your drone',sub='At the drone bay',target='Bay'},
  {text='Dig again',sub='Something is in the rock',target='field'},
 }
@@ -41,8 +41,8 @@ T.STEPS={
 -- each (99: when the intro is done). `kiosk`: its model, greyed with it.
 T.BUILDINGS={
  {interaction='Sell',kiosk='SellKiosk',opens=2},
- {interaction='Stock',kiosk='StockKiosk',opens=3},
- {interaction='Bay',opens=4},
+ {interaction='Bay',opens=3},
+ {interaction='Stock',kiosk='StockKiosk',opens=4},
  {interaction='StoreBasic',kiosk='BasicKiosk',opens=99},
  {interaction='StoreAdvanced',kiosk='AdvancedKiosk',opens=99},
  {interaction='StoreExpert',kiosk='ExpertKiosk',opens=99},

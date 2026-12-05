@@ -321,6 +321,9 @@ function Stands.groundSell(map,at,toward)
  local frame=CFrame.lookAt(at,Vector3.new(toward.X,at.Y,toward.Z))
  counter.CFrame=frame*CFrame.new(0,counter.Size.Y/2,0)
  addSign(counter,'SELL',2.4)
+ -- (Owner, Dec 5: "selling should be pressing a button".)
+ counter:SetAttribute('Interaction','Sell')
+ local prompt=Instance.new('ProximityPrompt');prompt.ActionText='Sell ore';prompt.ObjectText='SELL';prompt.MaxActivationDistance=14;prompt.RequiresLineOfSight=false;prompt.Parent=counter
  counter.Parent=map
  task.spawn(function()
   local kiosk=loadKiosk('GroundSellKiosk',111229099027603,SELL_SCALE,{Red=Color3.fromRGB(214,48,40),Black=Color3.fromRGB(30,28,30),

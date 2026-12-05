@@ -512,7 +512,7 @@ function V.stock(o)
   local p=o.profile()
   local list={}
   for _,row in ipairs(self.rows) do
-   local on=Shops.stockShown(p or {},row.line)
+   local on=Shops.stockShown(p or {},row.line) and row.line.at==nil -- (the Drone is sold at the drone bay)
    row.cell.Visible=on
    if on then table.insert(list,row) end
   end

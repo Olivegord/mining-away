@@ -259,6 +259,11 @@ function B.new(ctx)
  self.cores=F.cores(head,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,PAD,.5,0),Size=UDim2.fromOffset(0,14),ZIndex=4})
  local close=F.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=F.C.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);F.cross(close.root,F.C.bone,2)
+ -- (Owner, Dec 5: "the shells should be bought in the shell shop . drones
+ -- from elsewhere": here. One button in the title bar buys a bare drone, at
+ -- its next price; painted in refresh.)
+ self.buy=F.button(head,{text='',textSize=13,size=UDim2.fromOffset(176,HEAD),mesh='gold',depth=false,onClick=function() self:buyDrone() end})
+ self.buy.root.Name='BuyDrone';self.buy.root.AnchorPoint=Vector2.new(1,0);self.buy.root.Position=UDim2.new(1,-HEAD,0,0)
  -- The drones.
  local grid=F.new('ScrollingFrame',panel,{Name='Drones',BackgroundTransparency=1,ZIndex=3,ScrollingDirection=Enum.ScrollingDirection.Y,
   ScrollBarThickness=4,ScrollBarImageColor3=F.C.ash,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,Selectable=false,
@@ -870,7 +875,7 @@ function B:refresh()
   local titleW=TextService:GetTextSize(self.title.Text,14,Enum.Font.BuilderSansBold,far).X
   local labelW=TextService:GetTextSize(label,14,Enum.Font.BuilderSansBold,far).X+6
   local x=PAD+titleW+16
-  local room=self.panel.Size.X.Offset-HEAD-PAD-x-10-labelW
+  local room=self.panel.Size.X.Offset-HEAD-PAD-x-10-labelW-(self.viewOnly and 0 or 176)
   local w=self.cores.set(cores,14,math.max(14,room))
   self.cores.root.Position=UDim2.new(0,x,.5,0)
   self.count.Text=label
@@ -882,6 +887,21 @@ function B:refresh()
   if c.d.helper and c.d.conf and not c.live then
    local fx=self.ctx.localFX;local f=fx and fx:FindFirstChild('HelperDrones')
    if f and f:FindFirstChild('Helper_'..c.d.conf.Name) then c.live=true;show(c.view,self:droneModel(c.d)) end
+  end
+ end
+ do
+  local Shops=self.ctx.shops
+  local line=Shops.STOCK_BY_ID and Shops.STOCK_BY_ID.Drone
+  self.buy.root.Visible=line~=nil and not self.viewOnly
+  if line and not self.viewOnly then
+   local left=Shops.stockLeft(p,Shops.stockRound(workspace:GetServerTimeNow()),'Drone')
+   local price=Shops.stockPrice(p,line)
+   local can=left>=1 and Shops.balance(p,'Quartz')>=price
+   local words=left<1 and 'NO ROOM' or ('BUY DRONE  '..F.money(price))
+   if self.buyShown~=words..tostring(can) then
+    self.buyShown=words..tostring(can)
+    self.buy.set(words,can and F.C.soot or F.C.stone,can and F.ON_MESH.gold or F.C.ash,can)
+   end
   end
  end
  self:checkInfo()
@@ -1065,6 +1085,17 @@ function B:update()
 end
 
 ------------------------------------------------------------------ open / close
+-- Buy a bare drone (Shops.STOCK 'Drone'; the server prices and checks it).
+function B:buyDrone()
+ local p=self.ctx.profile()
+ local Shops=self.ctx.shops
+ if not p or self.viewOnly or not self.ctx.buy then return end
+ local left=Shops.stockLeft(p,Shops.stockRound(workspace:GetServerTimeNow()),'Drone')
+ local price=Shops.stockPrice(p,Shops.STOCK_BY_ID.Drone)
+ if left<1 or Shops.balance(p,'Quartz')<price or os.clock()<(self.buyAt or 0) then self:refuse(self.buy.root);return end
+ self.buyAt=os.clock()+.6
+ if self.ctx.buy('Drone') then self:pop(self.buy.root,1.04);self:play('click',{level=.6,pitch=1.3}) else self:refuse(self.buy.root) end
+end
 function B:isOpen() return self.open end
 function B:toggle(station) if self.open then self:close() else self:openBay(station) end end
 -- look: opened from the HUD's square, anywhere, to see and not to change.

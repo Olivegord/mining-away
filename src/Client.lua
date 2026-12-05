@@ -873,7 +873,11 @@ ShopView.areaShop=ShopView.areas({parent=player:WaitForChild('PlayerGui'),audio=
 ShopView.bay=Presentation.Bay.new({parent=player:WaitForChild('PlayerGui'),hud=safeRoot,localFX=localFX,net=command.Parent,
  items=Shops.Items,shops=Shops,flat=Shops.Flat,audio=soundscape,profile=function() return profile end,
  blocked=function() return menusVisible() end,onVisibility=function() syncModalTouch() end,
- send=function(action,payload) command:FireServer(action,payload);return true end})
+ send=function(action,payload) command:FireServer(action,payload);return true end,
+ buy=function(id)
+  if not profile or not profile.run or profile.pendingTransaction then return false end
+  command:FireServer('BuyStock',{txId=tx(),runId=profile.run.id,shellId=id,round=Shops.stockRound(workspace:GetServerTimeNow())});return true
+ end})
 openStars=function()
  if not profile then return end
  local allowed,reason=availability('BuyStarUpgrade')

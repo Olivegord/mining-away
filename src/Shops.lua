@@ -517,7 +517,10 @@ S.STOCK={
  -- then they are just balls that follow you. you can then give them shells":
  -- the Drone is a bare body, Items.addBall; every shell bought lies in the
  -- drone bay's backpack until you put it on one.)
- {id='Drone',gear='ball',grant='ball',title='Drone',blurb='A bare drone. It follows you until you give it a shell',price=10,starter=true,tier=1},
+  -- (Owner, Dec 5: "the shells should be bought in the shell shop . drones
+ -- from elsewhere": the Drone is bought at the drone bay, `at='bay'`, with
+ -- the bay's own button; it is never a card on the shell shop's shelf.)
+ {id='Drone',gear='ball',grant='ball',at='bay',title='Drone',blurb='A bare drone. It follows you until you give it a shell',price=10,starter=true,tier=1},
  {id='Mining',gear='mshell',grant='mining',title='Mining Shell',blurb='Put it on a drone: it digs the rock beside you',price=15,starter=true,tier=1},
  {id='Vacuum',gear='vacbot',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1},
  {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2},
