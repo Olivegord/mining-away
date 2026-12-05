@@ -10806,6 +10806,8 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
   if not ok then return false,0 end
   p.dirty=true;p.publishDirty=true
   scene.orderTick(p,'sell',result.credits)
+  -- (Blind playtest, Dec 4: the cash jumped and nothing said why.)
+  if (result.credits or 0)>0 then notice(p,'Seller drone  ·  +$'..tostring(math.floor(result.credits))) end
   return true,result.credits
  end,
  stations=function()

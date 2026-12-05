@@ -417,6 +417,53 @@ local function restoreCamera(ch)
 end
 player.CameraMaxZoomDistance=60 -- (the zoom-out cap, also before any character)
 connect(player.CharacterAdded,restoreCamera);if player.Character then task.spawn(restoreCamera,player.Character) end
+-- What may push the camera (owner, Dec 4: "fix camera hat issue. i dont like
+-- see through ground, but other stuff liek drones should not push the
+-- camera"). Roblox's Zoom occlusion pulls the camera in for any solid part
+-- its rays can hit. Drones never were (their parts take no ray queries); the
+-- kiosks, shop and bay blocks, plot posts and boards, pad posts and the bike
+-- were. On this client they leave ray queries too: still solid to walk
+-- into, no longer in the camera's way. Rock, the station floor and the
+-- landmarks still stop it, and nothing goes see-through.
+do
+ local map=world:FindFirstChild('Map')
+ local function passes(part)
+  local name=part.Name
+  if part.Parent==map and (name=='StockShop' or name=='DroneBay') then return true end
+  local a=part.Parent
+  while a and a~=map do
+   local n=a.Name
+   if n:sub(-5)=='Kiosk' or n=='HoverBike' or n=='PlotRing' or n=='LegendaryPreviewStand' then return true end
+   if n=='ExtractPads' then return name=='Post' end
+   a=a.Parent
+  end
+  return false
+ end
+ local function pass(d) if d:IsA('BasePart') and d.CanQuery and d.Parent and passes(d) then d.CanQuery=false end end
+ task.spawn(function()
+  map=map or world:WaitForChild('Map',60)
+  if not map then return end
+  for _,d in ipairs(map:GetDescendants()) do pass(d) end
+  connect(map.DescendantAdded,function(d) task.defer(pass,d) end)
+ end)
+ -- When rock does pull the camera in (a pit one cell wide), you fade
+ -- before your hat fills the view: clear from 7 studs, gone by 3.5 (Roblox
+ -- alone starts at 2). You go see-through, the ground never does.
+ local faded=0
+ RunService:BindToRenderStep('MiningAwayCloseFade',Enum.RenderPriority.Camera.Value+1,function()
+  local character,camera=player.Character,workspace.CurrentCamera
+  if not character or not camera then return end
+  local t=0
+  if camera.CameraType==Enum.CameraType.Custom then
+   t=math.clamp((7-(camera.Focus.Position-camera.CFrame.Position).Magnitude)/3.5,0,1)
+  end
+  if t<=0 and faded<=0 then return end
+  faded=t
+  for _,item in ipairs(character:GetDescendants()) do
+   if item:IsA('BasePart') or item:IsA('Decal') then item.LocalTransparencyModifier=t end
+  end
+ end)
+end
 local frame,label,corner=U.frame,U.text,U.corner
 local function button(parent,pos,size,text,callback,color)
  local b=U.button(parent,pos,size,text,function() soundscape:play('click');if callback then callback() end end,color)
@@ -433,7 +480,11 @@ local cargoTrack=frame(hud,UDim2.fromOffset(50,53),UDim2.new(1,-164,0,4),palette
 local cargoFill=frame(cargoTrack,UDim2.fromScale(0,0),UDim2.fromScale(0,1),palette.mineral);corner(cargoFill,3)
 local toast=U.panel(safeRoot,UDim2.fromOffset(0,170),UDim2.fromOffset(420,50),palette.panel,12);toast.Name='Feedback';toast.ZIndex=80;toast.Visible=false
 local notice=label(toast,UDim2.fromOffset(14,6),UDim2.new(1,-28,1,-12),'',13,palette.text,true);notice.TextXAlignment=Enum.TextXAlignment.Center
-ShopView.skin(toast,0,0);notice.FontFace=U.flat.SANS_BOLD;notice.TextSize=17;notice.TextColor3=U.flat.C.bone
+-- No box behind the words (owner, Nov 28; blind playtest, Dec 4: the toast
+-- still sat in one): heavy white words with an ink outline, on the world.
+toast.BackgroundTransparency=1
+for _,c in ipairs(toast:GetChildren()) do if c~=notice then c:Destroy() end end
+notice.FontFace=U.flat.HEAVY;notice.TextSize=20;notice.TextColor3=Color3.new(1,1,1);U.flat.outline(notice,2)
 -- Grow with the text: a two-line notice lost its second line in the fixed 50 px.
 notice:GetPropertyChangedSignal('TextBounds'):Connect(function()
  toast.Size=UDim2.fromOffset(420,math.max(50,math.ceil(notice.TextBounds.Y)+16))

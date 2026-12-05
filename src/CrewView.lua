@@ -497,7 +497,7 @@ function View:buildTools()
   if tool.item then
    -- How many you hold, in the corner opposite the key; lit in the item's colour.
    count=label(ring,'0',18,tool.color);count.Name='Count';count.AnchorPoint=Vector2.new(1,0)
-   count.Position=UDim2.new(1,-8,0,4);count.Size=UDim2.fromOffset(24,20);count.TextXAlignment=Enum.TextXAlignment.Right
+   count.Position=UDim2.new(1,-8,0,4);count.Size=UDim2.fromOffset(32,20);count.TextXAlignment=Enum.TextXAlignment.Right
    count.ZIndex=ring.ZIndex+2
   end
   slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band,mesh=mesh,count=count}
@@ -1112,7 +1112,7 @@ function View:stepPlot(now,root)
    local out=self.tool==id
    if s.count then
     local n=self:itemCount(s.tool.item)
-    s.count.Text=tostring(n)
+    s.count.Text='\u{00D7}'..tostring(n) -- (a count, not another key number)
     s.name.TextTransparency=math.max(n<1 and .55 or 0,s.name.TextTransparency)
     s.count.TextTransparency=s.name.TextTransparency
    end

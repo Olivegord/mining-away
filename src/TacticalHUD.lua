@@ -1225,6 +1225,7 @@ end
 local NUM_FONT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local GO_TOP,GO_BOTTOM=Color3.fromRGB(150,255,170),Color3.fromRGB(40,200,104)
 local LOW_TOP,LOW_BOTTOM=Color3.fromRGB(255,150,140),Color3.fromRGB(232,46,70)
+HUD.STORE_WORD={Vacuum='rock held ',Seller='selling ',Research='next item ',Charger='charge to give '}
 local STORE={Vacuum=Color3.fromRGB(76,182,255),Seller=Color3.fromRGB(178,124,255),Research=Color3.fromRGB(255,196,40),Charger=Color3.fromRGB(110,232,232)}
 -- (Owner, Nov 30 later: "rework the drone diagonistics thing. its really
 -- ugly".) A shell's battery is five small squares, lit green from the left
@@ -1337,6 +1338,12 @@ function HUD:updateDrones(world: Instance,width: number): number
     local battN=smallNumber(bar,'Charge');battN.Position=UDim2.fromOffset(PIPS_W+6,0)
     local storeN=smallNumber(bar,'HoldNumber')
     row={frame=f,name=name,count=count,bars=bar,pips=pips,line=line,lineFill=lineFill,lineG=lineG,battN=battN,storeN=storeN}
+    -- A press says what the two numbers are, in place, for a few seconds
+    -- (blind playtest, Dec 4: the percentage and the thin bar were never
+    -- named; a press describes, nothing is added to the resting list).
+    local hit=Instance.new('TextButton');hit.Name='Describe';hit.BackgroundTransparency=1;hit.Text='';hit.AutoButtonColor=false
+    hit.Size=UDim2.fromScale(1,1);hit.ZIndex=f.ZIndex+3;hit.Parent=f
+    hit.Activated:Connect(function() row.describeUntil=os.clock()+4 end)
     self.droneRows[rows]=row
    end
    local battery,low,charging,store,stored,num=0,false,false,0,0,nil
@@ -1371,11 +1378,12 @@ function HUD:updateDrones(world: Instance,width: number): number
     pip.fill.Size=UDim2.fromScale(fill,1)
     pip.gradient.Color=seq
    end
-   row.battN.Text=string.format('%d%%',math.floor(battery*100+.5))
+   local says=clock<(row.describeUntil or 0)
+   row.battN.Text=(says and 'battery ' or '')..string.format('%d%%',math.floor(battery*100+.5))
    row.battN.TextColor3=low and LOW_TOP or V.white
    row.line.Visible=hasStore
    row.storeN.Visible=hasStore and num~=nil
-   row.storeN.Text=num or ''
+   row.storeN.Text=(says and num and HUD.STORE_WORD[g.key] or '')..(num or '')
    if hasStore then
     local c=STORE[g.key] or V.white
     row.lineFill.Size=UDim2.fromScale(math.clamp(store/stored,0,1),1)
@@ -1674,7 +1682,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local statusText=guidance or (pinned and type(status)=='string' and selectorText[status]) or nil
  local showRecall=working>0 or delivering>0 or pinned
  local showStatusRow=showRecall or statusText~=nil
- self.dock.Visible=not hidden and (showStatusRow or fighting)
+ -- (Not while the BAY square makes its entrance: its word landed on the hint.)
+ self.dock.Visible=not hidden and (showStatusRow or fighting) and not self.revealing
  local touch=self.input==Enum.UserInputType.Touch or UIS.TouchEnabled
  local actions=(showStatusRow and 1 or 0)+(fighting and 1 or 0);local buttonHeight=touch and 48 or 44
  local recallWidth=showRecall and (statusText and 84 or width) or 0

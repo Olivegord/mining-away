@@ -725,7 +725,9 @@ function B:layout()
  local over=W<640
  local sw=over and W or SIDE
  self.grid.Position=UDim2.fromOffset(0,top)
- self.grid.Size=UDim2.fromOffset((hasSide and not over) and W-sw or W,TH)
+ -- (Wide, the grid keeps the sidebar's room even with nothing picked, so
+ -- the drones do not jump from seven across to five when you press one.)
+ self.grid.Size=UDim2.fromOffset(over and W or W-sw,TH)
  local wasShown=self.side.Visible
  self.side.Visible=hasSide
  self.side.Size=UDim2.fromOffset(sw-PAD,TH-PAD*2)
@@ -909,9 +911,16 @@ end
 ------------------------------------------------------------------ frame
 function B:near()
  local station=self.station
- if not station or not station.Parent then return true end
  local ch=Players.LocalPlayer.Character
  local hr=ch and ch:FindFirstChild('HumanoidRootPart')
+ -- (Opened from the HUD there is no station: it closes a few steps from
+ -- where you opened it. Blind playtest, Dec 4: you walked on with the screen
+ -- over the game.)
+ if self.viewOnly then
+  if hr and not self.lookAt then self.lookAt=hr.Position end
+  return not hr or not self.lookAt or (hr.Position-self.lookAt).Magnitude<10
+ end
+ if not station or not station.Parent then return true end
  return not hr or (hr.Position-station.Position).Magnitude<24
 end
 function B:update()
@@ -987,7 +996,7 @@ function B:openBay(station,look)
  local p=self.ctx.profile()
  if not p or self.open then return end
  local F=self.F
- self.viewOnly=look==true
+ self.viewOnly=look==true;self.lookAt=nil
  if look then self.station=nil else self.station=station or self.station end
  self.title.Text=look and 'YOUR DRONES' or 'DRONE BAY'
  self.info=nil
