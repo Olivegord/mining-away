@@ -6839,6 +6839,10 @@ end
 -- (Studio only: a few things to try the bay with, once per profile.)
 function scene.itemKit(p)
  if not RunService:IsStudio() or p.itemKitDone then return end
+ -- (Blind playtest, Dec 4 late: the kit put eight unexplained slots on a new
+ -- player's toolbar and spare shells in a bay whose shop called them locked,
+ -- all through the intro the owner tests here. It waits for the intro's end.)
+ if scene.tutorialActive(p) then return end
  p.itemKitDone=true
  if Shops.Items.kit(data(p)) then p.dirty=true;p.publishDirty=true end
 end
@@ -8369,7 +8373,7 @@ function scene.digDustCredit(p,dust,limit)
   end
  elseif now>=(p.rubbleFullAt or 0) then
   p.rubbleFullAt=now+4
-  notice(p,'Backpack full. Sell to pick up more rock.')
+  notice(p,'Bag full  ·  sell to pick up more')
  end
  return false
 end
@@ -8526,7 +8530,7 @@ function scene.digDustAdd(p,dust,units)
   if p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(cargo).cash*accepted end
  elseif now>=(p.rubbleFullAt or 0) then
   p.rubbleFullAt=now+4
-  notice(p,'Backpack full. Sell to pick up more rock.')
+  notice(p,'Bag full  ·  sell to pick up more')
  end
  return accepted
 end
@@ -10824,7 +10828,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  addCargo=function(p,key,units)
   local accepted=Pro.addCargo(data(p),key,units,scene.bagCapacity(p))
   if accepted>0 then p.dirty=true;p.publishDirty=true
-  elseif now>=(p.rubbleFullAt or 0) then p.rubbleFullAt=now+4;notice(p,'Backpack full. Sell to pick up more rock.') end
+  elseif now>=(p.rubbleFullAt or 0) then p.rubbleFullAt=now+4;notice(p,'Bag full  ·  sell to pick up more') end
   return accepted
  end,
  capacity=function(p) return scene.bagCapacity(p) end,
@@ -11142,7 +11146,7 @@ function scene.zoneStep(_dt: number)
  Z.at=now+Z.every
  -- Extraction pads: stand on one to be lifted to the sky station.
  if scene.skyHub then
-  Shops.SkyStation.step(DigCube,{root=characterRoot,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.');local hr=characterRoot(p);if hr then scene.crewCatchUp(p,hr) end end},profiles,Z.every)
+  Shops.SkyStation.step(DigCube,{root=characterRoot,grounded=function(p) local step=scene.introStep(p);return step==1 or step==2 end,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.');local hr=characterRoot(p);if hr then scene.crewCatchUp(p,hr) end end},profiles,Z.every)
  end
  for _,p in pairs(profiles) do
   -- Drone count opens the ore rings (DigCube.RING_DRONES); the depth you

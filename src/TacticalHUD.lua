@@ -441,7 +441,7 @@ function HUD.new(refs: any)
   end)
   -- (Testers, owner Dec 3: "a test button to get back the default
   -- loadout": out of the intro, every drone flying in its shell.)
-  add('loadout','FLEET','ember',true,function(art,tone)
+  add('loadout','RESET','ember',true,function(art,tone)
    for i=0,2 do F.block(art,tone,{Position=UDim2.fromOffset(2+i*9,4+(2-i)*5),Size=UDim2.fromOffset(6,16-(2-i)*5)}) end
    return nil
   end)
@@ -449,6 +449,13 @@ function HUD.new(refs: any)
    for i,w in ipairs({28,28,18}) do F.block(art,tone,{Position=UDim2.fromOffset(0,(i-1)*9+1),Size=UDim2.fromOffset(w,5)}) end
    return nil
   end)
+  -- (Blind playtest, Dec 4 late: the tester's FLEET read as "my drones"; one
+  -- press ended the intro with no warning. It says RESET, and both testers'
+  -- buttons carry the word TEST.)
+  for _,k in ipairs({'tutorial','loadout'}) do
+   local root=self.menuBy[k].button.root
+   F.label(root,'TEST',11,V.white,{AnchorPoint=Vector2.new(0,0),Position=UDim2.fromOffset(4,2),Size=UDim2.fromOffset(34,12),TextXAlignment=Enum.TextXAlignment.Left,ZIndex=root.ZIndex+4})
+  end
  end
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
  do local cap=text(self.growth,'Caption',0,0,98,24,18,V.white);cap.Text='Next drone';cap.FontFace=HEAVY;ink(cap) end
@@ -1677,8 +1684,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   -- (Blind playtest, Dec 5: on the station this said "Walk out to dig" while
   -- the intro, in the middle of the screen, said "Jump down the hole". The
   -- intro has the word while it runs.)
-  if guidance=='Walk out to dig' and type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number' then guidance=nil end
+  -- (Dec 4 late: so with "Dig with the pickaxe" and "Face rock to vacuum it",
+  -- which stayed up under the cash while the intro asked for something else.)
+  if (guidance=='Walk out to dig' or guidance=='Dig with the pickaxe' or guidance=='Face rock to vacuum it') and type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number' then guidance=nil end
  end
+ -- (And the full bag: the intro's own line says it, with where to go.)
+ if guidance=='Bag full  ·  sell' and Players.LocalPlayer:GetAttribute('MA_Tutorial')==2 then guidance=nil end
  -- Prestige ready and nothing else to say, off the field: say so (blind
  -- playtest: the bar read "Next drone · Ready" with no word of where to go;
  -- the hint above only runs in the old crystal run).

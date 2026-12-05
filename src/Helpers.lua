@@ -399,7 +399,7 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
       self:endXfer(h,'ok')
      else
       self:endXfer(h,'cancel')
-      if now>=(h.fullAt or 0) then h.fullAt=now+4;self.ctx.notice(p,'Backpack full. Sell to fit the cell.') end
+      if now>=(h.fullAt or 0) then h.fullAt=now+4;self.ctx.notice(p,'Bag full  ·  sell to fit the cell') end
      end
      state='Release';h.lookAt=now+1
     end

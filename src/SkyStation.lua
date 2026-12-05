@@ -42,6 +42,14 @@ S.DRAIN=2 -- off the pad, the charge drains this many times faster than it fills
 -- nothing to step off, it just starts charging LAND_GRACE seconds after you
 -- were last seen falling (more than LAND_HIGH over the ground).
 S.LAND_GRACE=6
+-- (Blind playtest, Dec 4 late: the middle pad lies on the way from the field to
+-- the sell counter; crossing it at a full bag's 10 studs/s takes longer than
+-- the 1.5 s charge, so it lifted a new player off the path three times before
+-- they had sold. A pad charges only while you stand on it: walking over it
+-- (faster than STILL studs/s) holds the charge where it is. And while the
+-- intro is still on the ground (dig, sell: ctx.grounded on the server,
+-- MA_Tutorial 1 or 2 here) no pad charges at all.)
+S.STILL=4
 S.LAND_HIGH=40
 -- The charge ring (S.padGlow): SEGS lit blocks round the pad's rim, filling
 -- as you stand on it; each one that lights ticks a little higher.
@@ -247,7 +255,7 @@ function S.step(D,ctx,players,dt)
    local pos=hr.Position
    ground=math.abs(pos.Y-D.GROUND)<9
    if pos.Y-D.GROUND>S.LAND_HIGH and not D.inSky(pos.Y) then p.padGrace=os.clock()+S.LAND_GRACE end
-   if ground and not (p.padGrace and os.clock()<p.padGrace) then
+   if ground and not (p.padGrace and os.clock()<p.padGrace) and not (ctx.grounded and ctx.grounded(p)) then
     for i,s in ipairs(E.sites) do
      local dx,dz=pos.X-s[1],pos.Z-s[2]
      if dx*dx+dz*dz<E.r*E.r then on=i;break end
@@ -262,8 +270,10 @@ function S.step(D,ctx,players,dt)
   -- charge (DigCube.EXTRACT.hold), and a step off the pad no longer throws it
   -- away: off the pad it drains at DRAIN times the rate it filled, so a
   -- stumble at its edge costs a moment, not the whole charge.)
-  if on and on==p.liftPad then p.liftHeld=(p.liftHeld or 0)+dt
-  elseif on then p.liftHeld=dt;p.liftPad=on
+  local still=true
+  if on then local v=hr.AssemblyLinearVelocity;still=v.X*v.X+v.Z*v.Z<S.STILL*S.STILL end
+  if on and on==p.liftPad then p.liftHeld=(p.liftHeld or 0)+(still and dt or 0)
+  elseif on then p.liftHeld=still and dt or 0;p.liftPad=on
   elseif p.liftPad and (p.liftHeld or 0)>0 then
    p.liftHeld=math.max(0,p.liftHeld-dt*S.DRAIN)
    if p.liftHeld<=0 then p.liftPad=nil end
@@ -1179,11 +1189,15 @@ function S.padGlow(map,player,audio)
       local over=o.Y
       if over>S.LAND_HIGH and over<400 then landedAt=now+S.LAND_GRACE end
       if now<landedAt then on=false end
+      local step=player:GetAttribute('MA_Tutorial')
+      if step==1 or step==2 then on=false end
      end
+     local still=true
+     if on and hr then local v=hr.AssemblyLinearVelocity;still=v.X*v.X+v.Z*v.Z<S.STILL*S.STILL end
      local hold=math.max(.1,m:GetAttribute('Hold') or 1.5)
      local f=fill[m] or 0
      if lifting and f>0 then f=1
-     elseif on then f=math.min(1,f+dt/hold)
+     elseif on then if still then f=math.min(1,f+dt/hold) end
      else f=math.max(0,f-dt*S.DRAIN/hold) end
      fill[m]=f
      local segs=rings[m]

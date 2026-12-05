@@ -690,14 +690,14 @@ function B:paintInfo()
    words=self:shellWords(t.kind)
    if t.from then label,can='TAKE OFF',true
    elseif not c then label='PICK A DRONE'
-   elseif fits(t,c.d) then label,can='PUT ON THIS DRONE',true
+   elseif fits(t,c.d) then label,can='PUT ON '..droneName(c.d)..' DRONE',true -- (Dec 4 late: "this drone" did not say which)
    else label='TAKE ITS SHELL OFF FIRST' end
   else
    local item=Items.ITEMS[t.kind]
    words=item and string.format('A research drone copies it into a %s every %ds: %s.',item.name,math.floor(item.research),SHAPE[item.shape] or 'breaks ground') or ''
    if t.from then label,can='TAKE OUT',true
    elseif not c then label='PICK A RESEARCH DRONE'
-   elseif fits(t,c.d) then label,can='PUT IN THIS DRONE',true
+   elseif fits(t,c.d) then label,can='PUT IN '..droneName(c.d)..' DRONE',true
    else label='PICK A RESEARCH DRONE' end
   end
  elseif c then
