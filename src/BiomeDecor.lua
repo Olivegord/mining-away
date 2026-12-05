@@ -368,6 +368,7 @@ function Decor.start(ctx: any)
   -- Lush stretches and bare ones (a slow noise over the map).
   local lush=math.clamp((D.noise3(cx/Decor.LUSH,4.2,cz/Decor.LUSH,ctx.seed%100000)-.3)/.45,0,1)
   local kind=D.biomeAt(cx,cz)[3]
+  if D.BIOMES[kind].far then return out end -- (nothing stands in the Far Lands)
   -- With the decor off, only the biomes in KINDS are drawn.
   if not Decor.ENABLED and not Decor.KINDS[kind] then return out end
   local grassy=D.BIOMES[kind].grass
@@ -386,6 +387,7 @@ function Decor.start(ctx: any)
    local onHub=x*x+z*z<Decor.HUB*Decor.HUB or D.inLandmark(x,z,4)
    if inField and not onHub then
     local s=D.biomeAt(x,z)
+    if D.BIOMES[s[3]].far then continue end
     if not Decor.ENABLED and not Decor.KINDS[s[3]] then continue end
     local pieces: {Piece}={}
     build(r,s[3],Color3.fromRGB(s[5],s[6],s[7]),Vector3.new(x,top,z),near,lush,pieces)

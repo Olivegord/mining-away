@@ -1,3 +1,15 @@
+## December 4 (night) — the fly-up bug, a heavier drop-in, a bigger round map with the Far Lands
+
+Owner quotes in `docs/OWNER_REQUIREMENTS.md`. Sources only. **Not played by an agent, not published.** The map change is large and was written blind: the owner's first Play of it is the test.
+
+- **Drones flying up** (`scene.cruiseFloor`, `src/Server.lua`): on the whole-field map a following drone's height was `home.Y + 20`, and since Dec 3 `home` is on the sky station's deck, so on the ground a drone with nothing to cut climbed for y 720. The follow height is now measured from the ground while you are down and the deck while you are up (`scene.followGoal`, the spawn position, the follow ring). A drone in `Return` (which flies to `home`) only follows while you are on the ground.
+- **Drop-in** (`SkyStation.DROP`, `S.dropPlan`): from 120 studs in .3 s (70 in .42); spots 9 to 30 studs round you (5 to 13) and at least 8 apart; .25 to .75 s between landings (.13); each lies .7 to 2.9 s (1 s for all) before it shakes off, published as `DropWake`. Crew and helper drones share one batch per player. The hit: a lower, louder clang (1.7), a heavy stone hit, a fracture, 22 rock bits at 1.9 (9 at 1.1), camera beat 2.6 (1.4).
+- **Map** (`src/DigCube.lua`): `MAP_R` 1120 is the round map; `GROUND_HALF` 1344 is the square of plates and cells that holds it (`BIOME_N` 16, cells about 170 studs as before). `BIOME_EDGE` 750, `BIOME_SOFT/FIRM` 370/720, pad rings at 340 and 770 (all x1.6); the green is still 130.
+- **Far Lands**: biome kind 10 (`BIOME_FAR`, `far=true`): every cell past `MAP_R` (a little wobbly) and the square's whole rim. Always locked (`D.lockedAt`, `D.lockedBorders`, `D.farAt`), so the border wall and its sign (FAR LANDS) come from `BorderField` as for any locked area. One flat dust piece a cell (no stripes), no decor, spires or landmarks; a chunk wholly in it is not dug (`scene.digBlocked`). The server lays the extra plates out to 1344 as copies of `Baseplate` and plain `Map.FarLands.FarGround` slabs out to 4,096, so nothing is fallen off. Dust in the air (`BorderField` `dustStep`): from 260 studs inside the edge, full in the Far Lands. The Shield Shop's hologram draws the circle only.
+- **Landing plot** (`DigCube.LANDING`, r 52): a grey stone slab under the middle pad and the sell station; never dug, no grass or decor on it (`D.inLandmark`).
+- **Not done**: the authored plates in Edit are still 1,400 across (the wider ones are made at server start). About twice the biome ground parts as before; watch memory and the first seconds of a server.
+- To check in Play: drones stay near you on the ground; the drop-in's feel; the map's edge (wall, sign, dust, dying out there); pads at their new places; a dig near the edge.
+
 ## December 4 (later) — shop words, the bay's description panel, a ground sell station, the main pad
 
 Owner quotes in `docs/OWNER_REQUIREMENTS.md`. Sources only; compiled (`tools/studio_compile_check.py`), **not played by an agent, not published**.

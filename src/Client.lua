@@ -1634,19 +1634,24 @@ local function renderDrone(d,dt,now)
    d.dropSeen=dropAt
    if T<DR.fall+.6 then
     local foot=to-Vector3.yAxis*1.4
-    soundscape:play('metal_land',foot,{pitch=.78+math.random()*.14,level=.95})
-    soundscape:play('stone_land',foot,{pitch=.7,level=.55})
+    -- (Owner, Dec 4: "louder ... more impactful": a low, loud clang and a
+    -- heavy stone hit, twice the rock thrown twice as hard, a real camera beat.)
+    soundscape:play('metal_land',foot,{pitch=.5+math.random()*.12,level=1.7})
+    soundscape:play('stone_land',foot,{pitch=.55,level=1.25})
+    soundscape:play('breaker_fracture',foot,{pitch=.7,level=.6})
     if not CrystalImpactView.reducedMotion() then
      pcall(function()
       local dig=pickupView.dig
       local color=dig and DigCubeView.rockColorAt(dig.views,foot-Vector3.yAxis) or Color3.fromRGB(150,140,130)
-      DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),9,1.1)
+      DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),22,1.9)
      end)
-     if s:GetAttribute('Owner')==player.UserId then cameraBeat('Hit',foot,now,1.4) end
+     if s:GetAttribute('Owner')==player.UserId then cameraBeat('Hit',foot,now,2.6) end
     end
    end
   end
-  local b=T-DR.fall-.3
+  -- (it lies where it hit for its own time, then shakes off just before it flies)
+  local wake=s:GetAttribute('DropWake') or 0
+  local b=T-((wake>0 and wake-dropAt or DR.fall+1)-.55)
   if b>0 and b<.55 then at+=Vector3.new(math.sin(b*46),0,math.cos(b*39))*(.18*math.sin(math.pi*b/.55)) end
   d.pos=at;d.velocity=Vector3.zero;d.flightImpulseAt=impulseAt
  elseif state=='Destroyed' or state=='Reprinting' or state=='Docked' then d.pos=logical;d.velocity=Vector3.zero;d.flightImpulseAt=impulseAt
@@ -2343,7 +2348,7 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
    drop=Shops.SkyStation.DROP,rockBits=function(foot)
     local dig=pickupView.dig
     local color=dig and DigCubeView.rockColorAt(dig.views,foot-Vector3.yAxis) or Color3.fromRGB(150,140,130)
-    DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),9,1.1)
+    DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),22,1.9)
    end,
    darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,feel=Feel,nap=Presentation.Nap,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells,items=Shops.Items,status=SpecialDroneMotion.status.draw})
   if not ok then warn('[Helpers] '..tostring(made)) end

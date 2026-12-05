@@ -341,6 +341,48 @@ local function vignetteStep(dt: number)
 end
 
 -- ctx: dig (DigCube, its biomes made from WorldSeed); parent (optional).
+-- The Far Lands' dust (owner, Dec 4: "after the last biomes ... there is nothing
+-- there except for like lots of dust particles"): pale motes on a slow wind in a
+-- box that goes with you, thicker the nearer the map's edge you are and thickest
+-- out past it. Nothing is made until you first come near.
+B.DUST_NEAR=260 -- studs inside the map's circle where the first dust shows
+B.DUST_RATE=420
+local dust: {part:Part,motes:ParticleEmitter,haze:ParticleEmitter}?=nil
+local function dustStep()
+ local at=focus()
+ local level=0
+ if at and D and D.MAP_R and at.Y<D.GROUND+200 then
+  local d=math.sqrt(at.X*at.X+at.Z*at.Z)
+  level=math.clamp((d-(D.MAP_R-B.DUST_NEAR))/B.DUST_NEAR,0,1)
+  if D.farAt and D.farAt(at.X,at.Z) then level=1 end
+ end
+ if level<=0 then
+  if dust then dust.motes.Rate=0;dust.haze.Rate=0 end
+  return
+ end
+ if not dust then
+  local p=Instance.new('Part');p.Name='FarDust';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+  p.Transparency=1;p.Size=Vector3.new(220,50,220);p.Parent=root
+  local function emitter(name,texture,size,life,speed,alpha)
+   local e=Instance.new('ParticleEmitter');e.Name=name;e.Texture=texture
+   e.Color=ColorSequence.new(Color3.fromRGB(232,220,198));e.LightEmission=0;e.LightInfluence=1
+   e.Size=size;e.Lifetime=life;e.Speed=speed
+   e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.2,alpha),NumberSequenceKeypoint.new(.8,alpha),NumberSequenceKeypoint.new(1,1)})
+   e.EmissionDirection=Enum.NormalId.Right;e.SpreadAngle=Vector2.new(14,8)
+   e.Rotation=NumberRange.new(0,360);e.RotSpeed=NumberRange.new(-20,20)
+   e.Acceleration=Vector3.new(0,.6,0);e.Rate=0;e.Parent=p
+   return e
+  end
+  dust={part=p,
+   motes=emitter('Motes','rbxasset://textures/particles/sparkles_main.dds',NumberSequence.new(.35,.15),NumberRange.new(4,8),NumberRange.new(8,20),.35),
+   haze=emitter('Haze','rbxasset://textures/particles/smoke_main.dds',NumberSequence.new(14,26),NumberRange.new(6,10),NumberRange.new(6,12),.86)}
+ end
+ local d=dust :: any
+ d.part.CFrame=CFrame.new((at :: Vector3).X,D.GROUND+22,(at :: Vector3).Z)
+ d.motes.Rate=B.DUST_RATE*level*level
+ d.haze.Rate=26*level*level
+end
+
 function B.start(ctx: any)
  if not B.ENABLED or running then return end
  D=ctx.dig
@@ -359,6 +401,7 @@ function B.start(ctx: any)
   if not folder.Parent then conn:Disconnect();return end
   local ok,why=pcall(step,dt)
   if ok then ok,why=pcall(vignetteStep,dt) end
+  if ok then ok,why=pcall(dustStep) end
   if not ok and not warned then warned=true;warn('[Border] '..tostring(why)) end
  end)
 end

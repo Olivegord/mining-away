@@ -37,7 +37,35 @@ S.CATCH_UP=260    -- a following drone farther than this from its player jumps t
 S.LIFT={glow=1.1,cam=1.1,rise=3.4,n=40,appear=1}
 -- The crew's drop after you land (Server scene.crewCatchUp, Client): from
 -- `height` over its spot, `fall` seconds down, `rest` on the ground.
-S.DROP={height=70,fall=.42,rest=1}
+-- (Owner, Dec 4: "when you drop down your drones should land with louder noise,
+-- further apart, faster, more impactful, larger radius, and more spaced out
+-- timing, and also wait a random amount before waking up": from higher and in
+-- less time; spots `near` to `far` studs round you and at least `apart` from
+-- each other; `gap` seconds between one landing and the next; each lies where
+-- it hit for its own time within `rest` before it shakes off and flies.)
+S.DROP={height=120,fall=.3,near=9,far=30,apart=8,first=.35,gap={.25,.75},rest={.7,2.9}}
+-- One landing of a batch (batch: a table kept per player): x, z, when it starts
+-- to fall, how long it lies there.
+function S.dropPlan(batch,pos,now)
+ local DR=S.DROP
+ if not batch.at or now-batch.at>8 then batch.spots={};batch.next=now+DR.first end
+ batch.at=now
+ local x,z
+ for try=1,14 do
+  local a=math.random()*math.pi*2
+  local r=DR.near+math.sqrt(math.random())*(DR.far-DR.near)
+  x,z=pos.X+math.cos(a)*r,pos.Z+math.sin(a)*r
+  local clear=true
+  for _,s in ipairs(batch.spots) do
+   if (s.X-x)^2+(s.Y-z)^2<DR.apart*DR.apart then clear=false;break end
+  end
+  if clear then break end
+ end
+ table.insert(batch.spots,Vector2.new(x,z))
+ local at=math.max(batch.next,now+.2)
+ batch.next=at+DR.gap[1]+math.random()*(DR.gap[2]-DR.gap[1])
+ return x,z,at,DR.rest[1]+math.random()*(DR.rest[2]-DR.rest[1])
+end
 local MINT=Color3.fromRGB(120,232,164) -- go (Flat.VIVID green)
 local PAD=Color3.fromRGB(150,152,156)
 

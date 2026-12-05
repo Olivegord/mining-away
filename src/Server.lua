@@ -138,6 +138,16 @@ local patches: {any}={}
 scene.patchById=scene.flatFields and {} or patches
 scene.squareFields={}
 scene.cubeCruiseHeight=20
+-- The floor a following drone cruises over. (Owner, Dec 4: "bug: mining drones
+-- just continue to fly up". Since the hub went up to the sky station, `home` is
+-- on its deck, 700 studs up, and the follow height was still measured from it:
+-- a drone with nothing to cut climbed for the station from the ground. Now it
+-- is the deck while you are up there and the ground while you are down.)
+function scene.cruiseFloor(y)
+ local D=Config.DigCube
+ if D.HUB_GROUND_R<=0 and not D.inSky(y) then return D.GROUND end
+ return home.Y
+end
 local resources: {[string]: any}={}
 local logistics: any=nil
 local consumableService: any=nil
@@ -538,7 +548,7 @@ local function spawnDrone(p,owned,slot,origin)
  origin=origin or (hr and hr.Position) or (scene.spawnPosition or home)+Vector3.new(0,4,0)
  local followHeight=roleName=='Nomad' and flightHeight or scene.followHeight({role=roleName})
  local pos=Feel.followGoal(origin,slot,#scene.runtimeFleet(p),now,owned.base.maxStep60,roleName=='Ramiel',followHeight)
- if scene.flatFields then pos=Vector3.new(pos.X,home.Y+scene.cubeCruiseHeight,pos.Z) end
+ if scene.flatFields then pos=Vector3.new(pos.X,scene.cruiseFloor(origin.Y)+scene.cubeCruiseHeight,pos.Z) end
  local model,body,emitter
  if scene.flatFields then
   model,body,emitter=World.cubeDrone(droneFolder,pos)
@@ -1224,6 +1234,13 @@ if scene.skyHub then local ok,err=pcall(Shops.SkyStation.mount,Config.DigCube,sc
 -- The ground sell station by the middle pad (owner, Dec 4; DigCube.SELL): you, towed
 -- gems and the selling drones sell there as at the station's kiosk.
 if scene.skyHub then
+ -- The landing plot: a thin stone slab over the ground's skin (DigCube.LANDING).
+ local L=Config.DigCube.LANDING
+ local slab=Instance.new('Part');slab.Name='LandingPlot';slab.Shape=Enum.PartType.Cylinder;slab.Anchored=true
+ slab.CanCollide=false;slab.CanQuery=false;slab.CanTouch=false;slab.CastShadow=false
+ slab.Material=Enum.Material.SmoothPlastic;slab.Color=Color3.fromRGB(L.color[1],L.color[2],L.color[3])
+ slab.Size=Vector3.new(.12,L.r*2,L.r*2);slab.CFrame=CFrame.new(0,Config.DigCube.GROUND+.06,0)*CFrame.Angles(0,0,math.pi/2)
+ slab.Parent=scene.map
  local G=Config.DigCube.SELL
  local ok,made=pcall(ShopStands.groundSell,scene.map,Vector3.new(G.x,Config.DigCube.GROUND,G.z),Vector3.zero)
  if ok then scene.groundSell=made else warn('[GroundSell] '..tostring(made)) end
@@ -2998,7 +3015,7 @@ function scene.followGoal(d,position,count,velocity,dt)
  d.swarmTraits=d.swarmTraits or Feel.swarmTraits(d.id)
  if scene.flatFields then
   goal=Feel.boidFollow(position,velocity or Vector3.zero,d.swarmTraits,now,d.slot)
-  return Vector3.new(goal.X,home.Y+scene.cubeCruiseHeight,goal.Z)
+  return Vector3.new(goal.X,scene.cruiseFloor(position.Y)+scene.cubeCruiseHeight,goal.Z)
  end
  local p=profiles[d.owner]
  local ring=p and p.followRing and p.followRing[d.id]
@@ -3009,7 +3026,7 @@ function scene.followGoal(d,position,count,velocity,dt)
  end
  goal,d.swarmCruise=Feel.swarmFollow(position,velocity or Vector3.zero,d.slot,count,now,
   scene.followHeight(d),d.swarmTraits,d.swarmCruise,dt or C.Tick,ring)
- if scene.flatFields then return Vector3.new(goal.X,home.Y+scene.cubeCruiseHeight,goal.Z) end
+ if scene.flatFields then return Vector3.new(goal.X,scene.cruiseFloor(position.Y)+scene.cubeCruiseHeight,goal.Z) end
  return goal
 end
 function scene.movePlotQueue(queue,dt)
@@ -3975,6 +3992,7 @@ do
  if DigCube.HUB_GROUND_R<=0 then
   for _,e in ipairs(DigCube.EXTRACT.sites) do table.insert(F.blocked,{e[1],e[2],DigCube.EXTRACT.clear}) end
   table.insert(F.blocked,{DigCube.SELL.x,DigCube.SELL.z,DigCube.SELL.clear})
+  table.insert(F.blocked,{0,0,DigCube.LANDING.r})
  elseif pad and pad:IsA('Part') and pad.Shape==Enum.PartType.Cylinder then
   table.insert(F.blocked,{pad.Position.X,pad.Position.Z,math.min(pad.Size.Y,pad.Size.Z)*.5+2})
  elseif hub and hub:IsA('Model') then
@@ -4021,7 +4039,11 @@ end
 -- under it are fixed (DigCube.markFixed); the rest digs.
 function scene.digBlocked(i,j)
  if scene.digPinned(i,j) then return false end
- return not DigCube.inField(i,j)
+ if not DigCube.inField(i,j) then return true end
+ -- (The Far Lands are never dug: a chunk wholly in them is not part of the field.)
+ local x0,z0=DigCube.chunkCorner(i,j)
+ local W=DigCube.WIDTH
+ return DigCube.farAt(x0,z0) and DigCube.farAt(x0+W,z0) and DigCube.farAt(x0,z0+W) and DigCube.farAt(x0+W,z0+W) and DigCube.farAt(x0+W*.5,z0+W*.5)
 end
 -- Inside a never-dug area by more than `inset` studs (the hub, a bed).
 function scene.digInBlocked(x,z,inset)
@@ -4077,6 +4099,52 @@ do
   local wall=pit:FindFirstChild('ShaftNorth');local floor=pit:FindFirstChild('ShaftFloor')
   if wall and wall:IsA('BasePart') then ground.skirt=wall end
   if floor and floor:IsA('BasePart') then ground.floor=floor end
+ end
+ -- The map is wider than the authored plates (owner, Dec 4: "make the map 60%
+ -- bigger"; they cover -700..700): the rest, out to DigCube.GROUND_HALF, is laid
+ -- here as copies of the first plate, none over 2,000 studs a side. Past them the
+ -- Far Lands run on (owner: "have it extend forever"): plain dust slabs 4,096 out,
+ -- level with the ground's skin, nothing on them.
+ if ground.plates[1] then
+  local base=ground.plates[1]
+  local lo,hi=base.lo,base.hi
+  for _,pl in ipairs(ground.plates) do
+   lo=Vector2.new(math.min(lo.X,pl.lo.X),math.min(lo.Y,pl.lo.Y));hi=Vector2.new(math.max(hi.X,pl.hi.X),math.max(hi.Y,pl.hi.Y))
+  end
+  -- the frame between square `a` (half-size) and rect lo..hi, cut into tiles
+  local function frame(H,ilo,ihi,each)
+   local strips={{-H,-H,ilo.X,H},{ihi.X,-H,H,H},{ilo.X,-H,ihi.X,ilo.Y},{ilo.X,ihi.Y,ihi.X,H}}
+   for _,r in ipairs(strips) do
+    local w,d=r[3]-r[1],r[4]-r[2]
+    if w>.5 and d>.5 then
+     local nx,nz=math.ceil(w/2000),math.ceil(d/2000)
+     for a=0,nx-1 do for b=0,nz-1 do
+      each(r[1]+w*a/nx,r[2]+d*b/nz,r[1]+w*(a+1)/nx,r[2]+d*(b+1)/nz)
+     end end
+    end
+   end
+  end
+  local H=DigCube.GROUND_HALF
+  local made=0
+  frame(H,lo,hi,function(x0,z0,x1,z1)
+   local part=base.template:Clone()
+   part.Anchored=true;part.Size=Vector3.new(x1-x0,base.template.Size.Y,z1-z0)
+   part.CFrame=CFrame.new((x0+x1)*.5,base.y,(z0+z1)*.5)
+   part:SetAttribute('WidePlate',true)
+   part.Parent=base.parent
+   plate(part);made+=1
+  end)
+  local far=Instance.new('Folder');far.Name='FarLands'
+  local c=DigCube.BIOME_COLORS[DigCube.BIOME_FAR][3]
+  local top=DigCube.GROUND+DigCube.SKIN_LIFT
+  frame(4096,Vector2.new(-H,-H),Vector2.new(H,H),function(x0,z0,x1,z1)
+   local part=Instance.new('Part');part.Name='FarGround';part.Anchored=true;part.CanCollide=true;part.CanTouch=false;part.CastShadow=false
+   part.Material=Enum.Material.SmoothPlastic;part.Color=Color3.fromRGB(c[1],c[2],c[3])
+   part.TopSurface=Enum.SurfaceType.Smooth;part.BottomSurface=Enum.SurfaceType.Smooth
+   part.Size=Vector3.new(x1-x0,8,z1-z0);part.CFrame=CFrame.new((x0+x1)*.5,top-4,(z0+z1)*.5)
+   part.Parent=far
+  end)
+  far.Parent=scene.map or root
  end
  -- Each plate starts as one piece: itself, in place (nothing moves until a chunk renders).
  for _,pl in ipairs(ground.plates) do
@@ -8579,7 +8647,7 @@ local function droneStep(d: any,dt: number)
   d.mining=false;d.velocity=Vector3.zero;d.state='Follow'
   local u=math.clamp((now-q.at)/DR.fall,0,1)
   d.pos=q.to+Vector3.yAxis*(DR.height*(1-u*u));d.goal=d.pos;d.intentGoal=d.pos
-  if now<q.at+DR.fall+DR.rest then return end
+  if now<q.at+DR.fall+q.rest then return end
   d.dropIn=nil
  end
  -- Freeze the job during a yielding save; no damage or profile mutation occurs.
@@ -8784,7 +8852,8 @@ local function droneStep(d: any,dt: number)
   d.mining=false;d.combatTarget=nil
   d.chargeAt=nil;d.chargeTarget=nil
   local height=d.flightHeight or Feel.FollowHeight
-  if d.state~='Return' then d.state='Follow' end
+  -- (Return flies to `home`, up on the station: from the ground it only follows.)
+  if d.state~='Return' or (Config.DigCube.HUB_GROUND_R<=0 and not Config.DigCube.inSky(hr.Position.Y)) then d.state='Follow' end
   local goal=d.state=='Return' and home+Feel.formation(d.slot,#p.drones)+Vector3.new(0,height,0) or scene.followGoal(d,hr.Position,#p.drones,hr.AssemblyLinearVelocity,dt)
   move(d,goal,dt)
   if d.state=='Return' and (d.pos-goal).Magnitude<1 then d.state='Follow' end
@@ -8901,7 +8970,7 @@ local function snapshotDrone(d)
   CanMine=DroneRoles.isWorker(d.role),AutomationMineEnabled=DroneRoles.isWorker(d.role) and (d.stats.plotAuto or 0)>0,AutomationHaulEnabled=d.role=='Courier',WorkRole=DroneRoles.job(d.role),ImpactSerial=d.impactSerial or 0,
   MineBreakSerial=d.mineBreakSerial,MineBreakAt=breakContact and breakContact.at or 0,MineBreakUntil=breakContact and breakContact.untilTime or 0,
   MineBreakPrimaryId=breakContact and breakContact.primaryId or '',MineBreakSecondaryId=breakContact and breakContact.secondaryId or '',MineBreakBeamSince=breakContact and breakContact.beamSince or 0,
-  ReprintAt=(d.hp<=0 and d.readyAt<math.huge) and d.readyAt or 0,DropAt=d.dropIn and d.dropIn.at or 0,DropTo=d.dropIn and d.dropIn.to or Vector3.zero,SnapshotAt=now,ShotSerial=d.shotSerial,ShotAt=d.lastShotAt,LastCritAt=d.lastCritAt,Shield=d.shield,
+  ReprintAt=(d.hp<=0 and d.readyAt<math.huge) and d.readyAt or 0,DropAt=d.dropIn and d.dropIn.at or 0,DropTo=d.dropIn and d.dropIn.to or Vector3.zero,DropWake=d.dropIn and d.dropIn.at+Shops.SkyStation.DROP.fall+d.dropIn.rest or 0,SnapshotAt=now,ShotSerial=d.shotSerial,ShotAt=d.lastShotAt,LastCritAt=d.lastCritAt,Shield=d.shield,
   ForkTargetPosition=d.forkTarget or d.pos,ForkTargetId=(d.forkUntil or 0)>now and (d.forkTargetId or '') or '',ForkUntil=d.forkUntil or 0,
   ChainTargetPosition=d.chainTarget or d.pos,ChainTargetId=(d.chainUntil or 0)>now and (d.chainTargetId or '') or '',ChainUntil=d.chainUntil or 0,
   GeodeMultiplier=d.stats.geodeMultiplier,FinisherMultiplier=d.stats.finisherMultiplier,SalvageFraction=d.stats.salvageFraction,ChainRange=d.stats.splashRange}
@@ -10678,7 +10747,8 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  -- crew's nap (a quiet spot just off your plot, else beside you).
  feel=Feel,nap=scene.NAP,
  -- (far from you they catch up the crew's way: Helpers catchUp)
- drop=Shops.SkyStation.DROP,catchUp=Shops.SkyStation.CATCH_UP,inSky=function(y) return Config.DigCube.inSky(y) end,
+ drop=Shops.SkyStation.DROP,catchUp=Shops.SkyStation.CATCH_UP,
+ dropPlan=function(p,pos) p.dropBatch=p.dropBatch or {};return Shops.SkyStation.dropPlan(p.dropBatch,pos,now) end,inSky=function(y) return Config.DigCube.inSky(y) end,
  swarm=function(pos,id,weight,flock) return Feel.swarmOffset(pos,id,swarmGrid,weight,flock) end,
  groundBelow=function(at)
   local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
@@ -11005,12 +11075,11 @@ function scene.crewCatchUp(p,hr)
      for _,pl in ipairs(Players:GetPlayers()) do if pl.Character then table.insert(skip,pl.Character) end end
      params.FilterDescendantsInstances=skip;params.RespectCanCollide=true
     end
-    local a=math.random()*math.pi*2
-    local r=5+math.random()*8
-    local x,z=pos.X+math.cos(a)*r,pos.Z+math.sin(a)*r
+    p.dropBatch=p.dropBatch or {}
+    local x,z,at,rest=Sky.dropPlan(p.dropBatch,pos,now)
     local hit=workspace:Raycast(Vector3.new(x,pos.Y+12,z),Vector3.new(0,-60,0),params)
     local to=Vector3.new(x,(hit and hit.Position.Y or pos.Y-3)+1.5,z)
-    d.dropIn={at=now+.3+n*.13+math.random()*.08,to=to}
+    d.dropIn={at=at,to=to,rest=rest}
     d.pos=to+Vector3.yAxis*Sky.DROP.height;d.goal=d.pos;d.velocity=Vector3.zero;d.flightSteering=Vector3.zero;d.descentOrigin=nil
     n+=1
    end
@@ -11093,7 +11162,7 @@ function scene.zoneStep(_dt: number)
     if humanoid and humanoid.Health>0 then
      humanoid:TakeDamage(rate*Z.every*humanoid.MaxHealth)
      p.strain=1-math.clamp(humanoid.Health/humanoid.MaxHealth,0,1)
-     if humanoid.Health<=0 then notice(p,'No shield out there · extend it at the Shield Shop') end
+     if humanoid.Health<=0 then notice(p,DigCube.farAt(pos.X,pos.Z) and 'Nothing lives in the Far Lands' or 'No shield out there · extend it at the Shield Shop') end
     end
    else
     p.zoneSafe=pos
@@ -11155,7 +11224,7 @@ RunService.Heartbeat:Connect(function(dt: number)
   for _,p in pairs(profiles) do
    local hr=characterRoot(p)
    local origin=hr and hr.Position
-   if origin and scene.flatFields then origin=Vector3.new(origin.X,home.Y,origin.Z) end
+   if origin and scene.flatFields then origin=Vector3.new(origin.X,scene.cruiseFloor(origin.Y),origin.Z) end
    p.followRing=origin and Feel.ringGoals(p.drones,origin,p.followRing,scene.followHeight) or nil
   end
   scene.plotQueues={}

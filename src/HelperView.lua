@@ -475,12 +475,14 @@ function HV:move(v: any,serverNow: number,dt: number)
    v.dropSeen=dropAt
    if T<DR.fall+.6 then
     local foot=to-Vector3.yAxis*1.4
-    self:play('metal_land',foot,{pitch=.78+math.random()*.14,level=.95})
-    self:play('stone_land',foot,{pitch=.7,level=.55})
+    self:play('metal_land',foot,{pitch=.56+math.random()*.12,level=1.6})
+    self:play('stone_land',foot,{pitch=.6,level=1.1})
     if self.ctx.rockBits and not self:reduced() then pcall(self.ctx.rockBits,foot) end
    end
   end
-  local b=T-DR.fall-.3
+  -- (it lies where it hit, then shakes off just before it flies)
+  local wake=tonumber(conf:GetAttribute('DropWake')) or 0
+  local b=T-((wake>0 and wake-dropAt or DR.fall+1)-.55)
   if b>0 and b<.55 then spot+=Vector3.new(math.sin(b*46),0,math.cos(b*39))*(.18*math.sin(math.pi*b/.55)) end
   v.pos=spot;v.velocity=Vector3.zero
  end

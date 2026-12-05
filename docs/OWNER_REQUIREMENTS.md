@@ -1,3 +1,11 @@
+## December 4 (night) — drones flying up, a heavier drop-in, a bigger round map with the Far Lands
+
+"bug: mining drones just continue to fly up / also when you drop down your drones should land with louder noise, further apart, faster, more impactful, larger radius, and more spaced out timing, and also wait a random amount before waking up / make the map 60% bigger. also instead of having you be able to fall off the world, have it extend forever, but after the last biomes the wall just says far lands and there is nothing there except for like lots of dust particles. this means the actual map is more of a circle from the biome genereator and not a perfect square"
+
+Read: the map's radius is 60% more (700 to 1,120 studs) and round. Past the circle is the Far Lands: flat dust that runs on, a border wall that says FAR LANDS, dust in the air, nothing to dig or find, and it takes your health like any ground with no shield.
+
+Then: "also when done make the area around the main teleporter unminable stone plot. so that is where the sell station and teleporter are so you cant mine under them". Read: a round stone slab under the middle pad and the sell station that is never dug.
+
 ## December 4 (later) — shop words black, the bay's right panel is the description, a ground sell station, the main pad stands out
 
 Asked which words the "black, no outline, larger" should reach: "All shop panels". Then: "also, for the inventory drone shop, make it so that the right panel is just the description panel. so if you click an item that item description fills the entire thing. not just the bottom"; "also add a sell station at teh very middle fo teh map where selling drones will go"; "also differentiate the main teleport pad where you drop down. it should look mroe promient. on the other hand the other teleport pads you unlock later" (the sentence stopped there).

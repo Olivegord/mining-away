@@ -756,7 +756,7 @@ function H:step(dt: number)
     if root then self:fly(h,self:followPoint(h,root,H.RESEARCH,now),dt,1,false,true) end
    else self:stepCharger(h,root,now,dt) end
    -- Never left far behind (a respawn, a lift, a fall): H:catchUp.
-   if root and not h.station then self:catchUp(h,root,now) end
+   if root and not h.station then self:catchUp(h,root,now,p) end
    if publish then self:publish(h,now) end
   end
  end
@@ -770,7 +770,7 @@ end
 -- you fall it stays where it is; once you stand on the ground it is given a
 -- spot 5 to 13 studs round you and dropped onto it from ctx.drop.height
 -- (h.dropIn, H:dropStep; DropAt / DropTo for HelperView's fall and thud).
-function H:catchUp(h: any,root: BasePart,now: number)
+function H:catchUp(h: any,root: BasePart,now: number,p: any)
  local ctx=self.ctx
  if h.dropIn or (h.pos-root.Position).Magnitude<=(ctx.catchUp or 260) then return end
  local pos=root.Position
@@ -779,12 +779,16 @@ function H:catchUp(h: any,root: BasePart,now: number)
   local a=((h.rank or 1)+3)*2.39996
   h.pos=pos+Vector3.new(math.cos(a)*7,7,math.sin(a)*7);h.vel=Vector3.zero;h.steer=Vector3.zero
  elseif ctx.drop and math.abs(root.AssemblyLinearVelocity.Y)<4 then
-  local a=math.random()*math.pi*2
-  local r=5+math.random()*8
-  local x,z=pos.X+math.cos(a)*r,pos.Z+math.sin(a)*r
+  local x,z,at,rest
+  if ctx.dropPlan and p then x,z,at,rest=ctx.dropPlan(p,pos)
+  else
+   local a=math.random()*math.pi*2
+   local r=9+math.random()*20
+   x,z,at,rest=pos.X+math.cos(a)*r,pos.Z+math.sin(a)*r,now+.5+(h.rank or 1)*.4,1+math.random()*1.5
+  end
   local hit=ctx.groundBelow and ctx.groundBelow(Vector3.new(x,pos.Y+12,z))
   local to=Vector3.new(x,(hit and hit.Y or pos.Y-3)+1.5,z)
-  h.dropIn={at=now+.5+(h.rank or 1)*.13+math.random()*.08,to=to}
+  h.dropIn={at=at,to=to,rest=rest}
   h.pos=to+Vector3.yAxis*ctx.drop.height;h.vel=Vector3.zero;h.steer=Vector3.zero
  else
   return
@@ -805,7 +809,7 @@ function H:dropStep(h: any,now: number): boolean
  if not DR then h.dropIn=nil;return false end
  local u=math.clamp((now-q.at)/DR.fall,0,1)
  h.pos=q.to+Vector3.yAxis*(DR.height*(1-u*u));h.vel=Vector3.zero;h.steer=Vector3.zero;h.goal=h.pos
- if now<q.at+DR.fall+DR.rest then return true end
+ if now<q.at+DR.fall+(q.rest or 1) then return true end
  h.dropIn=nil
  return false
 end
@@ -825,7 +829,8 @@ function H:publish(h: any,now: number)
   -- (A research drone: its formula, how far along its copy is, and a count
   -- of the items it has dropped, which HelperView pulses on.)
   Source=h.source or '',Research=math.floor((h.research or 0)*50+.5)/50,Drops=h.drops or 0,
-  DropAt=h.dropIn and h.dropIn.at or 0,DropTo=h.dropIn and h.dropIn.to or Vector3.zero}
+  DropAt=h.dropIn and h.dropIn.at or 0,DropTo=h.dropIn and h.dropIn.to or Vector3.zero,
+  DropWake=h.dropIn and h.dropIn.at+(self.ctx.drop and self.ctx.drop.fall or 0)+(h.dropIn.rest or 1) or 0}
  local published=h.published
  for k,v in pairs(values) do
   -- (Position and velocity always go out: they carry the time stamp.)

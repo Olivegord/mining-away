@@ -213,7 +213,17 @@ D.GROUND_GRADIENT=true -- (the name stays: false turns the biomes off)
 -- Owner, Dec 3: "shrink the map a good amount ... by just removing the
 -- entire middle hub area ... everything is then much more condensed"; the
 -- hub is a sky station now (D.STATION). 1400 across (2048 before).
-D.GROUND_HALF=700 -- the field's plates run -700..700 in x and z
+-- (Owner, Dec 4: "make the map 60% bigger. also instead of having you be able to
+-- fall off the world, have it extend forever, but after the last biomes the wall
+-- just says far lands and there is nothing there except for like lots of dust
+-- particles. this means the actual map is more of a circle from the biome
+-- generator and not a perfect square". The map is a circle MAP_R out (700 * 1.6),
+-- a little wobbly; every cell past it, and the whole rim of the square, is the
+-- Far Lands (BIOMES kind BIOME_FAR): bare dust, always locked, behind a wall that
+-- says FAR LANDS, with flat dust ground running on past the plates (Server). The
+-- square of plates and cells is wider than the circle so the circle is whole.)
+D.MAP_R=1120
+D.GROUND_HALF=1344 -- the field's plates run -1344..1344 in x and z
 D.GROUND_DEEP=.24 -- (before Dec 1: how far the deeper layers leaned toward the biome's colour)
 -- Owner, Dec 1: "think about the little things! for example the colors of
 -- rock layers and what they should look like in different biomes". Under
@@ -239,6 +249,7 @@ D.BIOMES={
  {name='Stone'}, -- 7: the hub ground only (HUB_K)
  {name='Diamond',ore=5,reflect=.16,ground='glass'}, -- 8: the far rim on one side (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
  {name='Rock',placeholder=true}, -- 9: the far rim opposite Diamond, a placeholder (owner, Dec 3)
+ {name='Far Lands',far=true,placeholder=true}, -- 10: everything past the map's circle (owner, Dec 4): nothing there
 }
 -- Ground kinds (owner, Dec 3): a biome's `ground` says what its rock is
 -- made of, top to bottom: how it looks (material, see-through share, shine)
@@ -286,7 +297,7 @@ D.DIRT={{164,116,76},{142,100,68},{118,86,64}}
 D.DIRT_SHARE=.82
 -- lean: the share of an ore biome's gems that are its ore.
 D.BIOME_TIERS={{name='soft',tough=0,lean=.5},{name='firm',tough=.5,lean=.65},{name='hard',tough=1,lean=.8}}
-D.BIOME_N=8 -- seeds per side: regions about 175 studs across (11 over 2048 before Dec 3)
+D.BIOME_N=16 -- seeds per side: regions about 170 studs across (8 over 1400 before Dec 4)
 D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
 -- The layout (owner, Dec 3: "first there is the main area. then there is
 -- green all around for some ways. then it splits into orange, red, blue,
@@ -314,11 +325,12 @@ D.BIOME_ORES={2,1,5,6} -- Amber, Ruby, Quartz, Violet, round the hub
 D.BIOME_TWIST=.45 -- radians the borders turn per 1000 studs out
 D.BIOME_RING_LEAN=.22 -- most a cell leans to the ore before/after it
 D.BIOME_PATCH=.1 -- share of ore cells that are a patch of a neighbour
-D.BIOME_EDGE=470
+D.BIOME_EDGE=750 -- (470 on the 1400 map)
+D.BIOME_FAR=10
 D.BIOME_EDGE_ARC=math.rad(52)
 D.BIOME_ROCK=9 -- the placeholder rock kind
 D.BIOME_PLAIN={3,4}
-D.BIOME_SOFT,D.BIOME_FIRM=230,450 -- toughness by distance: firm, then hard
+D.BIOME_SOFT,D.BIOME_FIRM=370,720 -- toughness by distance: firm, then hard
 -- Colour per kind and tier (soft, firm, hard). The plain ground round the
 -- hub is grass now, warm or cool (owner, Nov 26: "make the world more
 -- vibrant! the start area should be grass, not stone"; it was pale
@@ -335,6 +347,7 @@ D.BIOME_COLORS={
  {{174,176,178},{150,152,156},{124,126,130}},
  {{214,236,242},{180,218,232},{140,190,214}}, -- Diamond: clear near-white crystal (night slate until Dec 3: too dark to read as glass; not blue, so it never reads as the Quartz salt)
  {{168,156,146},{140,130,122},{112,104,98}}, -- Rock: warm grey-brown (placeholder)
+ {{206,194,174},{206,194,174},{206,194,174}}, -- Far Lands: pale dust, one tone
 }
 D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
 D.biomeSeed=nil :: number?
@@ -367,12 +380,17 @@ function D.inSky(y: number): boolean return y>D.GROUND+D.SKY_OVER end
 -- one under the hole, a ring in the green, a ring out in the ores; the same
 -- spots on every server. Stand on one for `hold` seconds to be lifted.
 D.EXTRACT={r=9,hold=3,clear=16,sites={{0,0}}}
-for i=0,4 do local a=math.rad(18+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*215,math.sin(a)*215}) end
-for i=0,4 do local a=math.rad(54+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*480,math.sin(a)*480}) end
+for i=0,4 do local a=math.rad(18+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*340,math.sin(a)*340}) end
+for i=0,4 do local a=math.rad(54+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*770,math.sin(a)*770}) end
 -- The ground sell station (owner, Dec 4: "add a sell station at the very middle
 -- of the map where selling drones will go"): beside the middle pad, where you
 -- land. Its ground is never dug (Server F.blocked).
 D.SELL={x=0,z=-30,clear=14}
+-- The landing plot (owner, Dec 4: "make the area around the main teleporter
+-- unminable stone plot. so that is where the sell station and teleporter are so
+-- you cant mine under them"): a round stone slab under the middle pad and the
+-- sell station. Never dug (Server F.blocked); no grass, decor or spires on it.
+D.LANDING={r=52,color={150,152,156}}
 function D.inExtract(x: number,z: number,margin: number?): boolean
  local r=D.EXTRACT.r+(margin or 0)
  for _,s in ipairs(D.EXTRACT.sites) do
@@ -516,6 +534,7 @@ function D.landmarkMove(name: string): CFrame?
 end
 function D.inLandmark(x: number,z: number,margin: number?): boolean
  local m=margin or 0
+ if D.LANDING and D.HUB_GROUND_R<=0 and x*x+z*z<(D.LANDING.r+m)^2 then return true end
  for _,s in ipairs(D.landmarkSites()) do
   local r=s.rect
   if x>r[1]-m and x<r[3]+m and z>r[2]-m and z<r[4]+m then return true end
@@ -546,7 +565,9 @@ function D.useBiomes(seed: number)
    local a=math.atan2(z,x)
    local r=d+40*math.sin(3*a+phase)+R(-38,38)
    local kind
-   if r<D.BIOME_GREEN then
+   if i==0 or j==0 or i==N-1 or j==N-1 or d+30*math.sin(5*a+phase*2)>D.MAP_R then
+    kind=D.BIOME_FAR
+   elseif r<D.BIOME_GREEN then
     kind=D.BIOME_PLAIN[R()<.5 and 1 or 2]
    else
     -- the Diamond spoke is `phase`; Rock faces it across the hub
@@ -562,7 +583,7 @@ function D.useBiomes(seed: number)
      local t=(a-(phase+math.pi)+math.pi*.5-D.BIOME_TWIST*(d/1000)+R(-.22,.22))%(math.pi*2)
      local slot=math.floor(t/(math.pi/2))
      -- out past the green, lean back near it and on far out
-     local u=math.clamp((r-D.BIOME_GREEN)/(D.GROUND_HALF*1.2-D.BIOME_GREEN),0,1)
+     local u=math.clamp((r-D.BIOME_GREEN)/(D.MAP_R-D.BIOME_GREEN),0,1)
      local roll=R()
      if roll<D.BIOME_RING_LEAN*(1-u)*(1-u) and slot>0 then slot-=1
      elseif roll>1-D.BIOME_RING_LEAN*u*u and slot<3 then slot+=1 end
@@ -573,6 +594,7 @@ function D.useBiomes(seed: number)
    local tier=d<D.BIOME_SOFT and 1 or d<D.BIOME_FIRM and 2 or 3
    -- A faint shade apart, so two of one kind side by side still read as two.
    local shade=1+R(-.025,.025)
+   if kind==D.BIOME_FAR then tier=3;shade=1 end
    local c=D.BIOME_COLORS[kind][tier]
    local function ch(v: number): number return math.clamp(math.floor(v*shade+.5),0,255) end
    table.insert(out,{x,z,kind,tier,ch(c[1]),ch(c[2]),ch(c[3])})
@@ -761,10 +783,15 @@ function D.ringsFor(drones: number): number
  for ore,need in ipairs(D.RING_DRONES) do if drones>=need then open=ore end end
  return open
 end
+-- In the Far Lands (past the map's circle; anywhere off the plates too).
+function D.farAt(x: number,z: number): boolean
+ if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return false end
+ return D.BIOMES[D.biomeAt(x,z)[3]].far==true
+end
 function D.lockedAt(x: number,z: number,unlocked: number?): boolean
  if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return false end
  local b=D.BIOMES[D.biomeAt(x,z)[3]]
- return b~=nil and b.ore~=nil and b.ore>(unlocked or D.UNLOCKED_ORE)
+ return b~=nil and (b.far==true or (b.ore~=nil and b.ore>(unlocked or D.UNLOCKED_ORE)))
 end
 -- The straight edges between locked and open ground: {x1,z1,x2,z2,k} with
 -- k the locked biome behind the edge. Each Voronoi edge belongs to one
@@ -778,7 +805,7 @@ function D.lockedBorders(): {{number}}
   if k~=D.HUB_K then
    local s=seeds[k]
    local b=D.BIOMES[s[3]]
-   if b and b.ore and b.ore>D.UNLOCKED_ORE then
+   if b and (b.far or (b.ore and b.ore>D.UNLOCKED_ORE)) then
     local poly=D.biomePoly(k)
     for i=1,#poly do
      local a,c=poly[i],poly[i%#poly+1]
@@ -854,8 +881,8 @@ local function cutsFor(i: number): {number}
  if c then return c end
  local R=D.rng(math.floor(math.abs(D.biomeSeed or 1))%2147000*13+i*7919+101)
  c={}
- local u=-1600-R(0,D.PATCH_MAX)
- while u<1600+D.PATCH_MAX do table.insert(c,u);u+=R(D.PATCH_MIN,D.PATCH_MAX) end
+ local u=-2000-R(0,D.PATCH_MAX)
+ while u<2000+D.PATCH_MAX do table.insert(c,u);u+=R(D.PATCH_MIN,D.PATCH_MAX) end
  bandCuts[i]=c
  return c
 end
@@ -887,6 +914,11 @@ local function stripes(k: number): any
   -- world"; at .04 the grey and green shimmered across the plots from afar.)
   for _,q in ipairs(D.hubPlotPieces()) do table.insert(list,{poly=q,color=D.HUB_COLOR,lift=.12}) end
   cache.grad={dx=1,dz=0,px=0,pz=1,bands={},list=list}
+  return cache.grad
+ end
+ if D.BIOMES[s[3]].far then
+  -- The Far Lands: one flat piece a cell, no stripes or patches.
+  cache.grad={dx=1,dz=0,px=0,pz=1,bands={},list={{poly=poly,color={s[5],s[6],s[7]}}}}
   return cache.grad
  end
  local dx,dz=wave()
@@ -2722,7 +2754,7 @@ end
 -- the color noise runs in world coordinates (tones carry across borders).
 D.FIELD={
  X0=D.CENTER[1]-D.WIDTH*.5,Z0=D.CENTER[3]-D.WIDTH*.5,
- EXTENT=700, -- the ground plates' half-extent (D.GROUND_HALF); chunks lie wholly inside it
+ EXTENT=D.GROUND_HALF, -- the ground plates' half-extent; chunks lie wholly inside it
  -- A built chunk is about 13 MB of Lua (6,900 cells) and half a second of
  -- build CPU, so only what a crew can reach soon is built.
  LOAD=36, -- studs: a chunk this close to a player is built (in the background) and simulated

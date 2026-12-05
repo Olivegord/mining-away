@@ -204,7 +204,7 @@ function V.gear(o)
  -- it; buying is mint, MAX is gold, closing is ember.
  Flat.mesh(panel,'ore')
  local head=Flat.block(panel,FC.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
- Flat.mesh(head,'dusk')
+ Flat.mesh(head,'dusk');Flat.depth(head,{pattern='gears',tone='dark',outline=false}) -- (Dec 4: the title bar wears what the screen is about.)
  local title=Flat.text(head,'',18,Flat.ON_MESH.dusk,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
  local wallet=Flat.text(head,'$0',24,Color3.fromRGB(255,214,120),{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
   Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
@@ -856,7 +856,8 @@ function V.areas(o)
   local across=stand:GetAttribute('HoloSize') or 10
   local depth=stand:GetAttribute('HoloDepth') or 3.2
   local at=stand.Position+Vector3.new(0,stand:GetAttribute('HoloY') or 1.6,0)
-  local k0=across/(D.GROUND_HALF*2)
+  -- (the map is the circle D.MAP_R; the Far Lands round it are not drawn)
+  local k0=across/((D.MAP_R+70)*2)
   self.center,self.across,self.k0=at,across,k0
   local holo=Instance.new('Folder');holo.Name='ShieldHologram'
   self.holo=holo
@@ -886,7 +887,7 @@ function V.areas(o)
   for k,seed in ipairs(D.BIOME_SEEDS) do
    local b=D.BIOMES[seed[3]]
    local poly=D.biomePoly(k)
-   if #poly>=3 then
+   if #poly>=3 and not (b and b.far) then
     local cell={parts={},rest={},caps={},ore=b and b.ore or 0,color=kindColor(seed[3]),grey=dark(kindColor(seed[3])),dist=math.sqrt(seed[1]*seed[1]+seed[2]*seed[2])}
     local small={}
     for i,pt in ipairs(poly) do small[i]={pt[1]*k0,pt[2]*k0} end
@@ -1148,7 +1149,7 @@ function V.areas(o)
   if not (self.holo and self.holo.Parent) and p and build() then self.shownOpen=self.shownOpen or Shops.areas(p);self:paint(p) end
   local root=o.root()
   if self.you and self.you.Parent and root then
-   local half=D.GROUND_HALF
+   local half=D.MAP_R+70
    self.you.CFrame=CFrame.new(self.center+Vector3.new(math.clamp(root.Position.X,-half,half)*self.k0,.14,math.clamp(root.Position.Z,-half,half)*self.k0))
   end
   if not gui.Enabled then return end
