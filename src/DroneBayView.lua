@@ -237,7 +237,7 @@ function B.new(ctx)
  F.mesh(panel,'dusk')
  self.panel=panel
  self.scale=F.new('UIScale',panel,{})
- local head=F.block(panel,F.C.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3});F.mesh(head,'dusk')
+ local head=F.block(panel,F.C.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3});F.mesh(head,'dusk');F.depth(head,{pattern='cubes',tone='dark',outline=false})
  self.title=F.text(head,'DRONE BAY',14,F.ON_MESH.dusk,{FontFace=F.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
  self.count=F.text(head,'',14,F.ON_MESH.dusk,{FontFace=F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,TextTransparency=.35,
   Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})

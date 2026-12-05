@@ -320,6 +320,77 @@ function F.vivid(parent,color,still)
  if parent:IsA('GuiObject') then parent.BackgroundColor3=color end
  return img
 end
+------------------------------------------------------------------ depth
+-- Depth (owner, Dec 4: "ui redesign. look at the before and after. the main
+-- thing is the texture behind the buttons. make it applicable to the ui. for
+-- example the settings button bg has gears ... not every button needs this
+-- treatment ... secondary buttons or sections dont have the bg"; then, of the
+-- lines: "they are not a pattern. there are a few and variable width. they
+-- are reflections"; "the other patterns are more dense and not multicolored
+-- ... it has a LOT to give it good depth and you need them ALL").
+-- A main surface is a stack, bottom to top: its colour (the mesh), light
+-- falling on its top half, its texture, the reflections, a glow that wraps
+-- the inside of its edges ("a sort of glow that wraps the inside"), a bright
+-- rim along the top edge, a dark lip along the bottom, and an ink outline round it.
+--  diamonds: a dense halftone that fades in from both ends (main buttons)
+--  gears, cubes: what a screen is about, packed, one tone (its title bar)
+--  shine: the reflections, five steep streaks of different widths, shown
+--   once in the middle, never tiled
+-- Only the main thing wears it: a screen's title bar and the buttons that
+-- act. Small buttons, cells, rows and close stay plain. Still square. The
+-- images are drawn by tools/ui_patterns.swift (assets/pattern/ids.json).
+F.PATTERN={shine='rbxassetid://79990850340913',glow='rbxassetid://70691098426369',diamonds='rbxassetid://131937759208797',gears='rbxassetid://103349532724993',
+ cubes='rbxassetid://123745295139277'}
+F.PATTERN_TILE={diamonds=56,gears=128,cubes=128}
+-- One tiled texture filling `parent`. Returns the ImageLabel (nil for an
+-- unknown name). props may set ImageTransparency, ImageColor3, TileSize.
+function F.pattern(parent,name,props)
+ local id=F.PATTERN[name]
+ if not id then return nil end
+ local tile=F.PATTERN_TILE[name] or 128
+ local img=new('ImageLabel',parent,{Name='Pattern',BackgroundTransparency=1,Image=id,Size=UDim2.fromScale(1,1),ScaleType=Enum.ScaleType.Tile,
+  TileSize=UDim2.fromOffset(tile,tile),ImageTransparency=.86,ZIndex=parent:IsA('GuiObject') and parent.ZIndex or 1,Active=false})
+ for k,v in pairs(props or {}) do img[k]=v end
+ return img
+end
+-- The whole stack on `parent` (over its mesh, under its words). o: {pattern
+-- (default 'diamonds'; false for none), outline (px; false for none), lip
+-- (px), tone ('dark' for a dark surface: fainter light)}. Returns the
+-- holder; hide it to lay the surface flat again.
+function F.depth(parent,o)
+ o=o or {}
+ local zz=parent:IsA('GuiObject') and parent.ZIndex or 1
+ local dark=o.tone=='dark'
+ local hold=new('Frame',parent,{Name='Depth',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ClipsDescendants=true,ZIndex=zz,Active=false})
+ -- Light on the top half, gone by the middle.
+ local light=new('Frame',hold,{Name='Light',BackgroundColor3=C.white,Size=UDim2.fromScale(1,.6),ZIndex=zz,Active=false})
+ new('UIGradient',light,{Rotation=90,Transparency=NumberSequence.new(dark and .82 or .66,1)})
+ local name=o.pattern==nil and 'diamonds' or o.pattern
+ if name then
+  local img=F.pattern(hold,name,{ZIndex=zz,ImageTransparency=name=='diamonds' and .6 or (dark and .88 or .8)})
+  -- The halftone comes in from both ends and is gone in the middle.
+  if img and name=='diamonds' then
+   new('UIGradient',img,{Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.34,1),
+    NumberSequenceKeypoint.new(.66,1),NumberSequenceKeypoint.new(1,0)})})
+  end
+ end
+ -- The reflections: twice as wide as the surface is tall, in the middle.
+ local shine=new('ImageLabel',hold,{Name='Shine',BackgroundTransparency=1,Image=F.PATTERN.shine,AnchorPoint=Vector2.new(.5,0),
+  Position=UDim2.fromScale(o.shineAt or .5,0),Size=UDim2.fromScale(1,1),ImageTransparency=dark and .86 or .74,ZIndex=zz,Active=false})
+ new('UIAspectRatioConstraint',shine,{AspectRatio=2,AspectType=Enum.AspectType.ScaleWithParentSize,DominantAxis=Enum.DominantAxis.Height})
+ -- The glow that wraps the inside: bright at every edge, gone a little way in.
+ new('ImageLabel',hold,{Name='Glow',BackgroundTransparency=1,Image=F.PATTERN.glow,Size=UDim2.fromScale(1,1),ScaleType=Enum.ScaleType.Slice,
+  SliceCenter=Rect.new(32,32,96,96),SliceScale=o.glow or .45,ImageTransparency=dark and .72 or .4,ZIndex=zz,Active=false})
+ new('Frame',hold,{Name='Rim',BackgroundColor3=C.white,BackgroundTransparency=dark and .7 or .45,Size=UDim2.new(1,0,0,2),ZIndex=zz,Active=false})
+ local lip=o.lip or 4
+ new('Frame',hold,{Name='Lip',BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.74,AnchorPoint=Vector2.new(0,1),
+  Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,lip),ZIndex=zz,Active=false})
+ if o.outline~=false then
+  local s=parent:FindFirstChild('DepthInk') or new('UIStroke',parent,{Name='DepthInk'})
+  s.Color=F.INK;s.Thickness=o.outline or 3;s.LineJoinMode=Enum.LineJoinMode.Miter;s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+ end
+ return hold
+end
 local driftAcc=0
 RunService.RenderStepped:Connect(function(dt)
  driftAcc+=dt
@@ -359,10 +430,18 @@ function F.button(parent,o)
  local wash=new('Frame',b,{Name='Hover',Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=b.ZIndex+1,Active=false})
  -- (o.mesh: the face is a mesh gradient while enabled; disabled it is flat.)
  local face=o.mesh and F.mesh(b,o.mesh,{ZIndex=b.ZIndex}) or nil
- local self={root=b,label=label,noise=noise,color=color,enabled=true,face=face,mesh=o.mesh}
+ -- (Dec 4: a main button wears the whole depth stack over its mesh: light,
+ -- halftone, reflections, rim, lip, ink outline. Main is a mesh button
+ -- larger than 48 px square; o.depth=false leaves one plain, o.depth=true
+ -- forces it, o.pattern picks another texture.)
+ local sz=b.Size
+ local main=sz.X.Scale>0 or sz.Y.Scale>0 or sz.X.Offset*sz.Y.Offset>2304
+ local lines=face and o.depth~=false and (o.depth or main) and F.depth(b,{pattern=o.pattern}) or nil
+ local self={root=b,label=label,noise=noise,color=color,enabled=true,face=face,mesh=o.mesh,lines=lines}
  local hovering=false
  local function paint()
   b.BackgroundColor3=self.color
+  if lines then lines.Visible=self.enabled end
   if face then face.Visible=self.enabled;if self.enabled then b.BackgroundColor3=F.MESH_BASE[self.mesh] or self.color end end
   wash.BackgroundTransparency=(hovering and self.enabled) and .8 or 1
  end

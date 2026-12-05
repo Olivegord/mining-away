@@ -1,0 +1,8 @@
+{
+  "note": "Roblox image assets for the UI depth textures (tools/ui_patterns.swift), uploaded Dec 4 2026 through Studio's asset upload. White on clear. shine is 512x256 and shown once; glow is 128 px and nine-sliced; the others are 256 px seamless tiles.",
+  "shine": "rbxassetid://79990850340913",
+  "glow": "rbxassetid://70691098426369",
+  "diamonds": "rbxassetid://131937759208797",
+  "gears": "rbxassetid://103349532724993",
+  "cubes": "rbxassetid://123745295139277"
+}
