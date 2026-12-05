@@ -1,3 +1,11 @@
+## December 4 (map) — the boosters are let into the ring's underside
+
+Owner, Dec 4, of the pods below: "these should be inset into the bottom of the ring, not sticking out like feet"; "and remove those silly beam parts under it". Applied in shared Edit, canonical sha256 `5f0b0d48…`. **Not published.** Seen by an agent in one Edit screenshot from below.
+
+- **This replaces the pods in the entry below.** `Map.SkyStation.MainRing.RingHull` (`tools/studio_station_insetboosters.lua`, saver `tools/refresh_station_insetboosters.py`): the keel is deeper (underside 656, was 660). `MainRing.Boosters`: four `Booster` models that are recesses in that keel, 196 out at 22.5, 112.5, 202.5 and 292.5 degrees. The mouth (44 x 16, corners cut) is level with the keel's underside; only the cover plate (.4) and the bracket tips (.6) stand proud. Up inside: two stepped frames, three thrusters (dark housing, lit blue ring, white core, the middle one bigger) on a blue back plate, four brackets beside the middle thruster from the back plate down to the mouth.
+- No plume, flame or beam under the thrusters (owner). Static Neon, one PointLight a booster.
+- The old station is in `ServerStorage.StationInsetBoostersArchive`.
+
 ## December 4 (map) — the boosters are pods under the ring
 
 Owner, Dec 4, of the outward bays below: "the boosters should be on the bottom. also you added extra details like the rungs on the side, and did not capture the overall shape of the ref. try again". Commit `4717949`, applied in shared Edit, canonical sha256 `7a5c6b99…`. **Not published.** Seen by an agent in Edit screenshots only (a pod from below, the ring's underside).
