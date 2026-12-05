@@ -49,7 +49,7 @@ do
  local PIVOTS={Twin_Top=Vector3.new(0,.812,0),Twin_Bottom=Vector3.new(0,-.812,0)}
  task.spawn(function()
   local insert=game:GetService('InsertService')
-  for _,entry in ipairs({{'Laser',128537400293173},{'Puller',122603487299706},{'Vacuum',137681358801534},{'Twin',101535229792307}}) do
+  for _,entry in ipairs({{'Laser',128537400293173},{'Puller',122603487299706},{'Vacuum',137681358801534},{'Twin',101535229792307},{'Plated',74784466815685}}) do -- (Plated: one of the Dec 4 geometric drones, assets/drones/geo_ids.json; the charger's shell since Dec 5)
    local ok,asset=pcall(insert.LoadAsset,insert,entry[2])
    local root=ok and asset and asset:FindFirstChildWhichIsA('Model')
    if root then

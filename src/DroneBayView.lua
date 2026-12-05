@@ -124,7 +124,10 @@ end
 -- A shell on its own: the helpers' modelled ones (DroneMeshes: the research
 -- and charger shells wear the twin, HelperView), else the grey cube, marked
 -- by what it does.
-local SHELL_MODEL={Vacuum='Vacuum',Seller='Puller',Research='Twin',Charger='Twin'}
+-- (Owner, Dec 5: "make sure the mining drone has the actual model and the
+-- charger has one of the new ones": the Mining Shell is the miner's own
+-- model, Laser, not a grey cube; the charger is Plated.)
+local SHELL_MODEL={Vacuum='Vacuum',Seller='Puller',Research='Twin',Charger='Plated',Mining='Laser'}
 local function shell(kind)
  if kind=='Drone' then return core() end
  local meshes=RS:FindFirstChild('DroneMeshes')

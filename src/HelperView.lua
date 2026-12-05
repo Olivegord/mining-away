@@ -208,8 +208,11 @@ end
 -- the same"). SHAPE: which model each kind wears.
 local MESHES={Seller={name='Puller',scale=1,origin=CFrame.new(0,.053,0),box=Vector3.new(3.3,2.82,2.88)},
  Vacuum={name='Vacuum',scale=1,origin=CFrame.new(0,-.45,-.331),box=Vector3.new(3.32,2.75,2.89)},
- Twin={name='Twin',scale=1,origin=CFrame.new(0,.345,0),box=Vector3.new(2.61,3.3,2.61)}}
-local SHAPE={Seller='Seller',Vacuum='Vacuum',Research='Twin',Charger='Twin'}
+ Twin={name='Twin',scale=1,origin=CFrame.new(0,.345,0),box=Vector3.new(2.61,3.3,2.61)},
+ -- (Owner, Dec 5: "the charger has one of the new ones": Plated, the socketed
+ -- polyhedron of the Dec 4 geometric drones; it wore the research twin.)
+ Plated={name='Plated',scale=1,origin=CFrame.new(),box=Vector3.new(2.75,2.75,2.75)}}
+local SHAPE={Seller='Seller',Vacuum='Vacuum',Research='Twin',Charger='Plated'}
 -- The vacuum's iris (tools/blender_vacuum_tetra.py): N blades, blade i
 -- turning OPEN radians about its pivot on a ring of R at Y (each a little
 -- higher, DY); its mouth is MOUTH under the model's origin.
@@ -406,7 +409,7 @@ function HV:build(conf: Configuration): any
   table.insert(v.wedges,{part=slit,offset=CFrame.new(0,.12,-.7)})
   v.free=1.2
  else
-  if modelled then v.wedges={};v.twin=buildMesh(hull,v.wedges,'Twin')~=nil end
+  if modelled then v.wedges={};v.twin=buildMesh(hull,v.wedges,SHAPE[kind])~=nil and SHAPE[kind]=='Twin' end
   v.rope=Rope.new(model,{nodes=10,width=.18,color=CABLE,name='Cable',damp=.94})
   v.rope:show(false)
   v.tool=part(model,'Plug',Vector3.new(.5,.5,.5),SOOT)
