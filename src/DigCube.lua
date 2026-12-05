@@ -322,7 +322,21 @@ D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
 -- the middle is always green, so you still land on grass.)
 -- (Owner, Dec 4 later: "when i said make the green area smaller you made it
 -- TOO small": 200, between the two, a ring of a few cells round the landing.)
-D.BIOME_GREEN=200 -- green from the very middle now (the hub is in the sky)
+-- (Owner, Dec 4 night: "the green area should be larger in ONE direction so
+-- there is a nice starter area": round the landing the green is BIOME_GREEN
+-- out, and on one side it runs out to BIOME_GREEN+BIOME_MEADOW, a meadow
+-- BIOME_MEADOW_ARC wide at its root that narrows as it goes. It points at the
+-- spoke between Amber and Ruby (the first two ores, opposite the Diamond
+-- side), so the starter ground has the first ores along both its flanks.)
+D.BIOME_GREEN=170 -- green from the very middle now (the hub is in the sky)
+D.BIOME_MEADOW=330
+D.BIOME_MEADOW_ARC=math.rad(70)
+-- How far out the green runs toward angle `a` (`to`: the meadow's direction).
+function D.greenReach(a: number,to: number): number
+ local off=math.abs((a-to+math.pi)%(math.pi*2)-math.pi)
+ local k=math.clamp(1-off/D.BIOME_MEADOW_ARC,0,1)
+ return D.BIOME_GREEN+D.BIOME_MEADOW*k*k*(3-2*k)
+end
 D.BIOME_ORES={2,1,5,6} -- Amber, Ruby, Quartz, Violet, round the hub
 D.BIOME_TWIST=.45 -- radians the borders turn per 1000 studs out
 D.BIOME_RING_LEAN=.22 -- most a cell leans to the ore before/after it
@@ -571,7 +585,7 @@ function D.useBiomes(seed: number)
    local kind
    if i==0 or j==0 or i==N-1 or j==N-1 or d+30*math.sin(5*a+phase*2)>D.MAP_R then
     kind=D.BIOME_FAR
-   elseif r<D.BIOME_GREEN then
+   elseif r<D.greenReach(a,phase+math.pi) then
     kind=D.BIOME_PLAIN[R()<.5 and 1 or 2]
    else
     -- the Diamond spoke is `phase`; Rock faces it across the hub

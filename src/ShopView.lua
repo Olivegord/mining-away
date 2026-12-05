@@ -536,7 +536,7 @@ function V.stock(o)
   if not near() then o.notify('Walk back to the shop');shake(row.buy.root);return end
   local round=Shops.stockRound(now())
   local left,why=Shops.stockLeft(p,round,line.id)
-  if left<1 then shake(row.buy.root);o.notify(why=='Locked' and 'Buy the shell before it first' or why or 'Sold out');return end
+  if left<1 then shake(row.buy.root);o.notify(why=='Locked' and (line.id=='Mining' and 'Buy a drone first' or 'Buy the shell before it first') or why or 'Sold out');return end
   local price=Shops.stockPrice(p,line)
   if balance()<price then
    shake(row.buy.root);shake(wallet)
@@ -624,8 +624,7 @@ function V.stock(o)
    row.left.Text=on and (left..' LEFT') or locked and 'LOCKED' or 'NONE'
    row.left.TextColor3=on and INK or locked and INK or Color3.fromRGB(190,40,52)
    local entry=Shops.GEAR_BY_ID[line.gear]
-   local most=line.starter and math.min(entry.max,tonumber(p.starterDrones) or entry.max) or entry.max
-   row.own.Text=locked and '' or ('OWN '..Shops.gearLevel(p,line.gear)..'/'..most)
+   row.own.Text=locked and '' or line.starter and ('GOT '..Shops.gearLevel(p,line.gear)) or ('OWN '..Shops.gearLevel(p,line.gear)..'/'..entry.max)
    local afford=on and balance()>=price
    -- The button is the price: mint when you can pay, dark with the price in
    -- red when you cannot, and why when there is none for you.

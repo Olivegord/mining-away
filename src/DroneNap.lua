@@ -348,78 +348,105 @@ local function puff(nap,hull,index)
  end)
 end
 
--- Personality (owner, Nov 29: "just give them more personality! they should
--- happily chirp sometimes, shake like a dog sometimes when waking up. they
--- sometimes do tiny hops. they should behave like weird cute abstract
--- animals"). While a drone is idle with you, now and then it does a little
--- thing: a hop, two quick hops, a happy chirp with a bounce, a curious head
--- tilt, a twirl. Each drone has a favourite (by its id), so one is a hopper
--- and another a chirper. Waking from a nap it usually shakes itself off.
--- All drawn only: an offset on the pose, never where the drone really is.
-Nap.QUIRKS={
- {kind='hop',weight=4,len=.42},
- {kind='hops',weight=2,len=.7},
- {kind='chirp',weight=3,len=.55},
- {kind='tilt',weight=2,len=1.2},
- {kind='twirl',weight=1,len=.8},
-}
-Nap.QUIRK_GAP={5,15}  -- seconds between little things, per drone
-Nap.SHAKE=.85         -- how long the shake-off lasts
+-- Personality (owner, Nov 29: "just give them more personality! ... they
+-- should behave like weird cute abstract animals"). It was a hop, two hops,
+-- a chirp with a bounce, a head tilt and a twirl, each a fixed curve.
+-- Owner, Dec 4 night: "for drone idles remove the weird jarring animations.
+-- give them more ones where they just spin. for this spinning use velocity
+-- so that they spin and continue spinning for a while. make it sort of
+-- random with a chance to get one when an idle drone starts spinning faster
+-- and faster and then it stops and slowly stops with stars over its head to
+-- signify its dizzy".
+-- Now every drone has a spin speed of its own that only drag takes away:
+--  * now and then, idle with you, it gets a push (SPIN.kick rad/s, either
+--    way) and turns on and on, slowing over a few seconds;
+--  * sometimes (SPIN.dizzy) it winds itself up instead: faster and faster
+--    for SPIN.wind seconds up to SPIN.top, then lets go and coasts down
+--    slowly, wobbling, with stars circling over it until it is nearly still.
+-- Waking from a nap it gives itself one push (it was a dog's shake).
+-- All drawn only: a turn on the pose, never where the drone really is.
+Nap.SPIN={gap={4,13},kick={4,10},drag=.6,dizzy=.2,wind=2.4,top=30,dizzyDrag=.75,clear=1.1,wobble=.2,stars=3}
 local CALM={Follow=true,Idle=true,Waiting=true}
-local function pick(source)
- local h=hash(tostring(source:GetAttribute('DroneId') or ''))
- local favourite=h%#Nap.QUIRKS+1
- local total=0
- for i,q in ipairs(Nap.QUIRKS) do total+=q.weight*(i==favourite and 3 or 1) end
- local r=math.random()*total
- for i,q in ipairs(Nap.QUIRKS) do
-  r-=q.weight*(i==favourite and 3 or 1)
-  if r<=0 then return q end
+local function nextGap() return Nap.SPIN.gap[1]+math.random()*(Nap.SPIN.gap[2]-Nap.SPIN.gap[1]) end
+-- Stars circling over a dizzy drone's head (a BillboardGui on its hull).
+local function stars(hull)
+ local gui=Instance.new('BillboardGui');gui.Name='DizzyStars';gui.Size=UDim2.fromScale(4.4,1.6);gui.StudsOffsetWorldSpace=Vector3.new(0,2.6,0)
+ gui.LightInfluence=0;gui.AlwaysOnTop=false;gui.ResetOnSpawn=false;gui.Adornee=hull
+ local list={}
+ for i=1,Nap.SPIN.stars do
+  local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.AnchorPoint=Vector2.new(.5,.5);t.Size=UDim2.fromScale(.26,.7)
+  t.Font=Enum.Font.BuilderSansExtraBold;t.Text='★';t.TextScaled=true;t.TextColor3=Color3.fromRGB(255,214,84)
+  local stroke=Instance.new('UIStroke');stroke.Color=Color3.fromRGB(20,22,30);stroke.Thickness=2;stroke.Parent=t
+  t.Parent=gui;list[i]=t
  end
- return Nap.QUIRKS[1]
+ gui.Parent=hull
+ return {gui=gui,list=list}
 end
-local function nextGap() return Nap.QUIRK_GAP[1]+math.random()*(Nap.QUIRK_GAP[2]-Nap.QUIRK_GAP[1]) end
-local function bump(t) return math.sin(math.pi*math.clamp(t,0,1)) end
 local function quirk(d,source,state,pose,now,audio)
- if Nap.WORKING[state] then d.quirk=nil;return pose end
- local q=d.quirk
- if not q then
-  if not CALM[state] then return pose end
-  d.quirkNext=d.quirkNext or now+math.random()*Nap.QUIRK_GAP[2]
-  if now<d.quirkNext then return pose end
-  d.quirkNext=now+nextGap()
-  local kind=pick(source)
-  q={kind=kind.kind,len=kind.len,at=now,dir=math.random()<.5 and -1 or 1}
-  d.quirk=q
-  if q.kind=='chirp' then
-   local hull=d.view.PrimaryPart
-   if hull then play(audio,'chirp',hull.Position,Nap.voice(source),d) end
+ local S=Nap.SPIN
+ local sp=d.spin
+ if not sp then sp={a=0,v=0,at=now};d.spin=sp end
+ local dt=math.clamp(now-sp.at,0,.1);sp.at=now
+ local hull=d.view and d.view.PrimaryPart
+ local working=Nap.WORKING[state]
+ if working then
+  -- at work it squares up fast and stops
+  sp.mode=nil;sp.v*=math.exp(-dt*8)
+ elseif sp.mode=='wind' then
+  -- faster and faster
+  local u=math.clamp((now-sp.windAt)/S.wind,0,1)
+  sp.v=sp.dir*(sp.v0+(S.top-sp.v0)*u*u)
+  if u>=1 then sp.mode='dizzy' end
+ else
+  sp.v*=math.exp(-dt*(sp.mode=='dizzy' and S.dizzyDrag or S.drag))
+  if sp.mode=='dizzy' and math.abs(sp.v)<S.clear then sp.mode=nil;sp.fadeAt=now end
+  if not sp.mode and CALM[state] then
+   sp.next=sp.next or now+math.random()*S.gap[2]
+   if now>=sp.next then
+    sp.next=now+nextGap()
+    sp.dir=math.random()<.5 and -1 or 1
+    if math.random()<S.dizzy then
+     sp.mode='wind';sp.windAt=now;sp.v0=math.abs(sp.v);sp.next=now+S.wind+nextGap()+6
+     if hull then play(audio,'chirp',hull.Position,Nap.voice(source),d) end
+    else
+     sp.v+=sp.dir*(S.kick[1]+math.random()*(S.kick[2]-S.kick[1]))
+    end
+   end
   end
  end
- local t=(now-q.at)/q.len
- if t>=1 then d.quirk=nil;return pose end
- local up,pitch,roll,yaw=0,0,0,0
- if q.kind=='hop' then
-  up=.9*bump(t);pitch=-.18*math.sin(2*math.pi*t)
- elseif q.kind=='hops' then
-  local u=(t*2)%1
-  up=.55*bump(u);roll=.12*q.dir*(t<.5 and 1 or -1)*bump(u)
- elseif q.kind=='chirp' then
-  up=.35*math.abs(math.sin(3*math.pi*t))*(1-t*.5);roll=.14*math.sin(4*math.pi*t)
- elseif q.kind=='tilt' then
-  -- Ease in, hold a moment, ease back: a puppy's "hm?"
-  local k=math.clamp(math.min(t/.25,(1-t)/.3),0,1);k=k*k*(3-2*k)
-  roll=.38*q.dir*k;pitch=-.1*k
- elseif q.kind=='twirl' then
-  local k=t*t*(3-2*t)
-  up=.6*bump(t);yaw=2*math.pi*k*q.dir
- elseif q.kind=='shake' then
-  -- Like a wet dog: fast side to side, dying away, a little jiggle up.
-  local fade=(1-t)^1.4
-  roll=.42*math.sin(t*math.pi*11)*fade;yaw=.12*math.sin(t*math.pi*11+1)*fade
-  up=.15*math.abs(math.sin(t*math.pi*11))*fade
+ sp.a+=sp.v*dt
+ -- nearly still: it turns the rest of the way back to where it faces
+ if not sp.mode and math.abs(sp.v)<.6 then
+  local q=math.pi*2
+  local off=(sp.a+q/2)%q-q/2
+  sp.a-=off*math.min(1,dt*1.6)
  end
- return CFrame.new(0,up,0)*pose*CFrame.Angles(pitch,yaw,roll)
+ -- the stars: on while it is dizzy, fading out after
+ local dizzy=sp.mode=='dizzy'
+ local fade=dizzy and 0 or sp.fadeAt and math.clamp((now-sp.fadeAt)/.8,0,1) or 1
+ if fade<1 and hull and not working then
+  if not sp.stars or sp.stars.gui.Parent~=hull then
+   if sp.stars then sp.stars.gui:Destroy() end
+   sp.stars=stars(hull)
+  end
+  local n=#sp.stars.list
+  for i,t in ipairs(sp.stars.list) do
+   local a=now*4.2+i/n*math.pi*2
+   -- a flat ring seen from the side: across, and nearer / farther by size
+   local depth=math.sin(a)
+   t.Position=UDim2.fromScale(.5+.36*math.cos(a),.5+.16*depth)
+   t.Size=UDim2.fromScale(.26*(1+.22*depth),.7*(1+.22*depth))
+   t.ZIndex=depth>0 and 2 or 1
+   t.TextTransparency=fade
+   local stroke=t:FindFirstChildOfClass('UIStroke');if stroke then stroke.Transparency=fade end
+  end
+ elseif sp.stars then
+  sp.stars.gui:Destroy();sp.stars=nil;sp.fadeAt=nil
+ end
+ if math.abs(sp.v)<.01 and math.abs((sp.a+math.pi)%(math.pi*2)-math.pi)<.002 and not dizzy then return pose end
+ -- dizzy: it wobbles as it coasts down
+ local w=dizzy and S.wobble*math.clamp(math.abs(sp.v)/10,.35,1) or 0
+ return pose*CFrame.Angles(w*math.sin(now*5.3),sp.a,w*math.cos(now*4.1))
 end
 
 -- The drawn pose for a drone this frame. Returns pose, held: held means the
@@ -495,8 +522,10 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
   pin(d,nap);clearZ(nap);d.napView=nil
   d.pos=hull.Position;d.velocity=Vector3.zero
   -- Shake off the nap, most of the time.
+  -- (a push to shake off the nap, most of the time: it spins it off)
   if nap.waking and math.random()<.75 then
-   d.quirk={kind='shake',len=Nap.SHAKE,at=now,dir=1};d.quirkNext=now+nextGap()
+   local sp=d.spin or {a=0,v=0,at=now};d.spin=sp
+   sp.v+=(math.random()<.5 and -1 or 1)*Nap.SPIN.kick[2];sp.next=now+nextGap()
    play(audio,'shake',hull.Position,Nap.voice(source),d)
   end
   return CFrame.new(hull.Position)*CFrame.Angles(0,d.yaw or 0,0),false

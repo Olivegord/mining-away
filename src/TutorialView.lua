@@ -27,11 +27,14 @@ T.LIFT=1.2            -- studs over the ground
 T.COLOR=Color3.fromRGB(255,206,96)
 T.CELLS=2             -- Server scene.TUTORIAL_CELLS (of the bag's five)
 T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
+-- The way there, when it is on the other level (the station is 700 studs up).
+T.TRAVEL={down={'Jump down the hole','In the middle of the station'},up={'Stand on the teleport pad','It lifts you back to the station'}}
 T.STEPS={
  {text='Dig and vacuum the rock',sub='Fill your bag',target='field'},
  {text='Your bag is full',sub='Sell it',target='Sell'},
- {text='Buy your first shell',sub='The shell shop is open',target='Stock'},
- {text='Put it on a drone',sub='At the drone bay',target='Bay'},
+ {text='Buy your first drone',sub='The drone shop is open',target='Stock'},
+ {text='Buy it a Mining Shell',sub='At the same shop',target='Stock'},
+ {text='Put the shell on your drone',sub='At the drone bay',target='Bay'},
  {text='Dig again',sub='Something is in the rock',target='field'},
 }
 -- The buildings, by their station's Interaction, and the step that opens
@@ -232,6 +235,8 @@ function T.new(o: any)
 
  local step=nil
  local clock=0
+ local shownTravel: string?=nil
+ local shownStep: any=nil
  local function refresh()
   step=player:GetAttribute('MA_Tutorial')
   local info=type(step)=='number' and T.STEPS[step]
@@ -240,6 +245,7 @@ function T.new(o: any)
   -- the last step's strip on screen for good.)
   gui.Enabled=info and player:GetAttribute('MA_TitleUp')~=true or false
   if not info then setArrow(false);return end
+  if shownTravel then return end
   if label.Text~=info.text then
    label.Text=info.text;sub.Text=info.sub or ''
    -- (A new step drops in from a little above.)
@@ -264,6 +270,7 @@ function T.new(o: any)
   if gui.Enabled~=want then gui.Enabled=want end
   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
   local target: Vector3?=nil
+  local travel: string?=nil
   if info and hr then
    if info.target~='field' then target=stationSpot(info.target)
    -- (out on the field already: no arrow; it comes back if you walk home)
@@ -282,7 +289,22 @@ function T.new(o: any)
      if d<bestD then best,bestD=e,d end
     end
     target=best and Vector3.new(best[1],dig.GROUND,best[2]) or nil
+    travel='up'
     -- (standing on it: no arrow, the column lifts you)
+   elseif target and dig and dig.HUB_GROUND_R<=0 and info.target=='field' and dig.inSky(hr.Position.Y) then
+    travel='down'
+   end
+  end
+  -- (Owner, Dec 4 night: "in tutorial there is no prompt to go into
+  -- teleporter!": the arrow led to the hole and to the pads, but the words
+  -- only named the step. While the way there is down the hole or up a pad,
+  -- the big line says so and the step's own words go under it.)
+  if travel~=shownTravel or (travel and step~=shownStep) then
+   shownTravel=travel;shownStep=step
+   if travel and info then
+    label.Text=T.TRAVEL[travel][1];sub.Text=T.TRAVEL[travel][2]..'  ·  '..info.text
+   else
+    label.Text='';refresh()
    end
   end
   local shopOpen=o.shopOpen and o.shopOpen()

@@ -153,10 +153,11 @@ end
 -- The intro (owner, Dec 3: "bee swarm is smart because it introduces
 -- complexity ... there is no shell shop at first. you just mine"): 1 dig
 -- until the bag is full, 2 sell (only the sell station in colour), 3 buy
--- the first shell at the shell shop, 4 put it on a drone at the drone bay,
--- 5 dig again (now rocks drop items), 6 done (the inventory button comes
--- in). Server scene.tutorialTick, TutorialView.
-P.TUTORIAL_DONE=6
+-- a drone at the shell shop (a ball that follows you), 4 buy it a Mining
+-- Shell, 5 put it on at the drone bay, 6 dig again (now rocks drop items),
+-- 7 done (the inventory button comes in). Server scene.tutorialTick,
+-- TutorialView.
+P.TUTORIAL_DONE=7 -- (6 until Dec 4 night: a drone and its shell are bought apart, one step more)
 -- (Nov 27 it was turned off: "disable the tutorial and give back drones";
 -- Dec 3 it is the intro for every new player. With testing on, the HELP
 -- button starts it over for you: Server scene.tutorialToggle.)

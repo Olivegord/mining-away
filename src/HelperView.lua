@@ -397,10 +397,13 @@ function HV:build(conf: Configuration): any
  elseif kind=='Bare' then
   -- A body with no shell (the drone bay): the small dark core every drone
   -- is under its shell, with a lit slit.
-  body.Size=Vector3.one*1.3;body.Color=SOOT;v.height,v.size=1.3,1.3
+  -- (Owner, Dec 4 night: bought drones "are just balls that follow you".)
+  body.Size=Vector3.one*1.6;body.Color=SOOT;v.height,v.size=1.6,1.6
+  pcall(function() body.Shape=Enum.PartType.Ball end)
   v.wedges={}
-  local slit=part(hull,'Slit',Vector3.new(.9,.12,.05),Color3.fromRGB(150,236,200));slit.Material=Enum.Material.Neon;slit.CastShadow=false
-  table.insert(v.wedges,{part=slit,offset=CFrame.new(0,.15,-.66)})
+  local slit=part(hull,'Slit',Vector3.one*.42,Color3.fromRGB(150,236,200));slit.Material=Enum.Material.Neon;slit.CastShadow=false
+  pcall(function() slit.Shape=Enum.PartType.Ball end)
+  table.insert(v.wedges,{part=slit,offset=CFrame.new(0,.12,-.7)})
   v.free=1.2
  else
   if modelled then v.wedges={};v.twin=buildMesh(hull,v.wedges,'Twin')~=nil end
@@ -483,7 +486,9 @@ function HV:move(v: any,serverNow: number,dt: number)
   -- (it lies where it hit, then shakes off just before it flies)
   local wake=tonumber(conf:GetAttribute('DropWake')) or 0
   local b=T-((wake>0 and wake-dropAt or DR.fall+1)-.55)
-  if b>0 and b<.55 then spot+=Vector3.new(math.sin(b*46),0,math.cos(b*39))*(.18*math.sin(math.pi*b/.55)) end
+  if b>0 and b<.55 then spot+=Vector3.new(math.sin(b*46),0,math.cos(b*39))*(.3*math.sin(math.pi*b/.55)) end
+  -- (lodged in the ground where it hit; it works itself free in the shimmy)
+  if T>=DR.fall then spot-=Vector3.yAxis*((DR.lodge or 0)*(1-math.clamp(b/.55,0,1)^2)) end
   v.pos=spot;v.velocity=Vector3.zero
  end
  -- Tied to a backpack, it hangs at the rope's end as the server drags it.

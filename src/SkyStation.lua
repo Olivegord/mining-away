@@ -47,7 +47,11 @@ S.CHARGE={segs=20,inset=1.1,width=.7,tickEvery=2}
 -- less time; spots `near` to `far` studs round you and at least `apart` from
 -- each other; `gap` seconds between one landing and the next; each lies where
 -- it hit for its own time within `rest` before it shakes off and flies.)
-S.DROP={height=120,fall=.3,near=9,far=30,apart=8,first=.35,gap={.25,.75},rest={.7,2.9}}
+-- (Owner, Dec 4 night: "drones that drop should have more screenshake and
+-- also get lodged in the ground": `beat` weighs the camera beat of your own
+-- crew's landings (2.6 before); each lies `lodge` studs sunk into the ground
+-- where it hit and works itself free in the shimmy before it flies.)
+S.DROP={height=120,fall=.3,near=9,far=30,apart=8,first=.35,gap={.25,.75},rest={.7,2.9},lodge=1.3,beat=5.5}
 -- One landing of a batch (batch: a table kept per player): x, z, when it starts
 -- to fall, how long it lies there.
 function S.dropPlan(batch,pos,now)
@@ -324,13 +328,16 @@ S.SHAKE=.035          -- radians, the jolt at deploy
 -- camera should lag behind a bit, and when the parachute is deployed the
 -- camera slows much less than the player so the player gets closer to the
 -- camera"). The camera has a fall speed of its own that only follows yours
--- at FOLLOW (1/s; CHUTE_FOLLOW once the canopy is open, slower, so it keeps
--- coming down after you have been yanked to a drift). The gap between the
--- two speeds pushes it back along its view line (lagging up behind you as
--- you speed up) or in toward you (the canopy stops you, the camera keeps
--- falling); SPRING eases it back to where it belongs. LAG: the farthest
--- back it drifts, studs; NEAR: the share of its distance it may close in.
-S.CAM={follow=3.2,chuteFollow=1.1,spring=1.3,lag=26,near=.62}
+-- at `follow` (1/s; `chuteFollow` once the canopy is open). The gap between
+-- the two speeds, times `gain`, moves it along its view line: back behind
+-- you as you speed up, in toward you when the canopy stops you and it keeps
+-- coming; `spring` eases it back. `lag`: the farthest back it drifts,
+-- studs; `near`: the share of its distance it may close in.
+-- (Dec 4 night, "the camera thing is BAD. it gets too close to the player
+-- too soon": the first numbers closed the whole gap in a tenth of a second.
+-- `chuteGain` is small now, so it drifts in over a second or more, never past
+-- `near` (.62 -> .38), and eases back out slowly under the canopy.)
+S.CAM={follow=3.2,chuteFollow=.6,gain=.3,chuteGain=.028,spring=1.3,chuteSpring=.45,lag=22,near=.38}
 local CANOPY={Color3.fromRGB(120,232,164),Color3.fromRGB(244,246,250)} -- mint and white panels
 
 local function canopyModel(hr)
@@ -405,10 +412,11 @@ function S.fall(D,player)
    if state=='none' then lag.v=vy
    else
     lag.v=lag.v or vy
-    lag.v+=(vy-lag.v)*math.min(1,dt*(state=='chute' and C.chuteFollow or C.follow))
-    lag.off+=(vy-lag.v)*dt*-1 -- you fall faster than the camera: it is left behind (+)
+    local open=state=='chute'
+    lag.v+=(vy-lag.v)*math.min(1,dt*(open and C.chuteFollow or C.follow))
+    lag.off-=(vy-lag.v)*dt*(open and C.chuteGain or C.gain) -- you fall faster than the camera: it is left behind (+)
    end
-   lag.off-=lag.off*math.min(1,dt*C.spring)
+   lag.off-=lag.off*math.min(1,dt*(state=='chute' and C.chuteSpring or C.spring))
   else lag.off,lag.v=0,nil end
   if math.abs(lag.off)>.02 and camera.CameraType==Enum.CameraType.Custom then
    local focus=camera.Focus.Position

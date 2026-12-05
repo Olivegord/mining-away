@@ -213,6 +213,12 @@ S.GEAR={
  -- it; older saves already fly their whole starter crew. value = miners out.
  -- (Dec 3, the intro: a new start's miners come as Mining Shells from the
  -- shell shop, S.STOCK's first line, priced by this entry; off the grid.)
+ -- (Dec 4 night: drones and their shells are bought apart, S.STOCK. `ball`
+ -- counts the bare drones bought and `mshell` the Mining Shells, each its own
+ -- price ladder; `miner` is now how many of a new start's starter miners
+ -- have been given a Mining Shell and fly.)
+ {id='ball',tab='Vacuum',hidden=true,title='Drone',blurb='A bare drone',stat='Drones',unit='',icon='drill',color={174,170,165},max=32,cost=10,growth=1.9,value=function(l) return l end,show=function() return false end},
+ {id='mshell',tab='Vacuum',hidden=true,title='Mining Shell',blurb='Digs the rock beside you',stat='Shells',unit='',icon='drill',color={86,190,255},max=60,cost=15,growth=1.6,value=function(l) return l end,show=function() return false end},
  {id='miner',tab='Vacuum',hidden=true,title='Mining Drone',blurb='A drone that digs beside you',stat='Drones',unit='',icon='drill',color={86,190,255},max=4,cost=10,growth=6,value=function(l) return l end,show=function(p) return p and p.newStart==true end},
  -- Owner, Dec 1: "there should be an upgrade that makes it so you can dig to
  -- the next layer (you start at only the top)". value = the deepest layer
@@ -507,7 +513,12 @@ S.STOCK_SALT=29112026
 -- new start the shells open in this order, each once you own one of the
 -- shell before it (stockLocked).
 S.STOCK={
- {id='Mining',gear='miner',title='Mining Shell',blurb='Digs the rock beside you',price=10,starter=true,tier=1},
+ -- (Owner, Dec 4 night: "you should first have to buy DRONES THEMSELVES and
+ -- then they are just balls that follow you. you can then give them shells":
+ -- the Drone is a bare body, Items.addBall; every shell bought lies in the
+ -- drone bay's backpack until you put it on one.)
+ {id='Drone',gear='ball',grant='ball',title='Drone',blurb='A bare drone. It follows you until you give it a shell',price=10,starter=true,tier=1},
+ {id='Mining',gear='mshell',grant='mining',title='Mining Shell',blurb='Put it on a drone: it digs the rock beside you',price=15,starter=true,tier=1},
  {id='Vacuum',gear='vacbot',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1},
  {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2},
  {id='Charger',gear='charger',title='Charger Shell',blurb='Cables sleeping drones to charge',price=420,chance=.4,qty={1,2},tier=3},
@@ -543,7 +554,9 @@ function S.stockBought(p,round,id)
 end
 -- Whether profile p sees line `line` (the Mining Shell: new starts only).
 function S.stockShown(p,line)
- return not line.starter or (p~=nil and p.newStart==true)
+ -- (The Drone and the Mining Shell are always on the shelf for everyone since
+ -- Dec 4 night; before, the starter line was a new start's only.)
+ return true
 end
 -- A line's price for p (the Mining Shell climbs with each one bought).
 function S.stockPrice(p,line)
@@ -570,8 +583,15 @@ function S.stockLeft(p,round,id)
  if S.stockLocked(p,id) then return 0,'Locked' end
  if line.starter then
   local entry=S.GEAR_BY_ID[line.gear]
-  local room=math.min(entry.max,tonumber(p.starterDrones) or entry.max)-S.gearLevel(p,line.gear)
+  local room=entry.max-S.gearLevel(p,line.gear)
   if room<=0 then return 0,'You have the most' end
+  -- (A drone needs room in the bay.)
+  if line.grant=='ball' then
+   local items=type(p.items)=='table' and p.items
+   local n=items and type(items.bodies)=='table' and #items.bodies or 0
+   if n>=S.Items.MAX_BODIES then return 0,'No room' end
+   room=math.min(room,S.Items.MAX_BODIES-n)
+  end
   return room,nil
  end
  local left=math.max(0,(S.stockShelf(round)[id] or 0)-S.stockBought(p,round,id))
@@ -609,6 +629,12 @@ function S.buyStock(p,id,round,seenRound,tx,expectedRun)
  if type(p.stock)~='table' or p.stock.round~=round then p.stock={round=round,bought={}} end
  p.stock.bought[id]=(tonumber(p.stock.bought[id]) or 0)+1
  p.run.wallet.Quartz-=price;p.run.credits=p.run.wallet.Quartz
+ if line.grant=='ball' then
+  if not S.Items.addBall(p) then return false,'No room' end
+ elseif line.grant=='mining' then
+  local items=S.Items.state(p)
+  items.mining=(tonumber(items.mining) or 0)+1
+ end
  p.gear[line.gear]=S.gearLevel(p,line.gear)+1
  local result={id=id,gear=line.gear,level=p.gear[line.gear],cost=price,title=line.title,round=round,runId=p.run.id}
  table.insert(p.receipts,{operation='Stock',id=tx,runId=p.run.id,result=result})

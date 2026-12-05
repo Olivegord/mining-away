@@ -43,9 +43,15 @@ local RS=game:GetService('ReplicatedStorage')
 local B={};B.__index=B
 
 local HEAD,PAD,GAP=48,16,8
-local CELL=112 -- a drone's square
-local SLOT=72 -- a backpack square
-local SIDE=288 -- the sidebar
+-- (Owner, Dec 4 night: "rework the shell configure ui. it is bad and wastes
+-- space": it was a fixed 960 x 680 sheet whatever you owned, two full-width
+-- backpack rows under a grid that was mostly empty. Now the sheet is as tall
+-- as your drones need, the squares are smaller, shells and formulas share one
+-- band along the foot, and it opens with the thing to do already picked: a
+-- bare drone and a shell for it, the button reading PUT ON THIS DRONE.)
+local CELL=96 -- a drone's square
+local SLOT=64 -- a backpack square
+local SIDE=272 -- the sidebar
 local CAP=18 -- a small caps line
 local RIM=5 -- the rim's reach, px each side
 local MAX_PARTS=48
@@ -97,10 +103,13 @@ local function block(parent,size,color,cf,material,transparency,shape)
  return p
 end
 -- The small dark core every drone is under its shell.
+-- (Owner, Dec 4 night: a drone with no shell is a ball.)
 local function core()
  local m=Instance.new('Model')
- block(m,Vector3.one*1.3,SOOT)
- block(m,Vector3.new(.9,.12,.05),Color3.fromRGB(150,236,200),CFrame.new(0,.15,-.66),Enum.Material.Neon)
+ local ball=block(m,Vector3.one*1.6,SOOT)
+ pcall(function() ball.Shape=Enum.PartType.Ball end)
+ local eye=block(m,Vector3.one*.42,Color3.fromRGB(150,236,200),CFrame.new(0,.12,-.68),Enum.Material.Neon)
+ pcall(function() eye.Shape=Enum.PartType.Ball end)
  return m
 end
 -- A formula: a glass vial, lit inside in its item's colour, a dark cap.
@@ -117,6 +126,7 @@ end
 -- by what it does.
 local SHELL_MODEL={Vacuum='Vacuum',Seller='Puller',Research='Twin',Charger='Twin'}
 local function shell(kind)
+ if kind=='Drone' then return core() end
  local meshes=RS:FindFirstChild('DroneMeshes')
  local t=meshes and SHELL_MODEL[kind] and meshes:FindFirstChild(SHELL_MODEL[kind])
  local m=t and copyParts(t)
@@ -401,9 +411,10 @@ function B:drones(p)
  local bought=p.newStart and self.ctx.shops.gearLevel(p,'miner') or math.huge
  for i,e in ipairs(p.fleet or {}) do
   if type(e)=='table' and e.id and (i>starters or i<=bought) then
-   local off=bare[e.id]==true
-   table.insert(out,{key='C'..e.id..(off and ':bare' or ''),ref='C'..e.id,crew=true,id=e.id,kind=off and 'Bare' or 'Mining',
-    shell=not off and 'Mining' or nil,order=1000+i})
+   -- (A parked miner is the ball it left, a body above: Items.move.)
+   if bare[e.id]~=true then
+    table.insert(out,{key='C'..e.id,ref='C'..e.id,crew=true,id=e.id,kind='Mining',shell='Mining',order=1000+i})
+   end
   end
  end
  table.sort(out,function(a,b) return a.order<b.order end)
@@ -549,7 +560,7 @@ end
 local function fits(t,d)
  if t.what=='gadget' then return d.research==true end
  if t.what=='shell' then
-  if t.kind=='Mining' then return d.crew==true end
+  -- (any body: a Mining Shell makes it a miner)
   return d.helper==true
  end
  return false
@@ -625,11 +636,11 @@ function B:doAct()
 end
 local SHAPE={crater='sticks, then blows a bowl',ring='thumps, then a wave lifts the top layer off',chain='lightning hops from rock to rock',
  well='pulls the rubble in and eats a deep bowl',line='cuts a long straight trench where you aim',column='a beam from the sky drills to the bottom'}
-local MINING='Mines rock with its laser. Only fits a miner.'
+local MINING='Mines rock with its laser. Fits any drone.'
 function B:shellWords(kind)
  if kind=='Mining' then return MINING end
  local line=self.ctx.shops.STOCK_BY_ID and self.ctx.shops.STOCK_BY_ID[kind]
- return line and (line.blurb..'. Fits any helper drone.') or ''
+ return line and (line.blurb..'. Fits any drone.') or ''
 end
 -- (Something that has since moved is no longer shown.)
 function B:checkInfo()
@@ -672,7 +683,7 @@ function B:paintInfo()
    if t.from then label,can='TAKE OFF',true
    elseif not c then label='PICK A DRONE'
    elseif fits(t,c.d) then label,can='PUT ON THIS DRONE',true
-   else label=t.kind=='Mining' and 'PICK A MINER' or 'PICK A HELPER DRONE' end
+   else label='TAKE ITS SHELL OFF FIRST' end
   else
    local item=Items.ITEMS[t.kind]
    words=item and string.format('A research drone copies it into a %s every %ds: %s.',item.name,math.floor(item.research),SHAPE[item.shape] or 'breaks ground') or ''
@@ -687,7 +698,7 @@ function B:paintInfo()
   elseif d.research then
    local item=d.gadget and Items.ITEMS[d.gadget]
    words=item and string.format('Copying its %s into a %s every %ds.',item.source,item.name,math.floor(item.research)) or 'Copies a formula into items. It has no formula yet.'
-  else words=self:shellWords(d.shell):gsub(' Fits any helper drone%.',''):gsub(' Only fits a miner%.','') end
+  else words=self:shellWords(d.shell):gsub(' Fits any drone%.','') end
  end
  local full=t~=nil
  self.infoTitle.Visible=false
@@ -710,16 +721,25 @@ function B:layout()
  local v=self.gui.AbsoluteSize
  local cam=workspace.CurrentCamera
  if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
- local H=680
+ -- The backpack: one band (a caption over a row of squares), shells on its
+ -- left half and formulas on its right.
+ local rowH=CAP+4+SLOT+8
+ local BH=PAD+rowH
+ local top=HEAD+4
+ -- As tall as the drones need: their rows, no less than the sidebar's words
+ -- and button take, no more than five rows (the grid scrolls past that).
+ local n=0
+ for _ in pairs(self.cells) do n+=1 end
+ local W0=math.min(900,v.X-32)
+ local gridW=W0<640 and W0 or W0-SIDE
+ local cols=math.max(1,math.floor((gridW-PAD*2+GAP)/(CELL+GAP)))
+ local rows=math.ceil(math.max(1,n)/cols)
+ local TH=math.clamp(PAD*2+rows*CELL+(rows-1)*GAP,400,PAD*2+5*CELL+4*GAP)
+ local H=top+TH+BH
  local k=math.min(1,(v.Y-48)/H)
  self.scale.Scale=k
- local W=math.floor(math.min(960,(v.X-32)/k))
+ local W=math.floor(math.min(900,(v.X-32)/k))
  self.panel.Size=UDim2.fromOffset(W,H)
- -- The backpack: two rows (a caption over a row of squares), full width.
- local rowH=CAP+4+SLOT+8
- local BH=PAD+rowH*2
- local top=HEAD+4
- local TH=H-top-BH
  local hasSide=self:selectedCell()~=nil or self.info~=nil
  -- Narrow: the sidebar lies over the grid instead of beside it.
  local over=W<640
@@ -761,13 +781,14 @@ function B:layout()
  self:paintInfo()
  self.bagFrame.Position=UDim2.fromOffset(0,H-BH)
  self.bagFrame.Size=UDim2.fromOffset(W,BH)
- local ry=PAD
- for _,key in ipairs({'shell','gadget'}) do
+ local half=math.floor(W/2)
+ for i,key in ipairs({'shell','gadget'}) do
   local r=self.rows[key]
-  r.caption.Position=UDim2.fromOffset(PAD,ry)
-  r.list.Position=UDim2.fromOffset(0,ry+CAP+4)
-  r.list.Size=UDim2.fromOffset(W,SLOT+8)
-  ry+=rowH
+  local x=(i-1)*half
+  r.caption.Position=UDim2.fromOffset(x+PAD,PAD)
+  r.caption.Size=UDim2.fromOffset(half-PAD*2,CAP)
+  r.list.Position=UDim2.fromOffset(x,PAD+CAP+4)
+  r.list.Size=UDim2.fromOffset(half,SLOT+8)
  end
 end
 
@@ -810,7 +831,7 @@ function B:refresh()
  end
  self:checkInfo()
  local hasSide=self:selectedCell()~=nil or self.info~=nil
- if hasSide~=self.side.Visible then self:layout() end
+ if hasSide~=self.side.Visible or self.laidOut~=#list then self.laidOut=#list;self:layout() end
  for _,c in pairs(self.cells) do
   local d=c.d
   c.badge.Visible=d.research==true
@@ -1016,7 +1037,21 @@ function B:openBay(station,look)
  local list=self:drones(p)
  local pick=list[1] and list[1].ref
  for _,d in ipairs(list) do if d.ref==was then pick=was end end
+ -- (Something to do: a drone with no shell and a shell in the backpack. It
+ -- opens on that drone with the shell shown, so the one button puts it on.
+ -- A Mining Shell first.)
+ local todo=nil
+ if not look then
+  local bareRef=nil
+  for _,d in ipairs(list) do if d.helper and not d.shell then bareRef=d.ref;break end end
+  local shells=bareRef and self:bagEntries(p).shell or {}
+  local first=nil
+  for _,e in ipairs(shells) do if e.kind=='Mining' then first=e end end
+  first=first or shells[1]
+  if first then pick=bareRef;todo={what='shell',kind=first.kind} end
+ end
  if pick then self:select(pick) end
+ if todo then self.info=todo;self.shownBig=nil;self:refresh();self:layout() end
  self:play('click',{level=.6,pitch=1})
  if self.ctx.onVisibility then self.ctx.onVisibility() end
 end

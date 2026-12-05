@@ -23,13 +23,19 @@
 local S={}
 -- Off (owner, Nov 27: "remove the large ores stickign out of fields"): no
 -- cluster is drawn and no rock is kept for one; the code stays.
-S.ON=false
+-- Back, small (owner, Dec 4: "for the old gems. place them in fields as
+-- decoration as they used to be"): a few knee-to-head-high clusters of the
+-- biome's gem scattered over each ore biome, not one tower in its middle.
+S.ON=true
+S.PER_BIOME=5 -- clusters tried in each ore biome
+S.SCATTER={36,130} -- studs from the biome's seed the others are thrown
+S.APART=30 -- studs: no two clusters closer than this
 S.SEED=26112026
 S.HUB_CLEAR=248 -- studs: none this close to the hub (past the square plots' corners, 196 out)
 S.EDGE=40 -- studs: none this close to the field's edge
 S.DIAMOND_TOUGH=.86 -- toughness (DigCube.groundTough) of plain ground that shows Diamond
-S.HEIGHT={20,42} -- studs: the main crystal's length, soft .. hard
-S.DIAMOND_HEIGHT={28,36}
+S.HEIGHT={5,10} -- studs: the main crystal's length, soft .. hard (20 .. 42 while they were towers)
+S.DIAMOND_HEIGHT={7,9}
 S.CRYSTALS={2,4} -- crystals in a cluster, soft .. hard
 S.DIAMOND_CRYSTALS=3
 S.SINK=.28 -- share of each crystal's length set into the ground
@@ -126,12 +132,27 @@ function S.sites(D: any): {any}
   local tier,diamond=kind.ore,false
   if not tier and not kind.placeholder and f>=S.DIAMOND_TOUGH then tier,diamond=#D.ORES,true end
   if tier then
-   local R=D.rng(S.SEED+k*7919)
-   local list,reach=crystals(R,tier,f,diamond)
-   local r=math.max(7,reach+3)
-   local x,z=place(D,seed,k,r)
-   if x and z then
-    table.insert(out,{x=x,z=z,tier=tier,name=D.ORES[tier].name,biome=k,kind=kind.name,f=f,r=r,crystals=list})
+   local mine={}
+   for c=1,S.PER_BIOME do
+    local R=D.rng(S.SEED+k*7919+c*104729)
+    local list,reach=crystals(R,tier,f,diamond)
+    local r=math.max(3,reach+1.5)
+    local from=seed
+    if c>1 then
+     local a,d=R(0,math.pi*2),R(S.SCATTER[1],S.SCATTER[2])
+     from={seed[1]+math.cos(a)*d,seed[2]+math.sin(a)*d}
+    end
+    local x,z=place(D,from,k,r)
+    local clear=x~=nil and z~=nil
+    if clear then
+     for _,o in ipairs(mine) do
+      if (o.x-x)^2+(o.z-z)^2<S.APART^2 then clear=false;break end
+     end
+    end
+    if clear then
+     local site={x=x,z=z,tier=tier,name=D.ORES[tier].name,biome=k,kind=kind.name,f=f,r=r,crystals=list}
+     table.insert(mine,site);table.insert(out,site)
+    end
    end
   end
  end

@@ -1696,14 +1696,16 @@ local function renderDrone(d,dt,now)
       local color=dig and DigCubeView.rockColorAt(dig.views,foot-Vector3.yAxis) or Color3.fromRGB(150,140,130)
       DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),22,1.9)
      end)
-     if s:GetAttribute('Owner')==player.UserId then cameraBeat('Hit',foot,now,2.6) end
+     if s:GetAttribute('Owner')==player.UserId then cameraBeat('Hit',foot,now,DR.beat or 2.6) end
     end
    end
   end
   -- (it lies where it hit for its own time, then shakes off just before it flies)
   local wake=s:GetAttribute('DropWake') or 0
   local b=T-((wake>0 and wake-dropAt or DR.fall+1)-.55)
-  if b>0 and b<.55 then at+=Vector3.new(math.sin(b*46),0,math.cos(b*39))*(.18*math.sin(math.pi*b/.55)) end
+  if b>0 and b<.55 then at+=Vector3.new(math.sin(b*46),0,math.cos(b*39))*(.3*math.sin(math.pi*b/.55)) end
+  -- (lodged in the ground where it hit; it works itself free in the shimmy)
+  if T>=DR.fall then at-=Vector3.yAxis*((DR.lodge or 0)*(1-math.clamp(b/.55,0,1)^2)) end
   d.pos=at;d.velocity=Vector3.zero;d.flightImpulseAt=impulseAt
  elseif state=='Destroyed' or state=='Reprinting' or state=='Docked' then d.pos=logical;d.velocity=Vector3.zero;d.flightImpulseAt=impulseAt
  elseif docking then

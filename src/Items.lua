@@ -186,6 +186,7 @@ function I.validate(s)
   for i,body in pairs(s.bodies) do
    if type(i)~='number' or i<1 or i>#s.bodies or i%1~=0 or type(body)~='table' then return false,'Invalid drone body' end
    if body.shell~=nil and not I.HELPER_SHELL[body.shell] then return false,'Invalid shell' end
+   if body.crew~=nil and (type(body.crew)~='string' or #body.crew>120) then return false,'Invalid drone body link' end
    if body.gadget~=nil then
     if not I.ITEMS[body.gadget] or body.shell~='Research' then return false,'Invalid gadget' end
     used[body.gadget]=(used[body.gadget] or 0)+1
@@ -201,6 +202,8 @@ function I.validate(s)
   if type(s.bare)~='table' then return false,'Invalid bare drones' end
   for k,v in pairs(s.bare) do if type(k)~='string' or #k>120 or v~=true then return false,'Invalid bare drone' end end
  end
+ if s.mining~=nil and not integer(s.mining,1000) then return false,'Invalid mining shells' end
+ if s.v2~=nil and s.v2~=true then return false,'Invalid drone bay version' end
  if s.kit~=nil and not integer(s.kit,10) then return false,'Invalid test kit' end
  if s.seen~=nil then
   if type(s.seen)~='table' then return false,'Invalid items seen' end
@@ -293,7 +296,7 @@ end
 -- shells: one dragged off leaves that miner bare (`items.bare`, its fleet
 -- id) and parked; a mining shell only fits a miner's body, the others only
 -- a helper's.
-I.MAX_BODIES=16
+I.MAX_BODIES=32 -- (16 until Dec 4: a bare miner is a body now too)
 I.HELPER_ORDER={'Vacuum','Seller','Charger','Research'}
 I.HELPER_SHELL={Vacuum=true,Seller=true,Charger=true,Research=true}
 I.SHELLS={Vacuum={color={124,214,96}},Seller={color={255,196,64}},Charger={color={90,200,255}},Research={color={120,220,90}},Mining={color={174,170,165}}}
@@ -312,10 +315,45 @@ function I.ownedShells(profile,gear)
  for _,k in ipairs(I.HELPER_ORDER) do out[k]=(gear[k] or 0)+(type(s.extra)=='table' and s.extra[k] or 0) end
  return out
 end
--- The bodies, made to match what was bought: one body per bought shell,
--- each new one wearing a shell from the backpack. Old saves are laid out
--- in the order above, their research slots' formulas kept.
+-- The bodies. (Owner, Dec 4 night: "buying a shell just gives it to you. you
+-- should first have to buy DRONES THEMSELVES and then they are just balls
+-- that follow you. you can then give them shells".) Until then a body was
+-- made for every shell bought, wearing it. Now (s.v2):
+--  * a drone is bought on its own (I.addBall): a body with no shell, a ball
+--    that follows you;
+--  * a shell bought lies in the backpack until you put it on a body at the
+--    drone bay: a helper shell owned is its Gear level, a Mining Shell is
+--    counted in s.mining;
+--  * a Mining Shell on a body makes it a miner: the body goes and a miner of
+--    your permanent fleet flies (I.move answers 'miner': the server deploys a
+--    starter miner still waiting, else adds one). Taking a miner's shell off
+--    parks that miner (s.bare) and leaves a body linked to it (body.crew), a
+--    ball like any other: it can wear a helper shell meanwhile, and a Mining
+--    Shell on it brings the same miner back.
+-- A save from before is laid out once as it was (one body per shell bought,
+-- each wearing one; a bare miner becomes a linked body, its shell in the
+-- backpack) and is v2 from then on.
 function I.bodies(profile,gear)
+ local s=I.state(profile)
+ if s.v2 and type(s.bodies)=='table' then return s.bodies end
+ I.legacyBodies(profile,gear)
+ s.v2=true
+ s.mining=tonumber(s.mining) or 0
+ if type(s.bare)=='table' then
+  for id in pairs(s.bare) do
+   if #s.bodies<I.MAX_BODIES then table.insert(s.bodies,{crew=id});s.mining+=1 else s.bare[id]=nil end
+  end
+ end
+ return s.bodies
+end
+-- One more bare body (a drone bought). False when there is no room.
+function I.addBall(profile)
+ local s=I.state(profile)
+ if not s.v2 or type(s.bodies)~='table' or #s.bodies>=I.MAX_BODIES then return false end
+ table.insert(s.bodies,{})
+ return true
+end
+function I.legacyBodies(profile,gear)
  local s=I.state(profile)
  local want=0
  for _,k in ipairs(I.HELPER_ORDER) do want+=gear[k] or 0 end
@@ -366,8 +404,8 @@ function I.bodies(profile,gear)
  end
  return s.bodies
 end
--- Shells in the backpack: helper shells owned and on no body, and one mining
--- shell per bare miner (`fleet`: the fleet's ids, when known).
+-- Shells in the backpack: helper shells owned and on no body, and the Mining
+-- Shells bought or taken off and not on a miner (s.mining).
 function I.looseShells(profile,gear,fleet)
  local s=I.state(profile)
  local owned=I.ownedShells(profile,gear)
@@ -375,11 +413,7 @@ function I.looseShells(profile,gear,fleet)
  for _,body in ipairs(type(s.bodies)=='table' and s.bodies or {}) do if body.shell then worn[body.shell]=(worn[body.shell] or 0)+1 end end
  local out={}
  for _,k in ipairs(I.HELPER_ORDER) do out[k]=math.max(0,owned[k]-(worn[k] or 0)) end
- local mining=0
- if type(s.bare)=='table' then
-  for id in pairs(s.bare) do if not fleet or fleet[id] then mining+=1 end end
- end
- out.Mining=mining
+ out.Mining=tonumber(s.mining) or 0
  return out
 end
 function I.bodyIndex(ref)
@@ -429,15 +463,20 @@ function I.move(profile,what,from,to,kind,gear,fleet)
   s.bare=type(s.bare)=='table' and s.bare or {}
   local fromBody,toBody=from and body(from),to and body(to)
   local fromMiner,toMiner=from and miner(from),to and miner(to)
+  -- (A parked miner is its linked body, not a place of its own.)
+  if fromMiner and s.bare[fromMiner] then fromMiner=nil end
+  if toMiner and s.bare[toMiner] then toMiner=nil end
   if from and not (fromBody or fromMiner) then return false end
   if to and not (toBody or toMiner) then return false end
   -- Off into the backpack.
   if to==nil then
    if fromBody then if not fromBody.shell then return false end;fromBody.shell=nil;fromBody.gadget=nil;return true end
-   if s.bare[fromMiner] then return false end
-   s.bare[fromMiner]=true;return true
+   -- A miner's: the miner is parked and a ball linked to it is left.
+   if #bodies>=I.MAX_BODIES then return false end
+   s.bare[fromMiner]=true;table.insert(bodies,{crew=fromMiner});s.mining=(tonumber(s.mining) or 0)+1
+   return true
   end
-  -- Between two bodies: they swap (a miner's only with a miner's: no-op).
+  -- Between two bodies: they swap. (A miner's shell moves by taking it off.)
   if from~=nil then
    if fromBody and toBody then
     if not fromBody.shell then return false end
@@ -446,21 +485,23 @@ function I.move(profile,what,from,to,kind,gear,fleet)
     if toBody.shell~='Research' then toBody.gadget=nil end
     return true
    end
-   if fromMiner and toMiner then
-    if s.bare[fromMiner] or not s.bare[toMiner] then return false end
-    s.bare[fromMiner]=true;s.bare[toMiner]=nil;return true
-   end
    return false
   end
-  -- From the backpack.
+  -- From the backpack, onto a body.
+  if not toBody then return false end
   local loose=I.looseShells(profile,gear,fleet)
   if (loose[kind] or 0)<1 then return false end
   if kind=='Mining' then
-   if not toMiner or not s.bare[toMiner] then return false end
-   s.bare[toMiner]=nil
-   return true
+   -- The body becomes a miner: its own again if it is a parked miner's
+   -- ball, else a new one (the caller's to add: 'miner').
+   s.mining=math.max(0,(tonumber(s.mining) or 0)-1)
+   local index=I.bodyIndex(to)
+   local crew=toBody.crew
+   table.remove(bodies,index)
+   if crew and s.bare[crew] and (not fleet or fleet[crew]) then s.bare[crew]=nil;return true end
+   return true,'miner'
   end
-  if not toBody or not I.HELPER_SHELL[kind] then return false end
+  if not I.HELPER_SHELL[kind] then return false end
   toBody.shell=kind
   if kind~='Research' then toBody.gadget=nil end
   return true
