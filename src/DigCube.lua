@@ -859,7 +859,7 @@ end
 -- as broad stripes (STRIPE studs, one direction for the whole server, cut
 -- where they meet a biome: convex pieces, so they build as wedges), each
 -- piece the wave's colour at its middle.
-D.STRIPE=40
+D.STRIPE=32 -- (40 until Dec 5: smaller squares carry the gradients more finely)
 D.WAVE=280 -- studs: the size of the wave's swells
 D.WAVE_HUE=.035 -- up to this much of the colour wheel either way (13 degrees)
 D.WAVE_SAT=.12
@@ -886,10 +886,49 @@ end
 -- not a grid), and each patch is turned a little more on top of the wave
 -- (PATCH_HUE, PATCH_SAT, PATCH_VAL). The cuts run on through biome
 -- borders; only the base colour changes there.
-D.PATCH_MIN,D.PATCH_MAX=22,62
-D.PATCH_HUE=.022
-D.PATCH_SAT=.14
-D.PATCH_VAL=.085
+-- (Owner, Dec 5: "instead of the large per cell coloring ON TOP of the
+-- square shaped colors, just have the square shaped colors. use them to
+-- create larger more natural gradients across larger distances. make them
+-- smaller if its cheap enough ... less grainy noise, and more nice
+-- coloring". A patch no longer starts from its region's one flat colour:
+-- its colour is the regions' colours blended at its middle (BLEND studs,
+-- `blended` below), so a region's edge and the step from soft to hard are
+-- runs of squares from one colour to the next, and the random turn of each
+-- patch is a trace of what it was (hue .022, sat .14, val .085) so the
+-- squares still read as squares. Patches were 22 to 62 studs.)
+D.PATCH_MIN,D.PATCH_MAX=22,44
+D.PATCH_HUE=.004
+D.PATCH_SAT=.03
+D.PATCH_VAL=.018
+D.BLEND=300 -- studs: a region's colour reaches this far, fading (regions are about 170 across)
+-- The regions' colours blended at x,z: each seed within BLEND weighs
+-- (1-d/BLEND)^3. The Far Lands and the hub take no part (the map's edge is a
+-- hard line).
+local function blended(x: number,z: number,own: {number}): {number}
+ local seeds=D.BIOME_SEEDS :: {{number}}
+ local N=D.BIOME_N
+ local cs=2*D.GROUND_HALF/N
+ local gi=math.clamp(math.floor((x+D.GROUND_HALF)/cs),0,N-1)
+ local gj=math.clamp(math.floor((z+D.GROUND_HALF)/cs),0,N-1)
+ local reach=math.ceil(D.BLEND/cs)+1
+ local R,G,B,W=0,0,0,0
+ for j=math.max(0,gj-reach),math.min(N-1,gj+reach) do
+  for i=math.max(0,gi-reach),math.min(N-1,gi+reach) do
+   local o=seeds[j*N+i+1]
+   if not D.BIOMES[o[3]].far then
+    local dx,dz=o[1]-x,o[2]-z
+    local d=math.sqrt(dx*dx+dz*dz)
+    if d<D.BLEND then
+     local w=(1-d/D.BLEND)^3
+     -- (blended as light, squared, so a run from one hue to another does not dip to mud)
+     R+=o[5]*o[5]*w;G+=o[6]*o[6]*w;B+=o[7]*o[7]*w;W+=w
+    end
+   end
+  end
+ end
+ if W<=0 then return {own[5],own[6],own[7]} end
+ return {math.sqrt(R/W),math.sqrt(G/W),math.sqrt(B/W)}
+end
 local bandCuts: {[number]:{number}}={}
 local cutsSeed: number?=nil
 -- Stripe i's cut positions across the stripe, sorted.
@@ -958,7 +997,8 @@ local function stripes(k: number): any
    end
    cx/=#piece;cz/=#piece
    local cuts=cutsFor(i)
-   local band={cuts=cuts,segs={},color=recolour(s[5],s[6],s[7],cx,cz)}
+   local bc=blended(cx,cz,s)
+   local band={cuts=cuts,segs={},color=recolour(bc[1],bc[2],bc[3],cx,cz)}
    for si=patchIndex(cuts,ulo),math.min(#cuts-1,patchIndex(cuts,uhi)) do
     local seg=D.clipHalf(piece,px,pz,cuts[si+1])
     if #seg>=3 then seg=D.clipHalf(seg,-px,-pz,-cuts[si]) end
@@ -966,7 +1006,8 @@ local function stripes(k: number): any
      local sx,sz=0,0
      for _,v in ipairs(seg) do sx+=v[1];sz+=v[2] end
      sx/=#seg;sz/=#seg
-     local patch={poly=seg,color=jitter(recolour(s[5],s[6],s[7],sx,sz),i,si)}
+     local pc=blended(sx,sz,s)
+     local patch={poly=seg,color=jitter(recolour(pc[1],pc[2],pc[3],sx,sz),i,si)}
      band.segs[si]=patch
      -- (Drawn round the hub ground, which lies over every region near it.)
      for _,cut in ipairs(D.cutHub(seg)) do table.insert(list,{poly=cut,color=patch.color}) end

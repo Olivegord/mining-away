@@ -1,3 +1,9 @@
+## December 5 (later) — field colour: only the squares, in long gradients
+
+"also work on field coloring. instead of the large per cell coloring ON TOP of the square shaped colors, just have the square shaped colors. use them to create larger more natural gradients across larger distances. make them smaller if its cheap enough. but you get the idea. so less grainy noise, and more nice coloring".
+
+Read: a patch's colour is the regions' colours blended at its middle (DigCube BLEND, 300 studs), not its region's flat colour with a random turn; the random turn is a trace; patches are about a third smaller. What a region holds (ore, toughness, ground kind) is unchanged.
+
 ## December 5 — shells at the shell shop, drones elsewhere; selling is a press
 
 "ok more issues. so the shells should be bought in the shell shop . drones from elsewhere"; "also selling should be pressing a button".
