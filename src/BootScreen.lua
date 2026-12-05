@@ -107,6 +107,12 @@ local function fade(objects,a)
  end
 end
 
+-- PLAY's depth stack and its words' drops, on or off together.
+local function depthShown(ui,on)
+ if ui.depth then ui.depth.Visible=on end
+ for _,d in ipairs(ui.drops or {}) do d.Visible=on end
+end
+
 -- The first gameplay view for a character at `position` facing `lookAt`:
 -- high and steep, so the hub and the field sit below it. Built the way
 -- Roblox's Classic camera draws (the subject 1.5 up the root, 28 studs back
@@ -180,6 +186,14 @@ local function build(pg)
  local buttonMesh=flat and flat.mesh(button,'mint',{ZIndex=button.ZIndex}) or nil
  local playLabel=text(button,'Word',HEAVY,72,onMesh(flat,'mint',SOOT),{Text='PLAY',Position=UDim2.fromOffset(0,12),Size=UDim2.new(1,0,0,80)})
  local hint=text(button,'Hint',BOLD,24,onMesh(flat,'mint',SOOT),{Position=UDim2.new(0,0,1,-44),Size=UDim2.new(1,0,0,32)})
+ -- (Dec 4: PLAY is the main thing, so it wears the depth stack and 3D words.
+ -- They cannot fade with the rest, so they show once PLAY has come in and go
+ -- as it leaves: `depthShown`.)
+ local depth,drops=nil,{}
+ if flat and flat.depth then
+  depth=flat.depth(button,{color=flat.MESH_BASE.mint,outline=4})
+  for _,l in ipairs({playLabel,hint}) do local d=flat.depthText(l);if d then table.insert(drops,d) end end
+ end
  gui.Parent=pg
  -- In on the film's curve: the name's rectangles draw out from the left,
  -- the step rectangles rise from their baseline one after another.
@@ -188,7 +202,7 @@ local function build(pg)
   for i,cell in ipairs(cells) do flat.extend(cell.frame,'y',1,.5,.25+.05*i) end
  end
  return {gui=gui,cover=cover,fit=fit,brand=brand,brandScale=brandScale,brandParts=list(name,nameMesh,nameText,sub,subMesh,subText),
-  loader=loader,cells=cells,loading=loading,status=status,tip=tip,button=button,press=press,hint=hint,play=list(button,buttonMesh,playLabel,hint)}
+  loader=loader,cells=cells,loading=loading,status=status,tip=tip,button=button,press=press,hint=hint,play=list(button,buttonMesh,playLabel,hint),depth=depth,drops=drops}
 end
 
 -- Hide (true) or restore (false) the game's own screens while the title is up.
@@ -360,6 +374,7 @@ local function step(dt)
    ui.button.Visible=true
    local pop=ease((t-.45)/.5)
    fade(ui.play,1-pop)
+   depthShown(ui,pop>.98)
    ui.hint.TextTransparency=1-pop*.7
    -- Hover lifts it a little; it breathes with the music.
    ui.button.Position=UDim2.fromOffset(W/2,PLAY_Y-(s.hover and 4 or 0))
@@ -399,6 +414,7 @@ local function step(dt)
     local out=ease((now-s.flyAt)/.6)
     ui.brand.Position=UDim2.fromOffset(W/2,BRAND_Y-80-48*out);ui.brandScale.Scale=.84+.08*out
     fade(ui.brandParts,out);fade(ui.play,out)
+    depthShown(ui,false)
     ui.button.Position=UDim2.fromOffset(W/2,PLAY_Y+6)
    end
   end

@@ -80,7 +80,7 @@ function T.new(ctx: any)
  button.Size=UDim2.fromScale(1,1);button.AutoButtonColor=false;button.Text='';button.Parent=gui
  -- A dusk mesh gradient under the key and the price (Nov 26 gradients).
  local flat=Shops and Shops.Flat
- if flat then flat.mesh(button,'dusk',{ZIndex=1}) end
+ if flat then flat.mesh(button,'dusk',{ZIndex=1});if flat.depth then flat.depth(button,{tone='dark',pattern=false,outline=2,color=flat.MESH_BASE.dusk}) end end
  local key=Instance.new('TextLabel');key.BackgroundColor3=Color3.fromRGB(246,244,243);key.BorderSizePixel=0;key.Size=UDim2.fromOffset(32,32);key.Position=UDim2.fromOffset(0,0);key.ZIndex=3
  key.FontFace=mono;key.TextSize=17;key.TextColor3=Color3.fromRGB(78,73,72);key.Text='E';key.Parent=button
  local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-42,1,0);word.Position=UDim2.fromOffset(42,0)

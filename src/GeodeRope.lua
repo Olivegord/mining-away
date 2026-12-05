@@ -134,10 +134,11 @@ return function(GV,Nodes)
   local button=Instance.new('TextButton');button.BackgroundTransparency=1;button.BorderSizePixel=0
   button.Size=UDim2.fromScale(1,1);button.AutoButtonColor=false;button.Text='';button.Parent=gui
   local key=Instance.new('Frame');key.Name='Key';key.BackgroundColor3=GO;key.BorderSizePixel=0;key.Size=UDim2.fromOffset(40,40);key.ZIndex=2;key.Parent=button
-  if flat then pcall(flat.vivid,key,GO,true) end
+  if flat then pcall(flat.vivid,key,GO,true);if flat.depth then flat.depth(key,{outline=2}) end end
   local letter=Instance.new('TextLabel');letter.BackgroundTransparency=1;letter.Size=UDim2.fromScale(1,1);letter.ZIndex=4
   letter.FontFace=heavy;letter.TextSize=20;letter.TextColor3=BONE;letter.Text='E';letter.Parent=key
   outline(letter)
+  if flat and flat.depthText then flat.depthText(letter) end
   local word=Instance.new('TextLabel');word.BackgroundTransparency=1;word.Size=UDim2.new(1,-50,1,0);word.Position=UDim2.fromOffset(50,0)
   word.FontFace=heavy;word.TextSize=20;word.TextColor3=BONE;word.TextXAlignment=Enum.TextXAlignment.Left;word.Text='Rope';word.ZIndex=4;word.Parent=button
   outline(word)

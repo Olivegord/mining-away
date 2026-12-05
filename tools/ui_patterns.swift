@@ -6,11 +6,11 @@
 // multicolored").
 //
 // White on clear, so Flat.depth can tint and fade each over any colour:
-//   shine    the reflections: five steep streaks of different widths, one
-//            512 x 256 image, never tiled
+//   shine    the reflections: six wide, soft, steep streaks of different
+//            widths across a 1024 x 256 image, cropped to fill, never tiled
 //   glow     the light that wraps the inside of a surface (128 px, nine-sliced)
-//   diamonds a dense halftone lattice (256 px tile); its fade from a button's
-//            ends is done in game
+//   halftone diamonds large at the left edge shrinking to nothing at the
+//            right (256 px, one end of a button; mirrored for the other)
 //   gears    the Gear Shop's title bar: eight gears packed in a 256 px tile
 //   cubes    the Drone Bay's title bar (a drone is a cube), one tone
 //
@@ -35,43 +35,54 @@ func white(_ a: CGFloat) -> CGColor { CGColor(srgbRed: 1, green: 1, blue: 1, alp
 // wraps any size with square corners.
 func glow(_ c: CGContext) {
   c.setShouldAntialias(false)
-  let reach = 28
+  let reach = 40
   for d in 0..<reach {
     let t = 1 - CGFloat(d) / CGFloat(reach)
-    c.setStrokeColor(white(t * t)); c.setLineWidth(1)
+    c.setStrokeColor(white(t * t * t)); c.setLineWidth(1)
     c.stroke(CGRect(x: CGFloat(d) + 0.5, y: CGFloat(d) + 0.5, width: 127 - 2 * CGFloat(d), height: 127 - 2 * CGFloat(d)))
   }
 }
 
-// The reflections: a few streaks of light, each its own width and strength,
-// standing steep (leaning 18 degrees). One image, shown once in the middle of
-// a surface.
+// The reflections: a few wide, soft streaks of light of different widths,
+// standing steep (leaning 18 degrees) and spread across most of a 1024 x 256
+// image, each fading in and out at its edges. Shown once, cropped to fill a
+// surface (owner, Dec 4: "the shines are wider, more subtle and fill more").
 func shine(_ c: CGContext) {
-  let lean = CGFloat(N) * tan(18 * .pi / 180)
+  let H = CGFloat(N), lean = H * tan(18 * .pi / 180)
+  let cs = CGColorSpace(name: CGColorSpace.sRGB)!
   func band(_ x: CGFloat, _ w: CGFloat, _ a: CGFloat) {
-    c.beginPath()
-    c.move(to: CGPoint(x: x, y: 0)); c.addLine(to: CGPoint(x: x + w, y: 0))
-    c.addLine(to: CGPoint(x: x + w + lean, y: CGFloat(N))); c.addLine(to: CGPoint(x: x + lean, y: CGFloat(N)))
-    c.closePath(); c.setFillColor(white(a)); c.fillPath()
+    // Drawn upright in a sheared space, so the soft edges follow the lean.
+    c.saveGState()
+    c.concatenate(CGAffineTransform(a: 1, b: 0, c: lean / H, d: 1, tx: 0, ty: 0))
+    c.clip(to: CGRect(x: x, y: 0, width: w, height: H))
+    // Soft across its width: clear, full, full, clear.
+    let g = CGGradient(colorsSpace: cs, colors: [white(0), white(a), white(a), white(0)] as CFArray, locations: [0, 0.3, 0.7, 1])!
+    c.drawLinearGradient(g, start: CGPoint(x: x, y: 0), end: CGPoint(x: x + w, y: 0), options: [])
+    c.restoreGState()
   }
-  band(36, 74, 1); band(128, 14, 0.85); band(196, 36, 0.6); band(292, 8, 0.75); band(326, 56, 0.45)
+  band(40, 150, 0.55); band(214, 46, 0.8); band(300, 230, 0.4); band(560, 30, 0.7); band(616, 120, 0.5); band(770, 190, 0.35)
 }
 
-// Diamonds on a dense lattice: the halftone in the reference's button.
-func diamonds(_ c: CGContext) {
+// The halftone: diamonds on a lattice that are large at the left edge and
+// shrink to nothing by the right (one end of a button; the other end shows it
+// mirrored). Small and spaced: "more zoomed out and more subtle".
+func halftone(_ c: CGContext) {
   c.setFillColor(white(1))
-  let step: CGFloat = 32, r: CGFloat = 11
-  for (ox, oy) in [(CGFloat(16), CGFloat(16)), (CGFloat(48), CGFloat(48))] {
-    var y = oy - 2 * step
-    while y < CGFloat(N) + 2 * step {
-      var x = ox - 2 * step
-      while x < CGFloat(N) + 2 * step {
+  let step: CGFloat = 22
+  var row = 0
+  var y: CGFloat = step / 2
+  while y < CGFloat(N) {
+    var x: CGFloat = (row % 2 == 0) ? step / 2 : step
+    while x < CGFloat(N) {
+      let t = 1 - x / CGFloat(N)
+      let r = 6.5 * pow(t, 1.4)
+      if r > 0.9 {
         c.beginPath(); c.move(to: CGPoint(x: x - r, y: y)); c.addLine(to: CGPoint(x: x, y: y + r))
         c.addLine(to: CGPoint(x: x + r, y: y)); c.addLine(to: CGPoint(x: x, y: y - r)); c.closePath(); c.fillPath()
-        x += 2 * step
       }
-      y += 2 * step
+      x += step
     }
+    y += step / 2; row += 1
   }
 }
 
@@ -123,9 +134,9 @@ func scatter(_ mark: @escaping Mark) -> (CGContext) -> Void {
 
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "."
 try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-canvas(shine, out + "/shine.png", width: 512)
+canvas(shine, out + "/shine.png", width: 1024)
 canvas(glow, out + "/glow.png", width: 128, height: 128)
-canvas(diamonds, out + "/diamonds.png")
+canvas(halftone, out + "/halftone.png")
 canvas(scatter { c, x, y, r, t in gear(c, x, y, r, t) }, out + "/gears.png")
 canvas(scatter { c, x, y, r, t in cube(c, x, y, r, t) }, out + "/cubes.png")
-print("wrote shine, glow, diamonds, gears, cubes to \(out)")
+print("wrote shine, glow, halftone, gears, cubes to \(out)")

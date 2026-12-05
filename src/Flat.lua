@@ -324,72 +324,147 @@ end
 -- Depth (owner, Dec 4: "ui redesign. look at the before and after. the main
 -- thing is the texture behind the buttons. make it applicable to the ui. for
 -- example the settings button bg has gears ... not every button needs this
--- treatment ... secondary buttons or sections dont have the bg"; then, of the
+-- treatment ... secondary buttons or sections dont have the bg"; of the
 -- lines: "they are not a pattern. there are a few and variable width. they
--- are reflections"; "the other patterns are more dense and not multicolored
--- ... it has a LOT to give it good depth and you need them ALL").
--- A main surface is a stack, bottom to top: its colour (the mesh), light
--- falling on its top half, its texture, the reflections, a glow that wraps
--- the inside of its edges ("a sort of glow that wraps the inside"), a bright
--- rim along the top edge, a dark lip along the bottom, and an ink outline round it.
---  diamonds: a dense halftone that fades in from both ends (main buttons)
---  gears, cubes: what a screen is about, packed, one tone (its title bar)
---  shine: the reflections, five steep streaks of different widths, shown
---   once in the middle, never tiled
+-- are reflections"; "it has a LOT to give it good depth and you need them
+-- ALL"; "one of the layeres should be a sort of glow that wraps the inside";
+-- then: "make sure that the shines are wider, more subtle and fill more of
+-- it. fix the clipping issues, make the patterns more zoomed out and more
+-- subtle. figure out how the exemplar captures the 3d look versus ours
+-- looking flat ... then apply everywhere").
+-- Why the exemplar reads as 3D and the first pass read flat:
+--  1. it is lit: its face runs from a light tint of its own colour at the
+--     top to a deeper shade at the bottom (ours was even, with a grey film);
+--  2. it has a side: a solid darker band of its own hue along the bottom,
+--     under a dark step line, like the edge of a slab (ours was a thin grey
+--     film over the face);
+--  3. its light is coloured: the glow, rim and texture are lighter tints of
+--     the face, not white, so nothing turns grey or chalky;
+--  4. its texture is a real halftone: diamonds large at the ends shrinking
+--     to nothing, not a pattern faded by opacity;
+--  5. its words are 3D too: white, a thick ink outline and an ink drop under
+--     them (ours were flat words on a flat face);
+--  6. the ink outline wraps everything, and nothing hangs outside it to be
+--     cut off by a panel (ours stroked outside the button, so a panel that
+--     clips lost it at its edges).
+-- So a main surface is, bottom to top and all inside its own bounds: its
+-- colour (the mesh), shade (deeper at the bottom), light (a tint at the
+-- top), its texture, the reflections (a few wide soft streaks cropped to
+-- fill it), the inner glow, a tinted rim, the side band, the ink outline.
+--  halftone: the ends of a button; gears, cubes: what a screen is about,
+--  small, packed and faint, on its title bar
 -- Only the main thing wears it: a screen's title bar and the buttons that
--- act. Small buttons, cells, rows and close stay plain. Still square. The
--- images are drawn by tools/ui_patterns.swift (assets/pattern/ids.json).
-F.PATTERN={shine='rbxassetid://79990850340913',glow='rbxassetid://70691098426369',diamonds='rbxassetid://131937759208797',gears='rbxassetid://103349532724993',
- cubes='rbxassetid://123745295139277'}
-F.PATTERN_TILE={diamonds=56,gears=128,cubes=128}
+-- act, and the keys of the prompts. Small buttons, close, cells, rows and
+-- sections stay plain. Still square. Images from tools/ui_patterns.swift
+-- (assets/pattern/ids.json).
+F.PATTERN={shine='rbxassetid://123263333609602',glow='rbxassetid://127027823749311',halftone='rbxassetid://106964958644509',
+ gears='rbxassetid://103349532724993',cubes='rbxassetid://123745295139277'}
+F.PATTERN_TILE={gears=72,cubes=72}
+local BLACK=Color3.new(0,0,0)
 -- One tiled texture filling `parent`. Returns the ImageLabel (nil for an
 -- unknown name). props may set ImageTransparency, ImageColor3, TileSize.
 function F.pattern(parent,name,props)
  local id=F.PATTERN[name]
  if not id then return nil end
- local tile=F.PATTERN_TILE[name] or 128
+ local tile=F.PATTERN_TILE[name] or 72
  local img=new('ImageLabel',parent,{Name='Pattern',BackgroundTransparency=1,Image=id,Size=UDim2.fromScale(1,1),ScaleType=Enum.ScaleType.Tile,
-  TileSize=UDim2.fromOffset(tile,tile),ImageTransparency=.86,ZIndex=parent:IsA('GuiObject') and parent.ZIndex or 1,Active=false})
+  TileSize=UDim2.fromOffset(tile,tile),ImageTransparency=.9,ZIndex=parent:IsA('GuiObject') and parent.ZIndex or 1,Active=false})
  for k,v in pairs(props or {}) do img[k]=v end
  return img
 end
+local function fall(o,top,bottom)
+ return new('UIGradient',o,{Rotation=90,Transparency=NumberSequence.new(top,bottom)})
+end
 -- The whole stack on `parent` (over its mesh, under its words). o: {pattern
--- (default 'diamonds'; false for none), outline (px; false for none), lip
--- (px), tone ('dark' for a dark surface: fainter light)}. Returns the
+-- ('halftone' default, 'gears', 'cubes', false), outline (px, false for
+-- none), side (px), tone ('dark' for a dark surface: fainter light), color
+-- (the face colour the tints come from; default the parent's)}. Returns the
 -- holder; hide it to lay the surface flat again.
 function F.depth(parent,o)
  o=o or {}
  local zz=parent:IsA('GuiObject') and parent.ZIndex or 1
  local dark=o.tone=='dark'
+ local old=parent:FindFirstChild('Depth');if old then old:Destroy() end
+ local oldInk=parent:FindFirstChild('DepthInk');if oldInk then oldInk:Destroy() end
+ local base=o.color or (parent:IsA('GuiObject') and parent.BackgroundColor3) or C.paper
+ local tint=base:Lerp(C.white,dark and .35 or .6)
+ local w=parent:IsA('GuiObject') and parent.Size.X.Scale==0 and parent.Size.X.Offset or 0
+ local h=parent:IsA('GuiObject') and parent.Size.Y.Scale==0 and parent.Size.Y.Offset or 0
+ if w<=0 then w=480 end
+ if h<=0 then h=48 end
  local hold=new('Frame',parent,{Name='Depth',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ClipsDescendants=true,ZIndex=zz,Active=false})
- -- Light on the top half, gone by the middle.
- local light=new('Frame',hold,{Name='Light',BackgroundColor3=C.white,Size=UDim2.fromScale(1,.6),ZIndex=zz,Active=false})
- new('UIGradient',light,{Rotation=90,Transparency=NumberSequence.new(dark and .82 or .66,1)})
- local name=o.pattern==nil and 'diamonds' or o.pattern
- if name then
-  local img=F.pattern(hold,name,{ZIndex=zz,ImageTransparency=name=='diamonds' and .6 or (dark and .88 or .8)})
-  -- The halftone comes in from both ends and is gone in the middle.
-  if img and name=='diamonds' then
-   new('UIGradient',img,{Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.34,1),
-    NumberSequenceKeypoint.new(.66,1),NumberSequenceKeypoint.new(1,0)})})
-  end
+ local function layer(name,props)
+  local f=new('Frame',hold,{Name=name,BorderSizePixel=0,ZIndex=zz,Active=false})
+  for k,v in pairs(props) do f[k]=v end
+  return f
  end
- -- The reflections: twice as wide as the surface is tall, in the middle.
- local shine=new('ImageLabel',hold,{Name='Shine',BackgroundTransparency=1,Image=F.PATTERN.shine,AnchorPoint=Vector2.new(.5,0),
-  Position=UDim2.fromScale(o.shineAt or .5,0),Size=UDim2.fromScale(1,1),ImageTransparency=dark and .86 or .74,ZIndex=zz,Active=false})
- new('UIAspectRatioConstraint',shine,{AspectRatio=2,AspectType=Enum.AspectType.ScaleWithParentSize,DominantAxis=Enum.DominantAxis.Height})
- -- The glow that wraps the inside: bright at every edge, gone a little way in.
- new('ImageLabel',hold,{Name='Glow',BackgroundTransparency=1,Image=F.PATTERN.glow,Size=UDim2.fromScale(1,1),ScaleType=Enum.ScaleType.Slice,
-  SliceCenter=Rect.new(32,32,96,96),SliceScale=o.glow or .45,ImageTransparency=dark and .72 or .4,ZIndex=zz,Active=false})
- new('Frame',hold,{Name='Rim',BackgroundColor3=C.white,BackgroundTransparency=dark and .7 or .45,Size=UDim2.new(1,0,0,2),ZIndex=zz,Active=false})
- local lip=o.lip or 4
- new('Frame',hold,{Name='Lip',BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.74,AnchorPoint=Vector2.new(0,1),
-  Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,lip),ZIndex=zz,Active=false})
- if o.outline~=false then
-  local s=parent:FindFirstChild('DepthInk') or new('UIStroke',parent,{Name='DepthInk'})
-  s.Color=F.INK;s.Thickness=o.outline or 3;s.LineJoinMode=Enum.LineJoinMode.Miter;s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+ -- 1. Lit from above: deeper toward the bottom, a tint of itself on top.
+ fall(layer('Shade',{BackgroundColor3=BLACK,Size=UDim2.fromScale(1,1)}),1,dark and .7 or .78)
+ fall(layer('Light',{BackgroundColor3=tint,Size=UDim2.fromScale(1,.55)}),dark and .7 or .35,1)
+ -- 2. Texture, in the face's own light tint.
+ local name=o.pattern==nil and 'halftone' or o.pattern
+ if name=='halftone' then
+  local tile=math.clamp(math.min(h*2.4,w),80,150)
+  local pw=math.min(tile,math.floor(w/2))
+  for k,side in ipairs({0,1}) do
+   new('ImageLabel',hold,{Name='Halftone',BackgroundTransparency=1,Image=F.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
+    TileSize=UDim2.fromOffset(tile,tile),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.new(0,pw,1,0),
+    Rotation=k==2 and 180 or 0,ImageColor3=tint,ImageTransparency=dark and .75 or .55,ZIndex=zz,Active=false})
+  end
+ elseif name then
+  F.pattern(hold,name,{ZIndex=zz,ImageColor3=tint,ImageTransparency=dark and .86 or .8})
+ end
+ -- 3. The reflections: cropped to fill the surface, wide and faint.
+ new('ImageLabel',hold,{Name='Shine',BackgroundTransparency=1,Image=F.PATTERN.shine,ScaleType=Enum.ScaleType.Crop,Size=UDim2.fromScale(1,1),
+  ImageTransparency=dark and .9 or .8,ZIndex=zz,Active=false})
+ -- 4. The glow wrapping the inside, in the tint.
+ new('ImageLabel',hold,{Name='Glow',BackgroundTransparency=1,Image=F.PATTERN.glow,ScaleType=Enum.ScaleType.Slice,SliceCenter=Rect.new(40,40,88,88),
+  SliceScale=math.clamp(h/128,.25,.6),Size=UDim2.fromScale(1,1),ImageColor3=tint,ImageTransparency=dark and .65 or .3,ZIndex=zz,Active=false})
+ -- 5. A rim of light along the top edge.
+ layer('Rim',{BackgroundColor3=tint,BackgroundTransparency=dark and .55 or .15,Size=UDim2.new(1,0,0,2)})
+ -- 6. The side: a solid band of its own colour, deeper, under a step line.
+ local side=o.side or math.clamp(math.floor(h*.18+.5),5,14)
+ layer('Side',{BackgroundColor3=base:Lerp(BLACK,.4),BackgroundTransparency=.08,AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),
+  Size=UDim2.new(1,0,0,side)})
+ layer('Step',{BackgroundColor3=base:Lerp(BLACK,.62),AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-side),Size=UDim2.new(1,0,0,1)})
+ -- 7. The ink outline, inside the bounds so no panel can cut it.
+ local ink=o.outline==nil and 3 or o.outline
+ if ink then
+  layer('InkTop',{BackgroundColor3=F.INK,Size=UDim2.new(1,0,0,ink)})
+  layer('InkBottom',{BackgroundColor3=F.INK,AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,ink)})
+  layer('InkLeft',{BackgroundColor3=F.INK,Size=UDim2.new(0,ink,1,0)})
+  layer('InkRight',{BackgroundColor3=F.INK,AnchorPoint=Vector2.new(1,0),Position=UDim2.fromScale(1,0),Size=UDim2.new(0,ink,1,0)})
  end
  return hold
+end
+-- 3D words: white, an ink outline, and an ink copy dropped under them. The
+-- drop follows the word's text, size, font, place and visibility. on=false
+-- takes it off again (the word keeps the colour it is given).
+function F.depthText(label,on,color)
+ local drop=label.Parent and label.Parent:FindFirstChild((label.Name)..'Drop')
+ if on==false then
+  if drop then drop.Visible=false end
+  local s=label:FindFirstChild('Ink');if s then s.Enabled=false end
+  return
+ end
+ local px=math.max(2,math.floor(label.TextSize/9+.5))
+ local s=F.outline(label,math.max(2,math.floor(label.TextSize/10+.5)));s.Enabled=true
+ label.TextColor3=color or C.white
+ if not drop then
+  drop=label:Clone()
+  for _,c in ipairs(drop:GetChildren()) do if not c:IsA('UIStroke') then c:Destroy() end end
+  drop.Name=label.Name..'Drop';drop.ZIndex=math.max(1,label.ZIndex-1);drop.TextColor3=F.INK
+  drop.Parent=label.Parent
+  for _,prop in ipairs({'Text','TextSize','FontFace','Visible','TextXAlignment','TextYAlignment','TextTransparency','Size','AnchorPoint'}) do
+   label:GetPropertyChangedSignal(prop):Connect(function() drop[prop]=label[prop] end)
+  end
+  local function place() drop.Position=label.Position+UDim2.fromOffset(0,px) end
+  label:GetPropertyChangedSignal('Position'):Connect(place);place()
+  label.Destroying:Connect(function() drop:Destroy() end)
+ end
+ drop.Visible=label.Visible
+ local ds=drop:FindFirstChild('Ink');if ds then ds.Enabled=true;ds.Thickness=s.Thickness end
+ return drop
 end
 local driftAcc=0
 RunService.RenderStepped:Connect(function(dt)
@@ -430,18 +505,22 @@ function F.button(parent,o)
  local wash=new('Frame',b,{Name='Hover',Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=b.ZIndex+1,Active=false})
  -- (o.mesh: the face is a mesh gradient while enabled; disabled it is flat.)
  local face=o.mesh and F.mesh(b,o.mesh,{ZIndex=b.ZIndex}) or nil
- -- (Dec 4: a main button wears the whole depth stack over its mesh: light,
- -- halftone, reflections, rim, lip, ink outline. Main is a mesh button
- -- larger than 48 px square; o.depth=false leaves one plain, o.depth=true
- -- forces it, o.pattern picks another texture.)
+ -- (Dec 4: a main button wears the whole depth stack over its mesh (see
+ -- depth) and 3D words while it can be pressed. Main is a mesh button larger
+ -- than 48 px square; o.depth=false leaves one plain, o.depth=true forces
+ -- it, o.pattern picks another texture. Disabled, it lies flat and its words
+ -- take the colour the caller gives, such as red for a price out of reach.)
  local sz=b.Size
  local main=sz.X.Scale>0 or sz.Y.Scale>0 or sz.X.Offset*sz.Y.Offset>2304
- local lines=face and o.depth~=false and (o.depth or main) and F.depth(b,{pattern=o.pattern}) or nil
- local self={root=b,label=label,noise=noise,color=color,enabled=true,face=face,mesh=o.mesh,lines=lines}
+ local lines=face and o.depth~=false and (o.depth or main) and F.depth(b,{pattern=o.pattern,color=F.MESH_BASE[o.mesh]}) or nil
+ local self={root=b,label=label,noise=noise,color=color,enabled=true,face=face,mesh=o.mesh,lines=lines,textColor=label.TextColor3}
  local hovering=false
  local function paint()
   b.BackgroundColor3=self.color
-  if lines then lines.Visible=self.enabled end
+  if lines then
+   lines.Visible=self.enabled
+   if self.enabled and label.Text~='' then F.depthText(label) else F.depthText(label,false);label.TextColor3=self.textColor end
+  end
   if face then face.Visible=self.enabled;if self.enabled then b.BackgroundColor3=F.MESH_BASE[self.mesh] or self.color end end
   wash.BackgroundTransparency=(hovering and self.enabled) and .8 or 1
  end
@@ -456,11 +535,12 @@ function F.button(parent,o)
  function self.set(text,col,textColor,enabled,mesh)
   if text then label.Text=text end
   if col then self.color=col end
-  if textColor then label.TextColor3=textColor end
+  if textColor then label.TextColor3=textColor;self.textColor=textColor end
   if enabled~=nil then self.enabled=enabled end
-  if mesh and face then self.mesh=mesh;F.setMesh(face,mesh) end
+  if mesh and face then self.mesh=mesh;F.setMesh(face,mesh);if lines then lines=F.depth(b,{pattern=o.pattern,color=F.MESH_BASE[mesh]});self.lines=lines end end
   paint()
  end
+ paint()
  return self
 end
 -- ×: two thin bars crossed, no glyph.
@@ -573,7 +653,8 @@ function F.prompts(player)
   local face=touch and b or new('Frame',b,{Name='Key',Size=UDim2.fromOffset(40,40),ZIndex=b.ZIndex+1})
   if touch then b.BackgroundTransparency=0 end
   F.vivid(face,F.VIVID.go,true)
-  if not touch then F.label(face,key,20,C.white,{ZIndex=face.ZIndex+2}) end
+  F.depth(face,{outline=2}) -- (Dec 4: the key is the main thing.)
+  if not touch then F.depthText(F.label(face,key,20,C.white,{ZIndex=face.ZIndex+3})) end
   F.label(b,word,20,C.white,{TextXAlignment=Enum.TextXAlignment.Left,Position=UDim2.fromOffset(touch and 12 or 50,0),
    Size=UDim2.new(1,touch and -24 or -50,1,0),ZIndex=b.ZIndex+3})
   b.Activated:Connect(function() p:InputHoldBegin();task.defer(function() p:InputHoldEnd() end) end)

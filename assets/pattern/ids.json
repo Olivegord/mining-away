@@ -1,8 +1,8 @@
 {
-  "note": "Roblox image assets for the UI depth textures (tools/ui_patterns.swift), uploaded Dec 4 2026 through Studio's asset upload. White on clear. shine is 512x256 and shown once; glow is 128 px and nine-sliced; the others are 256 px seamless tiles.",
-  "shine": "rbxassetid://79990850340913",
-  "glow": "rbxassetid://70691098426369",
-  "diamonds": "rbxassetid://131937759208797",
+  "note": "Roblox image assets for the UI depth stack (tools/ui_patterns.swift), uploaded Dec 4 2026 through Studio's asset upload. White on clear, tinted in game. shine is 1024x256, cropped to fill; glow is 128 px, nine-sliced; halftone is a 256 px end patch (mirrored for the other end); gears and cubes are 256 px tiles.",
+  "shine": "rbxassetid://123263333609602",
+  "glow": "rbxassetid://127027823749311",
+  "halftone": "rbxassetid://106964958644509",
   "gears": "rbxassetid://103349532724993",
   "cubes": "rbxassetid://123745295139277"
 }

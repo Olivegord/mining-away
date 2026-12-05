@@ -369,9 +369,10 @@ return function(GV,Nodes,Mods,ModFX)
   prompt.BackgroundTransparency=1;prompt.AnchorPoint=Vector2.new(.5,0);prompt.Position=UDim2.new(.5,0,1,-192);prompt.Size=UDim2.fromOffset(240,72)
   prompt.Visible=false;prompt.Parent=gui
   local key=block(prompt,'Key',GO,0,4,64,64);key.ZIndex=2
-  if F then pcall(F.vivid,key,GO,true) end
+  if F then pcall(F.vivid,key,GO,true);if F.depth then F.depth(key,{outline=3}) end end
   local keyScale=Instance.new('UIScale');keyScale.Parent=key
   local keyLetter=word(F,key,'Letter','E',36,WHITE);keyLetter.ZIndex=4
+  if F and F.depthText then F.depthText(keyLetter) end
   local pullArt=art(prompt,'Word',58,4)
   prompt.Activated:Connect(function() if self.promptRec then self:gameStart(self.promptRec) end end)
   -- On the rock (moved there every frame; its children placed in y).

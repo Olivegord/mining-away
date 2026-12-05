@@ -206,6 +206,7 @@ function V.gear(o)
  local head=Flat.block(panel,FC.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
  Flat.mesh(head,'dusk');Flat.depth(head,{pattern='gears',tone='dark',outline=false}) -- (Dec 4: the title bar wears what the screen is about.)
  local title=Flat.text(head,'',18,Flat.ON_MESH.dusk,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
+ Flat.depthText(title)
  local wallet=Flat.text(head,'$0',24,Color3.fromRGB(255,214,120),{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
   Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
  local close=Flat.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=FC.soot,mesh='ember',onClick=function() self:close() end})
