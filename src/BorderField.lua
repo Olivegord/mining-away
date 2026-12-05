@@ -172,7 +172,7 @@ local function signShow(w: Wall?,c: number,dist: number)
   part.Name='BorderSign';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
   part.Transparency=1;part.Size=Vector3.one;part.Parent=root
   local gui=Instance.new('BillboardGui')
-  gui.Name='Sign';gui.Size=UDim2.fromOffset(360,96);gui.AlwaysOnTop=false;gui.LightInfluence=0;gui.MaxDistance=120
+  gui.Name='Sign';gui.Size=UDim2.fromOffset(420,64);gui.AlwaysOnTop=false;gui.LightInfluence=0;gui.MaxDistance=120
   gui.Adornee=part;gui.Parent=part
   local function words(y: number,h: number,size: number): TextLabel
    local t=Instance.new('TextLabel')
@@ -182,23 +182,20 @@ local function signShow(w: Wall?,c: number,dist: number)
    t.Parent=gui
    return t
   end
-  sign={part=part,gui=gui,name=words(0,52,44),count=words(54,36,26),text=''}
+  sign={part=part,gui=gui,name=words(0,64,56),text=''}
  end
  local seed=D.BIOME_SEEDS[w.k]
  local biome=seed and D.BIOMES[seed[3]]
- local need=biome and biome.ore and D.RING_DRONES[biome.ore]
- if not need then sign.gui.Enabled=false;return end
- local have=Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_Drones')
- -- (Dec 3, later: the count is your drone cores, and with enough of them
- -- the area is opened at the Shield Shop, not by itself.)
- local text=(type(have)=='number' and have>=need) and 'OPEN IT AT THE SHIELD SHOP' or string.format('%d / %d CORES',type(have)=='number' and have or 0,need)
- if sign.text~=text..w.k then
-  sign.text=text..w.k
+ if not (biome and biome.ore) then sign.gui.Enabled=false;return end
+ -- (Owner, Dec 4: "dont have it say how much it costs to unlock a new
+ -- area, just say the area name on it, like ruby or whatever": the cores
+ -- line under the name is gone.)
+ if sign.text~=w.k then
+  sign.text=w.k
   sign.name.Text=string.upper(biome.name);sign.name.TextColor3=Color3.fromRGB(seed[5],seed[6],seed[7]):Lerp(Color3.new(1,1,1),.25)
-  sign.count.Text=text
  end
  local fade=1-math.clamp((B.SIGN-dist)/14,0,1)
- for _,t in ipairs({sign.name,sign.count}) do
+ for _,t in ipairs({sign.name}) do
   t.TextTransparency=fade
   local stroke=t:FindFirstChildOfClass('UIStroke');if stroke then stroke.Transparency=fade end
  end

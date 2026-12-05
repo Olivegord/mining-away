@@ -61,7 +61,12 @@ end
 -- Looked up: a diffraction spike's length follows how bright the light
 -- arrives, so the same lamp nearer shows longer spikes: `near` is the size
 -- gain at 150 studs over the size at 600 and beyond.)
-S.PAD_STAR={y=11,up=8,side=5,width=.7,ray=.3,core=3.2,near=1.45}
+-- (Owner, Dec 4: "the teleport pads glowing ball is not where the lens
+-- flare is coming from": the star's centre was 11 over the pad's middle
+-- mark and the ball 5 over the pad. `y` is now the ball's own height over
+-- that mark, and S.padGlow keeps the star's centre and its soft core on
+-- the ball as it bobs.)
+S.PAD_STAR={y=4.4,up=8,side=5,width=.7,ray=.3,core=3.2,near=1.45}
 -- A pad beam's transparency along its length: clear at its foot, in over
 -- the first twentieth, thinning out to nothing at the station.
 function S.padBeamFade(t)
@@ -868,30 +873,26 @@ function S.liftFx(D,localPlayer,opts)
 end
 
 -- Client: health and waking up (owner, Dec 3, later: "bring back the
--- healthbar for taking damage. when you die you wake up on your plot"). A
--- square bar over the toolbar, there only while you are hurt: green, red
--- when low. Dying fades to black; you open your eyes on your plot.
+-- healthbar for taking damage. when you die you wake up on your plot").
+-- The bar is Roblox's own (owner, Dec 4: "dont use that weird fake
+-- healthbar, use the real ting"): the square bar drawn here is gone and
+-- the CoreGui health bar is left on. Dying fades to black; you open your
+-- eyes on your plot.
 function S.vitals(player)
  local gui=Instance.new('ScreenGui');gui.Name='Vitals';gui.ResetOnSpawn=false;gui.IgnoreGuiInset=true;gui.DisplayOrder=40
  gui.Parent=player:WaitForChild('PlayerGui')
- local INK=Color3.fromRGB(24,22,30)
- local back=Instance.new('Frame');back.Name='Health';back.AnchorPoint=Vector2.new(.5,1);back.Position=UDim2.new(.5,0,1,-112)
- back.Size=UDim2.fromOffset(240,16);back.BackgroundColor3=INK;back.BorderSizePixel=0;back.Visible=false;back.Parent=gui
- local fill=Instance.new('Frame');fill.Name='Fill';fill.Position=UDim2.fromOffset(2,2);fill.Size=UDim2.new(1,-4,1,-4)
- fill.BackgroundColor3=MINT;fill.BorderSizePixel=0;fill.Parent=back
- local flash=Instance.new('Frame');flash.Name='Hit';flash.Size=UDim2.fromScale(1,1);flash.BackgroundColor3=Color3.new(1,1,1)
- flash.BackgroundTransparency=1;flash.BorderSizePixel=0;flash.ZIndex=2;flash.Parent=back
  local dark=Instance.new('Frame');dark.Name='Sleep';dark.Size=UDim2.fromScale(1,1);dark.BackgroundColor3=Color3.new(0,0,0)
  dark.BackgroundTransparency=1;dark.BorderSizePixel=0;dark.ZIndex=10;dark.Parent=gui
  local Tween=game:GetService('TweenService')
- local RED=Color3.fromRGB(255,84,92)
- local shown,last=1,1
- local hurtAt=-10
- pcall(function() game:GetService('StarterGui'):SetCoreGuiEnabled(Enum.CoreGuiType.Health,false) end)
+ local function core()
+  -- (not while the title screen holds the screen: it hides the core guis and puts them back)
+  if player:GetAttribute('MA_TitleUp')==true then return end
+  pcall(function() game:GetService('StarterGui'):SetCoreGuiEnabled(Enum.CoreGuiType.Health,true) end)
+ end
  local function bind(ch)
   local hum=ch:WaitForChild('Humanoid',10)
   if not hum then return end
-  last=1
+  core()
   if dark.BackgroundTransparency<1 then
    -- waking up
    Tween:Create(dark,TweenInfo.new(1.4,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{BackgroundTransparency=1}):Play()
@@ -902,24 +903,85 @@ function S.vitals(player)
  end
  if player.Character then task.spawn(bind,player.Character) end
  player.CharacterAdded:Connect(bind)
- local coreAt=0
- RunService.RenderStepped:Connect(function(dt)
-  -- (the title screen turns Roblox's own health bar back on when it leaves)
-  if os.clock()>coreAt then
-   coreAt=os.clock()+2
-   pcall(function() game:GetService('StarterGui'):SetCoreGuiEnabled(Enum.CoreGuiType.Health,false) end)
+ player:GetAttributeChangedSignal('MA_TitleUp'):Connect(core)
+ core()
+end
+
+-- Client: each printer's hologram (owner, Dec 4: "each printer should show
+-- a hologram of the drone it will reprint"). The server tags a printer's
+-- head MA_PrinterHead with its DroneId (Server scene.printersStep); here a
+-- copy of that drone as this client draws it (`fx`'s View_<id>) floats over
+-- the plate: one see-through light blue, no larger than SIZE, turning
+-- slowly. It is made again when the drone's drawn body changes and goes
+-- with its printer. Only printers within FAR of your camera turn.
+function S.printerHolos(fx)
+ local CS=game:GetService('CollectionService')
+ local TINT=Color3.fromRGB(128,226,255)
+ local SIZE,FAR=3.6,260
+ local folder=Instance.new('Folder');folder.Name='PrinterHolograms';folder.Parent=fx
+ local shown={}
+ local function make(view)
+  local ok,copy=pcall(function() return view:Clone() end)
+  if not ok or not copy or not copy:IsA('Model') then return nil end
+  copy.Name='Hologram'
+  local seen=0
+  for _,x in ipairs(copy:GetDescendants()) do
+   if x:IsA('BasePart') then
+    local rest=x:GetAttribute('Rest')
+    -- (only what the drone's body was made of: Client marks those `Rest`; a beam or a tool added later is left out)
+    local solid=type(rest)=='number' and rest<.9
+    x.Anchored=true;x.CanCollide=false;x.CanQuery=false;x.CanTouch=false;x.CastShadow=false
+    if solid then
+     seen+=1
+     x.Material=Enum.Material.Neon;x.Color=TINT;x.Transparency=.6
+     if x:IsA('MeshPart') then pcall(function() x.TextureID='' end) end
+    else
+     x.Transparency=1
+    end
+   elseif x:IsA('SpecialMesh') then
+    x.TextureId=''
+   elseif not (x:IsA('Model') or x:IsA('Folder') or x:IsA('DataModelMesh')) then
+    x:Destroy()
+   end
   end
-  local ch=player.Character
-  local hum=ch and ch:FindFirstChildOfClass('Humanoid')
-  local max=hum and hum.MaxHealth or 100
-  local share=(hum and max>0 and max<math.huge) and math.clamp(hum.Health/max,0,1) or 1
-  if share<last-.001 then hurtAt=os.clock() end
-  last=share
-  shown+=(share-shown)*math.min(1,dt*12)
-  fill.Size=UDim2.new(shown,-4,1,-4)
-  fill.BackgroundColor3=share<.35 and RED or MINT
-  flash.BackgroundTransparency=math.clamp(.35+(os.clock()-hurtAt)/.18,.35,1)
-  back.Visible=share<.999 or os.clock()-hurtAt<1.5
+  if seen==0 then copy:Destroy();return nil end
+  local size=copy:GetExtentsSize()
+  local widest=math.max(size.X,size.Y,size.Z)
+  if widest>SIZE then pcall(function() copy:ScaleTo(SIZE/widest) end) end
+  copy.Parent=folder
+  return copy
+ end
+ local scanAt=0
+ RunService.RenderStepped:Connect(function()
+  local now=os.clock()
+  if now>=scanAt then
+   scanAt=now+.5
+   local live={}
+   for _,head in ipairs(CS:GetTagged('MA_PrinterHead')) do
+    if head:IsDescendantOf(workspace) then
+     live[head]=true
+     local view=fx:FindFirstChild('View_'..tostring(head:GetAttribute('DroneId')))
+     local rec=shown[head]
+     if rec and rec.view~=view then rec.model:Destroy();shown[head]=nil;rec=nil end
+     if not rec and view then
+      local model=make(view)
+      if model then shown[head]={model=model,view=view,turn=math.random()*6.28} end
+     end
+    end
+   end
+   for head,rec in pairs(shown) do
+    if not live[head] then rec.model:Destroy();shown[head]=nil end
+   end
+  end
+  local camera=workspace.CurrentCamera
+  if not camera then return end
+  local eye=camera.CFrame.Position
+  for head,rec in pairs(shown) do
+   local at=head.Position-Vector3.yAxis*(head:GetAttribute('Hover') or 3.3)
+   if (at-eye).Magnitude<FAR then
+    rec.model:PivotTo(CFrame.new(at+Vector3.yAxis*(.12*math.sin(now*1.4+rec.turn)))*CFrame.Angles(0,now*.6+rec.turn,0))
+   end
+  end
  end)
 end
 
@@ -975,6 +1037,12 @@ function S.padGlow(map,player)
      if typeof(rest)=='Vector3' and d<400 then lamp.Position=rest+Vector3.yAxis*(.28*math.sin(now*1.6+n)) end
     end
     local centre=base:FindFirstChild('StarCentre')
+    -- the star and its soft core come from the ball itself
+    if lamp and centre then
+     centre.WorldPosition=lamp.Position
+     local core=base:FindFirstChildOfClass('BillboardGui')
+     if core then core.StudsOffsetWorldSpace=lamp.Position-base.Position end
+    end
     for _,x in ipairs(base:GetChildren()) do
      if x:IsA('Beam') then
       local star=x:GetAttribute('Star')
@@ -983,7 +1051,7 @@ function S.padGlow(map,player)
        if k>.01 and centre then
         local tip=x.Attachment1
         if tip then
-         local off=star==1 and Vector3.yAxis*P.up or star==2 and -Vector3.yAxis*P.up or star==3 and right*P.side or -right*P.side
+         local off=star==1 and Vector3.yAxis*P.up or star==2 and -Vector3.yAxis*math.min(P.up,4/size) or star==3 and right*P.side or -right*P.side
          tip.WorldPosition=centre.WorldPosition+off*size
         end
         x.Transparency=S.padRayFade(1-(1-P.ray)*(1-dim)*k)

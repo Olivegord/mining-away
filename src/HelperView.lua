@@ -304,7 +304,7 @@ function HV:scan()
 end
 function HV:build(conf: Configuration): any
  local kind=conf:GetAttribute('Kind') or 'Vacuum'
- local model=Instance.new('Model');model.Name='Helper_'..conf.Name;model.Parent=self.fx
+ local model=Instance.new('Model');model.Name='Helper_'..conf.Name;model:SetAttribute('Owner',conf:GetAttribute('Owner'));model.Parent=self.fx
  -- The drone itself (its body and everything fixed to it) is its own Model,
  -- the `view` a nap drops with physics (DroneNap.pose, as for a mining drone);
  -- its ropes, hook, plug and the cell it carries stay outside it.
@@ -460,8 +460,32 @@ function HV:move(v: any,serverNow: number,dt: number)
  else
   v.pos=logical;v.velocity=vel
  end
+ -- Dropping in after you land (Helpers catchUp; the crew's drop, Client):
+ -- drawn here from DropAt / DropTo so the fall is smooth, a metal thud and
+ -- rock bits where it hits, a quick shimmy, then it flies off.
+ local dropAt=tonumber(conf:GetAttribute('DropAt')) or 0
+ local DR=self.ctx.drop
+ if dropAt>0 and DR then
+  local to=conf:GetAttribute('DropTo')
+  if typeof(to)~='Vector3' or to==Vector3.zero then to=logical end
+  local T=serverNow-dropAt
+  local u=math.clamp(T/DR.fall,0,1)
+  local spot=to+Vector3.yAxis*(DR.height*(1-u*u))
+  if T>=DR.fall and v.dropSeen~=dropAt then
+   v.dropSeen=dropAt
+   if T<DR.fall+.6 then
+    local foot=to-Vector3.yAxis*1.4
+    self:play('metal_land',foot,{pitch=.78+math.random()*.14,level=.95})
+    self:play('stone_land',foot,{pitch=.7,level=.55})
+    if self.ctx.rockBits and not self:reduced() then pcall(self.ctx.rockBits,foot) end
+   end
+  end
+  local b=T-DR.fall-.3
+  if b>0 and b<.55 then spot+=Vector3.new(math.sin(b*46),0,math.cos(b*39))*(.18*math.sin(math.pi*b/.55)) end
+  v.pos=spot;v.velocity=Vector3.zero
+ end
  -- Tied to a backpack, it hangs at the rope's end as the server drags it.
- if TIED[state] then
+ if TIED[state] and dropAt<=0 then
   local back=backOf(Players:GetPlayerByUserId(v.owner))
   local limit=(tonumber(conf:GetAttribute('RopeLen')) or 7)*ROPE_LIMIT
   local d=back and v.pos-back

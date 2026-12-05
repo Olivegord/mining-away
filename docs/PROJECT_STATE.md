@@ -1,3 +1,16 @@
+## December 4 — eight owner fixes (health bar, area names, small green, printers, Shield Shop words, helpers that fall, the pad's star)
+
+Owner, Dec 4 (quotes in `docs/OWNER_REQUIREMENTS.md`). Source only; **not published**. Compiled in Studio (`tools/studio_compile_check.py`, all seven ok); **not played by an agent** (the owner tests gameplay). The station's flicker (item 6) is map work and has its own entry.
+
+- **Health bar**: `SkyStation.vitals` no longer draws a bar; Roblox's own health bar is left on (turned on again when the title screen leaves). The fade to black on dying stays.
+- **Area names**: a locked border's sign (`BorderField`) is the area's name alone. The Shield Shop's rows are a swatch and a name; the button reads `UNLOCK RUBY` (no "FREE", no core counts on rows).
+- **Green**: `DigCube.BIOME_GREEN` 250 -> 130; the seed nearest the middle is always grass. The green is one to four cells at the middle (it was up to a dozen).
+- **Printers** (`Server scene.printersStep`, `scene.PRINT`): 6.4 across under a 7.6 gantry with a lit pad, 8 apart, 7 to a row (4 across, 6 apart, 10 to a row before); a bigger kiosk; larger price/timer words. Each head is tagged `MA_PrinterHead`; every client floats a turning light-blue hologram of that printer's drone over the plate (`SkyStation.printerHolos`, a copy of the drone's drawn body, parts marked `Rest` by Client). A drone prints inside its hologram (`PRINT.hover`).
+- **Shield Shop** (`ShopView.areas`): words black, heavy, no outline, a size up (title 40, names 30); the side scales with the screen up to 1.7x (it was capped at 1x); no far-right column. While it is open no crew or helper drone is drawn and the tutorial's line is hidden.
+- **Helper drones** (`Helpers:catchUp`, `dropStep`; `HelperView:move`): far from you they do what the crew does. On the station they join you and the lift's effect now includes them; after a fall they wait, then drop onto a spot round you with the thud, bits and shimmy (it was a jump to over your head at 400 studs).
+- **Pad star**: `SkyStation.PAD_STAR.y` 11 -> 4.4 and `padGlow` keeps the star's centre and soft core on the ball as it bobs; the down ray stops above the ground.
+- Limits: none of this was seen in Play by an agent. The hologram shows the drone's body as first drawn (a shell changed later re-makes it only if the client re-makes the drone's view).
+
 ## December 4 (map) — plain boosters, no gaps beside them, the ring's underside covered
 
 Owner, Dec 4: "make it less complicated! remove the 4 tiny black squares and make the thursters white with a blue glow, not multiple rings. i also dont like seeing the plots from the bottom. make sure that the bottom is covered. i also dont like the gap between the thursters and teh rest of the ring". Applied in shared Edit, canonical sha256 `59ee36ba…`. **Not published.** Seen by an agent in one Edit screenshot from below.

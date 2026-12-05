@@ -745,7 +745,8 @@ function H:step(dt: number)
   local root=ctx.root(p)
   for rank,h in ipairs(rec.list) do
    h.rank=rank
-   if self:napStep(h,root,now,dt) then
+   if self:dropStep(h,now) then
+   elseif self:napStep(h,root,now,dt) then
    elseif h.kind=='Vacuum' then self:stepVacuum(h,root,now,dt)
    elseif h.kind=='Seller' then self:stepSeller(h,root,now,dt)
    elseif h.kind=='Research' then self:stepResearch(h,root,now,dt)
@@ -754,14 +755,59 @@ function H:step(dt: number)
     if h.state~='Follow' then h.state='Follow';h.phaseAt=now end
     if root then self:fly(h,self:followPoint(h,root,H.RESEARCH,now),dt,1,false,true) end
    else self:stepCharger(h,root,now,dt) end
-   -- Never left far behind (a respawn, a teleport); a nap there is cut short.
-   if root and (h.pos-root.Position).Magnitude>400 and not h.station then
-    h.pos=root.Position+Vector3.new(0,8,0);h.vel=Vector3.zero
-    if h.nap then h.nap=nil;h.state='Follow';h.phaseAt=now end
-   end
+   -- Never left far behind (a respawn, a lift, a fall): H:catchUp.
+   if root and not h.station then self:catchUp(h,root,now) end
    if publish then self:publish(h,now) end
   end
  end
+end
+
+-- A helper a long way from its player (owner, Dec 4: "some drones dont
+-- behave like drones: they teleport to you, dont fall when dropping"). It
+-- was moved to just over your head once 400 studs away, in the middle of
+-- your fall. Now it does what the crew does (Server scene.crewCatchUp): up
+-- on the station it joins you (the lift draws it going up with you); while
+-- you fall it stays where it is; once you stand on the ground it is given a
+-- spot 5 to 13 studs round you and dropped onto it from ctx.drop.height
+-- (h.dropIn, H:dropStep; DropAt / DropTo for HelperView's fall and thud).
+function H:catchUp(h: any,root: BasePart,now: number)
+ local ctx=self.ctx
+ if h.dropIn or (h.pos-root.Position).Magnitude<=(ctx.catchUp or 260) then return end
+ local pos=root.Position
+ local low=ctx.inSky==nil or not ctx.inSky(pos.Y)
+ if not low then
+  local a=((h.rank or 1)+3)*2.39996
+  h.pos=pos+Vector3.new(math.cos(a)*7,7,math.sin(a)*7);h.vel=Vector3.zero;h.steer=Vector3.zero
+ elseif ctx.drop and math.abs(root.AssemblyLinearVelocity.Y)<4 then
+  local a=math.random()*math.pi*2
+  local r=5+math.random()*8
+  local x,z=pos.X+math.cos(a)*r,pos.Z+math.sin(a)*r
+  local hit=ctx.groundBelow and ctx.groundBelow(Vector3.new(x,pos.Y+12,z))
+  local to=Vector3.new(x,(hit and hit.Y or pos.Y-3)+1.5,z)
+  h.dropIn={at=now+.5+(h.rank or 1)*.13+math.random()*.08,to=to}
+  h.pos=to+Vector3.yAxis*ctx.drop.height;h.vel=Vector3.zero;h.steer=Vector3.zero
+ else
+  return
+ end
+ h.goal=h.pos
+ -- (a nap there is cut short; a pile or a line it was on is let go)
+ if h.nap then h.nap=nil end
+ if h.kind=='Vacuum' then self:releasePile(h) end
+ if h.xfer and h.xfer~='' then self:endXfer(h,'cancel') end
+ if not h.cell then h.state='Follow';h.phaseAt=now end
+end
+-- Dropping in: held over its spot, down in drop.fall seconds, drop.rest on
+-- the ground, then back to work. True while it holds the helper.
+function H:dropStep(h: any,now: number): boolean
+ local q=h.dropIn
+ if not q then return false end
+ local DR=self.ctx.drop
+ if not DR then h.dropIn=nil;return false end
+ local u=math.clamp((now-q.at)/DR.fall,0,1)
+ h.pos=q.to+Vector3.yAxis*(DR.height*(1-u*u));h.vel=Vector3.zero;h.steer=Vector3.zero;h.goal=h.pos
+ if now<q.at+DR.fall+DR.rest then return true end
+ h.dropIn=nil
+ return false
 end
 
 function H:publish(h: any,now: number)
@@ -778,7 +824,8 @@ function H:publish(h: any,now: number)
   Battery=math.floor(h.battery*100+.5)/100,MaxBattery=1,Line=self:line(h),Chunk=self:chunk(h),
   -- (A research drone: its formula, how far along its copy is, and a count
   -- of the items it has dropped, which HelperView pulses on.)
-  Source=h.source or '',Research=math.floor((h.research or 0)*50+.5)/50,Drops=h.drops or 0}
+  Source=h.source or '',Research=math.floor((h.research or 0)*50+.5)/50,Drops=h.drops or 0,
+  DropAt=h.dropIn and h.dropIn.at or 0,DropTo=h.dropIn and h.dropIn.to or Vector3.zero}
  local published=h.published
  for k,v in pairs(values) do
   -- (Position and velocity always go out: they carry the time stamp.)

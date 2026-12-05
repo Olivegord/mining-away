@@ -140,6 +140,14 @@ do
      if view then table.insert(list,view) end
     end
    end
+   -- (your helper drones go up with you too: they are drones)
+   local helpers=localFX:FindFirstChild('HelperDrones')
+   for _,m in ipairs(helpers and helpers:GetChildren() or {}) do
+    if m:IsA('Model') and m:GetAttribute('Owner')==player.UserId then
+     local hull=m:FindFirstChild('Hull')
+     if hull and hull:IsA('Model') then table.insert(list,hull) end
+    end
+   end
    return list
   end})
   if not ok then warn('[SkyStation] '..tostring(err)) end
@@ -147,13 +155,16 @@ do
  -- Health is back (Dec 3, later): a bar while you are hurt, black out and wake on your plot.
  ok,err=pcall(Shops.SkyStation.vitals,player)
  if not ok then warn('[SkyStation] '..tostring(err)) end
+ -- Each printer's hologram of the drone it prints (owner, Dec 4).
+ ok,err=pcall(Shops.SkyStation.printerHolos,localFX)
+ if not ok then warn('[SkyStation] '..tostring(err)) end
  ok,err=pcall(Presentation.Flare.new,player)
  if not ok then warn('[Flare] '..tostring(err)) end
 end
 -- The join tutorial's beam arrow and line of text (Server scene.tutorialTick).
 do
  local ok,err=pcall(Presentation.Tutorial.new,{player=player,world=world,localFX=localFX,
-  shopOpen=function() return ShopView.shop~=nil and ShopView.shop:isOpen() end})
+  shopOpen=function() return (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) end})
  if not ok then warn('[Tutorial] '..tostring(err)) end
 end
 -- The order log (Shops.Orders, Presentation.Orders): the Foreman's line and the day's three.
@@ -1286,7 +1297,7 @@ local function registerDrone(source)
  -- Before the part snapshots below, so hit flashes and debris use the greys.
  if not cube then DroneConfig.flatFinish(clone,role,not (cubeLook and Presentation.Fun.BODIES[role]) and typeColor or nil) end
  hideModel(source)
- local parts={};for _,p in ipairs(clone:GetDescendants()) do if p:IsA('BasePart') then parts[p]=p.Transparency end end
+ local parts={};for _,p in ipairs(clone:GetDescendants()) do if p:IsA('BasePart') then parts[p]=p.Transparency;p:SetAttribute('Rest',p.Transparency) end end -- (Rest: for its printer's hologram, SkyStation.printerHolos)
  for _,child in ipairs(pivot:GetChildren()) do
   if child:IsA('Decal') and child.Face==Enum.NormalId.Front then child:Destroy() end
  end
@@ -1906,8 +1917,11 @@ local function renderDrone(d,dt,now)
   d.updateStatus(d,s,state,role,alive,now,CrystalImpactView.reducedMotion(),player:GetAttribute('ReducedFlashing')==true)
  end
  presentation:syncMiningHardware(d,alive)
+ -- (Owner, Dec 4: at the Shield Shop "your drones cna fly in the way": no
+ -- drone is drawn while its map holds your camera.)
+ local overMap=ShopView.areaShop~=nil and ShopView.areaShop:isOpen()
  for part,original in pairs(d.parts) do
-  if state=='Destroyed' then part.Transparency=1
+  if state=='Destroyed' or overMap then part.Transparency=1
   elseif state=='Reprinting' then part.Transparency=math.max(original,math.clamp((reprintAt-now)/2,0,1))
   elseif not (d.ramiel and part==d.ramiel.core) then part.Transparency=original end
  end
@@ -2326,11 +2340,19 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
  local helpers=pickupView.helpers
  if helpers==nil then
   local ok,made=pcall(Presentation.Helpers.new,{net=command.Parent,parent=localFX,audio=soundscape,reduced=CrystalImpactView.reducedMotion,
+   drop=Shops.SkyStation.DROP,rockBits=function(foot)
+    local dig=pickupView.dig
+    local color=dig and DigCubeView.rockColorAt(dig.views,foot-Vector3.yAxis) or Color3.fromRGB(150,140,130)
+    DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),9,1.1)
+   end,
    darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,feel=Feel,nap=Presentation.Nap,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells,items=Shops.Items,status=SpecialDroneMotion.status.draw})
   if not ok then warn('[Helpers] '..tostring(made)) end
   helpers=ok and made or false;pickupView.helpers=helpers
  end
  if helpers then
+  -- (nor a helper drone, while the Shield Shop's map holds your camera)
+  local away=ShopView.areaShop~=nil and ShopView.areaShop:isOpen()
+  if helpers.fx and (helpers.fx.Parent==nil)~=away then helpers.fx.Parent=(not away) and localFX or nil end
   local ok,err=pcall(helpers.update,helpers)
   if not ok and not helpers.warned then helpers.warned=true;warn('[Helpers] '..tostring(err)) end
  end

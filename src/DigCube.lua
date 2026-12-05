@@ -305,7 +305,11 @@ D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
 --    a spoke between Quartz and Violet) is Diamond, the star spires' ground;
 --    the far rim opposite (between Amber and Ruby) is Rock, a placeholder.
 -- The spoke the Diamond side faces turns with the world seed.
-D.BIOME_GREEN=250 -- green from the very middle now (the hub is in the sky)
+-- (Owner, Dec 4: "change the map so that the green starter area is not
+-- huge": 250 made the green up to a dozen cells, 500 studs and more across.
+-- At 130 it is the one to four cells at the very middle; the cell nearest
+-- the middle is always green, so you still land on grass.)
+D.BIOME_GREEN=130 -- green from the very middle now (the hub is in the sky)
 D.BIOME_ORES={2,1,5,6} -- Amber, Ruby, Quartz, Violet, round the hub
 D.BIOME_TWIST=.45 -- radians the borders turn per 1000 studs out
 D.BIOME_RING_LEAN=.22 -- most a cell leans to the ore before/after it
@@ -568,6 +572,18 @@ function D.useBiomes(seed: number)
    local c=D.BIOME_COLORS[kind][tier]
    local function ch(v: number): number return math.clamp(math.floor(v*shade+.5),0,255) end
    table.insert(out,{x,z,kind,tier,ch(c[1]),ch(c[2]),ch(c[3])})
+  end
+ end
+ -- Where you land is grass: the seed nearest the middle is always green.
+ do
+  local best,bestD=nil,math.huge
+  for _,s in ipairs(out) do
+   local d=s[1]*s[1]+s[2]*s[2]
+   if d<bestD then best,bestD=s,d end
+  end
+  if best and not D.BIOMES[best[3]].grass then
+   local c=D.BIOME_COLORS[D.BIOME_PLAIN[1]][1]
+   best[3]=D.BIOME_PLAIN[1];best[4]=1;best[5],best[6],best[7]=c[1],c[2],c[3]
   end
  end
  D.HUB_K=nil

@@ -770,7 +770,7 @@ function V.areas(o)
  -- (Nothing dims or blurs: the table is what you are looking at. The veil
  -- only takes a press outside the words, which closes.)
  local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
- local SIDE,TOP,LIST=288,104,64+5*42+16+52
+ local SIDE,TOP,LIST=340,116,68+5*40+16+60
  local W,H=SIDE,TOP+LIST
  local REST=UDim2.new(1,-48,.5,0)
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(1,.5),Position=REST,Size=UDim2.fromOffset(W,H),BackgroundTransparency=1,ZIndex=2})
@@ -779,17 +779,20 @@ function V.areas(o)
  local DEEP=Color3.fromRGB(26,20,44)
  local RED=Color3.fromRGB(255,138,138)
  local SHUT=Color3.fromRGB(112,112,124)
- -- (Words on the world: heavy, with the ink outline.)
- local function plain(parent,text,size,color,props)
-  local t=Flat.text(parent,text,size,color or WHITE,props)
+ -- (Owner, Dec 4: "the text in the war table thing is issentially
+ -- unreadible. just maek the text black with no outline and larger": white
+ -- outlined words over the pale deck. Black, heavy, no outline, a size up,
+ -- and the whole side grows with the screen: `layout`.)
+ local INK=Color3.fromRGB(24,22,30)
+ local function plain(parent,text,size,_color,props)
+  local t=Flat.text(parent,text,size,INK,props)
   t.FontFace=props and props.FontFace or Flat.HEAVY
-  Flat.outline(t,size>=24 and 3 or size>=18 and 2 or 1.5)
   return t
  end
- plain(panel,'SHIELD SHOP',32,WHITE,{Name='Title',Size=UDim2.new(1,-48,0,40),ZIndex=3})
- plain(panel,'Wild ground hurts. Drone cores power a shield over it.',15,WHITE,{Name='Why',FontFace=Flat.SANS_BOLD,TextWrapped=true,
-  TextYAlignment=Enum.TextYAlignment.Top,Position=UDim2.fromOffset(1,44),Size=UDim2.new(1,0,0,40),ZIndex=3})
- local close=Flat.button(panel,{size=UDim2.fromOffset(40,40),color=FC.soot,mesh='ember',onClick=function() self:close() end})
+ plain(panel,'SHIELD SHOP',40,INK,{Name='Title',Size=UDim2.new(1,-56,0,48),ZIndex=3})
+ plain(panel,'Wild ground hurts. Drone cores power a shield over it.',20,INK,{Name='Why',FontFace=Flat.SANS_BOLD,TextWrapped=true,
+  TextYAlignment=Enum.TextYAlignment.Top,Position=UDim2.fromOffset(1,54),Size=UDim2.new(1,0,0,56),ZIndex=3})
+ local close=Flat.button(panel,{size=UDim2.fromOffset(48,48),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  Flat.cross(close.root,FC.bone,2)
  -- An unlock's words, over the table's side of the screen.
@@ -955,16 +958,16 @@ function V.areas(o)
  self.paintMap=paintMap
  -- The side: your cores, the areas, the button.
  local side=fnew('Frame',panel,{Name='Side',BackgroundTransparency=1,Position=UDim2.fromOffset(0,TOP),Size=UDim2.fromOffset(SIDE,LIST),ZIndex=3})
- local cores=Flat.cores(side,{Position=UDim2.fromOffset(2,2),Size=UDim2.fromOffset(0,16),ZIndex=4})
- local coresText=plain(side,'',18,WHITE,{Name='CoreCount',Position=UDim2.fromOffset(0,26),Size=UDim2.new(1,0,0,24),ZIndex=4})
+ local cores=Flat.cores(side,{Position=UDim2.fromOffset(2,2),Size=UDim2.fromOffset(0,18),ZIndex=4})
+ local coresText=plain(side,'',24,INK,{Name='CoreCount',Position=UDim2.fromOffset(0,28),Size=UDim2.new(1,0,0,30),ZIndex=4})
+ -- (Owner, Dec 4: an area says its name and no price; the row is the
+ -- swatch and the name, nothing at the far end.)
  for ore,info in ipairs(D.ORES) do
-  local y=64+(ore-1)*42
+  local y=68+(ore-1)*40
   local row={}
-  row.swatch=fnew('Frame',side,{Name=info.name,Position=UDim2.fromOffset(2,y+13),Size=UDim2.fromOffset(16,16),BackgroundColor3=SHUT,ZIndex=4})
+  row.swatch=fnew('Frame',side,{Name=info.name,Position=UDim2.fromOffset(2,y+8),Size=UDim2.fromOffset(24,24),BackgroundColor3=SHUT,ZIndex=4})
   Flat.outline(row.swatch,2)
-  row.name=plain(side,string.upper(info.name),20,WHITE,{Position=UDim2.fromOffset(30,y),Size=UDim2.new(1,-140,0,42),ZIndex=4})
-  row.state=plain(side,'',13,WHITE,{FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
-   Position=UDim2.new(1,0,0,y),Size=UDim2.fromOffset(110,42),ZIndex=4})
+  row.name=plain(side,string.upper(info.name),30,INK,{Position=UDim2.fromOffset(40,y),Size=UDim2.new(1,-40,0,40),ZIndex=4})
   self.rows[ore]=row
  end
  local function near()
@@ -985,7 +988,7 @@ function V.areas(o)
   end
   if o.send(ore) then self.pending=os.clock();act.set('···') end
  end
- act=Flat.button(side,{text='',textSize=17,size=UDim2.new(1,0,0,52),mesh='mint',font=Flat.HEAVY,onClick=press})
+ act=Flat.button(side,{text='',textSize=22,size=UDim2.new(1,0,0,60),mesh='mint',font=Flat.HEAVY,onClick=press})
  act.root.Name='Unlock';act.root.AnchorPoint=Vector2.new(0,1);act.root.Position=UDim2.new(0,0,1,0);act.root.ZIndex=4
  function self:paint(p)
   local open=Shops.areas(p)
@@ -997,24 +1000,20 @@ function V.areas(o)
   if not gui.Enabled then return end
   -- (Owner, Dec 3, later: "you are saying n/10 like 3 different places ...
   -- just show only the circles you have". What an area takes is on its row.)
-  cores.set(have,16,SIDE-4)
+  cores.set(have,18,SIDE-4)
   coresText.Text='Drone cores: '..have
   for ore,row in ipairs(self.rows) do
    local isOpen=ore<=open
    local c=oreColor(ore)
    row.swatch.BackgroundColor3=isOpen and c or SHUT
-   row.name.TextColor3=isOpen and c:Lerp(WHITE,.2) or WHITE
-   row.name.TextTransparency=(isOpen or ore==nextOre) and 0 or .4
-   row.state.Text=isOpen and 'OPEN' or ((D.RING_DRONES[ore] or 0)..' CORES')
-   row.state.TextColor3=isOpen and Flat.VIVID.go or WHITE
-   row.state.TextTransparency=isOpen and 0 or (ore==nextOre and 0 or .4)
+   row.name.TextTransparency=(isOpen or ore==nextOre) and 0 or .55
   end
   -- The button says what it will do: mint when you have the cores, dark with
   -- what is missing in red when you do not.
   local can=self.ready
   if self.pending and os.clock()-self.pending>4 then self.pending=nil end
   if not self.pending then
-   act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].name)..' · FREE') or 'NOT ENOUGH CORES')
+   act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].name)) or 'NOT ENOUGH CORES')
   end
   act.set(nil,DEEP,can and Flat.ON_MESH.mint or (nextOre and RED or WHITE),can)
   act.root.BackgroundTransparency=can and 0 or .2
@@ -1069,7 +1068,7 @@ function V.areas(o)
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  scale.Scale=math.min(1,(v.X*.46)/W,(v.Y-32)/H)
+  scale.Scale=math.clamp(math.min((v.X*.34)/W,(v.Y-48)/H),.5,1.7)
  end
  -- The camera comes down over the table, from the station's middle, the
  -- table a little left of centre (the words are on the right), and goes

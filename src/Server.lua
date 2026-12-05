@@ -10669,6 +10669,8 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  -- this"): the same Feel flight, the swarm grid the crew steers in, and the
  -- crew's nap (a quiet spot just off your plot, else beside you).
  feel=Feel,nap=scene.NAP,
+ -- (far from you they catch up the crew's way: Helpers catchUp)
+ drop=Shops.SkyStation.DROP,catchUp=Shops.SkyStation.CATCH_UP,inSky=function(y) return Config.DigCube.inSky(y) end,
  swarm=function(pos,id,weight,flock) return Feel.swarmOffset(pos,id,swarmGrid,weight,flock) end,
  groundBelow=function(at)
   local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
@@ -10767,7 +10769,14 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
 -- when you died if that is more, and takes PRINT.time seconds on its
 -- printer; all the ones you paid for print at once. Each printer shows its
 -- price (gold) and then its countdown (green).
-scene.PRINT={gap=6,row=10,time={12,25,40,60},cost={30,120,500,2000},share=.005}
+-- (Owner, Dec 4: "for drone repriniting, each printer should show a hologram
+-- of the drone it will reprint. overall that entire thing should have
+-- bigger models, it is tiny adn rather ugly": a printer is 6.4 across under
+-- a 7.6 gantry, 8 apart and 7 to a row (4 across, 6 apart, 10 to a row
+-- before); the kiosk grew with it. Each printer's head is tagged
+-- MA_PrinterHead with its DroneId, and every client floats a turning
+-- hologram of that drone over the plate: SkyStation.printerHolos.)
+scene.PRINT={gap=8,row=7,hover=3.6,time={12,25,40,60},cost={30,120,500,2000},share=.005}
 scene.PRINT_TIER={}
 for _,e in ipairs(DroneCatalog.PrestigeRewards or {}) do scene.PRINT_TIER[e.kind]=e.tier end
 function scene.printTier(d)
@@ -10830,7 +10839,7 @@ function scene.printSpot(p,d)
  local row=math.floor((index-1)/P.row)
  local col=(index-1)%P.row
  local at=c+out*(Config.PlotDisplays.HALF-8-row*P.gap)+right*(-29+col*P.gap)
- return Vector3.new(at.X,scene.plotFloor()+2.4,at.Z)
+ return Vector3.new(at.X,scene.plotFloor()+P.hover,at.Z)
 end
 function scene.printersStep(p)
  local plot=p.plot
@@ -10854,15 +10863,20 @@ function scene.printersStep(p)
  for _,d in ipairs(p.drones) do
   local s=scene.printSpot(p,d)
   local base=CFrame.lookAt(Vector3.new(s.X,floor,s.Z),Vector3.new(s.X,floor,s.Z)-out)
-  block('Bed',Vector3.new(4,.4,4),base*CFrame.new(0,.2,0),STEEL,Enum.Material.Metal)
-  block('Plate',Vector3.new(3.2,.1,3.2),base*CFrame.new(0,.45,0),DARK)
-  block('Post',Vector3.new(.4,4.6,.4),base*CFrame.new(-1.9,2.3,1.9),DARK,Enum.Material.Metal)
-  block('Post',Vector3.new(.4,4.6,.4),base*CFrame.new(1.9,2.3,1.9),DARK,Enum.Material.Metal)
-  block('Gantry',Vector3.new(4.2,.4,.4),base*CFrame.new(0,4.6,1.9),STEEL,Enum.Material.Metal)
-  block('Arm',Vector3.new(.3,.3,2.2),base*CFrame.new(0,4.6,.8),STEEL,Enum.Material.Metal)
-  local head=block('Head',Vector3.new(.5,.5,.5),base*CFrame.new(0,4.3,0),MINT,Enum.Material.Neon)
+  -- (No two faces share a plane: each piece stands on or butts the next.)
+  block('Bed',Vector3.new(6.4,.6,6.4),base*CFrame.new(0,.3,0),STEEL,Enum.Material.Metal)
+  block('Plate',Vector3.new(5.2,.16,5.2),base*CFrame.new(0,.68,0),DARK)
+  local pad=block('Pad',Vector3.new(4.2,.06,4.2),base*CFrame.new(0,.79,0),MINT,Enum.Material.Neon)
+  pad.Transparency=.35
+  block('Post',Vector3.new(.8,7,.8),base*CFrame.new(-2.8,4.1,2.8),DARK,Enum.Material.Metal)
+  block('Post',Vector3.new(.8,7,.8),base*CFrame.new(2.8,4.1,2.8),DARK,Enum.Material.Metal)
+  block('Gantry',Vector3.new(4.8,.8,.8),base*CFrame.new(0,7.2,2.8),STEEL,Enum.Material.Metal)
+  block('Arm',Vector3.new(.5,.5,2.6),base*CFrame.new(0,7.2,1.1),STEEL,Enum.Material.Metal)
+  local head=block('Head',Vector3.new(.9,.9,.9),base*CFrame.new(0,6.9,0),MINT,Enum.Material.Neon)
+  game:GetService('CollectionService'):AddTag(head,'MA_PrinterHead')
+  head:SetAttribute('Hover',6.9-scene.PRINT.hover)
   -- Its price, then its countdown (scene.printerLabels).
-  local board=Instance.new('BillboardGui');board.Name='Timer';board.Size=UDim2.fromScale(5,1.6);board.StudsOffset=Vector3.new(0,1.6,0)
+  local board=Instance.new('BillboardGui');board.Name='Timer';board.Size=UDim2.fromScale(7,2.2);board.StudsOffset=Vector3.new(0,2.4,0)
   board.MaxDistance=140;board.LightInfluence=0;board.Enabled=false;board.Parent=head
   local label=Instance.new('TextLabel');label.Name='Text';label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1)
   label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy);label.TextScaled=true;label.Text=''
@@ -10876,10 +10890,10 @@ function scene.printersStep(p)
   local c2,out2,right2=Config.PlotDisplays.frame(plot)
   local at=c2+out2*(Config.PlotDisplays.HALF-8)+right2*(-29-P.gap)
   local base=CFrame.lookAt(Vector3.new(at.X,floor,at.Z),Vector3.new(at.X,floor,at.Z)-out2)
-  block('KioskFoot',Vector3.new(3,.4,3),base*CFrame.new(0,.2,0),STEEL,Enum.Material.Metal)
-  block('KioskPost',Vector3.new(1.2,3,1.2),base*CFrame.new(0,1.9,0),DARK,Enum.Material.Metal)
-  local desk=block('Kiosk',Vector3.new(3.2,.5,2.2),base*CFrame.new(0,3.5,-.3)*CFrame.Angles(math.rad(-28),0,0),STEEL,Enum.Material.Metal)
-  block('KioskScreen',Vector3.new(2.6,.1,1.6),base*CFrame.new(0,3.5,-.3)*CFrame.Angles(math.rad(-28),0,0)*CFrame.new(0,.3,0),Color3.fromRGB(255,196,56),Enum.Material.Neon)
+  block('KioskFoot',Vector3.new(4.4,.6,4.4),base*CFrame.new(0,.3,0),STEEL,Enum.Material.Metal)
+  block('KioskPost',Vector3.new(1.8,3.6,1.8),base*CFrame.new(0,2.4,0),DARK,Enum.Material.Metal)
+  local desk=block('Kiosk',Vector3.new(4.6,.7,3.2),base*CFrame.new(0,4.5,-.4)*CFrame.Angles(math.rad(-28),0,0),STEEL,Enum.Material.Metal)
+  block('KioskScreen',Vector3.new(3.8,.12,2.4),base*CFrame.new(0,4.5,-.4)*CFrame.Angles(math.rad(-28),0,0)*CFrame.new(0,.41,0),Color3.fromRGB(255,196,56),Enum.Material.Neon)
   local prompt=Instance.new('ProximityPrompt');prompt.Name='PrintDrones';prompt.ActionText='Print drones';prompt.ObjectText='Printer'
   prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.HoldDuration=.4
   prompt.MaxActivationDistance=12;prompt.RequiresLineOfSight=false;prompt.Enabled=false;prompt.Parent=desk
