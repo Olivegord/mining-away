@@ -1,3 +1,12 @@
+## December 4 (map) — the station's flicker: no two faces on one plane
+
+Owner, Dec 4: "there is INSANE z fighting and flickering in the space station. go union piecies or other things to fix". Applied in shared Edit, canonical sha256 `7689c604…`. **Not published.** Seen by an agent in two Edit screenshots (from straight above and from a plot); flicker itself only shows in motion and was **not** watched in Play.
+
+- **Measured first** (in Edit, flat faces of blocks and wedges above y 500 that look the same way, lie within .16 of one plane and overlap). The large one: `MainRing.OuterDeck.Deck` (top 699.8) ran whole under the eight `PlotDecks` (top 699.9), 51,000 square studs of two floors a tenth apart.
+- **Fix** (`tools/studio_station_noflicker.lua`, saver `tools/refresh_station_noflicker.py`): the outer deck is cut out from under the plots (176 of its 198 pieces are now `UnionOperation`s with the plots' footprints subtracted, same colour and material, exact collision; a ray probe found no deck under any plot and floor at 699.8 on all 488 lane samples). `OuterDeck.Band` and `.Seam`, left buried in `RingHull.Band`'s inner face, are removed. A booster's `Cover` laps .15 into its mouth (it lay on the `Keel`'s mouth faces). `HoleLip.Collar`'s inner face is .2 back from `HoleLip.Lip`'s. `Ribs` are .1 under the glass floor. `Deck.Trim` is .25 proud; `OuterWall.Threshold` is a sill at 700.3 (it lay just under the deck and the plots where they meet).
+- **Left**: `PlotRing` lines stand .1 over the plot decks (another root; raise them if they still shimmer from far off); faces of one colour on one plane where ring segments lap; parts made in play (plot displays, printers, shop slabs) were not measured.
+- The old station is in `ServerStorage.StationNoFlickerArchive`.
+
 ## December 4 — eight owner fixes (health bar, area names, small green, printers, Shield Shop words, helpers that fall, the pad's star)
 
 Owner, Dec 4 (quotes in `docs/OWNER_REQUIREMENTS.md`). Source only; **not published**. Compiled in Studio (`tools/studio_compile_check.py`, all seven ok); **not played by an agent** (the owner tests gameplay). The station's flicker (item 6) is map work and has its own entry.
