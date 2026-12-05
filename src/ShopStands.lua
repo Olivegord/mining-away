@@ -107,6 +107,21 @@ local function hubFrame(slab)
  local at=Vector3.new(slab.Position.X,top,slab.Position.Z)
  return CFrame.lookAt(at,Vector3.new(0,top,0))
 end
+-- A building's name over it, as the tier shops wear theirs (blind playtest,
+-- Dec 5: the shell shop and the drone bay were the two the intro sends you
+-- to and the only two with no name on them; the bay was a bare block).
+local function nameBoard(part,text,up,color)
+ local old=part:FindFirstChild('StoreTitle');if old then old:Destroy() end
+ local board=Instance.new('BillboardGui')
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,2.6);board.StudsOffsetWorldSpace=Vector3.new(0,up,0)
+ board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false
+ local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Size=UDim2.fromScale(1,1)
+ t.Text=text;t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
+ t.TextColor3=color;t.TextStrokeTransparency=1;t.Parent=board
+ local stroke=Instance.new('UIStroke');stroke.Color=Color3.fromRGB(26,24,30);stroke.Thickness=3;stroke.Parent=t
+ board.Parent=part
+ return board
+end
 function Stands.stockStation(map)
  local slab=map:FindFirstChild('StockSlab',true)
  local a=math.rad(67.5)
@@ -123,9 +138,10 @@ function Stands.stockStation(map)
  station.CFrame=CFrame.lookAt(Vector3.new(centre.X,top+1.5,centre.Z),Vector3.new(0,top+1.5,0))
  station:SetAttribute('Interaction','Stock')
  local prompt=station:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
- prompt.ActionText='Shop';prompt.ObjectText='Stock Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=12
+ prompt.ActionText='Shop';prompt.ObjectText='Shell Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=12
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
  prompt.Parent=station
+ nameBoard(station,'SHELL SHOP',13,STOCK_BLUE:Lerp(Color3.new(1,1,1),.15))
  station.Parent=map
  return station
 end
@@ -371,9 +387,10 @@ local function bayBlock(map,printer)
  bay.CFrame=CFrame.lookAt(Vector3.new(centre.X,ground+bay.Size.Y/2,centre.Z),Vector3.new(0,ground+bay.Size.Y/2,0))
  bay:SetAttribute('Interaction','Bay')
  local prompt=bay:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
- prompt.ActionText='Open';prompt.ObjectText='Drone bay';prompt.HoldDuration=0;prompt.MaxActivationDistance=14
+ prompt.ActionText='Open';prompt.ObjectText='Drone Bay';prompt.HoldDuration=0;prompt.MaxActivationDistance=14
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
  prompt.Parent=bay
+ nameBoard(bay,'DRONE BAY',bay.Size.Y/2+3,BAY_GREEN:Lerp(Color3.new(1,1,1),.15))
  bay.Parent=map
  return bay
 end

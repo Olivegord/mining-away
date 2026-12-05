@@ -847,8 +847,21 @@ function View:biteShovel(s)
   s.hold=HITSTOP.gem;s.holdAt=os.clock()
   return
  end
- self.refs.command:FireServer('DigShovel',{point=s.point})
  local dig=self.refs.dig and self.refs.dig()
+ -- The landing plot and the landmarks are never dug (DigCube.inLandmark,
+ -- Server F.blocked). Blind playtest, Dec 5: a blow there still threw up
+ -- meadow rock that the vacuum took and the bag never got. Now it rings
+ -- off the stone and says so.
+ if dig and dig.solidAt and dig:solidAt(s.point) then
+  s.hold=HITSTOP.crack;s.holdAt=os.clock()
+  pcall(function() self.refs.audio:play('gravel_clink',s.point,{level=.5,pitch=1.5+math.random()*.1}) end)
+  if self.refs.notify and os.clock()-(self.solidToldAt or 0)>6 then
+   self.solidToldAt=os.clock()
+   self.refs.notify('Solid stone here · dig out on the grass')
+  end
+  return
+ end
+ self.refs.command:FireServer('DigShovel',{point=s.point})
  -- How far into this cell after this blow: each bite sounds a little
  -- deeper into the rock and throws a little more dirt. Counted here as the
  -- blow lands (DigCubeView Field:predictShovel, the server's own count), so

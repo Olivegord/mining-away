@@ -308,7 +308,7 @@ function B.new(ctx)
  self.act=F.button(side,{text='',textSize=13,size=UDim2.fromOffset(120,40),mesh='mint',onClick=function() self:doAct() end})
  self.act.root.Name='Act';self.act.root.ZIndex=8
  -- (Opened from the HUD's square you only look.)
- self.lock=F.text(side,'Looking only  ·  change drones at the Drone Bay building',12,F.C.ash,{Name='Lock',ZIndex=8,TextXAlignment=Enum.TextXAlignment.Center,Visible=false})
+ self.lock=F.text(side,'Looking only  ·  change drones at the Drone Bay',12,F.C.ash,{Name='Lock',ZIndex=8,TextXAlignment=Enum.TextXAlignment.Center,TextWrapped=true,Visible=false})
  -- The backpack: a hairline, then a row of shells and a row of formulas.
  local bag=F.new('Frame',panel,{Name='Backpack',BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=3})
  F.block(bag,F.C.bone,{Name='Rule',Size=UDim2.new(1,0,0,1),BackgroundTransparency=.8,ZIndex=3})
@@ -667,7 +667,7 @@ function B:checkInfo()
  self.info=t
 end
 function B:thingTitle(t)
- if t.what=='shell' then return (NAMES[t.kind] or string.upper(t.kind))..' SHELL' end
+ if t.what=='shell' then return (t.kind=='Mining' and 'MINING' or NAMES[t.kind] or string.upper(t.kind))..' SHELL' end
  local item=self.ctx.items.ITEMS[t.kind]
  return string.upper(item and item.source or t.kind)
 end
@@ -702,7 +702,7 @@ function B:paintInfo()
   end
  elseif c then
   local d=c.d
-  if not d.shell then words='No shell: it only follows you. Give it one from the backpack.'
+  if not d.shell then words='No shell: it only follows you. Give it a shell from the row below.'
   elseif d.research then
    local item=d.gadget and Items.ITEMS[d.gadget]
    words=item and string.format('Copying its %s into a %s every %ds.',item.source,item.name,math.floor(item.research)) or 'Copies a formula into items. It has no formula yet.'

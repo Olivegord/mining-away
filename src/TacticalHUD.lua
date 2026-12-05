@@ -1672,6 +1672,10 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
     -- (No "Sell at the shop" line: owner, Nov 29 later.)
     or HUD.firstCutHint(self.input,r.starterReachable(),world:GetAttribute('WholeFields')==true)
   end
+  -- (Blind playtest, Dec 5: on the station this said "Walk out to dig" while
+  -- the intro, in the middle of the screen, said "Jump down the hole". The
+  -- intro has the word while it runs.)
+  if guidance=='Walk out to dig' and type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number' then guidance=nil end
  end
  -- Prestige ready and nothing else to say, off the field: say so (blind
  -- playtest: the bar read "Next drone · Ready" with no word of where to go;

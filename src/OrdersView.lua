@@ -91,10 +91,15 @@ function V.new(o: any)
     for i,task in ipairs(def.tasks) do
      local have=math.min(task.n,math.floor(entry.prog[i] or 0))
      local full=have>=task.n
+     -- (Blind playtest, Dec 5: "Buy a Trench Spade 1/2", half done before
+     -- anything was bought. A dig depth is a level you are on, from 1: the
+     -- task is one purchase, so it reads 0/1 and then 1/1.)
+     local shownHave,shownN=have,task.n
+     if task.kind=='depth' then shownHave,shownN=full and 1 or 0,1 end
      local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.WIDTH,V.TASK),Position=UDim2.fromOffset(0,y),BackgroundTransparency=.35,ClipsDescendants=true})
-     if have>0 then Flat.block(track,full and GO or Color3.fromRGB(40,170,96),{Size=UDim2.new(have/task.n,0,1,0)}) end
+     if shownHave>0 then Flat.block(track,full and GO or Color3.fromRGB(40,170,96),{Size=UDim2.new(shownHave/shownN,0,1,0)}) end
      Flat.text(track,task.text,16,WHITE,{FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-90,1,0),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=track.ZIndex+2})
-     Flat.text(track,string.format('%d/%d',have,task.n),16,WHITE,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(1,-90,0,0),Size=UDim2.fromOffset(80,V.TASK),ZIndex=track.ZIndex+2})
+     Flat.text(track,string.format('%d/%d',shownHave,shownN),16,WHITE,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(1,-90,0,0),Size=UDim2.fromOffset(80,V.TASK),ZIndex=track.ZIndex+2})
      y+=V.TASK+6
     end
     y+=6

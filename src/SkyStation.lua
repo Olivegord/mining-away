@@ -36,6 +36,13 @@ S.CATCH_UP=260    -- a following drone farther than this from its player jumps t
 -- itself; it only moves straight up, no tilt; one shake, at the launch.)
 S.LIFT={glow=1.1,cam=1.1,rise=3.4,n=40,appear=1}
 S.DRAIN=2 -- off the pad, the charge drains this many times faster than it fills (S.step)
+-- After a drop the pads let you be for a moment (blind playtest, Dec 5: the
+-- hole is over the middle pad, so a new player landed on it, stood 1.5 s
+-- reading and was lifted straight back up, twice). Not the old "armed" rule:
+-- nothing to step off, it just starts charging LAND_GRACE seconds after you
+-- were last seen falling (more than LAND_HIGH over the ground).
+S.LAND_GRACE=6
+S.LAND_HIGH=40
 -- The charge ring (S.padGlow): SEGS lit blocks round the pad's rim, filling
 -- as you stand on it; each one that lights ticks a little higher.
 S.CHARGE={segs=20,inset=1.1,width=.7,tickEvery=2}
@@ -239,7 +246,8 @@ function S.step(D,ctx,players,dt)
   if hr and not p.leaving and not p.lifting then
    local pos=hr.Position
    ground=math.abs(pos.Y-D.GROUND)<9
-   if ground then
+   if pos.Y-D.GROUND>S.LAND_HIGH and not D.inSky(pos.Y) then p.padGrace=os.clock()+S.LAND_GRACE end
+   if ground and not (p.padGrace and os.clock()<p.padGrace) then
     for i,s in ipairs(E.sites) do
      local dx,dz=pos.X-s[1],pos.Z-s[2]
      if dx*dx+dz*dz<E.r*E.r then on=i;break end
@@ -1132,6 +1140,7 @@ function S.padGlow(map,player,audio)
  local fill={} -- per pad: your own charge, 0..1
  local rings={}
  local lit={}
+ local landedAt=0
  local ringFolder=Instance.new('Folder');ringFolder.Name='PadChargeRings';ringFolder.Parent=workspace
  RunService.RenderStepped:Connect(function(dt)
   local pads=map:FindFirstChild('ExtractPads')
@@ -1166,6 +1175,10 @@ function S.padGlow(map,player,audio)
      if hr then
       local o=hr.Position-disc.Position
       on=o.X*o.X+o.Z*o.Z<(disc.Size.Y*.5)^2 and math.abs(o.Y)<8
+      -- (as the server: not for a moment after a drop, S.LAND_GRACE)
+      local over=o.Y
+      if over>S.LAND_HIGH and over<400 then landedAt=now+S.LAND_GRACE end
+      if now<landedAt then on=false end
      end
      local hold=math.max(.1,m:GetAttribute('Hold') or 1.5)
      local f=fill[m] or 0

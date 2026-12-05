@@ -434,6 +434,10 @@ do
   while a and a~=map do
    local n=a.Name
    if n:sub(-5)=='Kiosk' or n=='HoverBike' or n=='PlotRing' or n=='LegendaryPreviewStand' then return true end
+   -- (Blind playtest, Dec 5: walking back in from the plot decks, the ring's
+   -- low outer wall stood between you and the camera, pulled it into first
+   -- person and held it there. It is low enough to see over.)
+   if n=='OuterWall' then return true end
    if n=='ExtractPads' then return name=='Post' end
    a=a.Parent
   end
@@ -2331,7 +2335,8 @@ end)
 if profile then pickupView.sales:receiveProfile(profile) end
 pickupView.crew=CrewView.new({gui=safeRoot,player=player,world=world,localFX=localFX,command=command,audio=soundscape,
  presentation=presentation,reduced=CrystalImpactView.reducedMotion,hidden=menusVisible,profile=function() return profile end,freeze=hitStop.freeze,
- dig=function() return pickupView.dig end})
+ dig=function() return pickupView.dig end,
+ notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end})
 pickupView.dig=DigCubeView.new({world=world,player=player,command=command,audio=soundscape,crack=crystalAudio,presentation=presentation,freeze=hitStop.freeze,withRole=Presentation.Fun.withRole,styleParticle=Presentation.Fun.styleParticle,lightSwitch=Presentation.Fun.lightSwitch,pitShade=Presentation.Fun.setPitShade,
  beat=cameraBeat,splitBeat=rockDamage.splitBeat,reduced=CrystalImpactView.reducedMotion,impact=rockDamage.feedback,effects=RoleVisuals,gems=RockFinish.Gems,
  vacuum=function() return pickupView.crew:vacuumHeld() end,

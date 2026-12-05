@@ -628,7 +628,15 @@ function V.stock(o)
    local afford=on and balance()>=price
    -- The button is the price: mint when you can pay, dark with the price in
    -- red when you cannot, and why when there is none for you.
-   if not self.pending[line.id] then row.buy.set(on and Flat.money(price) or string.upper(why or 'No stock')) end
+   -- (Blind playtest, Dec 5: five of six cards said LOCKED and nothing said
+   -- why. A locked shell opens once you own the one before it: say which.)
+   local whyText=string.upper(why or 'No stock')
+   if locked then
+    for i,l in ipairs(Shops.STOCK) do
+     if l.id==line.id and Shops.STOCK[i-1] then whyText='BUY '..string.upper((Shops.STOCK[i-1].title:gsub(' Shell$','')))..' FIRST' end
+    end
+   end
+   if not self.pending[line.id] then row.buy.set(on and Flat.money(price) or whyText) end
    row.buy.label.TextSize=on and 22 or 14
    row.buy.set(nil,DEEP,afford and Flat.ON_MESH.mint or (on and RED or WHITE),afford)
    row.buy.root.BackgroundTransparency=afford and 0 or .35

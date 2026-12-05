@@ -5828,6 +5828,10 @@ end
 -- cell's blows so far (this client's own count, else the server's last
 -- MA_ShovelDig for it) plus this one's `power`. Returns the progress after
 -- it (0..1) and whether it breaks the cell; stepShovels draws it at once.
+-- Ground no blow breaks (the landing plot, a landmark's footprint).
+function Field:solidAt(at: Vector3): boolean
+ return DigCube.inLandmark(at.X,at.Z)
+end
 function Field:predictShovel(at: Vector3,power: number): (number?,boolean)
  local view,id,key=self:shovelCell(at)
  if not view or not id then return nil,false end
@@ -6345,6 +6349,9 @@ function Field:stepBiome(root: BasePart?,now: number)
  local p=root.Position
  local E=DigCube.FIELD.EXTENT
  if math.abs(p.X)>E or math.abs(p.Z)>E then return end
+ -- (Blind playtest, Dec 5: "Meadow ground soft" came up on the station, 700
+ -- studs over it, and on the stone landing plot. Only ground you can dig.)
+ if DigCube.inSky(p.Y) or DigCube.inLandmark(p.X,p.Z) then return end
  local name,tier,color,id=DigCube.biomeInfo(p.X,p.Z)
  if id~=self.biomeSeen then self.biomeSeen=id;self.biomeSince=now end
  local player=Players.LocalPlayer
