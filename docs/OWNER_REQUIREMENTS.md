@@ -4,6 +4,8 @@
 
 Read: a patch's colour is the regions' colours blended at its middle (DigCube BLEND, 300 studs), not its region's flat colour with a random turn; the random turn is a trace; patches are about a third smaller. What a region holds (ore, toughness, ground kind) is unchanged.
 
+Of that: "for the gradient you made it TOO smooth. find an inbetween. furthermore, make sure that there are still sharp color divisions between zones. so it is clear where the border is". Only regions of one zone blend with each other (220 studs); zone to zone is a hard line; the random turn of each square is about half the original.
+
 ## December 5 — shells at the shell shop, drones elsewhere; selling is a press
 
 "ok more issues. so the shells should be bought in the shell shop . drones from elsewhere"; "also selling should be pressing a button".

@@ -897,13 +897,20 @@ end
 -- patch is a trace of what it was (hue .022, sat .14, val .085) so the
 -- squares still read as squares. Patches were 22 to 62 studs.)
 D.PATCH_MIN,D.PATCH_MAX=22,44
-D.PATCH_HUE=.004
-D.PATCH_SAT=.03
-D.PATCH_VAL=.018
-D.BLEND=300 -- studs: a region's colour reaches this far, fading (regions are about 170 across)
+-- (Owner, Dec 5 later: "you made it TOO smooth. find an inbetween.
+-- furthermore, make sure that there are still sharp color divisions between
+-- zones. so it is clear where the border is": the turn is back to about
+-- half of what it was (.004, .03, .018 in the smooth try), the blend
+-- reaches 220 not 300, and only regions of the same zone blend (Amber with
+-- Amber, meadow with meadow): where one zone meets another the colour
+-- changes on the line.)
+D.PATCH_HUE=.011
+D.PATCH_SAT=.07
+D.PATCH_VAL=.045
+D.BLEND=220 -- studs: a region's colour reaches this far, fading (regions are about 170 across)
 -- The regions' colours blended at x,z: each seed within BLEND weighs
--- (1-d/BLEND)^3. The Far Lands and the hub take no part (the map's edge is a
--- hard line).
+-- (1-d/BLEND)^3. Only seeds of `own`'s zone (the same BIOMES name) take
+-- part, so zones keep a sharp line between them.
 local function blended(x: number,z: number,own: {number}): {number}
  local seeds=D.BIOME_SEEDS :: {{number}}
  local N=D.BIOME_N
@@ -911,11 +918,12 @@ local function blended(x: number,z: number,own: {number}): {number}
  local gi=math.clamp(math.floor((x+D.GROUND_HALF)/cs),0,N-1)
  local gj=math.clamp(math.floor((z+D.GROUND_HALF)/cs),0,N-1)
  local reach=math.ceil(D.BLEND/cs)+1
+ local zone=D.BIOMES[own[3]].name
  local R,G,B,W=0,0,0,0
  for j=math.max(0,gj-reach),math.min(N-1,gj+reach) do
   for i=math.max(0,gi-reach),math.min(N-1,gi+reach) do
    local o=seeds[j*N+i+1]
-   if not D.BIOMES[o[3]].far then
+   if D.BIOMES[o[3]].name==zone then
     local dx,dz=o[1]-x,o[2]-z
     local d=math.sqrt(dx*dx+dz*dz)
     if d<D.BLEND then
