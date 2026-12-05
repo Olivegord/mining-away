@@ -733,6 +733,24 @@ function Fun.writeLight(v)
   w.exposure=v.exposure+.08*sp
   v=w
  end
+ -- The same air up at the station (owner, Dec 4 later: "make sure the
+ -- environmental effects in space are the same as on the ground. ei fog. you
+ -- can see too much from the space station"). Roblox's Atmosphere thins with
+ -- the camera's height, so from the deck the whole map lay clear. With the
+ -- camera HIGH_AIR.at studs over the ground the density is raised to
+ -- HIGH_AIR.density (and the haze by HIGH_AIR.haze), so the ground fades out
+ -- about as near as it does when you stand on it. lightState.altitude: the
+ -- camera's height over the ground (SkyStation.space).
+ local alt=math.clamp((s.altitude or 0)/Fun.HIGH_AIR.at,0,1)
+ if alt>.001 then
+  local k=alt*alt*(3-2*alt)
+  local w={}
+  for key,x in pairs(v) do w[key]=x end
+  w.density=v.density+(math.max(v.density,Fun.HIGH_AIR.density)-v.density)*k
+  w.haze=v.haze+Fun.HIGH_AIR.haze*k
+  w.offset=v.offset+(math.max(v.offset,Fun.HIGH_AIR.offset)-v.offset)*k
+  v=w
+ end
  local fill=s.pitFill or 1
  local written={brightness=v.brightness,clock=v.clock%24}
  s.writing=true
@@ -859,6 +877,7 @@ local function stud(part)
   if part[face]~=STUDS then part[face]=STUDS end
  end
 end
+Fun.HIGH_AIR={at=696,density=.5,haze=.6,offset=.4} -- writeLight: the air thickened for a camera up at the station
 Fun.SPACE_LIGHT=false -- the light bend up at the sky station (writeLight); off: only the skybox changes
 function Fun.studs(root)
  root=root or workspace

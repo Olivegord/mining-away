@@ -5,7 +5,7 @@ local DroneRoles=require('./DroneRoles')
 -- BASE_CAPACITY: units of rock a bag holds (a broken chunk gives 1-4).
 -- Owner, Nov 25: fill the bag, walk it back, sell; 30 is about half a
 -- minute of a starter crew's rock (was 10, cashed out on the spot).
-local C={CONTENT_VERSION=19,BASE_CAPACITY=300,LASER_CHARGE_SCALE=4} -- (bag 300: owner, Nov 25 later)
+local C={CONTENT_VERSION=19,BASE_CAPACITY=100,LASER_CHARGE_SCALE=4} -- (bag 300: owner, Nov 25 later; 100 since Dec 4: "300 for the first backpack is far too much". The bags you buy still hold what they say: Shops gear backpack value(0) moved with it)
 -- Relative priority weights for the seeded candidate ordering; these are not final probabilities.
 C.RARITY_WEIGHTS={Common=6,Uncommon=3,Rare=1}
 local rare={G01=true,G02=true,F09=true,F10=true,F11=true,D13=true,D14=true,D15=true,D16=true,D17=true,D18=true,D19=true,D20=true,A02=true}

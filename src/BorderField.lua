@@ -158,48 +158,57 @@ local function veil(w: Wall,c: number,d: number,level: number): NumberSequence?
 end
 
 -- The sign on a locked border (owner, Dec 1: drone count opens the rings):
--- words floating over the stretch of wall beside you, the ring's name in
--- its colour and "8 / 11 DRONES" under it, fading in within SIGN studs.
-B.SIGN=46
+-- the area's name in its colour, on the stretch of wall beside you.
+-- (Owner, Dec 4 later: "make the text on border walls a surface gui that is
+-- only when you get close": it was a BillboardGui floating over the wall,
+-- seen from 46 studs. Now the words are painted flat on the wall itself (a
+-- SurfaceGui on a thin clear panel in the wall's plane, turned to face your
+-- side), and come up only within SIGN studs, fading in over SIGN_FADE.
+-- The Far Lands' wall says FAR LANDS.)
+B.SIGN=28
+B.SIGN_FADE=10
+B.SIGN_W,B.SIGN_H=44,7 -- studs: the panel the words are painted on
 local sign: any=nil
 local function signShow(w: Wall?,c: number,dist: number)
- if not w or not root then
+ local at=focus()
+ if not w or not root or not at then
   if sign and sign.gui.Enabled then sign.gui.Enabled=false end
   return
  end
  if not sign then
   local part=Instance.new('Part')
-  part.Name='BorderSign';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false
-  part.Transparency=1;part.Size=Vector3.one;part.Parent=root
-  local gui=Instance.new('BillboardGui')
-  gui.Name='Sign';gui.Size=UDim2.fromOffset(420,64);gui.AlwaysOnTop=false;gui.LightInfluence=0;gui.MaxDistance=120
+  part.Name='BorderSign';part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.CastShadow=false
+  part.Transparency=1;part.Size=Vector3.new(B.SIGN_W,B.SIGN_H,.05);part.Parent=root
+  local gui=Instance.new('SurfaceGui')
+  gui.Name='Sign';gui.Face=Enum.NormalId.Front;gui.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud;gui.PixelsPerStud=30
+  gui.AlwaysOnTop=false;gui.LightInfluence=0;gui.MaxDistance=B.SIGN+20;gui.ResetOnSpawn=false
   gui.Adornee=part;gui.Parent=part
-  local function words(y: number,h: number,size: number): TextLabel
-   local t=Instance.new('TextLabel')
-   t.BackgroundTransparency=1;t.Position=UDim2.fromOffset(0,y);t.Size=UDim2.new(1,0,0,h)
-   t.Font=Enum.Font.BuilderSansExtraBold;t.TextSize=size;t.TextColor3=Color3.new(1,1,1)
-   local stroke=Instance.new('UIStroke');stroke.Color=Color3.fromRGB(20,22,30);stroke.Thickness=2.5;stroke.Parent=t
-   t.Parent=gui
-   return t
-  end
-  sign={part=part,gui=gui,name=words(0,64,56),text=''}
+  local t=Instance.new('TextLabel')
+  t.BackgroundTransparency=1;t.Size=UDim2.fromScale(1,1)
+  t.Font=Enum.Font.BuilderSansExtraBold;t.TextScaled=true;t.TextColor3=Color3.new(1,1,1)
+  local stroke=Instance.new('UIStroke');stroke.Color=Color3.fromRGB(20,22,30);stroke.Thickness=5;stroke.Parent=t
+  t.Parent=gui
+  sign={part=part,gui=gui,name=t,text=''}
  end
  local seed=D.BIOME_SEEDS[w.k]
  local biome=seed and D.BIOMES[seed[3]]
- if not (biome and biome.ore) then sign.gui.Enabled=false;return end
+ if not (biome and (biome.ore or biome.far)) then sign.gui.Enabled=false;return end
  -- (Owner, Dec 4: "dont have it say how much it costs to unlock a new
- -- area, just say the area name on it, like ruby or whatever": the cores
- -- line under the name is gone.)
+ -- area, just say the area name on it, like ruby or whatever".)
  if sign.text~=w.k then
   sign.text=w.k
   sign.name.Text=string.upper(biome.name);sign.name.TextColor3=Color3.fromRGB(seed[5],seed[6],seed[7]):Lerp(Color3.new(1,1,1),.25)
  end
- local fade=1-math.clamp((B.SIGN-dist)/14,0,1)
- for _,t in ipairs({sign.name}) do
-  t.TextTransparency=fade
-  local stroke=t:FindFirstChildOfClass('UIStroke');if stroke then stroke.Transparency=fade end
- end
- sign.part.CFrame=CFrame.new(w.ax+w.ex/w.len*c,D.GROUND+9,w.az+w.ez/w.len*c)
+ local fade=1-math.clamp((B.SIGN-dist)/B.SIGN_FADE,0,1)
+ sign.name.TextTransparency=fade
+ local stroke=sign.name:FindFirstChildOfClass('UIStroke');if stroke then stroke.Transparency=fade end
+ -- in the wall's plane, its face turned to your side of it
+ local ux,uz=w.ex/w.len,w.ez/w.len
+ local px,pz=w.ax+ux*c,w.az+uz*c
+ local nx,nz=uz,-ux
+ if (at.X-px)*nx+(at.Z-pz)*nz<0 then nx,nz=-nx,-nz end
+ local pos=Vector3.new(px+nx*.15,D.GROUND+B.SIGN_H*.5+1.5,pz+nz*.15)
+ sign.part.CFrame=CFrame.lookAt(pos,pos+Vector3.new(nx,0,nz))
  sign.gui.Enabled=fade<.99
 end
 

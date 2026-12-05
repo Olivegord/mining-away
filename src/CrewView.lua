@@ -98,6 +98,7 @@ local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
 -- (Owner, Dec 3: "it highlights cells far away from you": the reach was 14
 -- studs, two cells off. A pickaxe reaches the cell you stand on and the ones
 -- next to it.)
+local SKY_LINE=200 -- studs: over this you are up at the sky station (DigCube.GROUND+SKY_OVER), under it on the ground
 local DIG_REACH=9 -- studs to a clicked rock (the server allows DigCube.SHOVEL.reach)
 -- (Owner, Dec 3: "you can just spam": a blow every .34 s that grew with a
 -- click-fast combo. Now a slower, heavier blow and no combo: every blow
@@ -706,6 +707,16 @@ end
 function View:digTarget(root,screen)
  local at,gem,toward=self:digAim(root,screen)
  if gem then return at,gem end
+ -- The cell in front of the one you stand on, the way you are looking (owner,
+ -- Dec 4 later: "ALWAYS ... so that you do not fall down"); the one under
+ -- you only when nothing is left ahead (DigCubeView Field:shovelAhead).
+ do
+  local dig=self.refs.dig and self.refs.dig()
+  if dig and dig.shovelAhead then
+   local ok,point=pcall(function() return dig:shovelAhead(root.Position,self:heading(root),DIG_REACH) end)
+   if ok and point then return point end
+  end
+ end
  -- What you aimed at cannot be dug (too deep for your dig tool, sealed, a
  -- hole): the nearest rock that can, that way first.
  local dig=self.refs.dig and self.refs.dig()
@@ -981,7 +992,19 @@ function View:stepPlot(now,root)
   local a,b,c,d,e=string.match(raw,'^(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%d+)$')
   x0,z0,x1,z1,serial=tonumber(a),tonumber(b),tonumber(c),tonumber(d),tonumber(e)
  end
- local show=digging and size~=nil and root~=nil and not self.refs.hidden()
+ -- (Owner, Dec 4 later: "when you hit the ground your toolbar should appear.
+ -- not when you walk off the pad".) The bar comes up the moment you touch
+ -- down anywhere on the ground, the landing plot too, and stays while you are
+ -- down there; it goes when you are lifted back up to the station (over
+ -- SKY_LINE). Digging still needs open rock (the server's MA_Digging).
+ if root then
+  if root.Position.Y>SKY_LINE then self.grounded=false
+  elseif not self.grounded then
+   local hum=root.Parent and root.Parent:FindFirstChildOfClass('Humanoid')
+   if hum and hum.FloorMaterial~=Enum.Material.Air then self.grounded=true end
+  end
+ end
+ local show=root~=nil and ((digging and size~=nil) or self.grounded==true) and not self.refs.hidden()
  self.root=root;self.ground=ground
  -- In and out on the film's curves (owner, Nov 26: "ui should animate in
  -- and out"): the bar rises from below, its slots turning in from 30

@@ -5785,6 +5785,45 @@ function Field:shovelNear(from: Vector3,toward: Vector3,reach: number): Vector3?
  end
  return nil
 end
+-- The top rock under x,z: its view, cell id and a point just inside its top.
+function Field:topCellAt(x: number,z: number): (any?,number?,Vector3?)
+ local i,j=DigCube.chunkAt(x,z)
+ local view=self.views[DigCube.chunkKey(i,j)]
+ local cube=view and view.cube
+ if not cube or not view.origin then return nil end
+ local o=view.origin
+ for L=1,#cube.layers do
+  local c=DigCube.cellAt(cube,L,x-o.X,z-o.Z)
+  if c and not cube.removed[c] then return view,c,Vector3.new(x,o.Y+cube.cells[c].y1-.35,z) end
+ end
+ return nil
+end
+-- The pickaxe's cell (owner, Dec 4 later: "when mining with the pickaxe it
+-- should ALWAYS be the cell in front of the one you are standing on in the
+-- direction of where you are looking so that you do not fall down. of course
+-- if there is nothing left it mines the one under you, but it should
+-- prioritize that one"). Walking out from `from` along `toward`, the first
+-- rock that is not the cell under you; a little to either side if straight
+-- ahead is a hole or cannot be dug; then the cell under you. A point just
+-- inside its top, or nil.
+function Field:shovelAhead(from: Vector3,toward: Vector3,reach: number): Vector3?
+ local flat=Vector3.new(toward.X,0,toward.Z)
+ flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zAxis
+ local underView,under,underAt=self:topCellAt(from.X,from.Z)
+ for _,turn in ipairs({0,.4,-.4,.8,-.8}) do
+  local dir=CFrame.Angles(0,turn,0):VectorToWorldSpace(flat)
+  for dist=.75,reach,.75 do
+   local view,c,at=self:topCellAt(from.X+dir.X*dist,from.Z+dir.Z*dist)
+   if view and not (view==underView and c==under) then
+    -- (the first cell past yours on this line: dig it, or try the next line)
+    if at and math.abs(at.Y-from.Y)<12 and self:shovelCell(at) then return at end
+    break
+   end
+  end
+ end
+ if underAt and self:shovelCell(underAt) then return underAt end
+ return nil
+end
 -- What the next blow does, here and now instead of a round trip later: the
 -- cell's blows so far (this client's own count, else the server's last
 -- MA_ShovelDig for it) plus this one's `power`. Returns the progress after

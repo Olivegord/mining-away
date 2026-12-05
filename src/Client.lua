@@ -128,7 +128,7 @@ do
   if not ok then warn('[SkyStation] '..tostring(err)) end
   ok,err=pcall(Shops.SkyStation.space,DigCubeView.DigCube,player,Presentation.Fun)
   if not ok then warn('[SkyStation] '..tostring(err)) end
-  ok,err=pcall(Shops.SkyStation.padGlow,world:WaitForChild('Map',10) or world,player)
+  ok,err=pcall(Shops.SkyStation.padGlow,world:WaitForChild('Map',10) or world,player,soundscape)
   if not ok then warn('[SkyStation] '..tostring(err)) end
   -- The lift itself: neon, jitter, motes, the camera's climb (every player's is drawn).
   ok,err=pcall(Shops.SkyStation.liftFx,DigCubeView.DigCube,player,{audio=soundscape,drones=function()

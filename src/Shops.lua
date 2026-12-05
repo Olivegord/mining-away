@@ -219,7 +219,7 @@ S.GEAR={
  -- your pickaxe and crew cut (DigCube.LAYERS is 4, so three levels). Deeper
  -- rock pays more and holds the better gems. Items still blast any depth.
  {id='depth',hidden=true,tab='Vacuum',title='Deep Dig',blurb='Dig one layer deeper',stat='Depth',unit=' layers',icon='drill',color={255,150,60},max=3,cost=150,growth=4,value=function(l) return 1+l end},
- {id='backpack',hidden=true,tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=20,cost=80,growth=1.5,value=function(l) return 300+100*l end},
+ {id='backpack',hidden=true,tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=20,cost=80,growth=1.5,value=function(l) return 100+100*l end}, -- (value(0) is the starting bag, Cards.BASE_CAPACITY: 300 until Dec 4)
  {id='reach',hidden=true,tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
  {id='mouth',hidden=true,tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
  {id='rope',hidden=true,tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},

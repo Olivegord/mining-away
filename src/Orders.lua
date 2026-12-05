@@ -29,10 +29,12 @@ O.RINGS={'Amber','Ruby','Quartz','Violet','Diamond'}
 O.GIVER='The Foreman'
 O.STORY={
  {title='First Dig',say='Break some rock, vacuum it up and sell it at the counter.',
-  tasks={{kind='dig',n=10,text='Break rock'},{kind='rock',n=100,text='Vacuum rock'},{kind='sell',n=60,text='Earn money'}},
+  -- (Owner, Dec 4 later: "rework the first missions to make them easier":
+  -- a handful of rock and one small sale; the bag now starts at 100.)
+  tasks={{kind='dig',n=5,text='Break rock'},{kind='rock',n=40,text='Vacuum rock'},{kind='sell',n=25,text='Earn money'}},
   reward={cash=100}},
  {title='Deeper',say='The good rock is under the top layer. Buy a Trench Spade at the Basic Shop.',
-  tasks={{kind='depth',n=2,text='Buy a Trench Spade'},{kind='dig',n=20,layer=2,text='Break rock on layer 2'}},
+  tasks={{kind='depth',n=2,text='Buy a Trench Spade'},{kind='dig',n=8,layer=2,text='Break rock on layer 2'}},
   reward={cash=200,item='Sticky',count=2}},
  {title='What Is In There',say='Round stones in the rock are geodes. Dig one out, rope it and pull.',
   tasks={{kind='geode',n=1,text='Pull a geode'},{kind='item',n=1,text='Use an item'}},

@@ -320,7 +320,9 @@ D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
 -- huge": 250 made the green up to a dozen cells, 500 studs and more across.
 -- At 130 it is the one to four cells at the very middle; the cell nearest
 -- the middle is always green, so you still land on grass.)
-D.BIOME_GREEN=130 -- green from the very middle now (the hub is in the sky)
+-- (Owner, Dec 4 later: "when i said make the green area smaller you made it
+-- TOO small": 200, between the two, a ring of a few cells round the landing.)
+D.BIOME_GREEN=200 -- green from the very middle now (the hub is in the sky)
 D.BIOME_ORES={2,1,5,6} -- Amber, Ruby, Quartz, Violet, round the hub
 D.BIOME_TWIST=.45 -- radians the borders turn per 1000 studs out
 D.BIOME_RING_LEAN=.22 -- most a cell leans to the ore before/after it
@@ -379,7 +381,8 @@ function D.inSky(y: number): boolean return y>D.GROUND+D.SKY_OVER end
 -- Extraction pads (owner's pick, Dec 3: "Extraction pads on the ground"):
 -- one under the hole, a ring in the green, a ring out in the ores; the same
 -- spots on every server. Stand on one for `hold` seconds to be lifted.
-D.EXTRACT={r=9,hold=3,clear=16,sites={{0,0}}}
+-- (hold 3 -> 1.5, owner Dec 4 later: "rework the charging for teleporting"; SkyStation.padGlow draws it)
+D.EXTRACT={r=9,hold=1.5,clear=16,sites={{0,0}}}
 for i=0,4 do local a=math.rad(18+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*340,math.sin(a)*340}) end
 for i=0,4 do local a=math.rad(54+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*770,math.sin(a)*770}) end
 -- The ground sell station (owner, Dec 4: "add a sell station at the very middle
@@ -390,7 +393,8 @@ D.SELL={x=0,z=-30,clear=14}
 -- unminable stone plot. so that is where the sell station and teleporter are so
 -- you cant mine under them"): a round stone slab under the middle pad and the
 -- sell station. Never dug (Server F.blocked); no grass, decor or spires on it.
-D.LANDING={r=52,color={150,152,156}}
+-- (Owner, Dec 4 later: "make the ground pad area larger": 52 -> 80.)
+D.LANDING={r=80,color={150,152,156}}
 function D.inExtract(x: number,z: number,margin: number?): boolean
  local r=D.EXTRACT.r+(margin or 0)
  for _,s in ipairs(D.EXTRACT.sites) do

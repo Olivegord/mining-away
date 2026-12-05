@@ -35,6 +35,10 @@ S.CATCH_UP=260    -- a following drone farther than this from its player jumps t
 -- only one camera shake": cam = glow, so the camera leaves on the launch
 -- itself; it only moves straight up, no tilt; one shake, at the launch.)
 S.LIFT={glow=1.1,cam=1.1,rise=3.4,n=40,appear=1}
+S.DRAIN=2 -- off the pad, the charge drains this many times faster than it fills (S.step)
+-- The charge ring (S.padGlow): SEGS lit blocks round the pad's rim, filling
+-- as you stand on it; each one that lights ticks a little higher.
+S.CHARGE={segs=20,inset=1.1,width=.7,tickEvery=2}
 -- The crew's drop after you land (Server scene.crewCatchUp, Client): from
 -- `height` over its spot, `fall` seconds down, `rest` on the ground.
 -- (Owner, Dec 4: "when you drop down your drones should land with louder noise,
@@ -123,7 +127,7 @@ function S.mount(D,map)
   -- smaller star, a thinner beam.)
   local main=i==1
   local K=main and S.PAD_MAIN or S.PAD_LATER
-  m:SetAttribute('Main',main);m:SetAttribute('Star',K.star);m:SetAttribute('Lamp',K.lamp)
+  m:SetAttribute('Main',main);m:SetAttribute('Star',K.star);m:SetAttribute('Lamp',K.lamp);m:SetAttribute('Hold',E.hold or 0)
   local disc=part(m,'Disc',Vector3.new(.44,E.r*2,E.r*2),CFrame.new(x,top+.2,z)*CFrame.Angles(0,0,math.pi/2),PAD)
   disc.Shape=Enum.PartType.Cylinder;disc.CanCollide=true
   if main then
@@ -242,10 +246,20 @@ function S.step(D,ctx,players,dt)
   -- "armed" rule of the no-wait pass is gone: landing on the centre pad by
   -- parachute left it dead until you walked off and back; owner, "it did
   -- not work at some point").
-  if on and on==p.liftPad then p.liftHeld=(p.liftHeld or 0)+dt else p.liftHeld=0 end
-  p.liftPad=on
+  -- (Owner, Dec 4 later: "rework the charging for teleporting": a shorter
+  -- charge (DigCube.EXTRACT.hold), and a step off the pad no longer throws it
+  -- away: off the pad it drains at DRAIN times the rate it filled, so a
+  -- stumble at its edge costs a moment, not the whole charge.)
+  if on and on==p.liftPad then p.liftHeld=(p.liftHeld or 0)+dt
+  elseif on then p.liftHeld=dt;p.liftPad=on
+  elseif p.liftPad and (p.liftHeld or 0)>0 then
+   p.liftHeld=math.max(0,p.liftHeld-dt*S.DRAIN)
+   if p.liftHeld<=0 then p.liftPad=nil end
+  else p.liftHeld=0;p.liftPad=nil end
+  if on then p.liftPad=on end
   local hold=E.hold or 0
-  local share=on and (hold<=0 and 1 or math.clamp(p.liftHeld/hold,0,1)) or 0
+  local share=p.liftPad and (hold<=0 and (on and 1 or 0) or math.clamp(p.liftHeld/hold,0,1)) or 0
+  if not on and share>=1 then share=.99 end -- (only standing on it lifts you)
   if share>=1 and hr then
    -- Held where you stand through the glow (S.liftFx draws it for everyone),
    -- then set down on the deck; let go once the camera has arrived.
@@ -306,6 +320,17 @@ S.CHUTE_RESPONSE=2.2
 S.YANK=7              -- how fast the canopy kills the freefall speed (1/s)
 S.FOV_WIDE=20         -- degrees added at full freefall speed
 S.SHAKE=.035          -- radians, the jolt at deploy
+-- The camera's weight in the fall (owner, Dec 4 later: "when falling the
+-- camera should lag behind a bit, and when the parachute is deployed the
+-- camera slows much less than the player so the player gets closer to the
+-- camera"). The camera has a fall speed of its own that only follows yours
+-- at FOLLOW (1/s; CHUTE_FOLLOW once the canopy is open, slower, so it keeps
+-- coming down after you have been yanked to a drift). The gap between the
+-- two speeds pushes it back along its view line (lagging up behind you as
+-- you speed up) or in toward you (the canopy stops you, the camera keeps
+-- falling); SPRING eases it back to where it belongs. LAG: the farthest
+-- back it drifts, studs; NEAR: the share of its distance it may close in.
+S.CAM={follow=3.2,chuteFollow=1.1,spring=1.3,lag=26,near=.62}
 local CANOPY={Color3.fromRGB(120,232,164),Color3.fromRGB(244,246,250)} -- mint and white panels
 
 local function canopyModel(hr)
@@ -368,7 +393,32 @@ function S.fall(D,player)
   state='none'
  end
  player.CharacterAdded:Connect(function() if chute then chute:Destroy() end;chute,weld,hip=nil,nil,nil;state='none';fov.x,fov.v,spring=0,0,false;camera.FieldOfView=baseFov end)
- RunService:BindToRenderStep('SkyChuteShake',Enum.RenderPriority.Camera.Value+1,function()
+ local lag={off=0,v=nil} -- studs back along the view line, and the camera's own fall speed
+ RunService:BindToRenderStep('SkyChuteShake',Enum.RenderPriority.Camera.Value+1,function(dt)
+  dt=math.min(dt,.1)
+  -- the camera's weight in the fall (S.CAM)
+  local ch=player.Character
+  local hr=ch and ch:FindFirstChild('HumanoidRootPart') :: BasePart?
+  local C=S.CAM
+  if hr then
+   local vy=hr.AssemblyLinearVelocity.Y
+   if state=='none' then lag.v=vy
+   else
+    lag.v=lag.v or vy
+    lag.v+=(vy-lag.v)*math.min(1,dt*(state=='chute' and C.chuteFollow or C.follow))
+    lag.off+=(vy-lag.v)*dt*-1 -- you fall faster than the camera: it is left behind (+)
+   end
+   lag.off-=lag.off*math.min(1,dt*C.spring)
+  else lag.off,lag.v=0,nil end
+  if math.abs(lag.off)>.02 and camera.CameraType==Enum.CameraType.Custom then
+   local focus=camera.Focus.Position
+   local back=camera.CFrame.Position-focus
+   local dist=back.Magnitude
+   if dist>1 then
+    lag.off=math.clamp(lag.off,-dist*C.near,C.lag)
+    camera.CFrame=CFrame.new(back.Unit*lag.off)*camera.CFrame
+   end
+  end
   if shake>.0005 then
    local t=os.clock()*55
    camera.CFrame*=CFrame.Angles(math.noise(t,1)*shake,math.noise(t,2)*shake,math.noise(t,3)*shake*.5)
@@ -454,6 +504,7 @@ function S.space(D,player,fun)
  sky.Parent=shelf
  local shelved={}
  local up=false
+ local wroteAlt=0
  local function swap(want)
   if want==up then return end
   up=want
@@ -472,6 +523,11 @@ function S.space(D,player,fun)
   local t=math.clamp((y-S.SPACE_LOW)/(S.SPACE_HIGH-S.SPACE_LOW),0,1)
   t=t*t*(3-2*t)
   fun.lightState.spaceShare=t
+  -- (the camera's height over the ground: Fun.writeLight thickens the air with it)
+  local alt=math.max(0,y-D.GROUND)
+  fun.lightState.altitude=alt
+  -- (a held light preset is not rewritten every frame: write it as you rise or fall)
+  if math.abs(alt-wroteAlt)>4 and fun.lightState.last and fun.writeLight then wroteAlt=alt;pcall(fun.writeLight,fun.lightState.last) end
   swap(t>.5)
  end)
 end
@@ -1037,15 +1093,46 @@ end
 -- along the camera's right (level, face on), and it twinkles: a slow, small
 -- wander in brightness and size, each pad on its own, like a light on the
 -- horizon through air (smooth noise, never a blink).
-function S.padGlow(map,player)
+-- The charge (owner, Dec 4 later: "rework the charging for teleporting"):
+-- before, the only sign was the ball swelling in tenths as the server
+-- counted. Now your own client runs the charge as you stand on a pad (the
+-- server still decides the lift, on the same clock): a ring of blocks round
+-- the pad's rim lights one after another, each with a tick a little higher,
+-- the ball swelling with it; step off and it drains back faster than it
+-- filled, as on the server (S.DRAIN).
+local function chargeRing(folder,disc)
+ local C=S.CHARGE
+ local r=disc.Size.Y*.5-C.inset
+ local len=2*math.pi*r/C.segs*.72
+ local top=disc.Position.Y+disc.Size.X*.5+.04
+ local segs={}
+ for i=1,C.segs do
+  local a=-math.pi/2+(i-.5)/C.segs*math.pi*2
+  local p=glowPart('PadCharge',MINT)
+  p.Size=Vector3.new(len,.08,C.width);p.Transparency=1
+  p.CFrame=CFrame.new(disc.Position.X+math.cos(a)*r,top,disc.Position.Z+math.sin(a)*r)*CFrame.Angles(0,-a+math.pi/2,0)
+  p.Parent=folder
+  segs[i]=p
+ end
+ return segs
+end
+function S.padGlow(map,player,audio)
  local NEAR,FAR=60,150
  local P=S.PAD_STAR
  local shown={}
  local charge={}
+ local fill={} -- per pad: your own charge, 0..1
+ local rings={}
+ local lit={}
+ local ringFolder=Instance.new('Folder');ringFolder.Name='PadChargeRings';ringFolder.Parent=workspace
  RunService.RenderStepped:Connect(function(dt)
   local pads=map:FindFirstChild('ExtractPads')
   local camera=workspace.CurrentCamera
   if not pads or not camera then return end
+  local ch=player.Character
+  local hr=ch and ch:FindFirstChild('HumanoidRootPart')
+  local lifting=player:GetAttribute('MA_LiftFx')
+  lifting=type(lifting)=='number' and workspace:GetServerTimeNow()-lifting<S.LIFT.glow+.2
   local right=camera.CFrame.RightVector
   local now=os.clock()
   for n,m in ipairs(pads:GetChildren()) do
@@ -1064,8 +1151,47 @@ function S.padGlow(map,player)
     local size=(1+(.01+.015*far)*w)*(1+(P.near-1)*math.clamp((600-d)/450,0,1))*(m:GetAttribute('Star') or 1)
     -- the ball swells and brightens while you stand on its pad
     local lamp=m:FindFirstChild('Lamp')
+    -- your own charge on this pad
+    local disc=m:FindFirstChild('Disc')
+    if disc then
+     local on=false
+     if hr then
+      local o=hr.Position-disc.Position
+      on=o.X*o.X+o.Z*o.Z<(disc.Size.Y*.5)^2 and math.abs(o.Y)<8
+     end
+     local hold=math.max(.1,m:GetAttribute('Hold') or 1.5)
+     local f=fill[m] or 0
+     if lifting and f>0 then f=1
+     elseif on then f=math.min(1,f+dt/hold)
+     else f=math.max(0,f-dt*S.DRAIN/hold) end
+     fill[m]=f
+     local segs=rings[m]
+     if f>0 and not segs then segs=chargeRing(ringFolder,disc);rings[m]=segs end
+     if segs then
+      local N=#segs
+      local n=math.floor(f*N+1e-6)
+      local was=lit[m] or 0
+      if n>was and audio and on then
+       for i=was+1,n do
+        if i%S.CHARGE.tickEvery==0 or i==N then
+         pcall(function() audio:play('crystal_release_tink',nil,{level=.5,pitch=.8+1.1*i/N}) end)
+        end
+       end
+       if n==N then pcall(function() audio:play('wx_dome_zap',nil,{level=.5,pitch=1.4}) end) end
+      end
+      lit[m]=n
+      for i,p in ipairs(segs) do
+       -- lit ones glow; the next one in breathes in as it fills
+       local k=math.clamp(f*N-(i-1),0,1)
+       local full=n>=N and (.5+.5*math.sin(now*30))*.4 or 0
+       p.Transparency=k>0 and (1-k*.95)+full or (f>0 and .85 or 1)
+       p.Color=k>=1 and MINT:Lerp(WHITE,full) or MINT
+      end
+      if f<=0 then for _,p in ipairs(segs) do p:Destroy() end;rings[m]=nil;lit[m]=0 end
+     end
+    end
     if lamp then
-     local want=(m:GetAttribute('PadIndex')==player:GetAttribute('MA_LiftPad')) and (player:GetAttribute('MA_Lift') or 0) or 0
+     local want=fill[m] or 0
      local have=charge[m] or 0
      if want~=have or have>0 then
       have+=(want-have)*math.min(1,dt*6)
