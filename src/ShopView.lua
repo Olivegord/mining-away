@@ -119,14 +119,31 @@ function V.renderStars(U,parent,options)
   y+=111
  end
 end
--- The Gear Shop, third look (owner, Nov 25: "UI OVERHAUL ... make the shop
--- also more mature, less icons and big boxes, and just a nice scrollable
--- grid shop with buy 1x, buy max buttons"). One flat grid in the Flat
--- language (Shops.Flat): each cell is a name, the levels as a row of
--- squares, the next value, a price and two buttons. No models, rays,
--- sparkles or confetti. Behind it the world goes warm grey under live
--- grain. Own ScreenGui above the HUD; the server owns prices and buys
--- several levels in one receipt (Shops.buyGear count).
+-- The Gear Shop, fourth look (owner, Dec 6: "shops are HORRIBLE. they just
+-- have a bunch of slop squares and unreadible upgrades for a roblox game ...
+-- take inspiratin from bee swarm simulator"). Research in docs/SHOPS.md.
+-- Bee Swarm's shops show ONE thing at a time, the thing itself, big, with
+-- its name, a few "+N" lines and one Purchase button, and arrows to walk
+-- along the counter. Readable-shop research says the same in other words:
+-- a list of small tiles (the thing and its price, nothing else) beside one
+-- big detail; the one number that matters for the slot as old -> new with a
+-- green "+N"; no level squares; buttons a thumb can hit.
+-- So, over the blurred world (no panel):
+--   * top: the shop's name, your cash, the close square.
+--   * the stage: the thing itself (a little model of parts in its colour,
+--     black outlined, turning) on a card of its colour with slow beams, an
+--     arrow either side. IN USE / OWNED stamped on it.
+--   * beside it: what kind of thing (PICKAXE), its name, one plain line of
+--     what that kind does, then its numbers as big lines, each with a green
+--     "+N" over what you hold now; then one big BUY $n. A first press arms
+--     it (SURE? $n), a second buys (owner, Dec 6 of the Shell Shop: "money
+--     should not be red, should be confirm prompt after").
+--   * the counter: every thing in this shop as a square of its colour with
+--     its model, in Bee Swarm's order (by slot, then price), a small gap
+--     between slots; a tick on what you own. Press one to look at it.
+-- Arrow keys, the D-pad and the bumpers walk the counter. Same API as the
+-- third look (open, close, update, isOpen, store); the server is unchanged
+-- (Shops.buyGear, count for the Mining Drone's MAX).
 local TS=game:GetService('TweenService')
 local UIS=game:GetService('UserInputService')
 local RS=game:GetService('RunService')
@@ -157,11 +174,6 @@ function V.skin(o,_radius,alpha,light)
  if o:IsA('TextLabel') or o:IsA('TextButton') then o.FontFace=Flat.MONO_BOLD;o.TextColor3=light and FC.soot or FC.bone;o.TextStrokeTransparency=1 end
  return o
 end
-local SHORT={[' studs']='',['%']='%',['°']='°',['/s']='/s',['']=''}
-local function unit(e) local u=SHORT[e.unit];if u==nil then u=e.unit end;return u end
-local function delta(e,from,to)
- return string.format('%g → %g%s',e.value(from),e.value(to),unit(e))
-end
 -- How many levels the wallet covers from here, and what they cost together.
 local function affordable(e,level,bal)
  local n,total=0,0
@@ -173,53 +185,284 @@ local function affordable(e,level,bal)
  return n,total
 end
 V.affordable=affordable
--- A long ladder (Dec 3, the endless ladder: up to 30 levels) shows ten
--- squares at a time: the block of ten the next level is in, and its number.
-local BLOCK=10
-local function squareCount(e) return math.min(e.max,BLOCK) end
-local function blockBase(e,level)
- if e.max<=BLOCK then return 0 end
- return math.clamp(math.floor(level/BLOCK)*BLOCK,0,e.max-BLOCK)
+
+------------------------------------------------------------------ the things
+-- Each thing as a little model of parts in its own colour, so the stage and
+-- the counter show the thing and not a square with words in it. One maker
+-- per slot; the colour is the thing's (Shops.THINGS, PICKS, BOOTS).
+local WOOD=Color3.fromRGB(132,92,60)
+local DARK=Color3.fromRGB(58,54,60)
+local function rgb(t) return Color3.fromRGB(t[1],t[2],t[3]) end
+local function piece(m,size,color,cf,material,shape)
+ local p=Instance.new('Part');p.Anchored=true;p.CanCollide=false;p.CastShadow=false
+ p.Size=size;p.Color=color;p.CFrame=cf or CFrame.new()
+ p.Material=material or Enum.Material.SmoothPlastic
+ if shape then p.Shape=shape end
+ p.Parent=m
+ return p
 end
-V.blockBase=blockBase
+local METAL=Enum.Material.Metal
+local CYL=Enum.PartType.Cylinder
+local UP=CFrame.Angles(0,0,math.pi/2) -- a cylinder standing up
+local MAKERS={}
+MAKERS.Pickaxe=function(m,c,e)
+ local long=e and e.slot=='Javelin'
+ local h=long and 6 or 4.2
+ piece(m,Vector3.new(.34,h,.34),WOOD,CFrame.new(0,0,0))
+ piece(m,Vector3.new(.62,.7,.62),DARK,CFrame.new(0,h/2-.15,0),METAL)
+ for _,s in ipairs({-1,1}) do
+  piece(m,Vector3.new(1.3,.5,.5),c,CFrame.new(s*.85,h/2-.1,0)*CFrame.Angles(0,0,-s*.22),METAL)
+  piece(m,Vector3.new(.7,.34,.36),c:Lerp(Color3.new(1,1,1),.2),CFrame.new(s*1.72,h/2-.42,0)*CFrame.Angles(0,0,-s*.55),METAL)
+ end
+ if long then piece(m,Vector3.new(.5,.9,.1),Color3.fromRGB(255,60,60),CFrame.new(0,-h/2+.4,0)) end
+ m:PivotTo(CFrame.Angles(0,0,math.rad(28)))
+end
+MAKERS.Javelin=MAKERS.Pickaxe
+MAKERS.Vacuum=function(m,c)
+ piece(m,Vector3.new(2.2,1.7,1.7),c,UP,nil,CYL)
+ piece(m,Vector3.new(.3,1.9,1.9),DARK,CFrame.new(0,1.2,0)*UP,nil,CYL)
+ piece(m,Vector3.new(.9,.3,.3),DARK,CFrame.new(0,1.55,0))
+ for i=0,3 do
+  local a=i*.42
+  piece(m,Vector3.new(.38,.38,.7),DARK,CFrame.new(1.05+math.sin(a)*.8,.6-i*.45,0)*CFrame.Angles(a,0,0))
+ end
+ piece(m,Vector3.new(.44,.44,2.2),c:Lerp(DARK,.35),CFrame.new(1.9,-.9,-.8)*CFrame.Angles(.6,0,0),METAL)
+ piece(m,Vector3.new(1.3,.34,.5),c,CFrame.new(1.9,-1.6,-1.6),METAL)
+end
+MAKERS.Backpack=function(m,c)
+ piece(m,Vector3.new(2,2.4,1.2),c)
+ piece(m,Vector3.new(2.08,.85,1.3),c:Lerp(DARK,.3),CFrame.new(0,.9,.02))
+ piece(m,Vector3.new(1.4,.9,.32),c:Lerp(Color3.new(1,1,1),.15),CFrame.new(0,-.55,-.7))
+ piece(m,Vector3.new(.4,.3,.1),Color3.fromRGB(230,200,90),CFrame.new(0,.55,-.66),METAL)
+ for _,s in ipairs({-1,1}) do piece(m,Vector3.new(.3,2.2,.16),DARK,CFrame.new(s*.6,0,.68)) end
+end
+MAKERS.Boots=function(m,c)
+ for _,s in ipairs({-1,1}) do
+  piece(m,Vector3.new(.8,1.3,.8),c,CFrame.new(s*.55,.55,.15))
+  piece(m,Vector3.new(.8,.5,1.5),c,CFrame.new(s*.55,-.15,-.2))
+  piece(m,Vector3.new(.86,.18,1.56),DARK,CFrame.new(s*.55,-.48,-.2))
+  piece(m,Vector3.new(.84,.16,.84),c:Lerp(Color3.new(1,1,1),.35),CFrame.new(s*.55,1.2,.15))
+ end
+end
+MAKERS['Drill bits']=function(m,c)
+ piece(m,Vector3.new(.36,1.2,.36),DARK,CFrame.new(0,1.6,0),METAL)
+ for i=0,5 do
+  local w=1.25-i*.17
+  piece(m,Vector3.new(w,.38,w*.38),c,CFrame.new(0,.8-i*.42,0)*CFrame.Angles(0,i*.6,0),METAL)
+ end
+ piece(m,Vector3.new(.24,.36,.24),c:Lerp(Color3.new(1,1,1),.3),CFrame.new(0,-1.85,0)*CFrame.Angles(0,0,math.rad(45)),METAL)
+end
+MAKERS.Rotors=function(m,c)
+ piece(m,Vector3.new(.7,.8,.8),DARK,UP,METAL,CYL)
+ piece(m,Vector3.new(.3,1,1),c,CFrame.new(0,.5,0)*UP,METAL,CYL)
+ for i=0,3 do piece(m,Vector3.new(3.2,.1,.55),c,CFrame.new(0,.55,0)*CFrame.Angles(.18,i*math.pi/2,0)*CFrame.new(1.6,0,0)) end
+end
+MAKERS.Scale=function(m,c)
+ piece(m,Vector3.new(2.2,.3,1.1),DARK)
+ piece(m,Vector3.new(.24,2.4,.24),c,CFrame.new(0,1.3,0),METAL)
+ piece(m,Vector3.new(3.2,.18,.2),c,CFrame.new(0,2.45,0)*CFrame.Angles(0,0,.12),METAL)
+ for _,s in ipairs({-1,1}) do
+  local y=2.45-s*.19
+  piece(m,Vector3.new(.06,.9,.06),DARK,CFrame.new(s*1.5,y-.45,0))
+  piece(m,Vector3.new(.14,1.3,1.3),c:Lerp(Color3.new(1,1,1),.2),CFrame.new(s*1.5,y-.95,0)*UP,METAL,CYL)
+ end
+ piece(m,Vector3.new(.5,.5,.5),Color3.fromRGB(255,214,90),CFrame.new(-1.5,1.75,0),Enum.Material.Neon,Enum.PartType.Ball)
+end
+MAKERS.Lasso=function(m,c)
+ local n=16
+ for i=0,n-1 do
+  local a=i/n*math.pi*2
+  piece(m,Vector3.new(.3,.3,.56),c,CFrame.Angles(.9,0,0)*CFrame.new(math.cos(a)*1.3,0,math.sin(a)*1.3)*CFrame.Angles(0,-a,0))
+ end
+ for i=1,5 do piece(m,Vector3.new(.28,.62,.28),c,CFrame.new(1.25+i*.08,-.5-i*.5,.3)*CFrame.Angles(0,0,.15)) end
+ piece(m,Vector3.new(.44,.44,.44),DARK,CFrame.new(1.4,.2,.4))
+end
+MAKERS.Stakes=function(m,c)
+ for i,x in ipairs({-1.2,0,1.2}) do
+  local h=2.4-(i==2 and 0 or .4)
+  piece(m,Vector3.new(.2,h,.2),WOOD,CFrame.new(x,h/2-1.2,(i==2 and -.5 or .3)))
+  piece(m,Vector3.new(.85,.52,.06),c,CFrame.new(x+.43,h-1.45,(i==2 and -.5 or .3)))
+ end
+ piece(m,Vector3.new(2.5,.05,.05),Color3.fromRGB(240,236,220),CFrame.new(0,-.9,0))
+end
+MAKERS['Dig tool']=function(m,c)
+ piece(m,Vector3.new(.26,3.2,.26),WOOD,CFrame.new(0,.6,0))
+ piece(m,Vector3.new(1,.26,.3),DARK,CFrame.new(0,2.2,0))
+ piece(m,Vector3.new(1.25,1.5,.16),c,CFrame.new(0,-1.6,0),METAL)
+ piece(m,Vector3.new(.5,.45,.5),c:Lerp(DARK,.3),CFrame.new(0,-.75,0),METAL)
+ m:PivotTo(CFrame.Angles(0,0,math.rad(-20)))
+end
+local function drone()
+ local m=Instance.new('Model')
+ piece(m,Vector3.one*2.1,Color3.fromRGB(174,170,165))
+ piece(m,Vector3.new(.5,.5,.1),Color3.new(1,1,1),CFrame.new(-.45,.2,-1.06),Enum.Material.Neon)
+ piece(m,Vector3.new(.5,.5,.1),Color3.new(1,1,1),CFrame.new(.45,.2,-1.06),Enum.Material.Neon)
+ return m
+end
+local function thingModel(e,bay)
+ local slot=e.slot or (e.caps and 'Drones')
+ if slot=='Drones' then
+  local ok,m=pcall(function() return bay and bay.shellModel('Mining') end)
+  return ok and m or drone()
+ end
+ local make=MAKERS[slot]
+ local m=Instance.new('Model')
+ if make then make(m,rgb(e.color or {200,200,200}),e) else piece(m,Vector3.one*2,rgb(e.color or {200,200,200})) end
+ return m
+end
+
+------------------------------------------------------------------ the words
+-- What each kind of thing does, in a few plain words.
+local DOES={Pickaxe='Break rock in fewer hits',Vacuum='Sucks up loose rock',Backpack='Carry more before you sell',
+ Boots='Walk faster',['Drill bits']='Your drones dig faster',Rotors='Your drones fly faster',Scale='Every sale pays more',
+ Lasso='Rope gems from further away',Stakes='Your drones dig a wider patch',['Dig tool']='Dig deeper down',
+ Javelin='Throw it and your drones start first',Drones='Another drone that digs beside you'}
+local SHAPES={one='Breaks one cell',cross='Breaks a cross of 5',ring='Breaks a ring of 9',wide='Breaks two rings'}
+local function num(n)
+ if math.abs(n-math.floor(n))<1e-6 then return Flat.money(n):gsub('^%$','') end
+ return string.format('%g',n)
+end
+-- The thing's numbers as lines: {words, plus} where plus is "+200" over
+-- what you hold now (nil if nothing to say), or a "-" line when yours is better.
+local function lines(p,e)
+ local out={}
+ local function stat(have,give,fmt,unitPlus,pct)
+  local d=give-have
+  local plus=nil
+  if d>1e-6 then plus='+'..num(d)..(unitPlus or '') elseif d<-1e-6 then plus='-'..num(-d)..(unitPlus or '') end
+  table.insert(out,{text=string.format(fmt,num(give)),plus=plus,worse=d<-1e-6})
+ end
+ if e.caps then
+  local have=Shops.gearLevel(p,e.id)
+  table.insert(out,{text='+1 Mining Drone'})
+  table.insert(out,{text='You have '..have..' of '..e.max,small=true})
+  return out
+ end
+ if e.line=='pick' then
+  local k=e.pick;local cur=Shops.pick(p)
+  stat(cur.power,k.power,'%sx power','x')
+  table.insert(out,{text=SHAPES[k.shape] or ''})
+  if k.every then table.insert(out,{text='Every '..k.every..'th hit bursts',small=true}) end
+  return out
+ end
+ if e.line=='boots' then stat(Shops.current(p,e),e.give,'Walk speed %s');return out end
+ local have=Shops.gearValue(p,e.main)
+ local g=e.gives
+ if e.slot=='Vacuum' then
+  stat(have,g.reach,'Reaches %s studs')
+  stat(Shops.gearValue(p,'mouth'),g.mouth,'%s° wide','°')
+ elseif e.slot=='Backpack' then stat(have,e.give,'Holds %s rock')
+ elseif e.slot=='Drill bits' then stat(have/100,e.give/100,'Drones dig %sx','x')
+ elseif e.slot=='Rotors' then stat(have/100,e.give/100,'Drones fly %sx','x')
+ elseif e.slot=='Scale' then stat(have,e.give,'Sales pay +%s%%','%')
+ elseif e.slot=='Lasso' then stat(have,e.give,'Ropes %s studs')
+ elseif e.slot=='Stakes' then stat(have,e.give,'Patch %s studs wide')
+ elseif e.slot=='Dig tool' then stat(have,e.give,'Digs %s layers down')
+ elseif e.slot=='Javelin' then table.insert(out,{text='Throws '..num(e.value(1))..' studs'})
+ else table.insert(out,{text=e.blurb or ''}) end
+ return out
+end
+
+------------------------------------------------------------------ the screen
 function V.gear(o)
- local self={store='Basic',rows={},pending={}}
+ local self={store='Basic',rows={},pending={},pick={}}
+ local Bay=o.bay
  local gui=fnew('ScreenGui',o.parent,{Name='GearShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
- -- The world behind goes warm grey, under grain that never holds still.
- -- (Owner, Nov 25 later: "get the old shop back. this new one makes no
- -- sense" — this is that grid shop again, with the two notes made about it:
- -- "there should be static elements of ui, not just the bg blur (which
- -- should not be static)". Behind it the world is blurred under a pale tint,
- -- no grain; the grain is on the shop's own blocks.)
  local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
- local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=FC.bone,ZIndex=2})
+ -- Laid out on one 960 x 640 sheet and scaled to fit (never above 1).
+ local W,H=960,640
+ local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(W,H),BackgroundTransparency=1,ZIndex=2})
+ local scale=fnew('UIScale',panel,{})
  self.gui,self.holder=gui,panel
- local HEAD,PAD,GAP,CELL=48,16,8,128
- -- (Owner, Dec 4, of the Shield Shop and then "all shop panels": "just maek
- -- the text black with no outline and larger". The cells' words were soot
- -- and ash at 12 to 14 px; they are black and a size or two up.)
+ -- (Owner, Dec 4: every shop's words are near-black, no outline, larger.)
  local INK=Color3.fromRGB(24,22,30)
- -- (Owner, Nov 26: gradients everywhere, real mesh gradients.) The panel is
- -- the ground's pastel rainbow, the header dusk, the cells frosted white over
- -- it; buying is mint, MAX is gold, closing is ember.
- Flat.mesh(panel,'ore')
- local head=Flat.block(panel,FC.soot,{Name='Head',Size=UDim2.new(1,0,0,HEAD),ZIndex=3})
- Flat.mesh(head,'dusk');Flat.depth(head,{pattern='gears',tone='dark',outline=false}) -- (Dec 4: the title bar wears what the screen is about.)
- local title=Flat.text(head,'',18,Flat.ON_MESH.dusk,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(PAD,0),Size=UDim2.new(.5,-PAD,1,0),ZIndex=4})
- Flat.depthText(title)
- local wallet=Flat.text(head,'$0',24,Color3.fromRGB(255,214,120),{Name='Wallet',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
-  Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,-HEAD-PAD,1,0),ZIndex=4})
- local close=Flat.button(head,{size=UDim2.fromOffset(HEAD,HEAD),color=FC.soot,mesh='ember',onClick=function() self:close() end})
- close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0)
- Flat.cross(close.root,FC.bone,2)
- -- A thin band under the header: the spectrum, drawn as a linear gradient.
- local band=Flat.grainBlock(panel,Color3.new(1,1,1),.25,{Name='Band',Position=UDim2.fromOffset(0,HEAD),Size=UDim2.new(1,0,0,4),ZIndex=3})
- Flat.linear(band,Flat.SPECTRUM)
- local list=fnew('ScrollingFrame',panel,{Name='Grid',Position=UDim2.fromOffset(0,HEAD+4),Size=UDim2.new(1,0,1,-HEAD-4),BackgroundTransparency=1,ZIndex=3,
-  ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=4,ScrollBarImageColor3=FC.ash,CanvasSize=UDim2.new(),
-  AutomaticCanvasSize=Enum.AutomaticSize.Y,VerticalScrollBarInset=Enum.ScrollBarInset.None,Selectable=false})
- local grid=fnew('UIGridLayout',list,{CellPadding=UDim2.fromOffset(GAP,GAP),CellSize=UDim2.fromOffset(200,CELL),SortOrder=Enum.SortOrder.LayoutOrder})
- fnew('UIPadding',list,{PaddingLeft=UDim.new(0,PAD),PaddingRight=UDim.new(0,PAD),PaddingTop=UDim.new(0,PAD),PaddingBottom=UDim.new(0,PAD)})
+ local SOFT=Color3.fromRGB(96,90,104)
+ local GREEN=Color3.fromRGB(24,150,78)
+ local WHITE=Color3.new(1,1,1)
+ local PALE=Color3.fromRGB(246,242,236)
+ local function words(parent,text,size,props)
+  local t=Flat.text(parent,text,size,INK,props);t.FontFace=props and props.FontFace or Flat.HEAVY
+  return t
+ end
+ -- Top: the shop's name, your cash, close.
+ local title=words(panel,'BASIC SHOP',44,{Name='Title',Size=UDim2.fromOffset(560,52),ZIndex=3})
+ local gate=words(panel,'',22,{Name='Gate',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(2,50),Size=UDim2.fromOffset(600,26),TextColor3=SOFT,ZIndex=3})
+ local wallet=words(panel,'$0',40,{Name='Wallet',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-72,0,0),
+  Size=UDim2.fromOffset(320,52),ZIndex=3})
+ local close=Flat.button(panel,{size=UDim2.fromOffset(56,56),color=FC.soot,mesh='ember',onClick=function() self:close() end})
+ close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,-2);close.root.ZIndex=3
+ Flat.cross(close.root,FC.bone,3)
+
+ -- The stage: the thing on a card of its colour, beams turning behind it.
+ local SX,SY,SW,SH=72,88,400,372
+ local stage=fnew('Frame',panel,{Name='Stage',Position=UDim2.fromOffset(SX,SY),Size=UDim2.fromOffset(SW,SH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
+ Flat.mesh(stage,'paper');stage.BackgroundColor3=PALE
+ local stageFall=fnew('UIGradient',stage:FindFirstChild('Mesh'),{Rotation=90})
+ local beamLayer=fnew('CanvasGroup',stage,{Name='Beams',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4,Active=false})
+ local hub=fnew('Frame',beamLayer,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.46),Size=UDim2.fromOffset(2,2)})
+ do
+  local R=Random.new(4417)
+  local a=R:NextNumber(0,180)
+  for _=1,6 do
+   a+=30*R:NextNumber(.6,1.4)
+   local beam=fnew('Frame',hub,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(R:NextNumber(14,48),900),Rotation=a,BackgroundColor3=WHITE})
+   local t=R:NextNumber(.62,.82)
+   fnew('UIGradient',beam,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,t),NumberSequenceKeypoint.new(1,1)})})
+  end
+ end
+ -- A floor line for the thing to stand over, and its shadow.
+ local shadow=fnew('Frame',stage,{Name='Shadow',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,0,SH-62),Size=UDim2.fromOffset(180,16),BackgroundColor3=INK,BackgroundTransparency=.82,ZIndex=5})
+ local view=Bay and Bay.viewport(stage,6,{Name='Thing',Position=UDim2.fromOffset(24,20),Size=UDim2.fromOffset(SW-48,SH-80)}) or nil
+ if view then view.aspect=(SW-48)/(SH-80) end
+ local stamp=words(stage,'',30,{Name='Stamp',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-16,0,10),
+  Size=UDim2.fromOffset(240,36),ZIndex=9})
+ local flash=fnew('Frame',stage,{Name='Flash',Size=UDim2.fromScale(1,1),BackgroundColor3=WHITE,BackgroundTransparency=1,ZIndex=12,Active=false})
+ local count=words(stage,'',22,{Name='Count',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,1),
+  Position=UDim2.new(.5,0,1,-10),Size=UDim2.fromOffset(200,26),TextColor3=SOFT,ZIndex=9})
+ -- The arrows either side of the stage.
+ local function arrow(dir)
+  local b=Flat.button(panel,{size=UDim2.fromOffset(56,112),color=FC.soot,mesh='dusk',depth=true,pattern=false,onClick=function() self:step(dir) end})
+  b.root.Name=dir<0 and 'Prev' or 'Next';b.root.ZIndex=5
+  b.root.AnchorPoint=Vector2.new(dir<0 and 1 or 0,.5)
+  b.root.Position=UDim2.fromOffset(dir<0 and SX-8 or SX+SW+8,SY+SH/2)
+  -- A chevron of two bars.
+  for k,s in ipairs({-1,1}) do
+   fnew('Frame',b.root,{Name='Bar'..k,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,-dir*2,.5,s*9),Size=UDim2.fromOffset(26,7),
+    Rotation=-s*dir*45,BackgroundColor3=WHITE,ZIndex=b.root.ZIndex+3})
+  end
+  return b
+ end
+ local prev,nxt=arrow(-1),arrow(1)
+
+ -- Beside the stage: kind, name, what it does, the numbers, BUY.
+ local IX,IW=SX+SW+88,W-(SX+SW+88)
+ local kind=words(panel,'',22,{Name='Kind',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(IX,SY),Size=UDim2.fromOffset(IW,26),TextColor3=SOFT,ZIndex=4})
+ local name=words(panel,'',46,{Name='ThingName',Position=UDim2.fromOffset(IX,SY+24),Size=UDim2.fromOffset(IW,56),TextScaled=true,ZIndex=4})
+ fnew('UITextSizeConstraint',name,{MaxTextSize=46,MinTextSize=24})
+ local does=words(panel,'',22,{Name='Does',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(IX,SY+80),Size=UDim2.fromOffset(IW,28),TextColor3=SOFT,ZIndex=4})
+ local statRows={}
+ for i=1,3 do
+  local y=SY+124+(i-1)*44
+  local t=words(panel,'',32,{Name='Stat'..i,Position=UDim2.fromOffset(IX,y),Size=UDim2.fromOffset(IW,40),ZIndex=4,AutomaticSize=Enum.AutomaticSize.None})
+  local plus=words(panel,'',30,{Name='Plus'..i,Position=UDim2.fromOffset(IX,y),Size=UDim2.fromOffset(160,40),TextColor3=GREEN,ZIndex=4})
+  statRows[i]={text=t,plus=plus,y=y}
+ end
+ local BY=SY+SH-88
+ local buyB=Flat.button(panel,{text='BUY',textSize=34,size=UDim2.fromOffset(IW,88),mesh='mint',font=Flat.HEAVY,onClick=function() self:press('one') end})
+ buyB.root.Name='Buy';buyB.root.Position=UDim2.fromOffset(IX,BY);buyB.root.ZIndex=5
+ fnew('UIScale',buyB.root,{})
+ local maxB=Flat.button(panel,{text='MAX',textSize=26,size=UDim2.fromOffset(120,88),mesh='gold',font=Flat.HEAVY,onClick=function() self:press('max') end})
+ maxB.root.Name='BuyMax';maxB.root.AnchorPoint=Vector2.new(1,0);maxB.root.Position=UDim2.fromOffset(W,BY);maxB.root.ZIndex=5;maxB.root.Visible=false
+ -- Under BUY: how much more you need, or why not.
+ local note=words(panel,'',22,{Name='Note',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(IX,BY-30),
+  Size=UDim2.fromOffset(IW,26),TextColor3=SOFT,ZIndex=4})
+
+ -- The counter: every thing in the shop, by slot then price.
+ local CY,TILE=SY+SH+36,88
+ local counter=fnew('ScrollingFrame',panel,{Name='Counter',Position=UDim2.fromOffset(0,CY),Size=UDim2.fromOffset(W,TILE+28),BackgroundTransparency=1,ZIndex=4,
+  ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=5,ScrollBarImageColor3=SOFT,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.None,
+  ElasticBehavior=Enum.ElasticBehavior.Never,Selectable=false,ClipsDescendants=true})
+
  local shownMoney=0
  local function balance() local p=o.profile();return p and Shops.balance(p,'Quartz') or 0 end
  local function near()
@@ -227,26 +470,126 @@ function V.gear(o)
   local st=o.station(self.store)
   return st~=nil and (st.Position-root.Position).Magnitude<20
  end
- -- (The shops, Shops.STORES: whether this one is open to your drones.)
  local function storeOpen() return Shops.storeOpen(self.store,o.drones()) end
- local function count(store) return #Shops.shelf(store,o.profile()) end
+ -- A thing's state for you: 'use' (the one in use), 'own', 'worse' (what you
+ -- hold beats it), 'max' (the drones this shop sells, all bought), or nil.
+ local function state(p,e)
+  local level=Shops.gearLevel(p,e.id)
+  if e.caps then return level>=e.max and 'max' or nil end
+  if e.give==nil then return level>=1 and 'use' or nil end
+  if level>=1 then return e.give>=Shops.current(p,e) and 'use' or 'own' end
+  if e.give<=Shops.current(p,e) then return 'worse' end
+  return nil
+ end
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  local W=math.floor(math.min(760,v.X-32))
-  local cols=W>=600 and 3 or W>=380 and 2 or 1
-  local cw=math.floor((W-PAD*2-(cols-1)*GAP)/cols)
-  grid.CellSize=UDim2.fromOffset(cw,CELL)
-  local rows=math.max(1,math.ceil(count(self.store)/cols))
-  local H=math.min(HEAD+4+PAD*2+rows*CELL+(rows-1)*GAP,math.floor(v.Y-96))
-  panel.Size=UDim2.fromOffset(W,H)
+  -- (Kept clear of Roblox's top bar; at least 1 at a desk.)
+  scale.Scale=math.min(1,(v.X-24)/W,(v.Y-72)/H)
  end
- local function buy(row,which)
+ local function current() return self.rows[self.index or 1] end
+ function self:paintTiles(p)
+  for i,row in ipairs(self.rows) do
+   local st=state(p,row.entry)
+   local on=i==self.index
+   row.tick.Visible=st=='use' or st=='own' or st=='max'
+   row.tick.BackgroundColor3=st=='use' and GREEN or SOFT
+   row.ring.Visible=on
+   row.tile.Position=UDim2.fromOffset(row.x,on and 0 or 10)
+   row.dim.BackgroundTransparency=(st=='worse' or (st=='own')) and .55 or 1
+   local price=Shops.gearPrice(row.entry,Shops.gearLevel(p,row.entry.id))
+   row.price.Text=(st=='use' and 'IN USE') or (st=='own' and 'OWNED') or (st=='max' and 'ALL') or Flat.money(price)
+  end
+ end
+ -- Paint the stage and the words for the thing you are looking at.
+ function self:paint(p,celebrate)
+  local row=current();if not row or not p then return end
+  local e=row.entry
+  local level=Shops.gearLevel(p,e.id)
+  local st=state(p,e)
+  local locked=not storeOpen()
+  local color=rgb(e.color or {200,200,200})
+  stageFall.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.35)),ColorSequenceKeypoint.new(.6,color),ColorSequenceKeypoint.new(1,color:Lerp(INK,.25))})
+  stage.BackgroundColor3=color
+  kind.Text=string.upper(e.slot or 'Drones')
+  name.Text=e.caps and 'Mining Drone' or e.title
+  does.Text=DOES[e.slot or 'Drones'] or (e.blurb or '')
+  stamp.Text=(st=='use' and 'IN USE') or (st=='own' and 'OWNED') or (st=='max' and 'ALL BOUGHT') or ''
+  count.Text=string.format('%d / %d',self.index,#self.rows)
+  local ls=lines(p,e)
+  for i,r in ipairs(statRows) do
+   local l=ls[i]
+   r.text.Visible=l~=nil;r.plus.Visible=false
+   if l then
+    r.text.Text=l.text;r.text.TextSize=l.small and 24 or 32
+    r.text.TextColor3=l.small and SOFT or INK
+    if l.plus and not (st=='use' or st=='own') then
+     r.plus.Text=l.plus;r.plus.TextColor3=l.worse and SOFT or GREEN;r.plus.Visible=true
+     -- (the "+N" sits right after the words)
+     local w=r.text.TextBounds.X
+     r.plus.Position=UDim2.fromOffset(IX+w+12,r.y)
+    end
+   end
+  end
+  -- The buttons.
+  local n,total=affordable(e,level,balance())
+  local price=Shops.gearPrice(e,level)
+  local function setB(b,text,on,mesh)
+   if on then b.set(text,nil,nil,true,b.mesh~=mesh and mesh or nil) else b.set(text,FC.stone,FC.ash,false) end
+  end
+  local armed=self.armed and self.armed.id==e.id and os.clock()<self.armed.at+3
+  maxB.root.Visible=e.caps~=nil and st~='max' and not locked
+  buyB.root.Size=UDim2.fromOffset(maxB.root.Visible and IW-128 or IW,88)
+  note.Text=''
+  if locked then
+   local s=Shops.STORE_BY_ID[self.store]
+   setB(buyB,'OPENS AT '..s.drones..' DRONES',false)
+  elseif st=='use' then setB(buyB,'IN USE',false)
+  elseif st=='own' then setB(buyB,'OWNED',false)
+  elseif st=='max' then setB(buyB,'ALL BOUGHT HERE',false)
+  else
+   if self.pending[e.id] then setB(buyB,'···',true,'mint')
+   elseif armed and self.armed.which=='one' then setB(buyB,'SURE? '..Flat.money(price),true,'gold')
+   else setB(buyB,'BUY  '..Flat.money(price),true,'mint') end
+   setB(maxB,armed and self.armed.which=='max' and 'SURE?' or (n>1 and ('MAX '..n) or 'MAX'),n>0,'gold')
+   if n<1 then note.Text='Need '..Flat.money(price-balance())..' more'
+   elseif st=='worse' then note.Text='Yours is better'
+   elseif armed then note.Text=self.armed.which=='max' and ('Buy '..n..' for '..Flat.money(total)..'? Press again') or 'Press again to buy' end
+  end
+  if view and self.shown~=e.id then
+   self.shown=e.id
+   Bay.show(view,thingModel(e,Bay));Bay.rim(view,Flat.INK,0)
+   view.angle=.7;view.speed=.45
+  end
+  if celebrate then self:celebrate() end
+ end
+ function self:celebrate()
+  flash.BackgroundTransparency=.1;tween(flash,.7,{BackgroundTransparency=1})
+  self.spin=1
+  stamp.TextSize=60;tween(stamp,.35,{TextSize=30},Enum.EasingStyle.Back)
+  if o.audio then o.audio:play('sale_gem',nil,{level=.55});task.delay(.1,function() o.audio:play('sale_credit',nil,{level=.55}) end) end
+ end
+ function self:select(i,quiet)
+  if #self.rows==0 then return end
+  i=((i-1)%#self.rows)+1
+  if self.index~=i then self.armed=nil end
+  self.index=i;self.pick[self.store]=self.rows[i].entry.id
   local p=o.profile();if not p then return end
+  self:paintTiles(p);self:paint(p,false)
+  -- Keep the picked tile in sight.
+  local row=self.rows[i]
+  local x=counter.CanvasPosition.X
+  if row.x<x+8 then x=row.x-24 elseif row.x+TILE>x+W-8 then x=row.x+TILE-W+24 end
+  tween(counter,.25,{CanvasPosition=Vector2.new(math.max(0,x),0)})
+  if not quiet and o.audio then o.audio:play('click') end
+ end
+ function self:step(dir) self:select((self.index or 1)+dir) end
+ function self:press(which)
+  local p=o.profile();local row=current();if not p or not row then return end
   local e=row.entry;local level=Shops.gearLevel(p,e.id)
+  local b=which=='max' and maxB or buyB
   if level>=e.max or self.pending[e.id] then return end
-  local b=which=='max' and row.max or row.one
-  if not storeOpen() then local st=Shops.STORE_BY_ID[self.store];shake(b.root);o.notify('The '..st.title..' opens at '..st.drones..' drones');return end
+  if not storeOpen() then local s=Shops.STORE_BY_ID[self.store];shake(b.root);o.notify('The '..s.title..' opens at '..s.drones..' drones');return end
   if not near() then o.notify('Walk back to the shop');shake(b.root);return end
   local n=affordable(e,level,balance())
   if n<1 then
@@ -254,99 +597,37 @@ function V.gear(o)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
    o.notify('Need '..Flat.money(Shops.gearPrice(e,level)-balance())..' more');return
   end
-  if o.send(e.id,level,which=='max' and n or 1) then self.pending[e.id]=os.clock();row.price.Text='···' end
+  -- First press arms it, a second within three seconds buys.
+  if not (self.armed and self.armed.id==e.id and self.armed.which==which and os.clock()<self.armed.at+3) then
+   self.armed={id=e.id,which=which,at=os.clock()}
+   local s=b.root:FindFirstChildOfClass('UIScale');if s then s.Scale=.94;tween(s,.25,{Scale=1},Enum.EasingStyle.Back) end
+   if o.audio then o.audio:play('click') end
+   self:paint(p,false);return
+  end
+  self.armed=nil
+  if o.send(e.id,level,which=='max' and n or 1) then self.pending[e.id]=os.clock() end
+  self:paint(p,false)
  end
- local function buildCell(e,index)
-  local cell=fnew('Frame',list,{Name=e.id,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,LayoutOrder=index,ZIndex=4,ClipsDescendants=true})
-  local _,cellGrain=Flat.grain(cell,.05,4)
-  local row={entry=e,cell=cell,level=-1,grain=cellGrain}
-  Flat.text(cell,string.upper(e.title),17,INK,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(12,8),Size=UDim2.new(1,-24,0,22),
-   TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=5})
-  local strip=fnew('Frame',cell,{BackgroundTransparency=1,Position=UDim2.fromOffset(12,34),Size=UDim2.new(1,-24,0,12),ZIndex=5})
-  -- A one-time thing (Shops.once): its slot in its colour where a ladder has squares.
-  if e.once then
-   local swatch=fnew('Frame',strip,{BackgroundColor3=Color3.fromRGB(table.unpack(e.color)),Size=UDim2.fromOffset(12,12),ZIndex=5})
-   Flat.flatten(swatch)
-   row.slot=Flat.text(strip,string.upper(e.slot or ''),14,INK,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(18,-2),Size=UDim2.new(1,-18,0,16),ZIndex=5})
-  end
-  row.squares=e.once and {} or Flat.squares(strip,squareCount(e),12,4,FC.stone)
-  -- On a long ladder the level number sits after the squares.
-  if e.max>BLOCK then row.lv=Flat.text(strip,'',14,INK,{FontFace=Flat.MONO_BOLD,Position=UDim2.fromOffset(BLOCK*16,-2),Size=UDim2.fromOffset(64,16),ZIndex=5}) end
-  row.grains={}
-  for i,sq in ipairs(row.squares) do sq.ZIndex=5;local _,img=Flat.grain(sq,0,6);row.grains[i]=img end
-  row.stat=Flat.text(cell,'',15,INK,{Position=UDim2.fromOffset(12,54),Size=UDim2.new(1,-24,0,20),ZIndex=5})
-  row.price=Flat.text(cell,'',24,INK,{FontFace=Flat.MONO_BOLD,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,12,1,-12),Size=UDim2.new(1,-140,0,32),ZIndex=5,
-   TextTruncate=Enum.TextTruncate.AtEnd})
-  row.max=Flat.button(cell,{text='MAX',textSize=13,size=UDim2.fromOffset(56,32),mesh='gold',onClick=function() buy(row,'max') end})
-  row.max.root.Name='BuyMax';row.max.root.AnchorPoint=Vector2.new(1,1);row.max.root.Position=UDim2.new(1,-12,1,-12)
-  row.one=Flat.button(cell,{text=e.once and 'BUY' or '1x',textSize=13,size=UDim2.fromOffset(44,32),mesh='mint',onClick=function() buy(row,'one') end})
-  row.one.root.Name='BuyOne';row.one.root.AnchorPoint=Vector2.new(1,1);row.one.root.Position=e.once and UDim2.new(1,-12,1,-12) or UDim2.new(1,-12-56-4,1,-12)
-  if e.once then row.one.root.Size=UDim2.fromOffset(64,32) end
-  -- Pointing at a button previews what it buys: the squares it would
-  -- fill, the value after, and (for MAX) the whole price.
-  for which,b in pairs({one=row.one,max=row.max}) do
-   b.root.MouseEnter:Connect(function() row.hover=which;local p=o.profile();if p then self:paintRow(row,p,false) end end)
-   b.root.SelectionGained:Connect(function() row.hover=which;local p=o.profile();if p then self:paintRow(row,p,false) end end)
-   local function leave() if row.hover==which then row.hover=nil;local p=o.profile();if p then self:paintRow(row,p,false) end end end
-   b.root.MouseLeave:Connect(leave);b.root.SelectionLost:Connect(leave)
-  end
+ local function buildTile(e,i,x)
+  local tile=fnew('TextButton',counter,{Name=e.id,Text='',AutoButtonColor=false,Position=UDim2.fromOffset(x,10),Size=UDim2.fromOffset(TILE,TILE),
+   BackgroundColor3=rgb(e.color or {200,200,200}),ZIndex=5,Selectable=true})
+  Flat.vivid(tile,rgb(e.color or {200,200,200}),true)
+  local row={entry=e,tile=tile,x=x}
+  row.view=Bay and Bay.viewport(tile,6,{Name='Thing',Position=UDim2.fromOffset(6,2),Size=UDim2.fromOffset(TILE-12,TILE-26)}) or nil
+  if row.view then row.view.aspect=(TILE-12)/(TILE-26);Bay.show(row.view,thingModel(e,Bay));Bay.rim(row.view,Flat.INK,0) end
+  row.price=words(tile,'',16,{Name='Price',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
+   Position=UDim2.new(0,0,1,-2),Size=UDim2.new(1,0,0,20),ZIndex=8})
+  row.dim=fnew('Frame',tile,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=9,Active=false})
+  -- Owned: a tick in the corner (green on the one in use).
+  row.tick=fnew('Frame',tile,{Name='Tick',AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-4,0,4),Size=UDim2.fromOffset(22,22),BackgroundColor3=GREEN,ZIndex=10,Visible=false})
+  fnew('Frame',row.tick,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(8,13),Size=UDim2.fromOffset(8,3),Rotation=45,BackgroundColor3=WHITE,ZIndex=11})
+  fnew('Frame',row.tick,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(14,11),Size=UDim2.fromOffset(13,3),Rotation=-50,BackgroundColor3=WHITE,ZIndex=11})
+  -- The picked one: lifted, an ink ring.
+  row.ring=fnew('Frame',tile,{Name='Ring',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=12,Visible=false})
+  fnew('UIStroke',row.ring,{Thickness=4,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Miter,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+  tile.Activated:Connect(function() self:select(i) end)
+  tile.SelectionGained:Connect(function() if self.index~=i then self:select(i,true) end end)
   return row
- end
- function self:paintRow(row,p,celebrate)
-  local e=row.entry;local level=Shops.gearLevel(p,e.id)
-  local maxed=level>=e.max
-  local locked=not storeOpen()
-  local n,total=affordable(e,level,balance())
-  if locked then n,total=0,0 end
-  local reach=maxed and 0 or (row.hover=='max' and math.max(1,n) or 1)
-  local base=blockBase(e,level)
-  if row.lv then row.lv.Text='LV '..level end
-  for k,sq in ipairs(row.squares) do
-   local i=base+k
-   local nextOne=i>level and i<=level+reach
-   sq.BackgroundColor3=i<=level and FC.soot or nextOne and FC.taupe or FC.stone
-   row.grains[k].ImageTransparency=nextOne and (n>0 and .4 or .82) or 1
-  end
-  -- A one-time thing says what it changes for you: "Power 2x -> 3x"; once
-  -- owned IN USE (or OWNED, when something better is); faint when what you
-  -- hold already beats it.
-  row.price.TextSize=24
-  local cur=e.once and Shops.current(p,e)
-  local beaten=e.once and not maxed and e.give<=cur
-  row.one.root.Visible=not maxed and not locked;row.max.root.Visible=not maxed and not e.once and not locked
-  row.cell.BackgroundTransparency=(locked or beaten) and .65 or .3
-  if e.once and maxed then
-   row.stat.Text=e.give>=cur and 'IN USE' or 'OWNED'
-   row.price.Text='';row.price.TextColor3=FC.ash
-  elseif maxed then
-   row.stat.Text=string.format('%g%s',e.value(level),unit(e))
-   local more=e.caps and self.store~='Master'
-   row.price.Text=more and 'MORE AT THE NEXT SHOP' or 'MAX';row.price.TextColor3=FC.ash
-   row.price.TextSize=more and 14 or 24
-  else
-   if e.once then
-    row.stat.Text=beaten and string.format('%s %g%s · yours is better',e.stat,e.give,unit(e)) or string.format('%s %g → %g%s',e.stat,cur,e.give,unit(e))
-   else row.stat.Text=delta(e,level,level+reach) end
-   if not self.pending[e.id] then row.price.Text=Flat.money(row.hover=='max' and n>1 and total or Shops.gearPrice(e,level)) end
-   local on=n>0
-   row.price.TextColor3=on and INK or FC.ash
-   row.one.set(nil,on and FC.soot or FC.stone,on and Flat.ON_MESH.mint or FC.ash,on)
-   row.max.set(nil,on and FC.soot or FC.stone,on and Flat.ON_MESH.gold or FC.ash,on)
-  end
-  if celebrate and row.level>=0 and level>row.level then self:celebrate(row,row.level,level) end
-  row.level=level
- end
- function self:celebrate(row,from,to)
-  row.cell.BackgroundTransparency=0;tween(row.cell,.6,{BackgroundTransparency=.3})
-  local base=blockBase(row.entry,to)
-  for i=math.max(from+1,base+1),to do
-   local sq=row.squares[i-base]
-   if sq then
-    sq.BackgroundColor3=FC.bone
-    task.delay((i-math.max(from,base)-1)*.07,function() if sq.Parent then tween(sq,.3,{BackgroundColor3=FC.soot}) end end)
-   end
-  end
-  if o.audio then o.audio:play('sale_gem',nil,{level=.5});task.delay(.1,function() o.audio:play('sale_credit',nil,{level=.5}) end) end
  end
  function self:shownSet(p)
   local out={}
@@ -355,35 +636,52 @@ function V.gear(o)
  end
  function self:setTab(store)
   self.store=Shops.STORE_BY_ID[store] and store or 'Basic'
-  local st=Shops.STORE_BY_ID[self.store]
-  -- Its name, and until your drones open it, how many it needs.
-  title.Text=string.upper(st.title)..(storeOpen() and '' or ('  ·  '..st.drones..' DRONES TO OPEN ('..o.drones()..')'))
-  Flat.linear(band,{Color3.fromRGB(table.unpack(st.color)),Color3.fromRGB(table.unpack(st.color))})
-  for _,row in ipairs(self.rows) do row.cell:Destroy() end
+  local s=Shops.STORE_BY_ID[self.store]
+  title.Text=string.upper(s.title)
+  gate.Text=storeOpen() and '' or ('Opens at '..s.drones..' drones · you have '..o.drones())
+  for _,row in ipairs(self.rows) do row.tile:Destroy() end
   table.clear(self.rows)
   local p=o.profile()
   self.shownKey=self:shownSet(p)
-  for i,e in ipairs(Shops.shelf(self.store,p)) do
-   -- (The Mining Drone is sold at every shop, each up to its own cap.)
+  local x,lastSlot=12,nil
+  for _,e in ipairs(Shops.shelf(self.store,p)) do
    local view=e.caps and setmetatable({max=Shops.gearMax(e,self.store)},{__index=e}) or e
-   local row=buildCell(view,i);table.insert(self.rows,row)
-   if p then self:paintRow(row,p,false) end
+   local slot=view.slot or 'Drones'
+   if lastSlot and slot~=lastSlot then x+=16 end
+   lastSlot=slot
+   table.insert(self.rows,buildTile(view,#self.rows+1,x))
+   x+=TILE+8
   end
+  counter.CanvasSize=UDim2.fromOffset(x+4,0)
   layout()
-  list.CanvasPosition=Vector2.zero
+  -- Open on the thing you last looked at here, else the first you could
+  -- still buy and afford, else the first you do not have.
+  local want,firstNew=nil,nil
+  if p then
+   for i,row in ipairs(self.rows) do
+    if row.entry.id==self.pick[self.store] then want=i end
+    local st=state(p,row.entry)
+    if not st and not firstNew then firstNew=i end
+    if not st and not want and Shops.gearPrice(row.entry,Shops.gearLevel(p,row.entry.id))<=balance() then want=want or i end
+   end
+  end
+  self.index=nil;self.shown=nil
+  counter.CanvasPosition=Vector2.zero
+  self:select(want or firstNew or 1,true)
  end
  function self:update(p)
   for id,at in pairs(self.pending) do if os.clock()-at>4 then self.pending[id]=nil end end
   if not p then return end
-  -- (A ladder moved on: the next step comes onto the shelf.)
-  if gui.Enabled and not self.closing and self.shownKey~=self:shownSet(p) then
-   local scroll=list.CanvasPosition
-   self:setTab(self.store);list.CanvasPosition=scroll
+  if gui.Enabled and not self.closing and self.shownKey~=self:shownSet(p) then self:setTab(self.store) end
+  local row=current()
+  local celebrate=false
+  if row then
+   local level=Shops.gearLevel(p,row.entry.id)
+   if row.level and level>row.level then celebrate=true;self.pending[row.entry.id]=nil end
+   row.level=level
   end
-  for _,row in ipairs(self.rows) do
-   if self.pending[row.entry.id] and Shops.gearLevel(p,row.entry.id)~=row.level then self.pending[row.entry.id]=nil end
-   self:paintRow(row,p,true)
-  end
+  for _,r in ipairs(self.rows) do if r~=row then r.level=Shops.gearLevel(p,r.entry.id) end end
+  if gui.Enabled then self:paintTiles(p);self:paint(p,celebrate) end
   local target=Shops.balance(p,'Quartz')
   if target~=shownMoney then
    local from=shownMoney;shownMoney=target
@@ -401,16 +699,16 @@ function V.gear(o)
   gui.Enabled=true;shownMoney=Shops.balance(p,'Quartz');wallet.Text=Flat.money(shownMoney)
   if not was or tab~=self.store or #self.rows==0 then self:setTab(tab or self.store) else layout() end
   if not was then
-   veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.7});Flat.blur(true,.35)
-   panel.Position=UDim2.new(.5,0,.5,18);tween(panel,.28,{Position=UDim2.fromScale(.5,.5)})
+   veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.35});Flat.blur(true,.35)
+   panel.Position=UDim2.new(.5,0,.5,24);tween(panel,.3,{Position=UDim2.fromScale(.5,.5)})
    if o.audio then o.audio:play('click') end
-   if UIS.GamepadEnabled and self.rows[1] then GS.SelectedObject=self.rows[1].one.root end
+   if UIS.GamepadEnabled then GS.SelectedObject=buyB.root end
   end
   if o.onVisibility then o.onVisibility() end
  end
  function self:close()
   if not gui.Enabled or self.closing then return end
-  self.closing=true
+  self.closing=true;self.armed=nil
   tween(veil,.14,{BackgroundTransparency=1});Flat.blur(false,.2)
   tween(panel,.14,{Position=UDim2.new(.5,0,.5,12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
    gui.Enabled=false;self.closing=false;panel.Position=UDim2.fromScale(.5,.5)
@@ -418,7 +716,7 @@ function V.gear(o)
    if o.onVisibility then o.onVisibility() end
   end)
  end
- -- Only a click outside the panel closes it.
+ -- Only a click outside the sheet closes it.
  veil.Activated:Connect(function()
   local m=UIS:GetMouseLocation()
   local a,s=panel.AbsolutePosition,panel.AbsoluteSize
@@ -426,17 +724,37 @@ function V.gear(o)
   self:close()
  end)
  UIS.InputBegan:Connect(function(input)
-  if gui.Enabled and (input.KeyCode==Enum.KeyCode.Escape or input.KeyCode==Enum.KeyCode.ButtonB) then self:close() end
+  if not gui.Enabled then return end
+  local k=input.KeyCode
+  if k==Enum.KeyCode.Escape or k==Enum.KeyCode.ButtonB then self:close()
+  elseif k==Enum.KeyCode.Left or k==Enum.KeyCode.ButtonL1 then self:step(-1)
+  elseif k==Enum.KeyCode.Right or k==Enum.KeyCode.ButtonR1 then self:step(1) end
  end)
  gui:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() if gui.Enabled then layout() end end)
- -- Walking away closes it; a purchase the server never answered clears.
+ -- Each frame: the beams turn, the thing turns and bobs (fast after a buy).
+ self.spin=0
+ RS.RenderStepped:Connect(function(dt)
+  if not gui.Enabled then return end
+  local t=os.clock()
+  hub.Rotation=(hub.Rotation+dt*6)%360
+  if view then
+   self.spin=math.max(0,self.spin-dt*1.2)
+   view.speed=.45+self.spin*self.spin*14
+   Bay.turn(view,dt,.36)
+   local bob=math.sin(t*1.6)*5
+   view.holder.Position=UDim2.fromOffset(24,20+math.floor(bob+.5))
+   shadow.Size=UDim2.fromOffset(170-bob*3,14)
+  end
+ end)
+ -- Walking away closes it; a purchase the server never answered clears;
+ -- an armed BUY disarms after three seconds.
  local last=0
  RS.Heartbeat:Connect(function()
   if not gui.Enabled or os.clock()-last<.2 then return end
   last=os.clock()
-  for _,row in ipairs(self.rows) do
-   if self.pending[row.entry.id] and os.clock()-self.pending[row.entry.id]>4 then self.pending[row.entry.id]=nil;local p=o.profile();if p then self:paintRow(row,p,false) end end
-  end
+  local p=o.profile()
+  if self.armed and os.clock()>self.armed.at+3 then self.armed=nil;if p then self:paint(p,false) end end
+  for id,at in pairs(self.pending) do if os.clock()-at>4 then self.pending[id]=nil;if p then self:paint(p,false) end end end
   if not self.closing and not near() then self:close() end
  end)
  return self
