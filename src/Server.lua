@@ -4067,6 +4067,16 @@ do
  -- site this server is put away. Their footprints dig like any ground: the
  -- models reach DigCube.LANDMARK_ROOT under it (owner, Dec 6).
  local marks=scene.map and scene.map:FindFirstChild('Landmarks')
+ -- A copy (`model` names another landmark: the Diamond islands) is cloned
+ -- from that model before anything moves, and is only made if it has a site.
+ local copies={}
+ for _,l in ipairs(DigCube.LANDMARKS or {}) do
+  local src=l.model and l.model~=l.name and marks and marks:FindFirstChild(l.model)
+  if src and src:IsA('Model') and DigCube.landmarkMove(l.name) then
+   local c=src:Clone();c.Name=l.name;copies[l.name]=c
+  end
+ end
+ for name,c in pairs(copies) do c.Parent=marks end
  for _,l in ipairs(DigCube.LANDMARKS or {}) do
   local m=marks and marks:FindFirstChild(l.name)
   if m and m:IsA('Model') then
@@ -4406,7 +4416,7 @@ local function skinSlab(poly,color,parent,list,lift,reflect,thick)
   p.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
   p.CFrame=CFrame.fromMatrix(Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
    Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
-  DigCube.groundLook(p,DigCube.groundAt(w.pos[1],w.pos[3])) -- glass, salt, wood ground
+  DigCube.groundLook(p,DigCube.groundKind(w.pos[1],w.pos[3])) -- glass, salt, wood ground
   p.Parent=parent
   table.insert(list,p)
  end
@@ -4933,7 +4943,7 @@ local function rockBlock(ch,x0,x1,y0,y1,z0,z1,L)
   end
  end
  -- Glass, salt or wood ground is that all the way down (DigCube.GROUNDS).
- DigCube.groundLook(part,DigCube.groundAt(ch.origin.X+(x0+x1)*.5,ch.origin.Z+(z0+z1)*.5))
+ DigCube.groundLook(part,DigCube.groundKind(ch.origin.X+(x0+x1)*.5,ch.origin.Z+(z0+z1)*.5))
  return part
 end
 function scene.digBuildRock(ch)

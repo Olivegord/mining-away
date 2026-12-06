@@ -639,7 +639,7 @@ function Soundscape:_voice(name,position,looped,options)
  end)
  return sound,anchor,pitchFactor,clipDuration
 end
--- A rock cue played on glass, salt or wood ground (DigCube.groundAt) plays
+-- A rock cue played on glass, salt or wood ground (DigCube.groundKind) plays
 -- that ground's own one instead: its break, its hit (crack) or its chips
 -- (tink). A little of the caller's pitch is kept, so steps and variety
 -- remain. If the ground's clip has not loaded, the rock cue plays.
@@ -656,7 +656,7 @@ local GROUND_SOUNDS={
 }
 function Soundscape:play(name,position,options)
  local role=position and ROCK_ROLE[name]
- -- (self.groundAt: DigCube.groundAt, handed in by the client; DigCube is
+ -- (self.groundAt: DigCube.groundKind, handed in by the client; DigCube is
  -- not reachable from here. Until then, plain rock.)
  local kind=role and self.groundAt and self.groundAt(position.X,position.Z)
  local alt=kind and GROUND_SOUNDS[kind] and GROUND_SOUNDS[kind][role]

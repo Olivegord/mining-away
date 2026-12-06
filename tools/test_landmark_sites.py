@@ -19,7 +19,7 @@ for seed=1,n do
  if seed%20==0 then task.wait() end
 end
 local out={}
-for _,l in ipairs(DigCube.LANDMARKS) do out[l.name]=(placed[l.name] or 0)/n end
+for _,l in ipairs(DigCube.LANDMARKS) do out[(l.extra and '(extra) ' or '')..l.name]=(placed[l.name] or 0)/n end
 return game:GetService('HttpService'):JSONEncode(out)
 ''')
 studio = apply.Studio()
@@ -29,4 +29,4 @@ try:
 finally:
     studio.close()
 print(json.dumps(rates, indent=1))
-sys.exit(0 if all(v >= MIN for v in rates.values()) else 1)
+sys.exit(0 if all(v >= MIN for k, v in rates.items() if not k.startswith('(extra)')) else 1)

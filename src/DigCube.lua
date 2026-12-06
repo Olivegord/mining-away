@@ -286,16 +286,22 @@ D.BIOMES={
 -- and the chips all take the look (Server rockBlock/skinSlab, RockGhost,
 -- DigCubeView.groundPiece).
 D.GROUNDS={
- glass={material=Enum.Material.Glass,t=.3,sheen=.22},
- salt={material=Enum.Material.Salt,t=0,sheen=0},
+-- (Owner, Dec 6: "make sure that the diamond area rocks are reflective and
+-- have a glass break sound"; "quartz should have the transparent rocks":
+-- Diamond glass is mostly mirror, Quartz salt is see-through.)
+ glass={material=Enum.Material.Glass,t=.12,sheen=.45},
+ salt={material=Enum.Material.Salt,t=.35,sheen=.05},
  wood={material=Enum.Material.Wood,t=0,sheen=0},
 }
--- The ground kind here (world x, z), or nil for plain rock.
-function D.groundAt(x: number,z: number): string?
+-- The ground kind here (world x, z), or nil for plain rock. (Was also
+-- named groundAt until Dec 6, when the owner asked again for glassy,
+-- glass-breaking Diamond: the colour groundAt further down shadowed it, so
+-- no glass, salt or wood look or sound had shown since Dec 3.)
+function D.groundKind(x: number,z: number): string?
  if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return nil end
  return D.BIOMES[D.biomeAt(x,z)[3]].ground
 end
-function D.glassAt(x: number,z: number): boolean return D.groundAt(x,z)=='glass' end
+function D.glassAt(x: number,z: number): boolean return D.groundKind(x,z)=='glass' end
 -- Dress a part as ground kind `kind` (server parts: Transparency itself).
 -- Its see-through share is kept in the GlassT attribute, so code that shows
 -- a hidden part again restores it (D.solidT) instead of making it opaque.
@@ -509,6 +515,13 @@ D.LANDMARKS={
  -- ground open for testing has a big one too; Violet keeps the colonnade.)
  {name='Aqueduct',kind=1,at={-700,-300},w=180,front=34,back=34}, -- a broken arcade of banded columns, another Ruby biome (tools/studio_aqueduct.lua)
  {name='StarSpires',kind=8,at={850,-850},w=110,front=110,back=110}, -- black spires and glowing stars, a Diamond biome (tools/studio_star_spires.lua)
+ -- (Owner, Dec 6: "for diamond add more of those structures in different
+ -- 'islands' around": copies of the same model, `model`, each in another
+ -- Diamond biome at least `apart` studs from any other of that model. They
+ -- are `extra`: placed where the Diamond ground has room, else left out.)
+ {name='StarSpires2',model='StarSpires',extra=true,apart=300,kind=8,at={850,-850},w=110,front=110,back=110},
+ {name='StarSpires3',model='StarSpires',extra=true,apart=300,kind=8,at={850,-850},w=110,front=110,back=110},
+ {name='StarSpires4',model='StarSpires',extra=true,apart=300,kind=8,at={850,-850},w=110,front=110,back=110},
  -- (Owner, Dec 6, of the broken arch: "this can also be used anywhere
  -- really": last, so it takes whatever biome the others left.)
  {name='Span',kinds={2,3,4,9,1,5,6},at={-450,300},w=130,front=40,back=40}, -- a broken arch on one ringed leg, any biome (tools/studio_span.lua)
@@ -556,13 +569,18 @@ function D.landmarkSites(): {any}
     if x0<s.rect[3] and x1>s.rect[1] and z0<s.rect[4] and z1>s.rect[2] then overlaps=true end
    end
    for _,s in ipairs(out) do if s.biome==k then overlaps=true end end -- one landmark per biome
+   if l.apart then -- copies of one model stand apart, each on its own island
+    for _,s in ipairs(out) do
+     if s.model==(l.model or l.name) and (s.x-x)^2+(s.z-z)^2<l.apart*l.apart then overlaps=true end
+    end
+   end
    for _,e in ipairs(D.EXTRACT.sites) do -- never over an extraction pad
     local m=D.EXTRACT.clear
     if e[1]>x0-m and e[1]<x1+m and e[2]>z0-m and e[2]<z1+m then overlaps=true end
    end
    if x0>-half and x1<half and z0>-half and z1<half and nx*nx+nz*nz>clear*clear and not overlaps
     and kinds[D.biomeAt(x,z)[3]] then
-    table.insert(out,{name=l.name,x=x,z=z,face={fx,fz},rect={x0,z0,x1,z1},biome=k})
+    table.insert(out,{name=l.name,model=l.model or l.name,x=x,z=z,face={fx,fz},rect={x0,z0,x1,z1},biome=k})
     placed=true
     break
    end

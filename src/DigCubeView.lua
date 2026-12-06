@@ -1162,7 +1162,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
    for _,w in ipairs(DigCube.polyWedges(poly,c.y0,c.y1)) do
     local part=fxPart(self.fx,'DigShard',color,'WedgePart');part.CastShadow=true;part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
     if fx.glass then part.Material=Enum.Material.Glass end
-    groundPiece(part,DigCube.groundAt(mid.X,mid.Z))
+    groundPiece(part,DigCube.groundKind(mid.X,mid.Z))
     local size=Vector3.new(w.size[1],w.size[2],w.size[3])
     local frame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
      Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
@@ -1298,7 +1298,7 @@ function V:pebble(poly: {{number}},c: any,mx: number,mz: number,color: Color3,f:
  for _,w in ipairs(DigCube.polyWedges(small,y0,y0+h)) do
   local part=fxPart(self.fx,'DigShard',color,'WedgePart');part.CastShadow=true;part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
   if fx.glass then part.Material=Enum.Material.Glass end
-  groundPiece(part,DigCube.groundAt(mid.X,mid.Z))
+  groundPiece(part,DigCube.groundKind(mid.X,mid.Z))
   part.Transparency=1
   local size=Vector3.new(w.size[1],w.size[2],w.size[3])
   local frame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
@@ -1404,7 +1404,7 @@ function V:dustPebble(entry: any,now: number)
   local parts={}
   for _,w in ipairs(DigCube.polyWedges(poly,y0,y0+h)) do
    local part=fxPart(self.fx,'DigShard',color,'WedgePart');part.CastShadow=true;part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
-   groundPiece(part,DigCube.groundAt(mid.X,mid.Z))
+   groundPiece(part,DigCube.groundKind(mid.X,mid.Z))
    local size=Vector3.new(w.size[1],w.size[2],w.size[3])
    local frame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
     Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
@@ -2201,7 +2201,7 @@ function V:proxyWedges(proxy: any,shapes: {any})
   for _,w in ipairs(DigCube.polyWedges(c.grown,c.y0+.02,c.y1+proxyTop(proxy.code))) do
    local part=fxPart(proxy.model,'DigCrack',c.stone,'WedgePart')
    part.CastShadow=true;part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
-   groundPiece(part,DigCube.groundAt(o.X+w.pos[1],o.Z+w.pos[3]))
+   groundPiece(part,DigCube.groundKind(o.X+w.pos[1],o.Z+w.pos[3]))
    part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
    part.CFrame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
     Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
@@ -5659,7 +5659,7 @@ function V.rockBits(at: Vector3,color: Color3,n: number,power: number?,dir: Vect
   local v=flat*r:NextNumber(5,11)*k+Vector3.yAxis*r:NextNumber(9,17)*k*(rise or 1)
   local tone=color:Lerp(r:NextNumber()<.5 and Color3.new(1,1,1) or Color3.new(0,0,0),r:NextNumber(0,.16))
   b.part.Size=Vector3.one*size;b.part.Color=tone
-  groundPiece(b.part,DigCube.groundAt(at.X,at.Z),true)
+  groundPiece(b.part,DigCube.groundKind(at.X,at.Z),true)
   b.trail.Color=ColorSequence.new(tone:Lerp(Color3.new(1,1,1),.35),tone)
   b.a0.Position=Vector3.new(0,size*.42,0);b.a1.Position=Vector3.new(0,-size*.42,0)
   b.part.CFrame=CFrame.new(at)

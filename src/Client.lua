@@ -923,7 +923,7 @@ ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=sound
  end})
 -- (Crystal ground's glass sounds: Soundscape asks the field's own DigCube.)
 soundscape.glassAt=DigCubeView.DigCube.glassAt
-soundscape.groundAt=DigCubeView.DigCube.groundAt
+soundscape.groundAt=DigCubeView.DigCube.groundKind
 -- The Stock Shop (ShopView.stock, Shops.STOCK): shells, restocked every ten
 -- minutes. Also kept on ShopView (no new local).
 ShopView.stockShop=ShopView.stock({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
