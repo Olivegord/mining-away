@@ -1,6 +1,7 @@
 -- One shared upgrade pool. Repeated picks merge into the same stack.
 -- These local tuning values travel with the saved offer, so reconnects never reroll.
-local W={PACK_BASE=20,PACK_GROWTH=1.35,LEVEL_COST=20,LEVEL_GROWTH=1.7,PRESTIGE_BASE=160}
+-- Packs: 25 Quartz, x1.45 each (Dec 6 rebalance, docs/BALANCE.md; was 20, x1.35).
+local W={PACK_BASE=25,PACK_GROWTH=1.45,LEVEL_COST=20,LEVEL_GROWTH=1.7,PRESTIGE_BASE=800}
 -- Distinct cargo IDs preserve the older mineral shops and the value of saved ore.
 W.CRYSTAL_TIERS={
  {material='Amber',name='Amber',hardness=1,value=1,cracks=3,color={255,153,20}},
@@ -20,12 +21,14 @@ for _,tier in ipairs(W.CRYSTAL_LEGACY) do W.CRYSTAL_BY_MATERIAL[tier.material]=t
 for _,tier in ipairs(W.CRYSTAL_TIERS) do
  W.CRYSTAL_BY_MATERIAL[tier.material]=tier
 end
--- Reach the first permanent gain while the first few cards still feel new.
--- Later goals ask the player to exploit the increasingly valuable deep route.
-W.PRESTIGE_GOALS={160,400,1000}
+-- Balance (Dec 6, docs/BALANCE.md): each prestige asks for a deeper dig.
+-- In the model the first comes after about 5-6 minutes of ideal play (layer
+-- 7), the next ones about a layer tier deeper each, then x2.2 per prestige.
+W.PRESTIGE_GOALS={800,4000,15000}
+W.PRESTIGE_GROWTH=2.2
 function W.prestigeGoal(completed)
- -- Existing deeper runs never lose earned eligibility during this tuning pass.
- return W.PRESTIGE_GOALS[completed+1] or math.min(1e12,math.floor(360*(1+completed)^1.35))
+ -- A run that has not prestiged yet keeps its earnings and is measured against the new goal.
+ return W.PRESTIGE_GOALS[completed+1] or math.min(1e12,math.floor(W.PRESTIGE_GOALS[#W.PRESTIGE_GOALS]*W.PRESTIGE_GROWTH^(completed+1-#W.PRESTIGE_GOALS)))
 end
 function W.permanentMiningBonus(completed)
  return .5*math.min(completed,3)+.25*math.max(0,completed-3)

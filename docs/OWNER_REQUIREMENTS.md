@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## December 6 — adjust all values
+
+"also work on adjusting all values: progression of ground thickness, damge of tools, shop pricing, etc" and "dont ask too much for permission. just keep wokring for a while". Done as a rebalance of the dig loop's numbers on branch `claude/project-thread-z5o98n`: see [BALANCE](BALANCE.md) for every knob, the before/after table and the model. Not seen in Play.
+
 ## November 23 — flat map: shops in the middle, eight plots, a flat expanse
 
 "shops in the middle, then the expanse there should be no elevation really anywhere", with "8 player plots where you can expand" around the hub; plots grow outward, and "the entire map is now a dig cube. this will require some optimization and only spawning chunks when they are needed". Direction discussed: a circular map, the shared field around the plots is effectively infinite and anyone can mine it, and a personal plot is a major upgrade. Built so far: the flat map and the ring (see PROJECT_STATE). Not built yet: the chunked whole-map dig field and any plot gameplay.

@@ -1,3 +1,12 @@
+## December 6 — dig loop rebalance (values only)
+
+Branch `claude/project-thread-z5o98n`, from a cloud session (no Studio): **not installed in shared Studio, not merged, not seen in Play.** Details and the model in [BALANCE](BALANCE.md).
+- Hardness grows x1.17 per layer (was +0.38 a layer); plain rock value is a smooth x1.45 per layer curve (`DigCube.rockValue`, was the ore tier's value / 2); bag 25 (was 10); packs 25 x1.45; prestige goals 800, 4000, 15000 then x2.2; Quartz shop power 50, backpack 45, miner laser 70; Ballcaster charges faster and pays 2x rock, Starfall charges faster, Stormcaller power .72.
+- New `tools/balance_model.py` (real modules in the Luau CLI): per-layer economics and a progression timeline. On main the model spent 75–94% of each run walking to sell and prestiged at layer 4–7; after, 44–71% and each run reaches a new ore tier.
+- `src/.luaurc` declares the `Vector3` global so `luau-analyze` passes on `Workshop.lua` (the first CI step had failed on it since Oct 25). CI still fails later on main's own failures (`progression-overhaul.spec` pickup reach, the production server bundle's 200-local limit, and others), unchanged by this branch: 15 economy and dig suites give the same results as main.
+- Tests that pinned the old prices and goals now read them from `Workshop`.
+- `tools/build.py` will report the canonical file's Sources as out of date until `tools/studio_apply.py` installs this on the owner's Mac.
+
 ## November 23 — dig field: chunks look like the ground; dig right up to the hub
 
 Owner, after Play: loaded chunks turned entirely blue ("they should look the same"), and at the edge of a loaded chunk the drones would not mine past it.

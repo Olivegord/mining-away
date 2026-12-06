@@ -52,7 +52,24 @@ D.CENTER={160,D.GROUND-D.HEIGHT,0}
 -- too. it should not melt through them super fast": 2.5x the old first layer
 -- (was .2), and steeper with depth (was .4).
 D.HP_SCALE=.5
-D.HARDNESS_PER_LAYER=.55*9/(D.LAYERS-1) -- the bottom layer takes about 6x the work of the top (per stud of rock)
+-- Balance (Dec 6, docs/BALANCE.md): hardness grows by a fixed ratio per
+-- layer instead of a fixed step, so each layer down asks for about the same
+-- extra mining power (the bottom takes about 7.7x the work of the top per
+-- stud; it was 6x on a straight line that made the middle layers the slog).
+D.HARDNESS_GROWTH=1.17
+function D.hardness(L: number): number
+ return D.HARDNESS_GROWTH^(math.max(1,L)-1)
+end
+-- Plain rock value per drop by layer, on a smooth curve (was the ore tier's
+-- value / 2: four flat Amber layers worth 1, then jumps of 4x at the Ruby,
+-- Quartz, Violet and Diamond layers). About 1.45x per layer, so the top is
+-- unchanged, the bottom is close to the old Diamond rock (128) and each
+-- layer's value per second of mining beats the one above by about 24%.
+D.ROCK_VALUE_BASE=1
+D.ROCK_VALUE_GROWTH=1.45
+function D.rockValue(L: number): number
+ return math.max(1,math.floor(D.ROCK_VALUE_BASE*D.ROCK_VALUE_GROWTH^(math.max(1,L)-1)+.5))
+end
 D.MINE_RADIUS=16 -- studs: drones only cut chunks this close to their player, so you move to keep digging
 D.BASE_CUT_AREA=48 -- square studs of top face in a chunk at cutSize 1 (about 8 studs across)
 D.MAX_CHUNK=40
@@ -192,12 +209,19 @@ end
 -- SIG: sinking, chipping, splitting, spiralling...) shows the hole under
 -- the piece instead of solid rock (owner, Nov 22: every drone did the same
 -- progression of damage).
+-- Balance (Dec 6, docs/BALANCE.md), against the throughput table that
+-- tools/test_dig_flow.py prints: Ballcaster (the first prestige's drone) was
+-- the slowest digger at 0.64x a medium Striker and half its rock, so its
+-- shot charges faster (chargeDiv 1.4 -> 2.4) and it pays 2x rock per stud
+-- (rockMul); Starfall, a rare reward at 0.94x, charges faster (1.3 -> 2.2);
+-- Stormcaller, an uncommon that out-dug Ramiel at
+-- 1.61x, power .85 -> .72 (about 1.4x).
 D.STYLES={
  Striker={code='L',kernel='beam',pick='cone',pieces='terrace',power=1,color={255,159,24},beam='Cutter',rockCarry=false},
  Charger={code='C',kernel='slam',pick='cone',size='huge',pieces='none',early=true,power=1,color={255,92,40},rockCarry=false,
   slam={hover=7,lift=13.5,windup=1.1,dive=.2,hold=.32,recover=.5,clear=1.05},quake={share=.08,radius=10,every=.5}},
- Ballcaster={code='B',kernel='shot',pick='small',size='cell',pieces='none',power=1,color={150,84,255},shape='Ball',carveAhead=true,hintBias=4,
-  shot={hover=7,chargeMin=.35,chargeMax=2,chargeDiv=1.4,rested=.4,flight=.26,recover=.15}},
+ Ballcaster={code='B',kernel='shot',pick='small',size='cell',pieces='none',power=1,color={150,84,255},shape='Ball',carveAhead=true,hintBias=4,rockMul=2,
+  shot={hover=7,chargeMin=.35,chargeMax=2,chargeDiv=2.4,rested=.4,flight=.26,recover=.15}},
  Needler={code='N',kernel='shot',pick='near',size='cell',pieces='none',power=1,color={255,195,94},shape='Dart',carveAhead=true,
   shot={hover=4.5,first=.25,rested=.6,interval=.2,windup=.05,flight=.04,adjacent=.25,deepPower=1.25,deepLayer=4,maxLive=2},
   near={radius=7,falloff=5,adjacent=6,exposed=2},hints={radius=6,max=12,life=8}},
@@ -214,11 +238,11 @@ D.STYLES={
  -- feathery trail and lands in a small blue pressure strike; it can still
  -- raise a gem a tier.
  Starforge={code='M',kernel='shot',pick='cone',size='small',pieces='none',power=.9,color={110,150,255},shape='Star',carveAhead=true,forge=.4,hintBias=3,
-  shot={hover=9,chargeMin=.45,chargeMax=1.8,chargeDiv=1.3,rested=.4,flight=.72,recover=.2}},
+  shot={hover=9,chargeMin=.45,chargeMax=1.8,chargeDiv=2.2,rested=.4,flight=.72,recover=.2}},
  Frostbite={code='I',kernel='beam',pick='cone',size='small',pieces='none',early=true,power=1,color={150,230,255},beam='Sentry',brittle={life=10,mul=.6,max=48}},
  -- Stormcaller (Resonator slot): living lightning strikes; each break
  -- still arcs on into a few small neighbours.
- Resonator={code='V',kernel='pulse',pick='cone',size='medium',pieces='none',early=true,power=.85,color={170,90,255},chain={links=3,budget=.4,maxArea=22,gap=.15},
+ Resonator={code='V',kernel='pulse',pick='cone',size='medium',pieces='none',early=true,power=.72,color={170,90,255},chain={links=3,budget=.4,maxArea=22,gap=.15},
   pulse={charge=.6,interval=1.05,bite=.38,hover=10}},
  -- Ramiel charges on its original 4.94 s clock (the glass rig's filmed beats);
  -- the bigger budget keeps its rate (cycle 3.7 s -> 6.0 s).
@@ -482,7 +506,7 @@ function D.build(seed: number,opts: any?)
    if n>.75-.12*t then
     cell.ore=math.clamp(math.floor(1+t*4.2+R(-.7,.7)),1,#D.ORES)
    end
-   local hardness=1+D.HARDNESS_PER_LAYER*(L-1)
+   local hardness=D.hardness(L)
    cell.hp=math.max(2,cell.area*(y1-y0)*D.HP_SCALE*hardness)
   end
   if yield then yield() end
@@ -795,13 +819,13 @@ end
 -- A chunk: the seed plus the closest cuttable same-layer neighbors until the
 -- top face reaches the drone's cut area. cutSize scales the chunk's width.
 -- Depth bite: harder (deeper) layers come away in smaller chunks, area times
--- (1+HARDNESS_PER_LAYER*(L-1))^-DEPTH_BITE (x0.585 at the bottom layer).
+-- D.hardness(L)^-DEPTH_BITE (x0.49 at the bottom layer).
 -- Cells in `taken` (claimed by other drones) count as gone for support.
 function D.chunk(cube: any,seed: number,cutSize: number?,taken: {[number]:any}?,random: (() -> number)?): {number}
  local cut=math.max(.5,cutSize or 1)
  local roll=random and random() or .5
  local s=cube.cells[seed]
- local bite=(1+D.HARDNESS_PER_LAYER*(s.layer-1))^-D.DEPTH_BITE
+ local bite=D.hardness(s.layer)^-D.DEPTH_BITE
  local target=D.BASE_CUT_AREA*cut*cut*(.75+.5*roll)*bite
  local ids={seed};local inside={[seed]=true};local area=s.area
  local gone=union(inside,taken)
