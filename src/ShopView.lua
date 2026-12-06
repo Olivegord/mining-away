@@ -599,9 +599,26 @@ function V.stock(o)
   plain(cell,(line.title:gsub(' Shell$','')),24,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+40),Size=UDim2.new(1,-PAD*2,0,28),ZIndex=8})
   plain(cell,line.blurb,15,INK,{Name='Blurb',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+70),Size=UDim2.new(1,-PAD*2,0,34),
    TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=8})
-  row.buy=Flat.button(cell,{text='',textSize=20,size=UDim2.new(1,-PAD*2,0,44),mesh='mint',font=Flat.HEAVY,onClick=function() buy(row) end})
-  row.buy.root.Name='Buy';row.buy.root.AnchorPoint=Vector2.new(0,1);row.buy.root.Position=UDim2.new(0,PAD,1,-PAD);row.buy.root.ZIndex=8
-  row.buy.label.ZIndex=10
+  -- The price (owner, Dec 6: "remove the border on the price text and just
+  -- make it bigger and have a gradient"): no block, large words that run
+  -- from ink down into the card's own colour, deep; red when you cannot
+  -- pay. The words are the button.
+  do
+   local b=fnew('TextButton',cell,{Name='Buy',Text='',AutoButtonColor=false,BackgroundTransparency=1,AnchorPoint=Vector2.new(0,1),
+    Position=UDim2.new(0,PAD,1,-PAD+6),Size=UDim2.new(1,-PAD*2,0,52),ZIndex=8,Selectable=true})
+   local label=plain(b,'',40,WHITE,{Name='Price',Size=UDim2.fromScale(1,1),ZIndex=10})
+   label.TextColor3=WHITE
+   local grad=fnew('UIGradient',label,{Rotation=90})
+   fnew('UIScale',b,{})
+   b.Activated:Connect(function() buy(row) end)
+   local can=ColorSequence.new(INK,color:Lerp(Color3.new(0,0,0),.55))
+   local cannot=ColorSequence.new(Color3.fromRGB(214,40,56),Color3.fromRGB(120,16,40))
+   row.buy={root=b,label=label,set=function(text,afford)
+    if text then label.Text=text end
+    if afford~=nil then grad.Color=afford and can or cannot end
+   end}
+   row.buy.set(nil,true)
+  end
   -- Why you cannot buy one that is there (locked, you have the most): plain words where the button was.
   row.why=plain(cell,'',14,INK,{Name='Why',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
    Position=UDim2.new(0,PAD,1,-PAD),Size=UDim2.new(1,-PAD*2,0,44),TextWrapped=true,ZIndex=8,Visible=false})
@@ -665,10 +682,7 @@ function V.stock(o)
    local gone=why=='Not in stock' or why=='Sold out'
    row.why.Visible=not on and not gone
    row.why.Text=(on or gone) and '' or whyText
-   row.buy.label.TextSize=22
-   row.buy.set(nil,DEEP,afford and Flat.ON_MESH.mint or (on and RED or WHITE),afford)
-   row.buy.root.BackgroundTransparency=afford and 0 or .35
-   row.buy.label.TextTransparency=(on or afford) and 0 or .5
+   row.buy.set(nil,afford)
    -- (Nothing for you this round: the card goes grey, the shell faint.)
    if row.on~=on then
     row.on=on
