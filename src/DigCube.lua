@@ -485,16 +485,32 @@ end
 -- authored spot, `at`); every server picks one biome of its `kind` from the
 -- world seed and the server moves the model to that biome's middle, turned
 -- to the nearest quarter facing the hub. Server and clients get the same
--- site with nothing sent. The footprint is never dug (Server), and no ore
--- spire (OreSpires) or grass bit (BiomeDecor) lands on it.
+-- site with nothing sent. No ore spire (OreSpires) or grass bit
+-- (BiomeDecor) lands on the footprint. (Owner, Dec 6: "all structures
+-- should extend underground ... remove any flat bases ... EXTEND the models
+-- to go down like 5 layers! so you can mine under and even around them
+-- without it looking funky": every model reaches LANDMARK_ROOT under the
+-- ground, below the dig's floor, and the footprint digs like anywhere else;
+-- only the landing is never dug, D.neverDug.)
+--  kind: the biome kind it stands in, or kinds: any of these (one landmark
+--  per biome either way).
 --  at: the authored base point (x, z); local frame -Z faces the hub.
 --  w: half the footprint across (local X); front, back: how far it reaches
 --  toward the hub and away (local -Z and +Z).
 D.LANDMARKS={
- {name='Colonnade',kind=1,at={-700,120},w=140,front=84,back=38}, -- the ruined arches, a Ruby biome (tools/studio_colonnade.lua)
- {name='Aqueduct',kind=1,at={-700,-300},w=180,front=34,back=34}, -- a broken arcade of banded columns, another Ruby biome (tools/studio_aqueduct.lua)
+ -- (Owner, Dec 6: "these will be in the ruby area. the purple area will hold
+ -- the arches currently in ruby": the leaning pillars are Ruby's, the arches
+ -- Violet's.)
+ {name='Pillars',kind=1,at={-700,500},w=150,front=56,back=70}, -- two leaning notched pillars, fallen slabs, small ruins, a Ruby biome (tools/studio_pillars.lua)
+ {name='Lancets',kind=5,at={-450,-450},w=80,front=56,back=42}, -- a gothic window frame and its smaller twin, a Quartz biome (tools/studio_lancets.lua)
+ {name='Colonnade',kind=6,at={-700,120},w=140,front=84,back=38}, -- the ruined arches, a Violet biome (tools/studio_colonnade.lua)
+ {name='Aqueduct',kind=6,at={-700,-300},w=180,front=34,back=34}, -- a broken arcade of banded columns, another Violet biome (tools/studio_aqueduct.lua)
  {name='StarSpires',kind=8,at={850,-850},w=110,front=110,back=110}, -- black spires and glowing stars, a Diamond biome (tools/studio_star_spires.lua)
+ -- (Owner, Dec 6, of the broken arch: "this can also be used anywhere
+ -- really": last, so it takes whatever biome the others left.)
+ {name='Span',kinds={2,3,4,9,1,5,6},at={-450,300},w=130,front=40,back=40}, -- a broken arch on one ringed leg, any biome (tools/studio_span.lua)
 }
+D.LANDMARK_ROOT=24 -- studs every landmark reaches under D.GROUND (the dig is D.HEIGHT, about 19.6, deep)
 D.LANDMARK_SALT=27112026
 local landmarkCache: {any}?=nil
 local landmarkFor: number?=nil
@@ -509,7 +525,9 @@ function D.landmarkSites(): {any}
  for li,l in ipairs(D.LANDMARKS) do
   local R=D.rng(math.floor(math.abs(D.biomeSeed or 0))%2147483000+D.LANDMARK_SALT+li*7919)
   local picks={}
-  for k,seed in ipairs(D.BIOME_SEEDS) do if seed[3]==l.kind and k~=D.HUB_K then table.insert(picks,k) end end
+  local kinds={}
+  for _,kd in ipairs(l.kinds or {l.kind}) do kinds[kd]=true end
+  for k,seed in ipairs(D.BIOME_SEEDS) do if kinds[seed[3]] and k~=D.HUB_K then table.insert(picks,k) end end
   -- shuffle, then take the first that fits
   for i=#picks,2,-1 do local j=math.floor(R(1,i+.999));picks[i],picks[j]=picks[j],picks[i] end
   local placed=false
@@ -540,7 +558,7 @@ function D.landmarkSites(): {any}
     if e[1]>x0-m and e[1]<x1+m and e[2]>z0-m and e[2]<z1+m then overlaps=true end
    end
    if x0>-half and x1<half and z0>-half and z1<half and nx*nx+nz*nz>clear*clear and not overlaps
-    and D.biomeAt(x,z)[3]==l.kind then
+    and kinds[D.biomeAt(x,z)[3]] then
     table.insert(out,{name=l.name,x=x,z=z,face={fx,fz},rect={x0,z0,x1,z1},biome=k})
     placed=true
     break
@@ -570,6 +588,12 @@ function D.landmarkMove(name: string): CFrame?
  end
  return nil
 end
+-- Ground that is never dug: the landing plot alone (landmarks dig, above).
+function D.neverDug(x: number,z: number,margin: number?): boolean
+ local m=margin or 0
+ return D.LANDING~=nil and D.HUB_GROUND_R<=0 and x*x+z*z<(D.LANDING.r+m)^2
+end
+-- On the landing or a landmark's footprint (what decor and spires keep off).
 function D.inLandmark(x: number,z: number,margin: number?): boolean
  local m=margin or 0
  if D.LANDING and D.HUB_GROUND_R<=0 and x*x+z*z<(D.LANDING.r+m)^2 then return true end

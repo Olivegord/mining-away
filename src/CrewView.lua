@@ -867,7 +867,7 @@ function View:biteShovel(s)
   return
  end
  local dig=self.refs.dig and self.refs.dig()
- -- The landing plot and the landmarks are never dug (DigCube.inLandmark,
+ -- The landing plot is never dug (DigCube.neverDug,
  -- Server F.blocked). Blind playtest, Dec 5: a blow there still threw up
  -- meadow rock that the vacuum took and the bag never got. Now it rings
  -- off the stone and says so.

@@ -4063,10 +4063,10 @@ do
   if f.part and f.part:IsA('BasePart') then box(f.part.CFrame,f.part.Size,4) end
  end
  -- Landmarks (Map.Landmarks, DigCube.LANDMARKS): each moves from its
- -- authored spot to this server's site in a biome of its kind and stands
- -- on solid ground. One with no site this server is put away.
+ -- authored spot to this server's site in a biome of its kind. One with no
+ -- site this server is put away. Their footprints dig like any ground: the
+ -- models reach DigCube.LANDMARK_ROOT under it (owner, Dec 6).
  local marks=scene.map and scene.map:FindFirstChild('Landmarks')
- for _,s in ipairs(DigCube.landmarkSites()) do table.insert(F.blocked,s.rect) end
  for _,l in ipairs(DigCube.LANDMARKS or {}) do
   local m=marks and marks:FindFirstChild(l.name)
   if m and m:IsA('Model') then
@@ -6550,7 +6550,7 @@ function scene.itemUse(p,payload)
  if flat>Items.THROW+2 or math.abs(point.Y-root.Position.Y)>40 then return end
  -- (Blind playtest, Dec 5: a Gravity Well thrown onto the landing plot took
  -- its charge and did nothing. Where its whole reach is ground that is
- -- never dug, DigCube.inLandmark, it is not spent.)
+ -- never dug, DigCube.neverDug, it is not spent.)
  do
   local reach=math.max(tonumber(item.radius) or 0,tonumber(item.reach) or 0)
   local at=point
@@ -6560,7 +6560,7 @@ function scene.itemUse(p,payload)
    dir=dir.Magnitude>1e-3 and dir.Unit or Vector3.zAxis
    at=root.Position+dir*(3+(tonumber(item.length) or 0));reach=0
   end
-  if DigCube.inLandmark(at.X,at.Z,-reach) and DigCube.inLandmark(point.X,point.Z,-reach) then
+  if DigCube.neverDug(at.X,at.Z,-reach) and DigCube.neverDug(point.X,point.Z,-reach) then
    p.itemAt=now+.35
    notice(p,'Solid stone here · use it out on the grass');return
   end
