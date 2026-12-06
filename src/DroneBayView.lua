@@ -498,7 +498,10 @@ end
 -- A square's face (owner, Dec 6: "make the bg color just a gradient. so
 -- most cells are grey, but the bottom 3rd is the color"): the grey paper
 -- mesh, its colour rising softly from the foot ("make teh gradient
--- smoother": eased over the lower two thirds, no band), then the depth stack, whose side
+-- smoother"; then "make it on the edges too ... still vertical gradient
+-- too over the entire thing. so no gradient at top. but do add edges": grey
+-- at the top, the colour building down the whole height, and a band of it
+-- round the edges), then the depth stack, whose side
 -- band takes the colour too. Again on the same square: only recoloured.
 local CELL_GREY=Color3.fromRGB(214,210,206)
 local function cellFace(F,b,color)
@@ -506,10 +509,15 @@ local function cellFace(F,b,color)
  if not f then
   F.vivid(b,CELL_GREY,true)
   f=F.new('Frame',b,{Name='Foot',BorderSizePixel=0,Size=UDim2.fromScale(1,1),ZIndex=b.ZIndex,Active=false})
-  F.new('UIGradient',f,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.35,1),NumberSequenceKeypoint.new(0.431,0.927),NumberSequenceKeypoint.new(0.512,0.785),NumberSequenceKeypoint.new(0.594,0.61),NumberSequenceKeypoint.new(0.675,0.426),NumberSequenceKeypoint.new(0.756,0.256),NumberSequenceKeypoint.new(0.838,0.119),NumberSequenceKeypoint.new(0.919,0.031),NumberSequenceKeypoint.new(1,0)})})
+  F.new('UIGradient',f,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.2,.96),
+   NumberSequenceKeypoint.new(.4,.84),NumberSequenceKeypoint.new(.6,.62),NumberSequenceKeypoint.new(.8,.32),NumberSequenceKeypoint.new(1,.05)})})
+  -- Its colour along the edges too, just inside the ink outline.
+  local edge=F.new('Frame',b,{Name='ColorEdge',BackgroundTransparency=1,Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-16),ZIndex=b.ZIndex+1,Active=false})
+  F.new('UIStroke',edge,{Name='Line',Thickness=5,Transparency=0,LineJoinMode=Enum.LineJoinMode.Miter,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
   F.depth(b,{pattern=false,outline=3,side=8,color=CELL_GREY})
  end
  f.BackgroundColor3=color
+ local edge=b:FindFirstChild('ColorEdge');if edge then edge.Line.Color=color end
  local d=b:FindFirstChild('Depth')
  local side=d and d:FindFirstChild('Side');if side then side.BackgroundColor3=color:Lerp(Color3.new(0,0,0),.35) end
  local step=d and d:FindFirstChild('Step');if step then step.BackgroundColor3=color:Lerp(Color3.new(0,0,0),.6) end
