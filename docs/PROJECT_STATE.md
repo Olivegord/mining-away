@@ -2,7 +2,8 @@
 
 Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). Sources only. **Compiled in Studio (`tools/studio_compile_check.py`), not played by an agent, not published.**
 
-- **Fall** (`SkyStation.space`, `FunFX.writeLight`): the space/day skybox swap is under a veil in the air's colour (`S.VEIL`, gui `SkyVeil`) with the haze raised through the band (`Fun.SWAP_HAZE`); nothing changes on the deck or the ground. Band 640 to 300 (was 380). Far Lands dust comes in with height.
+- **Fall** (`SkyStation.fall`, `S.WHITE`, gui `DropWhite`): leaving the deck the screen fades to white, you sink slowly under it while the ground streams and builds (1.3 s at least, 4 at most) and the sky becomes the day sky (`S.dropped`), then it clears and the freefall starts. The haze-and-veil first try is removed. Far Lands dust comes in with height.
+- **Title** (`BootScreen`): PLAY is hidden a beat after the click (its ink outlines did not fade with its words); the screen is released after 3 s of fly-in at the latest.
 - **Intro line** (`TutorialView`): shows `T.LINE_HOLD` (7 s) after its words change, then slides away; "Jump down the hole" only while you are on the deck.
 - **Pads** (`SkyStation.mount/step/padGlow`, `Flat.prompts`): a `LiftPad` hold prompt (E, `DigCube.EXTRACT.hold`); the ring fills while held. Standing, the landing grace, the still rule and the intro's dead pads are gone. `Flat.prompts` now holds for any prompt with a HoldDuration and draws a fill bar.
 - **Map** (`DigCube.useBiomes`, `BIOME_RING={470,750}`, `connectBiomes`): Amber ring, then Amber/Ruby/Quartz spokes (Ruby holds Violet's), Violet past 750; wobbles halved, patches gone, each kind made one piece. Preview: `docs/review/media/map-rings-preview.png` (a Python port of the generator, three seeds).

@@ -416,6 +416,15 @@ local function step(dt)
     fade(ui.brandParts,out);fade(ui.play,out)
     depthShown(ui,false)
     ui.button.Position=UDim2.fromOffset(W/2,PLAY_Y+6)
+    -- (Owner, Dec 6: "the drone revolution start button stays there; it
+    -- should go away after you click". The words' ink outlines (UIStroke)
+    -- do not fade with their text, so PLAY and the key stood there in
+    -- outline through the whole fly-in. The button is pressed for a beat
+    -- and gone; the name is gone with its fade.)
+    if now-s.flyAt>.12 then ui.button.Visible=false end
+    if out>=1 then ui.brand.Visible=false end
+    -- (and whatever the camera does, the screen never outstays the flight)
+    if now-s.flyAt>3 and not s.landAt then release();return end
    end
   end
  end

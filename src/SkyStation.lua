@@ -317,6 +317,13 @@ S.CHUTE_RESPONSE=2.2
 S.YANK=7              -- how fast the canopy kills the freefall speed (1/s)
 S.FOV_WIDE=20         -- degrees added at full freefall speed
 S.SHAKE=.035          -- radians, the jolt at deploy
+-- The drop starts in white (owner, Dec 6: "just make it fade to white for a
+-- while as it loads teh ground, and then you fall down"). Leaving the deck
+-- the screen goes white over `fadeIn`; you sink at `fall` studs/s under it
+-- while the ground streams in and the dig field builds round where you will
+-- land (at least `hold` seconds, `max` at most) and the sky becomes the day
+-- sky; then it clears over `fadeOut` and the freefall begins.
+S.WHITE={fadeIn=.35,hold=1.3,max=4,fadeOut=.7,fall=10}
 -- The camera's weight in the fall (owner, Dec 4 later: "when falling the
 -- camera should lag behind a bit, and when the parachute is deployed the
 -- camera slows much less than the player so the player gets closer to the
@@ -378,6 +385,12 @@ function S.fall(D,player)
  local shake=0
  local chute,weld,hip=nil,nil,nil
  local steer=Vector3.zero
+ local white={at=nil,out=nil,ready=false}
+ local whiteGui=Instance.new('ScreenGui');whiteGui.Name='DropWhite';whiteGui.IgnoreGuiInset=true;whiteGui.ResetOnSpawn=false
+ whiteGui.DisplayOrder=50;whiteGui.Enabled=false
+ local whiteFrame=Instance.new('Frame');whiteFrame.Size=UDim2.fromScale(1,1);whiteFrame.BorderSizePixel=0
+ whiteFrame.BackgroundColor3=Color3.new(1,1,1);whiteFrame.BackgroundTransparency=1;whiteFrame.Active=false;whiteFrame.Parent=whiteGui
+ whiteGui.Parent=player:WaitForChild('PlayerGui')
  local function stow()
   local m,h=chute,hip
   chute,weld,hip=nil,nil,nil
@@ -389,10 +402,10 @@ function S.fall(D,player)
   end
  end
  local function finish()
-  if state~='none' then stow();spring=true end
+  if state~='none' then stow();spring=true;S.dropped=nil end
   state='none'
  end
- player.CharacterAdded:Connect(function() if chute then chute:Destroy() end;chute,weld,hip=nil,nil,nil;state='none';fov.x,fov.v,spring=0,0,false;camera.FieldOfView=baseFov end)
+ player.CharacterAdded:Connect(function() if chute then chute:Destroy() end;chute,weld,hip=nil,nil,nil;state='none';fov.x,fov.v,spring=0,0,false;camera.FieldOfView=baseFov;white.at=nil;S.dropped=nil end)
  local lag={off=0,v=nil} -- studs back along the view line, and the camera's own fall speed
  RunService:BindToRenderStep('SkyChuteShake',Enum.RenderPriority.Camera.Value+1,function(dt)
   dt=math.min(dt,.1)
@@ -436,6 +449,22 @@ function S.fall(D,player)
    camera.FieldOfView=baseFov+fov.x
    if math.abs(fov.x)<.05 and math.abs(fov.v)<.05 then spring=false;fov.x,fov.v=0,0;camera.FieldOfView=baseFov end
   end
+  -- the drop's white (S.WHITE)
+  local W=S.WHITE
+  local wa=0
+  if white.at then
+   local e=os.clock()-white.at
+   local pending=player:GetAttribute('MA_GroundPending')
+   local built=type(pending)~='number' or pending<=0
+   if not white.out and ((e>=W.fadeIn+W.hold and white.ready and built) or e>W.max) then white.out=os.clock() end
+   if white.out then
+    wa=1-math.clamp((os.clock()-white.out)/W.fadeOut,0,1)
+    if wa<=0 then white.at=nil;white.out=nil end
+   else wa=math.clamp(e/W.fadeIn,0,1) end
+   if wa>=1 then S.dropped=true end
+  end
+  whiteFrame.BackgroundTransparency=1-wa*wa*(3-2*wa)
+  if whiteGui.Enabled~=(wa>0) then whiteGui.Enabled=wa>0 end
   local ch=player.Character
   local hr=ch and ch:FindFirstChild('HumanoidRootPart') :: BasePart?
   local hum=ch and ch:FindFirstChildOfClass('Humanoid')
@@ -450,7 +479,18 @@ function S.fall(D,player)
   if state=='none' then
    if pos.Y<D.STATION.y-6 and D.inSky(pos.Y) and v.Y<-1 and above>S.DEPLOY_AT+30 then
     state='freefall';baseFov=camera.FieldOfView;spring=false;fov.x,fov.v=0,0
+    white.at=os.clock();white.out=nil;white.ready=false
+    local under=Vector3.new(pos.X,D.GROUND,pos.Z)
+    task.spawn(function()
+     pcall(function() player:RequestStreamAroundAsync(under,3) end)
+     white.ready=true
+    end)
    else return end
+  end
+  if state=='freefall' and white.at and not white.out then
+   -- under the white: a slow sink, nothing else, until it clears
+   hr.AssemblyLinearVelocity=Vector3.new(v.X*(1-math.min(1,dt*3)),-W.fall,v.Z*(1-math.min(1,dt*3)))
+   return
   end
   if state=='freefall' then
    local vy=math.max(v.Y-(S.FREEFALL_ACCEL-workspace.Gravity)*dt,-S.FREEFALL)
@@ -493,17 +533,12 @@ end
 -- change is the skybox": the light bend in Fun.writeLight on
 -- lightState.spaceShare is off (Fun.SPACE_LIGHT).
 -- (Owner, Dec 6: "there are still sharp enviromental effect transitions
--- when falling. NO NO NO". With the light bend off, the skybox swap halfway
--- down was a bare cut from space to day. A skybox cannot be cross-faded, so
--- the cut is covered: through the band the air hazes over (Fun.SWAP_HAZE in
--- writeLight, nothing at either end, so the deck and the ground keep the
--- one lighting) and a veil in the air's own colour comes up over the view,
--- whole for the moment of the swap and gone again below: you fall through
--- a bank of haze. The band is longer too (SPACE_LOW 380 -> 300). The Far
--- Lands' dust comes in with height as well (BorderField), not at a line.)
+-- when falling. NO NO NO"; of a first try, a haze and a veil through the
+-- middle of the fall: "remove the fog thing. just make it fade to white for
+-- a while as it loads teh ground, and then you fall down etc". The drop
+-- starts in white (S.fall, S.WHITE): the sky changes under it, S.dropped.)
 S.SPACE_HIGH=640
 S.SPACE_LOW=300
-S.VEIL={gain=1.25,power=1.3,white=.2}
 S.SKY={up='rbxassetid://121399825219903',dn='rbxassetid://136826995409860',ft='rbxassetid://81415758691603',
  bk='rbxassetid://106375752760426',lf='rbxassetid://129481931241320',rt='rbxassetid://77782236609723'}
 function S.space(D,player,fun)
@@ -516,22 +551,6 @@ function S.space(D,player,fun)
  local shelved={}
  local up=false
  local wroteAlt=0
- local veilGui=Instance.new('ScreenGui');veilGui.Name='SkyVeil';veilGui.IgnoreGuiInset=true;veilGui.ResetOnSpawn=false
- veilGui.DisplayOrder=-10;veilGui.Enabled=false
- local veil=Instance.new('Frame');veil.Size=UDim2.fromScale(1,1);veil.BorderSizePixel=0;veil.BackgroundTransparency=1;veil.Active=false;veil.Parent=veilGui
- veilGui.Parent=player:WaitForChild('PlayerGui')
- local function swap(want)
-  if want==up then return end
-  up=want
-  if want then
-   for _,c in ipairs(Lighting:GetChildren()) do if c:IsA('Sky') then c.Parent=shelf;table.insert(shelved,c) end end
-   sky.Parent=Lighting
-  else
-   sky.Parent=shelf
-   for _,c in ipairs(shelved) do if c.Parent==shelf then c.Parent=Lighting end end
-   table.clear(shelved)
-  end
- end
  RunService.RenderStepped:Connect(function()
   local cam=workspace.CurrentCamera
   local y=cam and cam.CFrame.Position.Y or 0
@@ -543,16 +562,8 @@ function S.space(D,player,fun)
   fun.lightState.altitude=alt
   -- (a held light preset is not rewritten every frame: write it as you rise or fall)
   if math.abs(alt-wroteAlt)>2 and fun.lightState.last and fun.writeLight then wroteAlt=alt;pcall(fun.writeLight,fun.lightState.last) end
-  swap(t>.5)
-  -- the veil over the swap (S.VEIL)
-  local mid=4*t*(1-t)
-  local a=math.clamp(S.VEIL.gain*mid^S.VEIL.power,0,1)
-  if a>.004 then
-   local air=Lighting:FindFirstChildOfClass('Atmosphere')
-   veil.BackgroundColor3=(air and air.Color or Color3.fromRGB(200,220,246)):Lerp(Color3.new(1,1,1),S.VEIL.white)
-   veil.BackgroundTransparency=1-a
-   if not veilGui.Enabled then veilGui.Enabled=true end
-  elseif veilGui.Enabled then veilGui.Enabled=false end
+  -- (under the drop's white the day sky is already in: S.dropped)
+  swap(t>.5 and not S.dropped)
  end)
 end
 
