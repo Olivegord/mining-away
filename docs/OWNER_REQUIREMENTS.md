@@ -2,6 +2,8 @@
 
 "shops are HORRIBLE. they just have a bunch of slop squares and unreadible upgrades for a roblox game. look at how to do this better. do lOTS of research and fix hte shops"; then "next, go rework the drone inventory equp stand. actually make that ui and not location bsed and rework that UI completely to be better and not suck"; "take inspiratin from bee swarm simulator upgrades and stuff".
 
+Then, of the bay: "these squares look bare. make sure most squares have some kind of outline. preferably the 3d treatment. also rework the inventory thing so that there is less wasted space by making EVERYTHING fit on the left side, and just have a divider box that says shells or formulas and then it keeps going in that grid.there are tabs at the top to quick scroll too. also extend that grid left, and also right by pushing the detail tab to the edge. also remove that buy drone thing? thatas just the shop"; "those dividers are TOO big and imposing. just lines"; "also for those cells. make the bg color just a gradient. so most cells are grey, but the bottom 3rd is the color"; "make teh gradient smoother".
+
 Read: "the shops" are the four gear shops (Basic to Master), whose cells were the squares and the unreadable lines; the Shell Shop was reworked earlier the same day and was left. The "drone inventory equip stand" is the Drone Bay. Built in PROJECT_STATE.
 
 ## December 6 (landmarks) — Ruby pillars, Quartz lancets, a broken arch anywhere, everything underground
