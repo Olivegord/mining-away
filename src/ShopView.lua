@@ -549,16 +549,12 @@ function V.stock(o)
  end
  -- A card's fall of colour: its rarity light at the top, itself, then dark.
  local function fall(color)
-  return ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.38)),ColorSequenceKeypoint.new(.34,color),
-   ColorSequenceKeypoint.new(.66,color:Lerp(PALE,.78)),ColorSequenceKeypoint.new(1,PALE)})
+  -- (Dec 6: the card's colour is its rarity and nothing else says it, so
+  -- the colour holds most of the way down.)
+  return ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.3)),ColorSequenceKeypoint.new(.5,color),
+   ColorSequenceKeypoint.new(1,color:Lerp(PALE,.6))})
  end
  local SLATE=Color3.fromRGB(150,158,178)
- local function chip(cell,text,right)
-  local c=fnew('Frame',cell,{BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,AnchorPoint=Vector2.new(right and 1 or 0,0),
-   Position=right and UDim2.new(1,-10,0,10) or UDim2.fromOffset(10,10),Size=UDim2.fromOffset(0,22),AutomaticSize=Enum.AutomaticSize.X,ZIndex=8})
-  fnew('UIPadding',c,{PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)})
-  return plain(c,text,13,INK,{FontFace=Flat.MONO_BOLD,Size=UDim2.fromOffset(0,22),AutomaticSize=Enum.AutomaticSize.X,ZIndex=9})
- end
  for i,line in ipairs(Shops.STOCK) do
   local tier=Shops.STOCK_TIERS[line.tier]
   -- (Common's white would be a white card: it is slate.)
@@ -573,7 +569,16 @@ function V.stock(o)
    row.view.angle=.75+i*.2
    row.view.aspect=(CW-16)/STAGE
   end
-  chip(cell,string.upper(tier.name),false)
+  -- (Fifth look, owner, Dec 6: "shell shop is too darn complicated. this is
+  -- roblox ... too many elements. for example there should be NO cell for
+  -- rarity. just the bg should denote that. it should never say none or 2
+  -- left in the top right. if out of stock, just dont have that cell, and
+  -- if in stock it should be large borderless text that says like 5X for
+  -- the stock. also dont make them grey if they are out of stock. just
+  -- dimmed so you can still see rarity". A card is its rarity's colour, the
+  -- shell, the cores it needs, its name, one line, and the price. In stock
+  -- it says how many, 5X, large, top right; out of stock it says nothing,
+  -- has no button and is dimmed, its colour still there.)
   -- The cores its drone needs (owner, Dec 6: "after you unlock drone merging
   -- in the shell shop the amount of cores each drone needs is shown there
   -- with large circles"): as many circles, in the colour of the core that
@@ -589,15 +594,18 @@ function V.stock(o)
    row.cores.set(need,24,CW-PAD*2,nil,colors)
   end
   -- What this round left you.
-  row.left=chip(cell,'',true)
-  plain(cell,(line.title:gsub(' Shell$','')),24,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+40),Size=UDim2.new(1,-PAD*2-64,0,28),ZIndex=8})
-  row.own=plain(cell,'',14,INK,{Name='Own',FontFace=Flat.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
-   Position=UDim2.new(1,-PAD,0,STAGE+46),Size=UDim2.fromOffset(64,20),ZIndex=8})
+  row.left=plain(cell,'',30,INK,{Name='Stock',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
+   Position=UDim2.new(1,-PAD,0,8),Size=UDim2.fromOffset(96,34),ZIndex=9})
+  plain(cell,(line.title:gsub(' Shell$','')),24,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+40),Size=UDim2.new(1,-PAD*2,0,28),ZIndex=8})
   plain(cell,line.blurb,15,INK,{Name='Blurb',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+70),Size=UDim2.new(1,-PAD*2,0,34),
    TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=8})
   row.buy=Flat.button(cell,{text='',textSize=20,size=UDim2.new(1,-PAD*2,0,44),mesh='mint',font=Flat.HEAVY,onClick=function() buy(row) end})
   row.buy.root.Name='Buy';row.buy.root.AnchorPoint=Vector2.new(0,1);row.buy.root.Position=UDim2.new(0,PAD,1,-PAD);row.buy.root.ZIndex=8
   row.buy.label.ZIndex=10
+  -- Why you cannot buy one that is there (locked, you have the most): plain words where the button was.
+  row.why=plain(cell,'',14,INK,{Name='Why',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
+   Position=UDim2.new(0,PAD,1,-PAD),Size=UDim2.new(1,-PAD*2,0,44),TextWrapped=true,ZIndex=8,Visible=false})
+  row.dim=fnew('Frame',cell,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),BackgroundTransparency=1,ZIndex=11,Active=false})
   -- (A buy, a restock: the card flashes white.)
   row.flash=fnew('Frame',cell,{Name='Flash',Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=12,Active=false})
   local function point(on) row.hover=on;tween(cell,.2,{Position=row.base+UDim2.fromOffset(0,on and -8 or 0)}) end
@@ -639,10 +647,8 @@ function V.stock(o)
    -- (A new start's shells open one at a time: a locked one is grey, its
    -- shell faint, and says so.)
    local locked=why=='Locked'
-   row.left.Text=on and (left..' LEFT') or locked and 'LOCKED' or 'NONE'
-   row.left.TextColor3=on and INK or locked and INK or Color3.fromRGB(190,40,52)
-   local entry=Shops.GEAR_BY_ID[line.gear]
-   row.own.Text=locked and '' or line.starter and ('GOT '..Shops.gearLevel(p,line.gear)) or ('OWN '..Shops.gearLevel(p,line.gear)..'/'..entry.max)
+   -- (How many the shelf has for you, 5X; the always-there Mining Shell says nothing.)
+   row.left.Text=(on and not line.starter) and (left..'X') or ''
    local afford=on and balance()>=price
    -- The button is the price: mint when you can pay, dark with the price in
    -- red when you cannot, and why when there is none for you.
@@ -654,19 +660,21 @@ function V.stock(o)
      if l.id==line.id and Shops.STOCK[i-1] then whyText='BUY '..string.upper((Shops.STOCK[i-1].title:gsub(' Shell$','')))..' FIRST' end
     end
    end
-   if not self.pending[line.id] then row.buy.set(on and Flat.money(price) or whyText) end
-   row.buy.label.TextSize=on and 22 or 14
+   if not self.pending[line.id] then row.buy.set(on and Flat.money(price) or '') end
+   row.buy.root.Visible=on
+   local gone=why=='Not in stock' or why=='Sold out'
+   row.why.Visible=not on and not gone
+   row.why.Text=(on or gone) and '' or whyText
+   row.buy.label.TextSize=22
    row.buy.set(nil,DEEP,afford and Flat.ON_MESH.mint or (on and RED or WHITE),afford)
    row.buy.root.BackgroundTransparency=afford and 0 or .35
    row.buy.label.TextTransparency=(on or afford) and 0 or .5
    -- (Nothing for you this round: the card goes grey, the shell faint.)
    if row.on~=on then
     row.on=on
-    row.grad.Color=fall(on and row.color or OFF)
-    if row.view then
-     tween(row.view.vp,.3,{ImageTransparency=on and 0 or .5})
-     Bay.rim(row.view,on and Color3.new(1,1,1) or nil,.35)
-    end
+    -- (Dimmed, not grey: its rarity's colour is still there.)
+    tween(row.dim,.3,{BackgroundTransparency=on and 1 or .5})
+    if row.view then Bay.rim(row.view,on and Color3.new(1,1,1) or nil,.35) end
    end
   end
  end
