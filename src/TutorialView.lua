@@ -38,7 +38,7 @@ T.STEPS={
  {text='Your bag is full',sub='Press E at the sell station',target='Sell'},
  {text='Buy your first drone',sub='At the drone bay',target='Bay'},
  {text='Buy it a Mining Shell',sub='At the shell shop',target='Stock'},
- {text='Put the shell on your drone',sub='At the drone bay',target='Bay'},
+ {text='Put the shell on your drone',sub='Press BAY, or go to the drone bay',target='Bay'},
  -- (Blind playtest, Dec 5: "Something is in the rock" named nothing to do;
  -- the item lay there unnoticed through a whole round of digging.)
  {text='Dig with the pickaxe',sub='It knocks an item loose · walk over it',target='field'},
