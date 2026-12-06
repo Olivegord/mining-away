@@ -122,6 +122,9 @@ def module_bundle(names):
    code=code.replace("require('./FunFX')",'(function()\n'+(ROOT/'src/FunFX.lua').read_text()+'\nend)()')
   if name=='HelperView':
    code=code.replace("require('./Rope')",'(function()\n'+(ROOT/'src/Rope.lua').read_text()+'\nend)()')
+  if name=='DroneNap':
+   # Each shell's body, tricks and voice (DroneMoods), reached as Presentation.Nap.Moods.
+   code=code.replace("require('./DroneMoods')",'(function()\n'+(ROOT/'src/DroneMoods.lua').read_text()+'\nend)()')
   if name=='OreSpireView':
    code=code.replace("require('./OreSpires')",'(function()\n'+(ROOT/'src/OreSpires.lua').read_text().replace('--!strict\n','')+'\nend)()')
   if name=='GemNodeView':

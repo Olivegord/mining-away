@@ -175,9 +175,52 @@ function F.swarmTraits(id)
  -- those drones don't end up with almost identical speeds and heights.
  seed=(bit32.bxor(seed,bit32.rshift(seed,16))*159733)%2147483647
  seed=(bit32.bxor(seed,bit32.rshift(seed,13))*224081)%2147483647
+ -- (Owner, Dec 6: "when walking, drones should have different reaction
+ -- times and distances so that they dont all move like one structure. some
+ -- should be faster, slower ... so they behave like a real swarm".) speed
+ -- spreads .8 to 1.2 (was .87 to 1.13); react is how late it notices you
+ -- move, in seconds (F.leaderSeen); reach scales how far out it keeps
+ -- station and trails behind you.
+ local mixed=(bit32.bxor(seed,bit32.rshift(seed,7))*48271)%2147483647
  return {phase=seed%6283*.001, lane=(math.floor(seed/17)%101)/50-1,
-  height=(math.floor(seed/131)%101)/50-1, speed=.87+(math.floor(seed/1091)%101)*.0026,
-  rate=.68+(math.floor(seed/8191)%101)*.0064}
+  height=(math.floor(seed/131)%101)/50-1, speed=.8+(math.floor(seed/1091)%101)*.004,
+  rate=.68+(math.floor(seed/8191)%101)*.0064,
+  react=F.React[1]+(mixed%101)/100*(F.React[2]-F.React[1]),
+  reach=F.Reach[1]+(math.floor(mixed/101)%101)/100*(F.Reach[2]-F.Reach[1])}
+end
+-- Reaction (seconds late) and reach (spacing and trail) between drones.
+F.React={.05,.6};F.Reach={.82,1.22}
+-- Where a drone thinks its leader is: the leader as it was `delay` seconds
+-- ago, from a short history kept per leader `key` (any value: a player's
+-- id, a root part). The quick ones see you start walking almost at once,
+-- the dreamy ones half a second later, and they stop late too, so the
+-- flock stretches and bunches instead of moving as one block.
+local LEADERS=setmetatable({},{__mode='k'})
+local LEADER_IDS={}
+function F.leaderSeen(key,center,velocity,now,delay)
+ if key==nil or not delay or delay<=0 then return center,velocity end
+ local book=(type(key)=='table' or typeof(key)=='Instance') and LEADERS or LEADER_IDS
+ local list=book[key]
+ if not list then list={};book[key]=list end
+ local last=list[#list]
+ if last and (now<last.t-1 or (last.p-center).Magnitude>60) then table.clear(list);last=nil end
+ if not last or now-last.t>=1/40 then
+  table.insert(list,{t=now,p=center,v=velocity})
+  while #list>2 and now-list[2].t>F.React[2]+.25 do table.remove(list,1) end
+ end
+ local want=now-delay
+ if list[1].t>=want then
+  -- (not enough history yet: it reacts as soon as it can)
+  return list[1].p,list[1].v
+ end
+ for i=#list,2,-1 do
+  local a,b=list[i-1],list[i]
+  if a.t<=want then
+   local u=b.t>a.t and math.clamp((want-a.t)/(b.t-a.t),0,1) or 1
+   return a.p:Lerp(b.p,u),a.v:Lerp(b.v,u)
+  end
+ end
+ return center,velocity
 end
 -- Flat-field fleets fly like a loose flock of machines, not pets on a ring.
 -- They cruise below avatar walking speed (16) and each drone keeps its own
@@ -211,17 +254,23 @@ function F.flockHome(slot,traits,now,scale)
  local k=math.clamp(math.floor(slot or 1),1,64)
  local s=scale or 1
  local bearing=k*GOLDEN+now*F.FlockTurn+traits.lane*.12
- local radius=(F.FlockInner+F.FlockStep*math.sqrt(k-.5)+traits.height*.8)*s
+ local radius=(F.FlockInner*(traits.reach or 1)+F.FlockStep*math.sqrt(k-.5)+traits.height*.8)*s
  return Vector3.new(math.cos(bearing),0,math.sin(bearing))*radius
 end
-function F.boidFollow(center,velocity,traits,now,slot,scale)
+function F.boidFollow(center,velocity,traits,now,slot,scale,leader)
+ -- (`leader`: a key for F.leaderSeen; each drone follows you as it saw you
+ -- its own reaction time ago.)
+ if leader~=nil then center,velocity=F.leaderSeen(leader,center,velocity,now,traits.react) end
  local motion=Vector3.new(velocity.X,0,velocity.Z)
  local speed=motion.Magnitude
  local direction=speed>.05 and motion/speed or Vector3.zero
  local home=F.flockHome(slot,traits,now,scale)
  -- Trail behind a walking player instead of keeping pace beside them.
  -- The offset grows in over the first few studs/s instead of appearing at once.
- local trail=-direction*(4+math.min(speed,16)*.45)*math.clamp(speed/4,0,1)
+ -- (Each its own distance back: reach. The late reactors already trail by
+ -- their delay, so their own trail is shortened by as much.)
+ local late=(traits.react or 0)*math.min(speed,16)*.6
+ local trail=-direction*math.max(1.5,(4+math.min(speed,16)*.45)*(traits.reach or 1)-late)*math.clamp(speed/4,0,1)
  -- Tighten the formation gradually with walking speed (a quarter at most, so
  -- a walking flock keeps its spacing). A hard switch at 0.5 studs/s yanked
  -- every drone's goal each time the player started or stopped.

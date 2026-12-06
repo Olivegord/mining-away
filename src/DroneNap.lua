@@ -17,6 +17,9 @@
 --    falls asleep, murmurs asleep and wakes; each only by chance (CHANCE).
 local TweenService=game:GetService('TweenService')
 local Nap={}
+-- Each shell's body, tricks and voice (DroneMoods).
+local Moods=require('./DroneMoods')
+Nap.Moods=Moods
 
 -- A warm grey: the sky's cool fill tints a neutral grey blue.
 Nap.GREY=Color3.fromRGB(174,170,165)
@@ -55,6 +58,9 @@ Nap.QUIET={drone=5,fleet=.45}
 -- (A chirp or a shake is already a rare little act: the drone's own gap
 -- doesn't hold it back, so a shake right after the wake-up beep still sounds.)
 Nap.FREE={chirp=true,shake=true}
+for k,v in pairs(Moods.SONGS) do Nap.SONGS[k]=v end
+for k,v in pairs(Moods.CHANCE) do Nap.CHANCE[k]=v end
+for k in pairs(Moods.FREE) do Nap.FREE[k]=true end
 local lastAny=-math.huge
 Nap.ASLEEP={Drowsy=true,Sleep=true,Wake=true}
 local RESTING={Follow=true,Return=true,Idle=true,Waiting=true,Drowsy=true,Sleep=true,Wake=true,
@@ -65,9 +71,12 @@ local function hash(text)
  for i=1,#text do h=(h*31+string.byte(text,i))%1000003 end
  return h
 end
-function Nap.voice(source)
- local id=tostring(source:GetAttribute('DroneId') or '')
- return Nap.VOICES[hash(id)%#Nap.VOICES+1]
+-- (Dec 6: a voice is the shell's (DroneMoods.voice): its timbre, its bend,
+-- and this drone's own pitch in the shell's range. A laser drone keeps the
+-- pitch it always had.)
+function Nap.voice(source,d)
+ local id=tostring(source:GetAttribute('DroneId') or source:GetAttribute('Key') or source.Name or '')
+ return Moods.voice(d and d.moodShell or 'Mining',id)
 end
 
 -- The laser drone (owner, Nov 27: "drone models! no longer will they be
@@ -230,6 +239,7 @@ local function play(audio,song,position,voice,d)
  audio:beeps(position,Nap.SONGS[song],voice)
 end
 
+Moods.play=function(audio,song,at,source,d) play(audio,song,at,Nap.voice(source,d),d) end
 -- Beeps on the moments that matter (each with its own odds, see CHANCE).
 local DIGGING={Mine=true,SpecialMine=true,Warmup=true}
 function Nap.observe(d,source,state,now,audio)
@@ -238,7 +248,7 @@ function Nap.observe(d,source,state,now,audio)
  d.napSeen=state
  if previous==nil then d.napRestSince=RESTING[state] and now or nil;return end
  local hull=d.view.PrimaryPart;if not hull then return end
- local voice=Nap.voice(source)
+ local voice=Nap.voice(source,d)
  local at=hull.Position
  if state=='Drowsy' then play(audio,'drowsy',at,voice,d)
  elseif state=='Wake' then
@@ -357,7 +367,7 @@ end
 -- random with a chance to get one when an idle drone starts spinning faster
 -- and faster and then it stops and slowly stops with stars over its head to
 -- signify its dizzy".
--- Now every drone has a spin speed of its own that only drag takes away:
+-- The laser drone has a spin speed of its own that only drag takes away:
 --  * now and then, idle with you, it gets a push (SPIN.kick rad/s, either
 --    way) and turns on and on, slowing over a few seconds;
 --  * sometimes (SPIN.dizzy) it winds itself up instead: faster and faster
@@ -365,89 +375,12 @@ end
 --    slowly, wobbling, with stars circling over it until it is nearly still.
 -- Waking from a nap it gives itself one push (it was a dog's shake).
 -- All drawn only: a turn on the pose, never where the drone really is.
-Nap.SPIN={gap={4,13},kick={4,10},drag=.6,dizzy=.2,wind=2.4,top=30,dizzyDrag=.75,clear=1.1,wobble=.2,stars=3}
+-- Since Dec 6 the dizzy spin waits until you have stood still a while and
+-- only one drone is dizzy at a time; every other shell has its own body
+-- and tricks; all of it lives in DroneMoods.
+-- (Nap.VOICES is kept as the laser drones' pitches, DroneMoods LASER.)
+Nap.SPIN=Moods.SPIN
 local CALM={Follow=true,Idle=true,Waiting=true}
-local function nextGap() return Nap.SPIN.gap[1]+math.random()*(Nap.SPIN.gap[2]-Nap.SPIN.gap[1]) end
--- Stars circling over a dizzy drone's head (a BillboardGui on its hull).
-local function stars(hull)
- local gui=Instance.new('BillboardGui');gui.Name='DizzyStars';gui.Size=UDim2.fromScale(4.4,1.6);gui.StudsOffsetWorldSpace=Vector3.new(0,2.6,0)
- gui.LightInfluence=0;gui.AlwaysOnTop=false;gui.ResetOnSpawn=false;gui.Adornee=hull
- local list={}
- for i=1,Nap.SPIN.stars do
-  local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.AnchorPoint=Vector2.new(.5,.5);t.Size=UDim2.fromScale(.26,.7)
-  t.Font=Enum.Font.BuilderSansExtraBold;t.Text='★';t.TextScaled=true;t.TextColor3=Color3.fromRGB(255,214,84)
-  local stroke=Instance.new('UIStroke');stroke.Color=Color3.fromRGB(20,22,30);stroke.Thickness=2;stroke.Parent=t
-  t.Parent=gui;list[i]=t
- end
- gui.Parent=hull
- return {gui=gui,list=list}
-end
-local function quirk(d,source,state,pose,now,audio)
- local S=Nap.SPIN
- local sp=d.spin
- if not sp then sp={a=0,v=0,at=now};d.spin=sp end
- local dt=math.clamp(now-sp.at,0,.1);sp.at=now
- local hull=d.view and d.view.PrimaryPart
- local working=Nap.WORKING[state]
- if working then
-  -- at work it squares up fast and stops
-  sp.mode=nil;sp.v*=math.exp(-dt*8)
- elseif sp.mode=='wind' then
-  -- faster and faster
-  local u=math.clamp((now-sp.windAt)/S.wind,0,1)
-  sp.v=sp.dir*(sp.v0+(S.top-sp.v0)*u*u)
-  if u>=1 then sp.mode='dizzy' end
- else
-  sp.v*=math.exp(-dt*(sp.mode=='dizzy' and S.dizzyDrag or S.drag))
-  if sp.mode=='dizzy' and math.abs(sp.v)<S.clear then sp.mode=nil;sp.fadeAt=now end
-  if not sp.mode and CALM[state] then
-   sp.next=sp.next or now+math.random()*S.gap[2]
-   if now>=sp.next then
-    sp.next=now+nextGap()
-    sp.dir=math.random()<.5 and -1 or 1
-    if math.random()<S.dizzy then
-     sp.mode='wind';sp.windAt=now;sp.v0=math.abs(sp.v);sp.next=now+S.wind+nextGap()+6
-     if hull then play(audio,'chirp',hull.Position,Nap.voice(source),d) end
-    else
-     sp.v+=sp.dir*(S.kick[1]+math.random()*(S.kick[2]-S.kick[1]))
-    end
-   end
-  end
- end
- sp.a+=sp.v*dt
- -- nearly still: it turns the rest of the way back to where it faces
- if not sp.mode and math.abs(sp.v)<.6 then
-  local q=math.pi*2
-  local off=(sp.a+q/2)%q-q/2
-  sp.a-=off*math.min(1,dt*1.6)
- end
- -- the stars: on while it is dizzy, fading out after
- local dizzy=sp.mode=='dizzy'
- local fade=dizzy and 0 or sp.fadeAt and math.clamp((now-sp.fadeAt)/.8,0,1) or 1
- if fade<1 and hull and not working then
-  if not sp.stars or sp.stars.gui.Parent~=hull then
-   if sp.stars then sp.stars.gui:Destroy() end
-   sp.stars=stars(hull)
-  end
-  local n=#sp.stars.list
-  for i,t in ipairs(sp.stars.list) do
-   local a=now*4.2+i/n*math.pi*2
-   -- a flat ring seen from the side: across, and nearer / farther by size
-   local depth=math.sin(a)
-   t.Position=UDim2.fromScale(.5+.36*math.cos(a),.5+.16*depth)
-   t.Size=UDim2.fromScale(.26*(1+.22*depth),.7*(1+.22*depth))
-   t.ZIndex=depth>0 and 2 or 1
-   t.TextTransparency=fade
-   local stroke=t:FindFirstChildOfClass('UIStroke');if stroke then stroke.Transparency=fade end
-  end
- elseif sp.stars then
-  sp.stars.gui:Destroy();sp.stars=nil;sp.fadeAt=nil
- end
- if math.abs(sp.v)<.01 and math.abs((sp.a+math.pi)%(math.pi*2)-math.pi)<.002 and not dizzy then return pose end
- -- dizzy: it wobbles as it coasts down
- local w=dizzy and S.wobble*math.clamp(math.abs(sp.v)/10,.35,1) or 0
- return pose*CFrame.Angles(w*math.sin(now*5.3),sp.a,w*math.cos(now*4.1))
-end
 
 -- The drawn pose for a drone this frame. Returns pose, held: held means the
 -- cube is under physics (or resting where physics left it) and must not be
@@ -463,6 +396,7 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
  if state=='Sleep' then
   if not nap or nap.waking then
    if nap then clearZ(nap) end
+   Moods.clear(d)
    nap={at=now,phase='fall',z={},count=0,still=0}
    d.napView=nap
    -- Drop from wherever it is drawn, with its own deterministic tumble.
@@ -489,13 +423,13 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
     if lost then hull.AssemblyLinearVelocity=Vector3.zero;d.view:PivotTo(CFrame.new(logical)) end
     pin(d,nap)
     nap.phase='asleep';nap.nextZ=now+.7
-    play(audio,'sleep',hull.Position,Nap.voice(source),d)
+    play(audio,'sleep',hull.Position,Nap.voice(source,d),d)
    end
   elseif now>=nap.nextZ then
    nap.count+=1;nap.nextZ=now+1.25
    -- (No z's: asleep it only shows its battery filling, DroneStatus;
    -- owner, Nov 29: "they dont have a unique icon".)
-   play(audio,'snore',hull.Position,Nap.voice(source),d)
+   play(audio,'snore',hull.Position,Nap.voice(source,d),d)
   end
   d.pos=hull.Position;d.velocity=Vector3.zero
   return hull.CFrame,true
@@ -524,9 +458,8 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
   -- Shake off the nap, most of the time.
   -- (a push to shake off the nap, most of the time: it spins it off)
   if nap.waking and math.random()<.75 then
-   local sp=d.spin or {a=0,v=0,at=now};d.spin=sp
-   sp.v+=(math.random()<.5 and -1 or 1)*Nap.SPIN.kick[2];sp.next=now+nextGap()
-   play(audio,'shake',hull.Position,Nap.voice(source),d)
+   Moods.shake(d,now)
+   play(audio,'shake',hull.Position,Nap.voice(source,d),d)
   end
   return CFrame.new(hull.Position)*CFrame.Angles(0,d.yaw or 0,0),false
  end
@@ -534,7 +467,7 @@ function Nap.pose(d,source,state,visiblePose,logical,now,dt,audio)
   -- Sleepy: a slow sway and a droop as it drifts down.
   return visiblePose*CFrame.Angles(math.sin(now*1.6)*.1,0,math.sin(now*1.15)*.17),false
  end
- return quirk(d,source,state,visiblePose,now,audio),false
+ return Moods.step(d,source,state,visiblePose,now,dt,audio,CALM[state]==true,Nap.WORKING[state]==true),false
 end
 
 return Nap

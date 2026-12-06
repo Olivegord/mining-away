@@ -198,7 +198,7 @@ end
 -- little (FLOCK), at its kind's height over you. No bob on the goal and no
 -- turning with your facing: the client adds the miners' slow hover.
 function H:followPoint(h: any,root: BasePart,spec: any,now: number): Vector3
- local at=self.ctx.feel.boidFollow(root.Position,root.AssemblyLinearVelocity,h.traits,now,h.rank,H.FLOCK)
+ local at=self.ctx.feel.boidFollow(root.Position,root.AssemblyLinearVelocity,h.traits,now,h.rank,H.FLOCK,root)
  return Vector3.new(at.X,root.Position.Y+spec.HEIGHT,at.Z)
 end
 -- Its owner's backpack (the back of the torso), the same spot the gem rope
@@ -218,7 +218,7 @@ function H:fly(h: any,goal: Vector3,dt: number,pace: number?,work: boolean?,esco
  local F=self.ctx.feel
  local gap=(goal-h.pos).Magnitude
  local step=fixed and fixed/60 or F.droneCruiseStep(h.traits,gap)*(pace or 1)
- local response=escort and .45+.35*(h.traits.rate-.68)/.64 or 1
+ local response=escort and .34+.56*(h.traits.rate-.68)/.64 or 1
  -- Steering round the crew and the other helpers (one swarm grid, Server);
  -- it fades out over the last studs to a station, so it settles exactly.
  local weight=fixed and 0 or escort and 1 or math.clamp((gap-1)/5,0,1)

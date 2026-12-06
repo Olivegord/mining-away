@@ -577,6 +577,36 @@ function Soundscape:_listenerStep()
  end
  self.listenerRoot=root
 end
+-- The drones' timbres (DroneMoods.VOICES names one per shell): sound
+-- effects put on one beep, so the same clean tone becomes a round boop, a
+-- bubble, a buzz, a lullaby, a glassy ping.
+local function effect(sound,class,props)
+ local e=Instance.new(class)
+ for k,v in pairs(props) do e[k]=v end
+ e.Parent=sound
+end
+local TONES={
+ -- round and soft: the top cut off
+ soft=function(s) effect(s,'EqualizerSoundEffect',{LowGain=2,MidGain=-3,HighGain=-14}) end,
+ -- a bubble: a fast wobble in the level
+ bubble=function(s) effect(s,'TremoloSoundEffect',{Frequency=22,Depth=.6,Duty=.5});effect(s,'EqualizerSoundEffect',{LowGain=1,MidGain=0,HighGain=-12}) end,
+ -- a little twang, a hair doubled
+ twang=function(s) effect(s,'ChorusSoundEffect',{Depth=.25,Rate=6,Mix=.55});effect(s,'EqualizerSoundEffect',{LowGain=-2,MidGain=2,HighGain=-8}) end,
+ -- buzzy and electric, very short
+ zap=function(s) effect(s,'DistortionSoundEffect',{Level=.32});effect(s,'EqualizerSoundEffect',{LowGain=-8,MidGain=0,HighGain=-10}) end,
+ -- two voices in one
+ duet=function(s) effect(s,'ChorusSoundEffect',{Depth=.45,Rate=2.5,Mix=.7});effect(s,'EqualizerSoundEffect',{LowGain=1,MidGain=-2,HighGain=-12}) end,
+ -- a tiny high squeak
+ tiny=function(s) effect(s,'EqualizerSoundEffect',{LowGain=-6,MidGain=0,HighGain=-9}) end,
+ -- a slow wobble, low: a lullaby
+ lull=function(s) effect(s,'TremoloSoundEffect',{Frequency=7,Depth=.35,Duty=.5});effect(s,'EqualizerSoundEffect',{LowGain=3,MidGain=-4,HighGain=-16}) end,
+ -- a scanner ping with a short echo
+ scan=function(s) effect(s,'EchoSoundEffect',{Delay=.07,Feedback=.25,DryLevel=0,WetLevel=-9});effect(s,'EqualizerSoundEffect',{LowGain=-3,MidGain=1,HighGain=-10}) end,
+ -- two pings a moment apart
+ pair=function(s) effect(s,'EchoSoundEffect',{Delay=.11,Feedback=0,DryLevel=0,WetLevel=-5});effect(s,'EqualizerSoundEffect',{LowGain=0,MidGain=-2,HighGain=-12}) end,
+ -- glassy: a little ring after it
+ glass=function(s) effect(s,'ReverbSoundEffect',{DecayTime=.9,Density=.6,Diffusion=.8,DryLevel=0,WetLevel=-8});effect(s,'EqualizerSoundEffect',{LowGain=-6,MidGain=0,HighGain=-6}) end,
+}
 function Soundscape:_voice(name,position,looped,options)
  local cue=CUES[name];local id=cue.ids and cue.ids[self.random:NextInteger(1,#cue.ids)] or cue.id
  local template=self.bank[id]
@@ -678,9 +708,16 @@ function Soundscape:play(name,position,options)
  local sound,anchor,_,clipDuration=self:_voice(name,position,false,options);if not sound then return end
  local volume=cue.volume/math.sqrt(1+self.voices*.07)*(options and options.level or 1)
  if options and options.pitch then sound.PlaybackSpeed*=options.pitch end
+ local toned=options and options.tone and TONES[options.tone]
+ if toned then toned(sound) end
  sound.Ended:Once(function() if anchor then anchor:Destroy() else sound:Destroy() end end)
  if cue.instant then sound.Volume=volume end
  sound:Play()
+ -- A slide: the pitch bends as the note sounds (a chirp, a droop).
+ local glide=options and options.glide
+ if glide then
+  TweenService:Create(sound,TweenInfo.new(glide[2] or .13,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{PlaybackSpeed=sound.PlaybackSpeed*glide[1]}):Play()
+ end
  if not cue.instant then fade(sound,cue.attack or .025,volume) end
  -- Imported clips keep their decay, including when pitch lowers playback speed.
  local duration=clipDuration and clipDuration/math.max(.1,sound.PlaybackSpeed) or cue.duration
@@ -695,9 +732,24 @@ end
 -- A little melody of beeps at a place: notes is a list of {ratio, at}
 -- (pitch ratio against voice, seconds after the first). voice is the
 -- drone's own pitch, so each drone always sounds like itself.
+-- voice may also be a table (DroneMoods.voice, owner Dec 6: "get better
+-- cuter beeping noises (and different ones for different drones)"):
+-- {pitch, tone (a TONES name), bend (each note slides this much up or down
+-- as it sounds, a chirp instead of a flat beep), harmony (a quieter second
+-- note at this ratio over each, the twin's two halves), echo}. A note may
+-- carry its own slide as note[4].
 function Soundscape:beeps(position,notes,voice,level)
+ local v=type(voice)=='table' and voice or nil
+ local base=v and v.pitch or voice or .6
  for _,note in ipairs(notes) do
-  local function one() self:play('beep',position,{pitch=(voice or .6)*note[1],level=(level or 1)*(note[3] or 1)}) end
+  local slide=note[4] or (v and v.bend and 1+v.bend) or nil
+  local function one()
+   local opts={pitch=base*note[1],level=(level or 1)*(note[3] or 1),tone=v and v.tone,glide=slide and {slide,v and v.glide or .13} or nil}
+   self:play('beep',position,opts)
+   if v and v.harmony then
+    self:play('beep',position,{pitch=base*note[1]*v.harmony,level=opts.level*.45,tone=opts.tone,glide=opts.glide})
+   end
+  end
   if (note[2] or 0)<=0 then one() else task.delay(note[2],one) end
  end
 end

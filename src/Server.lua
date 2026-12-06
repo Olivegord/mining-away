@@ -3003,7 +3003,8 @@ local function move(d,goal,dt)
   -- (A dig job travels like a committed field job: with the floaty cruise,
   -- dig drones spent 55-80% of their time drifting to the next chunk.)
   d.swarmTraits=d.swarmTraits or Feel.swarmTraits(d.id)
-  response*=.45+.35*(d.swarmTraits.rate-.68)/.64
+  -- (Dec 6: a wider spread, so some drones are clearly snappier than others.)
+  response*=.34+.56*(d.swarmTraits.rate-.68)/.64
  end
  d.flightResponse=response;d.flightWork=work;d.flightSpeed=speed
  d.pos,d.velocity=Feel.inertialApproach(d.pos,goal,d.velocity,speed,dt,work,nil,response,d.flightMass,d.flightSteering)
@@ -3029,7 +3030,7 @@ function scene.followGoal(d,position,count,velocity,dt)
  local goal
  d.swarmTraits=d.swarmTraits or Feel.swarmTraits(d.id)
  if scene.flatFields then
-  goal=Feel.boidFollow(position,velocity or Vector3.zero,d.swarmTraits,now,d.slot)
+  goal=Feel.boidFollow(position,velocity or Vector3.zero,d.swarmTraits,now,d.slot,nil,velocity and d.owner or nil)
   return Vector3.new(goal.X,scene.cruiseFloor(position.Y)+scene.cubeCruiseHeight,goal.Z)
  end
  local p=profiles[d.owner]

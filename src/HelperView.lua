@@ -346,7 +346,9 @@ function HV:build(conf: Configuration): any
   height,size=CUBE,CUBE
  end
  hull.PrimaryPart=body
- local v={conf=conf,kind=kind,key=conf.Name,owner=conf:GetAttribute('Owner'),model=model,view=hull,body=body,size=size,height=height,
+ -- (moodShell: whose body and tricks it has, DroneMoods: the stronger
+ -- shell's shape, else its job's.)
+ local v={moodShell=variant or kind,conf=conf,kind=kind,key=conf.Name,owner=conf:GetAttribute('Owner'),model=model,view=hull,body=body,size=size,height=height,
   yaw=0,bank=0,pitch=0,lean=Vector3.zero,tug=Vector3.zero,taut=0,serial=conf:GetAttribute('Serial') or 0,sales=conf:GetAttribute('Sales') or 0,state='Follow',tipFree=true}
  if kind=='Vacuum' then
   v.wedges={}
@@ -564,7 +566,12 @@ function HV:move(v: any,serverNow: number,dt: number)
  v.held=false
  if Nap then
   Nap.observe(v,conf,Nap.ASLEEP[state] and state or 'Follow',t0,self.ctx.audio)
-  if Nap.ASLEEP[state] or v.napView then pose,v.held=Nap.pose(v,conf,state,pose,logical,t0,dt,self.ctx.audio) end
+  if Nap.ASLEEP[state] or v.napView then pose,v.held=Nap.pose(v,conf,state,pose,logical,t0,dt,self.ctx.audio)
+  elseif Nap.Moods and not self:reduced() then
+   -- Its shell's own body and tricks (DroneMoods): calm while it keeps you
+   -- company, steady on a station or a rope.
+   pose=Nap.Moods.step(v,conf,state,pose,t0,dt,self.ctx.audio,CALM[state]==true and dropAt<=0 and not TIED[state],STEADY[state]==true)
+  end
  end
  if v.held then return end
  v.body.CFrame=pose
@@ -625,6 +632,8 @@ function HV:stepTwinTop(v: any,t0: number,dt: number)
  local y=v.body.Position.Y
  local want=(v.gapOpen or 0)+(self:reduced() and 0 or math.sin(t0*math.pi*2*TWIN.floatHz+#v.key*2.3)*TWIN.float)
  if not v.topY or self:reduced() then v.topY=y+want;v.topVel=0 end
+ -- (Its clap, DroneMoods: the top half tossed up, to fall back onto the bottom.)
+ if v.mood and v.mood.toss then v.topVel+=v.mood.toss;v.mood.toss=nil;v.tossed=true end
  local lag=TWIN.lag
  local left=math.min(dt,.1)
  while left>0 do
@@ -632,7 +641,10 @@ function HV:stepTwinTop(v: any,t0: number,dt: number)
   v.topVel+=((y+want-v.topY)*lag.w*lag.w-v.topVel*2*lag.z*lag.w)*h
   v.topY+=v.topVel*h
  end
- local off=math.clamp(v.topY-y,want-lag.max,want+lag.max)
+ -- (Tossed, it may fly well clear before it comes down.)
+ local over=v.tossed and 2.2 or lag.max
+ if v.tossed and v.topY-y<want+.05 and v.topVel<0 then v.tossed=nil end
+ local off=math.clamp(v.topY-y,want-lag.max,want+over)
  if off~=v.topY-y then v.topY=y+off;v.topVel=0 end
  v.topOff=off
 end
