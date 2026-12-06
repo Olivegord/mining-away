@@ -619,14 +619,14 @@ function V.stock(o)
    local core=Items.CORES[Items.shellCore(line.id)] or Items.CORES[1]
    local colors={}
    for k=1,need do colors[k]=Color3.fromRGB(unpack(core.color)) end
-   row.cores=Flat.cores(cell,{Name='Cores',Position=UDim2.fromOffset(PAD,STAGE+6),Size=UDim2.fromOffset(0,26),ZIndex=9,Visible=false})
+   row.cores=Flat.cores(cell,{Name='Cores',Position=UDim2.fromOffset(PAD,12),Size=UDim2.fromOffset(0,26),ZIndex=9,Visible=false}) -- (top left: owner, Dec 6)
    row.cores.set(need,24,CW-PAD*2,nil,colors)
   end
   -- What this round left you.
   row.left=plain(cell,'',30,INK,{Name='Stock',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
    Position=UDim2.new(1,-PAD,0,8),Size=UDim2.fromOffset(96,34),ZIndex=9})
-  plain(cell,(line.title:gsub(' Shell$','')),24,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+40),Size=UDim2.new(1,-PAD*2,0,28),ZIndex=8})
-  plain(cell,line.blurb,15,INK,{Name='Blurb',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+70),Size=UDim2.new(1,-PAD*2,0,34),
+  plain(cell,(line.title:gsub(' Shell$','')),32,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+28),Size=UDim2.new(1,-PAD*2,0,36),ZIndex=8}) -- (bigger: owner, Dec 6)
+  plain(cell,line.blurb,15,INK,{Name='Blurb',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+68),Size=UDim2.new(1,-PAD*2,0,34),
    TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=8})
   -- The price (owner, Dec 6: "remove the border on the price text and just
   -- make it bigger and have a gradient"): no block, large words that run
