@@ -563,6 +563,34 @@ function V.stock(o)
   local face=Flat.mesh(cell,'paper');cell.BackgroundColor3=PALE
   local grad=fnew('UIGradient',face,{Rotation=90,Color=fall(color)})
   local row={line=line,cell=cell,face=face,grad=grad,color=color,spin=0,seed=i*1.7,on=true}
+  -- The card's own light (owner, Dec 6: "maek the bgs more instersting.
+  -- particles perharps. the beams. (no repeating pattern here)"): behind
+  -- the shell a few soft beams of light cross at it and turn slowly, and
+  -- motes drift up the card. Each card's are its own (their number, widths,
+  -- angles and pace picked from its place on the shelf), more of both the
+  -- rarer it is; nothing is tiled. A CanvasGroup holds them, since a turned
+  -- frame is not clipped by its card otherwise.
+  do
+   local R=Random.new(i*977+13)
+   local fx=fnew('CanvasGroup',cell,{Name='Life',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4,Active=false})
+   local hub=fnew('Frame',fx,{Name='Beams',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(CW/2,36+STAGE/2),Size=UDim2.fromOffset(2,2)})
+   local beams=2+line.tier
+   local angle=R:NextNumber(0,180)
+   for _=1,beams do
+    angle+=180/beams*R:NextNumber(.55,1.45)
+    local beam=fnew('Frame',hub,{Name='Beam',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(R:NextNumber(8,36),620),
+     Rotation=angle,BackgroundColor3=WHITE,BorderSizePixel=0})
+    local t=R:NextNumber(.7,.86)
+    fnew('UIGradient',beam,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,t),NumberSequenceKeypoint.new(1,1)})})
+   end
+   row.beams=hub;row.beamTurn=R:NextNumber(0,360);row.beamSpeed=(R:NextNumber()<.5 and -1 or 1)*R:NextNumber(4,9)
+   row.motes={}
+   for k=1,3+line.tier*2 do
+    local size=R:NextInteger(3,7)
+    local f=fnew('Frame',fx,{Name='Mote',AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(size,size),Rotation=45,BackgroundColor3=WHITE,BorderSizePixel=0,BackgroundTransparency=1})
+    row.motes[k]={f=f,x=R:NextNumber(8,CW-8),y=R:NextNumber(0,CH),v=R:NextNumber(8,26),sway=R:NextNumber(4,14),ph=R:NextNumber(0,6.28),hz=R:NextNumber(.3,.9),a=R:NextNumber(.35,.7)}
+   end
+  end
   -- The shell.
   if Bay then
    row.view=Bay.viewport(cell,5,{Name='Shell',Position=UDim2.fromOffset(8,36),Size=UDim2.fromOffset(CW-16,STAGE)})
@@ -748,6 +776,15 @@ function V.stock(o)
   if not gui.Enabled or not Bay then return end
   local t=os.clock()
   for _,row in ipairs(self.rows) do
+   -- (the card's beams turn and its motes drift up)
+   row.beamTurn=(row.beamTurn+row.beamSpeed*dt)%360
+   row.beams.Rotation=row.beamTurn
+   for _,m in ipairs(row.motes) do
+    m.y-=m.v*dt
+    if m.y<-8 then m.y=CH+8;m.x=8+math.random()*(CW-16) end
+    m.f.Position=UDim2.fromOffset(m.x+math.sin(t*m.hz+m.ph)*m.sway,m.y)
+    m.f.BackgroundTransparency=1-m.a*(.6+.4*math.sin(t*m.hz*2.3+m.ph))
+   end
    local v=row.view
    v.holder.Position=UDim2.fromOffset(8,36+math.floor(math.sin(t*1.5+row.seed)*3+.5))
    row.spin=math.max(0,row.spin-dt*1.4)
