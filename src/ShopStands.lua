@@ -97,10 +97,9 @@ local function gearKiosk(map,station)
 end
 -- The Stock Shop (owner, Nov 29; Shops.STOCK): shells, restocked every ten
 -- minutes. It stands on Map.StockShop's StockSlab, in the hub's free gap
--- (67.5 degrees, between the Crew stand and the benches), and is the gear
--- kiosk painted sky blue, set on its slab just as the Gear Shop's is on the
--- Vacuum slab. Until the model loads (or if it cannot) the station is a
--- plain blue block. Interaction 'Stock' opens ShopView.stock.
+-- (67.5 degrees, between the Crew stand and the benches), and is a
+-- sky-blue drum (Stands.building). Until it is carved (or if it cannot be)
+-- the station is a plain blue block. Interaction 'Stock' opens ShopView.stock.
 local STOCK_BLUE=Color3.fromRGB(70,160,240)
 local function hubFrame(slab)
  local top=slab.Position.Y+slab.Size.Y/2
@@ -144,18 +143,6 @@ function Stands.stockStation(map)
  nameBoard(station,'SHELL SHOP',13,STOCK_BLUE:Lerp(Color3.new(1,1,1),.15))
  station.Parent=map
  return station
-end
-local function stockKiosk(map,station,gear)
- local slab=map:FindFirstChild('StockSlab',true)
- local vacuum=map:FindFirstChild('VacuumSlab',true)
- if not (slab and vacuum and gear) then return end
- local kiosk=loadKiosk('StockKiosk',87719447397925,GEAR_SCALE,{Yellow=STOCK_BLUE,Black=Color3.fromRGB(36,36,40),
-  Glass=Color3.fromRGB(52,62,70),Inside=Color3.fromRGB(96,112,132),Lemon=Color3.fromRGB(240,246,255),Teal=Color3.fromRGB(255,196,64),SignFace=Color3.fromRGB(246,246,240)})
- if not kiosk then return end
- kiosk:PivotTo(hubFrame(slab)*hubFrame(vacuum):Inverse()*gear:GetPivot())
- kiosk.Parent=map
- station.Transparency=1;station.CanCollide=false;station.CastShadow=false
- station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
 end
 -- The Shield Shop (owner, Dec 3; Shops.unlockArea): where drone cores
 -- extend your shield over the next ore area. It is a war table (owner:
@@ -341,20 +328,11 @@ end
 -- The shops (Shops.STORES; owner, Dec 3: "basic shop, advanced shop etc
 -- ... you can reuse and recolor the shop models"). Bee Swarm's shops are
 -- one building in different colours (docs/research/beeswarm/shop_media).
--- Each shop is the gear kiosk painted in its colour on its slab of the
--- station's ring, its name on the sign. Interaction 'Store<id>' opens
+-- Each shop stands on its slab of the station's ring in its colour, its name
+-- over it; since Dec 6 each has a building of its own (Stands.building below). Interaction 'Store<id>' opens
 -- ShopView.gear on that shop's shelf.
 Stands.STORE_SLABS={Basic='VacuumSlab',Advanced='CrewSlab',Expert='PackSlab',Master='PrestigeSlab'}
 Stands.STORE_DECOR={Basic='Vacuum',Advanced='Crew'}
-local function shade(c,k) return Color3.new(math.min(1,c.R*k),math.min(1,c.G*k),math.min(1,c.B*k)) end
-local function storePaint(st)
- local body=Color3.fromRGB(table.unpack(st.color))
- local gold=Color3.fromRGB(255,206,84)
- local dark=st.id=='Master'
- return {Yellow=body,Black=dark and Color3.fromRGB(18,18,22) or Color3.fromRGB(36,36,40),Glass=Color3.fromRGB(52,62,70),
-  Inside=dark and Color3.fromRGB(60,56,52) or shade(body,.62),Lemon=dark and gold or body:Lerp(Color3.new(1,1,1),.45),
-  Teal=dark and gold or Color3.fromRGB(54,140,146),SignFace=Color3.fromRGB(246,246,240)}
-end
 function Stands.storeStation(map,st,existing)
  local slab=map:FindFirstChild(Stands.STORE_SLABS[st.id],true)
  if not (slab or existing) then return nil end
@@ -391,31 +369,143 @@ function Stands.storeStation(map,st,existing)
  if st.drones>0 then line(st.drones..' DRONES',.66,.34,Color3.new(1,1,1)) end
  return station
 end
--- Builds every shop's kiosk; returns the Basic one (the others, and the
--- Stock Shop's, are placed from it, turned round the hub to their slab).
+-- The shop buildings (owner, Dec 6: "give them all custom modeled ones based on
+-- primitives. USE UNIONS AND NEGATES to get unique hollowed out shapes ... the
+-- first can just be a rectangle ... keep them simple"). Each shop is one solid
+-- carved hollow with negates (GeometryService), in its own colour, the cut faces
+-- a paler tint of it so the hollow reads; an ink roof or foot and a pale counter
+-- are plain parts. Local space: the footprint's centre on the slab, -Z toward
+-- the hub, about 12-13 studs across so it sits inside the 14-stud slab.
+--   Basic     a box, hollow, a wide window over its counter
+--   Advanced  a vault: a cylinder on its side, the lower part cut off, the front an open arch
+--   Expert    an inverted pyramid: a box with four wedges cut off so it narrows to its foot, a bowl out of the top
+--   Master    a geode: a hollow ball, its front sliced off, gold inside, on a drum
+--   Stock     the Shell Shop, a drum: an upright cylinder, hollow, a slot round the front, under a disc roof
+local Geometry=game:GetService('GeometryService')
+local BUILD_INK=Color3.fromRGB(30,28,34)
+local BLOCK,CYL,BALL=Enum.PartType.Block,Enum.PartType.Cylinder,Enum.PartType.Ball
+local UPRIGHT=CFrame.Angles(0,0,math.pi/2) -- a cylinder's axis is X: this stands it up
+local function lit(c,k) return c:Lerp(Color3.new(1,1,1),k) end
+local function piece(shape,size,cf,color)
+ local p=Instance.new('Part');p.Shape=shape;p.Size=size;p.CFrame=cf;p.Color=color
+ p.Anchored=true;p.Material=Enum.Material.SmoothPlastic;p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
+ return p
+end
+local function wedge(size,cf,color)
+ local w=Instance.new('WedgePart');w.Size=size;w.CFrame=cf;w.Color=color;w.Anchored=true;w.Material=Enum.Material.SmoothPlastic
+ return w
+end
+local CARVE={CollisionFidelity=Enum.CollisionFidelity.PreciseConvexDecomposition,RenderFidelity=Enum.RenderFidelity.Precise,SplitApart=false}
+-- The solids unioned, then the negates taken out of them.
+local function carve(name,solids,negates)
+ local base=solids[1]
+ if #solids>1 then base=Geometry:UnionAsync(base,table.move(solids,2,#solids,1,{}),CARVE)[1] end
+ local out=#negates>0 and Geometry:SubtractAsync(base,negates,CARVE)[1] or base
+ out.Name=name;out.UsePartColor=false;out.Anchored=true;out.CastShadow=true;out.CanTouch=false
+ for _,p in ipairs(solids) do if p~=out then p:Destroy() end end
+ for _,p in ipairs(negates) do p:Destroy() end
+ return out
+end
+-- The four wedges that turn a box (t across, h tall, from y0) into an upside-down
+-- frustum, f across at its foot: each takes the triangle between a side's top
+-- edge and the foot's edge.
+local function frustumCuts(h,t,f,y0,color)
+ local cuts,run={},(t-f)/2
+ for i=0,3 do
+  cuts[#cuts+1]=wedge(Vector3.new(t+2,h,run),CFrame.Angles(0,i*math.pi/2,0)*CFrame.new(0,y0+h/2,-(f/2+run/2))*CFrame.Angles(0,math.pi,0),color)
+ end
+ return cuts
+end
+local BUILDINGS={}
+BUILDINGS.Basic=function(body)
+ local inside=lit(body,.55)
+ return {
+  carve('Shell',{piece(BLOCK,Vector3.new(12,9,10),CFrame.new(0,4.5,0),body)},{
+   piece(BLOCK,Vector3.new(10.8,7.8,8.8),CFrame.new(0,4.5,0),inside),
+   piece(BLOCK,Vector3.new(9,4.2,3),CFrame.new(0,5.4,-4.6),inside),
+  }),
+  piece(BLOCK,Vector3.new(13,.8,11.4),CFrame.new(0,9.4,-.4),BUILD_INK),
+  piece(BLOCK,Vector3.new(9.8,.5,2.2),CFrame.new(0,3.3,-4.6),lit(body,.8)),
+ }
+end
+BUILDINGS.Advanced=function(body)
+ local inside=lit(body,.55)
+ local along=CFrame.Angles(0,math.pi/2,0) -- the cylinder's axis along Z
+ return {
+  carve('Shell',{piece(CYL,Vector3.new(10,13,13),CFrame.new(0,1.5,0)*along,body)},{
+   piece(CYL,Vector3.new(10.4,11.4,11.4),CFrame.new(0,1.5,-1)*along,inside),
+   piece(BLOCK,Vector3.new(16,8,14),CFrame.new(0,-4,0),inside),
+  }),
+  piece(BLOCK,Vector3.new(10,.5,2),CFrame.new(0,3.3,-4.2),lit(body,.8)),
+  piece(BLOCK,Vector3.new(9.6,3,1.6),CFrame.new(0,1.5,-4.2),body:Lerp(Color3.new(),.25)),
+ }
+end
+BUILDINGS.Expert=function(body)
+ local inside=lit(body,.5)
+ local H,top,foot=9,13,4
+ local negates=frustumCuts(H,top,foot,0,body)
+ negates[#negates+1]=carve('Bowl',{piece(BLOCK,Vector3.new(top-1.4,H,top-1.4),CFrame.new(0,1.6+H/2,0),inside)},frustumCuts(H,top-1.4,foot-1.4,1.6,inside))
+ negates[#negates+1]=piece(BLOCK,Vector3.new(6,3.4,6),CFrame.new(0,5.6,-5),inside)
+ return {
+  carve('Shell',{piece(BLOCK,Vector3.new(top,H,top),CFrame.new(0,H/2,0),body)},negates),
+  piece(BLOCK,Vector3.new(foot+1.2,.6,foot+1.2),CFrame.new(0,.3,0),BUILD_INK),
+ }
+end
+BUILDINGS.Master=function(body)
+ local gold=Color3.fromRGB(255,206,84)
+ return {
+  carve('Shell',{piece(BALL,Vector3.new(12,12,12),CFrame.new(0,7,0),body)},{
+   piece(BALL,Vector3.new(10.6,10.6,10.6),CFrame.new(0,7,0),gold),
+   piece(BLOCK,Vector3.new(14,14,6),CFrame.new(0,7,-6.6),gold),
+  }),
+  piece(CYL,Vector3.new(1.4,7,7),CFrame.new(0,.7,0)*UPRIGHT,BUILD_INK),
+  piece(CYL,Vector3.new(.5,8.4,8.4),CFrame.new(0,4.6,-.4)*UPRIGHT,lit(gold,.3)),
+ }
+end
+BUILDINGS.Stock=function(body)
+ local inside=lit(body,.55)
+ return {
+  carve('Shell',{piece(CYL,Vector3.new(9,12,12),CFrame.new(0,4.5,0)*UPRIGHT,body)},{
+   piece(CYL,Vector3.new(8,10.8,10.8),CFrame.new(0,4.5,0)*UPRIGHT,inside),
+   piece(BLOCK,Vector3.new(9.5,4.4,8),CFrame.new(0,5.4,-5),inside),
+  }),
+  piece(CYL,Vector3.new(.8,14,14),CFrame.new(0,9.4,0)*UPRIGHT,BUILD_INK),
+  piece(CYL,Vector3.new(.5,10.4,10.4),CFrame.new(0,3.3,0)*UPRIGHT,lit(body,.8)),
+ }
+end
+Stands.BUILDINGS=BUILDINGS
+-- Builds shop `id`'s building on `slab`, facing the hub; nil if the carving fails.
+function Stands.building(map,id,slab,color)
+ local old=map:FindFirstChild(id..'Kiosk');if old then old:Destroy() end
+ local ok,parts=pcall(BUILDINGS[id],color)
+ if not ok then warn('[Shops] '..id..' building: '..tostring(parts));return nil end
+ local frame=hubFrame(slab)
+ local model=Instance.new('Model');model.Name=id..'Kiosk'
+ for _,p in ipairs(parts) do p.CFrame=frame*p.CFrame;p.Parent=model end
+ model.WorldPivot=frame
+ model.Parent=map
+ return model
+end
+-- The station part (its prompt and attributes) turns invisible and stands at
+-- the building's front, at the counter.
+local function atCounter(station,building)
+ station.Transparency=1;station.CanCollide=false;station.CastShadow=false
+ station.CFrame=building:GetPivot()*CFrame.new(0,station.Size.Y/2,-5)
+end
 storeKiosks=function(map,stations)
- local vacuum=map:FindFirstChild('VacuumSlab',true)
- local basic
  for _,st in ipairs(Shops.STORES) do
   local station=stations[st.id]
   local slab=map:FindFirstChild(Stands.STORE_SLABS[st.id],true)
-  if not (station and slab and vacuum) then continue end
-  local kiosk=loadKiosk(st.id..'Kiosk',87719447397925,GEAR_SCALE,storePaint(st))
-  if not kiosk then continue end
-  if st.id=='Basic' then
-   local frame=station.CFrame*CFrame.Angles(0,math.pi,0)*CFrame.new(5.95,0,3.1)
-   local ground=groundUnder(station)
-   kiosk:PivotTo(CFrame.new(frame.Position.X,ground,frame.Position.Z)*frame.Rotation)
-   basic=kiosk
-  elseif basic then
-   kiosk:PivotTo(hubFrame(slab)*hubFrame(vacuum):Inverse()*basic:GetPivot())
-  else kiosk:Destroy();continue end
-  kiosk.Parent=map
+  if not (station and slab) then continue end
+  local building=Stands.building(map,st.id,slab,Color3.fromRGB(table.unpack(st.color)))
+  if not building then continue end
   local decor=Stands.STORE_DECOR[st.id]
-  if decor then retire(map,station,decor) else station.Transparency=1;station.CanCollide=false;station.CastShadow=false end
-  station.CFrame=kiosk:GetPivot()*CFrame.new(-.7*GEAR_SCALE,station.Size.Y/2+.2,-6.9*GEAR_SCALE)
+  if decor then retire(map,station,decor) end
+  atCounter(station,building)
  end
- return basic
+ local slab=map:FindFirstChild('StockSlab',true)
+ local building=slab and stations.Stock and Stands.building(map,'Stock',slab,STOCK_BLUE)
+ if building then atCounter(stations.Stock,building) end
 end
 -- Sell station: the red two-module kiosk (owner, Nov 27: "similar to the other one, but
 -- also different"), its whole footprint centred on the Sell slab, the service bay facing
@@ -556,14 +646,13 @@ function Stands.mount(map,home,template)
   -- The four shops (Shops.STORES): the Quartz stand is the Basic Shop and
   -- the Crew stand the Advanced Shop (both keep their parts: the Quartz
   -- one is also a sell point); Expert and Master get new parts on the two
-  -- empty slabs. Each is the gear kiosk in its own colour.
+  -- empty slabs. Each gets its own carved building (Stands.building).
   for _,st in ipairs(Shops.STORES) do
    local station=Stands.storeStation(map,st,st.id=='Basic' and stations.Quartz or st.id=='Advanced' and stations.Ruby or nil)
    if station then stations[st.id]=station end
   end
   if stations.Basic then task.spawn(function()
-   local basic=storeKiosks(map,stations)
-   stockKiosk(map,stations.Stock,basic)
+   storeKiosks(map,stations)
   end) end
   return stations
  end
