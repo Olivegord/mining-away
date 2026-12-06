@@ -5515,7 +5515,7 @@ function scene.digLaunch(p,owner,cargo,material,stone,rareGem,position,color,nod
   position,Vector3.new(vx,vy,vz),color)
 end
 -- Plain rock from a chunk, in the stone of its depth (deeper rock sells for
--- more). No physical pickups: the chunk leaves a little pile of glowing rock
+-- more: DigCube.rockValue). No physical pickups: the chunk leaves a little pile of glowing rock
 -- dust on the pit floor that flies into your bag once you come close.
 local DUST_RANGE=14
 function scene.digRock(p,owner,ids,count,position,collect,dig)
@@ -5528,7 +5528,7 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  local tier=Workshop.CRYSTAL_BY_MATERIAL[ore.material]
  if not tier then return end
  local c=DigCube.layerColor(cube,layer,position.X-dig.origin.X,position.Z-dig.origin.Z)
- local value=math.max(1,math.floor(tier.value*.5+.5))
+ local value=DigCube.rockValue(layer)
  local cargo=Workshop.saleCargo(ore.material,value,true,Workshop.PITY_PERCENT,150,0,'Original')
  local part=Instance.new('Part');part.Name='DigDust'
  part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.Transparency=1

@@ -25,6 +25,14 @@ Owner asked what Bee Swarm Simulator has that this game lacks, and to build it (
 - **Overclock tokens** (`Errands.Overclock`, runtime only, not saved): each break by your crew (dig or field rock) has a 7% chance to leave a glowing gold token (at most 3 out per player, 20 s life). Walking within 7 studs collects it: +6% crew mining damage per stack, up to x10 (+60%), for 30 s, refreshed by every token. Applied to dig beam/shot/slam/pulse damage and `hitResource`; timings and animations are unchanged. HUD: an `Overclock xN 0:21` row in the left card (attributes `MA_Overclock`, `MA_OverclockUntil`).
 - **Leaderboard**: `leaderstats` on each player (Drones, Prestiges, Jobs handed in), updated from `publish`, so the Roblox player list shows them.
 - **Needs a Play check**: the card's place on screen (top right, y 56) against other UI and on phone; job pacing and reward size; that dig breaks count once per break as expected; token look, drop rate and whether +60% is too strong.
+## December 6 — dig loop rebalance (values only)
+
+Branch `claude/project-thread-z5o98n`, from a cloud session (no Studio): **not installed in shared Studio, not merged, not seen in Play.** Details and the model in [BALANCE](BALANCE.md).
+- Hardness grows x1.17 per layer (was +0.38 a layer); plain rock value is a smooth x1.45 per layer curve (`DigCube.rockValue`, was the ore tier's value / 2); bag 25 (was 10); packs 25 x1.45; prestige goals 800, 4000, 15000 then x2.2; Quartz shop power 50, backpack 45, miner laser 70; Ballcaster charges faster and pays 2x rock, Starfall charges faster, Stormcaller power .72.
+- New `tools/balance_model.py` (real modules in the Luau CLI): per-layer economics and a progression timeline. On main the model spent 75–94% of each run walking to sell and prestiged at layer 4–7; after, 44–71% and each run reaches a new ore tier.
+- `src/.luaurc` declares the `Vector3` global so `luau-analyze` passes on `Workshop.lua` (the first CI step had failed on it since Oct 25). CI still fails later on main's own failures (`progression-overhaul.spec` pickup reach, the production server bundle's 200-local limit, and others), unchanged by this branch: 15 economy and dig suites give the same results as main.
+- Tests that pinned the old prices and goals now read them from `Workshop`.
+- `tools/build.py` will report the canonical file's Sources as out of date until `tools/studio_apply.py` installs this on the owner's Mac.
 
 ## November 23 — dig field: chunks look like the ground; dig right up to the hub
 

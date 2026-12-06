@@ -8,11 +8,15 @@ local checks=0
 local function check(name,fn) local ok,err=pcall(fn);assert(ok,name..': '..tostring(err));checks+=1;print('PASS overhaul '..name) end
 check('earned milestones expose a nearer first reward and grow through deep fields',function()
  local p=P.new(1,99)
- for index,goal in ipairs({160,400,1000}) do
+ for index,goal in ipairs({800,4000,15000}) do
   p.prestiges=index-1
   assert(P.milestone(p).earnings==goal)
  end
- for completed=0,40 do p.prestiges=completed;assert(P.milestone(p).earnings<=math.floor(360*(1+completed)^1.35)) end
+ -- Past the listed goals each prestige asks x2.2 (docs/BALANCE.md), capped at 1e12.
+ for completed=3,40 do p.prestiges=completed
+  local previous=W.prestigeGoal(completed-1)
+  assert(P.milestone(p).earnings==math.min(1e12,math.floor(15000*2.2^(completed-2))) and P.milestone(p).earnings>=previous)
+ end
  assert(W.permanentMiningBonus(0)==0 and W.permanentMiningBonus(1)==.5 and W.permanentMiningBonus(2)==1
   and W.permanentMiningBonus(3)==1.5 and W.permanentMiningBonus(4)==1.75)
 end)
@@ -36,9 +40,10 @@ check('prestige choices are visible early, stable, novel when possible, and neve
 end)
 check('spending preserves prestige, reward is once, and run two starts visibly stronger',function()
  local p=P.new(11,13);local first=p.fleet[1];local base=C.stats(p,first).miningDPS
- p.run.cargo={Quartz=160};assert(P.sell(p,{Quartz=1},'earned',p.run.id))
+ local goal=W.prestigeGoal(0)
+ p.run.cargo={Quartz=goal};assert(P.sell(p,{Quartz=1},'earned',p.run.id))
  assert(C.buy(p,'pack',p.run.id,{atDepot=true,expectedPackIndex=0,crystalRun=true}))
- local offer=p.run.pendingOffer;assert(P.prestigePreview(p).earnings==160 and not P.prestigePreview(p).eligible)
+ local offer=p.run.pendingOffer;assert(P.prestigePreview(p).earnings==goal and not P.prestigePreview(p).eligible)
  assert(C.open(p,offer.id));assert(C.select(p,offer.id,2,'pick',p.run.id,{atDepot=true}))
  local preview=P.prestigePreview(p);assert(preview.eligible)
  local oldRun=p.run.id;local id=first.id;local kind=preview.droneChoices[1].kind;local count=#p.fleet

@@ -7,6 +7,9 @@
 ## December 6 — what Bee Swarm has that we lack
 
 "ok brainstorm what beeswarm has that this does not, and fix that" and "dont ask too much for permission. just keep wokring for a while". Built first: a Foreman's job board and hourly/daily supply crates (see PROJECT_STATE). Next candidates: drone-count gates on the outer dig field, stacking boost tokens, drone levels.
+## December 6 — adjust all values
+
+"also work on adjusting all values: progression of ground thickness, damge of tools, shop pricing, etc" and "dont ask too much for permission. just keep wokring for a while". Done as a rebalance of the dig loop's numbers on branch `claude/project-thread-z5o98n`: see [BALANCE](BALANCE.md) for every knob, the before/after table and the model. Not seen in Play.
 
 ## November 23 — flat map: shops in the middle, eight plots, a flat expanse
 

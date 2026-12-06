@@ -186,7 +186,7 @@ for _,role in ipairs(previousRoles) do
  old.fleet[serial]={id=uid..':drone:'..serial,type=kind,role=role,name=role,base=Pro.clone(RoleConfig.StudioRoles[role].base)}
 end
 old.starterDrones=#old.fleet;old.nextDroneSerial=#old.fleet+1
-old.run.quartzEarnings=360
+old.run.quartzEarnings=Workshop.prestigeGoal(old.prestiges)
 local choice=Pro.prestigePreview(old).droneChoices[1]
 local ok,earned=Pro.prestige(old,'earned-before-repair',old.run.id,{atDepot=true,confirmed=true,droneType=choice.kind})
 assert(ok and earned.droneId==uid..':drone:18')
