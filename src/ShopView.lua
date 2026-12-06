@@ -545,7 +545,8 @@ function V.stock(o)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
    o.notify('Need '..Flat.money(price-balance())..' more');return
   end
-  if o.send(line.id,round) then self.pending[line.id]=os.clock();row.buy.set('···') end
+  -- (Owner, Dec 6: "should be confirm prompt after".)
+  self:ask(row,price)
  end
  -- A card's fall of colour: its rarity light at the top, itself, then dark.
  local function fall(color)
@@ -639,13 +640,10 @@ function V.stock(o)
    local grad=fnew('UIGradient',label,{Rotation=90})
    fnew('UIScale',b,{})
    b.Activated:Connect(function() buy(row) end)
-   local can=ColorSequence.new(INK,color:Lerp(Color3.new(0,0,0),.55))
-   local cannot=ColorSequence.new(Color3.fromRGB(214,40,56),Color3.fromRGB(120,16,40))
-   row.buy={root=b,label=label,set=function(text,afford)
-    if text then label.Text=text end
-    if afford~=nil then grad.Color=afford and can or cannot end
-   end}
-   row.buy.set(nil,true)
+   -- (Owner, Dec 6: "money should not be red": one look whatever you hold;
+   -- pressing a price you cannot pay shakes it and says how much more.)
+   grad.Color=ColorSequence.new(INK,color:Lerp(Color3.new(0,0,0),.55))
+   row.buy={root=b,label=label,set=function(text) if text then label.Text=text end end}
   end
   -- Why you cannot buy one that is there (locked, you have the most): plain words where the button was.
   row.why=plain(cell,'',14,INK,{Name='Why',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
@@ -658,6 +656,41 @@ function V.stock(o)
   row.buy.root.SelectionGained:Connect(function() point(true) end);row.buy.root.SelectionLost:Connect(function() point(false) end)
   self.rows[i]=row
  end
+ -- The confirm prompt: the shell's name, its price, BUY and NO, over the
+ -- dimmed cards. BUY sends the purchase; NO, a press outside or leaving
+ -- the shop drops it.
+ local askVeil=fnew('TextButton',gui,{Name='Confirm',Text='',AutoButtonColor=false,Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),
+  BackgroundTransparency=.45,ZIndex=30,Visible=false,Selectable=false})
+ local askBox=fnew('TextButton',askVeil,{Name='Box',Text='',AutoButtonColor=false,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
+  Size=UDim2.fromOffset(384,216),BackgroundColor3=PALE,ZIndex=31,Selectable=false})
+ fnew('UIScale',askBox,{})
+ local askTitle=plain(askBox,'',30,INK,{Name='Title',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,24),Size=UDim2.new(1,0,0,36),ZIndex=32})
+ local askPrice=plain(askBox,'',44,INK,{Name='Price',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,62),Size=UDim2.new(1,0,0,52),ZIndex=32})
+ local asking
+ local function askClose() askVeil.Visible=false;asking=nil end
+ local askNo=Flat.button(askBox,{text='NO',textSize=20,size=UDim2.fromOffset(112,56),color=FC.soot,font=Flat.HEAVY,onClick=askClose})
+ askNo.root.Name='No';askNo.root.Position=UDim2.fromOffset(24,136);askNo.root.ZIndex=32;askNo.label.ZIndex=34
+ local askYes=Flat.button(askBox,{text='BUY',textSize=24,size=UDim2.fromOffset(212,56),mesh='mint',font=Flat.HEAVY,onClick=function()
+  local row=asking
+  askClose()
+  if not row then return end
+  local line=row.line
+  if self.pending[line.id] then return end
+  if not near() then o.notify('Walk back to the shop');return end
+  if o.send(line.id,Shops.stockRound(now())) then self.pending[line.id]=os.clock();row.buy.set('···') end
+ end})
+ askYes.root.Name='Yes';askYes.root.Position=UDim2.fromOffset(148,136);askYes.root.ZIndex=32;askYes.label.ZIndex=34
+ askYes.set('BUY',DEEP,Flat.ON_MESH.mint,true)
+ askVeil.Activated:Connect(askClose)
+ function self:ask(row,price)
+  asking=row
+  askTitle.Text='Buy '..(row.line.title:gsub(' Shell$',''))..'?'
+  askPrice.Text=Flat.money(price)
+  askVeil.Visible=true
+  if o.audio then o.audio:play('click') end
+  if UIS.GamepadEnabled then GS.SelectedObject=askYes.root end
+ end
+ self.askClose=askClose
  -- The shells' models (the drone bay's): made when the shop first opens, and
  -- again once the modelled drones have come from the server.
  local function models()
@@ -667,7 +700,8 @@ function V.stock(o)
   for _,row in ipairs(self.rows) do
    if not row.view.model or (done and not row.modelled) then
     Bay.show(row.view,Bay.shellModel(row.line.id));row.modelled=done
-    Bay.rim(row.view,row.on and Color3.new(1,1,1) or nil,.35)
+    -- (Owner, Dec 6: "give all the models a black outline too".)
+    Bay.rim(row.view,OUTLINE_INK,0)
    end
   end
  end
@@ -710,13 +744,12 @@ function V.stock(o)
    local gone=why=='Not in stock' or why=='Sold out'
    row.why.Visible=not on and not gone
    row.why.Text=(on or gone) and '' or whyText
-   row.buy.set(nil,afford)
    -- (Nothing for you this round: the card goes grey, the shell faint.)
    if row.on~=on then
     row.on=on
     -- (Dimmed, not grey: its rarity's colour is still there.)
     tween(row.dim,.3,{BackgroundTransparency=on and 1 or .5})
-    if row.view then Bay.rim(row.view,on and Color3.new(1,1,1) or nil,.35) end
+    if row.view then Bay.rim(row.view,OUTLINE_INK,0) end
    end
   end
  end
@@ -761,6 +794,7 @@ function V.stock(o)
  end
  function self:close()
   if not gui.Enabled or self.closing then return end
+  if self.askClose then self.askClose() end
   self.closing=true
   tween(veil,.14,{BackgroundTransparency=1});Flat.blur(false,.2)
   tween(panel,.14,{Position=UDim2.new(.5,0,.5,12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
