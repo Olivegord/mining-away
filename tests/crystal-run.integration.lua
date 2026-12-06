@@ -547,7 +547,7 @@ for _,actor in ipairs(testCrew.drones) do starterActors[actor.role]=actor end
 for _,role in ipairs(Workshop.STARTER_SPECIALISTS) do assert(starterActors[role],'missing starter role '..role) end
 local saved=assert(Pro.migrate(Pro.clone(data(testCrew)),tester.UserId))
 assert(#saved.fleet==7 and Workshop.hasCompactor(saved) and not testCrew.testFleet)
-saved.run.quartzEarnings=360
+saved.run.quartzEarnings=Workshop.prestigeGoal(saved.prestiges)
 local choice=Pro.prestigePreview(saved).droneChoices[1]
 assert(Pro.prestige(saved,'mixed-starter-prestige',saved.run.id,{confirmed=true,atDepot=true,droneType=choice.kind}))
 assert(#saved.fleet==8 and Pro.validate(saved,tester.UserId))

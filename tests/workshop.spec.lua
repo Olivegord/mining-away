@@ -30,7 +30,7 @@ test('three basic starter miners, no free packs or money',function()
  end
  local legacy=P.clone(p);legacy.fleet={legacy.fleet[1]};legacy.starterDrones=1;legacy.nextDroneSerial=2
  assert(same(legacy,assert(P.migrate(legacy,44))))
- eq(p.run.wallet.Quartz,0);eq(C.price(p),20);eq(buy(p,'empty'),false);eq(p.run.packIndex,0)
+ eq(p.run.wallet.Quartz,0);eq(C.price(p),W.PACK_BASE);eq(buy(p,'empty'),false);eq(p.run.packIndex,0)
  assert(P.validate(p,44))
 end)
 test('Inkbeam replaces only the third starter and keeps permanent identity and upgrades',function()
@@ -42,13 +42,15 @@ test('Inkbeam replaces only the third starter and keeps permanent identity and u
  local loaded=assert(P.migrate(p,44));assert(same(ink,loaded.fleet[3]))
  local stats=C.stats(loaded,loaded.fleet[3])
  eq(stats.miningDPS,C.stats(old,old.fleet[3]).miningDPS)
- loaded.run.quartzEarnings=1000
+ loaded.run.quartzEarnings=W.prestigeGoal(loaded.prestiges)
  assert(prestige(loaded,'inkbeam-prestige',loaded.run.id))
  assert(same(ink,loaded.fleet[3]))
 end)
 test('milestone dispatch uses the actual manifest and counts only Quartz proceeds',function()
  local p=P.new(44)
- local rock=W.cargoKey('Quartz',10)
+ -- Pack prices 25, 36 (docs/BALANCE.md): one rock and a 12 Quartz wallet fund
+ -- the first pack, two rocks fund it alone, one rock does not.
+ local rock=W.cargoKey('Quartz',13)
  local block=W.cargoKey('RunRuby',55,true)
  p.run.cargo={Cobalt=1,[rock]=2}
  assert(not P.deliveryFundsMilestone(p,1) and P.deliveryFundsMilestone(p,2))
@@ -62,7 +64,7 @@ test('milestone dispatch uses the actual manifest and counts only Quartz proceed
  assert(P.finishDelivery(p,id,{},'first-trip',p.run.id))
  eq(p.run.wallet.Quartz,55)
  assert(not P.deliveryFundsMilestone(p,4))
- p.run.wallet.Quartz=10;p.run.credits=10;p.run.cargo={[rock]=1}
+ p.run.wallet.Quartz=12;p.run.credits=12;p.run.cargo={[rock]=1}
  assert(P.deliveryFundsMilestone(p,4),'a top-up failed to fund the pack')
  p.run.packIndex=1
  assert(not P.deliveryFundsMilestone(p,4))
@@ -74,7 +76,7 @@ test('milestone dispatch uses the actual manifest and counts only Quartz proceed
  assert(not P.deliveryFundsMilestone(p,4),'two incoming parcels already pay for the next pack')
  local prestige=P.new(45)
  prestige.prestiges=1;prestige.run.packIndex=4
- prestige.run.wallet.Quartz=100;prestige.run.quartzEarnings=P.milestone(prestige).earnings-55
+ prestige.run.wallet.Quartz=90;prestige.run.quartzEarnings=P.milestone(prestige).earnings-55
  prestige.run.cargo={[rock]=1}
  assert(not P.deliveryFundsMilestone(prestige,4),'a small load that funds neither milestone should batch')
  prestige.run.cargo={[block]=1}
@@ -85,7 +87,7 @@ end)
 test('Crystal Run couriers pack the richest Quartz cargo before lower-value slots',function()
  local p=P.new(44)
  local ordinary=W.cargoKey('Quartz',10)
- local rich=W.cargoKey('RunEmerald',300)
+ local rich=W.cargoKey('RunEmerald',700) -- enough to reach the first prestige goal (800)
  local block=W.cargoKey('RunCobalt',90,true)
  local ruby=W.cargoKey('RunRuby',40)
  p.run.wallet.Quartz=20;p.run.quartzEarnings=20
@@ -94,10 +96,10 @@ test('Crystal Run couriers pack the richest Quartz cargo before lower-value slot
  assert(P.deliveryFundsMilestone(p,4),'the proposed parcel missed a milestone it could fund')
  local old=P.clone(p)
  assert(P.beginDelivery(old,id,'legacy',p.run.id,4));eq(P.deliveryQuartz(old),120)
- assert(P.beginDelivery(p,id,'crystal-run',p.run.id,4,true));eq(P.deliveryQuartz(p),440)
+ assert(P.beginDelivery(p,id,'crystal-run',p.run.id,4,true));eq(P.deliveryQuartz(p),840)
  eq(P.cargoUnits(p),5);eq(p.run.cargo[ordinary],5)
- assert(P.beginDelivery(p,id,'crystal-run',p.run.id,4,true));eq(P.deliveryQuartz(p),440)
- assert(P.finishDelivery(p,id,{},'crystal-run',p.run.id));eq(p.run.quartzEarnings,460)
+ assert(P.beginDelivery(p,id,'crystal-run',p.run.id,4,true));eq(P.deliveryQuartz(p),840)
+ assert(P.finishDelivery(p,id,{},'crystal-run',p.run.id));eq(p.run.quartzEarnings,860)
  assert(P.prestigePreview(p).eligible and P.validate(p,44))
 end)
 test('shared pool allows more than three owned upgrades and stable repeated drafts across 150 seeds',function()
@@ -144,7 +146,7 @@ test('every rarity grants one duplicate copy and guarantees a matching-tier opti
   assert(P.validate(p,44));local restored=assert(P.migrate(p,44));assert(same(restored,p))
   local saved=P.clone(p);assert(C.select(p,'saved:'..tier,index,'pick',p.run.id,{atDepot=true}));assert(same(saved,p))
  end
- local p=funded();local prices={20,27,36,49,66,90}
+ local p=funded();local prices={25,36,53,76,111,160}
  for i,price in ipairs(prices) do p.run.packIndex=i-1;eq(W.price(p),price) end
 end)
 test('Rare can offer both higher and lower cards, while the preview always guarantees Legendary',function()
@@ -187,7 +189,7 @@ test('hardware fits chosen permanent miners once each and clears on prestige',fu
  eq(#p.run.cards,2);assert(P.validate(p,44));assert(same(p,assert(P.migrate(p,44))))
  local duplicate=P.clone(p);table.insert(duplicate.run.cards,P.clone(duplicate.run.cards[1]))
  eq(P.validate(duplicate,44),false)
- p.run.quartzEarnings=360
+ p.run.quartzEarnings=W.prestigeGoal(p.prestiges)
  assert(prestige(p,'reset-hardware',p.run.id))
  eq(#p.run.cards,0);eq(p.fleet[2].id,second.id);eq(C.stats(p,p.fleet[2]).doubleBeam,0)
 end)
@@ -223,7 +225,7 @@ test('Crystal Run drafts trigger effects and offers Denser Packing only after Co
  local turnaround=W.card(W.BY_ID.Q_CARGO_RACK,2)
  eq(W.emptierBatch(p,turnaround),1)
  eq(W.emptierCooldown(3,p,turnaround),2)
- p.run.quartzEarnings=360
+ p.run.quartzEarnings=W.prestigeGoal(p.prestiges)
  assert(prestige(p,'reset-press',p.run.id));eq(W.hasCompactor(p),false)
 end)
 test('second Crystal Run pack offers a choice between cutting, flight and cargo',function()
@@ -245,9 +247,9 @@ test('second Crystal Run pack offers a choice between cutting, flight and cargo'
     rarity=rarity or choice.upgradeTier==second.packTier
    end
    assert(categories.mining and categories.flight and categories.cargo,'missing a choice after '..first.choices[firstPick].cardId)
-   assert(rarity and second.price==27 and p.run.wallet.Quartz==before-27)
+   assert(rarity and second.price==36 and p.run.wallet.Quartz==before-36)
    local restored=assert(P.migrate(p,p.userId))
-   assert(same(second,buyCrystal(restored,'reopen-second')) and restored.run.wallet.Quartz==before-27)
+   assert(same(second,buyCrystal(restored,'reopen-second')) and restored.run.wallet.Quartz==before-36)
   end
  end
 end)
@@ -273,7 +275,7 @@ test('prestige exposes three stable choices and commits exactly one',function()
  end
  -- Only the active types are offered (owner: 6 drones or less for now).
  for _,reward in ipairs(DroneCatalog.PrestigeRewards) do assert(observed[reward.kind]==(DroneCatalog.ACTIVE[reward.kind] or nil),reward.kind) end
- local p=funded();p.run.quartzEarnings=360
+ local p=funded();p.run.quartzEarnings=W.prestigeGoal(p.prestiges)
  local preview=P.prestigePreview(p);assert(preview.eligible)
  local oldRun=p.run.id
  local context={atDepot=true,confirmed=true,droneType='unoffered'}
@@ -288,7 +290,7 @@ test('prestige exposes three stable choices and commits exactly one',function()
 end)
 test('physical cargo takes one slot and sales preserve old ore and pressed value',function()
  local p=P.new(44)
- eq(C.capacity(p),10)
+ eq(C.capacity(p),C.BASE_CAPACITY)
  local rock=W.cargoKey('Quartz',10)
  local deep=W.cargoKey('RunRuby',40)
  local block=W.cargoKey('RunCobalt',120,true)
@@ -309,7 +311,7 @@ end)
 test('Legendary is affordable after spending the last Quartz and exhausted tiers leave the roll',function()
  local sawLegendary=false
  for seed=1,1000 do
-  local p=P.new(44,seed);p.run.wallet.Quartz=20;p.run.credits=20
+  local p=P.new(44,seed);p.run.wallet.Quartz=W.PACK_BASE;p.run.credits=W.PACK_BASE
   local ok,o=buy(p,'paid');assert(ok,o);eq(p.run.wallet.Quartz,0)
   local guaranteed=false
   for _,c in ipairs(o.choices) do guaranteed=guaranteed or c.upgradeTier==o.packTier end
@@ -389,11 +391,11 @@ end)
 test('Quartz alone advances prestige, upgrades do not subtract progress, resets retain exact fleet',function()
  local p=P.new(44);local id=p.fleet[1].id;local base=P.clone(p.fleet[1].base)
  p.run.cargo={Ruby=40};assert(P.sell(p,{Quartz=1,Ruby=2},'ruby',p.run.id));eq(p.run.quartzEarnings,0);eq(P.prestigePreview(p).eligible,false)
- p.run.cargo={Quartz=360};assert(P.sell(p,{Quartz=1},'quartz',p.run.id));eq(p.run.quartzEarnings,360)
+ local goal=W.prestigeGoal(0);p.run.cargo={Quartz=goal};assert(P.sell(p,{Quartz=1},'quartz',p.run.id));eq(p.run.quartzEarnings,goal)
  local ok,o=buy(p,'buy');assert(ok);eq(P.prestigePreview(p).eligible,false);assert(choose(p,o,1,'pick'))
- assert(P.prestigePreview(p).eligible);eq(p.run.quartzEarnings,360)
+ assert(P.prestigePreview(p).eligible);eq(p.run.quartzEarnings,goal)
  local oldRun=p.run.id;assert(prestige(p,'prestige',oldRun));eq(#p.fleet,4);eq(p.fleet[1].id,id);assert(same(p.fleet[1].base,base))
- eq(#p.run.cards,0);eq(p.run.wallet.Quartz,0);eq(p.run.quartzEarnings,0);eq(C.price(p),20);assert(Roles.isWorker(p.fleet[4].role));eq(C.stats(p,p.fleet[1]).miningDPS,45)
+ eq(#p.run.cards,0);eq(p.run.wallet.Quartz,0);eq(p.run.quartzEarnings,0);eq(C.price(p),W.PACK_BASE);assert(Roles.isWorker(p.fleet[4].role));eq(C.stats(p,p.fleet[1]).miningDPS,45)
  assert(P.validate(p,44));local restored=assert(P.migrate(p,44));assert(same(p,restored))
  eq(C.upgrade(p,o.choices[1].cardId,1,'stale',oldRun,{atDepot=true}),false)
  for i=2,12 do
@@ -411,7 +413,7 @@ test('v8 profiles keep all ownership, modifiers and already-paid offers exactly'
   {cardId='D05',scope='Individual',targetDroneId=p.fleet[1].id,effects={startup=1}},
   {cardId='F08',scope='Fleet',effects={yield=.20}},
  }}
- p.run.pendingOffer=P.clone(old);local restored=assert(P.migrate(p,44));eq(restored.schemaVersion,P.SCHEMA);eq(restored.starterDrones,1);eq(C.capacity(restored),10);eq(restored.run.quartzEarnings,177)
+ p.run.pendingOffer=P.clone(old);local restored=assert(P.migrate(p,44));eq(restored.schemaVersion,P.SCHEMA);eq(restored.starterDrones,1);eq(C.capacity(restored),C.BASE_CAPACITY);eq(restored.run.quartzEarnings,177)
  assert(same(restored.fleet,p.fleet));assert(same(restored.run.cards,p.run.cards));assert(same(restored.run.pendingOffer,old))
  local ok,o=buy(restored,'legacy');assert(ok);assert(same(o,old));assert(C.select(restored,o.id,2,'legacy-pick',restored.run.id,{atDepot=true}))
  eq(restored.run.shopLevels.quartz_power,2);assert(P.validate(restored,44))
@@ -428,7 +430,7 @@ test('pack Stars credit once, Star Shop survives reload, and prestige resets bot
  eq(P.buyStarUpgrade(p,'selector',0,'stale',p.run.id),false);eq(p.run.stars,4)
  eq(P.buyStarUpgrade(p,'autosell',0,'unfunded',p.run.id),false)
  p=assert(P.migrate(p,44));eq(p.run.stars,4);eq(W.selectorWidth(p),34)
- p.run.quartzEarnings=360
+ p.run.quartzEarnings=W.prestigeGoal(p.prestiges)
  assert(prestige(p,'prestige-stars',p.run.id))
  eq(p.run.stars,0);eq(W.selectorWidth(p),30);eq(#p.fleet,4)
 end)
