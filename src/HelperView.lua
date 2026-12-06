@@ -103,8 +103,13 @@ local HEFT=0
 -- gaps (mostly short, now and then long: an exponential, mean GLINT_MEAN,
 -- never under GLINT_MIN).
 -- (Nov 29 later still: "make the in out tubes thicker".)
-local LINE={width=.16,flashWidth=.34,nodes=12,glintMean=1.5,glintMin=.25,glintTime=.2,glintSpan=.32,flash=.42,
- IN=Color3.fromRGB(40,240,110),OUT=Color3.fromRGB(255,56,80)}
+-- (Owner, Dec 6: "all ropes should glint much more often too, like 5x more
+-- often while still being readible": the mean gap 1.5 -> .3 s, never under
+-- .1, so one glint has left the line before the next starts down it. And
+-- "work on the charger drone. it should use the rope system and give drones
+-- yellow ropes": the charger's cable is this same line, in CHARGE yellow.)
+local LINE={width=.16,flashWidth=.34,nodes=12,glintMean=.3,glintMin=.1,glintTime=.2,glintSpan=.32,flash=.42,
+ IN=Color3.fromRGB(40,240,110),OUT=Color3.fromRGB(255,56,80),CHARGE=Color3.fromRGB(255,214,36)}
 
 local function part(parent: Instance,name: string,size: Vector3,color: Color3,shape: Enum.PartType?): BasePart
  local p=Instance.new('Part');p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
@@ -410,8 +415,11 @@ function HV:build(conf: Configuration): any
   v.free=1.2
  else
   if modelled then v.wedges={};v.twin=buildMesh(hull,v.wedges,SHAPE[kind])~=nil and SHAPE[kind]=='Twin' end
-  v.rope=Rope.new(model,{nodes=10,width=.18,color=CABLE,name='Cable',damp=.94})
+  -- (Dec 6: the cable is the fishing line, yellow, glinting toward the
+  -- sleeper and flashing as it plugs in and lets go: HV:stepCharger.)
+  v.rope=Rope.new(model,{nodes=LINE.nodes,width=LINE.width,color=LINE.CHARGE,name='Cable',damp=.92,lightInfluence=0,emission=.6})
   v.rope:show(false)
+  v.cable={rope=v.rope,glintNext=0,paint={}}
   v.tool=part(model,'Plug',Vector3.new(.5,.5,.5),SOOT)
   v.tool.Transparency=1
   local glow=Instance.new('PointLight');glow.Color=SPARK;glow.Range=7;glow.Brightness=0;glow.Shadows=false;glow.Parent=v.tool
@@ -725,7 +733,11 @@ function HV:stepLine(v: any,dt: number)
  L.rope:step(top,tip,math.max(.3,(tip-top).Magnitude*1.03),dt)
  -- The look: its colour, a flash (ties on / lets go), now and then a glint
  -- running along a short stretch of it.
- local color=(L.dir=='Out') and LINE.OUT or LINE.IN
+ self:paintLine(L,(L.dir=='Out') and LINE.OUT or LINE.IN,L.dir=='Out',now)
+end
+-- One line's paint for this frame: `color`, its flash (L.flashAt) and its
+-- glints, which run from the drone to the far end (`back`: the other way).
+function HV:paintLine(L: any,color: Color3,back: boolean,now: number)
  local reduced=self:reduced()
  local flash=L.flashAt and math.clamp(1-(now-L.flashAt)/LINE.flash,0,1) or 0
  if now>=L.glintNext then
@@ -737,9 +749,9 @@ function HV:stepLine(v: any,dt: number)
   local u=(i-.5)/#beams
   local glint=0
   if g<1 and not reduced then
-   -- (Node 1 is the drone, the last the knot on the pack.)
+   -- (Node 1 is the drone, the last the far end.)
    local head=g*(1+2*LINE.glintSpan)-LINE.glintSpan
-   local at=L.dir=='Out' and 1-head or head
+   local at=back and 1-head or head
    glint=math.max(0,1-math.abs(u-at)/LINE.glintSpan)
    glint=glint*glint*(3-2*glint)
   end
@@ -1150,6 +1162,7 @@ function HV:stepCharger(v: any,serverNow: number,dt: number)
   if state=='Charge' then
    if not v.plugged then
     v.plugged=true
+    if v.cable then v.cable.flashAt=os.clock() end
     self:play('jav_stick',plugAt,{level=mine and .5 or .2,pitch=1.9})
     if self.ctx.audio and self.ctx.audio.beeps then self.ctx.audio:beeps(top,{{1.5,0},{2,.09}},.66,mine and .6 or .25) end
    end
@@ -1158,7 +1171,7 @@ function HV:stepCharger(v: any,serverNow: number,dt: number)
    local now=os.clock()
    if now>=(v.pulseAt or 0) then
     v.pulseAt=now+.26-.1*charge
-    self:bead(v,SPARK,0,1,.28,.24,true)
+    self:bead(v,LINE.CHARGE,0,1,.28,.3,true)
    end
    v.glow.Brightness=.8+1.2*(.5+.5*math.sin(now*14))
   end
@@ -1169,6 +1182,7 @@ function HV:stepCharger(v: any,serverNow: number,dt: number)
   self:hang(v,tip,math.max(.3,(tip-top).Magnitude*1.05),dt)
   if v.plugged then
    v.plugged=nil
+   if v.cable then v.cable.flashAt=os.clock() end
    self:play('flag_swish',from,{level=mine and .45 or .2,pitch=1.8})
   end
  else
@@ -1176,6 +1190,7 @@ function HV:stepCharger(v: any,serverNow: number,dt: number)
   v.plugged=nil
  end
  if plugAt and state~='Unplug' then v.lastPlug=plugAt end
+ if v.cable and v.ropeShown then self:paintLine(v.cable,LINE.CHARGE,false,os.clock()) end
 end
 
 ------------------------------------------------------------------ backpack and light drone

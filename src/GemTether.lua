@@ -224,6 +224,8 @@ function T:stepPrompt(now: number)
  self:show(best~=nil)
 end
 function T:show(on: boolean)
+ -- (Dec 6: no tether during the intro.)
+ if on and Players.LocalPlayer and type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number' then on=false end
  self.prompt.Enabled=on
  if self.chip then
   self.chip.Enabled=on

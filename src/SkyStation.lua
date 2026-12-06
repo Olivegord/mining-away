@@ -5,8 +5,8 @@
 -- and the stands lifted DigCube.STATION.y). This module is the two trips:
 --  * down: walk into the hole and fall: freefall, then a parachute you
 --    steer (S.fall below).
---  * up: extraction pads on the ground (DigCube.EXTRACT, owner's pick). Stand
---    on one for `hold` seconds; its light column brightens, then you are set
+--  * up: extraction pads on the ground (DigCube.EXTRACT, owner's pick). Hold
+--    a pad's prompt for `hold` seconds; its light column brightens, then you are set
 --    down on the deck by the hole. Your crew catches up with you either way.
 -- Server: S.mount (the pads), S.step (the lift), S.catchUp (the crew).
 -- Client: S.fall (freefall and the parachute), S.space (the sky), S.padGlow.
@@ -35,24 +35,13 @@ S.CATCH_UP=260    -- a following drone farther than this from its player jumps t
 -- only one camera shake": cam = glow, so the camera leaves on the launch
 -- itself; it only moves straight up, no tilt; one shake, at the launch.)
 S.LIFT={glow=1.1,cam=1.1,rise=3.4,n=40,appear=1}
-S.DRAIN=2 -- off the pad, the charge drains this many times faster than it fills (S.step)
--- After a drop the pads let you be for a moment (blind playtest, Dec 5: the
--- hole is over the middle pad, so a new player landed on it, stood 1.5 s
--- reading and was lifted straight back up, twice). Not the old "armed" rule:
--- nothing to step off, it just starts charging LAND_GRACE seconds after you
--- were last seen falling (more than LAND_HIGH over the ground).
-S.LAND_GRACE=6
--- (Blind playtest, Dec 4 late: the middle pad lies on the way from the field to
--- the sell counter; crossing it at a full bag's 10 studs/s takes longer than
--- the 1.5 s charge, so it lifted a new player off the path three times before
--- they had sold. A pad charges only while you stand on it: walking over it
--- (faster than STILL studs/s) holds the charge where it is. And while the
--- intro is still on the ground (dig, sell: ctx.grounded on the server,
--- MA_Tutorial 1 or 2 here) no pad charges at all.)
-S.STILL=4
-S.LAND_HIGH=40
+S.DRAIN=2 -- let go of the key and the charge ring drains this many times faster than it filled (S.padGlow)
+-- (Owner, Dec 6: "make the teleporters use a prompt you hold for, and not
+-- standing which is stupid". A pad is a hold prompt now (S.mount, S.step).
+-- Gone with standing: the grace after a drop, the stand-still rule and the
+-- intro's dead pads, which only guarded against lifts nobody asked for.)
 -- The charge ring (S.padGlow): SEGS lit blocks round the pad's rim, filling
--- as you stand on it; each one that lights ticks a little higher.
+-- as you hold its prompt; each one that lights ticks a little higher.
 S.CHARGE={segs=20,inset=1.1,width=.7,tickEvery=2}
 -- The crew's drop after you land (Server scene.crewCatchUp, Client): from
 -- `height` over its spot, `fall` seconds down, `rest` on the ground.
@@ -149,6 +138,13 @@ function S.mount(D,map)
   m:SetAttribute('Main',main);m:SetAttribute('Star',K.star);m:SetAttribute('Lamp',K.lamp);m:SetAttribute('Hold',E.hold or 0)
   local disc=part(m,'Disc',Vector3.new(.44,E.r*2,E.r*2),CFrame.new(x,top+.2,z)*CFrame.Angles(0,0,math.pi/2),PAD)
   disc.Shape=Enum.PartType.Cylinder;disc.CanCollide=true
+  -- (Owner, Dec 6: "make the teleporters use a prompt you hold for, and not
+  -- standing which is stupid": a hold prompt on the pad. S.step lifts whoever
+  -- finished the hold; S.padGlow fills the ring while you hold.)
+  local prompt=Instance.new('ProximityPrompt');prompt.Name='LiftPad';prompt.ActionText='Hold to go up';prompt.ObjectText='Teleporter'
+  prompt.HoldDuration=math.max(.2,E.hold or 1.5);prompt.MaxActivationDistance=E.r+4;prompt.RequiresLineOfSight=false
+  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.Parent=disc
+  prompt.Triggered:Connect(function(player) S.asked[player]=i end)
   if main then
    local base=part(m,'Base',Vector3.new(.2,(E.r+5)*2,(E.r+5)*2),CFrame.new(x,top+.1,z)*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(58,62,70))
    base.Shape=Enum.PartType.Cylinder;base.CanCollide=true
@@ -241,73 +237,52 @@ function S.arrival(D,R)
  return CFrame.lookAt(at,at+Vector3.new(math.cos(a),0,math.sin(a)))
 end
 
--- Server, every zone tick: count each player's time on a pad; at `hold`,
--- lift them. ctx.root(p) is the character root, ctx.onLift(p, from, to).
--- Published: MA_Lift (0..1, rounded), MA_LiftPad (the pad index).
+-- Server, every zone tick: lift each player who finished a pad's hold
+-- prompt (S.asked, set by the prompt made in S.mount). ctx.root(p) is the
+-- character root, ctx.onLift(p, from, to).
+-- (Before Dec 6 a pad charged while you stood still on it, with a grace
+-- after a drop and none during the intro's first steps: all of that guarded
+-- against lifts nobody asked for. A held key is asked for.)
 local R=Random.new()
+S.asked=setmetatable({},{__mode='k'}) -- [Player] = pad index
 function S.step(D,ctx,players,dt)
  local E=D.EXTRACT
  for _,p in pairs(players) do
-  local hr=ctx.root(p)
-  local on=nil
-  local ground=false
-  if hr and not p.leaving and not p.lifting then
-   local pos=hr.Position
-   ground=math.abs(pos.Y-D.GROUND)<9
-   if pos.Y-D.GROUND>S.LAND_HIGH and not D.inSky(pos.Y) then p.padGrace=os.clock()+S.LAND_GRACE end
-   if ground and not (p.padGrace and os.clock()<p.padGrace) and not (ctx.grounded and ctx.grounded(p)) then
-    for i,s in ipairs(E.sites) do
-     local dx,dz=pos.X-s[1],pos.Z-s[2]
-     if dx*dx+dz*dz<E.r*E.r then on=i;break end
-    end
+  local want=S.asked[p.player]
+  if want then
+   S.asked[p.player]=nil
+   local hr=ctx.root(p)
+   local site=E.sites[want]
+   local near=false
+   if hr and site and not p.leaving and not p.lifting then
+    local pos=hr.Position
+    local dx,dz=pos.X-site[1],pos.Z-site[2]
+    local reach=E.r+10
+    near=math.abs(pos.Y-D.GROUND)<12 and dx*dx+dz*dz<reach*reach
+   end
+   if near and hr then
+    -- Held where you stand through the glow (S.liftFx draws it for everyone),
+    -- then set down on the deck; let go once the camera has arrived.
+    local from=hr.Position
+    local to=S.arrival(D,R)
+    local ch=p.player.Character
+    local L=S.LIFT
+    p.lifting=true
+    hr.AssemblyLinearVelocity=Vector3.zero;hr.Anchored=true
+    p.player:SetAttribute('MA_LiftTo',to.Position)
+    p.player:SetAttribute('MA_LiftFx',workspace:GetServerTimeNow())
+    task.delay(L.glow,function()
+     if p.leaving or not ch.Parent or not hr.Parent then return end
+     ch:PivotTo(to)
+     p.player:SetAttribute('MA_LiftedAt',workspace:GetServerTimeNow())
+     if ctx.onLift then ctx.onLift(p,from,to.Position) end
+    end)
+    task.delay(L.cam+L.rise*.5+L.appear+1.6,function()
+     p.lifting=nil
+     if hr.Parent then hr.Anchored=false;hr.AssemblyLinearVelocity=Vector3.zero end
+    end)
    end
   end
-  -- Stand on the pad for E.hold seconds and it lifts you, every time (the
-  -- "armed" rule of the no-wait pass is gone: landing on the centre pad by
-  -- parachute left it dead until you walked off and back; owner, "it did
-  -- not work at some point").
-  -- (Owner, Dec 4 later: "rework the charging for teleporting": a shorter
-  -- charge (DigCube.EXTRACT.hold), and a step off the pad no longer throws it
-  -- away: off the pad it drains at DRAIN times the rate it filled, so a
-  -- stumble at its edge costs a moment, not the whole charge.)
-  local still=true
-  if on then local v=hr.AssemblyLinearVelocity;still=v.X*v.X+v.Z*v.Z<S.STILL*S.STILL end
-  if on and on==p.liftPad then p.liftHeld=(p.liftHeld or 0)+(still and dt or 0)
-  elseif on then p.liftHeld=still and dt or 0;p.liftPad=on
-  elseif p.liftPad and (p.liftHeld or 0)>0 then
-   p.liftHeld=math.max(0,p.liftHeld-dt*S.DRAIN)
-   if p.liftHeld<=0 then p.liftPad=nil end
-  else p.liftHeld=0;p.liftPad=nil end
-  if on then p.liftPad=on end
-  local hold=E.hold or 0
-  local share=p.liftPad and (hold<=0 and (on and 1 or 0) or math.clamp(p.liftHeld/hold,0,1)) or 0
-  if not on and share>=1 then share=.99 end -- (only standing on it lifts you)
-  if share>=1 and hr then
-   -- Held where you stand through the glow (S.liftFx draws it for everyone),
-   -- then set down on the deck; let go once the camera has arrived.
-   local from=hr.Position
-   local to=S.arrival(D,R)
-   local ch=p.player.Character
-   local L=S.LIFT
-   p.liftHeld=0;p.liftPad=nil;share=0
-   p.lifting=true
-   hr.AssemblyLinearVelocity=Vector3.zero;hr.Anchored=true
-   p.player:SetAttribute('MA_LiftTo',to.Position)
-   p.player:SetAttribute('MA_LiftFx',workspace:GetServerTimeNow())
-   task.delay(L.glow,function()
-    if p.leaving or not ch.Parent or not hr.Parent then return end
-    ch:PivotTo(to)
-    p.player:SetAttribute('MA_LiftedAt',workspace:GetServerTimeNow())
-    if ctx.onLift then ctx.onLift(p,from,to.Position) end
-   end)
-   task.delay(L.cam+L.rise*.5+L.appear+1.6,function()
-    p.lifting=nil
-    if hr.Parent then hr.Anchored=false;hr.AssemblyLinearVelocity=Vector3.zero end
-   end)
-  end
-  local shown=math.floor(share*10+.5)/10
-  if p.player:GetAttribute('MA_Lift')~=shown then p.player:SetAttribute('MA_Lift',shown) end
-  if p.player:GetAttribute('MA_LiftPad')~=p.liftPad then p.player:SetAttribute('MA_LiftPad',p.liftPad) end
  end
 end
 
@@ -517,8 +492,18 @@ end
 -- hub having the exact same lighting and effects as the ground so the ONLY
 -- change is the skybox": the light bend in Fun.writeLight on
 -- lightState.spaceShare is off (Fun.SPACE_LIGHT).
+-- (Owner, Dec 6: "there are still sharp enviromental effect transitions
+-- when falling. NO NO NO". With the light bend off, the skybox swap halfway
+-- down was a bare cut from space to day. A skybox cannot be cross-faded, so
+-- the cut is covered: through the band the air hazes over (Fun.SWAP_HAZE in
+-- writeLight, nothing at either end, so the deck and the ground keep the
+-- one lighting) and a veil in the air's own colour comes up over the view,
+-- whole for the moment of the swap and gone again below: you fall through
+-- a bank of haze. The band is longer too (SPACE_LOW 380 -> 300). The Far
+-- Lands' dust comes in with height as well (BorderField), not at a line.)
 S.SPACE_HIGH=640
-S.SPACE_LOW=380
+S.SPACE_LOW=300
+S.VEIL={gain=1.25,power=1.3,white=.2}
 S.SKY={up='rbxassetid://121399825219903',dn='rbxassetid://136826995409860',ft='rbxassetid://81415758691603',
  bk='rbxassetid://106375752760426',lf='rbxassetid://129481931241320',rt='rbxassetid://77782236609723'}
 function S.space(D,player,fun)
@@ -531,6 +516,10 @@ function S.space(D,player,fun)
  local shelved={}
  local up=false
  local wroteAlt=0
+ local veilGui=Instance.new('ScreenGui');veilGui.Name='SkyVeil';veilGui.IgnoreGuiInset=true;veilGui.ResetOnSpawn=false
+ veilGui.DisplayOrder=-10;veilGui.Enabled=false
+ local veil=Instance.new('Frame');veil.Size=UDim2.fromScale(1,1);veil.BorderSizePixel=0;veil.BackgroundTransparency=1;veil.Active=false;veil.Parent=veilGui
+ veilGui.Parent=player:WaitForChild('PlayerGui')
  local function swap(want)
   if want==up then return end
   up=want
@@ -553,8 +542,17 @@ function S.space(D,player,fun)
   local alt=math.max(0,y-D.GROUND)
   fun.lightState.altitude=alt
   -- (a held light preset is not rewritten every frame: write it as you rise or fall)
-  if math.abs(alt-wroteAlt)>4 and fun.lightState.last and fun.writeLight then wroteAlt=alt;pcall(fun.writeLight,fun.lightState.last) end
+  if math.abs(alt-wroteAlt)>2 and fun.lightState.last and fun.writeLight then wroteAlt=alt;pcall(fun.writeLight,fun.lightState.last) end
   swap(t>.5)
+  -- the veil over the swap (S.VEIL)
+  local mid=4*t*(1-t)
+  local a=math.clamp(S.VEIL.gain*mid^S.VEIL.power,0,1)
+  if a>.004 then
+   local air=Lighting:FindFirstChildOfClass('Atmosphere')
+   veil.BackgroundColor3=(air and air.Color or Color3.fromRGB(200,220,246)):Lerp(Color3.new(1,1,1),S.VEIL.white)
+   veil.BackgroundTransparency=1-a
+   if not veilGui.Enabled then veilGui.Enabled=true end
+  elseif veilGui.Enabled then veilGui.Enabled=false end
  end)
 end
 
@@ -1150,7 +1148,7 @@ function S.padGlow(map,player,audio)
  local fill={} -- per pad: your own charge, 0..1
  local rings={}
  local lit={}
- local landedAt=0
+ local holding,hooked={},setmetatable({},{__mode='k'})
  local ringFolder=Instance.new('Folder');ringFolder.Name='PadChargeRings';ringFolder.Parent=workspace
  RunService.RenderStepped:Connect(function(dt)
   local pads=map:FindFirstChild('ExtractPads')
@@ -1181,23 +1179,21 @@ function S.padGlow(map,player,audio)
     -- your own charge on this pad
     local disc=m:FindFirstChild('Disc')
     if disc then
-     local on=false
-     if hr then
-      local o=hr.Position-disc.Position
-      on=o.X*o.X+o.Z*o.Z<(disc.Size.Y*.5)^2 and math.abs(o.Y)<8
-      -- (as the server: not for a moment after a drop, S.LAND_GRACE)
-      local over=o.Y
-      if over>S.LAND_HIGH and over<400 then landedAt=now+S.LAND_GRACE end
-      if now<landedAt then on=false end
-      local step=player:GetAttribute('MA_Tutorial')
-      if step==1 or step==2 then on=false end
+     -- (Dec 6: the charge is your hold on the pad's prompt, not standing.)
+     local prompt=disc:FindFirstChild('LiftPad')
+     if prompt and not hooked[prompt] then
+      hooked[prompt]=true
+      prompt.PromptButtonHoldBegan:Connect(function() holding[m]=true end)
+      prompt.PromptButtonHoldEnded:Connect(function() holding[m]=nil end)
+      prompt.PromptHidden:Connect(function() holding[m]=nil end)
+      -- (the hold ends as it triggers: keep the ring full until the lift's glow takes over)
+      prompt.Triggered:Connect(function() fill[m]=1;holding[m]=true;task.delay(.8,function() holding[m]=nil end) end)
      end
-     local still=true
-     if on and hr then local v=hr.AssemblyLinearVelocity;still=v.X*v.X+v.Z*v.Z<S.STILL*S.STILL end
-     local hold=math.max(.1,m:GetAttribute('Hold') or 1.5)
+     local on=holding[m]==true
+     local hold=math.max(.1,prompt and prompt.HoldDuration or m:GetAttribute('Hold') or 1.5)
      local f=fill[m] or 0
      if lifting and f>0 then f=1
-     elseif on then if still then f=math.min(1,f+dt/hold) end
+     elseif on then f=math.min(1,f+dt/hold)
      else f=math.max(0,f-dt*S.DRAIN/hold) end
      fill[m]=f
      local segs=rings[m]

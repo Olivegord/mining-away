@@ -1,3 +1,17 @@
+## December 6 — fall cover, hold pads, ringed map, pickaxe target, rock lives, charger line, slow vacuum drones
+
+Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). Sources only. **Compiled in Studio (`tools/studio_compile_check.py`), not played by an agent, not published.**
+
+- **Fall** (`SkyStation.space`, `FunFX.writeLight`): the space/day skybox swap is under a veil in the air's colour (`S.VEIL`, gui `SkyVeil`) with the haze raised through the band (`Fun.SWAP_HAZE`); nothing changes on the deck or the ground. Band 640 to 300 (was 380). Far Lands dust comes in with height.
+- **Intro line** (`TutorialView`): shows `T.LINE_HOLD` (7 s) after its words change, then slides away; "Jump down the hole" only while you are on the deck.
+- **Pads** (`SkyStation.mount/step/padGlow`, `Flat.prompts`): a `LiftPad` hold prompt (E, `DigCube.EXTRACT.hold`); the ring fills while held. Standing, the landing grace, the still rule and the intro's dead pads are gone. `Flat.prompts` now holds for any prompt with a HoldDuration and draws a fill bar.
+- **Map** (`DigCube.useBiomes`, `BIOME_RING={470,750}`, `connectBiomes`): Amber ring, then Amber/Ruby/Quartz spokes (Ruby holds Violet's), Violet past 750; wobbles halved, patches gone, each kind made one piece. Preview: `docs/review/media/map-rings-preview.png` (a Python port of the generator, three seeds).
+- **Pickaxe** (`CrewView:digTarget`, `DigCubeView Field:shovelAhead/shovelKept/cellTop/underfoot`): pointed cell, else first cell toward the pointer (or your facing), kept until it breaks; blows land at the cell's middle. Chunk pops ease (`RockChunks.pop` smooth), no frantic shove on its cell. Sound `pick_strike` + `pick_ring` (existing recordings: Rock Hit Dirt Impact, the pipe ring pitched up).
+- **Rock drops** (`DigCube.rubbleScale/pileLife/pieceLife`, Server `digRock`, `DigCubeView V:pieceLife`): pile life on its part (`Life`), pieces pick their own, shrink over the last 1.4 s; `RUBBLE_PILES=60` per player.
+- **Helpers** (`HelperView`, `Helpers`): charger cable is the LINE look in `LINE.CHARGE` yellow with flashes and glints; glint gap mean 1.5 -> .3 s; vacuum drones sip from 6 studs and drift at 2.6 studs/s, go pile to pile (6 or 13 studs/s) without coming home. Cone pulse every 1.7 s (`DigVacuum.PULSE`), yours and the drones'.
+- **Intro**: no geode rope, tether or gem towing while `MA_Tutorial` is set.
+- To check in Play: how whole the veil reads at the swap; the pad prompt on touch; the pickaxe's choice with the camera steep; whether 2.6 studs/s is too slow for a vacuum drone to keep up with a busy crew.
+
 ## December 4 (late) — blind playtest fixes, second batch: what pushes the camera
 
 Owner, Dec 4: "fix camera hat issue. i dont like see through ground, but other stuff liek drones should not push the camera. fix all the stuff in the not yet list". Sources only, commit b676ac0 (first batch: f649396). **Not played by an agent, not published.**

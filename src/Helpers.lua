@@ -53,7 +53,15 @@ H.__index=H
 H.CELLS=5
 -- (Owner, Nov 26: the vacuumer "should fly overall higher"; every drone
 -- larger and heftier.) HEIGHT: how high over you each kind follows.
-H.VAC={SIP=.6,RANGE=46,NEAR_YOU=10,HOVER=9,HEIGHT=7.6,PACK=3}
+H.VAC={SIP=.6,RANGE=46,NEAR_YOU=10,HOVER=9,HEIGHT=7.6,PACK=3,
+ -- (Owner, Dec 6: "vacuum drones should be reworked. they should fly really
+ -- slowly while vacuuming instead of moving around really fast". It used to
+ -- dash to a pile at cruise speed, stop dead over it, and dash back to you
+ -- between piles. Now it works a patch like a slow sweep: it starts to sip
+ -- a pile from REACH studs off and only drifts on over it (DRIFT studs/s);
+ -- done, it goes straight on to the nearest next pile without coming home,
+ -- at NEXT studs/s when that is within NEAR and TRAVEL when it is farther.)
+ REACH=6,DRIFT=2.6,NEXT=6,NEAR=26,TRAVEL=13}
 H.SELL={POP=.55,REEL=.8,DROP=.55,MAX_CELL=100000,HEIGHT=6.6,ABOVE=9}
 -- Flight (owner, Nov 27: "the mining drones have the correct weight and
 -- feel. the other drones are far too floaty and never sleep. standardize
@@ -349,14 +357,15 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
   if state=='Follow' and full and now>=h.lookAt then h.lookAt=now+.5 end
  elseif state=='Fly' then
   local goal=h.dust.position+Vector3.yAxis*V.HOVER
-  self:fly(h,goal,dt,1,true)
-  if (goal-h.pos).Magnitude<1.6 then
+  local gap=(goal-h.pos).Magnitude
+  self:fly(h,goal,dt,1,true,false,gap>V.NEAR and V.TRAVEL or V.NEXT)
+  if gap<V.REACH then
    h.dust.helper=h.key;h.dust.part:SetAttribute('HelperVac',h.key)
-   state='Suck';h.sipAt=now+V.SIP*.7
+   state='Suck';h.sipAt=math.max(h.sipAt or 0,now+V.SIP*.5)
   end
  elseif state=='Suck' then
-  -- Held steady over the pile, like a miner over its rock (no wobble).
-  self:fly(h,h.dust.position+Vector3.yAxis*V.HOVER,dt,1,true)
+  -- Drifting on over the pile while it sips (V.DRIFT).
+  self:fly(h,h.dust.position+Vector3.yAxis*V.HOVER,dt,1,true,false,V.DRIFT)
   if now>=h.sipAt and healthy then
    h.sipAt=now+V.SIP
    local units,key,color,packed=self.ctx.takeDust(p,h.dust,V.PACK)
@@ -368,6 +377,11 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
    end
    if (h.dust.units or 0)<=0 or not h.dust.part.Parent or h.load>=cell then
     self:releasePile(h);state='Follow';h.lookAt=0
+    -- (straight on to the next pile from here, not home first)
+    if h.load<cell then
+     local nextPile=self:pickPile(h,root,now)
+     if nextPile then h.dust=nextPile;h.pile.Value=nextPile.part;state='Fly' end
+    end
    end
   end
  elseif state=='Approach' or state=='Hook' or state=='Feed' then

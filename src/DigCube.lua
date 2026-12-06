@@ -113,11 +113,32 @@ D.MAX_ROCK_DROPS=4
 -- server drops the pile as the last of them goes. Rock not vacuumed by then
 -- is lost. (Supersedes Nov 23's "picked up when you touch it instead of
 -- fading overtime", which kept a pile 900 s.)
-D.RUBBLE_LIFE=45
-D.RUBBLE_CURVE=2
-function D.rubbleScale(age: number): number
- local u=math.clamp(age/D.RUBBLE_LIFE,0,1)
- return 1-u^D.RUBBLE_CURVE
+-- (Owner, Dec 6: "rock drops should not shrink the way they do, they should
+-- wait a while, and then shrink. each rock should have a random lifespan in
+-- a LARGE range so that some go after like 5 seconds, while others go way
+-- longer. also remove and shrink old ones if you are mining super fast and
+-- making too many". A piece now lies full size for its own life and only
+-- then shrinks away, over RUBBLE_SHRINK seconds. The server gives each pile
+-- a life (pileLife, its part's Life attribute: when its rock is lost); each
+-- of its pieces picks its own (pieceLife, RUBBLE_LIFE_MIN up to the pile's)
+-- and one piece stays to the pile's end. A player with more than
+-- RUBBLE_PILES piles lying has the oldest go now.)
+D.RUBBLE_LIFE=90 -- the longest a pile lies
+D.RUBBLE_LIFE_MIN=5 -- the shortest a piece lies
+D.RUBBLE_PILE_MIN=14 -- the shortest a pile lies
+D.RUBBLE_SHRINK=1.4 -- seconds a piece takes to shrink away at the end of its life
+D.RUBBLE_PILES=60 -- piles one player can have lying
+function D.rubbleScale(age: number,life: number?): number
+ local l=life or D.RUBBLE_LIFE
+ local u=math.clamp((age-(l-D.RUBBLE_SHRINK))/D.RUBBLE_SHRINK,0,1)
+ return 1-u*u
+end
+-- u: a random 0..1. Most piles and pieces go early, a few lie a long time.
+function D.pileLife(u: number): number
+ return D.RUBBLE_PILE_MIN+(D.RUBBLE_LIFE-D.RUBBLE_PILE_MIN)*u^1.5
+end
+function D.pieceLife(pile: number,u: number): number
+ return math.min(pile,D.RUBBLE_LIFE_MIN+math.max(0,pile-D.RUBBLE_LIFE_MIN)*u^1.7)
 end
 D.TREASURES=1 -- hidden jackpot cells per cube (6, then 3, then 2; Nov 25: "a lot more rare")
 D.TREASURE_GEMS=3
@@ -309,9 +330,9 @@ D.BIOME_JITTER=.42 -- seed jitter, a share of a cell (biomeAt searches 5 x 5)
 --  * past it the four ores by direction, in order round the hub (Amber,
 --    Ruby, Quartz, Violet), each centred on its own spoke. The borders twist
 --    with distance (BIOME_TWIST) and wobble, so the regions are not
---    quadrants; a region leans toward the ore before it near the green and
---    the one after it far out (BIOME_RING_LEAN, the rings' leftover pull),
---    and the odd cell is a patch of a neighbour (BIOME_PATCH).
+--    quadrants. Since
+--    Dec 6 the ores also come in rings (BIOME_RING): Amber all round the
+--    green, Violet only far out.
 --  * the far rim on one side (BIOME_EDGE out, BIOME_EDGE_ARC either side of
 --    a spoke between Quartz and Violet) is Diamond, the star spires' ground;
 --    the far rim opposite (between Amber and Ruby) is Rock, a placeholder.
@@ -339,8 +360,7 @@ function D.greenReach(a: number,to: number): number
 end
 D.BIOME_ORES={2,1,5,6} -- Amber, Ruby, Quartz, Violet, round the hub
 D.BIOME_TWIST=.45 -- radians the borders turn per 1000 studs out
-D.BIOME_RING_LEAN=.22 -- most a cell leans to the ore before/after it
-D.BIOME_PATCH=.1 -- share of ore cells that are a patch of a neighbour
+D.BIOME_RING={470,750} -- Amber all round out to the first; Violet only past the second (useBiomes)
 D.BIOME_EDGE=750 -- (470 on the 1400 map)
 D.BIOME_FAR=10
 D.BIOME_EDGE_ARC=math.rad(52)
@@ -566,6 +586,70 @@ function D.groundReflect(x: number,z: number): number
  return D.BIOMES[D.biomeAt(x,z)[3]].reflect or 0
 end
 D.HUB_SIDES=64
+-- Every kind in one piece (owner, Dec 6: "everything should be connected"):
+-- on the seed grid (N a side, row by row) a kind's largest connected group
+-- stays; a cell or clump cut off from it becomes the kind most of its
+-- neighbours are. The two greens count as one kind; the Far Lands are left.
+function D.connectBiomes(out: {{number}},N: number)
+ local function group(kind: number): number return kind==D.BIOME_PLAIN[2] and D.BIOME_PLAIN[1] or kind end
+ local STEPS={{1,0},{-1,0},{0,1},{0,-1}}
+ for _=1,16 do
+  local comp,size={},{}
+  local n=0
+  for k=1,#out do
+   if not comp[k] then
+    n+=1
+    local g=group(out[k][3])
+    local stack={k};comp[k]=n
+    local count=0
+    while #stack>0 do
+     local c=table.remove(stack) :: number
+     count+=1
+     local ci,cj=(c-1)%N,math.floor((c-1)/N)
+     for _,o in ipairs(STEPS) do
+      local i2,j2=ci+o[1],cj+o[2]
+      if i2>=0 and i2<N and j2>=0 and j2<N then
+       local q=j2*N+i2+1
+       if not comp[q] and group(out[q][3])==g then comp[q]=n;table.insert(stack,q) end
+      end
+     end
+    end
+    size[n]=count
+   end
+  end
+  local main={}
+  for k=1,#out do
+   local g=group(out[k][3])
+   if not main[g] or size[comp[k]]>size[main[g]] then main[g]=comp[k] end
+  end
+  local changes={}
+  for k=1,#out do
+   local g=group(out[k][3])
+   if g~=D.BIOME_FAR and comp[k]~=main[g] then
+    local ci,cj=(k-1)%N,math.floor((k-1)/N)
+    local tally,best,bestN={},nil,0
+    for _,o in ipairs(STEPS) do
+     local i2,j2=ci+o[1],cj+o[2]
+     if i2>=0 and i2<N and j2>=0 and j2<N then
+      local q=j2*N+i2+1
+      local h=group(out[q][3])
+      if h~=D.BIOME_FAR and comp[q]==main[h] then
+       tally[h]=(tally[h] or 0)+1
+       if tally[h]>bestN then best,bestN=h,tally[h] end
+      end
+     end
+    end
+    if best then changes[k]=best end
+   end
+  end
+  if next(changes)==nil then break end
+  for k,kind in pairs(changes) do
+   local sd=out[k]
+   local c=D.BIOME_COLORS[kind][sd[4]]
+   sd[3]=kind;sd[5],sd[6],sd[7]=c[1],c[2],c[3]
+  end
+ end
+end
 D.HUB_K=nil :: number?
 -- Make this server's biomes from its world seed (again only if it changed).
 function D.useBiomes(seed: number)
@@ -581,7 +665,7 @@ function D.useBiomes(seed: number)
    local z=-H+(j+.5+R(-J,J))*cs
    local d=math.sqrt(x*x+z*z)
    local a=math.atan2(z,x)
-   local r=d+40*math.sin(3*a+phase)+R(-38,38)
+   local r=d+40*math.sin(3*a+phase)+R(-22,22)
    local kind
    if i==0 or j==0 or i==N-1 or j==N-1 or d+30*math.sin(5*a+phase*2)>D.MAP_R then
     kind=D.BIOME_FAR
@@ -590,7 +674,7 @@ function D.useBiomes(seed: number)
    else
     -- the Diamond spoke is `phase`; Rock faces it across the hub
     local function off(to: number): number return math.abs((a-to+math.pi)%(math.pi*2)-math.pi) end
-    local arc=D.BIOME_EDGE_ARC+R(-.15,.15)
+    local arc=D.BIOME_EDGE_ARC+R(-.08,.08)
     if r>=D.BIOME_EDGE and off(phase)<arc then
      kind=8
     elseif r>=D.BIOME_EDGE and off(phase+math.pi)<arc then
@@ -598,14 +682,23 @@ function D.useBiomes(seed: number)
     else
      -- spokes: Amber at Rock-45 deg, Ruby Rock+45, Quartz Diamond-45,
      -- Violet Diamond+45 (so Diamond sits between Quartz and Violet)
-     local t=(a-(phase+math.pi)+math.pi*.5-D.BIOME_TWIST*(d/1000)+R(-.22,.22))%(math.pi*2)
+     local t=(a-(phase+math.pi)+math.pi*.5-D.BIOME_TWIST*(d/1000)+R(-.1,.1))%(math.pi*2)
      local slot=math.floor(t/(math.pi/2))
-     -- out past the green, lean back near it and on far out
-     local u=math.clamp((r-D.BIOME_GREEN)/(D.MAP_R-D.BIOME_GREEN),0,1)
-     local roll=R()
-     if roll<D.BIOME_RING_LEAN*(1-u)*(1-u) and slot>0 then slot-=1
-     elseif roll>1-D.BIOME_RING_LEAN*u*u and slot<3 then slot+=1 end
-     if R()<D.BIOME_PATCH then slot=(slot+(R()<.5 and 1 or 3))%4 end
+     -- (Owner, Dec 6: "purple should not be RIGHT NEXT to the start area, and
+     -- there is currently no amber". The four spokes met at the green, so
+     -- Violet touched the landing on its side, and the meadow lobe with the
+     -- Rock rim behind it covered most of Amber's own spoke. Now the ores
+     -- also come in rings: all round the green it is Amber out to
+     -- BIOME_RING[1]; from there to BIOME_RING[2] Amber, Ruby and Quartz hold
+     -- their spokes and Ruby holds Violet's as well; only past that is there
+     -- Violet. The rings wobble a little with `r`.)
+     -- (Same day, of a preview: "get a LITTLE less randomness"; "i dont like
+     -- the tiny one cell islands. everything should be connected": the
+     -- random patches are gone, the wobbles about half, and after the
+     -- layout every kind is made one piece (below).)
+     local ring=r<D.BIOME_RING[1]+R(-14,14) and 1 or r<D.BIOME_RING[2]+R(-18,18) and 2 or 3
+     if ring==1 then slot=0
+     elseif ring==2 and slot==3 then slot=1 end
      kind=D.BIOME_ORES[slot+1]
     end
    end
@@ -630,6 +723,7 @@ function D.useBiomes(seed: number)
    best[3]=D.BIOME_PLAIN[1];best[4]=1;best[5],best[6],best[7]=c[1],c[2],c[3]
   end
  end
+ D.connectBiomes(out,N)
  D.HUB_K=nil
  if D.HUB_GROUND_R>0 then
   local g=D.HUB_GREEN

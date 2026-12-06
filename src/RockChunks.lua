@@ -170,7 +170,10 @@ end
 
 -- Chunks pop out: `count` chunks (unpopped first, nearest `near` if given)
 -- pry up on their outer edge or lift straight out. `strength` ~ .5-1.6.
-function M.pop(rec: any,count: number,strength: number,now: number,random: Random,mode: string?,near: Vector3?)
+-- `smooth` (the pickaxe; owner, Dec 6: "it should also not have rock chunks
+-- teleport up"): the chunk starts from where it lies and eases out every
+-- frame, with no punched-out first frame and no stop-motion steps.
+function M.pop(rec: any,count: number,strength: number,now: number,random: Random,mode: string?,near: Vector3?,smooth: boolean?)
  if not rec or rec.dead then return end
  local pool={}
  for _,tile in ipairs(rec.tiles) do if not tile.popped then table.insert(pool,tile) end end
@@ -186,6 +189,7 @@ function M.pop(rec: any,count: number,strength: number,now: number,random: Rando
   -- Stop-motion: the hit frame already shows the chunk punched out past
   -- its rest (the ease's overshoot), the next 8 fps frame settles it.
   local anim={at=now-.1,dur=.18,fromLift=tile.lift,fromAngle=tile.angle}
+  if smooth then anim.at=now;anim.dur=.26;anim.smooth=true end
   if kind=='pry' then
    -- Hinge on the outer edge farthest from the piece's middle: the inner
    -- side comes up, like rock levered out of its bed.
@@ -234,7 +238,7 @@ function M.burst(rec: any,now: number,center: Vector3,b: any,random: Random,scal
  if not rec or rec.dead then return end
  local k=scale or 1
  M.ring(rec,now,center,(b.ring or .2)*math.min(1.4,k),b.speed or 11,b.width or .9,b.glow or .6)
- M.pop(rec,math.max(1,math.floor((b.count or 2)*k+.5)),(b.strength or 1.1)*math.min(1.3,.75+.25*k),now,random,b.mode or 'pry',near)
+ M.pop(rec,math.max(1,math.floor((b.count or 2)*k+.5)),(b.strength or 1.1)*math.min(1.3,.75+.25*k),now,random,b.mode or 'pry',near,b.smooth)
 end
 
 -- One animation step. `s` (all optional):
@@ -257,12 +261,14 @@ function M.step(rec: any,now: number,s: any)
   if (now-r.at)*math.abs(r.speed)>rec.radius+r.width*3 then table.remove(rings,i) end
  end
  local animating=false
+ local smoothing=false
  for _,tile in ipairs(rec.tiles) do
   if tile.hop then if now-tile.hop.at>=tile.hop.dur then tile.hop=nil;rec.dirty=true else animating=true end end
   local a=tile.anim
   if a then
    local u=math.clamp((now-a.at)/a.dur,0,1)
-   local e=backOut(u)
+   local e=a.smooth and 1-(1-u)^3 or backOut(u)
+   if a.smooth and u<1 then smoothing=true end
    tile.lift=a.fromLift+(a.toLift-a.fromLift)*e
    tile.angle=a.fromAngle+(a.toAngle-a.fromAngle)*e
    if u>=1 then tile.anim=nil else animating=true end
@@ -365,7 +371,7 @@ function M.step(rec: any,now: number,s: any)
    for _,e in ipairs(tile.parts) do e.part.Color=color end
   end
  end
- rec.dirty=false;rec.colorDirty=false
+ rec.dirty=smoothing;rec.colorDirty=false
  place(rec)
 end
 M.BLACK=BLACK

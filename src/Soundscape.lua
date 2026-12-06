@@ -148,6 +148,12 @@ local CUES = {
  -- the two shovel-in-dirt recordings, the start of each (a bite), and the
  -- fuller throw for the break.
  shovel_bite={ids={'9119120449','9114083394'},region={0,.55},volume=.34,attack=.008,cooldown=.1,range=60,maxVoices=3,skipMissing=true,duration=.55},
+ -- The pickaxe's blow (owner, Dec 6: "handheld mining needs a new sound"): it
+ -- was the shovel-in-dirt bite. Now a pick on rock: "Rock Hit Dirt Impact
+ -- 14/15" (the javelin's landing, dry and short) with the ring of steel over
+ -- it ("tool_pipe"'s recordings, the first instant, pitched well up).
+ pick_strike={ids={'9118598279','9118598469'},volume=.5,attack=.002,cooldown=.08,range=60,maxVoices=3,naturalTail=true,duration=.43,layers={'pick_ring'},skipMissing=true},
+ pick_ring={ids={'9113500863','9113500510','9113500760'},region={0,.3},volume=.13,pitch=1.9,attack=.002,cooldown=.08,range=50,maxVoices=3,duration=.3,skipMissing=true},
  shovel_break={id='9114083394',region={0,1.1},volume=.42,attack=.01,cooldown=.2,range=80,skipMissing=true,duration=1.1,layers={'flag_dirt'}},
  plot_reveal_dirt={id='9114083394',region={0,1.3},volume=.2,attack=.03,cooldown=.3,range=90,skipMissing=true,duration=1.3}, -- "Dirt Dig Dirt Throws From Shovel 2 (SFX)"
  -- Rock going into the vacuum, and gravel clinks (owner, Nov 24: "the rocks
@@ -640,7 +646,7 @@ end
 local ROCK_ROLE={
  crystal_split='break',shovel_break='break',
  crystal_impact='crack',breaker_contact='crack',breaker_fracture='crack',stone_land='crack',
- rock_clack='crack',rubble='crack',crystal_snap='crack',shovel_bite='crack',
+ rock_clack='crack',rubble='crack',crystal_snap='crack',shovel_bite='crack',pick_strike='crack',
  gravel_clink='tink',crystal_release_tink='tink',crystal_fall_tink='tink',crystal_chip='tink',rubble_in='tink',
 }
 local GROUND_SOUNDS={

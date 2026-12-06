@@ -741,6 +741,16 @@ function Fun.writeLight(v)
  -- HIGH_AIR.density (and the haze by HIGH_AIR.haze), so the ground fades out
  -- about as near as it does when you stand on it. lightState.altitude: the
  -- camera's height over the ground (SkyStation.space).
+ -- The skybox swap's cover (SkyStation.space, Dec 6): through the middle of
+ -- the fall the sky hazes over, so the space sky and the day sky are nearly
+ -- one colour where they change places. Nothing at the deck or the ground.
+ local band=4*(s.spaceShare or 0)*(1-(s.spaceShare or 0))
+ if band>.001 and not (sp>.001) then
+  local w={}
+  for key,x in pairs(v) do w[key]=x end
+  w.haze=v.haze+(math.max(v.haze,Fun.SWAP_HAZE)-v.haze)*band
+  v=w
+ end
  local alt=math.clamp((s.altitude or 0)/Fun.HIGH_AIR.at,0,1)
  if alt>.001 then
   local k=alt*alt*(3-2*alt)
@@ -878,6 +888,7 @@ local function stud(part)
  end
 end
 Fun.HIGH_AIR={at=696,density=.5,haze=.6,offset=.4} -- writeLight: the air thickened for a camera up at the station
+Fun.SWAP_HAZE=7 -- writeLight: the haze at the middle of the fall, over the skybox swap
 Fun.SPACE_LIGHT=false -- the light bend up at the sky station (writeLight); off: only the skybox changes
 function Fun.studs(root)
  root=root or workspace

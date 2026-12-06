@@ -1467,10 +1467,21 @@ end
 -- A resting collectible piece ages with its pile (V.AGE_*); false once it
 -- is gone. Shrunk about its middle it would lift off the rock, so it is
 -- lowered by what its lowest point rose (and its rest on the rock with it).
+-- How long this piece lies (Dec 6: DigCube.pieceLife): its own pick, never
+-- past its pile's life; the first piece asked of a pile stays to its end.
+function V:pieceLife(f: any): number
+ local d=f.dust
+ local pile=d.life or DigCube.RUBBLE_LIFE
+ if not f.life then
+  if not d.lastPiece then d.lastPiece=f;f.life=math.huge
+  else f.life=DigCube.pieceLife(pile,self.random:NextNumber()) end
+ end
+ return math.min(f.life,pile)
+end
 function V:agePiece(f: any,snow: number): boolean
  local born=f.dust and f.dust.bornAt
  if not born then return true end
- local s=DigCube.rubbleScale(snow-born)
+ local s=DigCube.rubbleScale(snow-born,self:pieceLife(f))
  if s<=V.AGE_GONE then return false end
  f.kFull=f.kFull or f.k
  local want=f.kFull*s
@@ -1749,7 +1760,7 @@ function V:stepShards(now: number)
   local f=self.frags[i]
   if f.parked then
    -- Set aside (countResting): it goes when its pile has aged out or gone.
-   if not stays(f) or DigCube.rubbleScale(snow-(f.dust.bornAt or snow))<=V.AGE_GONE then self:dropShard(f,'aged');table.remove(self.frags,i) end
+   if not stays(f) or DigCube.rubbleScale(snow-(f.dust.bornAt or snow),self:pieceLife(f))<=V.AGE_GONE then self:dropShard(f,'aged');table.remove(self.frags,i) end
    continue
   end
   local t=now-f.at
@@ -1951,7 +1962,7 @@ function V:stepShards(now: number)
      elseif age>0 and f.dust.bornAt then
       -- (Drawn by hand, without the rubble collision groups: it never
       -- rests, so it shrinks where it lies.)
-      local s=DigCube.rubbleScale(snow-f.dust.bornAt)
+      local s=DigCube.rubbleScale(snow-f.dust.bornAt,self:pieceLife(f))
       if s<=V.AGE_GONE then self:dropShard(f,'aged');table.remove(self.frags,i);continue end
       k=f.k*math.ceil(s/V.AGE_STEP)*V.AGE_STEP
      end
@@ -2408,7 +2419,7 @@ local BURST={
  P={count=2,strength=1.4,mode='pry',ring=.26,speed=14},
  A={count=2,strength=1.5,mode='lift',ring=.3,speed=12},
  Z={count=2,strength=1,mode='pry',ring=.22,speed=20,width=.8,glow=.85},
- S={count=1,strength=.5,mode='pry',ring=0,speed=8},
+ S={count=1,strength=.5,mode='pry',ring=0,speed=8,smooth=true},
 }
 V.BURST=BURST
 -- Every drone type breaks the rock its own way (owner, Nov 22: "all drones
@@ -2710,7 +2721,8 @@ function V:stepMesh(proxy: any,now: number,cutting: boolean?)
   local beat=.7+.3*math.sin(now*math.pi*2*(r.beat or 2.2))
   state.ripple={amp=1.8*r.amp*(.55+.45*progress)*beat,len=r.len,speed=r.speed,square=r.square,glow=r.glow,center=proxy.hit}
  end
- if cutting and not reduced then
+ -- (not the pickaxe's cell: its chunks only ease loose, Dec 6)
+ if cutting and not reduced and proxy.code~='S' then
   local fr=progress^FRANTIC_POW*(proxy.mined or 1)
   if fr>.01 then state.frantic={amp=FRANTIC_AMP*fr,fps=FRANTIC_FPS[1]+(FRANTIC_FPS[2]-FRANTIC_FPS[1])*fr,center=proxy.hit} end
  end
@@ -4462,7 +4474,9 @@ function V:addDust(part: Instance,live: boolean)
  local count=part:GetAttribute('Count') or 1
  local now=os.clock()
  local entry={part=part,owner=part:GetAttribute('Owner'),units=count,initial=count,frags={},born=live and now or now-10,flown=0,at=part.Position,
-  total=part:GetAttribute('Units0') or count,frac=tonumber(part:GetAttribute('TookFrac')) or 0,bornAt=tonumber(part:GetAttribute('Born'))}
+  total=part:GetAttribute('Units0') or count,frac=tonumber(part:GetAttribute('TookFrac')) or 0,bornAt=tonumber(part:GetAttribute('Born')),life=tonumber(part:GetAttribute('Life'))}
+ -- (cut short by the server when you have too many lying: DigCube.RUBBLE_PILES)
+ part:GetAttributeChangedSignal('Life'):Connect(function() entry.life=tonumber(part:GetAttribute('Life')) or entry.life end)
  if live then
   for _,f in ipairs(self.frags) do
    -- (Up to 2 s back: the dust part can arrive well after the break's
@@ -5043,7 +5057,7 @@ function V:stepDust(now: number)
     end
    end
    if part.Parent and entry.units>0 and not entry.fallback and now-entry.born>1.2
-    and DigCube.rubbleScale(workspace:GetServerTimeNow()-(entry.bornAt or workspace:GetServerTimeNow()))>V.AGE_GONE then
+    and DigCube.rubbleScale(workspace:GetServerTimeNow()-(entry.bornAt or workspace:GetServerTimeNow()),entry.life)>V.AGE_GONE then
     local any=false
     for _,f in ipairs(entry.frags) do if not f.dead then any=true;break end end
     if not any then self:dustPebble(entry,now) end
@@ -5705,7 +5719,7 @@ function Field:shovelBite(at: Vector3,progress: number,final: boolean,toward: Ve
   local view,id=self:shovelCell(at)
   local proxy=view and id and view.crackCells[id]
   if proxy and not proxy.dead and proxy.mesh then
-   RockChunks.burst(proxy.mesh,os.clock(),proxy.hit,{count=99,strength=1.1,mode='pry',ring=0,speed=8},view.random,1)
+   RockChunks.burst(proxy.mesh,os.clock(),proxy.hit,{count=99,strength=1.1,mode='pry',ring=0,speed=8,smooth=true},view.random,1)
   end
  end
  -- One small camera beat for the break (the blows have none).
@@ -5810,19 +5824,66 @@ function Field:shovelAhead(from: Vector3,toward: Vector3,reach: number): Vector3
  local flat=Vector3.new(toward.X,0,toward.Z)
  flat=flat.Magnitude>1e-3 and flat.Unit or Vector3.zAxis
  local underView,under,underAt=self:topCellAt(from.X,from.Z)
- for _,turn in ipairs({0,.4,-.4,.8,-.8}) do
+ -- (Owner, Dec 6: "it just chooses seemingly random cells". The cell you
+ -- have started on is the one you finish: while it still stands in reach
+ -- and is not behind you, every blow goes to it, however the line ahead
+ -- shifts as you turn.)
+ local kept=self:shovelKept(from,flat,reach)
+ if kept then return kept end
+ for _,turn in ipairs({0,.3,-.3,.6,-.6}) do
   local dir=CFrame.Angles(0,turn,0):VectorToWorldSpace(flat)
   for dist=.75,reach,.75 do
    local view,c,at=self:topCellAt(from.X+dir.X*dist,from.Z+dir.Z*dist)
    if view and not (view==underView and c==under) then
     -- (the first cell past yours on this line: dig it, or try the next line)
-    if at and math.abs(at.Y-from.Y)<12 and self:shovelCell(at) then return at end
+    if at and math.abs(at.Y-from.Y)<12 and self:shovelCell(at) then
+     local mid=self:cellTop(view,c)
+     -- (its middle, unless that is past your reach: the server would drop the blow)
+     if mid and Vector3.new(mid.X-from.X,0,mid.Z-from.Z).Magnitude<=reach then return mid end
+     return at
+    end
     break
    end
   end
  end
  if underAt and self:shovelCell(underAt) then return underAt end
  return nil
+end
+-- A point just inside the top of cell `id`, at its middle (so a blow aimed
+-- at a cell never lands on the line between two).
+function Field:cellTop(view: any,id: number): Vector3?
+ local cube=view and view.cube
+ local c=cube and cube.cells[id]
+ if not c or not view.origin or not c.poly or #c.poly<3 then return nil end
+ local x,z=0,0
+ for _,v in ipairs(c.poly) do x+=v[1];z+=v[2] end
+ x/=#c.poly;z/=#c.poly
+ local o=view.origin
+ local at=Vector3.new(o.X+x,o.Y+c.y1-.35,o.Z+z)
+ -- (a cell that is not convex round its mean: keep the caller's own point)
+ local v2,id2=self:shovelCell(at)
+ if v2~=view or id2~=id then return nil end
+ return at
+end
+-- The cell your last blows went into, if it is still there to hit.
+function Field:shovelKept(from: Vector3,flat: Vector3,reach: number): Vector3?
+ local last=self.predict
+ if not last or os.clock()-last.at>DigCube.SHOVEL.forget or last.hits>=last.need-1e-6 then return nil end
+ local view=self.views[last.key]
+ local cube=view and view.cube
+ if not cube or cube.removed[last.id] then return nil end
+ local at=self:cellTop(view,last.id)
+ if not at then return nil end
+ local d=Vector3.new(at.X-from.X,0,at.Z-from.Z)
+ if d.Magnitude>reach+.8 or math.abs(at.Y-from.Y)>=12 then return nil end
+ if d.Magnitude>1.5 and d.Unit:Dot(flat)<.3 then return nil end
+ return at
+end
+-- Is world point `at` in the cell you stand on (from)?
+function Field:underfoot(from: Vector3,at: Vector3): boolean
+ local uv,u=self:topCellAt(from.X,from.Z)
+ local v,id=self:shovelCell(at)
+ return uv~=nil and uv==v and u==id
 end
 -- What the next blow does, here and now instead of a round trip later: the
 -- cell's blows so far (this client's own count, else the server's last

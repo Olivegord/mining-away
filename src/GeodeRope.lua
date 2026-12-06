@@ -696,7 +696,8 @@ return function(GV,Nodes)
   if mine then
    local part=mine.rec.part
    state={kind=part:GetAttribute('Taut')==true and 'pull' or 'back',rec=mine.rec}
-  elseif me and me:GetAttribute('MA_TetherReady')~=true and not self.myFall then
+  -- (Owner, Dec 6: "make sure you cant pull ores when you are in tutorial": no rope prompt while the intro runs; Server scene.geodeRope refuses it too.)
+  elseif me and me:GetAttribute('MA_TetherReady')~=true and not self.myFall and type(me:GetAttribute('MA_Tutorial'))~='number' then
    local root=me.Character and me.Character:FindFirstChild('HumanoidRootPart')
    local camera=workspace.CurrentCamera
    if root and camera then

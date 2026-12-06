@@ -6140,6 +6140,8 @@ end
 -- far the pull has come and where it lands. (The pickaxe and the crew's
 -- beams no longer work on a gem: owner, "hitting it does nothing".)
 function scene.geodeRope(p,id)
+ -- (Owner, Dec 6: no pulling ore out of the ground while the intro runs.)
+ if scene.introStep(p) then return end
  local F=scene.digField;local R=Config.GemNodes.ROPE
  local node=F.gemNodes and F.gemNodes[id]
  if not node or node.broken or node.flying or not node.ready or not node.part.Parent then return end
@@ -8317,10 +8319,27 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  part.Size=Vector3.new(.2,.2,.2);part.Position=position
  part:SetAttribute('Owner',owner);part:SetAttribute('Count',count);part:SetAttribute('Units0',count);part:SetAttribute('FloorY',dig.origin.Y+first.y0)
  part:SetAttribute('Color',Color3.fromRGB(c[1],c[2],c[3]));part:SetAttribute('Born',now)
+ -- (Dec 6: each pile lies its own time, DigCube.pileLife.)
+ local life=scene.DIG_TOUCH_RUBBLE and DigCube.pileLife(math.random()) or 150
+ part:SetAttribute('Life',life)
  part.Parent=dig.dustFolder
  local dust={ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
-  cargo=cargo,material=ore.material,value=value,units=count,initial=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),expires=now+(scene.DIG_TOUCH_RUBBLE and DUST_KEEP or 150),range=collect and collect.range or nil}
+  cargo=cargo,material=ore.material,value=value,units=count,initial=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),born=now,expires=now+life,range=collect and collect.range or nil}
  table.insert(scene.digField.dust,dust)
+ -- Too many of yours lying (mining fast): the oldest go now, shrinking away.
+ do
+  local mine,oldest=0,nil
+  for _,d in ipairs(scene.digField.dust) do
+   if d.p==p and d.expires>now+DigCube.RUBBLE_SHRINK+.5 then
+    mine+=1
+    if not oldest or d.born<oldest.born then oldest=d end
+   end
+  end
+  if mine>DigCube.RUBBLE_PILES and oldest then
+   oldest.expires=now+DigCube.RUBBLE_SHRINK+.3
+   if oldest.part.Parent then oldest.part:SetAttribute('Life',oldest.expires-oldest.born) end
+  end
+ end
  -- (What vacuumed rock no pile accounts for is worth: your newest pile's
  -- rock, or the one your vacuum last matched; digCollectRubble.)
  p.rubbleLast=dust
@@ -9357,6 +9376,7 @@ end
 -- is credited onto the counter and the backpack is sold with it.
 local TOW_MAX=8
 function scene.towGems(p,payload)
+ if scene.introStep(p) then return end -- (Dec 6: nor towing gems)
  local hr=characterRoot(p)
  if not hr or not healthy(p) or type(payload)~='table' or type(payload.ids)~='table' then return end
  local towed={}

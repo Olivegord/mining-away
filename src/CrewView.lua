@@ -705,25 +705,44 @@ function View:gemTarget(root,ray)
  return nil
 end
 function View:digTarget(root,screen)
- local at,gem,toward=self:digAim(root,screen)
+ local at,gem,toward,exact=self:digAim(root,screen)
  if gem then return at,gem end
- -- The cell in front of the one you stand on, the way you are looking (owner,
- -- Dec 4 later: "ALWAYS ... so that you do not fall down"); the one under
- -- you only when nothing is left ahead (DigCubeView Field:shovelAhead).
- do
-  local dig=self.refs.dig and self.refs.dig()
-  if dig and dig.shovelAhead then
-   local ok,point=pcall(function() return dig:shovelAhead(root.Position,self:heading(root),DIG_REACH) end)
-   if ok and point then return point end
-  end
+ -- (Owner, Dec 6: "it just chooses seemingly random cells. fix that and
+ -- completely fix that". The blow went to the cell ahead of the camera's
+ -- look, whatever you pointed at and whichever way you faced, and the line
+ -- ahead moved from blow to blow. Now, in order:
+ --  1. the cell you point at (cursor or tap), when it is in reach and can
+ --     be dug and is not the one you stand on;
+ --  2. else the first cell past yours toward where you point (no pointer:
+ --     the way your character faces), and the cell you have started on is
+ --     kept until it breaks (DigCubeView Field:shovelAhead);
+ --  3. the cell under you only when nothing else is left (Dec 4: "so that
+ --     you do not fall down").)
+ local dig=self.refs.dig and self.refs.dig()
+ local face=Vector3.new(root.CFrame.LookVector.X,0,root.CFrame.LookVector.Z)
+ face=face.Magnitude>1e-3 and face.Unit or self:heading(root)
+ if dig and exact and dig.shovelCell and dig.underfoot then
+  local ok,point=pcall(function()
+   local view,id=dig:shovelCell(at)
+   if view and id and not dig:underfoot(root.Position,at) then
+    local mid=dig:cellTop(view,id)
+    if mid and Vector3.new(mid.X-root.Position.X,0,mid.Z-root.Position.Z).Magnitude<=DIG_REACH then return mid end
+    return at
+   end
+   return nil
+  end)
+  if ok and point then return point end
+ end
+ if dig and dig.shovelAhead then
+  local ok,point=pcall(function() return dig:shovelAhead(root.Position,toward or face,DIG_REACH) end)
+  if ok and point then return point end
  end
  -- What you aimed at cannot be dug (too deep for your dig tool, sealed, a
  -- hole): the nearest rock that can, that way first.
- local dig=self.refs.dig and self.refs.dig()
  if dig and dig.shovelCell and dig.shovelNear then
   local ok,point=pcall(function()
    if dig:shovelCell(at) then return at end
-   return dig:shovelNear(root.Position,toward or self:heading(root),DIG_REACH)
+   return dig:shovelNear(root.Position,toward or face,DIG_REACH)
   end)
   if ok and point then return point end
  end
@@ -753,7 +772,7 @@ function View:digAim(root,screen)
    local d=hit.Position-root.Position
    local flat=Vector3.new(d.X,0,d.Z)
    -- In reach: exactly there, a little inside the face you clicked.
-   if flat.Magnitude<=DIG_REACH and math.abs(d.Y)<12 then return hit.Position-hit.Normal*.35,nil,flat.Magnitude>.5 and flat.Unit or nil end
+   if flat.Magnitude<=DIG_REACH and math.abs(d.Y)<12 then return hit.Position-hit.Normal*.35,nil,flat.Magnitude>.5 and flat.Unit or nil,true end
    toward=flat.Magnitude>.5 and flat.Unit or nil
   else
    -- Aimed at the sky: the way the cursor points.
@@ -894,8 +913,8 @@ function View:biteShovel(s)
  local audio=self.refs.audio
  local combo=(s.combo or 0)/COMBO.max
  -- Each blow in a run rings a step higher and lands a little heavier.
- audio:play('shovel_bite',s.point,{level=.75+.25*pr,pitch=1.02-.14*pr+.12*combo+math.random()*.05})
- audio:play('gravel_clink',s.point,{level=.3+.2*pr+.2*combo,pitch=.9+.25*combo+math.random()*.12})
+ audio:play('pick_strike',s.point,{level=.75+.25*pr,pitch=1.08-.16*pr+.1*combo+math.random()*.06})
+ audio:play('gravel_clink',s.point,{level=.18+.12*pr+.12*combo,pitch=.9+.25*combo+math.random()*.12})
  -- (Owner, Dec 3: "too much fov and screenshake": no field of view punch
  -- on a blow; the break gives one small camera beat, Field:shovelBite.)
  if self.refs.reduced and self.refs.reduced() then return end

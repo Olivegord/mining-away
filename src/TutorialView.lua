@@ -26,9 +26,13 @@ T.NEAR=18             -- studs from the target: the arrow goes, you are there
 T.LIFT=1.2            -- studs over the ground
 T.COLOR=Color3.fromRGB(255,206,96)
 T.CELLS=2             -- Server scene.TUTORIAL_CELLS (of the bag's five)
+-- (Owner, Dec 6: "start text stays there". A line is said, not kept: it
+-- shows for LINE_HOLD seconds after its words change, then slides up and
+-- away. The arrow and the glow stay for as long as the step does.)
+T.LINE_HOLD=7
 T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
 -- The way there, when it is on the other level (the station is 700 studs up).
-T.TRAVEL={down={'Jump down the hole','In the middle of the station'},up={'Stand on the teleport pad','It lifts you back to the station'}}
+T.TRAVEL={down={'Jump down the hole','In the middle of the station'},up={'Hold E at the teleport pad','It lifts you back to the station'}}
 T.STEPS={
  {text='Dig and vacuum the rock',sub='Fill your bag',target='field'},
  {text='Your bag is full',sub='Press E at the sell station',target='Sell'},
@@ -254,6 +258,9 @@ function T.new(o: any)
  local clock=0
  local shownTravel: string?=nil
  local shownStep: any=nil
+ local saidAt=os.clock()
+ local said=''
+ local wasGone=false
  local function refresh()
   step=player:GetAttribute('MA_Tutorial')
   local info=type(step)=='number' and T.STEPS[step]
@@ -287,6 +294,13 @@ function T.new(o: any)
   -- line landed on each other. The line waits for the sale: SaleView.)
   local selling=os.clock()<(tonumber(player:GetAttribute('MA_SaleUntil')) or 0)
   local want=(info and player:GetAttribute('MA_TitleUp')~=true and not selling and not (o.shopOpen and o.shopOpen())) and true or false
+  -- (the line's own time: from when its words last changed, counted only while it can be seen)
+  if label.Text~=said then said=label.Text;saidAt=os.clock() end
+  if not want then saidAt=math.max(saidAt,os.clock()-T.LINE_HOLD+2) end
+  local gone=math.clamp((os.clock()-saidAt-T.LINE_HOLD)/.45,0,1)
+  if gone>0 then box.Position=UDim2.new(.5,0,0,150-260*gone*gone);wasGone=true
+  elseif wasGone then wasGone=false;box.Position=UDim2.new(.5,0,0,150) end
+  if gone>=1 then want=false end
   if gui.Enabled~=want then gui.Enabled=want end
   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
   local target: Vector3?=nil
@@ -311,7 +325,8 @@ function T.new(o: any)
     target=best and Vector3.new(best[1],dig.GROUND,best[2]) or nil
     travel='up'
     -- (standing on it: no arrow, the column lifts you)
-   elseif target and dig and dig.HUB_GROUND_R<=0 and info.target=='field' and dig.inSky(hr.Position.Y) then
+   -- (only while you are still on the deck: it stayed up all the way down the fall)
+   elseif target and dig and dig.HUB_GROUND_R<=0 and info.target=='field' and hr.Position.Y>dig.STATION.y-10 then
     travel='down'
    end
   end

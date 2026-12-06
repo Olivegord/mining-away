@@ -657,7 +657,28 @@ function F.prompts(player)
   if not touch then F.depthText(F.label(face,key,20,C.white,{ZIndex=face.ZIndex+3})) end
   F.label(b,word,20,C.white,{TextXAlignment=Enum.TextXAlignment.Left,Position=UDim2.fromOffset(touch and 12 or 50,0),
    Size=UDim2.new(1,touch and -24 or -50,1,0),ZIndex=b.ZIndex+3})
-  b.Activated:Connect(function() p:InputHoldBegin();task.defer(function() p:InputHoldEnd() end) end)
+  if p.HoldDuration>0 then
+   -- A hold prompt (the teleport pads): the press is held, and a white bar
+   -- fills along the bottom while it is.
+   b.MouseButton1Down:Connect(function() p:InputHoldBegin() end)
+   b.MouseButton1Up:Connect(function() p:InputHoldEnd() end)
+   b.MouseLeave:Connect(function() p:InputHoldEnd() end)
+   local bar=new('Frame',b,{Name='Hold',BackgroundColor3=C.white,BorderSizePixel=0,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,6),Size=UDim2.new(0,0,0,4),ZIndex=b.ZIndex+4})
+   local tween=nil
+   local TS=game:GetService('TweenService')
+   local began=p.PromptButtonHoldBegan:Connect(function()
+    if tween then tween:Cancel() end
+    bar.Size=UDim2.new(0,0,0,4)
+    tween=TS:Create(bar,TweenInfo.new(p.HoldDuration,Enum.EasingStyle.Linear),{Size=UDim2.new(1,0,0,4)});tween:Play()
+   end)
+   local ended=p.PromptButtonHoldEnded:Connect(function()
+    if tween then tween:Cancel() end
+    tween=TS:Create(bar,TweenInfo.new(.15),{Size=UDim2.new(0,0,0,4)});tween:Play()
+   end)
+   gui.Destroying:Connect(function() began:Disconnect();ended:Disconnect() end)
+  else
+   b.Activated:Connect(function() p:InputHoldBegin();task.defer(function() p:InputHoldEnd() end) end)
+  end
   shown[p]=gui
  end)
  PPS.PromptHidden:Connect(function(p) local g=shown[p];shown[p]=nil;if g then g:Destroy() end end)

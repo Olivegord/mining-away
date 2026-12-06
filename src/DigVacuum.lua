@@ -578,6 +578,7 @@ end
 -- ground.
 -- (For any cone: `floor` is the ground under it, `range` its reach, `lip`
 -- the mouth's radius, `angle` its half-angle.)
+Vac.PULSE={every=1.7,time=.55,shell=1.2,lift=.22,rim=1.2,swell=1.6}
 local function drawCone(cone: any,mouth: Vector3,aim: Vector3,now: number,reduced: boolean,w: number,power: number,choke: boolean?,
  floor: number,range: number,lip: number,angle: number)
  local dt=math.clamp(now-(cone.t or now),0,.05);cone.t=now
@@ -599,6 +600,16 @@ local function drawCone(cone: any,mouth: Vector3,aim: Vector3,now: number,reduce
  local inner=choke and CHOKE or MOUTH:Lerp(AIR,.4)
  local bright=(.7+.6*power)*w*(choke and (.6+.4*math.sin(now*12)) or 1)
  local flow=choke and .3 or (.6+1.6*power)
+ -- (Owner, Dec 6: "make the vacuum cone pulse periodically to show its
+ -- shape. same for vacuum drone": every PULSE.every seconds the whole cone
+ -- lights for a moment, shells and rim, and fades back; the rim swells with
+ -- it. Each cone keeps its own beat.)
+ cone.beat=cone.beat or math.random()*Vac.PULSE.every
+ local pz=0
+ if not choke then
+  local u=((now+cone.beat)%Vac.PULSE.every)/Vac.PULSE.time
+  if u<1 then pz=math.sin(math.pi*math.min(1,u*2.5))^2*(u<.4 and 1 or (1-(u-.4)/.6)) end
+ end
  local function frame(pos: Vector3,y: Vector3,along: Vector3): CFrame
   local x=along-y*along:Dot(y)
   x=x.Magnitude>1e-3 and x.Unit or aim
@@ -611,7 +622,7 @@ local function drawCone(cone: any,mouth: Vector3,aim: Vector3,now: number,reduce
   local turn=(sh.turn or 0)+dt*spec.spin*(.5+.9*power)*(choke and .3 or 1);sh.turn=turn
   local step=math.pi*2/spec.n
   local twist=spec.twist*(.7+.5*power)
-  local seen=(1-spec.alpha)*bright
+  local seen=math.min(.96,(1-spec.alpha)*bright*(1+Vac.PULSE.shell*pz)+Vac.PULSE.lift*pz*w)
   for k=1,spec.n do
    local th=turn+k*step
    local tm=th+twist
@@ -642,8 +653,10 @@ local function drawCone(cone: any,mouth: Vector3,aim: Vector3,now: number,reduce
  for n,b in ipairs(cone.rimBeams) do
   local y=math.min(cone.rimAt[n].WorldPosition.Y,cone.rimAt[n%RIM+1].WorldPosition.Y)
   local under=math.clamp((floor-y+.3)/1.5,0,1)
-  b.Transparency=NumberSequence.new(1-.55*bright*(1-under))
+  b.Transparency=NumberSequence.new(1-math.min(1,.55*bright*(1+Vac.PULSE.rim*pz)+.3*pz*w)*(1-under))
   b.Color=ColorSequence.new(color)
+  local rw=.13*(1+Vac.PULSE.swell*pz)
+  b.Width0=rw;b.Width1=rw
  end
  -- Specks, by forces: pulled in and swirled; stretched along their speed.
  local suck=choke and 4 or (18+40*power)

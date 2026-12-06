@@ -360,10 +360,12 @@ local dust: {part:Part,motes:ParticleEmitter,haze:ParticleEmitter}?=nil
 local function dustStep()
  local at=focus()
  local level=0
- if at and D and D.MAP_R and at.Y<D.GROUND+200 then
+ if at and D and D.MAP_R and at.Y<D.GROUND+320 then
   local d=math.sqrt(at.X*at.X+at.Z*at.Z)
   level=math.clamp((d-(D.MAP_R-B.DUST_NEAR))/B.DUST_NEAR,0,1)
   if D.farAt and D.farAt(at.X,at.Z) then level=1 end
+  -- (Dec 6: it comes in with your height, 320 down to 120 over the ground, not at a line)
+  level*=math.clamp((D.GROUND+320-at.Y)/200,0,1)
  end
  if level<=0 then
   if dust then dust.motes.Rate=0;dust.haze.Rate=0 end
