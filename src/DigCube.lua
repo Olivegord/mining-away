@@ -268,7 +268,7 @@ D.BIOME_STRATA=.18 -- share of the pastel ramp kept in every layer
 D.BIOMES={
  {name='Ruby',ore=2},{name='Amber',ore=1,ground='wood'},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3,ground='salt'},{name='Violet',ore=4},
  {name='Stone'}, -- 7: the hub ground only (HUB_K)
- {name='Diamond',ore=5,reflect=.16,ground='glass'}, -- 8: the far rim on one side (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
+ {name='Diamond',ore=5,reflect=.08,ground='glass'}, -- 8: the far rim on one side (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
  {name='Rock',placeholder=true}, -- 9: the far rim opposite Diamond, a placeholder (owner, Dec 3)
  {name='Far Lands',far=true,placeholder=true}, -- 10: everything past the map's circle (owner, Dec 4): nothing there
 }
@@ -289,7 +289,7 @@ D.GROUNDS={
 -- (Owner, Dec 6: "make sure that the diamond area rocks are reflective and
 -- have a glass break sound"; "quartz should have the transparent rocks":
 -- Diamond glass is mostly mirror, Quartz salt is see-through.)
- glass={material=Enum.Material.Glass,t=.12,sheen=.45},
+ glass={material=Enum.Material.Glass,t=.12,sheen=.22}, -- (Dec 6: "a bit less reflective ... halfway": .45 to .22)
  salt={material=Enum.Material.Salt,t=.35,sheen=.05},
  wood={material=Enum.Material.Wood,t=0,sheen=0},
 }
