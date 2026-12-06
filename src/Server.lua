@@ -96,6 +96,7 @@ local function publish(p)
  for key,value in pairs(data(p)) do if key~='seed' and key~='receipts' then copy[key]=Pro.clone(value) end end
  copy.capacity=Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
  copy.workshop=Ca.workshopRows(copy)
+ copy.errandsView=Consumables.Errands.view(copy,os.time(),copy.nextPackPrice)
  local magnetBonus=Ca.magnetBonus(copy)*Workshop.ORE_REACH_SCALE
  p.magnetRange=OreDrops.MAGNET_RANGE+magnetBonus;p.cargoReach=OreDrops.CARGO_REACH+magnetBonus
  p.fieldCharge=Workshop.effect(copy,'fieldCharge')
@@ -2044,6 +2045,7 @@ hitResource=function(d: any,r: any,amount: number,secondary: boolean?,secondaryR
    if not r.consumableWorked then
     if scene.fieldTools then scene.fieldTools:onRock(p,r) end
    end
+   if p then scene.errandCount(p,'breaks',1) end
    if not r.field.junk then
     local respawnClock=r.field.cfg.ReferenceCrystals and now or r.field.respawnClock
     -- The legacy field clock can run faster with more drones. Keep the
@@ -5080,6 +5082,7 @@ function scene.digBreak(job,d,p)
  end
  if #cells==0 then return 0 end
  local layer=cube.cells[cells[1]].layer
+ if p then scene.errandCount(p,'breaks',1);scene.errandCount(p,'deepest',layer) end
  local cx,cz=DigCube.chunkCenter(cube,cells)
  local found={}
  for _,id in ipairs(cells) do
@@ -6072,6 +6075,34 @@ local function transact(p: any,id: any,mutate: any,after: any,outcome: any)
  end)
  return true
 end
+-- Foreman's board and supply crate (Consumables.Errands). Counters are
+-- bookkeeping saved with the next write; claims are durable transactions.
+function scene.errandCount(p,stat,n)
+ if not p or not p.session or p.leaving then return end
+ if Consumables.Errands.count(data(p).errands,stat,n) then p.dirty=true;p.publishDirty=true end
+end
+function scene.claimJob(p,payload)
+ local step=type(payload)=='table' and payload.step
+ if type(step)~='number' or step%1~=0 or step<1 or step>Consumables.Errands.MAX_STEP then return end
+ transact(p,'job:'..data(p).run.id..':'..step,function(copy)
+  local ok,result=Consumables.Errands.claimJob(copy,step,Ca.price(copy))
+  if ok then return result end;return nil,result
+ end,function(result)
+  notice(p,'Job done: '..result.title..' · +'..result.quartz..' Quartz')
+  p.player:SetAttribute('MA_JobReward',Http:JSONEncode(result))
+ end)
+end
+function scene.claimCrate(p,payload)
+ local kind=type(payload)=='table' and payload.kind
+ if kind~='hourly' and kind~='daily' then return end
+ local at=os.time()
+ transact(p,'crate:'..kind..':'..at,function(copy)
+  local ok,result=Consumables.Errands.claimSupply(copy,kind,at,Ca.price(copy))
+  if ok then return result end;return nil,result
+ end,function(result)
+  notice(p,(kind=='daily' and ('Daily crate · day '..result.streak..' · ') or 'Supply crate · ')..'+'..result.quartz..' Quartz')
+ end)
+end
 local logisticsTerrain=MapLayout.plan(C.Fields,{home.X,home.Y,home.Z})
 logistics=Logistics.new({C=C,R=R,W=World,root=root,origin=home,profiles=profiles,drones=drones,patches=patches,
  data=data,Pro=Pro,Profile=Pro,Shops=Shops,capacityOf=function(profile) return Ca.capacity(profile,previewPerks(profiles[profile.userId])) end,healthy=healthy,characterRoot=characterRoot,inHome=atHome,
@@ -6181,6 +6212,7 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  end
 end
 function scene.sendSaleReceipt(p,id,result,full,target,auto)
+ scene.errandCount(p,'sold',result.quartz or 0)
  local receipt={id=id,runId=result.runId,revision=data(p).revision,at=now,
   cargo=result.cargo,resources=result.resources,cash=result.quartz,full=full,auto=auto==true,units=result.units,
   milestone=full and scene.saleMilestoneNotice(p,result.quartz) or nil}
@@ -6434,6 +6466,7 @@ local function economyAction(p: any,pl: any,action: string,payload: any,previewC
   end
   local origin=characterRoot(p).Position
   transact(p,'buy:'..payload.txId,buyCard,function()
+   scene.errandCount(p,'packs',1)
    local buyer=characterRoot(p)
    local position=buyer and (buyer.Position-station.Position).Magnitude<12 and buyer.Position or origin
    packDelivery:spawn(p,data(p).run.pendingOffer,position,now,previewCounter)
@@ -7072,6 +7105,10 @@ local function commandPlayer(pl: any,action: any,payload: any)
   if scene.fieldTools then scene.fieldTools:command(p,action,payload) end
  elseif action=='BuyUpgrade' then
   buyShopUpgrade(p,pl,payload)
+ elseif action=='ClaimJob' then
+  scene.claimJob(p,payload)
+ elseif action=='ClaimCrate' then
+  scene.claimCrate(p,payload)
  elseif action=='BuyStarUpgrade' then
   scene.buyStarUpgrade(p,payload)
  elseif action=='PlaceSelector' then

@@ -136,6 +136,8 @@ def module_bundle(names):
    art=art.replace("require('./PressureStrikeStar')",'(function()\n'+strike+'\nend)()')
    if name=='StrikeArt': code=art
    else: code=code.replace("require('./StrikeArt')",'(function()\n'+art+'\nend)()')
+  if name=='Consumables':
+   code=code.replace("require('./Errands')",'(function()\n'+(ROOT/'src/Errands.lua').read_text()+'\nend)()')
   if name=='CrewView':
    code=code.replace("require('./CrewAbilities')",'(function()\n'+(ROOT/'src/CrewAbilities.lua').read_text()+'\nend)()')
   if name=='SaleView':

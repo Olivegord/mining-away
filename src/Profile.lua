@@ -141,11 +141,12 @@ function P.new(uid,seed,roleConfig,flatFields)
     base=clone(stats.base),flightHeight=stats.height}
   end
  end
- return {schemaVersion=P.SCHEMA,contentVersion=P.CONTENT,userId=uid,revision=0,prestiges=0,purchasedDrones=0,starterDrones=#fleet,nextDroneSerial=#fleet+1,seed=seed,fleet=fleet,run=run(uid,1),receipts={},settings={},clearedFields={},logistics=logisticsOwnership(),consumables=Consumables.fresh()}
+ return {schemaVersion=P.SCHEMA,contentVersion=P.CONTENT,userId=uid,revision=0,prestiges=0,purchasedDrones=0,starterDrones=#fleet,nextDroneSerial=#fleet+1,seed=seed,fleet=fleet,run=run(uid,1),receipts={},settings={},clearedFields={},logistics=logisticsOwnership(),consumables=Consumables.fresh(),errands=Consumables.Errands.fresh()}
 end
 function P.validate(p,uid)
  if type(p)~='table' or p.schemaVersion~=P.SCHEMA or p.userId~=uid then return false,'Unsupported profile schema or owner' end
  local toolsOK,toolsError=Consumables.validate(p.consumables);if not toolsOK then return false,toolsError end
+ local boardOK,boardError=Consumables.Errands.validate(p.errands);if not boardOK then return false,boardError end
  if not integer(p.prestiges) or not integer(p.purchasedDrones) or not integer(p.revision) or not integer(p.seed) or not integer(p.nextDroneSerial) then return false,'Invalid permanent counters' end
  if not denseArray(p.fleet) or not supportedStarterCounts[p.starterDrones] or #p.fleet~=p.prestiges+p.starterDrones+p.purchasedDrones or #p.fleet<1 then return false,'Permanent fleet invariant violated' end
  local ids={}
@@ -424,6 +425,8 @@ function P.migrate(raw,uid,seed)
   if p.run.resources==nil then p.run.resources={} end
   p.schemaVersion=13
  end
+ -- The foreman's board arrived without a schema bump: older saves start it fresh.
+ if p.errands==nil then p.errands=Consumables.Errands.fresh() end
  local ok,err=P.validate(p,uid);if not ok then return nil,err end
  if p.starterDrones==oversizedStarterCount then
   if not correctStarterGrant(p) then return nil,'Unexpected oversized starter fleet' end

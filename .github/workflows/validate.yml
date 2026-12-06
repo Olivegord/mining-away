@@ -27,6 +27,8 @@ jobs:
           chmod +x luau luau-compile luau-analyze
       - name: Ensure native capture decoder
         run: command -v zstd || sudo apt-get install -y zstd
+      - name: Validate foreman board and supply crates
+        run: python3 tools/test_errands.py "$RUNNER_TEMP/mining-away-luau"
       - name: Validate progression overhaul and earned loop
         run: python3 tools/test_progression_overhaul.py "$RUNNER_TEMP/mining-away-luau"
       - name: Validate Quartz workshop, prestige, persistence and active capture

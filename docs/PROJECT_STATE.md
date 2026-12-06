@@ -1,3 +1,15 @@
+## December 6 — Foreman's board and supply crates (Bee Swarm gap pass)
+
+Owner asked what Bee Swarm Simulator has that this game lacks, and to build it ("dont ask too much for permission. just keep working"). Gap list: `/mnt/project-files/plans/bee-swarm-gap-list.md` in the Claude project (quests, drone-count gated zones, timed free rewards, stacking boosts, gear, drone levels, mobs/bosses, badges). Built first, as original takes (no Bee Swarm names or art). Branch `claude/project-thread-hmxo3c`. **Not installed in shared Studio, not seen in Play.**
+
+- **Foreman's board** (`src/Errands.lua`, carried as `Consumables.Errands` so the server bundle gains no top-level local): a chain of 14 authored jobs (break rocks, sell Quartz, buy packs, dig to layer N, earn prestige drones), then endless repeat jobs that grow 20–35% each round. Count jobs only count progress made after the job became active; reach jobs (deepest layer, prestiges) use the best value ever. Handing in pays Quartz worth 0.6–3× the current pack price (never below 10). Reward Quartz does not count toward prestige progress (only sold Quartz does).
+- **Supply crates**: an hourly crate (half a pack's worth) and a daily crate (20 h cooldown) whose streak grows to day 7 (1×–2.5× a pack) and restarts after 48 h without a claim.
+- **Profile**: new `errands` table (step, start, stats sold/packs/breaks/deepest, hourlyAt, dailyAt, streak). No schema bump: `Profile.migrate` adds a fresh board to older saves; a malformed board fails validation (closed). Counters update in place (saved with the next write); claims are durable transactions (`ClaimJob {step}`, `ClaimCrate {kind}`), idempotent by step and cooldown.
+- **Server hooks**: sales (`scene.sendSaleReceipt`), pack purchases, dig breaks (+ deepest layer) and field rock breaks call `scene.errandCount`. `publish` adds `errandsView` (titles, progress, rewards, seconds left).
+- **HUD** (`TacticalHUD:updateBoard`): a 220×154 card at the top right: job title, progress bar, hint or a Hand in button, and the two crate buttons with countdowns.
+- **Tests**: `tools/test_errands.py` (12 rule/migration checks in `tests/errands.spec.lua`, 4 real-server checks with API doubles in `tests/errands-server.integration.lua`, client bundle and HUD compile). Added as the first CI test step. Other suites give the same pass/fail as `main` (progression_overhaul and workshop fail luau-analyze on `Vector3`; consumables fails its prestige spec; gadgets fails contact-render — all already failing on `main`).
+- **Needs a Play check**: the card's place on screen (top right, y 56) against other UI and on phone; job pacing and reward size; that dig breaks count once per break as expected.
+
 ## November 23 — dig field: chunks look like the ground; dig right up to the hub
 
 Owner, after Play: loaded chunks turned entirely blue ("they should look the same"), and at the edge of a loaded chunk the drones would not mine past it.

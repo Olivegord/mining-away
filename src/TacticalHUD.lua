@@ -101,6 +101,79 @@ local function compact(value)
  if value>=1e9 then return string.format('%.1fB',value/1e9) elseif value>=1e6 then return string.format('%.1fM',value/1e6) elseif value>=10000 then return string.format('%.1fk',value/1000) end
  return tostring(math.floor(value))
 end
+-- Foreman's board and supply crates: a small card at the top right. The
+-- server sends a ready-made view (profile.errandsView); this only draws it.
+local function clock(seconds: number): string
+ seconds=math.max(0,math.floor(seconds))
+ if seconds>=3600 then return string.format('%dh %02dm',seconds//3600,(seconds%3600)//60) end
+ return string.format('%d:%02d',seconds//60,seconds%60)
+end
+HUD.clock=clock
+local function boardButton(parent: Instance, name: string, y: number, color: Color3, onClick: () -> ()): TextButton
+ local b=Instance.new('TextButton');b.Name=name;b.AutoButtonColor=true;b.BorderSizePixel=0
+ b.BackgroundColor3=color;b.Position=UDim2.fromOffset(0,y);b.Size=UDim2.new(1,0,0,26)
+ b.Font=Enum.Font.SourceSansBold;b.TextSize=16;b.TextColor3=C.text;b.Text='';b.TextTruncate=Enum.TextTruncate.AtEnd
+ b.ZIndex=parent:IsA('GuiObject') and parent.ZIndex+1 or 2;b.Parent=parent
+ local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,6);c.Parent=b
+ b.Activated:Connect(onClick)
+ return b
+end
+function HUD:buildBoard()
+ local r=self.refs
+ local card=frame(r.root,'ForemanBoard',Color3.fromRGB(16,20,28));card.BackgroundTransparency=.3;card.Active=true
+ local corner=card:FindFirstChildOfClass('UICorner');if corner then corner.CornerRadius=UDim.new(0,10) end
+ local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(0,8);pad.PaddingRight=UDim.new(0,8);pad.PaddingTop=UDim.new(0,6);pad.Parent=card
+ local board: any={card=card}
+ board.caption=text(card,'Caption',0,0,204,18,14,C.gold);board.caption.Text='FOREMAN'
+ board.title=text(card,'JobTitle',0,18,204,22,18,C.text)
+ board.track=frame(card,'Progress',C.track);board.track.Position=UDim2.fromOffset(0,42);board.track.Size=UDim2.fromOffset(204,16)
+ board.fill=frame(board.track,'Fill',C.green);board.fill.Size=UDim2.fromScale(0,1)
+ board.count=text(board.track,'Count',0,0,204,16,14,C.text);board.count.TextXAlignment=Enum.TextXAlignment.Center
+ board.count.ZIndex=board.fill.ZIndex+1
+ board.hint=text(card,'Hint',0,60,204,18,14,C.muted)
+ local function fire(action: string, payload: any)
+  if r.send then r.send(action,payload) end
+ end
+ board.claim=boardButton(card,'HandIn',60,C.green,function()
+  local v=self.boardView;if v and v.complete then fire('ClaimJob',{step=v.step}) end
+ end)
+ board.hourly=boardButton(card,'SupplyCrate',90,C.panel,function()
+  if self:boardLeft('hourlyIn')<=0 then fire('ClaimCrate',{kind='hourly'}) end
+ end)
+ board.daily=boardButton(card,'DailyCrate',120,C.panel,function()
+  if self:boardLeft('dailyIn')<=0 then fire('ClaimCrate',{kind='daily'}) end
+ end)
+ self.board=board
+end
+function HUD:boardLeft(key: string): number
+ local v=self.boardView;if not v then return math.huge end
+ return (v[key] or 0)-(os.clock()-(self.boardAt or 0))
+end
+function HUD:updateBoard(p: any, w: number, hidden: boolean)
+ if not self.board then self:buildBoard() end
+ local b=self.board;local v=p and p.errandsView
+ if v~=self.boardView then self.boardView=v;self.boardAt=os.clock() end
+ b.card.Visible=v~=nil and not hidden
+ if not b.card.Visible then return end
+ local width=220
+ b.card.Size=UDim2.fromOffset(width,154);b.card.Position=UDim2.fromOffset(w-width-12,56)
+ b.caption.Text='FOREMAN · JOB '..tostring(v.step)
+ b.title.Text=v.title
+ b.fill.Size=UDim2.fromScale(math.clamp(v.done/math.max(1,v.goal),0,1),1)
+ b.fill.BackgroundColor3=v.complete and C.gold or C.green
+ b.count.Text=compact(v.done)..' / '..compact(v.goal)
+ b.claim.Visible=v.complete;b.hint.Visible=not v.complete
+ b.claim.Text='Hand in · +'..compact(v.reward)..' Quartz'
+ b.hint.Text=(v.hint~=nil and v.hint~='') and v.hint or ('Reward: '..compact(v.reward)..' Quartz')
+ local hourly=self:boardLeft('hourlyIn')
+ b.hourly.Text=hourly<=0 and ('Open supply crate · +'..compact(v.hourlyReward)) or ('Supply crate in '..clock(hourly))
+ b.hourly.BackgroundColor3=hourly<=0 and C.blue or C.panel
+ b.hourly.TextColor3=hourly<=0 and C.text or C.muted
+ local daily=self:boardLeft('dailyIn')
+ b.daily.Text=daily<=0 and ('Daily crate · day '..tostring(v.nextStreak)..' · +'..compact(v.dailyReward)) or ('Daily crate in '..clock(daily)..' · '..tostring(v.streak)..'-day streak')
+ b.daily.BackgroundColor3=daily<=0 and C.violet or C.panel
+ b.daily.TextColor3=daily<=0 and C.text or C.muted
+end
 function HUD.new(refs: any)
  interfaceKit=refs.interface
  local self: any=setmetatable({refs=refs,input=UIS:GetLastInputType(),wallets={},saleCredits={}},HUD)
@@ -492,6 +565,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  r.unload.Visible=false;r.test.Visible=false;r.context.Visible=false
  r.enemy.Position=UDim2.fromOffset((w-math.min(280,w-24))/2,8);r.enemy.Size=UDim2.fromOffset(math.min(280,w-24),36)
  local toastWidth=math.min(350,w-24)
+ self:updateBoard(p,w,hidden)
  r.toast.Size=UDim2.fromOffset(toastWidth,42);r.toast.Position=UDim2.fromOffset((w-toastWidth)/2,(r.enemy.Visible and 50 or 8))
 end
 
