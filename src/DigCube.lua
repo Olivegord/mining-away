@@ -517,11 +517,12 @@ D.LANDMARKS={
  {name='StarSpires',kind=8,at={850,-850},w=110,front=110,back=110}, -- black spires and glowing stars, a Diamond biome (tools/studio_star_spires.lua)
  -- (Owner, Dec 6: "for diamond add more of those structures in different
  -- 'islands' around": copies of the same model, `model`, each in another
- -- Diamond biome at least `apart` studs from any other of that model. They
+ -- Diamond biome at least `apart` studs from any other of that model, with
+-- `within` of the footprint on Diamond ground (not spilling onto Quartz). They
  -- are `extra`: placed where the Diamond ground has room, else left out.)
- {name='StarSpires2',model='StarSpires',extra=true,apart=300,kind=8,at={850,-850},w=110,front=110,back=110},
- {name='StarSpires3',model='StarSpires',extra=true,apart=300,kind=8,at={850,-850},w=110,front=110,back=110},
- {name='StarSpires4',model='StarSpires',extra=true,apart=300,kind=8,at={850,-850},w=110,front=110,back=110},
+ {name='StarSpires2',model='StarSpires',extra=true,apart=300,within=.9,kind=8,at={850,-850},w=110,front=110,back=110},
+ {name='StarSpires3',model='StarSpires',extra=true,apart=300,within=.9,kind=8,at={850,-850},w=110,front=110,back=110},
+ {name='StarSpires4',model='StarSpires',extra=true,apart=300,within=.9,kind=8,at={850,-850},w=110,front=110,back=110},
  -- (Owner, Dec 6, of the broken arch: "this can also be used anywhere
  -- really": last, so it takes whatever biome the others left.)
  {name='Span',kinds={2,3,4,9,1,5,6},at={-450,300},w=130,front=40,back=40}, -- a broken arch on one ringed leg, any biome (tools/studio_span.lua)
@@ -577,6 +578,15 @@ function D.landmarkSites(): {any}
    for _,e in ipairs(D.EXTRACT.sites) do -- never over an extraction pad
     local m=D.EXTRACT.clear
     if e[1]>x0-m and e[1]<x1+m and e[2]>z0-m and e[2]<z1+m then overlaps=true end
+   end
+   -- (`within`: the share of the footprint that must be the landmark's own
+   -- ground, so a Diamond island does not stand half on Quartz.)
+   if l.within and not overlaps then
+    local hit=0
+    for i=0,6 do for j=0,6 do
+     if kinds[D.biomeAt(x0+(x1-x0)*i/6,z0+(z1-z0)*j/6)[3]] then hit+=1 end
+    end end
+    if hit/49<l.within then overlaps=true end
    end
    if x0>-half and x1<half and z0>-half and z1<half and nx*nx+nz*nz>clear*clear and not overlaps
     and kinds[D.biomeAt(x,z)[3]] then
