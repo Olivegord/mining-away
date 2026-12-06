@@ -10,6 +10,8 @@ Read: the way down is a glass plug in a small hole with a press prompt; pressing
 
 Read: every drone has a core; white first, two of one colour merge into the next (yellow worth 2, red worth 4). The merge machine opens at 4 cores. A shell needs so many cores and fits only a core worth them; the shop shows that as large circles once merging is open. The five shells so far need 1. The four unused Blender drones (Cradle, Visor, Split, Shard) are shells that need 2, 2, 2 and 4. Rarity is separate from cores: how seldom the shelf has the shell.
 
+Then, of a MERGE sheet in the drone bay: "what does shop ui look like. also merge machine should not be a panel. it is a machine dude". The Merge Machine is a machine standing in the hub that you work at with its own prompts; no screen.
+
 ## December 6 — fall, start text, hold pads, ringed map, pickaxe, rock drops, yellow charger rope, vacuum
 
 "there are still sharp enviromental effect transitions when falling. NO NO NO"; "start text stays there"; "also work on making the teleporters use a prompot you hold for, and not standing which is stupid"; "change the map. purple should not be RIGHT NEXT to the start area, and there is currently no amber. try again dude"; "handheld mining needs a new sound, and also currently sucks majorly. it just chooses seeminlgy random cells. fix that and completely fix that. it hsould also not have rock chunks teleport up"; "rock drops should not shrink the way they do, they should wait a while, and then shrink. each rock should have a random lifespan in a LARGE range so that some go after like 5 seconds, while others go way longer. also remove and shrink old ones if you are mining super fast and making too many".

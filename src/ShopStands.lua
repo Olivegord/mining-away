@@ -229,6 +229,115 @@ function Stands.areaStation(map)
  core.Parent=map
  return station
 end
+-- The Merge Machine (owner, Dec 6: "you unlock the merge machine after you
+-- get like 4 drones. and it lets you merge drone cores into a different
+-- colored core"; then, of a MERGE sheet in the drone bay: "merge machine
+-- should not be a panel. it is a machine dude"). It stands on the deck
+-- beside the Drone Bay (144 degrees, r 85: between the bay's spoke and the
+-- gate at 135), on a slab like the others, made here. One press a recipe,
+-- side by side on a dark base: two cores of the colour that goes in sit in
+-- the press's top, a dark stack rises between them and the core that comes
+-- out floats over it, all drawn as the cores are everywhere (balls outlined
+-- in black). You merge by holding the press's own prompt (Server
+-- scene.mergeAt); nothing opens. The cores sink in and the new one swells
+-- (Stands.mergePulse). The returned station is the unseen block round it;
+-- its `presses[level]` are the parts that carry the prompts.
+local MERGE_ANGLE,MERGE_R=math.rad(144),85
+function Stands.mergeStation(map,cores,mergeAt)
+ for _,name in ipairs({'MergeMachine','MergeSlab'}) do local old=map:FindFirstChild(name);if old then old:Destroy() end end
+ local like=map:FindFirstChild('StockSlab',true)
+ local slab=Instance.new('Part');slab.Name='MergeSlab';slab.Anchored=true;slab.CanTouch=false
+ slab.TopSurface=Enum.SurfaceType.Smooth;slab.BottomSurface=Enum.SurfaceType.Smooth
+ slab.Size=Vector3.new(14,like and like.Size.Y or .1,8)
+ slab.Color=like and like.Color or Color3.fromRGB(222,213,194);slab.Material=like and like.Material or Enum.Material.SmoothPlastic
+ local y=like and like.Position.Y or 4.1
+ local frame=CFrame.lookAt(Vector3.new(math.cos(MERGE_ANGLE)*MERGE_R,y,math.sin(MERGE_ANGLE)*MERGE_R),Vector3.new(0,y,0))
+ slab.CFrame=frame;slab.Parent=map
+ local top=slab.Size.Y/2
+ local model=Instance.new('Model');model.Name='MergeMachine'
+ local INK=Color3.fromRGB(38,40,48)
+ local WHITE=Color3.fromRGB(236,238,240)
+ local function part(name,size,at,color,shape)
+  local q=Instance.new('Part');q.Name=name;q.Anchored=true;q.CanTouch=false;q.CanQuery=false;q.CastShadow=true
+  q.TopSurface=Enum.SurfaceType.Smooth;q.BottomSurface=Enum.SurfaceType.Smooth
+  q.Material=Enum.Material.SmoothPlastic;q.Color=color;q.Size=size
+  if shape then q.Shape=shape end
+  q.CFrame=frame*at;q.Parent=model
+  return q
+ end
+ local station=part('MergeStation',Vector3.new(12,6,4.6),CFrame.new(0,top+3,0),WHITE)
+ station.Transparency=1;station.CastShadow=false;station.CanCollide=false
+ part('Base',Vector3.new(12,.8,4.6),CFrame.new(0,top+.4,0),INK)
+ -- The cores, in one Model under one Highlight (their black outline).
+ local balls=Instance.new('Model');balls.Name='Cores';balls.Parent=model
+ local outline=Instance.new('Highlight');outline.FillTransparency=1;outline.OutlineColor=CORE_INK;outline.OutlineTransparency=0
+ outline.DepthMode=Enum.HighlightDepthMode.Occluded;outline.Parent=balls
+ local function ball(name,size,at,color)
+  local q=part(name,Vector3.one*size,at,color,Enum.PartType.Ball)
+  q.CanCollide=false;q.CastShadow=false;q.Parent=balls
+  return q
+ end
+ local function rgb(t) return Color3.fromRGB(t[1],t[2],t[3]) end
+ local presses={}
+ for level=1,#cores-1 do
+  local x=(level-(#cores)/2)*6.2
+  local from,to=cores[level],cores[level+1]
+  local press=part('Press'..level,Vector3.new(4.4,2.6,3.6),CFrame.new(x,top+.8+1.3,0),WHITE)
+  part('Tray'..level,Vector3.new(3.8,.2,3),CFrame.new(x,top+.8+2.7,0),INK)
+  local stack=part('Stack'..level,Vector3.new(1.8,1,1),CFrame.new(x,top+.8+3.7,0)*CFrame.Angles(0,0,math.pi/2),INK,Enum.PartType.Cylinder)
+  stack.Size=Vector3.new(1.8,1,1)
+  local ins={ball('In'..level..'a',1.3,CFrame.new(x-1.25,top+.8+3.3,0),rgb(from.color)),ball('In'..level..'b',1.3,CFrame.new(x+1.25,top+.8+3.3,0),rgb(from.color))}
+  local out=ball('Out'..level,1.9,CFrame.new(x,top+.8+5.9,0),rgb(to.color))
+  local light=Instance.new('PointLight');light.Color=rgb(to.color);light.Brightness=.8;light.Range=10;light.Shadows=false;light.Parent=out
+  local prompt=Instance.new('ProximityPrompt')
+  prompt.Name='MergePrompt';prompt.ObjectText='Merge Machine';prompt.ActionText='Merge 2 '..string.lower(from.name)..' cores'
+  prompt.HoldDuration=.6;prompt.MaxActivationDistance=9;prompt.RequiresLineOfSight=false
+  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.Enabled=true
+  -- (Toward the deck's middle, where you stand.)
+  prompt.UIOffset=Vector2.new(0,0);prompt.Parent=press
+  press:SetAttribute('MergeLevel',level)
+  presses[level]={part=press,prompt=prompt,ins=ins,out=out,rest={ins[1].CFrame,ins[2].CFrame},outSize=out.Size}
+ end
+ -- Its name floats over it, as the shops' do, and what opens it.
+ local board=Instance.new('BillboardGui')
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,7.6,0)
+ board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false
+ local function line(text,at,h)
+  local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,at);t.Size=UDim2.fromScale(1,h)
+  t.Text=text;t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
+  t.TextColor3=Color3.new(1,1,1);t.TextStrokeTransparency=1;t.Parent=board
+  local stroke=Instance.new('UIStroke');stroke.Color=CORE_INK;stroke.Thickness=3;stroke.Parent=t
+ end
+ line('MERGE MACHINE',0,.64);line(mergeAt..' DRONE CORES',.66,.34)
+ board.Adornee=station;board.Parent=station
+ model.PrimaryPart=station
+ model.Parent=map
+ Stands.mergePresses=presses
+ return station,presses
+end
+-- A merge at press `level`: its two cores sink into the tray and come back,
+-- and the core over it swells.
+function Stands.mergePulse(level)
+ local press=Stands.mergePresses and Stands.mergePresses[level]
+ if not press or press.busy then return end
+ press.busy=true
+ local TS=game:GetService('TweenService')
+ local down=TweenInfo.new(.28,Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+ for i,b in ipairs(press.ins) do
+  TS:Create(b,down,{CFrame=press.rest[i]*CFrame.new(0,-1.1,0)+(press.out.Position-b.Position)*Vector3.new(.55,0,.55),Size=Vector3.one*.5}):Play()
+ end
+ task.delay(.3,function()
+  if not press.out.Parent then return end
+  press.out.Size=press.outSize*1.7
+  TS:Create(press.out,TweenInfo.new(.7,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Size=press.outSize}):Play()
+  task.wait(.6)
+  for i,b in ipairs(press.ins) do
+   if b.Parent then b.CFrame=press.rest[i]*CFrame.new(0,-1.1,0);TS:Create(b,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{CFrame=press.rest[i],Size=Vector3.one*1.3}):Play() end
+  end
+  task.wait(.5)
+  press.busy=false
+ end)
+end
 -- The shops (Shops.STORES; owner, Dec 3: "basic shop, advanced shop etc
 -- ... you can reuse and recolor the shop models"). Bee Swarm's shops are
 -- one building in different colours (docs/research/beeswarm/shop_media).

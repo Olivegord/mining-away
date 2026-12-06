@@ -1218,6 +1218,20 @@ pcall(scene.liftHubLandings)
 local shopStations=ShopStands.mount(scene.map,home,scene.packStation)
 -- Only the shop, the seller and the drone bay stand in the hub (owner, Nov 29).
 do local ok,err=pcall(ShopStands.hub,scene.map,scene.packStation);if not ok then warn('[Hub] '..tostring(err)) end end
+-- The Merge Machine beside the Drone Bay (owner, Dec 6): each press's hold
+-- prompt merges two cores of its colour (scene.mergeAt).
+do
+ local ok,station,presses=pcall(ShopStands.mergeStation,scene.map,Shops.Items.CORES,Shops.Items.MERGE_AT)
+ if ok and station then
+  scene.mergeStation=station
+  for level,press in pairs(presses) do
+   press.prompt.Triggered:Connect(function(player)
+    local p=profiles[player.UserId]
+    if p then scene.mergeAt(p,level) end
+   end)
+  end
+ else warn('[Merge Machine] '..tostring(station)) end
+end
 if scene.converter then task.spawn(ShopStands.sellKiosk,scene.map,scene.converter) end
 -- The hover bike beside spawn (owner, Nov 27): a flat rock with a square chair.
 -- Since Dec 3 spawn is up on the sky station: the bike waits on the ground
@@ -6914,20 +6928,26 @@ function scene.itemBayMove(p,payload)
  end
  p.publishDirty=true
 end
--- The merge machine (Items.merge; the drone bay's MERGE): two drones of one
+-- The Merge Machine (Items.merge; ShopStands.mergeStation, on the deck by
+-- the Drone Bay): hold a press's prompt and two drones of that press's
 -- core colour become one of the next. Open at Items.MERGE_AT cores.
-function scene.itemBayMerge(p,payload)
- if type(payload)~='table' or not scene.introOpen(p,'bay') or scene.introStep(p) then return end
+function scene.mergeAt(p,level)
+ if not healthy(p) or scene.introStep(p) then return end
  local Items=Shops.Items
  local profile=data(p)
+ if not atStation(p,scene.mergeStation,20) then notice(p,'Visit the Merge Machine.');return end
  scene.itemBodies(p)
- if not Shops.mergeOpen(profile) then notice(p,'The merge machine opens at '..Items.MERGE_AT..' drone cores');return end
- local level=tonumber(payload.level)
- local merged=Items.merge(profile,level,scene.itemGear(p))
- if not merged then notice(p,'Two drones with the same core merge');p.publishDirty=true;return end
+ if not Shops.mergeOpen(profile) then notice(p,'The Merge Machine opens at '..Items.MERGE_AT..' drone cores');return end
+ local from,to=Items.CORES[level],Items.CORES[level+1]
+ if not from or not to then return end
+ if not Items.merge(profile,level,scene.itemGear(p)) then
+  notice(p,'Needs 2 drones with a '..string.lower(from.name)..' core. Miners do not merge')
+  return
+ end
  p.dirty=true;p.publishDirty=true
  if scene.helpers then scene.helpers:sync(p) end
- notice(p,Items.CORES[level+1].name..' core! It fits shells that need '..Items.CORES[level+1].worth..' cores')
+ ShopStands.mergePulse(level)
+ notice(p,to.name..' core! It fits shells that need '..to.worth..' cores')
 end
 function scene.itemTakeSource(p,kind)
  local Items=Shops.Items
@@ -10420,8 +10440,6 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.itemUse(p,payload)
  elseif action=='BayMove' then
   scene.itemBayMove(p,payload)
- elseif action=='BayMerge' then
-  scene.itemBayMerge(p,payload)
  elseif action=='PlaceConsumable' then
   if consumableService then consumableService:command(p,payload) end
  elseif action=='EquipFieldTool' or action=='UseFieldTool' then
@@ -11230,7 +11248,7 @@ function scene.zoneStep(_dt: number)
   local count=Shops.cores(profile)
   -- (Told once, as the merge machine opens.)
   if p.droneCount and p.droneCount<Shops.Items.MERGE_AT and count>=Shops.Items.MERGE_AT and not scene.introStep(p) then
-   notice(p,count..' drone cores · the merge machine is open at the Drone Bay')
+   notice(p,count..' drone cores · the Merge Machine by the Drone Bay is open')
   end
   -- (Dec 3, later: the rings no longer open by themselves. The count is
   -- your drone cores, and the shield is extended at the Shield Shop once
