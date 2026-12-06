@@ -97,6 +97,16 @@ local function publish(p)
  copy.capacity=Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
  copy.workshop=Ca.workshopRows(copy)
  copy.errandsView=Consumables.Errands.view(copy,os.time(),copy.nextPackPrice)
+ -- Player-list stats (the Roblox leaderboard): fleet size, prestiges, jobs done.
+ do
+  local stats=p.player:FindFirstChild('leaderstats')
+  if not stats then stats=Instance.new('Folder');stats.Name='leaderstats';stats.Parent=p.player end
+  for _,entry in ipairs({{'Drones',#copy.fleet},{'Prestiges',copy.prestiges},{'Jobs',copy.errands and copy.errands.step-1 or 0}}) do
+   local value=stats:FindFirstChild(entry[1])
+   if not value then value=Instance.new('IntValue');value.Name=entry[1];value.Parent=stats end
+   if value.Value~=entry[2] then value.Value=entry[2] end
+  end
+ end
  local magnetBonus=Ca.magnetBonus(copy)*Workshop.ORE_REACH_SCALE
  p.magnetRange=OreDrops.MAGNET_RANGE+magnetBonus;p.cargoReach=OreDrops.CARGO_REACH+magnetBonus
  p.fieldCharge=Workshop.effect(copy,'fieldCharge')

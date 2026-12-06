@@ -13,6 +13,8 @@ end
 check('the published profile carries the board view',function()
  local pl,p=fixture();p.publishDirty=true;publish(p)
  local view=Http:JSONDecode(pl:GetAttribute('MA_Profile')).errandsView
+ local stats=assert(pl:FindFirstChild('leaderstats'))
+ assert(stats:FindFirstChild('Drones').Value==#data(p).fleet and stats:FindFirstChild('Jobs').Value==0 and stats:FindFirstChild('Prestiges').Value==0)
  assert(view and view.step==1 and view.title==E.JOBS[1].title and view.complete==false and view.hourlyIn==0)
 end)
 check('breaks and sales count; a finished job hands in once for Quartz',function()
