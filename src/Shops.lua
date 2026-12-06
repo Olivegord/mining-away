@@ -278,7 +278,9 @@ S.STORES={
 }
 S.STORE_BY_ID={};for i,st in ipairs(S.STORES) do st.index=i;S.STORE_BY_ID[st.id]=st end
 -- What a slot is called on the shelf, in shelf order.
-S.SLOTS={'Pickaxe','Vacuum','Backpack','Boots','Drill bits','Rotors','Scale','Lasso','Stakes','Dig tool','Javelin','Drones'}
+-- (Blind playtest, Dec 5: the second order says "Buy a Trench Spade" and it was the
+-- last cell of the Basic Shop, below the fold: dig tools sit right after the pickaxes.)
+S.SLOTS={'Pickaxe','Dig tool','Vacuum','Backpack','Boots','Drill bits','Rotors','Scale','Lasso','Stakes','Javelin','Drones'}
 S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 -- Pickaxes: power multiplies every blow (fewer blows a cell); shape is what
 -- else a breaking blow takes with it (Server scene.pickShape: 'one', a

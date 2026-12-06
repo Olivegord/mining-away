@@ -185,6 +185,19 @@ function T.new(o: any)
   local l=c.R*.3+c.G*.59+c.B*.11
   return Color3.new(l,l,l):Lerp(T.GREY,.55)
  end
+ -- Every prompt on a station, by its Interaction: one look through the world
+ -- for all of them, again at most every ten seconds.
+ local promptList,promptsAt={},-100
+ local function promptsOf(interaction: string)
+  if world and os.clock()-promptsAt>10 then
+   promptsAt=os.clock();promptList={}
+   for _,d in ipairs(world:GetDescendants()) do
+    local key=d:IsA('ProximityPrompt') and d.Parent and d.Parent:GetAttribute('Interaction')
+    if type(key)=='string' then promptList[key]=promptList[key] or {};table.insert(promptList[key],d) end
+   end
+  end
+  return promptList[interaction] or {}
+ end
  local function setShut(b,on: boolean)
   local parts,st=partsOf(b)
   for _,part in ipairs(parts) do
@@ -201,7 +214,9 @@ function T.new(o: any)
     end)
    end
   end
-  if st then for _,d in ipairs(st:GetDescendants()) do if d:IsA('ProximityPrompt') then d.Enabled=not on end end end
+  -- (Dec 6: there are two sell counters, the sky one and the ground one, and
+  -- only the first found was shut: every station of this kind, by its prompt.)
+  for _,d in ipairs(promptsOf(b.interaction)) do if d.Parent then d.Enabled=not on end end
   -- (A kiosk that loads later is caught by the next sweep.)
   shut[b.interaction]=on and #parts>0 or nil
  end
