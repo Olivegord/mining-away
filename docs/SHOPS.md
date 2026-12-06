@@ -60,7 +60,29 @@ Shells (vacuum, seller, charger, research) stay at the Stock Shop.
 - Mining Drones: one ladder (`crew`, same prices) sold in every shop up to that shop's cap; past it the cell says MORE AT THE NEXT SHOP.
 - **Saves**: the old ladders (Sharp Drills, Appraiser, Big Backpack, Long Nozzle, Wide Mouth, Long Rope, Fast Rotors, Big Plots, Deep Dig) are off the shelves but their saved levels still count: each stat is the better of the saved ladder level and the best thing owned. Pickaxe and boots ids (`pick1`–`pick10`, `boots1`–`boots6`) are unchanged.
 
+## The shop screen (Dec 6): one thing at a time
+
+Owner, Dec 6: "shops are HORRIBLE. they just have a bunch of slop squares and unreadible upgrades for a roblox game ... take inspiratin from bee swarm simulator". The screen of 18 equal cells (name, level squares, "Power 2x → 3x", tiny 1x and MAX) is replaced.
+
+### What Bee Swarm's shop screen does (from the in-game screenshots on its wiki)
+
+- The camera leaves you and frames **one item** on the counter, the real 3D thing, filling most of the screen. A ◀ and ▶ either side of the action button step along the counter.
+- One fixed panel: the **name is the biggest words**, then the price ("25,000 Honey"), then a description: one sentence, the slot in brackets ("[Boots]"), and **one stat a line**, written sign, number, unit, name: "+5 Player Movespeed", "+25% Pollen", "x1.25 Capacity".
+- The button is the state: green "Buy for N", "Equipped" faded when worn, "Can't afford". Two blues, white words, green for go.
+- About 50 words on screen, most of them the stats. It shows no comparison with what you wear.
+
+### What readable-shop guidance adds
+
+- With 10 to 25 things, a **list of small tiles (picture and price only) beside one big detail** beats a grid where every cell carries everything (master-detail; Roblox's own UI guide: show only what matters now, group by kind).
+- In the detail, lead with the **one number that matters for that slot**, and put the change against what you hold **right beside it** ("1040 → 1326 (+28%)" in Clash Royale's notes; Diablo IV's one green number).
+- Few words, plain verbs, kids read symbols literally; pair a state's colour with a symbol (a tick for owned).
+- Thumb-sized targets (44 pt iOS, 48 dp Android); text no smaller than about 18 px on a desk screen; press feedback layered: a squash, a sound, the money counting down.
+
+### Ours
+
+`ShopView.gear`: the stage (the thing as a small outlined model of parts in its colour, turning, beams behind, ◀ ▶ either side), beside it the kind, the name, what that kind does in a few words, its numbers a line each with a green "+N" over yours (our addition: things here replace each other in a slot, so the gain is the point), and one big BUY $n that asks SURE? before it spends (owner, Dec 6, of the Shell Shop: no red money, a confirm instead). Under it the counter: every thing as a square with its model and price, a tick on what you own, by slot then price. Screens: `review/media/dec6-shops/`.
+
 ## Not done
 
-- Bee Swarm shows the things themselves on counters inside; ours show a grid of cells. Models of each thing on the kiosk's counter would be the next step.
+- The things are drawn on screen as small part models; they are not on the kiosks' counters in the world.
 - Prices are first guesses on the old ladders' bands; the owner tests pacing.

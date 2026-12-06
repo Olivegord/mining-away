@@ -341,7 +341,10 @@ function B.new(ctx)
    HorizontalScrollBarInset=Enum.ScrollBarInset.None})
   F.new('UIListLayout',list,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,GAP),SortOrder=Enum.SortOrder.LayoutOrder})
   F.new('UIPadding',list,{PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8),PaddingTop=UDim.new(0,4)})
-  local r={key=key,caption=cap,label=caption,list=list,squares={}}
+  -- (Nothing to show: say so, and where they come from.)
+  local empty=words(F,bag,'',20,{Name='Empty',FontFace=F.SANS_BOLD,TextColor3=SOFT,Position=UDim2.fromOffset(x+8,40),Size=UDim2.fromOffset(w-16,56),
+   TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=4})
+  local r={key=key,caption=cap,label=caption,list=list,squares={},empty=empty}
   self.rows[key]=r
   return r
  end
@@ -953,10 +956,11 @@ function B:refresh()
   local total=0
   for _,e in ipairs(rowList) do total+=e.count end
   r.caption.Text=total>0 and (r.label..'  '..total) or r.label
+  r.empty.Text=#rowList>0 and '' or (key=='shell' and 'None spare. Buy shells at the Shell Shop.' or 'None yet.')
   for i=1,math.max(1,#rowList,#r.squares) do
    local s=self:bagSquare(r,i)
    local e=rowList[i]
-   s.button.Visible=i<=math.max(1,#rowList)
+   s.button.Visible=i<=#rowList
    local k=e and (e.what..':'..e.kind) or ''
    if s.key~=k then
     s.key=k

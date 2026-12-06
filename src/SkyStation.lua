@@ -601,6 +601,20 @@ function S.space(D,player,fun)
  local shelved={}
  local up=false
  local wroteAlt=0
+ -- (Put back, Dec 6: f996044 took this out with the veil while the frame
+ -- below still called it, so every frame threw and the space sky never came.)
+ local function swap(want)
+  if want==up then return end
+  up=want
+  if want then
+   for _,c in ipairs(Lighting:GetChildren()) do if c:IsA('Sky') then c.Parent=shelf;table.insert(shelved,c) end end
+   sky.Parent=Lighting
+  else
+   sky.Parent=shelf
+   for _,c in ipairs(shelved) do if c.Parent==shelf then c.Parent=Lighting end end
+   table.clear(shelved)
+  end
+ end
  RunService.RenderStepped:Connect(function()
   local cam=workspace.CurrentCamera
   local y=cam and cam.CFrame.Position.Y or 0

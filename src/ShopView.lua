@@ -410,8 +410,6 @@ function V.gear(o)
    fnew('UIGradient',beam,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,t),NumberSequenceKeypoint.new(1,1)})})
   end
  end
- -- A floor line for the thing to stand over, and its shadow.
- local shadow=fnew('Frame',stage,{Name='Shadow',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,0,SH-62),Size=UDim2.fromOffset(180,16),BackgroundColor3=INK,BackgroundTransparency=.82,ZIndex=5})
  local view=Bay and Bay.viewport(stage,6,{Name='Thing',Position=UDim2.fromOffset(24,20),Size=UDim2.fromOffset(SW-48,SH-80)}) or nil
  if view then view.aspect=(SW-48)/(SH-80) end
  local stamp=words(stage,'',30,{Name='Stamp',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-16,0,10),
@@ -526,8 +524,8 @@ function V.gear(o)
     if l.plus and not (st=='use' or st=='own') then
      r.plus.Text=l.plus;r.plus.TextColor3=l.worse and SOFT or GREEN;r.plus.Visible=true
      -- (the "+N" sits right after the words)
-     local w=r.text.TextBounds.X
-     r.plus.Position=UDim2.fromOffset(IX+w+12,r.y)
+     local w=r.text.TextBounds.X/math.max(.05,scale.Scale)
+     r.plus.Position=UDim2.fromOffset(IX+w+14,r.y)
     end
    end
   end
@@ -743,7 +741,6 @@ function V.gear(o)
    Bay.turn(view,dt,.36)
    local bob=math.sin(t*1.6)*5
    view.holder.Position=UDim2.fromOffset(24,20+math.floor(bob+.5))
-   shadow.Size=UDim2.fromOffset(170-bob*3,14)
   end
  end)
  -- Walking away closes it; a purchase the server never answered clears;

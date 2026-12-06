@@ -1,3 +1,9 @@
+## December 6 (shops, bay) — the shops and the bay, redone
+
+"shops are HORRIBLE. they just have a bunch of slop squares and unreadible upgrades for a roblox game. look at how to do this better. do lOTS of research and fix hte shops"; then "next, go rework the drone inventory equp stand. actually make that ui and not location bsed and rework that UI completely to be better and not suck"; "take inspiratin from bee swarm simulator upgrades and stuff".
+
+Read: "the shops" are the four gear shops (Basic to Master), whose cells were the squares and the unreadable lines; the Shell Shop was reworked earlier the same day and was left. The "drone inventory equip stand" is the Drone Bay. Built in PROJECT_STATE.
+
 ## December 6 (landmarks) — Ruby pillars, Quartz lancets, a broken arch anywhere, everything underground
 
 "more enviroment stuff. using the same method used to build the arches, build these in the same style. these will be in the ruby area. the purple area will hold the arches currently in ruby. but same rock, and make sure to capture the tilt, ruined aesthetic, voxel size of other builds, and smaller structures at the bottom when building this one"; of the gothic window: "ok make this and its smaller conuterpart for the amber area", then "i meant quartz"; of the broken arch: "this can also be used anywhere really"; "also, all structures should extend underground. many of them dont, liek the giant arches. remove any flat bases (looking at you giant arch) and then EXTEND the models to go down like 5 layers! so you can mine under and even around them without it looking funky"; of the pillar: "remove teh break at the bottom. you read it wrong. that is just it gettign thicker at the base. also none of the grey lines. those are just indents", then "no OTHER COLORS ... NO BEND> the entier stucture is straight and leaning ... it should be getting tehicker ON THAT plane. not sideways".
