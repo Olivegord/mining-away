@@ -8,7 +8,8 @@ Owner asked what Bee Swarm Simulator has that this game lacks, and to build it (
 - **Server hooks**: sales (`scene.sendSaleReceipt`), pack purchases, dig breaks (+ deepest layer) and field rock breaks call `scene.errandCount`. `publish` adds `errandsView` (titles, progress, rewards, seconds left).
 - **HUD** (`TacticalHUD:updateBoard`): a 220×154 card at the top right: job title, progress bar, hint or a Hand in button, and the two crate buttons with countdowns.
 - **Tests**: `tools/test_errands.py` (12 rule/migration checks in `tests/errands.spec.lua`, 4 real-server checks with API doubles in `tests/errands-server.integration.lua`, client bundle and HUD compile). Added as the first CI test step. Other suites give the same pass/fail as `main` (progression_overhaul and workshop fail luau-analyze on `Vector3`; consumables fails its prestige spec; gadgets fails contact-render — all already failing on `main`).
-- **Needs a Play check**: the card's place on screen (top right, y 56) against other UI and on phone; job pacing and reward size; that dig breaks count once per break as expected.
+- **Overclock tokens** (`Errands.Overclock`, runtime only, not saved): each break by your crew (dig or field rock) has a 7% chance to leave a glowing gold token (at most 3 out per player, 20 s life). Walking within 7 studs collects it: +6% crew mining damage per stack, up to x10 (+60%), for 30 s, refreshed by every token. Applied to dig beam/shot/slam/pulse damage and `hitResource`; timings and animations are unchanged. HUD: an `Overclock xN 0:21` row in the left card (attributes `MA_Overclock`, `MA_OverclockUntil`).
+- **Needs a Play check**: the card's place on screen (top right, y 56) against other UI and on phone; job pacing and reward size; that dig breaks count once per break as expected; token look, drop rate and whether +60% is too strong.
 
 ## November 23 — dig field: chunks look like the ground; dig right up to the hub
 

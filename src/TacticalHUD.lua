@@ -212,6 +212,10 @@ function HUD.new(refs: any)
  self.depth=frame(refs.resources,'DigDepth',C.panel);plain(self.depth);self.depth.Visible=false
  text(self.depth,'Caption',0,0,60,24,18,C.muted).Text='Depth'
  self.depthValue=text(self.depth,'Layer',60,0,120,24,18,C.text);self.depthValue.TextXAlignment=Enum.TextXAlignment.Right
+ -- Overclock: a timed stack from tokens the crew's breaks leave behind.
+ self.boost=frame(refs.resources,'Overclock',C.panel);plain(self.boost);self.boost.Visible=false
+ text(self.boost,'Caption',0,0,90,24,18,C.gold).Text='Overclock'
+ self.boostValue=text(self.boost,'Stacks',90,0,90,24,18,C.text);self.boostValue.TextXAlignment=Enum.TextXAlignment.Right
  self.dock=frame(refs.root,'CommandDock',C.panel);plain(self.dock)
  self.selectorStatus=text(self.dock,'SelectorStatus',0,0,0,0,16,C.muted)
  self.selectorStatus.Visible=false;self.selectorStatus.TextStrokeTransparency=.45
@@ -490,7 +494,10 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local afterCargo=shown*rowHeight+cargoHeight
  local depthLayer=digging and Players.LocalPlayer:GetAttribute('MA_DigLayer') or nil
  local depthVisible=type(depthLayer)=='number'
- local fixed=afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0))*rowHeight
+ local stacks=Players.LocalPlayer:GetAttribute('MA_Overclock');local boostUntil=Players.LocalPlayer:GetAttribute('MA_OverclockUntil')
+ local boostLeft=type(stacks)=='number' and type(boostUntil)=='number' and boostUntil-workspace:GetServerTimeNow() or 0
+ local boostVisible=boostLeft>0
+ local fixed=afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0)+(boostVisible and 1 or 0))*rowHeight
  for i,entry in ipairs(extra) do entry.tile.Position=UDim2.fromOffset(0,fixed+(i-1)*rowHeight) end
  local height=fixed+#extra*rowHeight
  local sideY=8 -- Keep the flat list above the mobile movement controls.
@@ -520,6 +527,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.depthValue.Text=string.format('%d/%d  %s',depthLayer,Players.LocalPlayer:GetAttribute('MA_DigLayers') or 10,ore)
   local oreColor=Players.LocalPlayer:GetAttribute('MA_DigOreColor')
   self.depthValue.TextColor3=typeof(oreColor)=='Color3' and oreColor:Lerp(Color3.new(1,1,1),.25) or C.text
+ end
+ self.boost.Visible=boostVisible
+ if boostVisible then
+  self.boost.Position=UDim2.fromOffset(0,afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0))*rowHeight);self.boost.Size=UDim2.fromOffset(width,rowHeight)
+  self.boostValue.Text='x'..tostring(stacks)..'  '..clock(boostLeft)
+  self.boostValue.TextColor3=boostLeft<5 and C.red or C.text
  end
  if growthVisible then
   local fraction=math.clamp((growth.earnings or 0)/math.max(1,growth.saleRequired),0,1)

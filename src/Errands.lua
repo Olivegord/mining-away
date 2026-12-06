@@ -148,4 +148,22 @@ function E.view(profile,now,packPrice)
   dailyIn=E.dailyIn(s,now),dailyReward=E.supplyReward('daily',upcoming,packPrice),
   streak=s.streak,nextStreak=upcoming}
 end
+-- Overclock: breaks the player's crew makes sometimes leave a token. Walking
+-- into it stacks a timed boost on the crew's mining damage. Runtime only
+-- (not saved), like a short field buff.
+E.Overclock={CHANCE=.07,MAX_TOKENS=3,TOKEN_LIFE=20,REACH=7,MAX_STACKS=10,PER_STACK=.06,DURATION=30}
+local O=E.Overclock
+function O.fresh() return {stacks=0,untilAt=0,tokens=0} end
+function O.active(b,now) return b~=nil and b.stacks>0 and now<b.untilAt end
+function O.multiplier(b,now) return O.active(b,now) and 1+O.PER_STACK*b.stacks or 1 end
+function O.shouldDrop(b,roll) return b.tokens<O.MAX_TOKENS and roll<O.CHANCE end
+function O.collect(b,now)
+ b.stacks=(O.active(b,now) and b.stacks or 0)
+ b.stacks=math.min(O.MAX_STACKS,b.stacks+1);b.untilAt=now+O.DURATION
+ return b.stacks
+end
+function O.expire(b,now)
+ if b.stacks>0 and now>=b.untilAt then b.stacks=0;return true end
+ return false
+end
 return E

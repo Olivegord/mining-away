@@ -1828,6 +1828,7 @@ function scene.cutRange(d,r)
 end
 hitResource=function(d: any,r: any,amount: number,secondary: boolean?,secondaryRange: number?,abilityOrigin: any,contactKind: string?,fractureContext: any)
  local p=profiles[d.owner]
+ amount*=scene.overclock(d)
  local assist=secondary and not abilityOrigin and contactKind=='Aftershock' and r.field.cfg.SelectionOnly==true
  local clusterHit=fractureContext and fractureContext.clusterHit
  local shot=fractureContext and fractureContext.clusterShot
@@ -2045,7 +2046,7 @@ hitResource=function(d: any,r: any,amount: number,secondary: boolean?,secondaryR
    if not r.consumableWorked then
     if scene.fieldTools then scene.fieldTools:onRock(p,r) end
    end
-   if p then scene.errandCount(p,'breaks',1) end
+   if p then scene.errandCount(p,'breaks',1);scene.overclockDrop(p,r.part.Position+Vector3.new(0,r.part.Size.Y*.5+2,0)) end
    if not r.field.junk then
     local respawnClock=r.field.cfg.ReferenceCrystals and now or r.field.respawnClock
     -- The legacy field clock can run faster with more drones. Keep the
@@ -4723,13 +4724,13 @@ function scene.digBeamStep(d,p,job,dt)
   d.digWarmFor=job.hot and 0 or (rested and 1.3 or math.clamp(d.stats.warmup or .8,.7,1.1))
  end
  if not d.mining then d.warmAt=d.digWarm end
- local dps=d.stats.miningDPS*job.style.power
+ local dps=d.stats.miningDPS*job.style.power*scene.overclock(d)
  local warmLeft=math.max(0,d.digWarmFor-(now-d.digWarm))
  scene.digAhead(job,dps*math.max(0,scene.digCarveLead()-warmLeft))
  if now-d.digWarm<d.digWarmFor then d.state='Warmup';d.mining=false;return end
  if not d.mining then d.beamSince=now end
  d.state='Mine';d.mining=true;d.lastBeamAt=now
- job.hp-=d.stats.miningDPS*job.style.power*dt
+ job.hp-=d.stats.miningDPS*job.style.power*dt*scene.overclock(d)
  d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1)
  scene.digChips(job,d,p)
  if job.hp<=0 then
@@ -4881,7 +4882,7 @@ function scene.digShotStep(d,p,job,dt)
  local layer=dig.cube.cells[job.ids[1]].layer
  while job.darts[1] and now>=job.darts[1].at do
   local dart=table.remove(job.darts,1)
-  job.hp-=d.stats.miningDPS*shot.interval*style.power*(layer>=shot.deepLayer and shot.deepPower or 1)
+  job.hp-=d.stats.miningDPS*shot.interval*style.power*(layer>=shot.deepLayer and shot.deepPower or 1)*scene.overclock(d)
   if dart.node then RoleEffects.ProjectileContact(dart.node,dart.point,Vector3.yAxis,true,job.hp<=0,false,now) end
   if job.hp<=0 then break end
  end
@@ -4949,7 +4950,7 @@ function scene.digSlamStep(d,p,job,dt)
   d.contactSerial=(d.contactSerial or 0)+1;d.contactAt=now;d.impactSerial=(d.impactSerial or 0)+1;d.impactAt=now
   publishBreakerPhase(d,slam)
   -- One slam does a whole cycle's work (windup+dive+hold+recover).
-  job.hp-=d.stats.miningDPS*style.power*(cfg.windup+cfg.dive+cfg.hold+cfg.recover)
+  job.hp-=d.stats.miningDPS*style.power*(cfg.windup+cfg.dive+cfg.hold+cfg.recover)*scene.overclock(d)
   scene.digQuake(d,p,job)
   scene.digChips(job,d,p)
   d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1)
@@ -5058,7 +5059,7 @@ function scene.digPulseStep(d,p,job,dt)
  job.pulses=(job.pulses or 0)+1
  d.state='Mine';d.lastBeamAt=now
  d.minePulseSerial+=1;d.minePulseAt=now;d.minePulseTargetId='dig:'..job.key;d.digDirty=true
- job.hp-=scene.digPulseBite(job,d)
+ job.hp-=scene.digPulseBite(job,d)*scene.overclock(d)
  scene.digChips(job,d,p)
  d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1)
  if job.hp<=0 then scene.digBreak(job,d,p) end
@@ -5082,7 +5083,7 @@ function scene.digBreak(job,d,p)
  end
  if #cells==0 then return 0 end
  local layer=cube.cells[cells[1]].layer
- if p then scene.errandCount(p,'breaks',1);scene.errandCount(p,'deepest',layer) end
+ if p then scene.errandCount(p,'breaks',1);scene.errandCount(p,'deepest',layer);scene.overclockDrop(p,(d.digPoint or d.pos)+Vector3.new(0,2.5,0)) end
  local cx,cz=DigCube.chunkCenter(cube,cells)
  local found={}
  for _,id in ipairs(cells) do
@@ -6080,6 +6081,54 @@ end
 function scene.errandCount(p,stat,n)
  if not p or not p.session or p.leaving then return end
  if Consumables.Errands.count(data(p).errands,stat,n) then p.dirty=true;p.publishDirty=true end
+end
+-- Overclock tokens (Consumables.Errands.Overclock). Runtime only.
+scene.overclockTokens={}
+function scene.overclock(d)
+ local p=d and profiles[d.owner]
+ return p and Consumables.Errands.Overclock.multiplier(p.overclock,now) or 1
+end
+function scene.overclockShow(p)
+ if not p.player.Parent then return end
+ local b=p.overclock
+ p.player:SetAttribute('MA_Overclock',b and b.stacks>0 and b.stacks or nil)
+ p.player:SetAttribute('MA_OverclockUntil',b and b.stacks>0 and b.untilAt or nil)
+end
+function scene.overclockDrop(p,position)
+ if not p or not p.player or p.leaving or position==nil then return end
+ local O=Consumables.Errands.Overclock
+ p.overclock=p.overclock or O.fresh()
+ if not O.shouldDrop(p.overclock,math.random()) then return end
+ local holder=root:FindFirstChild('OverclockTokens') or folder(root,'OverclockTokens')
+ local part=Instance.new('Part');part.Name='OverclockToken';part.Shape=Enum.PartType.Ball;part.Size=Vector3.new(1.8,1.8,1.8)
+ part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.CastShadow=false
+ part.Material=Enum.Material.Neon;part.Color=Color3.fromRGB(255,206,84);part.Position=position
+ part:SetAttribute('OwnerUserId',p.player.UserId)
+ local light=Instance.new('PointLight');light.Color=part.Color;light.Range=9;light.Brightness=1.6;light.Parent=part
+ part.Parent=holder
+ p.overclock.tokens+=1
+ table.insert(scene.overclockTokens,{part=part,owner=p.player.UserId,profile=p,expiresAt=now+O.TOKEN_LIFE,born=now,base=position})
+end
+function scene.overclockTick()
+ local O=Consumables.Errands.Overclock
+ for i=#scene.overclockTokens,1,-1 do
+  local t=scene.overclockTokens[i];local p=profiles[t.owner]
+  local hr=p==t.profile and characterRoot(p) or nil
+  local taken=hr~=nil and (hr.Position-t.part.Position).Magnitude<=O.REACH
+  if taken or now>=t.expiresAt or p~=t.profile then
+   table.remove(scene.overclockTokens,i);t.part:Destroy()
+   if t.profile.overclock then t.profile.overclock.tokens=math.max(0,t.profile.overclock.tokens-1) end
+   if taken then
+    local stacks=O.collect(p.overclock,now);scene.overclockShow(p)
+    notice(p,'Overclock x'..stacks..' · drones mine '..math.floor(O.PER_STACK*stacks*100+.5)..'% harder')
+   end
+  else
+   t.part.Position=t.base+Vector3.new(0,math.sin((now-t.born)*3)*.35,0)
+  end
+ end
+ for _,p in pairs(profiles) do
+  if p.overclock and O.expire(p.overclock,now) then scene.overclockShow(p) end
+ end
 end
 function scene.claimJob(p,payload)
  local step=type(payload)=='table' and payload.step
@@ -7432,6 +7481,7 @@ RunService.Heartbeat:Connect(function(dt: number)
   elapsed=elapsed-C.Tick;steps=steps+1
   for _,field in ipairs(patches) do encounterStep(field) end
   logistics:tick(C.Tick)
+  scene.overclockTick()
   for _,p in pairs(profiles) do
    packDelivery:step(p,now)
    scene.autoField(p)

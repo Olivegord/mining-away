@@ -46,4 +46,24 @@ check('hourly and daily crates pay once per cooldown',function()
  fire(pl,'ClaimCrate',{kind='daily'});assert(data(p).errands.streak==1 and data(p).run.wallet.Quartz>afterHourly)
  assert(Pro.validate(data(p),uid))
 end)
+check('overclock tokens drop from breaks, are collected by walking in, and boost damage for a while',function()
+ local pl,p=fixture();local O=E.Overclock;local chance=O.CHANCE;O.CHANCE=1
+ local hr=pl.Character.HumanoidRootPart
+ local d=assert(p.drones[1]);assert(scene.overclock(d)==1)
+ scene.overclockDrop(p,hr.Position+Vector3.new(30,0,0))
+ local token=assert(root:FindFirstChild('OverclockTokens'):FindFirstChild('OverclockToken'))
+ assert(token:GetAttribute('OwnerUserId')==pl.UserId and p.overclock.tokens==1)
+ for _=1,5 do scene.overclockDrop(p,hr.Position+Vector3.new(30,0,0)) end
+ assert(p.overclock.tokens==O.MAX_TOKENS,'tokens capped')
+ advance(.2);assert(not pl:GetAttribute('MA_Overclock'),'too far away to collect')
+ pl.Character:PivotTo(CFrame.new(hr.Position+Vector3.new(30,0,0)));advance(.2)
+ assert(pl:GetAttribute('MA_Overclock')==O.MAX_TOKENS and p.overclock.tokens==0,tostring(pl:GetAttribute('MA_Overclock')))
+ assert(math.abs(scene.overclock(d)-(1+O.PER_STACK*O.MAX_TOKENS))<1e-9)
+ local _,other=fixture();assert(scene.overclock(other.drones[1])==1,'boost belongs to one player')
+ p.overclock.untilAt=now;advance(.1) -- jump to the end of the boost instead of simulating 30 s
+ assert(scene.overclock(d)==1 and pl:GetAttribute('MA_Overclock')==nil)
+ scene.overclockDrop(p,hr.Position+Vector3.new(300,0,0));scene.overclockTokens[#scene.overclockTokens].expiresAt=now;advance(.1)
+ assert(p.overclock.tokens==0 and #scene.overclockTokens==0,'unclaimed tokens expire')
+ O.CHANCE=chance
+end)
 print(checks..' errands server checks; not Studio visual, networking or fun evidence')
