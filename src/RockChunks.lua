@@ -235,7 +235,8 @@ end
 -- chunks prying or lifting out. `b` varies it: {count,strength,mode,ring,
 -- speed,width,glow}; `scale` scales count and strength.
 function M.burst(rec: any,now: number,center: Vector3,b: any,random: Random,scale: number?,near: Vector3?)
- if not rec or rec.dead then return end
+ -- (b.none: no ring and no chunk moves at all: the pickaxe's cell.)
+ if not rec or rec.dead or b.none then return end
  local k=scale or 1
  M.ring(rec,now,center,(b.ring or .2)*math.min(1.4,k),b.speed or 11,b.width or .9,b.glow or .6)
  M.pop(rec,math.max(1,math.floor((b.count or 2)*k+.5)),(b.strength or 1.1)*math.min(1.3,.75+.25*k),now,random,b.mode or 'pry',near,b.smooth)

@@ -2193,7 +2193,7 @@ local PROXY_TOP=DigCube.SKIN_LIFT+.05
 -- itself (a hair wider, so an open side is not shared) and clearly proud
 -- of the ground, and nothing in a piece's shake moves it down.
 local SHOVEL_GROW=.06
-local SHOVEL_TOP=DigCube.SKIN_LIFT+.12
+local SHOVEL_TOP=DigCube.SKIN_LIFT+.06 -- (.12 before Dec 6: the cell jumped proud of the ground on its first blow)
 local function proxyTop(code: string?): number return code=='S' and SHOVEL_TOP or PROXY_TOP end
 function V:proxyWedges(proxy: any,shapes: {any})
  local o=self.origin
@@ -2332,7 +2332,7 @@ function V:poseProxy(proxy: any,now: number)
  if fx.still then
   lift=0;turn=0;tip=0
   local u=now-(proxy.punchAt or -10)
-  if u>=0 and u<.1 then lift-=.1*math.sin(math.pi*u/.1) end
+  if u>=0 and u<.1 then lift-=.05*math.sin(math.pi*u/.1) end
  end
  if fx.slam and proxy.slamAt then
   local u=now-proxy.slamAt
@@ -2419,7 +2419,12 @@ local BURST={
  P={count=2,strength=1.4,mode='pry',ring=.26,speed=14},
  A={count=2,strength=1.5,mode='lift',ring=.3,speed=12},
  Z={count=2,strength=1,mode='pry',ring=.22,speed=20,width=.8,glow=.85},
- S={count=1,strength=.5,mode='pry',ring=0,speed=8,smooth=true},
+ -- (Owner, Dec 6, after the eased pops: "the rocks being hand mined still
+ -- have the issue of teleporting up. fix this". Nothing in the pickaxe's
+ -- cell moves up any more: no chunk pries out on a blow or on the break
+ -- (`none`), and the cell stands only a hair over the ground. A blow shows
+ -- as the cell driven down a touch, its flash, chips and dirt.)
+ S={none=true},
 }
 V.BURST=BURST
 -- Every drone type breaks the rock its own way (owner, Nov 22: "all drones
@@ -5713,15 +5718,6 @@ function Field:shovelBite(at: Vector3,progress: number,final: boolean,toward: Ve
  self:hitFlash(at,final and 1.8 or 1+.5*progress,final and .12 or .08)
  if not final then return end
  V.SHOVEL_PREDICT={at=os.clock(),point=at}
- -- The cell falls apart on the blow itself, not when the server's break
- -- comes back: every chunk of its piece is knocked loose now.
- do
-  local view,id=self:shovelCell(at)
-  local proxy=view and id and view.crackCells[id]
-  if proxy and not proxy.dead and proxy.mesh then
-   RockChunks.burst(proxy.mesh,os.clock(),proxy.hit,{count=99,strength=1.1,mode='pry',ring=0,speed=8,smooth=true},view.random,1)
-  end
- end
  -- One small camera beat for the break (the blows have none).
  if self.ctx.beat then self.ctx.beat('Crack',at,workspace:GetServerTimeNow(),1) end
  local fx=ROLE_FX.S

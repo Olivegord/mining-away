@@ -578,7 +578,7 @@ end
 -- ground.
 -- (For any cone: `floor` is the ground under it, `range` its reach, `lip`
 -- the mouth's radius, `angle` its half-angle.)
-Vac.PULSE={every=1.7,time=.55,shell=1.2,lift=.22,rim=1.2,swell=1.6}
+Vac.PULSE={every=3,time=1.7,shell=2.4,lift=.5,rim=2.2,swell=2}
 local function drawCone(cone: any,mouth: Vector3,aim: Vector3,now: number,reduced: boolean,w: number,power: number,choke: boolean?,
  floor: number,range: number,lip: number,angle: number)
  local dt=math.clamp(now-(cone.t or now),0,.05);cone.t=now
@@ -608,7 +608,9 @@ local function drawCone(cone: any,mouth: Vector3,aim: Vector3,now: number,reduce
  local pz=0
  if not choke then
   local u=((now+cone.beat)%Vac.PULSE.every)/Vac.PULSE.time
-  if u<1 then pz=math.sin(math.pi*math.min(1,u*2.5))^2*(u<.4 and 1 or (1-(u-.4)/.6)) end
+  -- (Same day: "light up more more and also have a slower sin wave fade in
+  -- and out for this extra visible state": one slow sine swell, in and out.)
+  if u<1 then pz=math.sin(math.pi*u)^2 end
  end
  local function frame(pos: Vector3,y: Vector3,along: Vector3): CFrame
   local x=along-y*along:Dot(y)

@@ -8,6 +8,8 @@ Of a preview of the new map (`docs/review/media/map-rings-preview.png`): "those 
 
 Of the first pass: "i meant the drone revolution start button stays there; it should go away after you click"; "also remove the fog thing. just make it fade to white for a while as it loads teh ground, and then you fall down etc".
 
+After playing it: "ok teh rocks being hand mined still have the issue of teleporting up. fix this"; "teh bacuum cone should light up more more and also have a slower sin wave fade in and out for this extra visible state".
+
 Read: the drop starts in white (the sky changes under it, the ground loads), then you fall; no haze or veil mid-fall. PLAY goes on the click. An intro line is said for a few seconds and leaves; the arrow stays. A pad is a hold prompt. The ores come in rings as well as spokes (Amber all round the green, Violet only far out), every kind one connected piece, no random patches. The pickaxe hits the cell you point at, else the one ahead of where you point or face, and finishes the cell it started; its chunks ease loose. A rock piece lies full size for its own random life (5 s up to its pile's, piles 14 to 90 s) and only then shrinks; over 60 piles of yours, the oldest go. The charger's cable is the fishing line in yellow. Not the owner's words, a reading: "start text" was taken as the intro's line (the hole line stayed up through the fall, the dig line through the whole first bag); "this one has the new shells" as the charger wearing Plated, which it already did.
 
 ## December 5 (later) — field colour: only the squares, in long gradients
