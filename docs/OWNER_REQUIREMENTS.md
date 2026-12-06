@@ -4,6 +4,10 @@
 
 # Owner requirements
 
+## December 6 — what Bee Swarm has that we lack
+
+"ok brainstorm what beeswarm has that this does not, and fix that" and "dont ask too much for permission. just keep wokring for a while". Built first: a Foreman's job board and hourly/daily supply crates (see PROJECT_STATE). Next candidates: drone-count gates on the outer dig field, stacking boost tokens, drone levels.
+
 ## November 23 — flat map: shops in the middle, eight plots, a flat expanse
 
 "shops in the middle, then the expanse there should be no elevation really anywhere", with "8 player plots where you can expand" around the hub; plots grow outward, and "the entire map is now a dig cube. this will require some optimization and only spawning chunks when they are needed". Direction discussed: a circular map, the shared field around the plots is effectively infinite and anyone can mine it, and a personal plot is a major upgrade. Built so far: the flat map and the ring (see PROJECT_STATE). Not built yet: the chunked whole-map dig field and any plot gameplay.

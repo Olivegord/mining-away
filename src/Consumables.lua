@@ -1,6 +1,9 @@
 -- Earned field tools live in their own backpack pockets, never in ore cargo.
 -- Pure rules shared by profile validation, server drops and the placement UI.
 local C={STACK=3,MAX_DRY=8,ORDER={'Orbital','Scrap'}}
+-- The foreman's board and supply crate ride along here so the server bundle
+-- gains no new top-level local (it is near Luau's 200-local limit).
+C.Errands=require('./Errands')
 C.ITEMS={
  Orbital={name='Orbital Beacon',short='Orbital',radius=12,color={246,108,83},description='Place beside a tough rock. Melts the nearest ready rock in 4 seconds.'},
  Scrap={name='Scrap Capsule',short='Scrap bots',radius=16,color={161,131,244},description='Place among leftovers. Six tiny miners work this area for 10 seconds.'},

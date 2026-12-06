@@ -96,6 +96,17 @@ local function publish(p)
  for key,value in pairs(data(p)) do if key~='seed' and key~='receipts' then copy[key]=Pro.clone(value) end end
  copy.capacity=Ca.capacity(copy,previewPerks(p));copy.cargoUnits=Pro.cargoUnits(copy);copy.nextPackPrice=Ca.price(copy);copy.packSpeed=Shops.packSpeed(copy);copy.packCurrency=Shops.PACK_CURRENCY;copy.prestigePreview=Pro.prestigePreview(data(p))
  copy.workshop=Ca.workshopRows(copy)
+ copy.errandsView=Consumables.Errands.view(copy,os.time(),copy.nextPackPrice)
+ -- Player-list stats (the Roblox leaderboard): fleet size, prestiges, jobs done.
+ do
+  local stats=p.player:FindFirstChild('leaderstats')
+  if not stats then stats=Instance.new('Folder');stats.Name='leaderstats';stats.Parent=p.player end
+  for _,entry in ipairs({{'Drones',#copy.fleet},{'Prestiges',copy.prestiges},{'Jobs',copy.errands and copy.errands.step-1 or 0}}) do
+   local value=stats:FindFirstChild(entry[1])
+   if not value then value=Instance.new('IntValue');value.Name=entry[1];value.Parent=stats end
+   if value.Value~=entry[2] then value.Value=entry[2] end
+  end
+ end
  local magnetBonus=Ca.magnetBonus(copy)*Workshop.ORE_REACH_SCALE
  p.magnetRange=OreDrops.MAGNET_RANGE+magnetBonus;p.cargoReach=OreDrops.CARGO_REACH+magnetBonus
  p.fieldCharge=Workshop.effect(copy,'fieldCharge')
@@ -1827,6 +1838,7 @@ function scene.cutRange(d,r)
 end
 hitResource=function(d: any,r: any,amount: number,secondary: boolean?,secondaryRange: number?,abilityOrigin: any,contactKind: string?,fractureContext: any)
  local p=profiles[d.owner]
+ amount*=scene.overclock(d)
  local assist=secondary and not abilityOrigin and contactKind=='Aftershock' and r.field.cfg.SelectionOnly==true
  local clusterHit=fractureContext and fractureContext.clusterHit
  local shot=fractureContext and fractureContext.clusterShot
@@ -2044,6 +2056,7 @@ hitResource=function(d: any,r: any,amount: number,secondary: boolean?,secondaryR
    if not r.consumableWorked then
     if scene.fieldTools then scene.fieldTools:onRock(p,r) end
    end
+   if p then scene.errandCount(p,'breaks',1);scene.overclockDrop(p,r.part.Position+Vector3.new(0,r.part.Size.Y*.5+2,0)) end
    if not r.field.junk then
     local respawnClock=r.field.cfg.ReferenceCrystals and now or r.field.respawnClock
     -- The legacy field clock can run faster with more drones. Keep the
@@ -4721,13 +4734,13 @@ function scene.digBeamStep(d,p,job,dt)
   d.digWarmFor=job.hot and 0 or (rested and 1.3 or math.clamp(d.stats.warmup or .8,.7,1.1))
  end
  if not d.mining then d.warmAt=d.digWarm end
- local dps=d.stats.miningDPS*job.style.power
+ local dps=d.stats.miningDPS*job.style.power*scene.overclock(d)
  local warmLeft=math.max(0,d.digWarmFor-(now-d.digWarm))
  scene.digAhead(job,dps*math.max(0,scene.digCarveLead()-warmLeft))
  if now-d.digWarm<d.digWarmFor then d.state='Warmup';d.mining=false;return end
  if not d.mining then d.beamSince=now end
  d.state='Mine';d.mining=true;d.lastBeamAt=now
- job.hp-=d.stats.miningDPS*job.style.power*dt
+ job.hp-=d.stats.miningDPS*job.style.power*dt*scene.overclock(d)
  d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1)
  scene.digChips(job,d,p)
  if job.hp<=0 then
@@ -4879,7 +4892,7 @@ function scene.digShotStep(d,p,job,dt)
  local layer=dig.cube.cells[job.ids[1]].layer
  while job.darts[1] and now>=job.darts[1].at do
   local dart=table.remove(job.darts,1)
-  job.hp-=d.stats.miningDPS*shot.interval*style.power*(layer>=shot.deepLayer and shot.deepPower or 1)
+  job.hp-=d.stats.miningDPS*shot.interval*style.power*(layer>=shot.deepLayer and shot.deepPower or 1)*scene.overclock(d)
   if dart.node then RoleEffects.ProjectileContact(dart.node,dart.point,Vector3.yAxis,true,job.hp<=0,false,now) end
   if job.hp<=0 then break end
  end
@@ -4947,7 +4960,7 @@ function scene.digSlamStep(d,p,job,dt)
   d.contactSerial=(d.contactSerial or 0)+1;d.contactAt=now;d.impactSerial=(d.impactSerial or 0)+1;d.impactAt=now
   publishBreakerPhase(d,slam)
   -- One slam does a whole cycle's work (windup+dive+hold+recover).
-  job.hp-=d.stats.miningDPS*style.power*(cfg.windup+cfg.dive+cfg.hold+cfg.recover)
+  job.hp-=d.stats.miningDPS*style.power*(cfg.windup+cfg.dive+cfg.hold+cfg.recover)*scene.overclock(d)
   scene.digQuake(d,p,job)
   scene.digChips(job,d,p)
   d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1)
@@ -5056,7 +5069,7 @@ function scene.digPulseStep(d,p,job,dt)
  job.pulses=(job.pulses or 0)+1
  d.state='Mine';d.lastBeamAt=now
  d.minePulseSerial+=1;d.minePulseAt=now;d.minePulseTargetId='dig:'..job.key;d.digDirty=true
- job.hp-=scene.digPulseBite(job,d)
+ job.hp-=scene.digPulseBite(job,d)*scene.overclock(d)
  scene.digChips(job,d,p)
  d.digProgress=math.clamp(1-job.hp/job.maxHp,0,1)
  if job.hp<=0 then scene.digBreak(job,d,p) end
@@ -5080,6 +5093,7 @@ function scene.digBreak(job,d,p)
  end
  if #cells==0 then return 0 end
  local layer=cube.cells[cells[1]].layer
+ if p then scene.errandCount(p,'breaks',1);scene.errandCount(p,'deepest',layer);scene.overclockDrop(p,(d.digPoint or d.pos)+Vector3.new(0,2.5,0)) end
  local cx,cz=DigCube.chunkCenter(cube,cells)
  local found={}
  for _,id in ipairs(cells) do
@@ -6072,6 +6086,82 @@ local function transact(p: any,id: any,mutate: any,after: any,outcome: any)
  end)
  return true
 end
+-- Foreman's board and supply crate (Consumables.Errands). Counters are
+-- bookkeeping saved with the next write; claims are durable transactions.
+function scene.errandCount(p,stat,n)
+ if not p or not p.session or p.leaving then return end
+ if Consumables.Errands.count(data(p).errands,stat,n) then p.dirty=true;p.publishDirty=true end
+end
+-- Overclock tokens (Consumables.Errands.Overclock). Runtime only.
+scene.overclockTokens={}
+function scene.overclock(d)
+ local p=d and profiles[d.owner]
+ return p and Consumables.Errands.Overclock.multiplier(p.overclock,now) or 1
+end
+function scene.overclockShow(p)
+ if not p.player.Parent then return end
+ local b=p.overclock
+ p.player:SetAttribute('MA_Overclock',b and b.stacks>0 and b.stacks or nil)
+ p.player:SetAttribute('MA_OverclockUntil',b and b.stacks>0 and b.untilAt or nil)
+end
+function scene.overclockDrop(p,position)
+ if not p or not p.player or p.leaving or position==nil then return end
+ local O=Consumables.Errands.Overclock
+ p.overclock=p.overclock or O.fresh()
+ if not O.shouldDrop(p.overclock,math.random()) then return end
+ local holder=root:FindFirstChild('OverclockTokens') or folder(root,'OverclockTokens')
+ local part=Instance.new('Part');part.Name='OverclockToken';part.Shape=Enum.PartType.Ball;part.Size=Vector3.new(1.8,1.8,1.8)
+ part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.CastShadow=false
+ part.Material=Enum.Material.Neon;part.Color=Color3.fromRGB(255,206,84);part.Position=position
+ part:SetAttribute('OwnerUserId',p.player.UserId)
+ local light=Instance.new('PointLight');light.Color=part.Color;light.Range=9;light.Brightness=1.6;light.Parent=part
+ part.Parent=holder
+ p.overclock.tokens+=1
+ table.insert(scene.overclockTokens,{part=part,owner=p.player.UserId,profile=p,expiresAt=now+O.TOKEN_LIFE,born=now,base=position})
+end
+function scene.overclockTick()
+ local O=Consumables.Errands.Overclock
+ for i=#scene.overclockTokens,1,-1 do
+  local t=scene.overclockTokens[i];local p=profiles[t.owner]
+  local hr=p==t.profile and characterRoot(p) or nil
+  local taken=hr~=nil and (hr.Position-t.part.Position).Magnitude<=O.REACH
+  if taken or now>=t.expiresAt or p~=t.profile then
+   table.remove(scene.overclockTokens,i);t.part:Destroy()
+   if t.profile.overclock then t.profile.overclock.tokens=math.max(0,t.profile.overclock.tokens-1) end
+   if taken then
+    local stacks=O.collect(p.overclock,now);scene.overclockShow(p)
+    notice(p,'Overclock x'..stacks..' · drones mine '..math.floor(O.PER_STACK*stacks*100+.5)..'% harder')
+   end
+  else
+   t.part.Position=t.base+Vector3.new(0,math.sin((now-t.born)*3)*.35,0)
+  end
+ end
+ for _,p in pairs(profiles) do
+  if p.overclock and O.expire(p.overclock,now) then scene.overclockShow(p) end
+ end
+end
+function scene.claimJob(p,payload)
+ local step=type(payload)=='table' and payload.step
+ if type(step)~='number' or step%1~=0 or step<1 or step>Consumables.Errands.MAX_STEP then return end
+ transact(p,'job:'..data(p).run.id..':'..step,function(copy)
+  local ok,result=Consumables.Errands.claimJob(copy,step,Ca.price(copy))
+  if ok then return result end;return nil,result
+ end,function(result)
+  notice(p,'Job done: '..result.title..' · +'..result.quartz..' Quartz')
+  p.player:SetAttribute('MA_JobReward',Http:JSONEncode(result))
+ end)
+end
+function scene.claimCrate(p,payload)
+ local kind=type(payload)=='table' and payload.kind
+ if kind~='hourly' and kind~='daily' then return end
+ local at=os.time()
+ transact(p,'crate:'..kind..':'..at,function(copy)
+  local ok,result=Consumables.Errands.claimSupply(copy,kind,at,Ca.price(copy))
+  if ok then return result end;return nil,result
+ end,function(result)
+  notice(p,(kind=='daily' and ('Daily crate · day '..result.streak..' · ') or 'Supply crate · ')..'+'..result.quartz..' Quartz')
+ end)
+end
 local logisticsTerrain=MapLayout.plan(C.Fields,{home.X,home.Y,home.Z})
 logistics=Logistics.new({C=C,R=R,W=World,root=root,origin=home,profiles=profiles,drones=drones,patches=patches,
  data=data,Pro=Pro,Profile=Pro,Shops=Shops,capacityOf=function(profile) return Ca.capacity(profile,previewPerks(profiles[profile.userId])) end,healthy=healthy,characterRoot=characterRoot,inHome=atHome,
@@ -6181,6 +6271,7 @@ function scene.saleMilestoneNotice(p,saleQuartz)
  end
 end
 function scene.sendSaleReceipt(p,id,result,full,target,auto)
+ scene.errandCount(p,'sold',result.quartz or 0)
  local receipt={id=id,runId=result.runId,revision=data(p).revision,at=now,
   cargo=result.cargo,resources=result.resources,cash=result.quartz,full=full,auto=auto==true,units=result.units,
   milestone=full and scene.saleMilestoneNotice(p,result.quartz) or nil}
@@ -6434,6 +6525,7 @@ local function economyAction(p: any,pl: any,action: string,payload: any,previewC
   end
   local origin=characterRoot(p).Position
   transact(p,'buy:'..payload.txId,buyCard,function()
+   scene.errandCount(p,'packs',1)
    local buyer=characterRoot(p)
    local position=buyer and (buyer.Position-station.Position).Magnitude<12 and buyer.Position or origin
    packDelivery:spawn(p,data(p).run.pendingOffer,position,now,previewCounter)
@@ -7072,6 +7164,10 @@ local function commandPlayer(pl: any,action: any,payload: any)
   if scene.fieldTools then scene.fieldTools:command(p,action,payload) end
  elseif action=='BuyUpgrade' then
   buyShopUpgrade(p,pl,payload)
+ elseif action=='ClaimJob' then
+  scene.claimJob(p,payload)
+ elseif action=='ClaimCrate' then
+  scene.claimCrate(p,payload)
  elseif action=='BuyStarUpgrade' then
   scene.buyStarUpgrade(p,payload)
  elseif action=='PlaceSelector' then
@@ -7395,6 +7491,7 @@ RunService.Heartbeat:Connect(function(dt: number)
   elapsed=elapsed-C.Tick;steps=steps+1
   for _,field in ipairs(patches) do encounterStep(field) end
   logistics:tick(C.Tick)
+  scene.overclockTick()
   for _,p in pairs(profiles) do
    packDelivery:step(p,now)
    scene.autoField(p)

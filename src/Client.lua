@@ -2030,6 +2030,7 @@ enemyTitle.ZIndex=enemyFill.ZIndex+2
 local tacticalHUD=TacticalHUD.new({interface=U,root=safeRoot,gui=gui,modal=modal,recall=recall,unload=unload,test=testLoadout,evade=evade,resources=hud,context=context,enemy=enemyHUD,toast=toast,
  resourceOrder=Workshop.RESOURCE_ORDER,resourceNames=Workshop.RESOURCE_NAMES,resourceColors=Workshop.RESOURCE_COLORS,
  cargoText=cargoText,cargoTrack=cargoTrack,profile=function() return profile end,hidden=menusVisible,
+ send=function(action,payload) command:FireServer(action,payload) end,
  packReadyToOpen=function() return packView.openReady end,
  starterReachable=function() return selectorView:canReachStarterPlot() end,
  depotApproach=function(pin)
