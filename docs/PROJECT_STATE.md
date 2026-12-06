@@ -1,3 +1,14 @@
+## December 6 (later) — drone cores, the merge machine, four more shells, rarities
+
+Owner, Dec 6 (quote in `docs/OWNER_REQUIREMENTS.md`). Sources only. **Compiled in Studio; `tools/test_items.py` passes with the new merge cases; not played by an agent; not published.**
+
+- **Cores** (`Items.CORES`, `body.core`): white 1, yellow 2, red 4. `Items.merge(profile, level)` turns two bodies of one colour into one of the next, bare ones first; what they wore lies in the backpack. A parked miner's ball (`body.crew`) never merges, and a Mining Shell fits a white core only (a miner is a permanent fleet drone, which has no core colour).
+- **Count** (`Shops.cores`, published as `MA_Drones`): the miners in play plus every other body's worth. It was the miners plus helper shells owned, so a bare drone now counts and a shell with no drone does not. The Shield Shop and the store gates read this number.
+- **Merge machine** (`DroneBayView` MERGE in the title bar, sheet `MergeMachine`; Server `BayMerge`, `scene.itemBayMerge`): opens at `Items.MERGE_AT` = 4 cores, told once. One line a recipe: circles, `+`, circles, `=`, circles, how many you have, MERGE. A merged helper is retired and drops in again (`Helpers:sync` compares `core`). A bare ball's eye is its core's colour (white now, it was mint).
+- **Shells** (`Items.SHELL`: job, power, cores, gear, model): Cradle (Seller, 2x pull and 1.5x errand pace, 2 cores), Visor (Vacuum 2x, 2 cores), Split (Research 2x, 2 cores), Shard (Vacuum 4x, 4 cores). A helper's `Kind` attribute is still its job, so the HUD and ropes are unchanged; `Shell` names what it wears and `Shape` its model. Server loads Split, Cradle, Shard and Visor into `DroneMeshes`; `HelperView` builds the job's ropes over the variant model with the plain fallbacks for mouth, socket and vial.
+- **Shop** (`Shops.STOCK`, `STOCK_TIERS` now six, `ShopView.stock`): Cradle $1,200 Uncommon, Visor $1,800 Rare, Split $4,000 Legendary, Shard $12,000 Mythic; shelf chances .6, .4, .12, .06. They are on the shelf only once merging is open (`Shops.stockShown`). Cards show the cores needed as 24 px circles in the needed core's colour, once merging is open. Nine cards lay out in two rows.
+- Limits: no mining-shell variant (that needs fleet work). Prices and powers are first guesses. The variant models' rope anchors are fallbacks, not fitted to each model. Nothing here was seen in Play.
+
 ## December 6 — fall cover, hold pads, ringed map, pickaxe target, rock lives, charger line, slow vacuum drones
 
 Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). Sources only. **Compiled in Studio (`tools/studio_compile_check.py`), not played by an agent, not published.**

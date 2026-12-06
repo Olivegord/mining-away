@@ -71,5 +71,35 @@ local bodies=I.bodies(b,gear)
 check(I.gadgetOf(b,1,gear)=='Ramiel','ramiel formula in a research body')
 check(I.move(b,'gadget','B1',nil,nil,gear,{}) and I.free(b,'Ramiel',gear)==1,'formula off')
 check(I.move(b,'gadget',nil,'B1','Ramiel',gear,{}) and I.gadgetOf(b,1,gear)=='Ramiel','formula back on')
+-- Cores and merging (Dec 6): two whites make a yellow, two yellows a red;
+-- a shell fits only a core worth its cores; what a merged drone wore lies
+-- in the backpack; a parked miner's ball never merges.
+do
+ local m={items=nil}
+ local g={Vacuum=1,Seller=0,Charger=0,Research=0,Cradle=0,Visor=1,Split=0,Shard=1}
+ local s=I.state(m);s.v2=true;s.mining=1
+ s.bodies={{shell='Vacuum'},{},{},{},{crew='x'}}
+ check(I.validate(s),'bodies valid')
+ check(not I.move(m,'shell',nil,'B2','Visor',g,{}),'visor needs a yellow core')
+ check(#I.mergeable(m,1,g)==4,'four whites merge, not the linked ball')
+ local ok,at=I.merge(m,1,g)
+ check(ok and #s.bodies==4 and I.coreLevel(s.bodies[at])==2 and s.bodies[at].shell==nil,'two bare whites make a yellow')
+ check(s.bodies[1].shell=='Vacuum','the bare ones merge first')
+ check(I.move(m,'shell',nil,'B'..at,'Visor',g,{}) and s.bodies[at].shell=='Visor','visor fits yellow')
+ check(not I.move(m,'shell',nil,'B'..at,'Mining',g,{}),'a miner is a white core')
+ check(not I.move(m,'shell','B'..at,'B1',nil,g,{}),'visor does not swap onto a white core')
+ check(I.merge(m,1,g) and #s.bodies==3,'the vacuum drone and the last white merge')
+ check(I.looseShells(m,g).Vacuum==1,'its vacuum shell is in the backpack')
+ check(not I.merge(m,1,g),'no whites left to merge')
+ local ok2,at2=I.merge(m,2,g)
+ check(ok2 and I.coreLevel(s.bodies[at2])==3 and I.worth(s.bodies[at2])==4,'two yellows make a red worth 4')
+ check(I.looseShells(m,g).Visor==1,'the visor shell is back in the backpack')
+ check(I.move(m,'shell',nil,'B'..at2,'Shard',g,{}),'shard fits red')
+ check(not I.merge(m,3,g),'red is the last core')
+ check(I.validate(s),'merged bodies valid')
+ s.bodies[1].core=9;check(not I.validate(s),'a core out of range is invalid')
+ check(I.job('Shard')=='Vacuum' and I.job('Split')=='Research' and I.job(nil)=='Bare','jobs')
+ for k,def in pairs(I.SHELL) do check(I.CORES[I.shellCore(k)].worth>=def.cores,'core for '..k) end
+end
 if #fails==0 then return 'PASS items ('..#I.ORDER..' items)' end
 return 'FAIL\n'..table.concat(fails,'\n')

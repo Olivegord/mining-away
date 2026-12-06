@@ -49,7 +49,8 @@ do
  local PIVOTS={Twin_Top=Vector3.new(0,.812,0),Twin_Bottom=Vector3.new(0,-.812,0)}
  task.spawn(function()
   local insert=game:GetService('InsertService')
-  for _,entry in ipairs({{'Laser',128537400293173},{'Puller',122603487299706},{'Vacuum',137681358801534},{'Twin',101535229792307},{'Plated',74784466815685}}) do -- (Plated: one of the Dec 4 geometric drones, assets/drones/geo_ids.json; the charger's shell since Dec 5)
+  for _,entry in ipairs({{'Laser',128537400293173},{'Puller',122603487299706},{'Vacuum',137681358801534},{'Twin',101535229792307},{'Plated',74784466815685},
+   {'Split',80130773712374},{'Cradle',105021216543938},{'Shard',104954298225827},{'Visor',104443807133272}}) do -- (Dec 6: the other four are the stronger shells, Items.SHELL) -- (Plated: one of the Dec 4 geometric drones, assets/drones/geo_ids.json; the charger's shell since Dec 5)
    local ok,asset=pcall(insert.LoadAsset,insert,entry[2])
    local root=ok and asset and asset:FindFirstChildWhichIsA('Model')
    if root then
@@ -6883,6 +6884,21 @@ function scene.itemBayMove(p,payload)
  end
  p.publishDirty=true
 end
+-- The merge machine (Items.merge; the drone bay's MERGE): two drones of one
+-- core colour become one of the next. Open at Items.MERGE_AT cores.
+function scene.itemBayMerge(p,payload)
+ if type(payload)~='table' or not scene.introOpen(p,'bay') or scene.introStep(p) then return end
+ local Items=Shops.Items
+ local profile=data(p)
+ scene.itemBodies(p)
+ if not Shops.mergeOpen(profile) then notice(p,'The merge machine opens at '..Items.MERGE_AT..' drone cores');return end
+ local level=tonumber(payload.level)
+ local merged=Items.merge(profile,level,scene.itemGear(p))
+ if not merged then notice(p,'Two drones with the same core merge');p.publishDirty=true;return end
+ p.dirty=true;p.publishDirty=true
+ if scene.helpers then scene.helpers:sync(p) end
+ notice(p,Items.CORES[level+1].name..' core! It fits shells that need '..Items.CORES[level+1].worth..' cores')
+end
 function scene.itemTakeSource(p,kind)
  local Items=Shops.Items
  local profile=data(p)
@@ -6892,7 +6908,7 @@ function scene.itemTakeSource(p,kind)
  -- (Into the first research drone holding nothing, if there is one; else
  -- the backpack.)
  for _,body in ipairs(bodies) do
-  if body.shell=='Research' and not body.gadget then body.gadget=kind;break end
+  if Items.job(body.shell)=='Research' and not body.gadget then body.gadget=kind;break end
  end
  p.dirty=true;p.publishDirty=true
  scene.itemSerial+=1
@@ -10374,6 +10390,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.itemUse(p,payload)
  elseif action=='BayMove' then
   scene.itemBayMove(p,payload)
+ elseif action=='BayMerge' then
+  scene.itemBayMerge(p,payload)
  elseif action=='PlaceConsumable' then
   if consumableService then consumableService:command(p,payload) end
  elseif action=='EquipFieldTool' or action=='UseFieldTool' then
@@ -10834,6 +10852,8 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  sources=function(p) return Shops.Items.totalSources(data(p)) end,
  sourceFor=function(p,index) return Shops.Items.gadgetOf(data(p),index,scene.itemGear(p)) end,
  bodies=function(p) return scene.itemBodies(p) end,
+ shellDef=function(shell) return Shops.Items.SHELL[shell] end,
+ bodyCore=function(p,index) local body=Shops.Items.bodies(data(p),scene.itemGear(p))[index];return Shops.Items.coreLevel(body) end,
  itemRoom=function(p,kind) return Shops.Items.room(data(p),kind,scene.itemComing(p.player.UserId,kind)) end,
  giveItem=function(p,kind) return healthy(p) and scene.itemGive(p,kind,'research') end,
  dropItem=function(p,kind,at) return scene.itemDropAt(p,kind,at) end,
@@ -11173,8 +11193,15 @@ function scene.zoneStep(_dt: number)
   -- can dig (Shops.GEAR 'depth'). Published for the veils, the pickaxe and
   -- the HUD.
   local profile=data(p)
-  local count=#profile.fleet
-  for _,n in pairs(scene.itemGear(p)) do count+=n end
+  -- (Dec 6: counted from the drones themselves, Shops.cores: a merged
+  -- drone's core is worth what went into it. It was the miners plus the
+  -- helper shells owned.)
+  scene.itemBodies(p)
+  local count=Shops.cores(profile)
+  -- (Told once, as the merge machine opens.)
+  if p.droneCount and p.droneCount<Shops.Items.MERGE_AT and count>=Shops.Items.MERGE_AT and not scene.introStep(p) then
+   notice(p,count..' drone cores · the merge machine is open at the Drone Bay')
+  end
   -- (Dec 3, later: the rings no longer open by themselves. The count is
   -- your drone cores, and the shield is extended at the Shield Shop once
   -- you have enough: Shops.areas, scene.unlockArea. Told once when the

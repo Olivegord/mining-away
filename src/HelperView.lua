@@ -216,7 +216,14 @@ local MESHES={Seller={name='Puller',scale=1,origin=CFrame.new(0,.053,0),box=Vect
  Twin={name='Twin',scale=1,origin=CFrame.new(0,.345,0),box=Vector3.new(2.61,3.3,2.61)},
  -- (Owner, Dec 5: "the charger has one of the new ones": Plated, the socketed
  -- polyhedron of the Dec 4 geometric drones; it wore the research twin.)
- Plated={name='Plated',scale=1,origin=CFrame.new(),box=Vector3.new(2.75,2.75,2.75)}}
+ Plated={name='Plated',scale=1,origin=CFrame.new(),box=Vector3.new(2.75,2.75,2.75)},
+ -- (Dec 6: the stronger shells, Items.SHELL, wear the other four geometric
+ -- drones over the job's ropes and effects; a helper's `Shape` names one.)
+ Split={name='Split',scale=1,origin=CFrame.new(),box=Vector3.new(2.8,2.8,2.8)},
+ Cradle={name='Cradle',scale=1,origin=CFrame.new(),box=Vector3.new(3.75,3.9,2.83)},
+ Shard={name='Shard',scale=1,origin=CFrame.new(0,.53,0),box=Vector3.new(2.64,2.73,2.64)},
+ Visor={name='Visor',scale=1,origin=CFrame.new(0,-.04,0),box=Vector3.new(2.75,2.31,2.87)}}
+local CORE_COLOR={Color3.fromRGB(255,255,255),Color3.fromRGB(255,208,56),Color3.fromRGB(255,86,72)} -- Items.CORES
 local SHAPE={Seller='Seller',Vacuum='Vacuum',Research='Twin',Charger='Plated'}
 -- The vacuum's iris (tools/blender_vacuum_tetra.py): N blades, blade i
 -- turning OPEN radians about its pivot on a ring of R at Y (each a little
@@ -236,8 +243,8 @@ local TWIN={rim=.34,origin=.345,margin=.16,float=.05,floatHz=.35,lag={w=10,z=.42
 local function meshFolder(): Instance? return game:GetService('ReplicatedStorage'):FindFirstChild('DroneMeshes') end
 -- Ready to build: the model is there, or the server is done trying (a
 -- failed load keeps the old shape).
-local function meshesReady(kind: string): boolean
- local spec=MESHES[SHAPE[kind] or '']
+local function meshesReady(kind: string,shape: string?): boolean
+ local spec=MESHES[shape or SHAPE[kind] or '']
  if not spec then return true end
  local folder=meshFolder()
  return folder~=nil and (folder:FindFirstChild(spec.name)~=nil or folder:FindFirstChild('Done')~=nil)
@@ -302,7 +309,7 @@ function HV:scan()
   for _,conf in ipairs(folder:GetChildren()) do
    if conf:IsA('Configuration') then
     seen[conf]=true
-    if not self.views[conf] and meshesReady(conf:GetAttribute('Kind') or 'Vacuum') then self.views[conf]=self:build(conf) end
+    if not self.views[conf] and meshesReady(conf:GetAttribute('Kind') or 'Vacuum',conf:GetAttribute('Shape')) then self.views[conf]=self:build(conf) end
    end
   end
  end
@@ -318,7 +325,10 @@ function HV:build(conf: Configuration): any
  -- its ropes, hook, plug and the cell it carries stay outside it.
  local hull=Instance.new('Model');hull.Name='Hull';hull.Parent=model
  local body,height,size
- local spec=MESHES[SHAPE[kind] or '']
+ -- (A stronger shell's own model, if it has come: else the job's.)
+ local variant=conf:GetAttribute('Shape')
+ if variant and not (MESHES[variant] and meshFolder() and meshFolder():FindFirstChild(MESHES[variant].name)) then variant=nil end
+ local spec=MESHES[variant or SHAPE[kind] or '']
  local folder=meshFolder()
  local modelled=spec~=nil and folder~=nil and folder:FindFirstChild(spec.name)~=nil
  if modelled then
@@ -342,7 +352,9 @@ function HV:build(conf: Configuration): any
   v.wedges={}
   -- Its mouth is the iris under it; the green rope (only while it feeds
   -- you a cell) comes out of it.
-  if buildMesh(hull,v.wedges,'Vacuum') then
+  if variant and buildMesh(hull,v.wedges,variant) then
+   v.mouthAt=CFrame.new(0,-v.height*.5-.1,0)
+  elseif buildMesh(hull,v.wedges,'Vacuum') then
    v.mouthAt=MESHES.Vacuum.origin*CFrame.new(0,IRIS.mouth,0)
   else
    buildTetra(hull,v.wedges)
@@ -365,8 +377,10 @@ function HV:build(conf: Configuration): any
   v.free=2.2
  elseif kind=='Seller' then
   v.wedges={}
-  local named=buildMesh(hull,v.wedges,'Seller')
-  if named then
+  local named=buildMesh(hull,v.wedges,variant or 'Seller')
+  if variant and named then
+   -- (its rope leaves the middle of it)
+  elseif named then
    -- The rope goes into the end of the cylinder on its side under the
    -- frame (HV:anchor); the flat rectangle in the frame spins (HV:move).
    v.socket=named.Puller_Socket
@@ -389,8 +403,8 @@ function HV:build(conf: Configuration): any
   -- vial set in its top), which fills with the item's colour as the copy
   -- comes along (HV:stepResearch).
   v.wedges={}
-  v.twin=modelled and buildMesh(hull,v.wedges,'Twin')~=nil
-  v.vialY=CUBE*.5+.35
+  if variant then buildMesh(hull,v.wedges,variant) else v.twin=modelled and buildMesh(hull,v.wedges,'Twin')~=nil end
+  v.vialY=(variant and v.height or CUBE)*.5+.35
   local glass=part(hull,'Vial',Vector3.new(.9,.7,.9),Color3.fromRGB(220,236,232))
   glass.Material=Enum.Material.Glass;glass.Transparency=.55;glass.CastShadow=false
   v.glass=glass
@@ -409,7 +423,8 @@ function HV:build(conf: Configuration): any
   body.Size=Vector3.one*1.6;body.Color=SOOT;v.height,v.size=1.6,1.6
   pcall(function() body.Shape=Enum.PartType.Ball end)
   v.wedges={}
-  local slit=part(hull,'Slit',Vector3.one*.42,Color3.fromRGB(150,236,200));slit.Material=Enum.Material.Neon;slit.CastShadow=false
+  -- (Dec 6: lit in its core's colour: white, then yellow and red merged.)
+  local slit=part(hull,'Slit',Vector3.one*.42,CORE_COLOR[conf:GetAttribute('Core') or 1] or CORE_COLOR[1]);slit.Material=Enum.Material.Neon;slit.CastShadow=false
   pcall(function() slit.Shape=Enum.PartType.Ball end)
   table.insert(v.wedges,{part=slit,offset=CFrame.new(0,.12,-.7)})
   v.free=1.2

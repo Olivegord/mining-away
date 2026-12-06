@@ -57,9 +57,20 @@ local RIM=5 -- the rim's reach, px each side
 local MAX_PARTS=48
 local GREY=Color3.fromRGB(174,170,165)
 local SOOT=Color3.fromRGB(70,66,66)
-local ORDER={Research=1,Vacuum=2,Seller=3,Charger=4,Bare=5}
-local NAMES={Research='RESEARCH',Vacuum='VACUUM',Seller='SELLER',Charger='CHARGER',Mining='MINER',Bare='BARE'}
-local SHELL_ORDER={'Research','Vacuum','Seller','Charger','Mining'}
+local ORDER={Research=1,Split=1,Vacuum=2,Visor=2,Shard=2,Seller=3,Cradle=3,Charger=4,Bare=5}
+local NAMES={Research='RESEARCH',Vacuum='VACUUM',Seller='SELLER',Charger='CHARGER',Mining='MINER',Bare='BARE',
+ Cradle='CRADLE',Visor='VISOR',Split='SPLIT',Shard='SHARD'}
+local SHELL_ORDER={'Research','Vacuum','Seller','Charger','Cradle','Visor','Split','Shard','Mining'}
+-- Cores (Items.CORES; owner, Dec 6): a drone's core is drawn as circles in
+-- its colour, as many as it is worth: one white, two yellow, four red.
+local ITEMS -- (ctx.items, set in B.new: what fits what)
+local function coreDots(level)
+ local core=ITEMS and (ITEMS.CORES[level] or ITEMS.CORES[1]) or {worth=1,color={255,255,255}}
+ local color=Color3.fromRGB(core.color[1],core.color[2],core.color[3])
+ local colors={}
+ for i=1,core.worth do colors[i]=color end
+ return core.worth,colors,color
+end
 
 ------------------------------------------------------------------ 3d
 -- A copy of a model's visible parts (the largest MAX_PARTS), anchored, with
@@ -104,11 +115,13 @@ local function block(parent,size,color,cf,material,transparency,shape)
 end
 -- The small dark core every drone is under its shell.
 -- (Owner, Dec 4 night: a drone with no shell is a ball.)
-local function core()
+local function core(level)
  local m=Instance.new('Model')
  local ball=block(m,Vector3.one*1.6,SOOT)
  pcall(function() ball.Shape=Enum.PartType.Ball end)
- local eye=block(m,Vector3.one*.42,Color3.fromRGB(150,236,200),CFrame.new(0,.12,-.68),Enum.Material.Neon)
+ -- (Dec 6: its eye is its core's colour: white, then yellow and red merged.)
+ local _,_,color=coreDots(level or 1)
+ local eye=block(m,Vector3.one*.42,color,CFrame.new(0,.12,-.68),Enum.Material.Neon)
  pcall(function() eye.Shape=Enum.PartType.Ball end)
  return m
 end
@@ -127,7 +140,8 @@ end
 -- (Owner, Dec 5: "make sure the mining drone has the actual model and the
 -- charger has one of the new ones": the Mining Shell is the miner's own
 -- model, Laser, not a grey cube; the charger is Plated.)
-local SHELL_MODEL={Vacuum='Vacuum',Seller='Puller',Research='Twin',Charger='Plated',Mining='Laser'}
+local SHELL_MODEL={Vacuum='Vacuum',Seller='Puller',Research='Twin',Charger='Plated',Mining='Laser',
+ Cradle='Cradle',Visor='Visor',Split='Split',Shard='Shard'}
 local function shell(kind)
  if kind=='Drone' then return core() end
  local meshes=RS:FindFirstChild('DroneMeshes')
@@ -231,6 +245,7 @@ local function rgb(t) return Color3.fromRGB(t[1],t[2],t[3]) end
 ------------------------------------------------------------------ build
 function B.new(ctx)
  local F=ctx.flat
+ ITEMS=ctx.items
  local self={ctx=ctx,F=F,cells={},rows={},open=false}
  setmetatable(self,B)
  local gui=F.new('ScreenGui',ctx.parent,{Name='DroneBay',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,
@@ -267,6 +282,42 @@ function B.new(ctx)
  -- its next price; painted in refresh.)
  self.buy=F.button(head,{text='',textSize=13,size=UDim2.fromOffset(176,HEAD),mesh='gold',depth=false,onClick=function() self:buyDrone() end})
  self.buy.root.Name='BuyDrone';self.buy.root.AnchorPoint=Vector2.new(1,0);self.buy.root.Position=UDim2.new(1,-HEAD,0,0)
+ -- The merge machine (owner, Dec 6: "you unlock the merge machine after you
+ -- get like 4 drones. and it lets you merge drone cores into a different
+ -- colored core"). Its button is in the title bar once you have
+ -- Items.MERGE_AT cores; it opens a sheet over the drones with one line a
+ -- recipe: two drones of one core colour, the core they make, and MERGE.
+ self.mergeBtn=F.button(head,{text='MERGE',textSize=13,size=UDim2.fromOffset(96,HEAD),mesh='mint',depth=false,onClick=function() self:toggleMerge() end})
+ self.mergeBtn.root.Name='Merge';self.mergeBtn.root.AnchorPoint=Vector2.new(1,0);self.mergeBtn.root.Position=UDim2.new(1,-HEAD-176,0,0);self.mergeBtn.root.Visible=false
+ local sheet=F.new('TextButton',panel,{Name='MergeMachine',Text='',AutoButtonColor=false,BackgroundColor3=F.C.soot,ZIndex=20,Visible=false,Selectable=false})
+ F.mesh(sheet,'dusk')
+ self.mergeSheet=sheet
+ local mt=F.text(sheet,'MERGE MACHINE',20,F.ON_MESH.dusk,{FontFace=F.HEAVY,Position=UDim2.fromOffset(PAD*2,PAD),Size=UDim2.new(1,-PAD*4,0,28),ZIndex=22})
+ F.depthText(mt)
+ F.text(sheet,'Two drones with the same core become one drone with a stronger core. What they wore goes to the backpack.',14,F.ON_MESH.dusk,
+  {Position=UDim2.fromOffset(PAD*2,PAD+32),Size=UDim2.new(1,-PAD*4,0,40),TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=22})
+ self.mergeRows={}
+ for level=1,#ITEMS.CORES-1 do
+  local y=PAD+84+(level-1)*(64+GAP)
+  local line=F.new('Frame',sheet,{Name='Recipe'..level,BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=.3,Position=UDim2.fromOffset(PAD*2,y),Size=UDim2.new(1,-PAD*4,0,64),ZIndex=21})
+  F.grain(line,.05,21)
+  local x=PAD
+  local function dots(lv)
+   local n,colors=coreDots(lv)
+   local c=F.cores(line,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,x,.5,0),Size=UDim2.fromOffset(0,28),ZIndex=22})
+   x+=c.set(n,28,nil,nil,colors)
+  end
+  local function word(text)
+   F.text(line,text,24,F.C.soot,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(x,0),Size=UDim2.new(0,32,1,0),ZIndex=22})
+   x+=32
+  end
+  dots(level);word('+');dots(level);word('=');dots(level+1)
+  local have=F.text(line,'',12,F.C.soot,{FontFace=F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
+   Position=UDim2.new(1,-PAD-128-PAD,0,0),Size=UDim2.new(0,140,1,0),ZIndex=22})
+  local go=F.button(line,{text='MERGE',textSize=14,size=UDim2.fromOffset(128,48),mesh='mint',onClick=function() self:merge(level) end})
+  go.root.Name='Go';go.root.AnchorPoint=Vector2.new(1,.5);go.root.Position=UDim2.new(1,-GAP,.5,0);go.root.ZIndex=22
+  self.mergeRows[level]={line=line,have=have,go=go}
+ end
  -- The drones.
  local grid=F.new('ScrollingFrame',panel,{Name='Drones',BackgroundTransparency=1,ZIndex=3,ScrollingDirection=Enum.ScrollingDirection.Y,
   ScrollBarThickness=4,ScrollBarImageColor3=F.C.ash,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,Selectable=false,
@@ -409,8 +460,9 @@ function B:drones(p)
  for i,body in ipairs(bodies) do
   local kind=body.shell or 'Bare'
   local conf=confs[i]
-  table.insert(out,{key='B'..i..':'..kind,ref='B'..i,helper=true,index=i,kind=kind,shell=body.shell,gadget=body.gadget,
-   research=body.shell=='Research',conf=conf and conf:GetAttribute('Kind')==kind and conf or nil,order=(ORDER[kind] or 6)*100+i})
+  local level=Items.coreLevel(body)
+  table.insert(out,{key='B'..i..':'..kind..':'..level,ref='B'..i,helper=true,index=i,kind=kind,shell=body.shell,gadget=body.gadget,core=level,linked=body.crew~=nil,
+   research=Items.job(body.shell)=='Research',conf=conf and (conf:GetAttribute('Shell') or conf:GetAttribute('Kind'))==kind and conf or nil,order=(ORDER[kind] or 6)*100+i})
  end
  local bare=type(p.items)=='table' and type(p.items.bare)=='table' and p.items.bare or {}
  -- (Dec 3, the intro: a new start's starter miners come one Mining Shell at
@@ -421,7 +473,7 @@ function B:drones(p)
   if type(e)=='table' and e.id and (i>starters or i<=bought) then
    -- (A parked miner is the ball it left, a body above: Items.move.)
    if bare[e.id]~=true then
-    table.insert(out,{key='C'..e.id,ref='C'..e.id,crew=true,id=e.id,kind='Mining',shell='Mining',order=1000+i})
+    table.insert(out,{key='C'..e.id,ref='C'..e.id,crew=true,id=e.id,kind='Mining',shell='Mining',core=1,order=1000+i})
    end
   end
  end
@@ -441,7 +493,7 @@ function B:droneModel(d)
  end
  local model=src and copyParts(src)
  if model then return model end
- if not d.shell then return core() end
+ if not d.shell then return core(d.core) end
  return shell(d.shell)
 end
 function B:thingColor(t)
@@ -479,7 +531,11 @@ function B:cell(d,i)
   local badgeLine=F.new('UIStroke',badge,{Color=F.C.ash,Thickness=1,LineJoinMode=Enum.LineJoinMode.Miter})
   local bar=F.block(b,F.VIVID.go,{AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(0,0,0,3),ZIndex=9,Visible=false})
   local scale=F.new('UIScale',b,{})
-  c={d=d,button=b,view=v,name=name,mark=mark,badge=badge,badgeLine=badgeLine,bar=bar,scale=scale}
+  -- Its core, top left (shown once the merge machine is open).
+  local dots=F.cores(b,{Position=UDim2.fromOffset(8,6),Size=UDim2.fromOffset(0,12),ZIndex=7})
+  local n,colors=coreDots(d.core or 1)
+  dots.set(n,10,nil,nil,colors);dots.root.Visible=false
+  c={d=d,button=b,view=v,name=name,mark=mark,badge=badge,badgeLine=badgeLine,bar=bar,scale=scale,dots=dots}
   self:hookDrag(b,function() return self:cellPick(c) end)
   self.cells[d.key]=c
   show(v,self:droneModel(d))
@@ -569,7 +625,11 @@ local function fits(t,d)
  if t.what=='gadget' then return d.research==true end
  if t.what=='shell' then
   -- (any body: a Mining Shell makes it a miner)
-  return d.helper==true
+  -- (Dec 6: whose core is worth the cores the shell needs; a miner is a
+  -- white core.)
+  if d.helper~=true then return false end
+  if t.kind=='Mining' and (d.core or 1)>1 then return false end
+  return ITEMS.shellFits(t.kind,{core=d.core})
  end
  return false
 end
@@ -646,9 +706,56 @@ local SHAPE={crater='sticks, then blows a bowl',ring='thumps, then a wave lifts 
  well='pulls the rubble in and eats a deep bowl',line='cuts a long straight trench where you aim',column='a beam from the sky drills to the bottom'}
 local MINING='Mines rock with its laser. Fits any drone.'
 function B:shellWords(kind)
- if kind=='Mining' then return MINING end
+ if kind=='Mining' then return self:canMerge() and 'Mines rock with its laser. Fits a white core.' or MINING end
  local line=self.ctx.shops.STOCK_BY_ID and self.ctx.shops.STOCK_BY_ID[kind]
+ local need=ITEMS.SHELL[kind] and ITEMS.SHELL[kind].cores or 1
+ if line and need>1 then
+  local core=ITEMS.CORES[ITEMS.shellCore(kind)]
+  return line.blurb..'. Needs '..need..' cores: a '..string.lower(core.name)..' core, made at MERGE.'
+ end
  return line and (line.blurb..'. Fits any drone.') or ''
+end
+-- The merge machine.
+function B:canMerge()
+ local p=self.ctx.profile()
+ return p~=nil and self.ctx.shops.mergeOpen(p)
+end
+function B:toggleMerge()
+ self.merging=not self.merging
+ self:play('click',{level=.5,pitch=self.merging and 1.2 or 1})
+ self:refresh()
+end
+function B:merge(level)
+ local p=self.ctx.profile()
+ local row=self.mergeRows[level]
+ if not p or self.viewOnly or not self:canMerge() then if row then self:refuse(row.go.root) end;return end
+ if not ITEMS.merge(p,level,self:gear(p)) then self:refuse(row.go.root);return end
+ self.ctx.send('BayMerge',{level=level})
+ self:pop(row.line,1.03)
+ self:play('parcel_latch',{level=.55,pitch=.9})
+ self:play('sale_gem',{level=.5,pitch=1+level*.12})
+ self.selected=nil;self.shownBig=nil;self.info=nil
+ self:refresh()
+end
+function B:paintMerge(p)
+ local open=self:canMerge() and not self.viewOnly
+ self.mergeBtn.root.Visible=open
+ if not open then self.merging=false end
+ self.mergeSheet.Visible=self.merging==true
+ local words=self.merging and 'DRONES' or 'MERGE'
+ if self.mergeShown~=words then self.mergeShown=words;self.mergeBtn.set(words,self.F.C.soot,self.F.ON_MESH.mint,true) end
+ if not self.merging then return end
+ for level,row in ipairs(self.mergeRows) do
+  local n=#ITEMS.mergeable(p,level,self:gear(p))
+  local can=n>=2
+  local name=string.upper(ITEMS.CORES[level].name)
+  local mark=name..n..tostring(can)
+  if row.mark~=mark then
+   row.mark=mark
+   row.have.Text='YOU HAVE '..n..' '..name
+   row.go.set(can and 'MERGE' or 'NEED 2',can and self.F.C.soot or self.F.C.stone,can and self.F.ON_MESH.mint or self.F.C.ash,can)
+  end
+ end
 end
 -- (Something that has since moved is no longer shown.)
 function B:checkInfo()
@@ -691,6 +798,8 @@ function B:paintInfo()
    if t.from then label,can='TAKE OFF',true
    elseif not c then label='PICK A DRONE'
    elseif fits(t,c.d) then label,can='PUT ON '..droneName(c.d)..' DRONE',true -- (Dec 4 late: "this drone" did not say which)
+   elseif c.d.helper and t.kind=='Mining' then label='FITS A WHITE CORE'
+   elseif c.d.helper then label='NEEDS A '..string.upper(ITEMS.CORES[ITEMS.shellCore(t.kind)].name)..' CORE'
    else label='TAKE ITS SHELL OFF FIRST' end
   else
    local item=Items.ITEMS[t.kind]
@@ -702,7 +811,12 @@ function B:paintInfo()
   end
  elseif c then
   local d=c.d
-  if not d.shell then words='No shell: it only follows you. Give it a shell from the row below.'
+  if not d.shell then
+   words='No shell: it only follows you. Give it a shell from the row below.'
+   if (d.core or 1)>1 then
+    local core=ITEMS.CORES[d.core]
+    words=core.name..' core, worth '..core.worth..': it fits shells that need up to '..core.worth..' cores. Give it a shell from the row below.'
+   end
   elseif d.research then
    local item=d.gadget and Items.ITEMS[d.gadget]
    words=item and string.format('Copying its %s into a %s every %ds.',item.source,item.name,math.floor(item.research)) or 'Copies a formula into items. It has no formula yet.'
@@ -844,6 +958,8 @@ function B:layout()
  self:paintInfo()
  self.bagFrame.Position=UDim2.fromOffset(0,H-BH)
  self.bagFrame.Size=UDim2.fromOffset(W,BH)
+ -- (The merge machine's sheet lies over the drones and the sidebar.)
+ self.mergeSheet.Position=UDim2.fromOffset(0,top-4);self.mergeSheet.Size=UDim2.fromOffset(W,TH+4)
  local half=math.floor(W/2)
  for i,key in ipairs({'shell','gadget'}) do
   local r=self.rows[key]
@@ -870,15 +986,17 @@ function B:refresh()
  -- (The server's count, MA_Drones: what the Shield Shop goes by.)
  local cores=game:GetService('Players').LocalPlayer:GetAttribute('MA_Drones')
  if type(cores)~='number' then cores=#list end
+ self:paintMerge(p)
  local label='Drone cores: '..cores
- if self.coresShown~=label..self.title.Text..self.panel.Size.X.Offset then
-  self.coresShown=label..self.title.Text..self.panel.Size.X.Offset
+ local coresKey=label..self.title.Text..self.panel.Size.X.Offset..tostring(self.mergeBtn.root.Visible)
+ if self.coresShown~=coresKey then
+  self.coresShown=coresKey
   local TextService=game:GetService('TextService')
   local far=Vector2.new(2000,HEAD)
   local titleW=TextService:GetTextSize(self.title.Text,14,Enum.Font.BuilderSansBold,far).X
   local labelW=TextService:GetTextSize(label,14,Enum.Font.BuilderSansBold,far).X+6
   local x=PAD+titleW+16
-  local room=self.panel.Size.X.Offset-HEAD-PAD-x-10-labelW-(self.viewOnly and 0 or 176)
+  local room=self.panel.Size.X.Offset-HEAD-PAD-x-10-labelW-(self.viewOnly and 0 or 176)-(self.mergeBtn.root.Visible and 96 or 0)
   local w=self.cores.set(cores,14,math.max(14,room))
   self.cores.root.Position=UDim2.new(0,x,.5,0)
   self.count.Text=label
@@ -923,6 +1041,7 @@ function B:refresh()
   c.view.vp.ImageTransparency=d.shell and 0 or .35
   c.name.TextColor3=d.shell and F.C.soot or F.C.ash
   c.mark.Visible=d.ref==self.selected
+  c.dots.root.Visible=self.mergeBtn.root.Visible or (d.core or 1)>1
  end
  -- The sidebar.
  local c=self:selectedCell()
@@ -1149,6 +1268,7 @@ function B:close()
  local F=self.F
  self.closing=true
  self.press=nil;self.held.Visible=false;self.hover=nil;self:scrolling(true)
+ self.merging=false
  F.tween(self.veil,.14,{BackgroundTransparency=1});F.blur(false,.2)
  F.tween(self.panel,.14,{Position=UDim2.new(.5,0,.5,12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
   self.gui.Enabled=false;self.open=false;self.closing=false;self.panel.Position=UDim2.fromScale(.5,.5)

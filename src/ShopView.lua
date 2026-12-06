@@ -517,13 +517,15 @@ function V.stock(o)
    if on then table.insert(list,row) end
   end
   local n=math.max(1,#list)
-  local cols=(v.X<v.Y or v.X<560) and 2 or n
+  -- (Dec 6: nine shells: past five they are two rows.)
+  local narrow=v.X<v.Y or v.X<560
+  local cols=narrow and 2 or (n>5 and math.ceil(n/2) or n)
   local lines=math.ceil(n/cols)
   local W,H=cols*CW+(cols-1)*GAP,TOP+lines*CH+(lines-1)*GAP
   panel.Size=UDim2.fromOffset(W,H)
   scale.Scale=math.min(1,(v.X-32)/W,(v.Y-32)/H)
-  title.TextSize=cols<n and 28 or 40
-  wallet.Size=UDim2.fromOffset(cols<n and 150 or 220,48);wallet.TextSize=cols<n and 24 or 32
+  title.TextSize=narrow and 28 or 40
+  wallet.Size=UDim2.fromOffset(narrow and 150 or 220,48);wallet.TextSize=narrow and 24 or 32
   for i,row in ipairs(list) do
    row.base=UDim2.fromOffset(((i-1)%cols)*(CW+GAP),TOP+((i-1)//cols)*(CH+GAP))
    row.cell.Position=row.base
@@ -572,6 +574,20 @@ function V.stock(o)
    row.view.aspect=(CW-16)/STAGE
   end
   chip(cell,string.upper(tier.name),false)
+  -- The cores its drone needs (owner, Dec 6: "after you unlock drone merging
+  -- in the shell shop the amount of cores each drone needs is shown there
+  -- with large circles"): as many circles, in the colour of the core that
+  -- is worth them (Items.CORES), at the foot of the shell. Shown once the
+  -- merge machine is open (paint).
+  do
+   local Items=Shops.Items
+   local need=line.cores or 1
+   local core=Items.CORES[Items.shellCore(line.id)] or Items.CORES[1]
+   local colors={}
+   for k=1,need do colors[k]=Color3.fromRGB(unpack(core.color)) end
+   row.cores=Flat.cores(cell,{Name='Cores',Position=UDim2.fromOffset(PAD,STAGE+6),Size=UDim2.fromOffset(0,26),ZIndex=9,Visible=false})
+   row.cores.set(need,24,CW-PAD*2,nil,colors)
+  end
   -- What this round left you.
   row.left=chip(cell,'',true)
   plain(cell,(line.title:gsub(' Shell$','')),24,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+40),Size=UDim2.new(1,-PAD*2-64,0,28),ZIndex=8})
@@ -613,11 +629,13 @@ function V.stock(o)
  local OFF=Color3.fromRGB(96,96,110)
  function self:paint(p)
   local round=Shops.stockRound(now())
+  local merging=Shops.mergeOpen(p)
   for _,row in ipairs(self.rows) do
    local line=row.line
    local left,why=Shops.stockLeft(p,round,line.id)
    local on=left>0
    local price=Shops.stockPrice(p,line)
+   row.cores.root.Visible=merging
    -- (A new start's shells open one at a time: a locked one is grey, its
    -- shell faint, and says so.)
    local locked=why=='Locked'

@@ -130,20 +130,33 @@ function H:sync(p: any)
  local kept={}
  for i=#rec.list,1,-1 do
   local h=rec.list[i]
-  if want[h.index]~=h.kind or kept[h.index] then self:retire(h);table.remove(rec.list,i) else kept[h.index]=true end
+  -- (A merged drone, its core another colour, is a new helper too.)
+  local core=self.ctx.bodyCore and self.ctx.bodyCore(p,h.index) or 1
+  if want[h.index]~=h.shell or h.core~=core or kept[h.index] then self:retire(h);table.remove(rec.list,i) else kept[h.index]=true end
  end
- for index,kind in ipairs(want) do
-  if not kept[index] then table.insert(rec.list,self:spawn(p,kind,index)) end
+ for index,shell in ipairs(want) do
+  if not kept[index] then table.insert(rec.list,self:spawn(p,shell,index)) end
  end
+
  table.sort(rec.list,function(a,b) return a.index<b.index end)
 end
 
-function H:spawn(p: any,kind: string,index: number): any
+-- `shell`: what the body wears (Items.SHELL; 'Bare' for none). Its kind is
+-- the shell's job; a stronger shell does the same job `power` times as fast
+-- and wears its own model (Shape).
+function H:spawn(p: any,shell: string,index: number): any
+ -- (Its core's colour, Items.CORES: a merged drone's is yellow or red.)
+ local core=self.ctx.bodyCore and self.ctx.bodyCore(p,index) or 1
+ local def=self.ctx.shellDef and self.ctx.shellDef(shell) or nil
+ local kind=def and def.job or shell
+ local power=def and def.power or 1
  local root=self.ctx.root(p)
  local at=root and root.Position+Vector3.new(0,6,0) or self.ctx.home()+Vector3.new(0,8,0)
  local key=tostring(p.player.UserId)..':'..kind..':'..index
  local conf=Instance.new('Configuration');conf.Name=key
  conf:SetAttribute('Owner',p.player.UserId);conf:SetAttribute('Kind',kind);conf:SetAttribute('Index',index)
+ conf:SetAttribute('Shell',shell);conf:SetAttribute('Core',core)
+ if def and def.variant then conf:SetAttribute('Shape',def.model) end
  -- (Its nap voice and the hull a Charger's cable finds: DroneNap, by DroneId.)
  conf:SetAttribute('DroneId',key)
  local pile=Instance.new('ObjectValue');pile.Name='Pile';pile.Parent=conf
@@ -152,7 +165,7 @@ function H:spawn(p: any,kind: string,index: number): any
  local stamina=self.ctx.nap and self.ctx.nap.STAMINA or {1}
  local n=0
  for i=1,#key do n=(n*31+string.byte(key,i))%1000003 end
- return {p=p,kind=kind,index=index,rank=index,key=key,conf=conf,pile=pile,pos=at,vel=Vector3.zero,state='Follow',phaseAt=0,
+ return {p=p,kind=kind,shell=shell,power=power,core=core,index=index,rank=index,key=key,conf=conf,pile=pile,pos=at,vel=Vector3.zero,state='Follow',phaseAt=0,
   hopper={},load=0,published={},target=nil,lookAt=0,idleSince=nil,serial=0,sales=0,
   xferSerial=0,xfer='',xferKind='',xferSlot=0,progress=0,rate=0,progAt=0,xferResult='',
   traits=self.ctx.feel.swarmTraits(key),steer=Vector3.zero,battery=.35+.65*math.random(),stamina=stamina[n%#stamina+1],
@@ -361,13 +374,13 @@ function H:stepVacuum(h: any,root: BasePart?,now: number,dt: number)
   self:fly(h,goal,dt,1,true,false,gap>V.NEAR and V.TRAVEL or V.NEXT)
   if gap<V.REACH then
    h.dust.helper=h.key;h.dust.part:SetAttribute('HelperVac',h.key)
-   state='Suck';h.sipAt=math.max(h.sipAt or 0,now+V.SIP*.5)
+   state='Suck';h.sipAt=math.max(h.sipAt or 0,now+V.SIP/h.power*.5)
   end
  elseif state=='Suck' then
   -- Drifting on over the pile while it sips (V.DRIFT).
   self:fly(h,h.dust.position+Vector3.yAxis*V.HOVER,dt,1,true,false,V.DRIFT)
   if now>=h.sipAt and healthy then
-   h.sipAt=now+V.SIP
+   h.sipAt=now+V.SIP/h.power
    local units,key,color,packed=self.ctx.takeDust(p,h.dust,V.PACK)
    if units>0 and key then
     local slot=h.hopper[#h.hopper]
@@ -466,19 +479,19 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
    self:endXfer(h,'cancel');self:unclaim(h);state='Release'
   elseif state=='Approach' then
    local goal=self:xferPoint(h,root)
-   self:fly(h,goal,dt,H.ERRAND,true)
+   self:fly(h,goal,dt,H.ERRAND*(1+(h.power-1)*.5),true)
    if (goal-h.pos).Magnitude<2.4 then
     state='Hook'
     -- Which square comes out: any whole one, at random.
     self:startXfer(h,'Out',math.random(1,math.max(1,math.min(H.CELLS,math.floor(has/cell)))))
    end
   else
-   self:fly(h,self:xferPoint(h,root),dt,H.ERRAND,true)
+   self:fly(h,self:xferPoint(h,root),dt,H.ERRAND*(1+(h.power-1)*.5),true)
    if state=='Hook' and now-h.phaseAt>=X.HOOK then
     state='Pull';h.progress=0;h.progAt=now
    elseif state=='Pull' then
     -- Slowly out, at one pace (no more pulling: owner, Nov 29).
-    h.rate=1/X.PULL
+    h.rate=h.power/X.PULL
     h.progress=math.min(1,h.progress+h.rate*dt);h.progAt=now
     if h.progress>=1 then
      -- All the way out: the cell leaves the bag here.
@@ -507,7 +520,7 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
   end
  elseif state=='Carry' then
   local goal=h.station+Vector3.yAxis*S.ABOVE+Vector3.new((h.index-1)*2.2,0,0)
-  self:fly(h,goal,dt,H.ERRAND,true)
+  self:fly(h,goal,dt,H.ERRAND*(1+(h.power-1)*.5),true)
   if (goal-h.pos).Magnitude<2.2 then state='Drop' end
  elseif state=='Drop' then
   self:fly(h,h.station+Vector3.yAxis*S.ABOVE+Vector3.new((h.index-1)*2.2,0,0),dt,1,true)
@@ -520,7 +533,7 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
  elseif state=='Back' then
   if root then
    local goal=self:followPoint(h,root,S,now)
-   self:fly(h,goal,dt,H.ERRAND)
+   self:fly(h,goal,dt,H.ERRAND*(1+(h.power-1)*.5))
    if (goal-h.pos).Magnitude<4 then state='Follow';h.station=nil end
   else state='Follow' end
  elseif state=='Release' then
@@ -731,7 +744,7 @@ function H:stepResearch(h: any,root: BasePart?,now: number,dt: number)
  end
  if h.research<1 then
   if h.state~='Study' then h.state='Study';h.phaseAt=now end
-  h.research=math.min(1,h.research+dt/ctx.researchTime(p,h.source))
+  h.research=math.min(1,h.research+dt*h.power/ctx.researchTime(p,h.source))
  elseif ctx.itemRoom(p,h.source) then
   h.state='Drop';h.phaseAt=now;h.dropAt=h.pos
  elseif h.state~='Ready' then

@@ -186,9 +186,10 @@ function I.validate(s)
   for i,body in pairs(s.bodies) do
    if type(i)~='number' or i<1 or i>#s.bodies or i%1~=0 or type(body)~='table' then return false,'Invalid drone body' end
    if body.shell~=nil and not I.HELPER_SHELL[body.shell] then return false,'Invalid shell' end
+   if body.core~=nil and (type(body.core)~='number' or body.core%1~=0 or body.core<1 or body.core>#I.CORES) then return false,'Invalid drone core' end
    if body.crew~=nil and (type(body.crew)~='string' or #body.crew>120) then return false,'Invalid drone body link' end
    if body.gadget~=nil then
-    if not I.ITEMS[body.gadget] or body.shell~='Research' then return false,'Invalid gadget' end
+    if not I.ITEMS[body.gadget] or I.job(body.shell)~='Research' then return false,'Invalid gadget' end
     used[body.gadget]=(used[body.gadget] or 0)+1
    end
   end
@@ -297,16 +298,67 @@ end
 -- id) and parked; a mining shell only fits a miner's body, the others only
 -- a helper's.
 I.MAX_BODIES=32 -- (16 until Dec 4: a bare miner is a body now too)
-I.HELPER_ORDER={'Vacuum','Seller','Charger','Research'}
-I.HELPER_SHELL={Vacuum=true,Seller=true,Charger=true,Research=true}
-I.SHELLS={Vacuum={color={124,214,96}},Seller={color={255,196,64}},Charger={color={90,200,255}},Research={color={120,220,90}},Mining={color={174,170,165}}}
+-- Cores and merging (owner, Dec 6: "you unlock the merge machine after you
+-- get like 4 drones. and it lets you merge drone cores into a different
+-- colored core. so the first core is obviously white. then you get yellow,
+-- red cores by merging ... the current shells only need 1 core. and then
+-- later ones need 2, 4 etc"). Every body has a core (`body.core`, an index
+-- into I.CORES; none saved is white). Two drones of one colour merge into
+-- one of the next (I.merge), worth both: white 1, yellow 2, red 4. A shell
+-- needs so many cores (I.SHELL[kind].cores) and fits only a body whose core
+-- is worth that many. The merge machine opens at I.MERGE_AT cores.
+I.CORES={{name='White',worth=1,color={255,255,255}},{name='Yellow',worth=2,color={255,208,56}},{name='Red',worth=4,color={255,86,72}}}
+I.MERGE_AT=4
+-- Every shell: its job (the helper it makes: Helpers kinds), how hard it
+-- works at it (power: times the plain shell's pace), the cores it needs,
+-- its Gear entry (how many you own) and its model (DroneMeshes).
+-- (Dec 6: "add all the shells from blender into the shop": Cradle, Visor,
+-- Split and Shard, the Dec 4 geometric drones, are stronger shells for the
+-- jobs there already are.)
+I.SHELL={
+ Vacuum={job='Vacuum',power=1,cores=1,gear='vacbot',model='Vacuum'},
+ Seller={job='Seller',power=1,cores=1,gear='seller',model='Puller'},
+ Charger={job='Charger',power=1,cores=1,gear='charger',model='Plated'},
+ Research={job='Research',power=1,cores=1,gear='research',model='Twin'},
+ Mining={job='Mining',power=1,cores=1,gear='mshell',model='Laser'},
+ Cradle={job='Seller',power=2,cores=2,gear='cradle',model='Cradle',variant=true},
+ Visor={job='Vacuum',power=2,cores=2,gear='visor',model='Visor',variant=true},
+ Split={job='Research',power=2,cores=2,gear='split',model='Split',variant=true},
+ Shard={job='Vacuum',power=4,cores=4,gear='shard',model='Shard',variant=true},
+}
+I.HELPER_ORDER={'Vacuum','Seller','Charger','Research','Cradle','Visor','Split','Shard'}
+I.HELPER_SHELL={Vacuum=true,Seller=true,Charger=true,Research=true,Cradle=true,Visor=true,Split=true,Shard=true}
+I.SHELLS={Vacuum={color={124,214,96}},Seller={color={255,196,64}},Charger={color={90,200,255}},Research={color={120,220,90}},Mining={color={174,170,165}},
+ Cradle={color={255,170,60}},Visor={color={96,226,140}},Split={color={150,236,120}},Shard={color={60,220,170}}}
+-- A shell's job ('Bare' for none).
+function I.job(shell)
+ local def=shell and I.SHELL[shell]
+ return def and def.job or 'Bare'
+end
+function I.coreLevel(body)
+ local c=body and tonumber(body.core) or 1
+ return I.CORES[c] and c or 1
+end
+function I.worth(body) return I.CORES[I.coreLevel(body)].worth end
+-- The core a shell needs: the first worth its cores.
+function I.shellCore(kind)
+ local need=I.SHELL[kind] and I.SHELL[kind].cores or 1
+ for level,core in ipairs(I.CORES) do if core.worth>=need then return level end end
+ return #I.CORES
+end
+-- Whether shell `kind` fits body `body` (its core is worth enough).
+function I.shellFits(kind,body)
+ local def=I.SHELL[kind]
+ return def~=nil and I.worth(body)>=def.cores
+end
 -- Shells bought, per kind: `level(id)` is the Gear Shop level of an entry.
 -- `noFree`: a new start (owner, Dec 3: "each next shell in the shell shop
 -- is bought with money") gets no free Vacuum, Seller or Research shell; it
 -- buys every shell, one at a time (Shops.stockLocked).
 function I.gearShells(level,noFree)
  local free=noFree and 0 or 1
- return {Vacuum=free+level('vacbot'),Seller=free+level('seller'),Charger=level('charger'),Research=free+level('research')}
+ return {Vacuum=free+level('vacbot'),Seller=free+level('seller'),Charger=level('charger'),Research=free+level('research'),
+  Cradle=level('cradle'),Visor=level('visor'),Split=level('split'),Shard=level('shard')}
 end
 -- Every helper shell owned (bought and spare).
 function I.ownedShells(profile,gear)
@@ -426,7 +478,7 @@ end
 -- The formula in helper body `index`, if it wears a research shell.
 function I.gadgetOf(profile,index,gear)
  local body=I.bodies(profile,gear)[index]
- return body and body.shell=='Research' and body.gadget or nil
+ return body and I.job(body.shell)=='Research' and body.gadget or nil
 end
 -- Formulas of `kind` in the backpack (held, in no body).
 function I.free(profile,kind,gear)
@@ -448,10 +500,10 @@ function I.move(profile,what,from,to,kind,gear,fleet)
  if what=='gadget' then
   local a,b=from and body(from),to and body(to)
   if (from and not a) or (to and not b) then return false end
-  if b and b.shell~='Research' then return false end
+  if b and I.job(b.shell)~='Research' then return false end
   if a and b then
    if not a.gadget then return false end
-   if a.shell~='Research' then return false end
+   if I.job(a.shell)~='Research' then return false end
    a.gadget,b.gadget=b.gadget,a.gadget
    return true
   end
@@ -480,9 +532,13 @@ function I.move(profile,what,from,to,kind,gear,fleet)
   if from~=nil then
    if fromBody and toBody then
     if not fromBody.shell then return false end
+    -- (Each shell must fit the core it lands on.)
+    if not I.shellFits(fromBody.shell,toBody) or (toBody.shell and not I.shellFits(toBody.shell,fromBody)) then return false end
     fromBody.shell,toBody.shell=toBody.shell,fromBody.shell
-    if fromBody.shell~='Research' then fromBody.gadget=nil end
-    if toBody.shell~='Research' then toBody.gadget=nil end
+    -- (A formula goes with its research shell.)
+    fromBody.gadget,toBody.gadget=toBody.gadget,fromBody.gadget
+    if I.job(fromBody.shell)~='Research' then fromBody.gadget=nil end
+    if I.job(toBody.shell)~='Research' then toBody.gadget=nil end
     return true
    end
    return false
@@ -491,7 +547,10 @@ function I.move(profile,what,from,to,kind,gear,fleet)
   if not toBody then return false end
   local loose=I.looseShells(profile,gear,fleet)
   if (loose[kind] or 0)<1 then return false end
+  if not I.shellFits(kind,toBody) then return false end
   if kind=='Mining' then
+   -- (A miner is a white core: a merged drone would lose its colour.)
+   if I.coreLevel(toBody)>1 then return false end
    -- The body becomes a miner: its own again if it is a parked miner's
    -- ball, else a new one (the caller's to add: 'miner').
    s.mining=math.max(0,(tonumber(s.mining) or 0)-1)
@@ -503,10 +562,38 @@ function I.move(profile,what,from,to,kind,gear,fleet)
   end
   if not I.HELPER_SHELL[kind] then return false end
   toBody.shell=kind
-  if kind~='Research' then toBody.gadget=nil end
+  if I.job(kind)~='Research' then toBody.gadget=nil end
   return true
  end
  return false
+end
+-- The merge machine. Bodies with a core of `level` that can merge: not a
+-- parked miner's ball (that drone is one of your permanent miners).
+function I.mergeable(profile,level,gear)
+ local out={}
+ for i,body in ipairs(I.bodies(profile,gear)) do
+  if not body.crew and I.coreLevel(body)==level then table.insert(out,i) end
+ end
+ return out
+end
+-- Two drones of core `level` become one of the next: bare ones first, then
+-- the last. What they wore lies in the backpack (shells and formulas are
+-- counted by what you own, so nothing is lost). True and the new body's
+-- index if it merged.
+function I.merge(profile,level,gear)
+ if type(level)~='number' or not I.CORES[level] or not I.CORES[level+1] then return false end
+ local bodies=I.bodies(profile,gear)
+ local list=I.mergeable(profile,level,gear)
+ if #list<2 then return false end
+ table.sort(list,function(a,b)
+  local ba,bb=bodies[a].shell==nil,bodies[b].shell==nil
+  if ba~=bb then return ba end
+  return a>b
+ end)
+ local a,b=math.min(list[1],list[2]),math.max(list[1],list[2])
+ table.remove(bodies,b)
+ bodies[a]={core=level+1}
+ return true,a
 end
 -- A few things to try the bay with (Studio only: Server scene.itemKit):
 -- bombs, formulas and two spare shells; the second kit (Nov 30) one or two

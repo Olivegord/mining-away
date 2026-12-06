@@ -257,6 +257,11 @@ S.GEAR={
  -- from a geode and drops you its item every minute. One is free (value =
  -- 1 + level); it only works once you have pulled a formula for it.
  {id='research',tab='Crew',title='Research Shell',blurb='Another drone that copies a formula into items for you',stat='Research shells',unit='',icon='rotors',color={120,220,90},max=3,cost=500,growth=3,value=function(l) return 1+l end},
+ -- (Dec 6: the stronger shells, Items.SHELL: bought at the shell shop only.)
+ {id='cradle',tab='Crew',title='Cradle Shell',blurb='Carries cells to the counter twice as fast',stat='Cradle shells',unit='',icon='coin',color={255,170,60},max=3,cost=1200,growth=1,value=function(l) return l end},
+ {id='visor',tab='Crew',title='Visor Shell',blurb='Vacuums rock twice as fast',stat='Visor shells',unit='',icon='suction',color={96,226,140},max=3,cost=1800,growth=1,value=function(l) return l end},
+ {id='split',tab='Crew',title='Split Shell',blurb='Copies a formula twice as fast',stat='Split shells',unit='',icon='rotors',color={150,236,120},max=3,cost=4000,growth=1,value=function(l) return l end},
+ {id='shard',tab='Crew',title='Shard Shell',blurb='Vacuums rock four times as fast',stat='Shard shells',unit='',icon='suction',color={60,220,170},max=2,cost=12000,growth=1,value=function(l) return l end},
 }
 -- The shops (owner, Dec 3: "rework the shops. taking a page from the
 -- beeswarm research ... the items are BOUGHT in the shops and are the
@@ -506,8 +511,14 @@ end
 -- (that entry's max) carry on unchanged.
 S.STOCK_EVERY=600
 S.STOCK_SALT=29112026
--- Rarest last. tier: its rarity, an index into STOCK_TIERS (the first four
--- of OreMods.TIERS: odds wear their rarity's colour).
+-- tier: its rarity, an index into STOCK_TIERS (the first six of
+-- OreMods.TIERS: odds wear their rarity's colour).
+-- (Owner, Dec 6: "give each drone a rarity, regardless of this. so even if
+-- they require the same amount of cores it can still be rarer. look at grow
+-- a garden shop for this": a shell's rarity is how seldom the shelf has it,
+-- its own thing; `cores` is the cores its drone needs, Items.SHELL. The
+-- shells that need more than one core are on the shelf once the merge
+-- machine is open, S.mergeOpen.)
 -- (Dec 3, the intro; owner: "each next shell in the shell shop is bought
 -- with money, so they are greyed out and not overwhelming".) The first line,
 -- the Mining Shell, is a new start's only (`starter`): always there, priced
@@ -528,8 +539,36 @@ S.STOCK={
  {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2},
  {id='Charger',gear='charger',title='Charger Shell',blurb='Cables sleeping drones to charge',price=420,chance=.4,qty={1,2},tier=3},
  {id='Research',gear='research',title='Research Shell',blurb='Copies a formula into items',price=500,chance=.25,qty={1,1},tier=4},
+ {id='Cradle',cores=2,gear='cradle',title='Cradle Shell',blurb='Carries cells to the counter twice as fast',price=1200,chance=.6,qty={1,2},tier=2},
+ {id='Visor',cores=2,gear='visor',title='Visor Shell',blurb='Vacuums rock twice as fast',price=1800,chance=.4,qty={1,2},tier=3},
+ {id='Split',cores=2,gear='split',title='Split Shell',blurb='Copies a formula twice as fast',price=4000,chance=.12,qty={1,1},tier=5},
+ {id='Shard',cores=4,gear='shard',title='Shard Shell',blurb='Vacuums rock four times as fast',price=12000,chance=.06,qty={1,1},tier=6},
 }
-S.STOCK_TIERS={{name='Common',color={255,255,255}},{name='Uncommon',color={96,232,110}},{name='Rare',color={76,182,255}},{name='Epic',color={184,110,255}}}
+S.STOCK_TIERS={{name='Common',color={255,255,255}},{name='Uncommon',color={96,232,110}},{name='Rare',color={76,182,255}},{name='Epic',color={184,110,255}},
+ {name='Legendary',color={255,196,56}},{name='Mythic',color={255,92,196}}}
+-- (cores: as Items.SHELL's; Items loads after this module, so they are written here too.)
+-- Your drone cores: every drone has one, and a merged one is worth what
+-- went into it (Items.CORES). The miners flying or parked (a new start's
+-- starter miners count once their Mining Shell is bought) and every other
+-- body in the bay. Server and client count alike from the profile.
+function S.cores(p)
+ local n=0
+ if type(p)~='table' then return 0 end
+ local starters=p.newStart==true and (tonumber(p.starterDrones) or 0) or 0
+ local bought=p.newStart==true and S.gearLevel(p,'miner') or math.huge
+ for i in ipairs(type(p.fleet)=='table' and p.fleet or {}) do
+  if i>starters or i<=bought then n+=1 end
+ end
+ local items=type(p.items)=='table' and p.items
+ if items and type(items.bodies)=='table' then
+  for _,body in ipairs(items.bodies) do
+   if type(body)=='table' and not body.crew then n+=S.Items.worth(body) end
+  end
+ end
+ return n
+end
+-- The merge machine (the drone bay's MERGE) opens at Items.MERGE_AT cores.
+function S.mergeOpen(p) return S.cores(p)>=S.Items.MERGE_AT end
 S.STOCK_BY_ID={};for _,line in ipairs(S.STOCK) do S.STOCK_BY_ID[line.id]=line;S.GEAR_BY_ID[line.gear].stock=line.id end
 function S.stockRound(t) return math.floor((t or os.time())/S.STOCK_EVERY) end
 -- Seconds until the next restock at time t.
@@ -561,6 +600,9 @@ end
 function S.stockShown(p,line)
  -- (The Drone and the Mining Shell are always on the shelf for everyone since
  -- Dec 4 night; before, the starter line was a new start's only.)
+ -- (Dec 6: a shell that needs a merged core is not shown until you can
+ -- merge, or own one already.)
+ if (line.cores or 1)>1 then return S.mergeOpen(p) or S.gearLevel(p,line.gear)>0 end
  return true
 end
 -- A line's price for p (the Mining Shell climbs with each one bought).
@@ -663,7 +705,7 @@ end
 -- the same counts; saves from then have no `areas` and start at Amber
 -- (their drones still count, so the shop opens theirs at once).
 S.AREA_FIRST=1
-S.CORE_KINDS={{name='Drone core',worth=1,color={255,255,255}}}
+-- (Dec 6: the core kinds are Items.CORES: white, yellow, red; merged at the drone bay. The count: S.cores.)
 function S.areas(p)
  local a=p and tonumber(p.areas)
  if not a or a~=a then return S.AREA_FIRST end
