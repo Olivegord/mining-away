@@ -101,6 +101,79 @@ local function compact(value)
  if value>=1e9 then return string.format('%.1fB',value/1e9) elseif value>=1e6 then return string.format('%.1fM',value/1e6) elseif value>=10000 then return string.format('%.1fk',value/1000) end
  return tostring(math.floor(value))
 end
+-- Foreman's board and supply crates: a small card at the top right. The
+-- server sends a ready-made view (profile.errandsView); this only draws it.
+local function clock(seconds: number): string
+ seconds=math.max(0,math.floor(seconds))
+ if seconds>=3600 then return string.format('%dh %02dm',seconds//3600,(seconds%3600)//60) end
+ return string.format('%d:%02d',seconds//60,seconds%60)
+end
+HUD.clock=clock
+local function boardButton(parent: Instance, name: string, y: number, color: Color3, onClick: () -> ()): TextButton
+ local b=Instance.new('TextButton');b.Name=name;b.AutoButtonColor=true;b.BorderSizePixel=0
+ b.BackgroundColor3=color;b.Position=UDim2.fromOffset(0,y);b.Size=UDim2.new(1,0,0,26)
+ b.Font=Enum.Font.SourceSansBold;b.TextSize=16;b.TextColor3=C.text;b.Text='';b.TextTruncate=Enum.TextTruncate.AtEnd
+ b.ZIndex=parent:IsA('GuiObject') and parent.ZIndex+1 or 2;b.Parent=parent
+ local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,6);c.Parent=b
+ b.Activated:Connect(onClick)
+ return b
+end
+function HUD:buildBoard()
+ local r=self.refs
+ local card=frame(r.root,'ForemanBoard',Color3.fromRGB(16,20,28));card.BackgroundTransparency=.3;card.Active=true
+ local corner=card:FindFirstChildOfClass('UICorner');if corner then corner.CornerRadius=UDim.new(0,10) end
+ local pad=Instance.new('UIPadding');pad.PaddingLeft=UDim.new(0,8);pad.PaddingRight=UDim.new(0,8);pad.PaddingTop=UDim.new(0,6);pad.Parent=card
+ local board: any={card=card}
+ board.caption=text(card,'Caption',0,0,204,18,14,C.gold);board.caption.Text='FOREMAN'
+ board.title=text(card,'JobTitle',0,18,204,22,18,C.text)
+ board.track=frame(card,'Progress',C.track);board.track.Position=UDim2.fromOffset(0,42);board.track.Size=UDim2.fromOffset(204,16)
+ board.fill=frame(board.track,'Fill',C.green);board.fill.Size=UDim2.fromScale(0,1)
+ board.count=text(board.track,'Count',0,0,204,16,14,C.text);board.count.TextXAlignment=Enum.TextXAlignment.Center
+ board.count.ZIndex=board.fill.ZIndex+1
+ board.hint=text(card,'Hint',0,60,204,18,14,C.muted)
+ local function fire(action: string, payload: any)
+  if r.send then r.send(action,payload) end
+ end
+ board.claim=boardButton(card,'HandIn',60,C.green,function()
+  local v=self.boardView;if v and v.complete then fire('ClaimJob',{step=v.step}) end
+ end)
+ board.hourly=boardButton(card,'SupplyCrate',90,C.panel,function()
+  if self:boardLeft('hourlyIn')<=0 then fire('ClaimCrate',{kind='hourly'}) end
+ end)
+ board.daily=boardButton(card,'DailyCrate',120,C.panel,function()
+  if self:boardLeft('dailyIn')<=0 then fire('ClaimCrate',{kind='daily'}) end
+ end)
+ self.board=board
+end
+function HUD:boardLeft(key: string): number
+ local v=self.boardView;if not v then return math.huge end
+ return (v[key] or 0)-(os.clock()-(self.boardAt or 0))
+end
+function HUD:updateBoard(p: any, w: number, hidden: boolean)
+ if not self.board then self:buildBoard() end
+ local b=self.board;local v=p and p.errandsView
+ if v~=self.boardView then self.boardView=v;self.boardAt=os.clock() end
+ b.card.Visible=v~=nil and not hidden
+ if not b.card.Visible then return end
+ local width=220
+ b.card.Size=UDim2.fromOffset(width,154);b.card.Position=UDim2.fromOffset(w-width-12,56)
+ b.caption.Text='FOREMAN · JOB '..tostring(v.step)
+ b.title.Text=v.title
+ b.fill.Size=UDim2.fromScale(math.clamp(v.done/math.max(1,v.goal),0,1),1)
+ b.fill.BackgroundColor3=v.complete and C.gold or C.green
+ b.count.Text=compact(v.done)..' / '..compact(v.goal)
+ b.claim.Visible=v.complete;b.hint.Visible=not v.complete
+ b.claim.Text='Hand in · +'..compact(v.reward)..' Quartz'
+ b.hint.Text=(v.hint~=nil and v.hint~='') and v.hint or ('Reward: '..compact(v.reward)..' Quartz')
+ local hourly=self:boardLeft('hourlyIn')
+ b.hourly.Text=hourly<=0 and ('Open supply crate · +'..compact(v.hourlyReward)) or ('Supply crate in '..clock(hourly))
+ b.hourly.BackgroundColor3=hourly<=0 and C.blue or C.panel
+ b.hourly.TextColor3=hourly<=0 and C.text or C.muted
+ local daily=self:boardLeft('dailyIn')
+ b.daily.Text=daily<=0 and ('Daily crate · day '..tostring(v.nextStreak)..' · +'..compact(v.dailyReward)) or ('Daily crate in '..clock(daily)..' · '..tostring(v.streak)..'-day streak')
+ b.daily.BackgroundColor3=daily<=0 and C.violet or C.panel
+ b.daily.TextColor3=daily<=0 and C.text or C.muted
+end
 function HUD.new(refs: any)
  interfaceKit=refs.interface
  local self: any=setmetatable({refs=refs,input=UIS:GetLastInputType(),wallets={},saleCredits={}},HUD)
@@ -139,6 +212,10 @@ function HUD.new(refs: any)
  self.depth=frame(refs.resources,'DigDepth',C.panel);plain(self.depth);self.depth.Visible=false
  text(self.depth,'Caption',0,0,60,24,18,C.muted).Text='Depth'
  self.depthValue=text(self.depth,'Layer',60,0,120,24,18,C.text);self.depthValue.TextXAlignment=Enum.TextXAlignment.Right
+ -- Overclock: a timed stack from tokens the crew's breaks leave behind.
+ self.boost=frame(refs.resources,'Overclock',C.panel);plain(self.boost);self.boost.Visible=false
+ text(self.boost,'Caption',0,0,90,24,18,C.gold).Text='Overclock'
+ self.boostValue=text(self.boost,'Stacks',90,0,90,24,18,C.text);self.boostValue.TextXAlignment=Enum.TextXAlignment.Right
  self.dock=frame(refs.root,'CommandDock',C.panel);plain(self.dock)
  self.selectorStatus=text(self.dock,'SelectorStatus',0,0,0,0,16,C.muted)
  self.selectorStatus.Visible=false;self.selectorStatus.TextStrokeTransparency=.45
@@ -417,7 +494,10 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local afterCargo=shown*rowHeight+cargoHeight
  local depthLayer=digging and Players.LocalPlayer:GetAttribute('MA_DigLayer') or nil
  local depthVisible=type(depthLayer)=='number'
- local fixed=afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0))*rowHeight
+ local stacks=Players.LocalPlayer:GetAttribute('MA_Overclock');local boostUntil=Players.LocalPlayer:GetAttribute('MA_OverclockUntil')
+ local boostLeft=type(stacks)=='number' and type(boostUntil)=='number' and boostUntil-workspace:GetServerTimeNow() or 0
+ local boostVisible=boostLeft>0
+ local fixed=afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0)+(boostVisible and 1 or 0))*rowHeight
  for i,entry in ipairs(extra) do entry.tile.Position=UDim2.fromOffset(0,fixed+(i-1)*rowHeight) end
  local height=fixed+#extra*rowHeight
  local sideY=8 -- Keep the flat list above the mobile movement controls.
@@ -447,6 +527,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.depthValue.Text=string.format('%d/%d  %s',depthLayer,Players.LocalPlayer:GetAttribute('MA_DigLayers') or 10,ore)
   local oreColor=Players.LocalPlayer:GetAttribute('MA_DigOreColor')
   self.depthValue.TextColor3=typeof(oreColor)=='Color3' and oreColor:Lerp(Color3.new(1,1,1),.25) or C.text
+ end
+ self.boost.Visible=boostVisible
+ if boostVisible then
+  self.boost.Position=UDim2.fromOffset(0,afterCargo+((batteryVisible and 1 or 0)+(growthVisible and 1 or 0)+(depthVisible and 1 or 0))*rowHeight);self.boost.Size=UDim2.fromOffset(width,rowHeight)
+  self.boostValue.Text='x'..tostring(stacks)..'  '..clock(boostLeft)
+  self.boostValue.TextColor3=boostLeft<5 and C.red or C.text
  end
  if growthVisible then
   local fraction=math.clamp((growth.earnings or 0)/math.max(1,growth.saleRequired),0,1)
@@ -492,6 +578,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  r.unload.Visible=false;r.test.Visible=false;r.context.Visible=false
  r.enemy.Position=UDim2.fromOffset((w-math.min(280,w-24))/2,8);r.enemy.Size=UDim2.fromOffset(math.min(280,w-24),36)
  local toastWidth=math.min(350,w-24)
+ self:updateBoard(p,w,hidden)
  r.toast.Size=UDim2.fromOffset(toastWidth,42);r.toast.Position=UDim2.fromOffset((w-toastWidth)/2,(r.enemy.Visible and 50 or 8))
 end
 
