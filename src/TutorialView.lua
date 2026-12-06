@@ -32,7 +32,7 @@ T.CELLS=2             -- Server scene.TUTORIAL_CELLS (of the bag's five)
 T.LINE_HOLD=7
 T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
 -- The way there, when it is on the other level (the station is 700 studs up).
-T.TRAVEL={down={'Jump down the hole','In the middle of the station'},up={'Hold E at the teleport pad','It lifts you back to the station'}}
+T.TRAVEL={down={'Press E on the glass hatch','In the middle of the station'},up={'Hold E at the teleport pad','It lifts you back to the station'}}
 T.STEPS={
  {text='Dig and vacuum the rock',sub='Fill your bag',target='field'},
  {text='Your bag is full',sub='Press E at the sell station',target='Sell'},

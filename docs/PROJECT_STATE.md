@@ -1,3 +1,13 @@
+## December 6 (night) — drop hatch, slower white at full speed, the test crew
+
+Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). Sources only. **Compiled in Studio (`tools/studio_compile_check.py`), not played by an agent, not published.**
+
+- **Hatch** (`SkyStation.mountHatch`, `S.HATCH`, `Map.DropHatch`, made at server start with the pads, not authored in the place file): 20 dark metal floor segments close the old 21-stud hole down to 8; a glass cylinder (`Glass`, mint `Rim`) plugs it; prompt `DropHatch` (E, a press, within 9.5 studs of its middle). On your press (`S.fall`, `PromptTriggered`) your own copy of the glass stops colliding for 2.5 s, you are stepped in from its edge if needed, and the white starts. The authored lip and glass floor are untouched.
+- **White** (`S.WHITE={fadeIn=.8,hold=.5,max=2.2,fadeOut=1.3}`): starts at the press (or leaving the deck's outer edge), no slow sink: the freefall runs at full speed under it. It clears when the ground has streamed and built, 2.2 s after the press at the latest, over 1.3 s. A full freefall is about 3 s, so the last of the white clears near where the canopy opens.
+- **Intro words**: "Press E on the glass hatch".
+- **Test crew** (`scene.TEST_CREW`, `scene.defaultLoadout`, the tester's RESET): the first two miners fly; other miners are parked as bare balls with their Mining Shells in the backpack; the helper bodies become one Vacuum, one Seller, one Charger (a spare shell is given where none is owned). Other helper bodies, their cores and research gadgets are removed by RESET; shells and formulas owned stay. RESET now also takes a parked miner's Mining Shell back out of the backpack count.
+- Limits: nothing here was seen in Play. "Test crew" was read as RESET's loadout; the T-key role crews (`roleTestFleet`) are unchanged.
+
 ## December 6 (later) — drone cores, the merge machine, four more shells, rarities
 
 Owner, Dec 6 (quote in `docs/OWNER_REQUIREMENTS.md`). Sources only. **Compiled in Studio; `tools/test_items.py` passes with the new merge cases; not played by an agent; not published.**

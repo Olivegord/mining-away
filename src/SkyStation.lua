@@ -3,7 +3,7 @@
 -- where you drop down and land. you can then get extracted back up").
 -- The station itself is authored (Map.SkyStation; the hub pad, the plot ring
 -- and the stands lifted DigCube.STATION.y). This module is the two trips:
---  * down: walk into the hole and fall: freefall, then a parachute you
+--  * down: press the prompt on the glass hatch in the middle (S.mountHatch) and fall: freefall, then a parachute you
 --    steer (S.fall below).
 --  * up: extraction pads on the ground (DigCube.EXTRACT, owner's pick). Hold
 --    a pad's prompt for `hold` seconds; its light column brightens, then you are set
@@ -226,7 +226,41 @@ function S.mount(D,map)
   m.Parent=folder
  end
  folder.Parent=map
+ S.mountHatch(D,map)
  return folder
+end
+
+-- The way down (owner, Dec 6: "the hole should be smaller and plugged with a
+-- glass cylinder. you press a prompt to drop and then you fall through"). A
+-- dark floor closes the old hole (D.STATION.hole) down to `r`; a glass plug
+-- with a lit rim sits in what is left, with a press prompt on it. Pressing
+-- it opens the glass for you alone (S.fall: your own copy stops colliding
+-- for `open` seconds) and you fall through. Map.DropHatch.
+S.HATCH={r=8,thick=1.2,floor=1,segs=20,open=2.5}
+function S.mountHatch(D,map)
+ local old=map:FindFirstChild('DropHatch')
+ if old then old:Destroy() end
+ local H=S.HATCH
+ local m=Instance.new('Model');m.Name='DropHatch'
+ local y=D.STATION.y
+ local outer=D.STATION.hole+.6
+ local long=outer-H.r
+ local wide=2*outer*math.tan(math.pi/H.segs)+.05
+ for i=1,H.segs do
+  local a=(i-.5)/H.segs*math.pi*2
+  local seg=part(m,'Floor',Vector3.new(long,H.floor,wide),CFrame.new(0,y-.05-H.floor/2,0)*CFrame.Angles(0,a,0)*CFrame.new(H.r+long/2,0,0),Color3.fromRGB(58,62,70),Enum.Material.Metal)
+  seg.CanCollide=true;seg:SetAttribute('NoStuds',true)
+ end
+ local glass=part(m,'Glass',Vector3.new(H.thick,(H.r+.15)*2,(H.r+.15)*2),CFrame.new(0,y-H.thick/2,0)*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(196,236,226),Enum.Material.Glass)
+ glass.Shape=Enum.PartType.Cylinder;glass.Transparency=.45;glass.CanCollide=true;glass.CastShadow=false
+ local rim=part(m,'Rim',Vector3.new(.2,(H.r+.7)*2,(H.r+.7)*2),CFrame.new(0,y-.12,0)*CFrame.Angles(0,0,math.pi/2),MINT,Enum.Material.Neon)
+ rim.Shape=Enum.PartType.Cylinder;rim.CanCollide=false;rim.CanQuery=false;rim.CanTouch=false;rim.CastShadow=false
+ local prompt=Instance.new('ProximityPrompt');prompt.Name='DropHatch';prompt.ActionText='Drop';prompt.ObjectText='Hatch'
+ prompt.HoldDuration=0;prompt.MaxActivationDistance=H.r+1.5;prompt.RequiresLineOfSight=false
+ prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.Parent=glass
+ m.PrimaryPart=glass
+ m.Parent=map
+ return m
 end
 
 -- Where a lift sets you down: on the deck by the hole, facing out.
@@ -318,12 +352,14 @@ S.YANK=7              -- how fast the canopy kills the freefall speed (1/s)
 S.FOV_WIDE=20         -- degrees added at full freefall speed
 S.SHAKE=.035          -- radians, the jolt at deploy
 -- The drop starts in white (owner, Dec 6: "just make it fade to white for a
--- while as it loads teh ground, and then you fall down"). Leaving the deck
--- the screen goes white over `fadeIn`; you sink at `fall` studs/s under it
--- while the ground streams in and the dig field builds round where you will
--- land (at least `hold` seconds, `max` at most) and the sky becomes the day
--- sky; then it clears over `fadeOut` and the freefall begins.
-S.WHITE={fadeIn=.35,hold=1.3,max=4,fadeOut=.7,fall=10}
+-- while as it loads teh ground, and then you fall down"; later "the player
+-- should not slow down nor should it fade out instantly, give it some
+-- time"). From the press on the hatch the screen goes white over `fadeIn`
+-- while you fall at full speed; it stays while the ground streams in and the
+-- dig field builds round where you will land (at least `hold` seconds, never
+-- more than `max` from the press) and the sky becomes the day sky; then it
+-- clears slowly over `fadeOut`.
+S.WHITE={fadeIn=.8,hold=.5,max=2.2,fadeOut=1.3}
 -- The camera's weight in the fall (owner, Dec 4 later: "when falling the
 -- camera should lag behind a bit, and when the parachute is deployed the
 -- camera slows much less than the player so the player gets closer to the
@@ -391,6 +427,30 @@ function S.fall(D,player)
  local whiteFrame=Instance.new('Frame');whiteFrame.Size=UDim2.fromScale(1,1);whiteFrame.BorderSizePixel=0
  whiteFrame.BackgroundColor3=Color3.new(1,1,1);whiteFrame.BackgroundTransparency=1;whiteFrame.Active=false;whiteFrame.Parent=whiteGui
  whiteGui.Parent=player:WaitForChild('PlayerGui')
+ local function startWhite(pos)
+  white.at=os.clock();white.out=nil;white.ready=false
+  local mark=white.at
+  local under=Vector3.new(pos.X,D.GROUND,pos.Z)
+  task.spawn(function()
+   pcall(function() player:RequestStreamAroundAsync(under,3) end)
+   if white.at==mark then white.ready=true end
+  end)
+ end
+ -- The hatch (S.mountHatch): your press opens the glass for you alone.
+ game:GetService('ProximityPromptService').PromptTriggered:Connect(function(prompt,who)
+  if prompt.Name~='DropHatch' or who~=player then return end
+  local glass=prompt.Parent
+  local ch=player.Character
+  local hr=ch and ch:FindFirstChild('HumanoidRootPart') :: BasePart?
+  if not (glass and glass:IsA('BasePart') and hr) then return end
+  -- (standing on its edge: a step in, so the floor round it does not catch you)
+  local flat=Vector3.new(hr.Position.X-glass.Position.X,0,hr.Position.Z-glass.Position.Z)
+  local inside=S.HATCH.r-2
+  if flat.Magnitude>inside then hr.CFrame+=flat.Unit*(inside-flat.Magnitude) end
+  glass.CanCollide=false;prompt.Enabled=false
+  task.delay(S.HATCH.open,function() glass.CanCollide=true;prompt.Enabled=true end)
+  if not white.at then startWhite(hr.Position) end
+ end)
  local function stow()
   local m,h=chute,hip
   chute,weld,hip=nil,nil,nil
@@ -479,18 +539,8 @@ function S.fall(D,player)
   if state=='none' then
    if pos.Y<D.STATION.y-6 and D.inSky(pos.Y) and v.Y<-1 and above>S.DEPLOY_AT+30 then
     state='freefall';baseFov=camera.FieldOfView;spring=false;fov.x,fov.v=0,0
-    white.at=os.clock();white.out=nil;white.ready=false
-    local under=Vector3.new(pos.X,D.GROUND,pos.Z)
-    task.spawn(function()
-     pcall(function() player:RequestStreamAroundAsync(under,3) end)
-     white.ready=true
-    end)
+    if not white.at then startWhite(pos) end -- (off the deck's edge: no hatch press)
    else return end
-  end
-  if state=='freefall' and white.at and not white.out then
-   -- under the white: a slow sink, nothing else, until it clears
-   hr.AssemblyLinearVelocity=Vector3.new(v.X*(1-math.min(1,dt*3)),-W.fall,v.Z*(1-math.min(1,dt*3)))
-   return
   end
   if state=='freefall' then
    local vy=math.max(v.Y-(S.FREEFALL_ACCEL-workspace.Gravity)*dt,-S.FREEFALL)

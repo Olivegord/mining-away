@@ -3657,6 +3657,7 @@ end
 -- Testers (owner, Dec 3: "a test button to get back the default loadout";
 -- the HUD's RESET): out of the intro for good, every drone wearing its shell
 -- and flying, the free helper shells back. Money, gear and items stay.
+scene.TEST_CREW={miners=2,helpers={'Vacuum','Seller','Charger'}}
 function scene.defaultLoadout(p)
  if p.player:GetAttribute('MA_TestingEnabled')~=true then return end
  local profile=data(p)
@@ -3667,14 +3668,43 @@ function scene.defaultLoadout(p)
   table.clear(profile.items.bare)
   -- (the balls those parked miners left go with them)
   local bodies=profile.items.bodies
-  if type(bodies)=='table' then for i=#bodies,1,-1 do if bodies[i].crew then table.remove(bodies,i) end end end
+  if type(bodies)=='table' then
+   for i=#bodies,1,-1 do
+    -- (its Mining Shell goes back on it, out of the backpack)
+    if bodies[i].crew then table.remove(bodies,i);profile.items.mining=math.max(0,(tonumber(profile.items.mining) or 0)-1) end
+   end
+  end
+ end
+ -- The test crew (owner, Dec 6: "when there is the test crew have 2 lasers,
+ -- 1 vacuum, puller, charger"): the first two miners fly, any others are
+ -- parked as bare balls (their Mining Shells in the backpack: put one back on
+ -- in the bay); the helper bodies are one Vacuum, one Seller (the puller) and
+ -- one Charger, a spare shell given where none is owned.
+ do
+  local Items=Shops.Items
+  local gear=scene.itemGear(p)
+  local bodies=Items.bodies(profile,gear)
+  local s=Items.state(profile)
+  s.bare=type(s.bare)=='table' and s.bare or {}
+  s.extra=type(s.extra)=='table' and s.extra or {}
+  for i=#bodies,1,-1 do table.remove(bodies,i) end
+  s.mining=tonumber(s.mining) or 0
+  for i,owned in ipairs(profile.fleet) do
+   if i>scene.TEST_CREW.miners and #bodies<Items.MAX_BODIES-#scene.TEST_CREW.helpers then
+    s.bare[owned.id]=true;table.insert(bodies,{crew=owned.id});s.mining+=1
+   end
+  end
+  for _,shell in ipairs(scene.TEST_CREW.helpers) do
+   if (gear[shell] or 0)+(s.extra[shell] or 0)<1 then s.extra[shell]=1 end
+   table.insert(bodies,{shell=shell})
+  end
  end
  p.dirty=true;p.publishDirty=true
  p.player:SetAttribute('MA_TutorialTest',nil)
  rebuildFleet(p)
  scene.tutorialTick(p)
  if scene.helpers then scene.helpers:sync(p) end
- notice(p,'Intro off  ·  every drone flying')
+ notice(p,'Test crew  ·  2 lasers, vacuum, puller, charger')
 end
 -- The intro's step while it runs (1 dig, 2 sell, 3 shell, 4 equip, 5 dig
 -- again; Profile.TUTORIAL_DONE), else nil. What it has opened: the sell

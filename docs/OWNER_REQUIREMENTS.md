@@ -1,3 +1,9 @@
+## December 6 (night) — the drop hatch, the white, the test crew
+
+"ok also for the drop down fade the player should not slow down nor should it fade out instantly, give it some time."; "also for dropping down, the hole should be smaller and plugged with a glass cylicnder. you press a prompt to drop and then you fall through"; "also when there is the test crew have 2 lasers, 1 vacuum, puller, charger".
+
+Read: the way down is a glass plug in a small hole with a press prompt; pressing it drops you through. You fall at full speed under the white, which comes in and clears slowly. The tester's default loadout (RESET) is two mining drones, a vacuum drone, a puller (Seller) and a charger.
+
 ## December 6 (later) — drone merges, cores, shell rarities
 
 "work on drone merges. so basically you unlock the merge machine after you get like 4 drones. and it lets you merge drone cores into a different colored core. so the first core is obviously white. then you get yellow, red cores by merging. the reason this is significant is that after you unlock drone merging in the shell shop teh amount of cores each drone needs is shown there with large circles. so the current shells only need 1 core. and then later ones need 2, 4 etc. add all the shells from blender into the shop. also give each drone a rarity, regardless of this. so even if they require the same amount of cores it can still be rarer. look at grow a garden shop for this".
