@@ -274,7 +274,7 @@ do
 	end
 	-- Columns around the back half.
 	for i = 0, 4 do
-		local angle = rad(90 + i * 45)
+		local angle = rad(i * 45)
 		local x, z = math.cos(angle) * 4.6, math.sin(angle) * 4.6 + 0.6
 		b.column('Column', 0.6, 7.2, at(x, 4.3, z), WHITE)
 	end

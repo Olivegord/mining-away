@@ -1,3 +1,18 @@
+## December 6 — every hub station gets its own model
+
+Owner: "we cant have every shop have the same model." On the live sky-station hub (shared Edit, place 124078027733625; this map is newer than `build/DRONE_GAME.rbxl` in Git), the Quartz Workshop and Star Shop were the same mirrored block pile, Pack and Sell shared the same cube-ring-cap kit, and the Drone Printer and Prestige were plain 10×3×10 boxes.
+
+`tools/studio_station_models.lua` (run in Edit through the Roblox Studio MCP) builds `Map.StationModels` with six distinct models, 198 anchored parts, each facing the hub from its `HubSquare` slab:
+
+- **QuartzWorkshop** (VacuumSlab): open workbench booth, pegboard of tools, quartz crystal cluster, teal awning. The Quartz Workshop board sits on its roof.
+- **StarShop** (CrewSlab): round pavilion, curved gold counter, violet stepped dome, gold five-point star. The Star Shop board hangs under the roof.
+- **PackCounter** (PackSlab): teal card machine with slot, screen and coin button, three fanned rarity cards, stacked delivery crates.
+- **SellSmelter** (SellSlab): furnace with glowing mouth, hopper of ore, smoking chimney, coin chute and coin pile.
+- **DronePrinter** (PrinterSlab): gantry printer with glowing bed grid, nozzle carriage, half-printed drone and filament spool.
+- **PrestigePortal** (PrestigeSlab): stepped plinth, purple segmented ring with a glowing veil, floating crown.
+
+Nothing was deleted. The old kit (`SellStations.Vacuum/Crew/Pack/Sell`) moved to `ServerStorage.StationKitArchive`; the Printer and PrestigeStation boxes are transparent (old value in `StationModelsOriginalTransparency`); prompts, host parts and labels are unchanged. Set `MODE = 'revert'` at the top of the script to restore the old state. Verified by Edit screenshots only; not seen in Play, and the canonical file in Git was not refreshed (it predates the sky station). Not published.
+
 ## November 23 — dig field: chunks look like the ground; dig right up to the hub
 
 Owner, after Play: loaded chunks turned entirely blue ("they should look the same"), and at the edge of a loaded chunk the drones would not mine past it.
