@@ -333,6 +333,7 @@ end
 -- ShopView.gear on that shop's shelf.
 Stands.STORE_SLABS={Basic='VacuumSlab',Advanced='CrewSlab',Expert='PackSlab',Master='PrestigeSlab'}
 Stands.STORE_DECOR={Basic='Vacuum',Advanced='Crew'}
+Stands.STORE_STANDS={Basic='QuartzWorkshop',Advanced='StarShop',Expert='PackCounter',Master='PrestigePortal'}
 function Stands.storeStation(map,st,existing)
  local slab=map:FindFirstChild(Stands.STORE_SLABS[st.id],true)
  if not (slab or existing) then return nil end
@@ -501,6 +502,12 @@ storeKiosks=function(map,stations)
   if not building then continue end
   local decor=Stands.STORE_DECOR[st.id]
   if decor then retire(map,station,decor) end
+  -- The hand-built stand on the same slab (tools/studio_station_models.lua,
+  -- Map.StationModels) goes in play (owner, Dec 6: "hide old stands"); the
+  -- authored map keeps it.
+  local models=map:FindFirstChild('StationModels')
+  local stand=models and models:FindFirstChild(Stands.STORE_STANDS[st.id])
+  if stand then stand:Destroy() end
   atCounter(station,building)
  end
  local slab=map:FindFirstChild('StockSlab',true)
