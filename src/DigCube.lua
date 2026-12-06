@@ -504,7 +504,10 @@ D.LANDMARKS={
  {name='Pillars',kind=1,at={-700,500},w=150,front=56,back=70}, -- two leaning notched pillars, fallen slabs, small ruins, a Ruby biome (tools/studio_pillars.lua)
  {name='Lancets',kind=5,at={-450,-450},w=80,front=56,back=42}, -- a gothic window frame and its smaller twin, a Quartz biome (tools/studio_lancets.lua)
  {name='Colonnade',kind=6,at={-700,120},w=140,front=84,back=38}, -- the ruined arches, a Violet biome (tools/studio_colonnade.lua)
- {name='Aqueduct',kind=6,at={-700,-300},w=180,front=34,back=34}, -- a broken arcade of banded columns, another Violet biome (tools/studio_aqueduct.lua)
+ -- (Owner, Dec 6: "rework locations. move one of the big structures to
+ -- ruby": the aqueduct goes back to Ruby, next to the pillars, so the
+ -- ground open for testing has a big one too; Violet keeps the colonnade.)
+ {name='Aqueduct',kind=1,at={-700,-300},w=180,front=34,back=34}, -- a broken arcade of banded columns, another Ruby biome (tools/studio_aqueduct.lua)
  {name='StarSpires',kind=8,at={850,-850},w=110,front=110,back=110}, -- black spires and glowing stars, a Diamond biome (tools/studio_star_spires.lua)
  -- (Owner, Dec 6, of the broken arch: "this can also be used anywhere
  -- really": last, so it takes whatever biome the others left.)
