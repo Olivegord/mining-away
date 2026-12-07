@@ -120,8 +120,8 @@ do
  -- flare when you look at the sun.
  ok,err=pcall(Presentation.Bench.new,player,soundscape)
  if not ok then warn('[Bench] '..tostring(err)) end
- ok,err=pcall(Shops.HoverBike.drive,player)
- if not ok then warn('[HoverBike] '..tostring(err)) end
+ ok,err=pcall(Shops.RollerMount.client,player) -- (the Roller you ride, Dec 6; the hover bike is gone)
+ if not ok then warn('[Roller] '..tostring(err)) end
  -- The sky station (Dec 3): freefall and a parachute; space up top; your pad lights as it lifts you.
  if DigCubeView.DigCube.HUB_GROUND_R<=0 then
   ok,err=pcall(Shops.SkyStation.fall,DigCubeView.DigCube,player)
@@ -435,7 +435,7 @@ do
   local a=part.Parent
   while a and a~=map do
    local n=a.Name
-   if n:sub(-5)=='Kiosk' or n=='HoverBike' or n=='PlotRing' or n=='LegendaryPreviewStand' then return true end
+   if n:sub(-5)=='Kiosk' or n=='Rollers' or n=='PlotRing' or n=='LegendaryPreviewStand' then return true end
    -- (Blind playtest, Dec 5: walking back in from the plot decks, the ring's
    -- low outer wall stood between you and the camera, pulled it into first
    -- person and held it there. It is low enough to see over.)

@@ -224,7 +224,7 @@ local MESHES={Seller={name='Puller',scale=1,origin=CFrame.new(0,.053,0),box=Vect
  Shard={name='Shard',scale=1,origin=CFrame.new(0,.53,0),box=Vector3.new(2.64,2.73,2.64)},
  Visor={name='Visor',scale=1,origin=CFrame.new(0,-.04,0),box=Vector3.new(2.75,2.31,2.87)}}
 local CORE_COLOR={Color3.fromRGB(255,255,255),Color3.fromRGB(255,208,56),Color3.fromRGB(255,86,72)} -- Items.CORES
-local SHAPE={Seller='Seller',Vacuum='Vacuum',Research='Twin',Charger='Plated'}
+local SHAPE={Seller='Seller',Vacuum='Vacuum',Research='Twin',Charger='Cradle'} -- (Dec 6: the charger wears the Cradle; Plated is the Roller's)
 -- The vacuum's iris (tools/blender_vacuum_tetra.py): N blades, blade i
 -- turning OPEN radians about its pivot on a ring of R at Y (each a little
 -- higher, DY); its mouth is MOUTH under the model's origin.

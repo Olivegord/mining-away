@@ -318,18 +318,25 @@ I.MERGE_AT=4
 I.SHELL={
  Vacuum={job='Vacuum',power=1,cores=1,gear='vacbot',model='Vacuum'},
  Seller={job='Seller',power=1,cores=1,gear='seller',model='Puller'},
- Charger={job='Charger',power=1,cores=1,gear='charger',model='Plated'},
+ -- (Owner, Dec 6: "replace the charger with the current 2x puller": the
+ -- charger wears the Cradle; its old Plated shell is the Roller's.)
+ Charger={job='Charger',power=1,cores=1,gear='charger',model='Cradle'},
  Research={job='Research',power=1,cores=1,gear='research',model='Twin'},
  Mining={job='Mining',power=1,cores=1,gear='mshell',model='Laser'},
  Cradle={job='Seller',power=2,cores=2,gear='cradle',model='Cradle',variant=true},
  Visor={job='Vacuum',power=2,cores=2,gear='visor',model='Visor',variant=true},
  Split={job='Research',power=2,cores=2,gear='split',model='Split',variant=true},
  Shard={job='Vacuum',power=4,cores=4,gear='shard',model='Shard',variant=true},
+ -- (Owner, Dec 6: "use the current charger shell and make it a 2 core one.
+ -- this will replace the hoverboard. this drone will be a very large drone
+ -- that rolls on the ground and the player sits on top": no helper; a body
+ -- wearing it gives you your Roller, Shops.RollerMount.)
+ Roller={job='Roller',power=1,cores=2,gear='roller',model='Plated'},
 }
-I.HELPER_ORDER={'Vacuum','Seller','Charger','Research','Cradle','Visor','Split','Shard'}
-I.HELPER_SHELL={Vacuum=true,Seller=true,Charger=true,Research=true,Cradle=true,Visor=true,Split=true,Shard=true}
+I.HELPER_ORDER={'Vacuum','Seller','Charger','Research','Cradle','Visor','Split','Shard','Roller'}
+I.HELPER_SHELL={Vacuum=true,Seller=true,Charger=true,Research=true,Cradle=true,Visor=true,Split=true,Shard=true,Roller=true}
 I.SHELLS={Vacuum={color={124,214,96}},Seller={color={255,196,64}},Charger={color={90,200,255}},Research={color={120,220,90}},Mining={color={174,170,165}},
- Cradle={color={255,170,60}},Visor={color={96,226,140}},Split={color={150,236,120}},Shard={color={60,220,170}}}
+ Cradle={color={255,170,60}},Visor={color={96,226,140}},Split={color={150,236,120}},Shard={color={60,220,170}},Roller={color={236,236,232}}}
 -- A shell's job ('Bare' for none).
 function I.job(shell)
  local def=shell and I.SHELL[shell]
@@ -358,7 +365,7 @@ end
 function I.gearShells(level,noFree)
  local free=noFree and 0 or 1
  return {Vacuum=free+level('vacbot'),Seller=free+level('seller'),Charger=level('charger'),Research=free+level('research'),
-  Cradle=level('cradle'),Visor=level('visor'),Split=level('split'),Shard=level('shard')}
+  Cradle=level('cradle'),Visor=level('visor'),Split=level('split'),Shard=level('shard'),Roller=level('roller')}
 end
 -- Every helper shell owned (bought and spare).
 function I.ownedShells(profile,gear)

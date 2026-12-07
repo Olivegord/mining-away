@@ -68,10 +68,10 @@ local function words(F,parent,text,size,props)
  local t=F.text(parent,text,size,INK,props);t.FontFace=props and props.FontFace or F.HEAVY
  return t
 end
-local ORDER={Research=1,Split=1,Vacuum=2,Visor=2,Shard=2,Seller=3,Cradle=3,Charger=4,Bare=5}
+local ORDER={Research=1,Split=1,Vacuum=2,Visor=2,Shard=2,Seller=3,Cradle=3,Charger=4,Roller=4,Bare=5}
 local NAMES={Research='RESEARCH',Vacuum='VACUUM',Seller='SELLER',Charger='CHARGER',Mining='MINER',Bare='BARE',
- Cradle='CRADLE',Visor='VISOR',Split='SPLIT',Shard='SHARD'}
-local SHELL_ORDER={'Research','Vacuum','Seller','Charger','Cradle','Visor','Split','Shard','Mining'}
+ Cradle='CRADLE',Visor='VISOR',Split='SPLIT',Shard='SHARD',Roller='ROLLER'}
+local SHELL_ORDER={'Research','Vacuum','Seller','Charger','Cradle','Visor','Split','Shard','Roller','Mining'}
 -- Cores (Items.CORES; owner, Dec 6): a drone's core is drawn as circles in
 -- its colour, as many as it is worth: one white, two yellow, four red.
 local ITEMS -- (ctx.items, set in B.new: what fits what)
@@ -151,8 +151,8 @@ end
 -- (Owner, Dec 5: "make sure the mining drone has the actual model and the
 -- charger has one of the new ones": the Mining Shell is the miner's own
 -- model, Laser, not a grey cube; the charger is Plated.)
-local SHELL_MODEL={Vacuum='Vacuum',Seller='Puller',Research='Twin',Charger='Plated',Mining='Laser',
- Cradle='Cradle',Visor='Visor',Split='Split',Shard='Shard'}
+local SHELL_MODEL={Vacuum='Vacuum',Seller='Puller',Research='Twin',Charger='Cradle',Mining='Laser',
+ Cradle='Cradle',Visor='Visor',Split='Split',Shard='Shard',Roller='Plated'} -- (Dec 6: the charger wears the Cradle, the Roller the Plated)
 local function shell(kind)
  if kind=='Drone' then return core() end
  local meshes=RS:FindFirstChild('DroneMeshes')

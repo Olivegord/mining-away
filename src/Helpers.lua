@@ -134,9 +134,15 @@ function H:sync(p: any)
   local core=self.ctx.bodyCore and self.ctx.bodyCore(p,h.index) or 1
   if want[h.index]~=h.shell or h.core~=core or kept[h.index] then self:retire(h);table.remove(rec.list,i) else kept[h.index]=true end
  end
+ -- (A Roller shell makes no helper: its body is your ride, Shops.RollerMount,
+ -- one however many you wear.)
+ local rollers=0
  for index,shell in ipairs(want) do
-  if not kept[index] then table.insert(rec.list,self:spawn(p,shell,index)) end
+  local def=self.ctx.shellDef and self.ctx.shellDef(shell)
+  if def and def.job=='Roller' then rollers+=1
+  elseif not kept[index] then table.insert(rec.list,self:spawn(p,shell,index)) end
  end
+ if self.ctx.rollers then self.ctx.rollers(p,rollers) end
 
  table.sort(rec.list,function(a,b) return a.index<b.index end)
 end
@@ -190,6 +196,7 @@ function H:remove(p: any)
  if not rec then return end
  for _,h in ipairs(rec.list) do self:retire(h) end
  self.players[p]=nil
+ if self.ctx.rollers then self.ctx.rollers(p,0) end
 end
 
 ------------------------------------------------------------------ motion

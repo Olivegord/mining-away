@@ -1233,17 +1233,17 @@ do
  else warn('[Merge Machine] '..tostring(station)) end
 end
 if scene.converter then task.spawn(ShopStands.sellKiosk,scene.map,scene.converter) end
--- The hover bike beside spawn (owner, Nov 27): a flat rock with a square chair.
--- Since Dec 3 spawn is up on the sky station: the bike waits on the ground
--- by the middle extraction pad, where you land.
+-- The Roller (owner, Dec 6: "this will replace the hoverboard"; Shops.RollerMount):
+-- no bike at spawn any more. A body wearing a Roller shell gives you a big
+-- ball to ride that rolls after you (scene.helpers' `rollers`). While you
+-- are up on the sky station it waits on the ground by the middle extraction
+-- pad, where the bike was, and comes to you when you land.
 scene.skyHub=Config.DigCube.HUB_GROUND_R<=0
-do local ok,err=pcall(function()
- if scene.skyHub then
-  Shops.HoverBike.mount(scene.map,Vector3.new(-14,Config.DigCube.GROUND+2,10),Vector3.new(0,0,1))
- else
-  local sp=workspace:FindFirstChildWhichIsA('SpawnLocation',true);Shops.HoverBike.mount(scene.map,scene.spawnPosition or home,sp and sp.CFrame.LookVector or Vector3.new(0,0,-1))
- end
-end);if not ok then warn('[HoverBike] '..tostring(err)) end end
+do local ok,res=pcall(Shops.RollerMount.serve,{parent=scene.map,
+ park=scene.skyHub and Vector3.new(-14,Config.DigCube.GROUND+2,10) or (scene.spawnPosition or home),
+ inSky=function(y) return Config.DigCube.inSky(y) end})
+ if ok then scene.rollers=res else warn('[Roller] '..tostring(res)) end
+end
 -- The extraction pads (Shops.SkyStation): the way back up to the station.
 if scene.skyHub then local ok,err=pcall(Shops.SkyStation.mount,Config.DigCube,scene.map);if not ok then warn('[SkyStation] '..tostring(err)) end end
 -- The ground sell station by the middle pad (owner, Dec 4; DigCube.SELL): you, towed
@@ -10912,6 +10912,8 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  sourceFor=function(p,index) return Shops.Items.gadgetOf(data(p),index,scene.itemGear(p)) end,
  bodies=function(p) return scene.itemBodies(p) end,
  shellDef=function(shell) return Shops.Items.SHELL[shell] end,
+ -- (Bodies wearing a Roller shell: your ride, Shops.RollerMount.)
+ rollers=function(p,n) if scene.rollers then scene.rollers.own(p.player,n>0) end end,
  bodyCore=function(p,index) local body=Shops.Items.bodies(data(p),scene.itemGear(p))[index];return Shops.Items.coreLevel(body) end,
  itemRoom=function(p,kind) return Shops.Items.room(data(p),kind,scene.itemComing(p.player.UserId,kind)) end,
  giveItem=function(p,kind) return healthy(p) and scene.itemGive(p,kind,'research') end,

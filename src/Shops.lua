@@ -262,6 +262,8 @@ S.GEAR={
  {id='visor',tab='Crew',title='Visor Shell',blurb='Vacuums rock twice as fast',stat='Visor shells',unit='',icon='suction',color={96,226,140},max=3,cost=1800,growth=1,value=function(l) return l end},
  {id='split',tab='Crew',title='Split Shell',blurb='Copies a formula twice as fast',stat='Split shells',unit='',icon='rotors',color={150,236,120},max=3,cost=4000,growth=1,value=function(l) return l end},
  {id='shard',tab='Crew',title='Shard Shell',blurb='Vacuums rock four times as fast',stat='Shard shells',unit='',icon='suction',color={60,220,170},max=2,cost=12000,growth=1,value=function(l) return l end},
+ -- (Dec 6: the big ball you ride, in place of the hover bike: Shops.RollerMount.)
+ {id='roller',tab='Crew',title='Roller Shell',blurb='A big ball drone you ride',stat='Roller shells',unit='',icon='rotors',color={236,236,232},max=1,cost=2500,growth=1,value=function(l) return l end},
 }
 -- The shops (owner, Dec 3: "rework the shops. taking a page from the
 -- beeswarm research ... the items are BOUGHT in the shops and are the
@@ -543,6 +545,8 @@ S.STOCK={
  {id='Visor',cores=2,gear='visor',title='Visor Shell',blurb='Vacuums rock twice as fast',price=1800,chance=.4,qty={1,2},tier=3},
  {id='Split',cores=2,gear='split',title='Split Shell',blurb='Copies a formula twice as fast',price=4000,chance=.12,qty={1,1},tier=5},
  {id='Shard',cores=4,gear='shard',title='Shard Shell',blurb='Vacuums rock four times as fast',price=12000,chance=.06,qty={1,1},tier=6},
+ -- (after: the shell whose first purchase opens it, instead of the line above.)
+ {id='Roller',cores=2,gear='roller',after='Research',title='Roller Shell',blurb='A big ball drone you ride. It rolls after you',price=2500,chance=.5,qty={1,1},tier=3},
 }
 S.STOCK_TIERS={{name='Common',color={255,255,255}},{name='Uncommon',color={96,232,110}},{name='Rare',color={76,182,255}},{name='Epic',color={184,110,255}},
  {name='Legendary',color={255,196,56}},{name='Mythic',color={255,92,196}}}
@@ -616,7 +620,7 @@ function S.stockLocked(p,id)
  if not (p and p.newStart==true) then return false end
  for i,line in ipairs(S.STOCK) do
   if line.id==id then
-   local before=S.STOCK[i-1]
+   local before=line.after and S.STOCK_BY_ID[line.after] or S.STOCK[i-1]
    return before~=nil and S.gearLevel(p,before.gear)<1
   end
  end
