@@ -8634,6 +8634,19 @@ function scene.digCollectRubble(p,payload)
    if gone then table.remove(list,i) end
   end
  end
+ -- A vacuum streak ended (DigCubeView streakBonus): its bonus units are
+ -- allowed on top of the pieces, bounded by the run this server has paid
+ -- (p.vacRun, the streak's pieces) and one claim a second.
+ local bonus=payload.bonus
+ if type(bonus)=='table' and now>=(p.vacBonusAt or 0) then
+  local n,units=tonumber(bonus.n),tonumber(bonus.units)
+  if n and units and n==n and units==units and n>0 and units>0 then
+   local allowed=DigCube.vacBonus(math.min(math.floor(n),(p.vacRun or 0)+20))
+   local grant=math.min(math.floor(units),allowed)
+   if grant>0 then p.rubbleCredit=(p.rubbleCredit or 0)+grant end
+   p.vacRun=0;p.vacBonusAt=now+1
+  end
+ end
  local total=tonumber(payload.total)
  if total and total==total and total<math.huge then
   -- Never more than the piles this player actually emptied (a made-up
@@ -8641,6 +8654,9 @@ function scene.digCollectRubble(p,payload)
   local owed=math.min(math.floor(total)-(p.rubbleUnits or 0),RUBBLE_REPORT_MAX,math.floor(p.rubbleCredit or 0))
   if owed>0 then
    p.rubbleCredit-=owed
+   -- (The streak's run: what its bonus may be counted on.)
+   if now-(p.vacRunAt or -math.huge)>DigCube.VAC_KEEP+3 then p.vacRun=0 end
+   p.vacRun=(p.vacRun or 0)+owed;p.vacRunAt=now
    p.rubbleUnits=(p.rubbleUnits or 0)+owed;p.publishDirty=true
    local rock=p.rubbleLast
    if rock then scene.digDustAdd(p,rock,owed) end

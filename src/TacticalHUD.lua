@@ -785,6 +785,21 @@ local MARK_GAP=.6
 -- before it ended) glides there (GLIDE per second) instead of teleporting.
 local REVEAL=.3
 local GLIDE=16
+-- The vacuum streak's bonus (owner, Dec 6: "you get a bonus in your bar.
+-- this looks like a portion of the bar getting hihglighted, then fire
+-- particles fill it up really fast with a fire sound and the colro of your
+-- streak and thats that! fire particles are squares btw"). DigCubeView's
+-- streakBonus names it on this client (MA_VacBonus serial|units|tier) and
+-- adds its units to the bag's count; here the rock is held short of them
+-- while the place they will take at its front edge lights up in the
+-- streak's colour (BONUS_LIT: an outlined block opening from the left),
+-- then a front of square flames runs across and fills it (BONUS_FILL, with
+-- the fire sound, played by streakBonus at BONUS_LIT), and it cools to the
+-- rock's colour as the rock takes it over (BONUS_COOL). Tier colours match
+-- DigVacuum TIER_LOOK.
+local BONUS_LIT,BONUS_FILL,BONUS_COOL=.35,.34,.6
+local BONUS_TIER={[0]=Color3.fromRGB(240,236,246),Color3.fromRGB(255,206,46),Color3.fromRGB(255,72,72),Color3.fromRGB(70,160,255),Color3.fromRGB(255,255,255)}
+local FIRE_SPARKS=70
 local function easeOut(u: number): number u=math.clamp(u,0,1);return 1-(1-u)^3 end
 -- A chunk of the bag on the move: crawling diagonal lines over its rock,
 -- which fills it top down (in) or drains it (out). The same block draws
@@ -1023,6 +1038,25 @@ function HUD:animate(dt)
  local server=tonumber(me:GetAttribute('MA_RubbleUnits')) or 0
  local mine=tonumber(me:GetAttribute('MA_RubbleMine')) or server
  local live=math.clamp(units+math.max(0,mine-server),0,t.capacity)
+ -- A streak's bonus (BONUS_*): held off the rock until its fire has filled
+ -- its place, then handed to the rock at once (the flames already stand
+ -- there, so it does not grow into it a second time).
+ self.bonuses=self.bonuses or {}
+ do
+  local raw=me:GetAttribute('MA_VacBonus')
+  if type(raw)=='string' and raw~=self.bonusRaw then
+   self.bonusRaw=raw
+   local _,n,tier=string.match(raw,'^(%d+)|(%d+)|(%d+)$')
+   if n and tonumber(n)>0 then table.insert(self.bonuses,{units=tonumber(n),tier=math.clamp(tonumber(tier) or 0,0,4),at=now}) end
+  end
+  for _,b in ipairs(self.bonuses) do
+   if now-b.at<BONUS_LIT+BONUS_FILL then live=math.max(0,live-b.units)
+   elseif not b.released then
+    b.released=true
+    if self.bagRock and not reduced then self.bagRock.x+=b.units end
+   end
+  end
+ end
  -- The bag's units and the server's rubble count replicate as two
  -- attributes; held for a moment, a frame between them never reads as the
  -- bag dropping. A sale (the bag's own units falling) shows at once.
@@ -1143,6 +1177,7 @@ function HUD:animate(dt)
   lip.Visible=not t.limitless and glow>.01 and e1-e0>=6
   lip.Position=UDim2.fromOffset(e1-3,Y);lip.Size=UDim2.fromOffset(3,barH);lip.BackgroundTransparency=1-.6*glow
  end
+ self:stepBonus(now,dt,x1,per,barW,barH,Y,rockColor,reduced,t.limitless)
  -- (Owner, Nov 30 later: "when a segment is leaving keep the outline of
  -- the bar behind it" and "make the bg only appear AFTER it turns white,
  -- with a bit of fade".) Where a chunk has gone out, the see-through track
@@ -1348,6 +1383,106 @@ function HUD:animate(dt)
  local pop=label:FindFirstChild('Pop') :: UIScale?
  if not pop then local made=Instance.new('UIScale');made.Name='Pop';made.Parent=label;pop=made end
  ;(pop :: UIScale).Scale=math.max(.5,num.pop.x)
+end
+-- The streak bonuses in the bar (BONUS_*): `front` is the rock's front edge
+-- in pixels (held short of every bonus still burning in).
+function HUD:stepBonus(now: number,dt: number,front: number,per: number,barW: number,barH: number,Y: number,rock: Color3,reduced: boolean,limitless: boolean?)
+ local list=self.bonuses
+ if not list then return end
+ local z=self.cargo.ZIndex+8
+ local sparks=self.fireSparks
+ if not sparks then
+  sparks={}
+  for k=1,FIRE_SPARKS do
+   local f=frame(self.cargo,'Flame',V.white);f.AnchorPoint=Vector2.new(.5,.5);f.Visible=false;f.ZIndex=z+2
+   sparks[k]={f=f,life=0}
+  end
+  self.fireSparks=sparks;self.fireEmit=0
+ end
+ local function spark(x: number,y: number,color: Color3,up: number)
+  for _,sp in ipairs(sparks) do
+   if sp.life<=0 then
+    sp.life=.28+math.random()*.4;sp.age=0;sp.x=x;sp.y=y
+    sp.vx=(math.random()-.3)*60;sp.vy=-up*(.5+math.random())
+    sp.size=4+math.random()*7;sp.rot=math.random()*90;sp.spin=(math.random()-.5)*400
+    sp.color=color;sp.f.BackgroundColor3=color
+    return
+   end
+  end
+ end
+ -- Later bonuses stand after earlier ones still burning.
+ local cursor=front
+ local done={}
+ for i,b in ipairs(list) do
+  local age=now-b.at
+  local w=b.units*per
+  -- Before it is the rock's, it stands after the rock; then over its end.
+  local x0
+  if b.released then x0=b.x0 or (front-w) else x0=cursor;cursor+=w end
+  b.x0=x0
+  local color=BONUS_TIER[b.tier] or BONUS_TIER[1]
+  if not b.box then
+   local box=frame(self.cargo,'Bonus',color);box.ZIndex=z;box.ClipsDescendants=true
+   local stroke=Instance.new('UIStroke');stroke.Name='Lit';stroke.Thickness=3;stroke.Color=color
+   stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.LineJoinMode=Enum.LineJoinMode.Miter;stroke.Parent=box
+   local fire=frame(box,'Fire',color);fire.ZIndex=z+1
+   local grad=Instance.new('UIGradient');grad.Parent=fire
+   b.box,b.stroke,b.fire,b.grad=box,stroke,fire,grad
+  end
+  local a=math.floor(math.clamp(x0,0,barW)+.5)
+  local full=math.max(0,math.floor(math.clamp(x0+w,0,barW)+.5)-a)
+  local open=reduced and 1 or easeOut(age/(BONUS_LIT*.6))
+  b.box.Visible=not limitless and full>0
+  b.box.Position=UDim2.fromOffset(a,Y);b.box.Size=UDim2.fromOffset(math.max(1,math.floor(full*open+.5)),barH)
+  -- Lit: see-through in its colour, pulsing, outlined.
+  local pulse=.5+.5*math.sin(age*26)
+  local fill=math.clamp((age-BONUS_LIT)/BONUS_FILL,0,1)
+  local cool=math.clamp((age-BONUS_LIT-BONUS_FILL)/BONUS_COOL,0,1)
+  b.box.BackgroundTransparency=age<BONUS_LIT and .62-.18*pulse or 1
+  b.stroke.Transparency=smooth(cool)
+  b.stroke.Color=color:Lerp(V.white,age<BONUS_LIT and .35*pulse or 0)
+  -- Filled from the left by the flames' front; then cooling to the rock.
+  local fw=math.floor(full*(reduced and (fill>0 and 1 or 0) or fill*fill*(3-2*fill))+.5)
+  b.fire.Visible=fw>0
+  b.fire.Size=UDim2.fromOffset(fw,barH)
+  local hot=color:Lerp(V.white,.55)
+  b.grad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(rock,smooth(cool))),ColorSequenceKeypoint.new(.82,color:Lerp(rock,smooth(cool))),
+   ColorSequenceKeypoint.new(1,(fill<1 and hot or color):Lerp(rock,smooth(cool)))})
+  if not reduced and not limitless and fill>0 and fill<1 then
+   -- The front: a burst of square flames climbing off it.
+   self.fireEmit=(self.fireEmit or 0)+dt*260
+   while self.fireEmit>=1 do
+    self.fireEmit-=1
+    local c=math.random()<.3 and V.white or (math.random()<.5 and color or color:Lerp(Color3.fromRGB(255,170,40),.35))
+    spark(a+fw+(math.random()-.7)*10,Y+math.random()*barH,c,140)
+   end
+  elseif not reduced and not limitless and cool>0 and cool<.7 and math.random()<dt*30*(1-cool) then
+   -- Embers off the filled block as it cools.
+   spark(a+math.random()*full,Y+barH*.3,color,70)
+  end
+  if age>=BONUS_LIT+BONUS_FILL+BONUS_COOL then table.insert(done,i) end
+ end
+ for k=#done,1,-1 do
+  local b=list[done[k]]
+  if b.box then b.box:Destroy() end
+  table.remove(list,done[k])
+ end
+ for _,sp in ipairs(sparks) do
+  if sp.life>0 then
+   sp.age+=dt
+   if sp.age>=sp.life then sp.life=0;sp.f.Visible=false
+   else
+    local u=sp.age/sp.life
+    sp.x+=sp.vx*dt;sp.y+=sp.vy*dt;sp.vx*=1-dt*3;sp.rot+=sp.spin*dt
+    local size=math.max(1,math.floor(sp.size*(1-u)+.5))
+    sp.f.Visible=true
+    sp.f.Position=UDim2.fromOffset(math.floor(sp.x+.5),math.floor(sp.y+.5))
+    sp.f.Size=UDim2.fromOffset(size,size);sp.f.Rotation=sp.rot
+    sp.f.BackgroundTransparency=u*u
+    sp.f.BackgroundColor3=sp.color:Lerp(Color3.fromRGB(255,120,40),u*.35)
+   end
+  end
+ end
 end
 -- The full bag's sparkles: a few small four-point stars (two thin crossed
 -- bars) that pop up at random places on the rock, twinkle and fade.
