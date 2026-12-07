@@ -1,3 +1,11 @@
+## December 7 (meteors) — they streak across the sky and land at an angle; held chunks fill the ground again; a fountain from the meteorite; calmer blue arcs
+
+"ok when i mean the segments are cut up and floating, when -- in the blue for example -- they go back, they should fill the ground, tehse segments. there should also be more particles coming from the center of the metteorite to signify there is somethign there. the blue beams should also be less agressive and smaller adn change less frequently."
+
+"finnaly, there is no time for a player to chase a meteor down! make it so that while they keep they far in the sky effect, once they get close enough they streak across teh sky, not straight down and land at an angle. this requires some thinkng on how to make it a seamless transitionla trick so that players can follow them"
+
+Read: the floating Voronoi chunks of a Nebula or Comet come back down into the cells they were broken out of, the way they lay, so the ground is whole again (cracked) and they are vacuumed from there. The meteorite gets a fountain of particles of its colour so you can tell from afar something is in the middle. The Comet's arcs are fewer, thinner, softer and stay on one pair of chunks for a second or two. The star still appears far off and flickers; then it moves, and it is the meteor itself the whole way: a long, low, slanting flight across the sky over several seconds, landing at a shallow angle some way off, with a trail you can follow, and no visible switch from the far drawing to the near one.
+
 ## December 6 (futuristic gear) — the upgrades are tech, not old-time or household things
 
 After seeing the new shop models (a hand vac, a canvas sack, a brass balance, a magnifying glass, rope lassos):
