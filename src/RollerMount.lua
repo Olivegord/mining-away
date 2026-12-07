@@ -57,11 +57,12 @@ R.SPRING={HZ=2.1,ZETA=.3,KICK=.45,LOW=-.6,HIGH=2.2}
 R.LEAN={GAIN=.45,MAX=8,W=6,ZETA=.55}
 -- Where the rider sits (owner: "it looks like you are standing. the rear of
 -- the player should be sitting on the ball (and a little in for good
--- measure)"): each client measures how far the rider's hips are over the
--- seat and sets the seat so the bottom of the hips is INSET under the
--- shell's top (SURFACE of SIZE/2: between its flat faces and its corners).
-R.SURFACE=.93
-R.INSET=.4
+-- measure)"); then "just raise the player to the top": each client
+-- measures how far the rider's hips are over the seat and sets the seat so
+-- the bottom of the hips is INSET under the shell's very top (SURFACE of
+-- SIZE/2: 1 is the highest point of the scaled shell).
+R.SURFACE=1
+R.INSET=0
 -- Legs (radians; owner: "legs should be straight out, not like a chair";
 -- "for the legs on a bump, hips through feet should be a solid stick"), in
 -- place of the sit animation's: straight, OUT to each side round the ball
@@ -70,8 +71,8 @@ R.INSET=.4
 -- the ball's climb (KICK rad/s per stud/s beyond JOLT a frame), and its
 -- swing adds FLOP: each leg, one stiff stick, swings up and out and back.
 -- (Then: "make sure the legs are facing forwards": forward and down, a
--- little apart.)
-R.LEGS={OUT=.3,FWD=.8,FLOP={OUT=.25,FWD=.75},W=10,ZETA=.22,KICK=.3,JOLT=1,MAX=1.5}
+-- little apart; then "level it a BIT, but not 90": about 63 degrees.)
+R.LEGS={OUT=.3,FWD=1.1,FLOP={OUT=.25,FWD=.75},W=10,ZETA=.22,KICK=.3,JOLT=1,MAX=1.5}
 -- Rocks shoved aside: every EVERY studs rolled, one each side where the
 -- shell meets the ground (its ring there, plus SPREAD), SIZE across, gone
 -- after LIFE seconds over FADE; at most CAP on a client.
