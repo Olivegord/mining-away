@@ -7,15 +7,22 @@
 --    near. but use trickery and moving it so that it APPEARS like a distant
 --    star. it flickers for a littel bit"): the drone mining star image
 --    (Presentation MINING_STAR) on a fixed-pixel billboard. Its true place
---    is Meteors.SKY studs up the line it will fall along; it is drawn NEAR
+--    is Meteors.SKY studs up the slanting line it will come down; it is drawn NEAR
 --    studs from the camera on that same line of sight, moved every frame,
 --    so it never parallaxes and reads as a far star while staying close
 --    enough for any device to draw.
---  * the fall ("then a beam spawns there and it slams into the ground"):
---    a hot head and a beam from the star down to it. Both ends are drawn by
---    the same trick (a straight line between two points looks the same as
---    the line between any two points on the same sight lines), so the beam
---    looks miles long and is near; the last stretch is the real thing.
+--  * the flight (owner, Dec 7: "once they get close enough they streak
+--    across teh sky, not straight down and land at an angle ... a seamless
+--    transitionla trick so that players can follow them"): the star itself
+--    starts to slide and is the head all the way down a long low slant
+--    (Meteors.flown), with a fiery tail of its last half second and a long
+--    faint trail of the whole way, which stays a few seconds after it lands.
+--    Every point is drawn by the same trick (a straight line between two
+--    points looks the same as the line between any two points on the same
+--    sight lines; a width is scaled by how much nearer it is drawn), so
+--    nothing changes when it comes within NEAR: from there it is just where
+--    it is. It lands throwing forward, the way it was going, and leaves a
+--    scorched streak.
 --  * the impact ("many layered particles and some new sounds and a flash
 --    and a blur effect"): two flash balls, a light, two shock rings, a
 --    ring of dust thrown out low, sparks, burning rocks with trails, fire,
@@ -30,8 +37,11 @@
 --    them and blue sizzling arcs jumping between random chunks; a Nebula's:
 --    chunks lifted into a tilted ring that turns slowly round the
 --    meteorite, each trailing pink light, over a pink swirl. When someone
---    comes close (FallAt) they fall to the piles the server makes
---    (MeteorSlot) and become those piles' rubble (DigCubeView adoptPieces).
+--    comes close (FallAt) they come back down into the very cells they were
+--    broken out of, the way they lay (owner, Dec 7: "they should fill the
+--    ground, tehse segments"), and become the rubble of the piles the server
+--    makes (MeteorSlot; DigCubeView adoptPieces). The meteorite hangs in the
+--    open middle of them, a fountain of its colour rising from it.
 --  * the marker ("all of them should be marked in the map with the same
 --    flare and beam as teleporters, but in the color of the metoerite"):
 --    the pads' star and beam (SkyStation S.mount, S.padGlow) in its colour,
@@ -52,6 +62,8 @@ MV.FIRE='rbxasset://textures/particles/fire_main.dds'
 MV.NEAR=340 -- studs: anything farther is drawn this far out on its own line of sight
 MV.STAR_PX=76 -- the glint's size on screen, px (it swells as the fall nears)
 MV.MARK={NEAR=60,FAR=150,star=1.3,beam=1.6,top=700}
+MV.GAP=2.3 -- studs: the held rock's middle, left open for the meteorite
+MV.SINK=.12 -- studs: how far under the ground round it a chunk's top lies when it is back
 MV.WHITE=Color3.new(1,1,1)
 MV.CHARCOAL=Color3.fromRGB(46,40,38)
 
@@ -199,7 +211,7 @@ function MV:stepRec(rec,t,now,dt,cam)
  local fallAt=strikeAt-M.FALL
  if t<glintAt then return end
  if t<fallAt then self:glint(rec,t-glintAt,fallAt-glintAt,cam,now)
- elseif t<strikeAt then self:fall(rec,(t-fallAt)/M.FALL,cam,now)
+ elseif t<strikeAt then self:fly(rec,(t-fallAt)/M.FALL,cam,now,t-glintAt)
  else
   if not rec.landed then self:land(rec,t-strikeAt,cam,now) end
   self:after(rec,t,now,dt,cam)
@@ -220,11 +232,16 @@ function MV:starGui(rec)
  rec.star={anchor=anchor,bb=bb,img=star,glow=glow}
  return rec.star
 end
+-- Where it is `s` of the way down its path (0: the star, 1: the ground).
+function MV:pathAt(rec,s)
+ return (rec.target+rec.sky*self.M.SKY):Lerp(rec.target,s)
+end
 -- It flickers: in over a moment, a twinkle of two slow waves, brighter and
--- quicker as the fall nears, a tink as it shows and again as it flares.
+-- quicker as it is about to move, a tink as it shows and again before it
+-- goes.
 function MV:glint(rec,age,span,cam,now)
  local s=self:starGui(rec)
- s.anchor.Position=self:far(cam,rec.target+rec.sky*self.M.SKY)
+ s.anchor.Position=self:far(cam,self:pathAt(rec,0))
  local u=math.clamp(age/math.max(.1,span),0,1)
  local inK=smooth(age/.35)
  local quick=1+2.2*u
@@ -235,13 +252,30 @@ function MV:glint(rec,age,span,cam,now)
  s.img.ImageTransparency=1-math.clamp(inK*(.3+.7*flick),0,1)
  -- (Its halo is the meteor's colour and strong: a white flare alone is lost on white cloud.)
  s.glow.ImageTransparency=1-math.clamp(inK*(.45+.4*flick),0,.85)
+ rec.glintImg,rec.glintGlow=s.img.ImageTransparency,s.glow.ImageTransparency
  s.img.Rotation=age*8
  s.bb.Enabled=true
+ rec.flick=flick
  if not rec.tink then rec.tink=1;self:sound('meteor_glint',nil,{level=.55,pitch=1}) end
  if rec.tink==1 and u>.72 then rec.tink=2;self:sound('meteor_glint',nil,{level=.75,pitch=1.25}) end
 end
 
------------------------------------------------------------------- the fall
+------------------------------------------------------------------ the flight
+-- (owner, Dec 7: "while they keep they far in the sky effect, once they get
+-- close enough they streak across teh sky, not straight down and land at an
+-- angle ... a seamless transitionla trick so that players can follow
+-- them".) The star does not go out: it starts to slide from where it
+-- flickered and is the meteor's head all the way down its slanting path
+-- (Meteors.flown: from rest, faster and faster). Everything is drawn by the
+-- same trick as the star (MV:far): a point farther than NEAR is drawn NEAR
+-- out on its own line of sight, and anything with a size there is scaled
+-- by how much nearer it is drawn, so it looks exactly as the far thing
+-- would; once the meteor is within NEAR it simply is where it is, so there
+-- is no moment where it changes. Its fiery tail is the path of the last
+-- half second, and a long faint trail stays along the whole way it came
+-- for a while after it lands, so you can see where it went.
+MV.TAIL=.5 -- seconds of path in the fiery tail
+MV.TRAIL={pieces=12,width=2.6,linger=5}
 function MV:fallParts(rec)
  if rec.fallen then return rec.fallen end
  local base=part(rec.holder,'MeteorFallBase',Vector3.one*.1,rec.hot);base.Transparency=1;base.Position=Vector3.zero
@@ -255,41 +289,89 @@ function MV:fallParts(rec)
   beam.Parent=base
   table.insert(beams,{beam=beam,w=b[4]})
  end
- local head=part(rec.holder,'MeteorHead',Vector3.one*2.6,rec.hot,Enum.Material.Neon,Enum.PartType.Ball)
- local flare=Instance.new('BillboardGui');flare.Name='HeadFlare';flare.Adornee=head;flare.LightInfluence=0;flare.Brightness=3;flare.MaxDistance=1e5
- flare.Size=UDim2.fromOffset(80,80)
- local star=Instance.new('ImageLabel');star.BackgroundTransparency=1;star.Size=UDim2.fromScale(1,1);star.Image=MV.STAR;star.ImageColor3=rec.hot;star.Parent=flare
- local glow=Instance.new('ImageLabel');glow.BackgroundTransparency=1;glow.AnchorPoint=Vector2.new(.5,.5);glow.Position=UDim2.fromScale(.5,.5)
- glow.Size=UDim2.fromScale(1.8,1.8);glow.Image=MV.GLOW;glow.ImageColor3=rec.color;glow.ImageTransparency=.35;glow.Parent=flare
- flare.Parent=head
+ local head=part(rec.holder,'MeteorHead',Vector3.one*3,rec.hot,Enum.Material.Neon,Enum.PartType.Ball)
  local light=Instance.new('PointLight');light.Color=rec.hot;light.Range=40;light.Brightness=0;light.Shadows=false;light.Parent=head
  local fire=emitter(head,{texture=MV.FIRE,light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,3.2,1,.5),tr=nseq(0,.1,1,1),
   life={.25,.5},speed={2,6},drag=2,z=1})
  local smoke=emitter(head,{texture=MV.SMOKE,color=ColorSequence.new(Color3.fromRGB(90,80,76)),size=nseq(0,2,1,7),tr=nseq(0,.55,1,1),
   life={1.2,2.2},speed={1,3},drag=1.5,rot=40,influence=1})
- rec.fallen={base=base,a0=a0,a1=a1,beams=beams,head=head,flare=flare,light=light,fire=fire,smoke=smoke}
+ rec.fallen={base=base,a0=a0,a1=a1,beams=beams,head=head,light=light,fire=fire,smoke=smoke}
  return rec.fallen
 end
-function MV:fall(rec,u,cam,now)
+-- The long faint trail: TRAIL.pieces beams along the path flown so far,
+-- each end drawn on its own line of sight (short pieces, so the drawing
+-- stays true even where the path passes close overhead).
+function MV:trailParts(rec)
+ if rec.trail then return rec.trail end
+ local T=MV.TRAIL
+ local base=part(rec.holder,'MeteorTrail',Vector3.one*.1,rec.color);base.Transparency=1;base.Position=Vector3.zero
+ local atts,beams={},{}
+ for i=0,T.pieces do
+  local a=Instance.new('Attachment');a.Name='T'..i;a.Parent=base
+  atts[i]=a
+  if i>0 then
+   local beam=Instance.new('Beam');beam.Attachment0=atts[i-1];beam.Attachment1=a;beam.FaceCamera=true;beam.Segments=2
+   beam.Color=ColorSequence.new(rec.color:Lerp(MV.WHITE,.35),rec.color:Lerp(MV.WHITE,.55));beam.LightEmission=.7;beam.LightInfluence=0;beam.Brightness=1.4
+   beam.Parent=base
+   beams[i]=beam
+  end
+ end
+ rec.trail={base=base,atts=atts,beams=beams}
+ return rec.trail
+end
+-- The trail from the star to `s`, at `k` of its strength (it fades after the landing).
+function MV:trailStep(rec,s,cam,k)
+ local T=MV.TRAIL
+ local tr=self:trailParts(rec)
+ local scale={}
+ for i=0,T.pieces do
+  local at,sc=self:far(cam,self:pathAt(rec,s*i/T.pieces))
+  tr.atts[i].WorldPosition=at;scale[i]=sc
+ end
+ for i=1,T.pieces do
+  local b=tr.beams[i]
+  local w0=T.width*(.35+.65*(i-1)/T.pieces)
+  b.Width0=w0*scale[i-1];b.Width1=T.width*(.35+.65*i/T.pieces)*scale[i]
+  local alpha=1-(1-(.93-.4*i/T.pieces))*k
+  b.Transparency=NumberSequence.new(math.clamp(alpha,0,1))
+ end
+end
+function MV:fly(rec,u,cam,now,age)
  local M=self.M
  local F=self:fallParts(rec)
- if rec.star then rec.star.anchor:Destroy();rec.star=nil end
- if not rec.whoosh then rec.whoosh=true;self:sound('meteor_fall',rec.target,{level=1,pitch=.9}) end
  u=math.clamp(u,0,1)
- local S=rec.target+rec.sky*M.SKY
- local head=S:Lerp(rec.target,u)
- local tail=head+rec.sky*math.min(M.SKY*u,900)
+ if not rec.moving then rec.moving=true;self:sound('meteor_fall',nil,{level=.22,pitch=.42}) end
+ local s=M.flown(u)
+ local head=self:pathAt(rec,s)
+ local tail=self:pathAt(rec,M.flown(u-MV.TAIL/M.FALL))
  local hN,hs=self:far(cam,head)
  local tN,ts=self:far(cam,tail)
  F.a1.WorldPosition=hN;F.a0.WorldPosition=tN
  for _,b in ipairs(F.beams) do b.beam.Width1=b.w*hs;b.beam.Width0=b.w*.25*ts end
- F.head.Size=Vector3.one*2.6*hs;F.head.Position=hN
+ F.head.Size=Vector3.one*3*hs;F.head.Position=hN
  local real=hs>=.999
  F.fire.Enabled=real;F.fire.Rate=real and 120 or 0
  F.smoke.Enabled=real;F.smoke.Rate=real and 40 or 0
  F.light.Brightness=real and 6 or 0
- local px=70+220*u^3
- F.flare.Size=UDim2.fromOffset(px,px)
+ self:trailStep(rec,s,cam,smooth(u/.15))
+ -- The star rides the head (a little toward you, so the ball never hides
+ -- it), its twinkle steadying as it gets going, growing as it nears you.
+ local st=self:starGui(rec)
+ local eye=cam.CFrame.Position
+ st.anchor.Position=hN+(eye-hN).Unit*math.min(2.5*hs,(eye-hN).Magnitude*.5)
+ local d=(head-eye).Magnitude
+ local grow=math.clamp((1100/math.max(d,1))^.5,1,3.4)
+ -- (From exactly where the glint left off: MV:glint's size at its end.)
+ local steady=smooth(u/.25)
+ local w=math.noise(now*9,rec.seed)
+ local flick=(1-steady)*(rec.flick or 1)+steady*(.9+.1*w)
+ local px=MV.STAR_PX*grow*(1+.3*flick)
+ st.bb.Size=UDim2.fromOffset(px,px)
+ st.img.ImageTransparency=(1-steady)*(rec.glintImg or 0)
+ st.glow.ImageTransparency=(1-steady)*(rec.glintGlow or .2)+steady*.2
+ st.img.Rotation=age*8
+ st.bb.Enabled=true
+ if not rec.whoosh and M.FALL*(1-u)<1.8 then rec.whoosh=true;self:sound('meteor_fall',rec.target,{level=1,pitch=.9}) end
 end
 
 ------------------------------------------------------------------ the impact
@@ -299,7 +381,7 @@ function MV:land(rec,age,cam,now)
  if rec.fallen then
   local F=rec.fallen;rec.fallen=nil
   F.fire.Enabled=false;F.smoke.Enabled=false
-  F.base:Destroy();F.flare:Destroy();F.light:Destroy();F.head.Transparency=1
+  F.base:Destroy();F.light:Destroy();F.head.Transparency=1
   Debris:AddItem(F.head,2.5)
  end
  local late=age>2
@@ -317,6 +399,10 @@ function MV:impact(rec,at,cam)
  local many=reduced and .4 or 1
  local h=rec.holder
  local up=Vector3.yAxis
+ -- The way it was going (it came in low, at an angle): what it throws goes on that way.
+ local fwd=Vector3.new(-rec.sky.X,0,-rec.sky.Z)
+ fwd=fwd.Magnitude>1e-3 and fwd.Unit or Vector3.xAxis
+ local side=Vector3.new(-fwd.Z,0,fwd.X)
  -- Two flash balls, the white-hot one quick, its colour slower and wider.
  for i,b in ipairs({{rec.hot,4,26,.35},{rec.color,6,34,.7}}) do
   local ball=part(h,'MeteorFlash'..i,Vector3.one*b[2],b[1],Enum.Material.Neon,Enum.PartType.Ball)
@@ -340,7 +426,20 @@ function MV:impact(rec,at,cam)
  local burst=part(h,'MeteorBurst',Vector3.one*.2,rec.hot);burst.Transparency=1;burst.Position=at+up*1.5
  Debris:AddItem(burst,7)
  local sparks=emitter(burst,{light=1,color=ColorSequence.new(MV.WHITE,rec.hot),size=nseq(0,.45,1,0),life={.6,1.4},speed={40,95},drag=2,accel=Vector3.new(0,-46,0),spread=Vector2.new(80,80),z=2})
- sparks:Emit(math.floor(110*many))
+ sparks:Emit(math.floor(60*many))
+ local ahead=Instance.new('Attachment');ahead.CFrame=CFrame.lookAt(Vector3.zero,fwd+up*.45);ahead.Parent=burst
+ local spray=emitter(ahead,{light=1,color=ColorSequence.new(MV.WHITE,rec.hot),size=nseq(0,.5,1,0),life={.6,1.3},speed={55,120},drag=2,accel=Vector3.new(0,-46,0),
+  spread=Vector2.new(28,22),dir=Enum.NormalId.Front,z=2})
+ spray:Emit(math.floor(90*many))
+ -- A scorched streak where it skidded in.
+ local y=self:ground(at) or at.Y
+ local scorch=part(h,'MeteorScorch',Vector3.new(4.2,.12,16),MV.CHARCOAL:Lerp(rec.deep,.25),Enum.Material.SmoothPlastic)
+ scorch.CFrame=CFrame.lookAt(Vector3.new(at.X,y+.07,at.Z)-fwd*7,Vector3.new(at.X,y+.07,at.Z)+fwd);scorch.Transparency=.25
+ local glowLine=part(h,'MeteorScorchGlow',Vector3.new(1.2,.14,13),rec.hot,Enum.Material.Neon)
+ glowLine.CFrame=scorch.CFrame*CFrame.new(0,.02,.8);glowLine.Transparency=.1
+ fade(glowLine,{Transparency=1},3.5)
+ Debris:AddItem(glowLine,3.6)
+ task.delay(18,function() if scorch.Parent then fade(scorch,{Transparency=1},6);Debris:AddItem(scorch,6.1) end end)
  local fire=emitter(burst,{texture=MV.FIRE,light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,4,1,9),tr=nseq(0,.15,1,1),life={.35,.8},speed={8,20},drag=3,rot=90,z=1})
  fire:Emit(math.floor(40*many))
  local embers=emitter(burst,{light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,.3,1,.05),life={1.6,3.2},speed={4,12},drag=.6,
@@ -355,10 +454,12 @@ function MV:impact(rec,at,cam)
  local jets=reduced and 6 or 12
  for i=1,jets do
   local a=i/jets*math.pi*2
-  local att=Instance.new('Attachment');att.CFrame=CFrame.lookAt(Vector3.zero,Vector3.new(math.cos(a),.12,math.sin(a)));att.Parent=burst
+  local dir=Vector3.new(math.cos(a),.12,math.sin(a))
+  local ahead=.5+.5*dir.Unit:Dot(fwd) -- more and farther the way it was going
+  local att=Instance.new('Attachment');att.CFrame=CFrame.lookAt(Vector3.zero,dir);att.Parent=burst
   local dust=emitter(att,{texture=MV.SMOKE,color=ColorSequence.new(Color3.fromRGB(176,164,150)),size=nseq(0,2.5,1,8),tr=nseq(0,.35,1,1),
-   life={1.2,2},speed={28,52},drag=3.2,spread=Vector2.new(22,6),dir=Enum.NormalId.Front,rot=40,influence=1})
-  dust:Emit(6)
+   life={1.2,2},speed={20+30*ahead,36+46*ahead},drag=3.2,spread=Vector2.new(22,6),dir=Enum.NormalId.Front,rot=40,influence=1})
+  dust:Emit(3+math.floor(7*ahead))
  end
  -- Burning rocks thrown out on arcs, each with a fiery trail.
  for _=1,math.floor(14*many) do
@@ -369,9 +470,9 @@ function MV:impact(rec,at,cam)
   local t1=Instance.new('Attachment');t1.Position=Vector3.new(0,-.25,0);t1.Parent=rock
   local trail=Instance.new('Trail');trail.Attachment0=t0;trail.Attachment1=t1;trail.Lifetime=.35;trail.LightEmission=1
   trail.Color=ColorSequence.new(rec.hot,rec.color);trail.Transparency=nseq(0,.1,1,1);trail.WidthScale=nseq(0,1,1,.2);trail.Parent=rock
-  local a=self.random:NextNumber(0,math.pi*2)
-  local out=self.random:NextNumber(14,34)
-  table.insert(self.bits,{part=rock,vel=Vector3.new(math.cos(a)*out,self.random:NextNumber(26,48),math.sin(a)*out),age=0,life=self.random:NextNumber(1.2,2),
+  local r=self.random
+  local out=fwd*r:NextNumber(10,44)+side*r:NextNumber(-16,16)
+  table.insert(self.bits,{part=rock,vel=out+Vector3.yAxis*r:NextNumber(22,44),age=0,life=r:NextNumber(1.2,2),
    spin=CFrame.fromAxisAngle(self.random:NextUnitVector(),self.random:NextNumber(6,14))})
  end
  -- Your screen: a flash of its colour and a blur, by how near you are.
@@ -440,6 +541,14 @@ function MV:meteorite(rec)
  local embers=emitter(core,{light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,.22,1,0),life={1.2,2.4},speed={1,3},accel=Vector3.new(0,3,0),spread=Vector2.new(40,40),
   shape=Enum.ParticleEmitterShape.Sphere})
  embers.Rate=self:reduced() and 2 or 6;embers.Enabled=true
+ -- (owner, Dec 7: "more particles coming from the center of the metteorite
+ -- to signify there is somethign there"): a fountain of its colour.
+ local fountain=emitter(core,{light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,.5,.6,.35,1,0),tr=nseq(0,0,.7,.1,1,1),
+  life={1.4,2.4},speed={10,18},drag=.5,accel=Vector3.new(0,-3,0),spread=Vector2.new(12,12),rot=90,z=1})
+ fountain.Rate=self:reduced() and 10 or 30;fountain.Enabled=true
+ local rise=emitter(core,{texture=MV.GLOW,light=1,color=ColorSequence.new(rec.color),size=nseq(0,1.6,1,.4),tr=nseq(0,.55,1,1),
+  life={1,1.8},speed={5,9},drag=.3,spread=Vector2.new(6,6)})
+ rise.Rate=self:reduced() and 3 or 7;rise.Enabled=true
  local plume=emitter(core,{texture=MV.SMOKE,color=ColorSequence.new(Color3.fromRGB(110,102,100),Color3.fromRGB(170,164,160)),size=nseq(0,1.6,1,6),tr=nseq(0,.55,1,1),
   life={3.5,5},speed={4,7},drag=.3,accel=Vector3.new(0,1.5,0),spread=Vector2.new(8,8),rot=25,influence=1})
  plume.Rate=self:reduced() and 1.5 or 4;plume.Enabled=true
@@ -447,10 +556,10 @@ function MV:meteorite(rec)
  rec.model=model;rec.cracks=cracks;rec.mlight=light;rec.mdot=dot;rec.restAt=0;rec.settle=0
  self:placeMeteorite(rec)
 end
-function MV:placeMeteorite(rec)
+function MV:placeMeteorite(rec,bob,turn)
  if not rec.model or not rec.model.Parent then return end
- local spin=CFrame.Angles(0,rec.seed,0)
- local base=CFrame.new(rec.rest+Vector3.yAxis*1.2)*spin
+ local spin=CFrame.Angles(0,rec.seed+(turn or 0),0)
+ local base=CFrame.new(rec.rest+Vector3.yAxis*(1.2+(bob or 0)))*spin
  local parts,frames={},{}
  for p,off in pairs(rec.offsets) do table.insert(parts,p);table.insert(frames,base*off) end
  workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
@@ -524,9 +633,11 @@ function MV:raise(rec)
   local mx,mz=0,0
   for _,v in ipairs(cell) do mx+=v[1];mz+=v[2] end
   mx/=#cell;mz/=#cell
+  -- (The cell under the meteorite stays open: it hangs there, MV:after.)
+  if (mx-at.X)^2+(mz-at.Z)^2<MV.GAP^2 then continue end
   local small={}
   for _,v in ipairs(cell) do table.insert(small,{mx+(v[1]-mx)*.88,mz+(v[2]-mz)*.88}) end
-  local h=r:NextNumber(.9,2)
+  local h=r:NextNumber(1.2,2.2)
   local y1=at.Y;local y0=y1-h
   local mid=Vector3.new(mx,(y0+y1)*.5,mz)
   local base=CFrame.new(mid)
@@ -541,7 +652,7 @@ function MV:raise(rec)
   if #parts>0 then
    local heart=part(rec.holder,'MeteorHeart',Vector3.new(.9,.3,.9),rec.hot,Enum.Material.Neon)
    local a0=Instance.new('Attachment');a0.Name='Arc';a0.Parent=heart
-   local c={parts=parts,base=base,pos=mid,rot=CFrame.new(),heart=heart,heartRel=CFrame.new(0,-h*.5,0),arc=a0,h=h,
+   local c={parts=parts,base=base,pos=mid,home=mid,rot=CFrame.new(),heart=heart,heartRel=CFrame.new(0,-h*.5,0),arc=a0,h=h,
     vel=float and Vector3.new((mx-at.X)*r:NextNumber(1.6,3)+r:NextNumber(-6,6),r:NextNumber(12,36),(mz-at.Z)*r:NextNumber(1.6,3)+r:NextNumber(-6,6))
      or Vector3.new((mx-at.X)*r:NextNumber(.4,1.1),r:NextNumber(20,34),(mz-at.Z)*r:NextNumber(.4,1.1)),
     axis=r:NextUnitVector(),spin=r:NextNumber(2,5),drift=r:NextNumber(.2,.5),phase=r:NextNumber(0,6),freq=r:NextNumber(.6,1.1),born=os.clock()}
@@ -566,10 +677,10 @@ function MV:raise(rec)
    shape=Enum.ParticleEmitterShape.Box,rot=60})
   motes.Rate=self:reduced() and 10 or 40;motes.Enabled=true
   rec.arcs={}
-  for i=1,(self:reduced() and 4 or 9) do
-   local beam=Instance.new('Beam');beam.Name='Sizzle'..i;beam.FaceCamera=true;beam.Segments=14;beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=4
+  for i=1,(self:reduced() and 2 or 5) do
+   local beam=Instance.new('Beam');beam.Name='Sizzle'..i;beam.FaceCamera=true;beam.Segments=14;beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=2.2
    beam.Color=ColorSequence.new(MV.WHITE,rec.color);beam.Enabled=false;beam.Parent=air
-   table.insert(rec.arcs,{beam=beam,nextAt=0})
+   table.insert(rec.arcs,{beam=beam,nextAt=os.clock()+i*.35})
   end
  else
   local swirl=emitter(air,{light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,.5,.5,.9,1,0),tr=nseq(0,.3,1,1),life={2,3.5},speed={1,3},
@@ -613,29 +724,33 @@ function MV:hold(rec,dt,now)
   c.rot=c.rot*CFrame.fromAxisAngle(c.axis,c.spin*dt)
  end
  self:placeChunks(rec,now)
- -- A Comet's arcs: each jumps between two chunks near each other, picked
- -- again every moment, its curve and width flickering every frame.
+ -- A Comet's arcs (owner, Dec 7: "less agressive and smaller adn change
+ -- less frequently"): each joins two chunks near each other for a second
+ -- or two, thin, its curve swaying slowly and its light breathing.
  if rec.arcs then
   local r=self.random
   for _,a in ipairs(rec.arcs) do
    if now>=a.nextAt and #rec.chunks>1 then
-    a.nextAt=now+r:NextNumber(.12,.38)
+    a.nextAt=now+r:NextNumber(1,2.2)
+    a.c0,a.c1=r:NextNumber(-1.6,1.6),r:NextNumber(-1.6,1.6);a.w=r:NextNumber(1.5,3);a.ph=r:NextNumber(0,6)
+    a.width=r:NextNumber(.07,.16)
     local c1=rec.chunks[r:NextInteger(1,#rec.chunks)]
     local best,bd=nil,math.huge
     for _=1,6 do
      local c2=rec.chunks[r:NextInteger(1,#rec.chunks)]
      if c2~=c1 then local d=(c2.pos-c1.pos).Magnitude;if d<bd and d>2 then best,bd=c2,d end end
     end
-    if best and bd<20 then
+    if best and bd<14 then
      a.beam.Attachment0=c1.arc;a.beam.Attachment1=best.arc;a.beam.Enabled=true
-     if r:NextNumber()<.25 then self:sound('crystal_electric',c1.pos,{level=.35,pitch=r:NextNumber(1.1,1.5)}) end
+     if r:NextNumber()<.15 then self:sound('crystal_electric',c1.pos,{level=.22,pitch=r:NextNumber(1.2,1.5)}) end
     else a.beam.Enabled=false end
    end
    if a.beam.Enabled then
-    a.beam.CurveSize0=r:NextNumber(-3,3);a.beam.CurveSize1=r:NextNumber(-3,3)
-    a.beam.Width0=r:NextNumber(.2,.6);a.beam.Width1=r:NextNumber(.2,.6)
-    local tr=r:NextNumber(0,.35)
-    a.beam.Transparency=nseq(0,tr,.5,math.min(1,tr+r:NextNumber(0,.3)),1,tr)
+    local sway=math.sin(now*a.w+a.ph)
+    a.beam.CurveSize0=a.c0+.5*sway;a.beam.CurveSize1=a.c1-.5*sway
+    a.beam.Width0=a.width;a.beam.Width1=a.width*.8
+    local tr=.3+.2*math.noise(now*3,a.ph)
+    a.beam.Transparency=nseq(0,tr,.5,math.min(1,tr+.15),1,tr)
    end
   end
   self:loop('meteor'..rec.id,'meteor_sizzle',at+Vector3.yAxis*8,.8,1)
@@ -666,6 +781,7 @@ function MV:slots(rec)
  return out
 end
 function MV:drop(rec,now)
+ local M=self.M
  rec.dropping=true
  self:stopLoop('meteor'..rec.id)
  if rec.arcs then for _,a in ipairs(rec.arcs) do a.beam.Enabled=false end end
@@ -678,19 +794,19 @@ function MV:drop(rec,now)
  local used={}
  local r=self.random
  for _,c in ipairs(rec.chunks) do
-  local land=Vector3.new(c.pos.X,rec.target.Y,c.pos.Z)
+  -- (owner, Dec 7: "when ... they go back, they should fill the ground,
+  -- tehse segments"): back into the cell it was broken out of, the way it
+  -- lay, its top a touch under the ground round it.
+  local home=c.home or c.pos
+  local land=Vector3.new(home.X,rec.target.Y-c.h*.5-MV.SINK,home.Z)
   if #slots>0 then
    local best,bd=nil,math.huge
    for i,p in ipairs(slots) do
-    if (used[i] or 0)<per then local d=(p-c.pos).Magnitude;if d<bd then best,bd=i,d end end
+    if (used[i] or 0)<per then local d=(p-home).Magnitude;if d<bd then best,bd=i,d end end
    end
-   if best then
-    used[best]=(used[best] or 0)+1;c.slot=best
-    local a=r:NextNumber(0,math.pi*2);local d=r:NextNumber(0,2.4)
-    land=slots[best]+Vector3.new(math.cos(a)*d,0,math.sin(a)*d)
-   end
+   if best then used[best]=(used[best] or 0)+1;c.slot=best end
   end
-  c.fallFrom=c.pos;c.landAt=land;c.dropAt=now;c.landY=nil
+  c.fallFrom=c.pos;c.fallRot=c.rot;c.landAt=land;c.dropAt=now;c.dropFor=M.DROP*r:NextNumber(.8,1.15)
  end
  self:sound('stone_land',rec.target,{level=1,pitch=.7})
 end
@@ -700,16 +816,14 @@ function MV:falling(rec,dt,now)
  local done=true
  for _,c in ipairs(rec.chunks) do
   if not c.down and c.fallFrom then
-   if not c.landY then c.landY=(self:ground(c.landAt) or rec.target.Y)+c.h*.5 end
-   local u=math.clamp((now-c.dropAt)/M.DROP,0,1)
-   local e=float and u*u or u
-   local goal=Vector3.new(c.landAt.X,c.landY,c.landAt.Z)
-   c.pos=c.fallFrom:Lerp(goal,e)+Vector3.yAxis*((float and 1.5 or 7)*4*u*(1-u))
-   c.spin+=(0-c.spin)*(1-math.exp(-2*dt))
-   c.rot=c.rot*CFrame.fromAxisAngle(c.axis,c.spin*dt)
+   local u=math.clamp((now-c.dropAt)/(c.dropFor or M.DROP),0,1)
+   local e=float and u*u or smooth(u)
+   local goal=c.landAt
+   c.pos=c.fallFrom:Lerp(goal,e)+Vector3.yAxis*((float and 1.5 or 6)*4*u*(1-u))
+   c.rot=c.fallRot:Lerp(CFrame.new(),smooth(u))
    if u>=1 then
     c.down=true;c.downAt=now
-    c.rot=CFrame.Angles(0,select(2,c.rot:ToEulerAnglesYXZ()),0)
+    c.pos=goal;c.rot=CFrame.new()
     if c.heart then c.heart:Destroy();c.heart=nil end
     if self.random:NextNumber()<.3 then self:sound('stone_land',goal,{level=.6,pitch=self.random:NextNumber(.8,1.1)}) end
    else done=false end
@@ -747,8 +861,17 @@ end
 ------------------------------------------------------------------ after it lands
 function MV:after(rec,t,now,dt,cam)
  local f=rec.f;local M=self.M
- -- The crater gets carved a moment after the hit: the meteorite settles onto its floor.
- if rec.model and now>=rec.restAt and rec.settle<10 then
+ -- The crater gets carved a moment after the hit: the meteorite settles onto
+ -- its floor. A held one (Nebula, Comet) hangs where the ground was, in the
+ -- middle of its chunks, turning slowly, and stays there once they are back
+ -- round it.
+ if rec.model and rec.k.effect~='crater' and not rec.flying then
+  local held=not f:GetAttribute('FallAt')
+  rec.hang=(rec.hang or 0)+((held and 1 or 0)-(rec.hang or 0))*(1-math.exp(-2*dt))
+  rec.rest=rec.target
+  rec.turn=(rec.turn or 0)+rec.hang*dt*.4
+  self:placeMeteorite(rec,rec.hang*(.5+.35*math.sin(now*1.3+rec.seed)),rec.turn)
+ elseif rec.model and now>=rec.restAt and rec.settle<10 then
   rec.restAt=now+.35;rec.settle+=1
   local y=self:ground(rec.target)
   if y and math.abs(y-rec.rest.Y)>.05 then rec.rest=Vector3.new(rec.target.X,y,rec.target.Z);self:placeMeteorite(rec) end
@@ -764,6 +887,11 @@ function MV:after(rec,t,now,dt,cam)
   rec.mdot.ImageTransparency=.45-.17*pulse
  end
  self:shardsStep(rec,t,now)
+ -- The trail of the way it came fades out.
+ if rec.trail then
+  local k=1-smooth((t-(f:GetAttribute('StrikeAt') or t))/MV.TRAIL.linger)
+  if k<=0 then rec.trail.base:Destroy();rec.trail=nil else self:trailStep(rec,1,cam,k) end
+ end
  -- The held rock.
  if #rec.chunks>0 then
   local fallAt=f:GetAttribute('FallAt')

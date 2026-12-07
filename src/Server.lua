@@ -8837,9 +8837,21 @@ function scene.meteorSpawn(kind,p)
  kind=kind or M.pick(rng:NextNumber())
  S.serial+=1
  local id='M'..S.serial
- local a=rng:NextNumber()*math.pi*2
- local sky=M.skyDir(math.cos(a),math.sin(a),rng:NextNumber(M.TILT[1],M.TILT[2]))
  local y=scene.digSurface(x,z) or DigCube.GROUND
+ -- It comes in low from one side of that player, so it crosses their sky
+ -- (owner, Dec 7: "they streak across teh sky ... so that players can
+ -- follow them"), along a line nothing solid stands on near the ground.
+ local rays=RaycastParams.new();rays.FilterType=Enum.RaycastFilterType.Exclude;rays.IgnoreWater=true
+ local chars={}
+ for _,pl in ipairs(Players:GetPlayers()) do if pl.Character then table.insert(chars,pl.Character) end end
+ rays.FilterDescendantsInstances=chars
+ local base=math.atan2(z-c.at.Z,x-c.at.X)
+ local sky
+ for _=1,6 do
+  local a=base+(rng:NextNumber()<.5 and -1 or 1)*math.pi/2+rng:NextNumber(-.6,.6)
+  sky=M.skyDir(math.cos(a),math.sin(a),rng:NextNumber(M.TILT[1],M.TILT[2]))
+  if not workspace:Raycast(Vector3.new(x,y+2,z)+sky*10,sky*600,rays) then break end
+ end
  local m={id=id,kind=kind,owner=c.p.player.UserId,target=Vector3.new(x,y,z),sky=sky,glintAt=now+M.LEAD,
   strikeAt=now+M.LEAD+M.GLINT+M.FALL,taken={},state='coming'}
  local f=Instance.new('Folder');f.Name=id
