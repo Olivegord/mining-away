@@ -354,6 +354,14 @@ function H:coming(h: any): number
  end
  return n
 end
+-- Its place among its owner's sellers (1, 2, ...), for where it hovers at the
+-- counter (its index is its body's place among every drone).
+function H:sellerSlot(h: any): number
+ local rec=self.players[h.p]
+ local n=1
+ for _,o in ipairs(rec and rec.list or {}) do if o~=h and o.kind=='Seller' and o.index<h.index then n+=1 end end
+ return n
+end
 function H:going(h: any): number
  local rec=self.players[h.p]
  local n=0
@@ -564,11 +572,11 @@ function H:stepSeller(h: any,root: BasePart?,now: number,dt: number)
    state=best and 'Carry' or 'Follow'
   end
  elseif state=='Carry' then
-  local goal=h.station+Vector3.yAxis*S.ABOVE+Vector3.new((h.index-1)*2.2,0,0)
+  local goal=h.station+Vector3.yAxis*S.ABOVE+Vector3.new((self:sellerSlot(h)-1)*2.2,0,0)
   self:fly(h,goal,dt,H.ERRAND*(1+(h.power-1)*.5),true)
   if (goal-h.pos).Magnitude<2.2 then state='Drop' end
  elseif state=='Drop' then
-  self:fly(h,h.station+Vector3.yAxis*S.ABOVE+Vector3.new((h.index-1)*2.2,0,0),dt,1,true)
+  self:fly(h,h.station+Vector3.yAxis*S.ABOVE+Vector3.new((self:sellerSlot(h)-1)*2.2,0,0),dt,1,true)
   if now-h.phaseAt>=S.DROP and healthy then
    local ok,cash=self.ctx.sellCell(p,h)
    if ok then h.sales+=1;h.saleCash=cash;h.saleAt=now end

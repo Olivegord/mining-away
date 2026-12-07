@@ -10989,6 +10989,8 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  takeCell=function(p,h,units)
   local profile=data(p)
   local id=Workshop.emptierId(profile.run.id,h.index)
+  -- (It asks only with nothing on its rope: one still under its id is stale.)
+  if Pro.returnDelivery(profile,id) then p.dirty=true end
   local bag=Pro.takeCell(profile,id,units,Http:GenerateGUID(false))
   if not bag then return false,nil end
   p.dirty=true;p.publishDirty=true

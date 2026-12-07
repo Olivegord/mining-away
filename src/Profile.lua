@@ -5,6 +5,12 @@ local Consumables=require('./Consumables')
 local Items=require('./Items')
 -- Pure permanent ownership and run transactions. Durable storage commits working copies.
 local P={SCHEMA=13,CONTENT=1}
+-- The most rock one delivery (a seller drone's cell: Helpers H.SELL.MAX_CELL)
+-- may carry. It was 200 from Nov 26, when the bag held 300; a cell is a
+-- fifth of the bag, so past a 1,000 bag every cell was refused and the
+-- seller (the puller) hooked, failed and let go forever (owner, Dec 6:
+-- "the puller is broken and never pulls").
+P.MAX_DELIVERY=100000
 local STARTER_COUNT=3
 local crystalStarterCount=STARTER_COUNT+#Workshop.STARTER_SPECIALISTS
 local excessStarters={'Charger','Medic','Dart','Orbiter','Scrapper','Bubbler','Halver','Gridcutter','Singularity','Starforge','Frostbite','Resonator'}
@@ -46,7 +52,10 @@ local function cargoId(p,id)
  if type(p.fleet)~='table' then return false end
  for _,d in ipairs(p.fleet) do if type(d)=='table' and d.id==id then return true end end
  if p.run and type(p.run.id)=='string' then
-  for slot=1,Workshop.EMPTIERS do if id==Workshop.emptierId(p.run.id,slot) then return true end end
+  -- (A seller drone's id is its body's place, Items: any of MAX_BODIES since
+ -- Dec 4, when every drone became a body; it was 1..EMPTIERS, so a seller
+ -- behind three other drones was refused every cell.)
+ for slot=1,math.max(Workshop.EMPTIERS,Items.MAX_BODIES) do if id==Workshop.emptierId(p.run.id,slot) then return true end end
  end
  -- Studio roles have separate own-player bags; they never become permanent units.
  local prefix='test:'..tostring(p.userId)..':'
@@ -223,7 +232,7 @@ function P.validate(p,uid)
  end
  local manifests={}
  for id,manifest in pairs(r.deliveries) do
-  if not cargoId(p,id) or type(manifest)~='table' or manifest.droneId~=id or manifest.runId~=r.id or type(manifest.id)~='string' or #manifest.id<1 or #manifest.id>128 or manifests[manifest.id] or not validBag(manifest.cargo) or bagUnits(manifest.cargo)<=0 or bagUnits(manifest.cargo)>200 then return false,'Invalid delivery manifest' end
+  if not cargoId(p,id) or type(manifest)~='table' or manifest.droneId~=id or manifest.runId~=r.id or type(manifest.id)~='string' or #manifest.id<1 or #manifest.id>128 or manifests[manifest.id] or not validBag(manifest.cargo) or bagUnits(manifest.cargo)<=0 or bagUnits(manifest.cargo)>P.MAX_DELIVERY then return false,'Invalid delivery manifest' end
   manifests[manifest.id]=true;cargoTotal=cargoTotal+bagUnits(manifest.cargo)
  end
  for _,key in ipairs({'storage','launchCargo','backpackCargo','pendingCargo'}) do cargoTotal=cargoTotal+bagUnits(r.logistics[key]) end
@@ -667,8 +676,17 @@ end
 -- a rejoin puts it back in the bag (reconcileCargo). sellCell sells it at
 -- the counter like a backpack sale (the Appraiser bonus included). Server
 -- driven, so no client transaction ids or receipts.
+-- A cell left under a seller's id (a sale that failed, a helper remade
+-- mid flight) back into the bag, so the id is free for its next cell.
+function P.returnDelivery(p,droneId)
+ local manifest=p.run.deliveries[droneId]
+ if type(manifest)~='table' then return false end
+ for material,units in pairs(type(manifest.cargo)=='table' and manifest.cargo or {}) do p.run.cargo[material]=(p.run.cargo[material] or 0)+units end
+ p.run.deliveries[droneId]=nil
+ return true
+end
 function P.takeCell(p,droneId,units,id)
- if not cargoId(p,droneId) or not integer(units) or units<1 or units>200 or p.run.deliveries[droneId] then return nil end
+ if not cargoId(p,droneId) or not integer(units) or units<1 or units>P.MAX_DELIVERY or p.run.deliveries[droneId] then return nil end
  if type(id)~='string' or #id<1 or #id>128 then return nil end
  local bag=deliveryCargo(p.run.cargo,units,true)
  if bagUnits(bag)<=0 then return nil end
