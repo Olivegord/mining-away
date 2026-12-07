@@ -1165,7 +1165,7 @@ function View:stepPlot(now,root)
    if tool.item and items==0 then
     items=1
     if tools>0 then
-     self.divider.Position=UDim2.fromOffset(x-4+GAP*.5,SLOT*.5)
+     self.divider.Position=UDim2.fromOffset(x-2+GAP*.5,SLOT*.5)
      x+=GAP
     end
    elseif tool.item then items+=1
