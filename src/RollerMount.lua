@@ -49,13 +49,19 @@ R.TURN=1.6          -- rad/s at low speed, wider at speed
 R.FOLLOW={NEAR=R.RADIUS+10,SPEED=26,GAIN=2,ACCEL=30,TELEPORT=240,SIDE=R.RADIUS+6}
 -- A bump: the ball hops (HOP studs/s up, falling at G), every GAP seconds
 -- at full speed (less often slower), none below MIN.
-R.BUMP={MIN=5,GAP={.7,2},HOP={30,40},G=120} -- ("bumps should go higher": up 3.7-6.7 studs)
+R.BUMP={MIN=5,GAP={.8,2.2},HOP={42,54},G=120} -- ("bumps should go higher", then "more upwards force on jumps": up 7.3-12 studs)
 -- The seat: its spring (Hz, damping ratio; KICK: how much of a change in
 -- the ball's climb it takes; LOW/HIGH travel) and its hinge round the ball
 -- (degrees of slide per degree of the turn's pull, at most MAX; W, ZETA).
 R.SPRING={HZ=2.1,ZETA=.3,KICK=.45,LOW=-.6,HIGH=2.2}
 R.LEAN={GAIN=.45,MAX=8,W=6,ZETA=.55}
-R.LIFT=.4           -- seat bottom over the shell's top
+-- Where the rider sits (owner: "it looks like you are standing. the rear of
+-- the player should be sitting on the ball (and a little in for good
+-- measure)"): each client measures how far the rider's hips are over the
+-- seat and sets the seat so the bottom of the hips is INSET under the
+-- shell's top (SURFACE of SIZE/2: between its flat faces and its corners).
+R.SURFACE=.93
+R.INSET=.4
 -- Legs (radians; owner: "legs should be straight out, not like a chair";
 -- "for the legs on a bump, hips through feet should be a solid stick"), in
 -- place of the sit animation's: straight, OUT to each side round the ball
@@ -63,7 +69,9 @@ R.LIFT=.4           -- seat bottom over the shell's top
 -- hips: the leg hinge (a damped spring, W, ZETA) is kicked by every jolt of
 -- the ball's climb (KICK rad/s per stud/s beyond JOLT a frame), and its
 -- swing adds FLOP: each leg, one stiff stick, swings up and out and back.
-R.LEGS={OUT=.72,FWD=.18,FLOP={OUT=.6,FWD=.3},W=10,ZETA=.22,KICK=.22,JOLT=1,MAX=1.4}
+-- (Then: "make sure the legs are facing forwards": forward and down, a
+-- little apart.)
+R.LEGS={OUT=.3,FWD=.8,FLOP={OUT=.25,FWD=.75},W=10,ZETA=.22,KICK=.3,JOLT=1,MAX=1.5}
 -- Rocks shoved aside: every EVERY studs rolled, one each side where the
 -- shell meets the ground (its ring there, plus SPREAD), SIZE across, gone
 -- after LIFE seconds over FADE; at most CAP on a client.
@@ -145,7 +153,7 @@ local function build(parent,owner,at,yaw)
  local roll=Instance.new('Motor6D');roll.Name='Roll';roll.Part0=body;roll.Part1=spin;roll.Parent=body
  -- The seat: invisible, on the shell's top, jointed to the ball's middle
  -- (its Transform is the suspension and the slide, R.client).
- local top=R.SIZE/2+R.LIFT+.25
+ local top=R.SIZE/2*R.SURFACE+.25
  local seat=Instance.new('VehicleSeat');seat.Name='Seat';seat.Size=Vector3.new(2.6,.5,2.6);seat.Transparency=1
  seat.MaxSpeed=0;seat.Torque=0;seat.HeadsUpDisplay=false;seat.CanTouch=false;seat.CanCollide=false;seat.CanQuery=false;seat.Massless=true
  seat:SetAttribute('Roller',true);seat.CFrame=base*CFrame.new(0,top,0);seat.Parent=model
@@ -284,18 +292,21 @@ function R.serve(ctx)
 end
 
 ------------------------------------------------------------------ client
--- A leg joint's rotation `rot` (in its Part0's frame) as its Transform,
--- in place of the animation's.
-local function pose(motor,rot)
- local c0=motor.C0.Rotation
- motor.Transform=c0:Inverse()*rot*c0
+-- A leg joint's rotation `rot` (in its parent part's frame) as its
+-- Transform, in place of the animation's. A joint is a Motor6D (its frame
+-- C0) or, in current avatar rigs, an AnimationConstraint (its frame
+-- Attachment0's): the first build looked for Motor6Ds only and never
+-- found these legs, so the sit animation showed through.
+local function pose(joint,rot)
+ local frame=joint:IsA('Motor6D') and joint.C0.Rotation or (joint.Attachment0 and joint.Attachment0.CFrame.Rotation) or CFrame.identity
+ joint.Transform=frame:Inverse()*rot*frame
 end
 local function legJoints(character)
  local j={}
  local function find(parentName,name)
   local p=character:FindFirstChild(parentName)
   local m=p and p:FindFirstChild(name)
-  return m and m:IsA('Motor6D') and m or nil
+  return m and (m:IsA('Motor6D') or m:IsA('AnimationConstraint')) and m or nil
  end
  j.lh=find('LeftUpperLeg','LeftHip');j.rh=find('RightUpperLeg','RightHip')
  j.lk=find('LeftLowerLeg','LeftKnee');j.rk=find('RightLowerLeg','RightKnee')
@@ -442,7 +453,18 @@ function R.client(player)
    local pull=math.deg(math.atan2(along*rate,workspace.Gravity))
    local target=math.rad(math.clamp(pull*R.LEAN.GAIN,-R.LEAN.MAX,R.LEAN.MAX))
    v.lean,v.leanV=spring(v.lean,v.leanV,target,R.LEAN.W,R.LEAN.ZETA,dt)
-   m.joint.Transform=CFrame.Angles(0,0,-v.lean)*CFrame.new(0,v.y,0)
+   -- Sit the rider's hips into the shell: how far the bottom of the hips
+   -- is over the seat's middle (the rig and the sit animation decide it).
+   local occupant=m.seat.Occupant
+   local hips=occupant and occupant.Parent and (occupant.Parent:FindFirstChild('LowerTorso') or occupant.Parent:FindFirstChild('Torso'))
+   local sink=0
+   if hips and hips:IsA('BasePart') then
+    local over=m.seat.CFrame:PointToObjectSpace(hips.Position-hips.CFrame.UpVector*hips.Size.Y*.5).Y
+    v.sit=v.sit and v.sit+(over-v.sit)*math.min(1,dt*8) or over
+    -- (the seat's middle is .25 over the shell's top: hips bottom to SURFACE-INSET)
+    sink=-R.INSET-.25-v.sit
+   else v.sit=nil end
+   m.joint.Transform=CFrame.Angles(0,0,-v.lean)*CFrame.new(0,v.y+sink,0)
    -- The rider: legs straight out round the ball; every jolt (leaving
    -- the ground, landing) kicks the leg hinge up and it flops back.
    local humanoid=m.seat.Occupant
