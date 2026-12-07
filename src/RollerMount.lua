@@ -284,18 +284,21 @@ function R.serve(ctx)
 end
 
 ------------------------------------------------------------------ client
--- A leg joint's rotation `rot` (in its Part0's frame) as its Transform,
--- in place of the animation's.
-local function pose(motor,rot)
- local c0=motor.C0.Rotation
- motor.Transform=c0:Inverse()*rot*c0
+-- A leg joint's rotation `rot` (in its parent part's frame) as its
+-- Transform, in place of the animation's. A joint is a Motor6D (its frame
+-- C0) or, in current avatar rigs, an AnimationConstraint (its frame
+-- Attachment0's): the first build looked for Motor6Ds only and never
+-- found these legs, so the sit animation showed through.
+local function pose(joint,rot)
+ local frame=joint:IsA('Motor6D') and joint.C0.Rotation or (joint.Attachment0 and joint.Attachment0.CFrame.Rotation) or CFrame.identity
+ joint.Transform=frame:Inverse()*rot*frame
 end
 local function legJoints(character)
  local j={}
  local function find(parentName,name)
   local p=character:FindFirstChild(parentName)
   local m=p and p:FindFirstChild(name)
-  return m and m:IsA('Motor6D') and m or nil
+  return m and (m:IsA('Motor6D') or m:IsA('AnimationConstraint')) and m or nil
  end
  j.lh=find('LeftUpperLeg','LeftHip');j.rh=find('RightUpperLeg','RightHip')
  j.lk=find('LeftLowerLeg','LeftKnee');j.rk=find('RightLowerLeg','RightKnee')
