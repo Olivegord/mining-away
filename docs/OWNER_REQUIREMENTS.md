@@ -2,6 +2,8 @@
 
 "the bars still teleport. try to use masks to clip bars because they appear suddenly instead of coming from the side"
 
+Then: "no i mean teh uis above the drones have the teleporting" (the squares over the drones, not the bar).
+
 Read: "the bars" are the bag's moving chunks with their diagonal lines, in the bar and in the square over a drone. A chunk showed at full width on its first frame, and one whose place moved (one before it ended) jumped there.
 
 ## December 6 (bag square, puller) — the square over a drone without a background or pop, one size; the puller pulls again

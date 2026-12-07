@@ -4,6 +4,7 @@ Owner, Dec 6 (quote in `docs/OWNER_REQUIREMENTS.md`). `TacticalHUD` only. Instal
 
 - Each chunk's CanvasGroup is its mask: the lines and fill are painted at the chunk's full width, and the group opens from the left over `REVEAL` (0.3 s, ease out), so the bars slide in under it. Same for the square over the drone (left edge fixed), which closes back to the left as its line ends (a failed line still fades where it is).
 - A chunk whose place or width jumps by more than 4 px glides there (`GLIDE` 16/s); smaller steps (riding the rock's front) are followed exactly.
+- **Then** (owner: "no i mean teh uis above the drones have the teleporting"): the square over a drone used a CanvasGroup as its mask inside a BillboardGui (with `ClipsDescendants=false`), where the clip did not hold: its diagonal lines ran past the square and popped in and out where they were culled. It is now a plain Frame with `ClipsDescendants` (`makeChunk(..., clip)`), which clips the rotated lines; the mask opens from the left and closes back, a failed line too (no fade). Installed at `7d25f86`.
 - Compiled and installed; `--status` all seven up to date. **Not seen in Play.**
 
 ## December 6 (bag square, puller) — the square over a drone; the seller drone pulls again
