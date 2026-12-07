@@ -11,6 +11,18 @@ Owner, Dec 6 (quotes and reading in `docs/OWNER_REQUIREMENTS.md`). Branch `codex
 - **Still viewports**: nothing turns or bobs in the gear shops, Shell Shop or Drone Bay.
 - **Loading screen** (`BootScreen`): sky blue cover with dots, DRONE / REVOLUTION as inked words, one bar with a green fill, status and percent, white tip. Steps, title and fly-in unchanged.
 - **Not verified in Play** (the owner tests gameplay): how the new ladder paces against money, every screen at phone size.
+## December 6 (rubble, streak) — pieces settle into the ground; the pickaxe's rubble waits for its hole; the vacuum streak and its bonus
+
+Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). **Not published. Not seen in Play** (the owner tests gameplay; the compile check could not run while Studio was in Play).
+
+- **Rubble settles away** (`DigCube.rubbleSettle/rubbleScale/rubbleSink`, `DigCubeView:agePiece`): at the end of its life a piece takes `RUBBLE_SHRINK` 4.5 s (was 1.4), eased in and out, shrinking by `RUBBLE_SHRINK_BY` .45 and sinking the rest of its height into the rock, so its top meets the ground as it goes. `RUBBLE_LIFE_MIN` 8 (was 5). Loose non-collectible pieces: `RUBBLE_SHRINK` (view) .42→1.1, `RUBBLE_VANISH` .18→.8.
+- **Hand-mined rocks jumping up**: a drone's cells are carved as soon as it is on station; the pickaxe's cell is carved by the server after its break, so its pieces were unanchored inside rock still standing and the physics shoved them out on top. A pickaxe piece (`rockAt`, op code `S`) now holds still until a ray finds the rock under it gone (`V:rockStands`), `V.PICK_WAIT` 1.5 s at most; its pop is smaller (`V.SHOVEL_FX` up 5–9, out 3–7). Cause found by reading the code, **not confirmed in Play**.
+- **The vacuum streak** (`DigCube.VAC_*`, `DigVacuum`): every piece in is one more and fills its bar again; `VAC_KEEP` 2.5 s without one ends it. Over the tool only "12x" (Builder Sans heavy, ink outline) and its draining bar; FULL is gone. Tiers at 10/40/100/200: yellow, red, blue, white (`TIER_LOOK`), each with more and faster square sparks rising off the count, and a knock on reaching one. Each piece rings `vac_tink` a semitone higher, 16 of them, then low again (`LADDER`).
+- **The bonus**: when the streak ends, `DigCube.vacBonus(n)` (10/20/30/50% of the streak by tier, none under 10) as far as the bag has room is added to `V.BAG.mine`; the next `CollectRubble` report carries `bonus={n,units}` and the server adds that credit, bounded by the run it paid (`p.vacRun`+20) and one claim a second. `MA_VacBonus` (client only) tells `TacticalHUD:stepBonus`: the rock is held short while its place lights in the streak colour (outlined, opening from the left, 0.35 s), a front of square flames fills it (0.34 s) with `streak_fire` ("Fire Whoosh 15 / 2 (SFX)"), then it cools to the rock colour as the rock takes it.
+
+## December 6 (needle) — a white bar you steer
+
+Owner, Dec 6 (quote in `docs/OWNER_REQUIREMENTS.md`). `0f1e18e`, installed with `d6256c5` (save version 1024; `--status` all seven up to date at `1d62304`). **Not published.** `GeodeGame` `gameUI`: your needle is a square white bar 8 px wide and the track's height plus 20 with the ink outline (`Needle`), no star and no colour change; it still grows with the next star's progress and swells as one is given. Not seen in Play.
 
 ## December 6 (stars) — gold stars in place of clovers
 

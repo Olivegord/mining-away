@@ -162,6 +162,12 @@ local CUES = {
  -- ProSoundEffects "Rock Impacts Throwing Stones At A Big Rock 6/1" (the
  -- first impact) and "Pebbles Movement 3/6".
  rubble_in={ids={'9118634451','9125871199'},region={0,.45},volume=.3,attack=.003,cooldown=.035,range=50,maxVoices=4,skipMissing=true,duration=.45},
+ -- The vacuum streak's bonus filling the bag (owner, Dec 6: "fire particles
+ -- fill it up really fast with a fire sound"): "Fire Whoosh 15 (SFX)" and
+ -- "Fire Whoosh 2 (SFX)", short torch bursts with an air hiss.
+ streak_fire={ids={'9114446852','9114446183'},volume=.38,attack=.004,cooldown=.25,naturalTail=true,duration=.9,skipMissing=true},
+ -- The vacuum streak's climbing tink (DigVacuum LADDER): the crystal tink, clean, a semitone up a piece.
+ vac_tink={id='9125869138',volume=.2,duration=.3,pitch=1.25,attack=.003,cooldown=.05,range=50,maxVoices=4,fallback='volume_slider.ogg'},
  gravel_clink={ids={'9117268552','9117267146'},volume=.26,attack=.004,cooldown=.06,range=50,maxVoices=3,naturalTail=true,duration=.7,skipMissing=true},
  -- Wading through rubble (owner, Nov 24: "make wading through the gravel
  -- chunks have a gravel sound you find"): free Creator Store gravel steps

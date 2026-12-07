@@ -123,15 +123,32 @@ D.MAX_ROCK_DROPS=4
 -- of its pieces picks its own (pieceLife, RUBBLE_LIFE_MIN up to the pile's)
 -- and one piece stays to the pile's end. A player with more than
 -- RUBBLE_PILES piles lying has the oldest go now.)
+-- (Owner, Dec 6, later: "rework rock piece fading. it happens too fast!
+-- find a better solution". A piece no longer shrinks to nothing in a second
+-- and a half: over RUBBLE_SHRINK seconds it settles into the ground, eased in
+-- and out, shrinking a little (to 1-RUBBLE_SHRINK_BY of its size) and
+-- sinking the rest of its height (rubbleSink), so its top meets the rock just
+-- as its life ends. It goes the way a stone sinks into mud, not a pop.)
 D.RUBBLE_LIFE=90 -- the longest a pile lies
-D.RUBBLE_LIFE_MIN=5 -- the shortest a piece lies
+D.RUBBLE_LIFE_MIN=8 -- the shortest a piece lies (its last RUBBLE_SHRINK settling in)
 D.RUBBLE_PILE_MIN=14 -- the shortest a pile lies
-D.RUBBLE_SHRINK=1.4 -- seconds a piece takes to shrink away at the end of its life
+D.RUBBLE_SHRINK=4.5 -- seconds a piece takes to settle into the ground at the end of its life
+D.RUBBLE_SHRINK_BY=.45 -- how much of its size a piece loses as it settles in (the rest sinks)
 D.RUBBLE_PILES=60 -- piles one player can have lying
-function D.rubbleScale(age: number,life: number?): number
+-- How far through settling in a piece is: 0 at rest, 1 gone (eased in and out).
+function D.rubbleSettle(age: number,life: number?): number
  local l=life or D.RUBBLE_LIFE
  local u=math.clamp((age-(l-D.RUBBLE_SHRINK))/D.RUBBLE_SHRINK,0,1)
- return 1-u*u
+ return u*u*(3-2*u)
+end
+function D.rubbleScale(age: number,life: number?): number
+ local e=D.rubbleSettle(age,life)
+ if e>=1 then return 0 end
+ return 1-D.RUBBLE_SHRINK_BY*e
+end
+-- The part of its full height a settling piece has sunk into the rock.
+function D.rubbleSink(age: number,life: number?): number
+ return (1-D.RUBBLE_SHRINK_BY)*D.rubbleSettle(age,life)
 end
 -- u: a random 0..1. Most piles and pieces go early, a few lie a long time.
 function D.pileLife(u: number): number
@@ -139,6 +156,27 @@ function D.pileLife(u: number): number
 end
 function D.pieceLife(pile: number,u: number): number
  return math.min(pile,D.RUBBLE_LIFE_MIN+math.max(0,pile-D.RUBBLE_LIFE_MIN)*u^1.7)
+end
+-- The vacuum streak (owner, Dec 6: "no text next to the vacuum other than a
+-- counter for like 1x 2x etc. and then it changes colors and gets new
+-- particles as you get more of a streak so like yellow red, blue, then
+-- white for 200x! this thing should have a bar under it that when it runs
+-- out your strreak goes away, and then you get a bonus in your bar"). Every
+-- piece the vacuum takes is one more in the streak and fills its bar again;
+-- VAC_KEEP seconds without one and it ends. Its tier (VAC_TIERS: yellow,
+-- red, blue, white) sets the counter's colour and particles and the share
+-- of the streak paid again into the bag when it ends (VAC_BONUS, by tier
+-- from 0). Shared: the client shows it, the server bounds what it pays.
+D.VAC_KEEP=2.5
+D.VAC_TIERS={10,40,100,200}
+D.VAC_BONUS={0,.1,.2,.3,.5}
+function D.vacTier(n: number): number
+ local tier=0
+ for i,at in ipairs(D.VAC_TIERS) do if n>=at then tier=i end end
+ return tier
+end
+function D.vacBonus(n: number): number
+ return math.floor(math.max(0,n)*D.VAC_BONUS[D.vacTier(n)+1])
 end
 D.TREASURES=1 -- hidden jackpot cells per cube (6, then 3, then 2; Nov 25: "a lot more rare")
 D.TREASURE_GEMS=3

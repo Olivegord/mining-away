@@ -782,6 +782,18 @@ V.CLASSIC_RUBBLE=true
 -- (was 2-6 and 5-11), about a stud or two up and two to four along, away
 -- from the hit; friction .6 (was .8) so a piece slides a little.
 local CLASSIC_FX={classic=true,per=11,min=1,max=6,up={14,24},out={6,12},spin={4,7},dark={.06,.3},near=0,dcap=.3,friction=.6}
+-- The pickaxe's cell comes apart the same way, with a smaller pop (owner,
+-- Dec 3: "rocks pop upwards for no reason").
+V.SHOVEL_FX=table.clone(CLASSIC_FX);V.SHOVEL_FX.up={5,9};V.SHOVEL_FX.out={3,7}
+-- Owner, Dec 6: "player mining STILL has an issue where rocks teleport up.
+-- i think you instantiate the rocks in the same spot before moving them".
+-- Right: a drone's cells are carved out of the rock as soon as it is on
+-- station, but the pickaxe's cell is carved by the server a moment after its
+-- break, so its pieces were let loose inside rock still standing, and the
+-- physics shoved them out on top of it (the jump up). A pickaxe piece now
+-- holds still, hidden in its cell, until the rock under it is gone (checked
+-- by a ray, rockStands), and only then pops loose; PICK_WAIT at the most.
+V.PICK_WAIT=1.5 -- (a field: this bundle is at Luau's 200-local limit)
 -- TEST (owner, Nov 23: "the game is FAR too cluttered", "it is REALLY hard
 -- to see depth"; Nov 24: "simple, physical, and tactile"). A cell's pieces
 -- are the whole cell: about 3.5 studs across and a full layer tall, bigger
@@ -819,12 +831,12 @@ local RUBBLE=PhysicalProperties.new(2.6,.5,.2,1,1)
 -- Owner, Nov 23: the old strongly scorched rubble is back (each role's dcap,
 -- up to .9); the .5 cap from "some rocks are just straight black" is lifted.
 local DARK_MAX=.9 -- the most any rubble darkens toward its scorch tone
-local RUBBLE_SHRINK=.42 -- seconds a loose piece takes to shrink away, still tumbling
+local RUBBLE_SHRINK=1.1 -- seconds a loose piece takes to shrink away, still tumbling (Dec 6: was .42, "too fast")
 local RUBBLE_SLOW=3 -- studs/s: a piece this slow starts shrinking before it stops
 local RUBBLE_SETTLE=.3 -- seconds after release before slowness counts
 local RUBBLE_REST=1.15 -- seconds the pile rests before the bottom pieces start to go
 local RUBBLE_STEP=.07 -- one piece every this many seconds, lowest first
-local RUBBLE_VANISH=.18 -- each shrinks away this fast
+local RUBBLE_VANISH=.8 -- each shrinks away this fast (Dec 6: was .18, "too fast")
 -- A quick ripple through every break (owner, Nov 22): the pieces by the hit
 -- let go first and the rest follow in a fast wave outward, about 70 studs a
 -- second, with a slight rise just before each one goes. Roles that already
@@ -964,6 +976,19 @@ function V:surfaceY(at: Vector3): number?
  end)
  return ok and y or nil
 end
+-- Is there still rock over `at` (a broken cell's foot)? One ray a frame per
+-- spot at most.
+function V:rockStands(at: Vector3): boolean
+ local now=os.clock()
+ local seen=self.rockSeen
+ if not seen or seen.at~=now then seen={at=now};self.rockSeen=seen end
+ local key=string.format('%.1f|%.1f',at.X,at.Z)
+ if seen[key]==nil then
+  local y=self:surfaceY(at)
+  seen[key]=y~=nil and y>at.Y+.25
+ end
+ return seen[key]
+end
 -- Aim a released piece (AIMED): land on the rock past the hole, high arc.
 function V:aimShard(f: any,primary: BasePart,fx: any)
  local r=self.random
@@ -1009,7 +1034,10 @@ end
 function V:shards(op: any,now: number,center: Vector3,rf: any?)
  local o=self.origin;local cube=self.cube
  local fx=rf or ROLE_FX.L.rubble
- if V.CLASSIC_RUBBLE then fx=CLASSIC_FX end
+ if V.CLASSIC_RUBBLE then fx=op.code=='S' and V.SHOVEL_FX or CLASSIC_FX end
+ -- (The pickaxe's hole is carved by the server after its break: its pieces
+ -- wait for it, PICK_WAIT.)
+ local waitRock=op.code=='S'
  -- Resting touch rubble checks the rock under it for a while after a break
  -- (the server carves the hole a moment later).
  self.brokeAt=math.max(self.brokeAt or 0,os.clock()+2.5)
@@ -1220,7 +1248,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
      from=mid,land=Vector3.new(mid.X,landY,mid.Z)+out*self.random:NextNumber(.1,.9),
      at=now+delay,pre=delay>0,center=center,fx=fx,
      T=.24+math.sqrt(2*drop/GRAVITY)*1.15,hop=self.random:NextNumber(.35,.95),
-     wait=0,born=now,pos=mid,out=out,floor=o.Y+c.y0}
+     wait=0,born=now,pos=mid,out=out,floor=o.Y+c.y0,rockAt=waitRock and Vector3.new(mid.X,o.Y+c.y0,mid.Z) or nil}
     if fx.char and plane and piece.side then
      local swing=CHAR_ANGLE[piece.side<0 and 1 or 2]
      local foot=o+Vector3.new(plane.cx,baseY,plane.cz)+out*reach[piece.side]
@@ -1481,14 +1509,30 @@ end
 function V:agePiece(f: any,snow: number): boolean
  local born=f.dust and f.dust.bornAt
  if not born then return true end
- local s=DigCube.rubbleScale(snow-born,self:pieceLife(f))
+ local age,life=snow-born,self:pieceLife(f)
+ local s=DigCube.rubbleScale(age,life)
  if s<=V.AGE_GONE then return false end
- f.kFull=f.kFull or f.k
+ if s>=1 and not f.kFull then return true end
+ if not f.kFull then
+  -- Its full height as it lies, once, when it starts to settle in.
+  f.kFull=f.k
+  local top=-math.huge
+  for _,q in ipairs(f.parts) do
+   local frame=f.base*(q.rel.Rotation+q.rel.Position*f.k)
+   local size=q.size*f.k
+   top=math.max(top,frame.Position.Y+(math.abs(frame.RightVector.Y)*size.X+math.abs(frame.UpVector.Y)*size.Y+math.abs(frame.LookVector.Y)*size.Z)*.5)
+  end
+  f.fullH=math.max(.2,top-self:pieceBottom(f));f.sunk=0
+ end
  local want=f.kFull*s
- if f.k-want>=V.AGE_STEP*f.kFull then
+ -- Settling in (DigCube.rubbleSink): its foot kept on the rock as it
+ -- shrinks, and lowered by what it has sunk.
+ local sink=DigCube.rubbleSink(age,life)*f.fullH
+ if math.abs(f.k-want)>=V.AGE_STEP*f.kFull or sink-f.sunk>=.03 then
   local before=self:pieceBottom(f)
   f.k=want
-  local drop=self:pieceBottom(f)-before
+  local drop=self:pieceBottom(f)-before+(sink-f.sunk)
+  f.sunk=sink
   f.base-=Vector3.yAxis*drop
   if f.restOff then f.restOff=math.max(.1,f.restOff-drop) end
   if f.restTo then f.restTo-=drop end
@@ -1783,6 +1827,11 @@ function V:stepShards(now: number)
   if f.loose and not f.settled then
    local primary=f.parts[1].part
    if t<0 and f.pre then self:prePose(f,now) end
+   if t>=0 and not f.released and f.rockAt then
+    -- (Its cell's rock still stands: it waits, PICK_WAIT.)
+    if now-f.born<V.PICK_WAIT and self:rockStands(f.rockAt) then continue end
+    f.rockAt=nil
+   end
    if t>=0 and not f.released then self:releaseShard(f) end
    -- Bubbler: the pieces float up for a moment before they fall.
    if f.floatUntil and now<f.floatUntil and primary.Parent then
@@ -6017,7 +6066,8 @@ function Field:stepHitFlashes(now: number)
 end
 function V.newField(ctx: any)
  local self=setmetatable({ctx=ctx,views={},connections={},tapAt=0,scanAt=0,building=false,lampView=nil,keep={}},Field)
- self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat,bagFull=ctx.bagFull,pickups=ctx.pickups})
+ self.vac=DigVacuum.new({command=ctx.command,audio=ctx.audio,vacuum=ctx.vacuum,reduced=ctx.reduced,beat=ctx.beat,bagFull=ctx.bagFull,pickups=ctx.pickups,
+  streakEnd=function(n: number) self:streakBonus(n,ctx.audio) end})
  -- Dig gems come in on a rope (GemTether), not through the vacuum.
  self.tether=GemTether.new({command=ctx.command,audio=ctx.audio,reduced=ctx.reduced,bagFull=ctx.bagFull,pickups=ctx.pickups,
   surfaceY=function(at: Vector3) return self:surfaceY(at) end,
@@ -6117,6 +6167,36 @@ end
 -- nothing the vacuum took is lost to a pile the server dropped or a report
 -- turned away. The piles' fractions now only move the piles.
 function V.unitsUpTo(units: number,frac: number): number return math.ceil(units*frac-1e-6) end
+-- A vacuum streak ended (owner, Dec 6: "when it runs out your strreak goes
+-- away, and then you get a bonus in your bar"): DigCube.vacBonus(n) more
+-- units, as much as the bag has room for, go on top of the pieces you
+-- took (V.BAG.mine) and the next report names the streak ({n,units}) so
+-- the server allows them. The HUD's bar shows it (MA_VacBonus, this client
+-- only: serial|units|tier): lit for V.BONUS_LIT, then filled by fire with
+-- this sound.
+V.BONUS_LIT=.35 -- (TacticalHUD BONUS_LIT: the same)
+function Field:streakBonus(n: number,audio: any)
+ local me=Players.LocalPlayer
+ if not me then return end
+ local want=DigCube.vacBonus(n)
+ if want<=0 then return end
+ local bag=V.BAG
+ local cap=tonumber(me:GetAttribute('BackpackCapacity')) or 0
+ local units=tonumber(me:GetAttribute('BackpackUnits')) or 0
+ local server=tonumber(me:GetAttribute('MA_RubbleUnits')) or 0
+ local mine=bag.mine or server
+ local room=cap>=1e8 and want or math.floor(cap-(units+math.max(0,mine-server)))
+ local b=math.min(want,room)
+ if b<=0 then return end
+ bag.mine=mine+b;bag.changed=true
+ bag.bonus={n=n,units=b}
+ V.BONUS_SERIAL=(V.BONUS_SERIAL or 0)+1
+ local tier=DigCube.vacTier(n)
+ me:SetAttribute('MA_VacBonus',string.format('%d|%d|%d',V.BONUS_SERIAL,b,tier))
+ if audio then
+  task.delay(V.BONUS_LIT,function() audio:play('streak_fire',nil,{level=.9+.1*tier,pitch=1.08-.04*tier}) end)
+ end
+end
 V.BAG={mine=nil,changed=false,sendAt=0,heldAt=nil,pieces=0}
 function Field:stepShares(now: number)
  local me=Players.LocalPlayer
@@ -6137,7 +6217,8 @@ function Field:stepShares(now: number)
  end
  if (#send>0 or bag.mine>server) and now>=bag.sendAt and self.ctx.command then
   bag.sendAt=now+.12
-  local report={total=bag.mine,piles=send}
+  local report={total=bag.mine,piles=send,bonus=bag.bonus}
+  bag.bonus=nil
   pcall(function() self.ctx.command:FireServer('CollectRubble',report) end)
  end
  -- The server behind and not moving for 12 s while being told the total

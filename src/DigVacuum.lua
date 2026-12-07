@@ -57,11 +57,36 @@
 --    specks (was 40) and 3 clouds (was 9); the run counter only shows on a
 --    milestone run
 --  * it bites at once: quicker spin-up and more power before a run builds
-local MILESTONES={[10]=true,[25]=true,[50]=true,[100]=true}
+-- Then (owner, Dec 6): the run counter is the streak (DigCube.VAC_*): no
+-- other words over the vacuum (FULL is gone: the red cone and the choking
+-- motor say it), just "12x" in Builder Sans heavy with an ink outline, from
+-- the first piece, and a bar under it that drains over VAC_KEEP and fills
+-- again with every piece. Its tier colours it (yellow, red, blue, then white
+-- at 200x) and each tier adds square sparks rising off it (TIER_LOOK). When
+-- the bar runs out the streak ends (ctx.streakEnd pays the bonus into the
+-- bag). Every piece in rings a tink a semitone higher than the last, for
+-- LADDER pieces, then starts low again ("the noise should get more and more
+-- high pitched for a while and then reset").
 -- Client-only drawing; the server decides what is collected.
 local Players=game:GetService('Players')
+local DigCube=require('./DigCube')
+local LADDER=16
+-- By tier (0 below the first): colour, sparks a second, their speed and size
+-- (pixels), and how much of them burn white-hot.
+local TIER_LOOK={
+ [0]={color=Color3.fromRGB(240,236,246),rate=0,speed=0,size=0,hot=0},
+ {color=Color3.fromRGB(255,206,46),rate=7,speed=34,size=5,hot=.15},
+ {color=Color3.fromRGB(255,72,72),rate=14,speed=46,size=6,hot=.25},
+ {color=Color3.fromRGB(70,160,255),rate=24,speed=60,size=7,hot=.35},
+ {color=Color3.fromRGB(255,255,255),rate=40,speed=74,size=8,hot=1},
+}
+local INK=Color3.fromRGB(34,24,44)
+local BOARD_W,BOARD_H=170,130 -- the counter's billboard (pixels): room for sparks over it
+local STREAK_BAR_W,STREAK_BAR_H=72,8
+local SPARKS=36
 local Vac={}
 Vac.__index=Vac
+Vac.TIER_LOOK=TIER_LOOK
 Vac.RANGE=18 -- studs (flat) the fan reaches from the mouth
 Vac.ANGLE=math.rad(30) -- either side of straight ahead
 Vac.DROP=16 -- studs below your feet it still reaches (down into a pit, a step or more)
@@ -126,7 +151,7 @@ function Vac:live(now: number): boolean
  return self.on or now<(self.tail or 0)
 end
 function Vac.new(ctx: any)
- return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,drive=0,power=0,chain=0,chainAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10,full=false,chokeAt=-10,fovApplied=0},Vac)
+ return setmetatable({ctx=ctx,rigs={},on=false,sent=false,sendAt=0,boost=0,spin=0,drive=0,power=0,chain=0,chainAt=-10,streak=0,streakAt=-10,ladder=0,tinkAt=-10,bulge=0,squash=0,strainV=0,rumbleV=0,startAt=-10,full=false,chokeAt=-10,fovApplied=0},Vac)
 end
 
 -- Rumble: a gamepad (or a phone that supports it) gets a short buzz on top
@@ -233,14 +258,29 @@ function Vac:rig(player: Player): any
  local cone=player==Players.LocalPlayer and newCone(model) or nil
  r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false,hum={},whine={}}
  if player==Players.LocalPlayer then
-  -- The run counter over the tool.
-  local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(120,46)
-  board.StudsOffsetWorldSpace=Vector3.new(0,1.8,0);board.AlwaysOnTop=true;board.LightInfluence=0;board.Adornee=glow;board.Parent=model
-  local text=Instance.new('TextLabel');text.BackgroundTransparency=1;text.Size=UDim2.fromScale(1,1);text.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
-  text.TextScaled=true;text.TextColor3=Color3.new(1,1,1);text.TextStrokeColor3=Color3.fromRGB(16,18,32);text.TextStrokeTransparency=.2
-  text.TextTransparency=1;text.Text='';text.Parent=board
-  local scale=Instance.new('UIScale');scale.Parent=text
-  r.count={board=board,text=text,scale=scale}
+  -- The streak counter over the tool: the count, its bar, its sparks.
+  local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(BOARD_W,BOARD_H)
+  board.StudsOffsetWorldSpace=Vector3.new(0,2.6,0);board.AlwaysOnTop=true;board.LightInfluence=0;board.Adornee=glow;board.Parent=model
+  board.ClipsDescendants=false
+  local holder=Instance.new('Frame');holder.Name='Count';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
+  holder.Position=UDim2.new(.5,0,1,-34);holder.Size=UDim2.fromOffset(BOARD_W,60);holder.ZIndex=3;holder.Parent=board
+  local scale=Instance.new('UIScale');scale.Parent=holder
+  local text=Instance.new('TextLabel');text.Name='Streak';text.BackgroundTransparency=1;text.AnchorPoint=Vector2.new(.5,1)
+  text.Position=UDim2.new(.5,0,1,-STREAK_BAR_H-6);text.Size=UDim2.fromOffset(BOARD_W,40)
+  text.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
+  text.TextSize=36;text.TextColor3=Color3.new(1,1,1);text.TextStrokeTransparency=1;text.TextTransparency=1;text.Text='';text.ZIndex=4;text.Parent=holder
+  local stroke=Instance.new('UIStroke');stroke.Name='Ink';stroke.Color=INK;stroke.Thickness=3;stroke.LineJoinMode=Enum.LineJoinMode.Round;stroke.Parent=text
+  -- The bar under it: an ink track, the streak's colour draining from the right.
+  local track=Instance.new('Frame');track.Name='Track';track.BorderSizePixel=0;track.BackgroundColor3=INK;track.AnchorPoint=Vector2.new(.5,1)
+  track.Position=UDim2.new(.5,0,1,0);track.Size=UDim2.fromOffset(STREAK_BAR_W,STREAK_BAR_H);track.ZIndex=4;track.Parent=holder
+  local fill=Instance.new('Frame');fill.Name='Fill';fill.BorderSizePixel=0;fill.Position=UDim2.fromOffset(2,2)
+  fill.Size=UDim2.fromOffset(STREAK_BAR_W-4,STREAK_BAR_H-4);fill.ZIndex=5;fill.Parent=track
+  local sparks={}
+  for k=1,SPARKS do
+   local sq=Instance.new('Frame');sq.Name='Spark';sq.BorderSizePixel=0;sq.AnchorPoint=Vector2.new(.5,.5);sq.Visible=false;sq.ZIndex=2;sq.Parent=board
+   sparks[k]={f=sq,life=0}
+  end
+  r.count={board=board,holder=holder,text=text,stroke=stroke,track=track,fill=fill,scale=scale,sparks=sparks,emit=0,shown=0}
  end
  self.rigs[player]=r
  return r
@@ -317,6 +357,11 @@ end
 -- (and drives the vacuum harder).
 function Vac:gulp(color: Color3?,big: boolean?)
  local now=os.clock()
+ -- The streak (DigCube.VAC_*): one more, its bar full again.
+ if now-self.streakAt>DigCube.VAC_KEEP then self.streak=0;self.ladder=0 end
+ local before=DigCube.vacTier(self.streak)
+ self.streak+=1;self.streakAt=now
+ local tierUp=DigCube.vacTier(self.streak)>before
  self.boost=math.min(1,self.boost+(big and .45 or .18))
  self.bulge=math.max(self.bulge,big and 1.5 or .8)
  self.squash=big and 1 or math.max(self.squash,.5)
@@ -333,10 +378,16 @@ function Vac:gulp(color: Color3?,big: boolean?)
  if r then
   r.kick=math.max(r.kick or 0,big and 1.6 or .7);r.twist=(math.random()<.5 and -1 or 1)*(big and 1 or .4)
   if color then r.glowColor=color;r.glowAt=now end
-  if r.count then r.count.punch=big and 1.4 or 1 end
+  if r.count then r.count.punch=math.max(r.count.punch or 0,big and 1.4 or 1) end
  end
- -- Milestone runs: a deep knock and a big flash of the counter.
- if MILESTONES[self.chain] then
+ -- The climbing tink: a semitone up a piece, LADDER of them, then low again.
+ if audio and self.mouth and now-self.tinkAt>=.06 then
+  self.tinkAt=now
+  local step=self.ladder%LADDER;self.ladder+=1
+  audio:play('vac_tink',self.mouth,{level=.5+.35*step/LADDER,pitch=2^(step/12)})
+ end
+ -- A new tier: a deep knock, and the counter jumps in its new colour.
+ if tierUp then
   if r and r.count then r.count.punch=2.2;r.count.flash=now end
   if audio and self.mouth then audio:play('rubble_in',self.mouth,{level=1.4,pitch=.72});audio:play('gravel_clink',self.mouth,{level=1,pitch=.85}) end
   if self.ctx.beat and self.mouth then self.ctx.beat('Pop',self.mouth,workspace:GetServerTimeNow(),.6) end
@@ -406,6 +457,12 @@ function Vac:step(now: number)
  -- holds it at a choked idle.
  if self.on then self.spin=math.min(1,self.spin+dt/SPIN_UP) else self.spin=math.max(0,self.spin-dt/TAIL) end
  if os.clock()-self.chainAt>1.1 then self.chain=0 end
+ -- The streak's bar has run out: it ends, and pays its bonus (ctx.streakEnd).
+ if self.streak>0 and os.clock()-self.streakAt>DigCube.VAC_KEEP then
+  local n=self.streak
+  self.streak=0;self.ladder=0;self.endedAt=os.clock()
+  if self.ctx.streakEnd then task.spawn(self.ctx.streakEnd,n) end
+ end
  local wantDrive=self.on and not self.full and math.min(1,self.chain/DRIVE_RUN) or 0
  self.drive+=(wantDrive-self.drive)*math.min(1,dt*(wantDrive>self.drive and 3 or 1.2))
  local s=1-(1-self.spin)^2
@@ -448,6 +505,69 @@ function Vac:step(now: number)
    if self.ctx.audio then self.ctx.audio:stopLoop(r.hum);self.ctx.audio:stopLoop(r.whine) end
   end
  end
+end
+
+-- The streak counter (your own vacuum): "12x" in its tier's colour, the
+-- bar under it draining to the end of the streak, and square sparks rising
+-- off it, more and faster each tier. It shows from the first piece and
+-- fades as the streak ends.
+function Vac:drawCount(c: any,mine: boolean,w: number,now: number,reduced: boolean)
+ local dt=math.clamp(now-(c.at or now),0,.1);c.at=now
+ local run=mine and self.streak or 0
+ local left=run>0 and math.clamp(1-(now-self.streakAt)/DigCube.VAC_KEEP,0,1) or 0
+ local want=(run>0 and w>.3) and 1 or 0
+ c.shown+=(want-c.shown)*math.min(1,dt*(want>c.shown and 14 or 7))
+ if c.shown<.01 then c.shown=0 end
+ if run>0 then c.run=run end
+ local tier=DigCube.vacTier(c.run or 0)
+ local look=TIER_LOOK[tier]
+ c.punch=math.max(0,(c.punch or 0)-dt*7)
+ local flash=math.clamp(1-(now-(c.flash or -10))/.35,0,1)
+ local alpha=1-c.shown
+ c.board.Enabled=c.shown>0 or c.live==true
+ if c.shown>0 then
+  local label=tostring(c.run or 0)..'x'
+  if c.text.Text~=label then c.text.Text=label end
+  c.text.TextTransparency=alpha;c.stroke.Transparency=alpha
+  c.text.TextColor3=look.color:Lerp(Color3.new(1,1,1),flash*.7)
+  c.text.TextSize=math.floor(30+2*tier)
+  c.scale.Scale=(reduced and 1 or (.7+.3*c.shown))*(1+.22*c.punch)
+  c.track.BackgroundTransparency=.25+.75*alpha
+  c.fill.BackgroundTransparency=alpha
+  c.fill.BackgroundColor3=look.color
+  c.fill.Size=UDim2.fromOffset(math.floor((STREAK_BAR_W-4)*left+.5),STREAK_BAR_H-4)
+ end
+ -- Sparks: squares rising off the count, spinning, shrinking as they go.
+ c.live=false
+ local rate=(not reduced and run>0 and c.shown>.5) and look.rate or 0
+ c.emit+=rate*dt
+ for _,sp in ipairs(c.sparks) do
+  if sp.life<=0 and c.emit>=1 then
+   c.emit-=1
+   local hot=math.random()<look.hot
+   sp.life=.5+math.random()*.5;sp.age=0
+   sp.x=BOARD_W*.5+(math.random()-.5)*70;sp.y=BOARD_H-40+(math.random()-.5)*14
+   sp.vx=(math.random()-.5)*24;sp.vy=-look.speed*(.6+.8*math.random())
+   sp.size=look.size*(.6+.8*math.random());sp.rot=math.random()*90;sp.spin=(math.random()-.5)*360
+   sp.color=hot and Color3.new(1,1,1) or look.color:Lerp(Color3.new(1,1,1),math.random()*.3)
+   sp.f.BackgroundColor3=sp.color
+  end
+  if sp.life>0 then
+   sp.age+=dt
+   if sp.age>=sp.life then sp.life=0;sp.f.Visible=false
+   else
+    c.live=true
+    local u=sp.age/sp.life
+    sp.x+=sp.vx*dt;sp.y+=sp.vy*dt;sp.vy*=1-dt*.8;sp.rot+=sp.spin*dt
+    local size=math.max(1,math.floor(sp.size*(1-u*u)+.5))
+    sp.f.Visible=true
+    sp.f.Position=UDim2.fromOffset(math.floor(sp.x+.5),math.floor(sp.y+.5))
+    sp.f.Size=UDim2.fromOffset(size,size);sp.f.Rotation=sp.rot
+    sp.f.BackgroundTransparency=u*u
+   end
+  end
+ end
+ c.emit=math.min(c.emit,3)
 end
 
 function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number,reduced: boolean,mine: boolean)
@@ -496,23 +616,7 @@ function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number
  r.glow.Size=Vector3.new(.5*TOOL,(.84+.08*heat)*pop,(.84+.08*heat)*pop)
  r.glow.Color=(choke and CHOKE or MOUTH):Lerp(r.glowColor or MOUTH,choke and 0 or .35+.65*heat)
  r.glow.Transparency=w>.02 and .55-.5*math.max(heat,choke and .5 or 0) or 1
- if r.count then
-  local run=mine and self.chain or 0
-  local c=r.count
-  c.punch=math.max(0,(c.punch or 0)-.12)
-  if choke and w>.5 then
-   c.text.Text='FULL';c.text.TextTransparency=0;c.text.TextStrokeTransparency=.2
-   c.text.TextColor3=CHOKE;c.scale.Scale=.85+.05*math.sin(now*8)
-  elseif os.clock()-(c.flash or -10)<.9 and w>.5 then
-   -- (Owner, Nov 25: "cluttered". Only a milestone run shows its count.)
-   c.text.Text='x'..run
-   c.text.TextTransparency=math.clamp((os.clock()-(c.flash or -10)-.6)/.3,0,1)
-   c.text.TextStrokeTransparency=.2+.8*c.text.TextTransparency
-   local flash=math.clamp(1-(os.clock()-(c.flash or -10))/.5,0,1)
-   c.text.TextColor3=Color3.new(1,1,1):Lerp(TRIM,math.min(1,run/30)):Lerp(MOUTH,flash)
-   c.scale.Scale=(.8+math.min(.6,run*.015))*(1+.35*c.punch)
-  else c.text.TextTransparency=1;c.text.TextStrokeTransparency=1 end
- end
+ if r.count then self:drawCount(r.count,mine,w,now,reduced) end
  local mouth=axis:PointToWorldSpace(Vector3.new(MOUTH_X*pop,0,0))
  if mine then self.mouth=mouth end
  -- The mouth: a dark hole, and a rim that flares as a piece goes in.

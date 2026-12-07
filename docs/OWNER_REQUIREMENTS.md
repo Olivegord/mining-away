@@ -18,6 +18,19 @@ Read:
 8. "Patterned dot effect" is the halftone of `Flat.depth`. Main surfaces (title bars, buttons that act, the card a thing stands on, the loading bar) wear it. My reading of "most main ui": not small buttons, cells or rows.
 9. The loading screen is the new UI: one strong colour with dots, the name as inked words, one chunky bar, white inked words.
 10. No ViewportFrame turns or bobs: gear shops, Shell Shop, Drone Bay. Each thing stands still at its own best angle.
+## December 6 (needle) — the thing you steer in the pull's bar is a plain white bar
+
+"ok the thing you control in the bar should just be a white bar, not a star"
+
+## December 6 (rubble, streak) — rock pieces settle away slowly; hand-mined rocks stop jumping up; the vacuum streak
+
+"rework rock peice fading. it happens too fast! find a better solution"
+
+"2. vacuuming rocks, the noise should get more and more high pitched for a while and then reset. also no text next to the vacuum other than a counter for like 1x 2x etc. and then it changes colors and gets new particles as you get more of a streak so like yellow red, blue, then white for 200x! this thing should have a bar under it that when it runs out your strreak goes away, and then you get a bonus in your bar. this looks like a portion of the bar getting hihglighted, then fire particles fill it up really fast with a fire sound and the colro of your streak and thats that! fire particles are squares btw"
+
+Mid-task: "also player mining STILL has an issue where rocks teleport up. i think you instantiate the rocks in the same spot before moving them is my guess"
+
+Read: "rock piece fading" is a rubble piece's end (a 1.4 s shrink to nothing); it now settles into the ground over several seconds. The streak counts every piece the vacuum takes; its bar is its time left; tiers yellow, red, blue, white (200x); when it ends, a share of it is paid into the bag as a bonus shown in the bag bar. "No text other than a counter" drops the FULL word too. The teleport is the pickaxe's rubble being let loose inside its cell's rock before the server carves it. Built in PROJECT_STATE.
 
 ## December 6 (stars) — the pull's clovers become stars
 
