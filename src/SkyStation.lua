@@ -1183,6 +1183,13 @@ function S.printerHolos(fx)
    local at=head.Position-Vector3.yAxis*(head:GetAttribute('Hover') or 3.3)
    if (at-eye).Magnitude<FAR then
     rec.model:PivotTo(CFrame.new(at+Vector3.yAxis*(.12*math.sin(now*1.4+rec.turn)))*CFrame.Angles(0,now*.6+rec.turn,0))
+    rec.at=nil
+   elseif rec.at~=at then
+    -- (Far off it still stands over its printer, only still. A copy starts
+    -- where its drone was: left there, the far ones hung as four glowing
+    -- drones wherever your drones had been, owner Dec 6.)
+    rec.model:PivotTo(CFrame.new(at)*CFrame.Angles(0,rec.turn,0))
+    rec.at=at
    end
   end
  end)
