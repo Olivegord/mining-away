@@ -29,6 +29,7 @@ local DigCube=require('./DigCube')
 local StrikeArt=RoleEffectView and RoleEffectView.StrikeArt or nil
 local RockChunks=require('./RockChunks')
 local DigVacuum=require('./DigVacuum')
+DigVacuum.useDigCube(DigCube)
 local GemTether=require('./GemTether')
 RockChunks.wedges=DigCube.polyWedges
 local ROCK,ROCK_VARIANT=DigCube.rockLook()
