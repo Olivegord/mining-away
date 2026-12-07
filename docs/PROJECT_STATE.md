@@ -1,3 +1,12 @@
+## December 6 (tugs, holograms, dust at the break)
+
+Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/geode-dust`, installed at `bfc5847` (save version 1022). **Not published.**
+
+- **Dust at the break** (`845a02e`): `scene.geodeFly` credits the dust (`scene.geodeDust`, once a node: `node.dusted`) before `FlyAt`; `GemNodeView:stepFlight` bursts it (`dustBurst`, once a record: `rec.dusted`) where the rock was as its shell bursts off. `keep` still bursts it for a geode that never flew (`geodePop`). A late join skips it.
+- **Tugs in a hidden time** (`c58c53b`): at `start` the server keeps `game.endAt` = `scene.geodePullTime(r, starMax)` = (`TIME_BASE` 4 + `TIME_STAR` 1.6 a clover + `TIME_R` .6 a stud) give or take 12%, 6 to 20 s, never sent; `geodeRopeStep` calls `finish` when it is up. Each heave in the green (GeodeGame, every `T.PULSE` .5 s) sends op `tug`; the server counts it (`TUG_GAP` .3 s) into `Tugs`; every client's `GV:tugChip` tears 0 to 2 random shell pieces off toward the puller (`ROPE.TUG_BITS`, seeded by the rock and the tug's number, so the same pieces everywhere), with chips, dust and a crack. Clovers (`starChip`) no longer drop pieces. With every clover in, the bar stays full and you keep tugging; full strain still ends it early. A muted agent look: a 4.3-stud geode with 4 clovers ended by time after 13.2 s with 23 tugs and the shell opening as it went.
+- **Printer holograms** (`89c0473`, `SkyStation.printerHolos`): a hologram is a copy of its drone made where the drone was, and was moved over its printer only within 260 studs of the camera, so from the ground the four printers on your sky plot left four glowing blue drones hanging where your drones had been. A far one now stands still over its printer (seen in Play at y 703 over Plot1).
+- **Not verified in Play** (the owner tests gameplay): how the hidden time feels against the clovers you can get, how many pieces are left when it flies, the tug sounds every half second.
+
 ## December 6 (tutorial exit) — all four dig layers on leaving the tutorial
 
 Server `scene.unlockAllLayers` (gear `dig1`, `dig2`, `dig3` to 1, so `Shops.gearValue(p,'depth')` is 4 and the shop does not sell the lower ones), called from `scene.tutorialToggle` when leaving and from `scene.defaultLoadout` (RESET). Installed at `5b4a992`. **Not published. Not seen in Play.**

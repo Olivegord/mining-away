@@ -1,3 +1,11 @@
+## December 6 (tugs, holograms, dust at the break) — chunks fly off on every tug in a hidden time; the glowing drones in the sky; dust when the rock breaks
+
+"dust shuld come when the rock breaks"
+
+"also make chunks fly off during succesful pulls! instead of it being staged. you just have an amount of time (not shown) and every tug pulls off random bits. also notice those 4 glowing blue drone outlines. that is a bug"
+
+Read: the dust bursts at the yank, where the rock shell bursts off, not after the landing and reveal. A pull lasts a time the player is not shown; every tug in the green tears random bits of the shell off, rather than pieces coming off a clover at a time. The four glowing blue drones floating in the sky during a pull are a bug.
+
 ## December 6 (tutorial exit) — leaving the tutorial unlocks all four dig layers
 
 "also exiting the tutorial and getting all drones back should unlock 4 dig layers"
