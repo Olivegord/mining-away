@@ -85,14 +85,23 @@ local TOOLS={
  -- The slot shows once you have found your first. Take it out (3), click
  -- where it should go (within Items.THROW) and it flies there, sticks and
  -- goes off (server UseItem). Its count is in the corner.
- {id='sticky',name='STICKY',color=Color3.fromRGB(120,220,90),keys={Enum.KeyCode.Three,Enum.KeyCode.DPadRight},hint='3',item='Sticky'},
- -- (Nov 30: more items, each its own slot and key, shown once found.)
- {id='quake',name='QUAKE',color=Color3.fromRGB(255,140,56),keys={Enum.KeyCode.Four},hint='4',item='Quake'},
- {id='tesla',name='TESLA',color=Color3.fromRGB(96,220,255),keys={Enum.KeyCode.Five},hint='5',item='Tesla'},
- {id='gravity',name='GRAVITY',color=Color3.fromRGB(214,96,255),keys={Enum.KeyCode.Six},hint='6',item='Gravity'},
- {id='ramiel',name='RAMIEL',color=Color3.fromRGB(70,140,255),keys={Enum.KeyCode.Seven},hint='7',item='Ramiel'},
- {id='orbital',name='ORBITAL',color=Color3.fromRGB(255,96,72),keys={Enum.KeyCode.Eight},hint='8',item='Orbital'},
+ -- (Owner, Dec 6: "make sure the toolbar does not have specific spots for
+ -- each one. its like a minecraft hotbar, except if you are only holding
+ -- three things there are only three squares. also add a little gap and
+ -- divider line between hotbar cells for permanent things like shovel and
+ -- temporary items". The two tools are permanent and always first; an
+ -- item has a square only while you hold one, after a GAP with a line in
+ -- it, in the order below; its number key is its place on the bar
+ -- (NUMBER_KEYS, by self.order), D-pad right takes the first.)
+ {id='sticky',name='STICKY',color=Color3.fromRGB(120,220,90),keys={},hint='',item='Sticky'},
+ {id='quake',name='QUAKE',color=Color3.fromRGB(255,140,56),keys={},hint='',item='Quake'},
+ {id='tesla',name='TESLA',color=Color3.fromRGB(96,220,255),keys={},hint='',item='Tesla'},
+ {id='gravity',name='GRAVITY',color=Color3.fromRGB(214,96,255),keys={},hint='',item='Gravity'},
+ {id='ramiel',name='RAMIEL',color=Color3.fromRGB(70,140,255),keys={},hint='',item='Ramiel'},
+ {id='orbital',name='ORBITAL',color=Color3.fromRGB(255,96,72),keys={},hint='',item='Orbital'},
 }
+local GAP=22 -- px between the tools and the items, a line down its middle
+local NUMBER_KEYS={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six,Enum.KeyCode.Seven,Enum.KeyCode.Eight,Enum.KeyCode.Nine}
 local SLOT=80
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
 -- (Owner, Dec 3: "it highlights cells far away from you": the reach was 14
@@ -502,6 +511,10 @@ function View:buildTools()
   end
   slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band,mesh=mesh,count=count}
  end
+ -- The line between the tools and the items (GAP).
+ local divider=Instance.new('Frame');divider.Name='Divider';divider.BorderSizePixel=0;divider.BackgroundColor3=BONE
+ divider.AnchorPoint=Vector2.new(.5,.5);divider.Size=UDim2.fromOffset(3,SLOT-22);divider.Visible=false;divider.Parent=bar
+ self.divider=divider
  local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
  local dots={}
  for n=1,ARC_DOTS do
@@ -523,16 +536,98 @@ function View:itemCount(kind)
  if Items.known then return Items.count(profile,kind),Items.known(profile,kind) end
  return Items.count(profile,kind),type(profile.items)=='table' and ((profile.items.found or 0)>0 or Items.totalSources(profile)>0)
 end
+-- A thing you picked up flies into its place on the screen (owner, Dec 6:
+-- "pickup up a non usable items animates it into the inventory square.
+-- duh"). ItemView tells us as it is taken (`at`, where it was in the
+-- world): an item flies into its toolbar square, a formula (not usable,
+-- it goes to the drone bay) into the BAY button; a square of its colour
+-- with the ink outline, on a curve, turning and shrinking, then the place
+-- it lands flashes and pops.
+function View:catchTarget(kind,source)
+ if not source then
+  for _,tool in ipairs(TOOLS) do
+   local slot=self.slots and self.slots[tool.id]
+   if tool.item==kind and slot and slot.holder.Visible and self.bar.Visible then return slot.ring end
+  end
+  -- (Its square comes a moment later, with the server's count: the bar
+  -- until then; View:catch looks again every frame.)
+  if self.bar and self.bar.Visible then return self.bar end
+ end
+ local gui=self.refs.player:FindFirstChildOfClass('PlayerGui')
+ if not gui then return nil end
+ local cached=self.bayButton
+ if cached and cached.Parent and cached:IsDescendantOf(gui) then return cached end
+ for _,o in ipairs(gui:GetDescendants()) do
+  if o.Name=='bay' and o:IsA('GuiObject') and o.Parent and o.Parent.Name=='Menu' then self.bayButton=o;return o end
+ end
+ return nil
+end
+function View:catch(kind,source,at,color)
+ local target=self:catchTarget(kind,source)
+ local camera=workspace.CurrentCamera
+ if not target or not camera or typeof(at)~='Vector3' then return end
+ local layer=self.catchLayer
+ if not layer or not layer.Parent then
+  layer=Instance.new('ScreenGui');layer.Name='CatchFX';layer.IgnoreGuiInset=true;layer.ResetOnSpawn=false;layer.DisplayOrder=40
+  layer.Parent=self.refs.player:FindFirstChildOfClass('PlayerGui')
+  self.catchLayer=layer
+ end
+ local screen,onScreen=camera:WorldToViewportPoint(at)
+ local from=Vector2.new(screen.X,screen.Y)
+ if not onScreen then from=camera.ViewportSize*.5 end
+ local GuiService=game:GetService('GuiService')
+ local function targetCenter()
+  local c=target.AbsolutePosition+target.AbsoluteSize*.5
+  local g=target:FindFirstAncestorOfClass('ScreenGui')
+  if g and not g.IgnoreGuiInset then c+=GuiService:GetGuiInset() end
+  return c
+ end
+ color=typeof(color)=='Color3' and color or BONE
+ local icon=Instance.new('Frame');icon.Name='Caught';icon.BorderSizePixel=0;icon.BackgroundColor3=color
+ icon.AnchorPoint=Vector2.new(.5,.5);icon.Size=UDim2.fromOffset(46,46);icon.Position=UDim2.fromOffset(from.X,from.Y);icon.Parent=layer
+ local shine=Instance.new('Frame');shine.BorderSizePixel=0;shine.BackgroundColor3=WHITE;shine.BackgroundTransparency=.35
+ shine.Position=UDim2.fromOffset(6,6);shine.Size=UDim2.new(1,-12,0,8);shine.Parent=icon
+ local stroke=Instance.new('UIStroke');stroke.Thickness=3;stroke.Color=Color3.fromRGB(34,24,44);stroke.LineJoinMode=Enum.LineJoinMode.Miter;stroke.Parent=icon
+ local born=os.clock()
+ local T=.62
+ local lift=-120-math.random()*60
+ local spin=(math.random()<.5 and -1 or 1)*(200+math.random()*160)
+ local run=game:GetService('RunService')
+ local conn
+ conn=run.RenderStepped:Connect(function()
+  local u=math.clamp((os.clock()-born)/T,0,1)
+  target=self:catchTarget(kind,source) or target
+  if not icon.Parent or not target.Parent then conn:Disconnect();icon:Destroy();return end
+  local to=targetCenter()
+  -- Up off the thing first, then a fast curve down into its place.
+  local e=u*u*(3-2*u)
+  local mid=from:Lerp(to,.35)+Vector2.new(0,lift)
+  local p=from:Lerp(mid,e):Lerp(mid:Lerp(to,e),e)
+  local grow=u<.15 and 1+1.2*(u/.15) or 2.2-1.6*((u-.15)/.85)
+  icon.Position=UDim2.fromOffset(p.X,p.Y)
+  icon.Size=UDim2.fromOffset(46*grow*.5,46*grow*.5)
+  icon.Rotation=spin*u*(1-u)
+  if u>=1 then
+   conn:Disconnect();icon:Destroy()
+   -- The place it landed flashes white and the sound says it is in.
+   local flash=Instance.new('Frame');flash.Name='CatchFlash';flash.BorderSizePixel=0;flash.BackgroundColor3=WHITE
+   flash.BackgroundTransparency=.15;flash.Size=UDim2.fromScale(1,1);flash.ZIndex=(target.ZIndex or 1)+6;flash.Parent=target
+   local tw=game:GetService('TweenService'):Create(flash,TweenInfo.new(.35,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{BackgroundTransparency=1})
+   tw:Play();tw.Completed:Connect(function() flash:Destroy() end)
+   self.catchAt=os.clock();self.catchTo=target
+   self.refs.audio:play('sale_credit',nil,{level=.5,pitch=source and 1.4 or 1.8})
+  end
+ end)
+end
 -- Take a tool out, or put it away (pressing the one in your hand).
 function View:equip(id)
  if not self.bar or not self.bar.Visible or self.throwAnim then return end
  if os.clock()<(self.equipAt or -10)+.12 then return end
  local slot=self.slots[id]
  if slot and slot.tool.item and self.tool~=id then
-  local n,known=self:itemCount(slot.tool.item)
-  if not known then return end
+  local n=self:itemCount(slot.tool.item)
   if n<1 then
-   -- None left: the block shakes no.
+   -- None left: the block shakes no (its square is going).
    self.denyItemAt=os.clock()
    self.refs.audio:play('click',nil,{level=.5,pitch=.55})
    return
@@ -1053,18 +1148,41 @@ function View:stepPlot(now,root)
   local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
   self.bar.Position=UDim2.new(.5,0,1,(touch and -20 or -14)+math.floor(90*(1-barK)+.5))
  end
- -- An item's slot joins the bar once you have found one (Items); it turns
- -- in on its own the first time.
+ -- An item's square is on the bar only while you hold one (Dec 6, the
+ -- hotbar); it turns in each time it comes, after the gap and its line.
  local placed=0
+ local x=0
+ local order={}
+ local tools,items=0,0
  for _,tool in ipairs(TOOLS) do
   local slot=self.slots[tool.id]
-  local known=true
-  if tool.item then known=select(2,self:itemCount(tool.item)) end
-  if known and not slot.shownAt then slot.shownAt=clock end
-  slot.holder.Visible=known
-  if known then placed+=1 end
+  local shown=true
+  if tool.item then shown=self:itemCount(tool.item)>0 end
+  if shown and not slot.shownAt then slot.shownAt=clock end
+  if not shown then slot.shownAt=nil;slot.xs=nil end
+  slot.holder.Visible=shown
+  if shown then
+   if tool.item and items==0 then
+    items=1
+    if tools>0 then
+     self.divider.Position=UDim2.fromOffset(x-4+GAP*.5,SLOT*.5)
+     x+=GAP
+    end
+   elseif tool.item then items+=1
+   else tools+=1 end
+   placed+=1
+   slot.x=x
+   x+=SLOT+4
+   table.insert(order,tool.id)
+   slot.place=#order
+   slot.key.Text=#order<=#NUMBER_KEYS and tostring(#order) or ''
+  end
  end
- self.bar.Size=UDim2.fromOffset(math.max(1,placed)*(SLOT+4)-4,SLOT+8)
+ self.order=order
+ self.divider.Visible=tools>0 and items>0
+ self.divider.BackgroundTransparency=.3+.7*(1-barK)
+ local full=math.max(SLOT,x-4)
+ self.bar.Size=UDim2.fromOffset(full,SLOT+8)
  do
   -- (Owner, Dec 1: "make hud readible ESPECIALLY on mobile".) The full bar
   -- ran under the thumbstick and the jump button on a phone. On a touch
@@ -1072,7 +1190,6 @@ function View:stepPlot(now,root)
   -- screen it never runs off the edges.
   local camera=workspace.CurrentCamera
   local vw=camera and camera.ViewportSize.X or 1200
-  local full=math.max(1,placed)*(SLOT+4)-4
   local k=math.clamp((vw-(UIS.TouchEnabled and 340 or 40))/full,.55,1)
   local fit=self.bar:FindFirstChild('Fit')
   if fit and fit.Scale~=k then fit.Scale=k end
@@ -1085,7 +1202,10 @@ function View:stepPlot(now,root)
   if tool.item and slot.shownAt then ks=math.min(ks,show and expoOut((clock-slot.shownAt)/.5) or ks) end
   if reducedUI then ks=show and 1 or 0 end
   slot.ring.Rotation=30*(1-ks)
-  slot.holder.Position=UDim2.fromOffset(math.max(0,n-1)*(SLOT+4),math.floor(26*(1-ks)+.5))
+  -- (Squares slide to their new places as items come and go.)
+  local gx=slot.x or math.max(0,n-1)*(SLOT+4)
+  slot.xs=(slot.holder.Visible and slot.xs) and slot.xs+(gx-slot.xs)*math.min(1,dt*14) or gx
+  slot.holder.Position=UDim2.fromOffset(math.floor(slot.xs+.5),math.floor(26*(1-ks)+.5))
   slot.ring.BackgroundTransparency=1-ks
   if slot.mesh then slot.mesh.ImageTransparency=1-ks end
   slot.name.TextTransparency=1-ks
@@ -1565,11 +1685,24 @@ function View.new(refs)
   -- ropes and pulls a geode while its chip shows: GemNodeView, MA_RopeReady.)
   local me=Players.LocalPlayer
   local tether=input.KeyCode==Enum.KeyCode.E and me~=nil and (me:GetAttribute('MA_TetherReady')==true or me:GetAttribute('MA_RopeReady')==true)
+  local used=false
   for _,tool in ipairs(TOOLS) do
    for _,key in ipairs(tool.keys) do
-    if input.KeyCode==key and not tether then
+    if input.KeyCode==key and not tether and not used then
+     used=true
      if not (tool.id=='shovel' and self:keyHold(true)) then self:equip(tool.id) end
     end
+   end
+  end
+  -- (The hotbar: a number is the square in that place; D-pad right the first item.)
+  if not used and not tether and self.order then
+   local id
+   for i,key in ipairs(NUMBER_KEYS) do if input.KeyCode==key then id=self.order[i] end end
+   if input.KeyCode==Enum.KeyCode.DPadRight then
+    for _,o in ipairs(self.order) do if self.slots[o] and self.slots[o].tool.item then id=o;break end end
+   end
+   if id then
+    if not (id=='shovel' and self:keyHold(true)) then self:equip(id) end
    end
   end
   -- Gamepad: hold R2 to dig (D-pad down held draws a Javelin Shovel throw).

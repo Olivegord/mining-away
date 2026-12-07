@@ -396,6 +396,47 @@ for _,e in ipairs(S.THINGS) do
  table.insert(S.GEAR,e)
 end
 S.GEAR_BY_ID={};for _,entry in ipairs(S.GEAR) do S.GEAR_BY_ID[entry.id]=entry end
+-- Geode dust (owner, Dec 6: "when you get a geode add a bunch of dust
+-- particles that fly out ... then some text that says like ruby dust or
+-- depending on where you get it"; "you use this dust for various upgrades!
+-- like some upgrades require you to get like 1k ruby dust in better
+-- shops"). A geode bursts into dust of its ore (Server scene.geodeDust);
+-- the profile keeps it (geodeDust, by ore, DigCube.ORES order) across
+-- prestige. Some things in the Advanced, Expert and Master Shops cost dust
+-- as well as money (`dust`: which ore, how much). The Basic Shop costs none.
+S.DUST={
+ {name='Amber',color={255,153,20}},
+ {name='Ruby',color={226,62,78}},
+ {name='Quartz',color={97,177,224}},
+ {name='Violet',color={152,98,222}},
+ {name='Diamond',color={236,226,246}},
+}
+S.DUST_COST={
+ -- Advanced
+ pick4={2,500},pick5={3,1000},boots4={1,400},bag4={1,300},bits4={2,600},scale4={3,500},
+ -- Expert
+ pick6={4,1500},pick7={3,2000},boots5={2,1000},bits6={2,2000},bag6={1,1200},scale6={3,1500},vac3={4,800},
+ -- Master
+ pick8={5,2500},pick9={5,5000},pick10={5,10000},boots6={4,3000},bits8={4,5000},bag8={3,4000},scale8={2,5000},vac4={5,2000},
+}
+for id,d in pairs(S.DUST_COST) do local e=S.GEAR_BY_ID[id];if e then e.dust={ore=d[1],amount=d[2]} end end
+function S.dust(p,ore) local d=p and p.geodeDust;local n=type(d)=='table' and d[ore];return type(n)=='number' and n or 0 end
+function S.dustName(ore) local d=S.DUST[ore];return d and d.name..' Dust' or 'Dust' end
+function S.dustShort(e,p) return e.dust and math.max(0,e.dust.amount-S.dust(p,e.dust.ore)) or 0 end
+function S.addDust(p,ore,n)
+ if not S.DUST[ore] or type(n)~='number' or n<=0 then return 0 end
+ n=math.floor(n)
+ p.geodeDust=type(p.geodeDust)=='table' and p.geodeDust or {}
+ for i=#p.geodeDust+1,#S.DUST do p.geodeDust[i]=0 end
+ p.geodeDust[ore]=math.min(1e9,(p.geodeDust[ore] or 0)+n)
+ return n
+end
+function S.validateDust(d)
+ if d==nil then return true end
+ if type(d)~='table' or #d>#S.DUST then return false,'Invalid geode dust' end
+ for k,v in pairs(d) do if type(k)~='number' or k<1 or k>#d or k%1~=0 or not integer(v) or v>1e9 then return false,'Invalid geode dust' end end
+ return true
+end
 -- The best of a line owned (nil before any): the highest step you own,
 -- whichever you bought first (Bee Swarm: you can skip to the Vacuum).
 function S.lineBest(p,line)
@@ -488,6 +529,10 @@ function S.buyGear(p,id,level,tx,expectedRun,count,store,drones)
  count=integer(count) and math.clamp(count,1,most) or 1
  local first=S.gearPrice(entry,owned)
  if S.balance(p,'Quartz')<first then return false,'Need $'..first end
+ -- (Geode dust: a one-time thing, so one level.)
+ local short=S.dustShort(entry,p)
+ if short>0 then return false,'Need '..short..' more '..S.dustName(entry.dust.ore) end
+ if entry.dust then p.geodeDust[entry.dust.ore]-=entry.dust.amount;count=1 end
  local cost,bought=0,0
  while bought<count and owned+bought<most do
   local price=S.gearPrice(entry,owned+bought)

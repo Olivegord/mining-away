@@ -1317,7 +1317,8 @@ return function(GV,Nodes,Mods,ModFX)
      self:gameReveal(g,k,bits[k],odds[k] or 1,lucks[k] or 1,clock)
     end
     -- Every modifier in: the final word.
-    if not g.final and g.revealed>=#bits and serverNow>=landAt+(#bits>0 and Nodes.revealAt(#bits)+.85 or .3) then self:gameFinal(g,clock) end
+    -- (A formula geode, Quick: its name is the final word, once it has burst.)
+    if not g.final and g.revealed>=#bits and serverNow>=landAt+(#bits>0 and Nodes.revealAt(#bits)+.85 or .3) and part:GetAttribute('Quick')~=true then self:gameFinal(g,clock) end
    end
    self:gameCount(g,clock)
    -- Back to the world a moment after it has become the ore (the final word

@@ -809,6 +809,7 @@ function GV:keep(rec)
  if rec.broken then return end
  rec.broken=true
  local at=rec.gem and rec.gem.Position or rec.part.Position
+ self:dustBurst(rec,at)
  local holder=plain(self.folder,'GeodeKept',rec.light);holder.Transparency=1;holder.Size=Vector3.one;holder.Position=at
  local glint=emitter(holder,'KeptGlint')
  glint.Texture=SPARKLE;glint.LightEmission=1;glint.Brightness=2;glint.Color=ColorSequence.new(WHITE,rec.light)
@@ -819,6 +820,91 @@ function GV:keep(rec)
  task.delay(2,function() holder:Destroy() end)
  self:clear(rec)
  if self.ctx.audio then self.ctx.audio:play('gem_ready',at,{level=.7,pitch=1}) end
+end
+-- Its dust (owner, Dec 6: "when you get a geode add a bunch of dust
+-- particles that fly out (circles with low opacity with HUGE range in
+-- sizing) then some text that says like ruby dust or depending on where you
+-- get it"). Server scene.geodeDust sets DustOre and DustAmount with the
+-- break. Faint round discs of the ore's colour, from specks to discs bigger
+-- than the geode, thrown out in every direction and drifting down slowly as
+-- they thin out; then its name rises over it: "+120" and "RUBY DUST" in the
+-- ore's colour, lit from above with the ink outline (Flat), and settles.
+GV.DUST_DISC='rbxasset://textures/ui/VR/circleWhite.png'
+function GV:dustBurst(rec,at)
+ local part=rec.part
+ local ore=tonumber(part:GetAttribute('DustOre'))
+ local amount=tonumber(part:GetAttribute('DustAmount'))
+ if not ore or not amount then return end
+ local S=self.ctx.shops
+ local def=S and S.DUST and S.DUST[ore]
+ local color=def and Color3.fromRGB(def.color[1],def.color[2],def.color[3]) or rec.light or WHITE
+ local name=def and def.name or 'Geode'
+ local reduced=self:reduced()
+ local holder=plain(self.folder,'GeodeDust',color);holder.Transparency=1;holder.Size=Vector3.one;holder.Position=at
+ -- Three layers of the same round disc, so the sizes run from a speck to
+ -- bigger than the geode: many small fast ones, middling ones, a few huge
+ -- slow ones; all faint, all fading as they go.
+ local layers={
+  {n=70,size={.12,.9},speed={18,46},life={.9,1.8},alpha=.55,drag=3.2},
+  {n=34,size={1,3.2},speed={9,26},life={1.4,2.6},alpha=.72,drag=2.4},
+  {n=12,size={4,9},speed={4,12},life={2,3.4},alpha=.86,drag=1.6},
+ }
+ for i,l in ipairs(layers) do
+  local e=emitter(holder,'Dust'..i)
+  e.Texture=GV.DUST_DISC;e.Orientation=Enum.ParticleOrientation.FacingCamera
+  e.LightEmission=.25;e.LightInfluence=.2;e.Brightness=1.1
+  e.Color=ColorSequence.new(color:Lerp(WHITE,.35),color)
+  local lo,hi=l.size[1],l.size[2]
+  e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,(lo+hi)*.25,(hi-lo)*.25),NumberSequenceKeypoint.new(.2,(lo+hi)*.5,(hi-lo)*.5),NumberSequenceKeypoint.new(1,(lo+hi)*.62,(hi-lo)*.6)})
+  e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.08,l.alpha),NumberSequenceKeypoint.new(.6,l.alpha+.06),NumberSequenceKeypoint.new(1,1)})
+  e.Lifetime=NumberRange.new(l.life[1],l.life[2]);e.Speed=NumberRange.new(l.speed[1],l.speed[2])
+  e.SpreadAngle=Vector2.new(180,180);e.Drag=l.drag;e.Acceleration=Vector3.new(0,-2.2,0)
+  e.Shape=Enum.ParticleEmitterShape.Sphere;e.ShapeStyle=Enum.ParticleEmitterShapeStyle.Volume
+  e.ZOffset=i*.1
+  e:Emit(math.floor(l.n*(reduced and .35 or 1)))
+ end
+ if self.ctx.audio then
+  self.ctx.audio:play('stone_land',at,{level=.6,pitch=1.35})
+  self.ctx.audio:play('sale_credit',at,{level=.55,pitch=1.25})
+ end
+ -- The words, after the dust has come out.
+ local F=self.ctx.flat
+ local bill=Instance.new('BillboardGui');bill.Name='DustWords';bill.LightInfluence=0;bill.AlwaysOnTop=true
+ bill.Size=UDim2.fromOffset(420,120);bill.StudsOffsetWorldSpace=Vector3.new(0,rec.r+2.4,0);bill.MaxDistance=160
+ bill.Adornee=holder;bill.Parent=holder
+ local function word(text,size,y)
+  local t
+  if F then t=F.label(bill,text,size,color,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,y),Size=UDim2.new(1,0,0,size+8)});F.shine(t,color)
+  else
+   t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Text=text;t.TextSize=size;t.TextColor3=color;t.Font=Enum.Font.GothamBlack
+   t.AnchorPoint=Vector2.new(.5,.5);t.Position=UDim2.fromScale(.5,y);t.Size=UDim2.new(1,0,0,size+8);t.Parent=bill
+  end
+  t.TextTransparency=1
+  local ink=t:FindFirstChild('Ink');if ink then ink.Transparency=1 end
+  return t,ink
+ end
+ local plus,plusInk=word('+'..tostring(amount),44,.34)
+ local dust,dustInk=word(string.upper(name)..' DUST',30,.74)
+ local scale=Instance.new('UIScale');scale.Parent=bill
+ local born=os.clock()
+ local conn
+ conn=game:GetService('RunService').RenderStepped:Connect(function()
+  local t=os.clock()-born-.18
+  if not bill.Parent then conn:Disconnect();return end
+  if t<0 then return end
+  -- In with a spring, a slow rise, then away after 2.2 s.
+  local inK=math.clamp(t/.12,0,1)
+  local spring=1+.45*math.exp(-7*t)*math.cos(t*18)
+  local out=math.clamp((t-2.2)/.5,0,1)
+  scale.Scale=math.max(.05,spring*(1-.3*out))
+  bill.StudsOffsetWorldSpace=Vector3.new(0,rec.r+2.4+math.min(t,2.7)*.55,0)
+  local a=1-inK*(1-out)
+  plus.TextTransparency=a;dust.TextTransparency=math.clamp(a+(t<.12 and .5 or 0),0,1)
+  if plusInk then plusInk.Transparency=a end
+  if dustInk then dustInk.Transparency=dust.TextTransparency end
+  if t>2.75 then conn:Disconnect() end
+ end)
+ task.delay(4,function() holder:Destroy() end)
 end
 -- Whether a gem should be built now: dug to, loose, on a rope or flying,
 -- or still buried but close to the camera (so a fresh dig never shows an
@@ -911,6 +997,7 @@ function GV:destroy()
  if self.focusDestroy then self:focusDestroy() end
  for _,c in ipairs(self.connections) do c:Disconnect() end
  self:ropeDestroy()
+ if self.poseMute then self.poseMute:Disconnect();self.poseMute=nil end
  for part in pairs(self.records) do self:remove(part) end
  for _,f in ipairs(self.flashes) do if f.grade then f.grade:Destroy() end end
  self.folder:Destroy()

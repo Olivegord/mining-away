@@ -574,6 +574,9 @@ function HV:move(v: any,serverNow: number,dt: number)
   end
  end
  if v.held then return end
+ -- (In a geode pull, Helpers H:geodeStep: straining on its rope like the crew.)
+ local gems=self.ctx.gemNodes and self.ctx.gemNodes()
+ if gems then pose=gems:dronePose(conf,pose) end
  v.body.CFrame=pose
  if v.wedges then
   local frame=v.body.CFrame
@@ -1470,6 +1473,9 @@ function HV:update()
  self:stepLights(now,dt,serverNow)
  for _,v in pairs(self.views) do
   self:move(v,serverNow,dt)
+  -- Its rope into a geode its owner pulls (GeodeRope, from GeodeRope/GeodeWait).
+  local gems=self.ctx.gemNodes and self.ctx.gemNodes()
+  if gems and v.body and not v.held then gems:droneBeam(v.conf,v.body.Position,v.view or v.model) end
   if v.pos and eye and (v.pos-eye).Magnitude>420 then continue end
   v.state=v.conf:GetAttribute('State') or 'Follow'
   if v.held then

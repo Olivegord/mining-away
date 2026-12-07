@@ -31,6 +31,19 @@ local function rgb(c) return Color3.fromRGB(c[1],c[2],c[3]) end
 local TAKE=.35 -- seconds it takes to fly into your hands
 -- The newer items' looks and shows (Nov 30), filled in at the end.
 local MODELS,STRIKES={},{}
+-- (Owner, Dec 6: "make sure all the formulas and ITEMS have unique models.
+-- dropped items and formulas should have the glow, the spinning things, and
+-- particles that ores used to have when they dropped. overall should be lot
+-- larger and float".) Each formula its own little thing (FORMULAS), the
+-- Sticky Bomb lying loose too (LOOSE; thrown, it is still the server's
+-- ball and fuse); loose, every one is drawn LOOSE_SCALE times bigger,
+-- FLOAT studs up off the ground, bobbing and turning, in the dropped ore's
+-- aura (V:aura: a breathing halo, a light, rising motes, twinkles, two
+-- rings of lit beads spinning round it on tilted orbits, a comet of
+-- sparkles while it pops out, a burst of twinkles as it lands).
+local FORMULAS,LOOSE={},{}
+local LOOSE_SCALE=2.1
+local FLOAT=2.2
 
 local function ease(t) t=math.clamp(t,0,1);return 1-(1-t)^3 end
 local function piece(parent,name,size,color,shape)
@@ -70,18 +83,25 @@ function V:track(part)
  v.kind=part:GetAttribute('ItemKind')
  v.item=item
  -- The newer items are drawn as their own little things (MODELS); the
- -- server's ball stays put, unseen here.
- local model=MODELS[v.kind]
- if model and not part:GetAttribute('Source') then
+ -- server's ball stays put, unseen here. A formula and a loose Sticky Bomb
+ -- have theirs too (FORMULAS, LOOSE).
+ v.source=part:GetAttribute('Source')==true
+ local model
+ if v.source then model=FORMULAS[v.kind] or FORMULAS.Sticky
+ elseif v.bomb then model=MODELS[v.kind]
+ else model=LOOSE[v.kind] or MODELS[v.kind] end
+ if model then
   v.bits=model(self,v)
   part.LocalTransparencyModifier=1
   v.stub.Transparency=1;v.tip.Transparency=1
  end
+ if not v.bomb then v.aura=self:aura(v) end
  self.views[part]=v
  return v
 end
 function V:untrack(part,v)
  v.stub:Destroy();v.tip:Destroy()
+ if v.aura then v.aura.anchor:Destroy();for _,r in ipairs(v.aura.rings) do r.part:Destroy() end end
  if v.puddle then v.puddle:Destroy() end
  if v.bits then for _,b in ipairs(v.bits) do b.part:Destroy() end end
  if v.s and v.s.trash then for _,x in ipairs(v.s.trash) do if typeof(x)=='Instance' then x:Destroy() end end end
@@ -120,13 +140,29 @@ function V:stepLoose(v,serverNow,clock)
  local age=serverNow-born
  local taken=part:GetAttribute('TakenAt')
  local pos
- if typeof(from)=='Vector3' and age<POP then
-  pos=arc(from,v.home,ease(age/POP))
+ -- (It floats: FLOAT studs over where the server put it.)
+ local home=v.home+Vector3.yAxis*FLOAT
+ local flying=typeof(from)=='Vector3' and age<POP
+ if flying then
+  pos=arc(from,home,ease(age/POP))
  else
-  local bob=self:reduced() and 0 or .22*math.sin(clock*3+v.home.X)
-  pos=v.home+Vector3.yAxis*(.15+bob)
+  local bob=self:reduced() and 0 or .35*math.sin(clock*2.4+v.home.X)
+  pos=home+Vector3.yAxis*bob
  end
- local scale=math.clamp(age/.2,.3,1)
+ if not flying and not v.settled then
+  v.settled=true
+  -- Landed in the air where it floats: a burst of twinkles and a chime.
+  if v.aura and age<POP+.5 and not self:reduced() then v.aura.twinkle:Emit(16);v.aura.motes:Emit(8) end
+  if age<POP+.5 then self:play('gem_land',pos,{level=.35,pitch=v.source and 1.1 or 1.5}) end
+ end
+ local scale=math.clamp(age/.2,.3,1)*LOOSE_SCALE
+ local fade=0
+ if taken and not v.toldTaken then
+  v.toldTaken=true
+  -- (Yours: the screen's toolbar or BAY button catches it, CrewView.)
+  local who=Players:GetPlayerByUserId(part:GetAttribute('TakenBy') or 0)
+  if who==Players.LocalPlayer and self.ctx.taken then pcall(self.ctx.taken,v.kind,v.source,pos,v.color) end
+ end
  if taken then
   -- Into the taker's hands, shrinking.
   local u=math.clamp((serverNow-taken)/TAKE,0,1)
@@ -135,6 +171,7 @@ function V:stepLoose(v,serverNow,clock)
   local root=character and character:FindFirstChild('HumanoidRootPart')
   if root then pos=pos:Lerp(root.Position+Vector3.yAxis*.5,ease(u)) end
   scale*=1-.8*u
+  fade=u
   if not v.tookSound and part:GetAttribute('Source') then
    self:play('upgrade',pos,{level=who==Players.LocalPlayer and .8 or .3,pitch=1.1})
   end
@@ -146,6 +183,7 @@ function V:stepLoose(v,serverNow,clock)
  end
  local spin=self:reduced() and 0 or clock*1.6
  self:place(v,CFrame.new(pos)*CFrame.Angles(0,spin,0),scale,clock)
+ if v.aura then self:stepAura(v,pos,scale,clock,flying,fade) end
  if part:GetAttribute('Source') or v.bits then return end
  v.tip.Transparency=.5*(1+math.sin(clock*9))*.4
 end
@@ -1347,4 +1385,173 @@ STRIKES.Orbital=function(self,v,serverNow,clock,dt)
   self:dust(floor,10,Color3.fromRGB(120,100,110),2)
  end
 end
+
+------------------------------------------------------------------ loose looks
+-- The dropped ore's aura (PickupView makeAura), on a loose item or formula:
+-- a soft halo that breathes, a light, motes rising, twinkles, a comet while
+-- it is thrown out, and (the spinning things) two rings of lit beads turning
+-- round it on tilted orbits, opposite ways.
+local AURA_GLOW='rbxasset://textures/ui/AvatarExperience/glowLight.png'
+local DISC='rbxasset://textures/ui/VR/circleWhite.png'
+local RING_BEADS={10,7}
+function V:aura(v)
+ local color=v.color
+ local anchor=piece(self.fx,'ItemAura',Vector3.one*.2,color);anchor.Transparency=1
+ local at=Instance.new('Attachment');at.Parent=anchor
+ local function em(name)
+  local e=Instance.new('ParticleEmitter');e.Name=name;e.Rate=0;e.LightInfluence=0
+  e.Color=ColorSequence.new(color:Lerp(WHITE,.55),color);e.Parent=at
+  return e
+ end
+ local motes=em('Motes')
+ motes.Texture=DISC;motes.LightEmission=.6;motes.Brightness=1.3
+ motes.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.32,.12),NumberSequenceKeypoint.new(1,0)})
+ motes.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.25),NumberSequenceKeypoint.new(1,1)})
+ motes.Lifetime=NumberRange.new(1.2,2.2);motes.Speed=NumberRange.new(1,2.4);motes.SpreadAngle=Vector2.new(35,35)
+ motes.EmissionDirection=Enum.NormalId.Top;motes.Acceleration=Vector3.new(0,.6,0);motes.Drag=.8
+ motes.Shape=Enum.ParticleEmitterShape.Sphere;motes.ShapeStyle=Enum.ParticleEmitterShapeStyle.Volume
+ motes.Rate=7
+ local twinkle=em('Twinkle')
+ twinkle.Texture=SPARKLE;twinkle.LightEmission=1;twinkle.Brightness=2
+ twinkle.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.35,1.3),NumberSequenceKeypoint.new(1,0)})
+ twinkle.Lifetime=NumberRange.new(.4,.75);twinkle.Speed=NumberRange.new(0,.8);twinkle.SpreadAngle=Vector2.new(180,180)
+ twinkle.Shape=Enum.ParticleEmitterShape.Sphere;twinkle.ShapeStyle=Enum.ParticleEmitterShapeStyle.Volume
+ twinkle.Rotation=NumberRange.new(0,360);twinkle.RotSpeed=NumberRange.new(-120,120);twinkle.Rate=6
+ local comet=em('Comet')
+ comet.Texture=SPARKLE;comet.LightEmission=.8;comet.Brightness=1.6
+ comet.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.8),NumberSequenceKeypoint.new(1,0)})
+ comet.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.1),NumberSequenceKeypoint.new(1,1)})
+ comet.Lifetime=NumberRange.new(.35,.7);comet.Speed=NumberRange.new(.5,2.5);comet.SpreadAngle=Vector2.new(180,180)
+ comet.Drag=3;comet.Acceleration=Vector3.new(0,-4,0);comet.Rotation=NumberRange.new(0,360);comet.RotSpeed=NumberRange.new(-180,180)
+ local halo=Instance.new('BillboardGui');halo.Name='ItemHalo';halo.LightInfluence=0;halo.Brightness=2
+ halo.Size=UDim2.fromScale(5,5);halo.MaxDistance=120;halo.Parent=at
+ local image=Instance.new('ImageLabel');image.BackgroundTransparency=1;image.Image=AURA_GLOW;image.ImageColor3=color
+ image.Size=UDim2.fromScale(1,1);image.ImageTransparency=.5;image.Parent=halo
+ local light=Instance.new('PointLight');light.Color=color;light.Range=12;light.Brightness=.8;light.Shadows=false;light.Parent=at
+ local rings={}
+ for ring,n in ipairs(RING_BEADS) do
+  for i=1,n do
+   local bead=piece(self.fx,'AuraBead',Vector3.one,ring==1 and color or color:Lerp(WHITE,.5),Enum.PartType.Ball)
+   bead.Material=Enum.Material.Neon
+   table.insert(rings,{part=bead,ring=ring,a=i/n*math.pi*2})
+  end
+ end
+ return {anchor=anchor,motes=motes,twinkle=twinkle,comet=comet,halo=halo,image=image,light=light,rings=rings,seed=math.random()*10}
+end
+function V:stepAura(v,pos,scale,clock,flying,fade)
+ local a=v.aura
+ local reduced=self:reduced()
+ local k=math.max(0,1-fade)
+ a.anchor.CFrame=CFrame.new(pos)
+ local breathe=.5+.5*math.sin(clock*2.6+a.seed)
+ local size=(1.9+.35*breathe)*scale*k
+ a.halo.Size=UDim2.fromScale(size,size)
+ a.image.ImageTransparency=.42-.16*breathe+.58*fade
+ a.light.Brightness=(.7+.5*breathe)*k
+ a.motes.Enabled=not flying and fade==0 and not reduced
+ a.twinkle.Enabled=not flying and fade==0 and not reduced
+ a.comet.Rate=flying and not reduced and 80 or 0
+ -- The rings: wide round it, tilted, turning; the beads swell and shrink
+ -- a little as they go round.
+ local r1,r2=.95*scale,.78*scale
+ local t1=CFrame.Angles(math.rad(24),0,math.rad(10))
+ local t2=CFrame.Angles(math.rad(-56),0,math.rad(-18))
+ for _,b in ipairs(a.rings) do
+  local first=b.ring==1
+  local ang=b.a+(reduced and 0 or clock*(first and 1.8 or -2.6))
+  local r=first and r1 or r2
+  local off=(first and t1 or t2)*CFrame.new(math.cos(ang)*r,0,math.sin(ang)*r)
+  local d=(first and .13 or .1)*scale*k*(1+.25*math.sin(ang*3+clock*4))
+  b.part.Size=Vector3.one*math.max(.01,d)
+  b.part.CFrame=CFrame.new(pos)*off
+  b.part.Transparency=fade>0 and fade or 0
+ end
+end
+
+-- A Sticky Bomb lying loose: a lumpy green ball of goo with a cap and a
+-- lit fuse, drips hanging off it.
+LOOSE.Sticky=function(self,v)
+ local b={}
+ bit(b,piece(self.fx,'GooBall',Vector3.one,v.color,Enum.PartType.Ball),CFrame.identity,Vector3.one*1.05)
+ bit(b,piece(self.fx,'GooLump',Vector3.one,v.color:Lerp(WHITE,.15),Enum.PartType.Ball),CFrame.new(.32,.22,.18),Vector3.one*.55)
+ bit(b,piece(self.fx,'GooLump2',Vector3.one,v.color:Lerp(SOOT,.15),Enum.PartType.Ball),CFrame.new(-.3,-.12,-.26),Vector3.one*.5)
+ for i=1,3 do
+  local a=i/3*math.pi*2+.4
+  bit(b,piece(self.fx,'GooDrip',Vector3.one,v.color:Lerp(SOOT,.1),Enum.PartType.Ball),CFrame.new(math.cos(a)*.38,-.5,math.sin(a)*.38),Vector3.new(.2,.34,.2))
+ end
+ bit(b,piece(self.fx,'GooCap',Vector3.one,DARK,Enum.PartType.Cylinder),CFrame.new(0,.52,0)*VERTICAL,Vector3.new(.16,.4,.4))
+ bit(b,piece(self.fx,'GooFuse',Vector3.one,SOOT,Enum.PartType.Cylinder),CFrame.new(0,.74,0)*VERTICAL,Vector3.new(.3,.1,.1))
+ bit(b,neon(self.fx,'GooSpark',Vector3.one,SPARK,Enum.PartType.Ball),CFrame.new(0,.92,0),Vector3.one*.18)
+ return b
+end
+-- The formulas, one thing each (Items .source names).
+-- Sticky Formula: a round-bottomed flask of glowing green goo, corked.
+FORMULAS.Sticky=function(self,v)
+ local b={}
+ local glass=piece(self.fx,'FlaskGlass',Vector3.one,WHITE,Enum.PartType.Ball);glass.Material=Enum.Material.Glass;glass.Transparency=.55
+ bit(b,glass,CFrame.new(0,-.2,0),Vector3.one*1.1)
+ bit(b,neon(self.fx,'FlaskGoo',Vector3.one,v.color,Enum.PartType.Ball),CFrame.new(0,-.3,0),Vector3.one*.82)
+ local neck=piece(self.fx,'FlaskNeck',Vector3.one,WHITE,Enum.PartType.Cylinder);neck.Material=Enum.Material.Glass;neck.Transparency=.5
+ bit(b,neck,CFrame.new(0,.5,0)*VERTICAL,Vector3.new(.55,.34,.34))
+ bit(b,piece(self.fx,'FlaskCork',Vector3.one,COPPER,Enum.PartType.Cylinder),CFrame.new(0,.82,0)*VERTICAL,Vector3.new(.2,.38,.38))
+ bit(b,neon(self.fx,'FlaskBubble',Vector3.one,v.color:Lerp(WHITE,.5),Enum.PartType.Ball),CFrame.new(.18,-.05,.1),Vector3.one*.14)
+ return b
+end
+-- Quake Blueprint: a rolled blue sheet, its ends capped, a stake drawn on it.
+FORMULAS.Quake=function(self,v)
+ local b={}
+ bit(b,piece(self.fx,'Scroll',Vector3.one,Color3.fromRGB(60,110,200),Enum.PartType.Cylinder),CFrame.Angles(0,0,0),Vector3.new(1.5,.5,.5))
+ bit(b,piece(self.fx,'ScrollSheet',Vector3.one,Color3.fromRGB(90,150,236)),CFrame.new(0,-.3,.18)*CFrame.Angles(math.rad(-20),0,0),Vector3.new(1.3,.04,.7))
+ for _,x in ipairs({-.8,.8}) do bit(b,piece(self.fx,'ScrollCap',Vector3.one,DARK,Enum.PartType.Cylinder),CFrame.new(x,0,0),Vector3.new(.12,.6,.6)) end
+ bit(b,neon(self.fx,'ScrollMark',Vector3.one,v.color),CFrame.new(0,.26,0),Vector3.new(.08,.04,.5))
+ bit(b,neon(self.fx,'ScrollMark2',Vector3.one,v.color),CFrame.new(0,.26,-.2),Vector3.new(.3,.04,.08))
+ return b
+end
+-- Coil Schematic: a little board, lit traces, a copper coil standing on it.
+FORMULAS.Tesla=function(self,v)
+ local b={}
+ bit(b,piece(self.fx,'Board',Vector3.one,Color3.fromRGB(26,60,52)),CFrame.identity,Vector3.new(1.3,.1,.9))
+ for i=1,3 do bit(b,neon(self.fx,'Trace',Vector3.one,v.color),CFrame.new(-.35+i*.18,.06,0),Vector3.new(.04,.03,.75)) end
+ bit(b,neon(self.fx,'TraceX',Vector3.one,v.color),CFrame.new(0,.06,.3),Vector3.new(1,.03,.04))
+ bit(b,piece(self.fx,'Chip',Vector3.one,DARK),CFrame.new(-.38,.1,-.2),Vector3.new(.3,.08,.3))
+ for i=1,3 do bit(b,piece(self.fx,'BoardCoil',Vector3.one,COPPER,Enum.PartType.Cylinder),CFrame.new(.35,.12+i*.13,0)*VERTICAL,Vector3.new(.07,.36,.36)) end
+ bit(b,neon(self.fx,'BoardSpark',Vector3.one,v.color,Enum.PartType.Ball),CFrame.new(.35,.62,0),Vector3.one*.16)
+ return b
+end
+-- Singularity Seed: a dark seed in a cage of three lit rings that turn.
+FORMULAS.Gravity=function(self,v)
+ local b={}
+ local seed=piece(self.fx,'Seed',Vector3.one,VOID,Enum.PartType.Ball);seed.Reflectance=.3
+ bit(b,seed,CFrame.identity,Vector3.new(.62,.8,.62))
+ bit(b,neon(self.fx,'SeedEye',Vector3.one,v.color,Enum.PartType.Ball),CFrame.new(0,.1,0),Vector3.one*.2)
+ for ring=1,3 do
+  local tilt=CFrame.Angles(math.rad(ring*60),0,math.rad(ring*35))
+  for i=1,10 do
+   local a=i/10*math.pi*2
+   bit(b,neon(self.fx,'SeedCage',Vector3.one,v.color:Lerp(WHITE,ring==2 and .4 or 0)),CFrame.new(math.cos(a)*.62,0,math.sin(a)*.62)*CFrame.Angles(0,-a,0),Vector3.new(.05,.05,.36),{spin=ring%2==0 and 1.6 or -1.2,tilt=tilt})
+  end
+ end
+ return b
+end
+-- Ramiel Core: a blue glass octahedron with a red light inside.
+FORMULAS.Ramiel=function(self,v)
+ local b={}
+ for _,up in ipairs({1,-1}) do
+  local half=piece(self.fx,'CoreHalf',Vector3.one,Color3.fromRGB(40,110,240));half.Material=Enum.Material.Glass;half.Transparency=.2
+  bit(b,half,CFrame.new(0,.36*up,0)*CFrame.Angles(math.rad(45),0,math.rad(45)),Vector3.one*.62,{spin=.6})
+ end
+ bit(b,neon(self.fx,'CoreHeart',Vector3.one,Color3.fromRGB(255,35,72),Enum.PartType.Ball),CFrame.identity,Vector3.one*.32)
+ return b
+end
+-- Orbital Key Codes: a keycard with a lit stripe and a chip, a little dish on it.
+FORMULAS.Orbital=function(self,v)
+ local b={}
+ bit(b,piece(self.fx,'Card',Vector3.one,Color3.fromRGB(236,236,232)),CFrame.Angles(0,0,math.rad(90)),Vector3.new(.08,1.4,.9))
+ bit(b,neon(self.fx,'CardStripe',Vector3.one,v.color),CFrame.new(.05,.3,0),Vector3.new(.03,.16,.92))
+ bit(b,piece(self.fx,'CardChip',Vector3.one,Color3.fromRGB(230,180,60)),CFrame.new(.05,-.2,-.22),Vector3.new(.03,.26,.22))
+ bit(b,piece(self.fx,'CardDish',Vector3.one,STEEL,Enum.PartType.Cylinder),CFrame.new(.12,-.2,.2)*CFrame.Angles(0,0,0),Vector3.new(.06,.36,.36))
+ bit(b,neon(self.fx,'CardBeam',Vector3.one,v.color,Enum.PartType.Ball),CFrame.new(.24,-.2,.2),Vector3.one*.1)
+ return b
+end
+
 return V

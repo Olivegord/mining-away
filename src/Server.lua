@@ -6238,10 +6238,17 @@ end
 -- luckier for a clean round, shown only once it has landed) and 'finish'
 -- (every star given: the charge; or `fail`, the line gave: the strain and
 -- the yank; then it flies).
-function scene.geodeWorkers(p)
+-- (Owner, Dec 6: "all drones should be able to 'pull' not just mining
+-- drones": every drone of the crew that is up, then every helper drone
+-- that is free to (Helpers H:canPull), in that order: scene.geodeDrone and
+-- scene.geodeHelper give each its place in the fan by that rank.)
+function scene.geodeCrew(p)
  local n=0
- for _,o in ipairs(p.drones) do if DroneRoles.isWorker(o.role) and o.hp>0 then n+=1 end end
+ for _,o in ipairs(p.drones) do if o.hp>0 then n+=1 end end
  return n
+end
+function scene.geodeWorkers(p)
+ return scene.geodeCrew(p)+(scene.helpers and scene.helpers:pullers(p) or 0)
 end
 -- Friends (owner, Dec 1: "friend stuff"): each Roblox friend standing
 -- within FRIEND_NEAR studs when a pull starts lends FRIEND_CLOVERS clovers
@@ -6367,7 +6374,10 @@ function scene.geodeRopeStep(node,dt)
  end
  -- The charge is done: it flies.
  if rope.flyAt then
-  if now>=rope.flyAt then scene.geodePop(node) end
+  -- (Owner, Dec 6: "make sure pulling something still makes it fly
+  -- over": the yank throws it over to your feet, it lands, and it bursts
+  -- into its dust and its formula there: scene.geodeFly, geodeOre.)
+  if now>=rope.flyAt then scene.geodeFly(node,hr) end
   return
  end
  -- A pull left running (the client gone quiet) ends on its own.
@@ -6376,6 +6386,10 @@ function scene.geodeRopeStep(node,dt)
 end
 -- Out it comes: an arc from where it was to just short of your feet. The
 -- ropes come off at once (the tension is gone: you land on your behind).
+-- A geode that holds a formula (Quick, all of them since Nov 29) lands,
+-- lies there a beat (QUICK_SETTLE) and bursts: no modifier reveal, so its
+-- modifiers are not shown (their looks meant ore that is no longer paid).
+scene.QUICK_SETTLE=.55
 function scene.geodeFly(node,hr)
  local G=Config.GemNodes;local R=G.ROPE
  local rope=node.rope;local part=node.part
@@ -6390,7 +6404,10 @@ function scene.geodeFly(node,hr)
  local distance=(to-from).Magnitude
  local duration=G.flyTime(distance)
  -- (It lies there through its reveal, one modifier a star: GemNodes.revealTime.)
- node.flying={landAt=now+duration,breakAt=now+duration+R.SETTLE+G.revealTime(#Config.OreMods.parse(part:GetAttribute('Mods'))),to=to,floor=floor}
+ local quick=part:GetAttribute('Quick')==true
+ if quick then part:SetAttribute('Mods','');part:SetAttribute('ModOdds','');part:SetAttribute('ModLuck','') end
+ local settle=quick and scene.QUICK_SETTLE or R.SETTLE+G.revealTime(#Config.OreMods.parse(part:GetAttribute('Mods')))
+ node.flying={landAt=now+duration,breakAt=now+duration+settle,to=to,floor=floor}
  node.credit={[rope.owner]=1}
  for _,d in ipairs(rope.p.drones) do if d.geodeRope==node.id then d.geodeRope=nil;d.digDirty=true;if d.state=='Rope' then d.state='Follow' end end end
  part.Anchored=true;part.CanCollide=false
@@ -6426,8 +6443,10 @@ function scene.geodeOre(node)
  local owner=next(node.credit)
  local at=part.Position
  part.Anchored=true;part.CanCollide=false;part.CanQuery=false
- part:SetAttribute('Kept',true);part:SetAttribute('BreakBy',owner or 0);part:SetAttribute('BrokenAt',now)
  local p=owner and profiles[owner]
+ -- (Its dust first, so the burst and its name come with the break.)
+ if p then scene.geodeDust(p,part,node) end
+ part:SetAttribute('Kept',true);part:SetAttribute('BreakBy',owner or 0);part:SetAttribute('BrokenAt',now)
  if not p then return end
  -- The item loop (owner, Nov 29: "if you find a geode, you pull the SOURCE
  -- of the item"): what lands is the formula, not a gem (scene.itemSource).
@@ -6446,6 +6465,21 @@ function scene.geodeOre(node)
   floor=floor+.22,reachBonus=0,modifiers=roll.mask,digTier=tier,digVolume=DigCube.GEM_VOL,digRoll=roll,
   chipSize=G.oreSize(node.r),oreOdds=node.odds or 1,oreMods=part:GetAttribute('Mods') or '',oreName=ore.name,oreStars=part:GetAttribute('Stars') or 0,oreStarMax=part:GetAttribute('StarMax') or 0,returnUntil=now+DigCube.PLOT.gemWait},
   at,Vector3.zero,color)
+ p.dirty=true;p.publishDirty=true
+end
+-- Its dust (owner, Dec 6; Shops.DUST): the geode bursts into dust of its
+-- ore, more for a bigger geode and for each clover the pull earned. The
+-- client bursts it and floats its name (GemNodeView keep: DustOre,
+-- DustAmount); the shops' dust costs spend it.
+function scene.geodeDustAmount(r,stars)
+ return math.max(10,math.floor(36*(r or 2)^1.35*(1+.15*(stars or 0))/5+.5)*5)
+end
+function scene.geodeDust(p,part,node)
+ local ore=math.clamp(math.floor(tonumber(node.tier) or 1),1,#Shops.DUST)
+ local stars=tonumber(part:GetAttribute('Stars')) or 0
+ local n=Shops.addDust(data(p),ore,scene.geodeDustAmount(node.r,stars))
+ if n<=0 then return end
+ part:SetAttribute('DustOre',ore);part:SetAttribute('DustAmount',n)
  p.dirty=true;p.publishDirty=true
 end
 ------------------------------------------------------------------ items
@@ -7030,7 +7064,7 @@ function scene.geodeDrone(d,p,hr,dt)
  local rope=node and node.rope
  local rank=0
  if rope and rope.game and rope.p==p then
-  for _,o in ipairs(p.drones) do if DroneRoles.isWorker(o.role) and o.hp>0 then rank+=1;if o==d then break end end end
+  for _,o in ipairs(p.drones) do if o.hp>0 then rank+=1;if o==d then break end end end
  end
  if not rope or rope.p~=p or not rope.game or rank<1 or rank>rope.game.starMax then
   d.geodeWait=nil
@@ -7049,7 +7083,29 @@ function scene.geodeDrone(d,p,hr,dt)
   if d.state=='Rope' then d.state='Follow' end
  end
  local at=node.part.Position
- local away=Vector3.new(hr.Position.X-at.X,0,hr.Position.Z-at.Z)
+ move(d,scene.geodeFanGoal(at,hr.Position,rank,roped,rope.pulling),dt)
+ d.digPoint=at
+ if roped then rope.crewSeen[d.id]=now end
+ return true
+end
+-- A helper drone's part in its owner's pull (Helpers H:geodeStep): nil when
+-- there is none for it (it goes on with its job), else where it flies, the
+-- geode's id and whether it is on the rope yet. `index` counts the helpers
+-- free to pull, after the crew.
+function scene.geodeHelper(p,index)
+ local F=scene.digField
+ local id=p.geode
+ local node=id and F and F.gemNodes and F.gemNodes[id]
+ local rope=node and node.rope
+ local hr=characterRoot(p)
+ if not hr or not rope or rope.p~=p or not rope.game then return nil end
+ local rank=scene.geodeCrew(p)+index
+ if rank>rope.game.starMax then return nil end
+ local roped=rank<=rope.game.crew
+ return scene.geodeFanGoal(node.part.Position,hr.Position,rank,roped,rope.pulling),id,roped,node.part.Position
+end
+function scene.geodeFanGoal(at,you,rank,roped,pulling)
+ local away=Vector3.new(you.X-at.X,0,you.Z-at.Z)
  away=away.Magnitude>.5 and away.Unit or Vector3.xAxis
  local side=Vector3.new(-away.Z,0,away.X)
  -- (Owner, Nov 28 latest: "animate drones so that they never cloud the
@@ -7063,17 +7119,14 @@ function scene.geodeDrone(d,p,hr,dt)
  -- any that still drift into the view out of it: GeodeRope droneDodge.)
  local sign=rank%2==1 and 1 or -1
  local tier=math.ceil(rank/2)
- local span=Vector3.new(at.X-hr.Position.X,0,at.Z-hr.Position.Z).Magnitude
+ local span=Vector3.new(at.X-you.X,0,at.Z-you.Z).Magnitude
  -- (Over halfway to the rock and not far out: seen from behind you they
  -- sit small either side of it, not looming at the screen's edges.)
  -- (Each pair further out, further back toward you and higher, so from
  -- behind you no drone hides behind another.)
- local goal=hr.Position-away*(span*.55-1.8*(tier-1))+side*sign*(4.6+3.4*(tier-1))+Vector3.yAxis*(2.2+1.1*(tier-1))
- if not roped then goal+=side*sign*1.2+Vector3.yAxis*1.4 elseif rope.pulling then goal+=away*.8 end
- move(d,goal,dt)
- d.digPoint=at
- if roped then rope.crewSeen[d.id]=now end
- return true
+ local goal=you-away*(span*.55-1.8*(tier-1))+side*sign*(4.6+3.4*(tier-1))+Vector3.yAxis*(2.2+1.1*(tier-1))
+ if not roped then goal+=side*sign*1.2+Vector3.yAxis*1.4 elseif pulling then goal+=away*.8 end
+ return goal
 end
 -- A yielding save freezes dig work: shift the job's clocks so no charge,
 -- shot or pulse skips ahead (the slam's phase clock is d.breaker's).
@@ -8843,7 +8896,7 @@ local function droneStep(d: any,dt: number)
  end
  if scene.napStep(d,p,hr,dt) then return end
  -- A geode on its owner's rope: the crew holds ropes too (scene.geodeDrone).
- if DroneRoles.isWorker(d.role) and scene.geodeDrone(d,p,hr,dt) then return end
+ if scene.geodeDrone(d,p,hr,dt) then return end
  if scene.digPresence(p) then scene.digDrone(d,p,dt);return end
  if scene.chargingStation and not d.carrierId and d.stats.batteryCapacity>0 then
   local committed=scene.committedWork(d)
@@ -10885,6 +10938,8 @@ Players.PlayerRemoving:Connect(removePlayer)
 for _,pl in ipairs(Players:GetPlayers()) do task.spawn(addPlayer,pl) end
 -- The automation drones (Config.Helpers: vacuum, seller and charger drones).
 scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
+ -- (Every drone pulls a geode, the helpers too: scene.geodeHelper.)
+ geode=function(p,index) return scene.geodeHelper(p,index) end,
  now=function() return now end,home=function() return home end,
  -- They fly, steer and nap the miners' way (owner, Nov 27: "standardize
  -- this"): the same Feel flight, the swarm grid the crew steers in, and the

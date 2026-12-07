@@ -175,8 +175,11 @@ function V.skin(o,_radius,alpha,light)
  return o
 end
 -- How many levels the wallet covers from here, and what they cost together.
-local function affordable(e,level,bal)
+-- (Geode dust, Shops.DUST: a thing that costs dust is not affordable
+-- without it, whatever the money; `p` is the profile.)
+local function affordable(e,level,bal,p)
  local n,total=0,0
+ if p and Shops.dustShort and Shops.dustShort(e,p)>0 then return 0,0 end
  while level+n<e.max do
   local price=Shops.gearPrice(e,level+n)
   if total+price>bal then break end
@@ -497,6 +500,16 @@ function V.gear(o)
    row.dim.BackgroundTransparency=(st=='worse' or (st=='own')) and .55 or 1
    local price=Shops.gearPrice(row.entry,Shops.gearLevel(p,row.entry.id))
    row.price.Text=(st=='use' and 'IN USE') or (st=='own' and 'OWNED') or (st=='max' and 'ALL') or Flat.money(price)
+   -- (Its dust too, in the dust's colour, while it is still to buy.)
+   if row.dust then
+    local d=row.entry.dust
+    row.dust.Visible=d~=nil and st==nil
+    if d then
+     local short=Shops.dustShort(row.entry,p)
+     row.dust.Text=Flat.money(d.amount):sub(2)..' '..string.upper(Shops.DUST[d.ore].name)
+     row.dust.TextTransparency=short>0 and .25 or 0
+    end
+   end
   end
  end
  -- Paint the stage and the words for the thing you are looking at.
@@ -530,8 +543,10 @@ function V.gear(o)
    end
   end
   -- The buttons.
-  local n,total=affordable(e,level,balance())
+  local n,total=affordable(e,level,balance(),p)
   local price=Shops.gearPrice(e,level)
+  local dust=e.dust
+  local dustShort=dust and Shops.dustShort(e,p) or 0
   local function setB(b,text,on,mesh)
    if on then b.set(text,nil,nil,true,b.mesh~=mesh and mesh or nil) else b.set(text,FC.stone,FC.ash,false) end
   end
@@ -550,9 +565,21 @@ function V.gear(o)
    elseif armed and self.armed.which=='one' then setB(buyB,'SURE? '..Flat.money(price),true,'gold')
    else setB(buyB,'BUY  '..Flat.money(price),true,'mint') end
    setB(maxB,armed and self.armed.which=='max' and 'SURE?' or (n>1 and ('MAX '..n) or 'MAX'),n>0,'gold')
-   if n<1 then note.Text='Need '..Flat.money(price-balance())..' more'
+   note.TextColor3=SOFT
+   if n<1 and balance()<price then note.Text='Need '..Flat.money(price-balance())..' more'
+   elseif dustShort>0 then
+    -- (Geode dust: geodes of that ore burst into it.)
+    local c=Shops.DUST[dust.ore].color
+    note.TextColor3=Color3.fromRGB(c[1],c[2],c[3]):Lerp(Flat.INK,.4)
+    note.Text='Need '..Flat.money(dustShort):sub(2)..' more '..Shops.dustName(dust.ore)..' · from '..Shops.DUST[dust.ore].name..' geodes'
+   elseif n<1 then note.Text='Need '..Flat.money(price-balance())..' more'
    elseif st=='worse' then note.Text='Yours is better'
-   elseif armed then note.Text=self.armed.which=='max' and ('Buy '..n..' for '..Flat.money(total)..'? Press again') or 'Press again to buy' end
+   elseif armed then note.Text=self.armed.which=='max' and ('Buy '..n..' for '..Flat.money(total)..'? Press again') or 'Press again to buy'
+   elseif dust then
+    local c=Shops.DUST[dust.ore].color
+    note.TextColor3=Color3.fromRGB(c[1],c[2],c[3]):Lerp(Flat.INK,.4)
+    note.Text='+ '..Flat.money(dust.amount):sub(2)..' '..Shops.dustName(dust.ore)..' · you have '..Flat.money(Shops.dust(p,dust.ore)):sub(2)
+   end
   end
   if view and self.shown~=e.id then
    self.shown=e.id
@@ -589,10 +616,12 @@ function V.gear(o)
   if level>=e.max or self.pending[e.id] then return end
   if not storeOpen() then local s=Shops.STORE_BY_ID[self.store];shake(b.root);o.notify('The '..s.title..' opens at '..s.drones..' drones');return end
   if not near() then o.notify('Walk back to the shop');shake(b.root);return end
-  local n=affordable(e,level,balance())
+  local n=affordable(e,level,balance(),p)
   if n<1 then
    shake(b.root);shake(wallet)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
+   local short=Shops.dustShort(e,p)
+   if short>0 and balance()>=Shops.gearPrice(e,level) then o.notify('Need '..Flat.money(short):sub(2)..' more '..Shops.dustName(e.dust.ore));return end
    o.notify('Need '..Flat.money(Shops.gearPrice(e,level)-balance())..' more');return
   end
   -- First press arms it, a second within three seconds buys.
@@ -616,6 +645,11 @@ function V.gear(o)
   row.price=words(tile,'',16,{Name='Price',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
    Position=UDim2.new(0,0,1,-2),Size=UDim2.new(1,0,0,20),ZIndex=8})
   row.dim=fnew('Frame',tile,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=9,Active=false})
+  -- Geode dust it costs, over the price (Shops.DUST): in its colour, outlined.
+  if e.dust then
+   local c=Shops.DUST[e.dust.ore].color
+   row.dust=Flat.label(tile,'',13,Color3.fromRGB(c[1],c[2],c[3]),{Name='Dust',AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-20),Size=UDim2.new(1,0,0,16),ZIndex=8})
+  end
   -- Owned: a tick in the corner (green on the one in use).
   row.tick=fnew('Frame',tile,{Name='Tick',AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-4,0,4),Size=UDim2.fromOffset(22,22),BackgroundColor3=GREEN,ZIndex=10,Visible=false})
   fnew('Frame',row.tick,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(8,13),Size=UDim2.fromOffset(8,3),Rotation=45,BackgroundColor3=WHITE,ZIndex=11})

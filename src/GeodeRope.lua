@@ -81,7 +81,27 @@ local JOINTS={
  lh={{'LeftUpperLeg','LeftHip'},{'Torso','Left Hip'}},
  rk={{'RightLowerLeg','RightKnee'}},
  lk={{'LeftLowerLeg','LeftKnee'}},
+ -- (Dec 6: elbows, for the hand over hand.)
+ re={{'RightLowerArm','RightElbow'}},
+ le={{'LeftLowerArm','LeftElbow'}},
 }
+-- The pull itself, animated (owner, Dec 6: "make sure the player actually
+-- has a pulling animation"). The poses above were set on the joints' C0
+-- while Roblox's own walk and idle kept playing on top through the joints'
+-- Transform: walking back on the line ran the walk cycle forwards and the
+-- arms swung, so the pose hardly read. Now, while a character is posed, its
+-- posed joints' Transform is eased to nothing every frame after the
+-- animator has run (PreSimulation), so the pose IS the animation, and the
+-- pose moves: hand over hand on the rope (one arm reaching out along it
+-- while the other hauls in to the chest, elbow bent, swapping HAND_HZ times
+-- a second, quicker in a heave), heels dug in with short backward steps as
+-- you go back (STRIDE radians a step, by the distance walked), the body
+-- rocking with each haul.
+local HAND_HZ=1.6
+local HAND_REACH=.5 -- radians each arm swings either side of the pose
+local ELBOW={pull=.35,haul=.9} -- radians: an arm out, an arm hauled in
+local STRIDE=.42
+local STEP_LEN=1.1 -- studs a step
 -- The fall (owner, Nov 28: "have the player slide some really out of the
 -- way"): you slide back FALL_SLIDE studs (plus a share of the geode's size)
 -- over FALL_TIME, quick at first and slowing to a stop.
@@ -115,6 +135,11 @@ return function(GV,Nodes)
   self.recoils={} -- drone id -> {at, away}
   self.poses={} -- character -> pose
   self.holding=false
+  -- (Dec 6: the posed joints' animation eased out after the animator runs:
+  -- see HAND_HZ.)
+  local run=game:GetService('RunService')
+  local signal=run.PreSimulation or run.Stepped
+  self.poseMute=signal:Connect(function() self:muteAnimation() end)
   local folder=Instance.new('Folder');folder.Name='GeodeRopes';folder.Parent=self.folder
   self.ropeFolder=folder
   -- The chip sits on an invisible anchor moved to the geode.
@@ -385,7 +410,7 @@ return function(GV,Nodes)
  function GV:poseOf(character)
   local st=self.poses[character]
   if st then return st end
-  st={character=character,joints={},pull=0,goal=0}
+  st={character=character,joints={},pull=0,goal=0,hands=0,stride=0}
   for name,options in pairs(JOINTS) do
    for _,o in ipairs(options) do
     local holder=character:FindFirstChild(o[1])
@@ -400,6 +425,19 @@ return function(GV,Nodes)
   end
   self.poses[character]=st
   return st
+ end
+ function GV:muteAnimation()
+  for character,st in pairs(self.poses) do
+   local w=math.clamp(st.weight or 0,0,1)
+   if w>.01 and character.Parent then
+    for _,j in pairs(st.joints) do
+     local m=j.motor
+     if m.Parent then
+      pcall(function() m.Transform=m.Transform:Lerp(CFrame.identity,w) end)
+     end
+    end
+   end
+  end
  end
  function GV:poseRestore(st)
   for _,j in pairs(st.joints) do
@@ -493,6 +531,28 @@ return function(GV,Nodes)
      local pw=st.pull
      -- (A tremble as the line bites, hardest in the strain.)
      local strain=(math.noise(clock*9,st.pull)*(.04+.09*st.hard)*math.max(pw,st.hard)+math.noise(clock*26,1.7)*.07*st.shiver*pw)*(1-fw)
+     -- Hand over hand, and steps back (see HAND_HZ). The hands run faster
+     -- in a heave and stop in the strain, the yank and the fall.
+     local free=pw*(1-st.hard)*(1-st.yank)*(1-fw)
+     st.hands+=dt*math.pi*2*HAND_HZ*(1+1.6*st.heave)
+     local hand=math.sin(st.hands)
+     local root=character:FindFirstChild('HumanoidRootPart')
+     if root then
+      local v=root.AssemblyLinearVelocity
+      local speed=Vector3.new(v.X,0,v.Z).Magnitude
+      st.stride+=speed*dt/STEP_LEN*math.pi
+      st.walk=(st.walk or 0)+((math.min(1,speed/4))-(st.walk or 0))*math.min(1,dt*8)
+     end
+     local step=math.sin(st.stride)*(st.walk or 0)
+     -- The extra swing each joint takes this frame.
+     local extra={
+      rs=HAND_REACH*hand*free,ls=-HAND_REACH*hand*free,
+      re=free*(ELBOW.pull+(ELBOW.haul-ELBOW.pull)*(.5-.5*hand)),le=free*(ELBOW.pull+(ELBOW.haul-ELBOW.pull)*(.5+.5*hand)),
+      rh=STRIDE*step*free,lh=-STRIDE*step*free,
+      rk=-.35*math.max(0,step)*free,lk=-.35*math.max(0,-step)*free,
+      waist=.06*math.abs(hand)*free,
+     }
+     st.weight=math.max(pw,st.hard,st.yank,fw)
      for name,j in pairs(st.joints) do
       if j.motor.Parent then
        local angle=pw*(PULL[name] or 0)
@@ -501,6 +561,7 @@ return function(GV,Nodes)
        angle+=st.hard*((HARD[name] or 0)-angle)
        angle+=st.yank*((YANK[name] or 0)-angle)
        angle=angle*(1-fw)+fw*(FALL[name] or 0)
+       angle+=extra[name] or 0
        local drop=0
        if name=='root' then
         angle+=strain+bounce*.4

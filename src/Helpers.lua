@@ -199,6 +199,44 @@ function H:remove(p: any)
  if self.ctx.rollers then self.ctx.rollers(p,0) end
 end
 
+------------------------------------------------------------------ geodes
+-- (Owner, Dec 6: "all drones should be able to 'pull' not just mining
+-- drones".) While its owner pulls a geode, a helper drone that is free (not
+-- dropping in, napping, carrying a cell, on a line to your bag or cabled to
+-- a sleeper) lets go of its pile and joins the crew's fan: it waits there
+-- for its clover, then shoots its rope into the geode and hauls with them
+-- (Server scene.geodeHelper gives its place; GeodeRope draws its rope from
+-- GeodeRope / GeodeWait, as for a mining drone). When the geode flies it
+-- goes back to following you and its own job.
+H.PULL_STATES={Follow=true,Fly=true,Suck=true,Hungry=true,Study=true,Rope=true}
+function H:canPull(h: any): boolean
+ return self.ctx.geode~=nil and not h.dropIn and not h.nap and not h.cell and h.xfer=='' and not h.sleeper and H.PULL_STATES[h.state]==true
+end
+function H:pullers(p: any): number
+ local rec=self.players[p]
+ if not rec then return 0 end
+ local n=0
+ for _,h in ipairs(rec.list) do if self:canPull(h) then n+=1 end end
+ return n
+end
+function H:geodeStep(h: any,index: number,now: number,dt: number): boolean
+ local goal,id,roped=self.ctx.geode(h.p,index)
+ if not goal then
+  if h.geode then h.geode=nil;h.geodeRope='';h.geodeWait='';h.state='Follow';h.phaseAt=now;h.lookAt=0 end
+  return false
+ end
+ if not h.geode then
+  -- Its own job waits: a pile it was sipping is let go.
+  if h.kind=='Vacuum' then self:releasePile(h) end
+  h.target=nil
+ end
+ h.geode=id
+ h.geodeRope=roped and id or '';h.geodeWait=roped and '' or id
+ if h.state~='Rope' then h.state='Rope';h.phaseAt=now end
+ self:fly(h,goal,dt,H.ERRAND,true)
+ return true
+end
+
 ------------------------------------------------------------------ motion
 -- Its place in your flock: the miners' boid follow (a slowly turning
 -- spiral round you, trailing as you walk; Feel.boidFollow), drawn in a
@@ -777,10 +815,14 @@ function H:step(dt: number)
  if publish then self.publishAt=now+H.PUBLISH end
  for p,rec in pairs(self.players) do
   local root=ctx.root(p)
+  local pulling=0
   for rank,h in ipairs(rec.list) do
    h.rank=rank
+   local pullIndex
+   if self:canPull(h) then pulling+=1;pullIndex=pulling end
    if self:dropStep(h,now) then
    elseif self:napStep(h,root,now,dt) then
+   elseif pullIndex and self:geodeStep(h,pullIndex,now,dt) then
    elseif h.kind=='Vacuum' then self:stepVacuum(h,root,now,dt)
    elseif h.kind=='Seller' then self:stepSeller(h,root,now,dt)
    elseif h.kind=='Research' then self:stepResearch(h,root,now,dt)
@@ -862,6 +904,8 @@ function H:publish(h: any,now: number)
   Battery=math.floor(h.battery*100+.5)/100,MaxBattery=1,Line=self:line(h),Chunk=self:chunk(h),
   -- (A research drone: its formula, how far along its copy is, and a count
   -- of the items it has dropped, which HelperView pulses on.)
+  -- (A geode pull it is in: GeodeRope draws its rope, as a crew drone's.)
+  GeodeRope=h.geodeRope or '',GeodeWait=h.geodeWait or '',
   Source=h.source or '',Research=math.floor((h.research or 0)*50+.5)/50,Drops=h.drops or 0,
   DropAt=h.dropIn and h.dropIn.at or 0,DropTo=h.dropIn and h.dropIn.to or Vector3.zero,
   DropWake=h.dropIn and h.dropIn.at+(self.ctx.drop and self.ctx.drop.fall or 0)+(h.dropIn.rest or 1) or 0}

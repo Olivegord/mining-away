@@ -2435,7 +2435,7 @@ do local okGhost,whyGhost=pcall(Presentation.RockGhost.start);if not okGhost the
 -- commands; mesh: the chip's gradient; flat: the vivid words and tiles of
 -- the pull and the ore's label, Nov 28).
 pickupView.gemNodes=Presentation.GemNodes.new({gems=RockFinish.Gems,dig=DigCubeView.DigCube,audio=soundscape,freeze=hitStop.freeze,beat=cameraBeat,
- effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX,net=command,mesh=Shops.Flat.mesh,flat=Shops.Flat})
+ effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX,net=command,mesh=Shops.Flat.mesh,flat=Shops.Flat,shops=Shops})
 -- Artifacts (Presentation.Artifacts): the collectible pillars buried in the
 -- rock, risen and hovering once dug out, flying to whoever takes one.
 task.spawn(function()
@@ -2492,7 +2492,7 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
     local color=dig and DigCubeView.rockColorAt(dig.views,foot-Vector3.yAxis) or Color3.fromRGB(150,140,130)
     DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),22,1.9)
    end,
-   darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,feel=Feel,nap=Presentation.Nap,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells,items=Shops.Items,status=SpecialDroneMotion.status.draw})
+   darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,feel=Feel,nap=Presentation.Nap,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells,items=Shops.Items,status=SpecialDroneMotion.status.draw,gemNodes=function() return pickupView.gemNodes end})
   if not ok then warn('[Helpers] '..tostring(made)) end
   helpers=ok and made or false;pickupView.helpers=helpers
  end
@@ -2507,7 +2507,9 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
  -- The item loop's loose items and thrown bombs (Presentation.Items, ItemView).
  local items=pickupView.items
  if items==nil then
-  local ok,made=pcall(Presentation.Items.new,{parent=localFX,audio=soundscape,items=Shops.Items,droneConfig=DroneConfig,reduced=CrystalImpactView.reducedMotion})
+  local ok,made=pcall(Presentation.Items.new,{parent=localFX,audio=soundscape,items=Shops.Items,droneConfig=DroneConfig,reduced=CrystalImpactView.reducedMotion,
+   -- (Yours, taken: it flies into its toolbar square or the BAY button, CrewView catch.)
+   taken=function(kind,source,at,color) if pickupView.crew and pickupView.crew.catch then pickupView.crew:catch(kind,source,at,color) end end})
   if not ok then warn('[Items] '..tostring(made)) end
   items=ok and made or false;pickupView.items=items
  end
