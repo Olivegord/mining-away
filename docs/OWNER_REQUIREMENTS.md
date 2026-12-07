@@ -1,3 +1,7 @@
+## December 6 (needle) — the thing you steer in the pull's bar is a plain white bar
+
+"ok the thing you control in the bar should just be a white bar, not a star"
+
 ## December 6 (rubble, streak) — rock pieces settle away slowly; hand-mined rocks stop jumping up; the vacuum streak
 
 "rework rock peice fading. it happens too fast! find a better solution"
