@@ -1,3 +1,19 @@
+## December 6 (shop rework) — one core ladder, shut shops stay shut, no drones in gear shops, future-tech gear and models, title bars and dots, still viewports, a new loading screen
+
+Owner, Dec 6 (quotes and reading in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/shop-rework`, merged into `main` at `1b88fd4` and installed in shared Edit (place 124078027733625, universe 10774898335; save version 1028; canonical `build/DRONE_GAME.rbxl`). **Not published.**
+
+- **Progression** (`Shops.STORES`, `DigCube.RING_DRONES`, `Orders.STORY`): drone cores open Merge Machine 4, Advanced Shop 5, Ruby 8, Quartz 12, Expert Shop 15, Violet 20, Master Shop 25, Diamond 30 (were shops 10/24/32, grounds 10/16/24/32). Drone price growth (`ball`) 1.9 to 1.8. `Shops.nextGate(cores,rings,ores,areas)` names the next thing; the Drone Bay's bar shows it ("7 drone cores · 8 opens Ruby ground"). The server notices when a shop opens (`zoneStep`).
+- **No drones in gear shops**: `crew` is `hidden`, `S.SLOTS` has no Drones, the gear screen has no MAX button.
+- **Shut shops** (`TutorialView` `store`, `ShopStands` `Gate` line): a shop under its cores is grey with its prompt off and NEEDS n CORES under its name; `ShopView.gear:open` refuses too, and an open screen closes if the shop shuts. Prompt keys no longer draw over an open screen (`Flat.promptsHidden`, set to `menusVisible` in Client).
+- **Models** (`src/ShopArt.lua`, inlined into ShopView by `tools/build.py`): every gear thing remade by slot and id, seen in a temporary Edit preview (`docs/review/media/dec6-shop-rework/`).
+- **Futuristic gear** (owner, later the same day): things renamed as tech (Vacuum Cell, Vortex Tank, Storage Pod, Magnetic Boots, Plasma Spade, Pocket Scanner, Tether Reel, Survey Beacons ...; full table in `docs/SHOPS.md`); slots Scale, Lasso, Stakes are Scanner, Tether, Beacons; scanners, tethers, beacons, the pod and the spade remodelled. Ids, prices and numbers unchanged, so saves are untouched.
+- **Title bars and dots** (`Flat.bar`, `Flat.barText`; `Flat.depth` takes `tile`, `dots`): gear shops (the shop's colour; Master black with a gold name), Shell Shop (blue), Shield Shop (sky), Drone Bay (green, cores on the bar). Gear stage and bay stage: ink border, side band, larger dots. Shell Shop cards: ink border, dots behind the shell.
+- **Beams** (gear stage, Shell Shop cards): clear in the middle, lit toward the ends.
+- **Still viewports**: nothing turns or bobs in the gear shops, Shell Shop or Drone Bay.
+- **Loading screen** (`BootScreen`): sky blue cover with dots, DRONE / REVOLUTION as inked words, one bar with a green fill, status and percent, white tip. Steps, title and fly-in unchanged.
+- **With main's meteors** (merged the same day): the gear screen keeps the dust recipes and the Filter slot; Filters have a `ShopArt` model (a lit cartridge) and Silk Filter is Nano Filter.
+- **Not verified in Play** (the owner tests gameplay): how the new ladder paces against money, every screen at phone size. The title bars, dotted stages, end-lit beams, grey shut shops and the loading screen compile but were never seen rendered by an agent; only the models were (Edit preview).
+
 ## December 6 (rubble, streak) — pieces settle into the ground; the pickaxe's rubble waits for its hole; the vacuum streak and its bonus
 
 Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). **Not published. Not seen in Play** (the owner tests gameplay; the compile check could not run while Studio was in Play).
