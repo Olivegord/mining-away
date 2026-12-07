@@ -6425,6 +6425,10 @@ function scene.geodeFly(node,hr)
  node.credit={[rope.owner]=1}
  for _,d in ipairs(rope.p.drones) do if d.geodeRope==node.id then d.geodeRope=nil;d.digDirty=true;if d.state=='Rope' then d.state='Follow' end end end
  part.Anchored=true;part.CanCollide=false
+ -- (Owner, Dec 6: "dust shuld come when the rock breaks": the rock bursts
+ -- off as it leaves, so its dust is credited now, before FlyAt, and the
+ -- client bursts it there; geodeOre then skips it.)
+ if rope.p then scene.geodeDust(rope.p,part,node) end
  for k,v in pairs({FlyFrom=from,FlyTo=to,FlyAt=now,FlyFor=duration,FlyApex=G.apex(distance),FlyBy=rope.owner,LandAt=now+duration}) do part:SetAttribute(k,v) end
  scene.geodeUnrope(node)
 end
@@ -6458,7 +6462,8 @@ function scene.geodeOre(node)
  local at=part.Position
  part.Anchored=true;part.CanCollide=false;part.CanQuery=false
  local p=owner and profiles[owner]
- -- (Its dust first, so the burst and its name come with the break.)
+ -- (Its dust first, so the burst and its name come with the break; a
+ -- flown geode had it when its rock broke, in geodeFly.)
  if p then scene.geodeDust(p,part,node) end
  part:SetAttribute('Kept',true);part:SetAttribute('BreakBy',owner or 0);part:SetAttribute('BrokenAt',now)
  if not p then return end
@@ -6489,6 +6494,8 @@ function scene.geodeDustAmount(r,stars)
  return math.max(10,math.floor(36*(r or 2)^1.35*(1+.15*(stars or 0))/5+.5)*5)
 end
 function scene.geodeDust(p,part,node)
+ if node.dusted then return end
+ node.dusted=true
  local ore=math.clamp(math.floor(tonumber(node.tier) or 1),1,#Shops.DUST)
  local stars=tonumber(part:GetAttribute('Stars')) or 0
  local n=Shops.addDust(data(p),ore,scene.geodeDustAmount(node.r,stars))

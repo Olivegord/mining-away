@@ -596,8 +596,15 @@ function GV:stepFlight(rec,clock,serverNow)
  local flyFor=math.max(.05,part:GetAttribute('FlyFor') or 1)
  local from,to=part:GetAttribute('FlyFrom'),part:GetAttribute('FlyTo')
  if typeof(from)~='Vector3' or typeof(to)~='Vector3' then return end
- -- The rest of the shell bursts off as it leaves (quietly for a late join).
- if not rec.flight then self:shellStage(rec,rec.stage+1,(serverNow-flyAt)>.5,true) end
+ -- The rest of the shell bursts off as it leaves (quietly for a late join),
+ -- and its dust comes out with it, where the rock broke (owner, Dec 6:
+ -- "dust shuld come when the rock breaks").
+ if not rec.flight then
+  local late=(serverNow-flyAt)>.5
+  local at=rec.gem and rec.gem.Position or part.Position
+  self:shellStage(rec,rec.stage+1,late,true)
+  if late then rec.dusted=true else self:dustBurst(rec,at) end
+ end
  local shown=self:modsShown(rec,serverNow)
  if rec.modFX then rec.modFX.set(shown) end
  local land=Nodes.landFrame(rec.seed,to)
@@ -831,10 +838,12 @@ end
 -- ore's colour, lit from above with the ink outline (Flat), and settles.
 GV.DUST_DISC='rbxasset://textures/ui/VR/circleWhite.png'
 function GV:dustBurst(rec,at)
+ if rec.dusted then return end
  local part=rec.part
  local ore=tonumber(part:GetAttribute('DustOre'))
  local amount=tonumber(part:GetAttribute('DustAmount'))
  if not ore or not amount then return end
+ rec.dusted=true
  local S=self.ctx.shops
  local def=S and S.DUST and S.DUST[ore]
  local color=def and Color3.fromRGB(def.color[1],def.color[2],def.color[3]) or rec.light or WHITE
