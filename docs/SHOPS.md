@@ -42,6 +42,7 @@ Each shelf (`Shops.shelf`) is sorted like Bee Swarm's: by slot, then price. The 
 | --- | --- | --- | --- | --- |
 | Pickaxe | Copper, Iron, Amber | Ruby, Cobalt | Violet, Emerald | Diamond, Prism, Star |
 | Vacuum (reach, cone) | Vacuum Cell 21/70° | Vortex Tank 27/80° | Cyclone Turbine 30/90° | Storm Core 33/100° |
+| Filter (extra dust; meteors, Dec 6) | Fine Mesh +10% | Nano Filter +25% | Cyclone Filter +50% | Star Sieve +100% |
 | Backpack | Storage Pod 400, Field Pack 600 | Cargo Tube 900, Ore Crate 1,200 | Cargo Pack 1,700, Mine Cart Pack 2,200 | Hauler 2,800, Star Vault 3,500 |
 | Boots | Grip, Magnetic | Spike, Dash | Rocket | Comet |
 | Drill bits (crew dig speed) | Steel 140%, Titanium 200% | Carbide 280%, Tungsten 360% | Diamond 460%, Laser 560% | Plasma 700%, Star 900% |
