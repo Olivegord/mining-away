@@ -69,7 +69,10 @@
 -- high pitched for a while and then reset").
 -- Client-only drawing; the server decides what is collected.
 local Players=game:GetService('Players')
-local DigCube=require('./DigCube')
+-- DigCube, handed in by DigCubeView (Vac.useDigCube): the bundler inlines
+-- the DigCube require where it meets it first, before this module is
+-- inlined, so a require here is never resolved (it broke the client).
+local DigCube: any=nil
 local LADDER=16
 -- By tier (0 below the first): colour, sparks a second, their speed and size
 -- (pixels), and how much of them burn white-hot.
@@ -87,6 +90,7 @@ local SPARKS=36
 local Vac={}
 Vac.__index=Vac
 Vac.TIER_LOOK=TIER_LOOK
+function Vac.useDigCube(d: any) DigCube=d end
 Vac.RANGE=18 -- studs (flat) the fan reaches from the mouth
 Vac.ANGLE=math.rad(30) -- either side of straight ahead
 Vac.DROP=16 -- studs below your feet it still reaches (down into a pit, a step or more)
