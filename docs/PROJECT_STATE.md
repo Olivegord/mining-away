@@ -1,3 +1,52 @@
+## December 6 (meteors) — glint, beam, impact; meteorites; meteor dust; dust recipes and the Filter slot
+
+Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/meteors`. Installed at `321e13c` (save version 1026); the fixes from the recording at `4d12922` (save version 1029; all seven Sources compile). **Not published.** Gameplay not tested by an agent (the owner tests gameplay); recorded on request (below).
+
+- **Config** `src/Meteors.lua` (bundled as `Shops.Meteors` on both sides): three kinds. Meteor (orange, weight 70, a crater), Nebula (pink, 22: the crater's rock lifted into a slow ring), and Comet (blue, 8, the best: Voronoi chunks in zero gravity with sizzling arcs). One comes every `EVERY` 90–170 s, the first `FIRST` 40–80 s after someone is out in the field, `NEAR` 34–72 studs from a random player there. Its star shows `LEAD` 1.6 s after it is chosen and flickers for `GLINT` 3.4 s; it then falls in `FALL` 1.0 s, coming in `TILT` .35–.85 off vertical. In Studio: first 10–16 s, then every 45–70 s, and the first three are Comet, Nebula, Meteor (`scene.METEOR_STUDIO`). The Studio-only command `DevMeteor` `{kind=1..3}` brings one down near you.
+- **Server** (`scene.meteor*`, before "A gem's cargo"): each meteor is a Folder in `ReplicatedStorage.Meteors` carrying its attributes (Kind, Target, Sky, GlintAt, StrikeAt, LandedAt, Expires, RockUntil, TakenBy, Broke, Sharers, FallAt). The site check keeps it off the plots, spawn, landmarks, pads, locked rings and other meteors' rock.
+  - **Impact**: `itemPlanCells({radius=7,depth=2})`, broken by `digBreak`, style `Meteor` (code F, rubble at once) or `MeteorHold` (code Q, no rubble, for Nebula and Comet).
+  - **Held rock** (Nebula, Comet) falls when someone comes within `WAKE` 20 studs, or after `HOLD_MAX` 180 s. Its rubble is then `PILES` 3 piles for each of up to 4 players within 44 studs (`meteorFall`).
+  - **The meteorite**: each player takes it once by walking within `PICKUP` 7 studs during `LIFE` 240 s. It goes to `p.meteorites` by kind (`Shops.ROCKS`; validated in Profile), with `MA_MeteoriteGot`.
+  - **Meteor rock**: the rock within `ROCK` 17 studs is meteor rock for `ROCK_LIFE` 420 s. Rubble dug from it carries `Meteor`/`MeteorColor`, and vacuuming it (or a helper taking it) credits that kind's dust: `perUnit` 3/4/5 per unit, times the Filter bonus, owed in fractions, with `MA_MeteorDust`.
+- **Dust** `Shops.DUST`: 1–5 are the geode dusts and 6–8 are Meteor, Nebula and Comet dust. Each has a `from` line that says where it comes from. `scene.geodeDust` also takes the Filter bonus.
+- **Recipes** (`Shops.DUST_COST`): each shop keeps its plain cash items, and the better gear also takes a list of dusts. The best (`pick10`, `bits8`, `scale8`, `sieve4`) also takes a meteorite. `Shops.recipeWhy` gives the first reason you can't buy; `buyGear` spends every dust and the meteorite.
+- **The Filter slot** (gear `sieve`, the "finer vacuum"):
+
+  | Item | Tier | Cost | Dust bonus |
+  | --- | --- | --- | --- |
+  | Fine Mesh | Basic | $600 | +10% |
+  | Silk Filter | Advanced | $12,000 + Meteor Dust | +25% |
+  | Cyclone Filter | Expert | $900,000 + dusts | +50% |
+  | Star Sieve | Master | $40M + dusts + a Comet | +100% |
+
+- **Shop** (`ShopView`): a tile shows small ingredient squares, dimmed while you are short. The stage strip shows each dust's chip with have/need. The note says "Need N more X Dust · <where>", or "Need a <Meteorite> · where one lands".
+- **Client** `src/MeteorView.lua` (`Presentation.Meteors`, started from Client in a pcall):
+  - **The star** is the drone mining lens flare `MINING_STAR`, drawn `NEAR` 340 studs from the camera on the exact line to a point `SKY` 2400 studs up the meteor's path, re-placed every frame, so it sits where a distant star would and flickers with `meteor_glint`.
+  - **The fall**: a beam and a burning head come down the same line (segments between near proxies project like the true path), with `meteor_fall`.
+  - **The impact** (layered): flash balls, a light, rings, sparks, fire, embers, smoke, dust jets, burning bits, a ColorCorrection flash and a Blur on the camera, `beat('Meteor')`, `meteor_boom` + `meteor_debris`. The rubble is tinted toward the meteor's colour (`DigCubeView` `METEOR_TINT` .42) and gets a meteor-colour spark on arrival.
+  - **Held rock**: the crater's cells are split into Voronoi wedge chunks. Comet chunks drift in zero gravity with drag, with blue motes and sizzling arcs between random chunks (`meteor_sizzle`). Nebula chunks circle in a slow pink ring with trails (`meteor_hiss`). When the server lets them go, they drop and become the piles (`field.meteorPile` adopts the pieces into the vacuumable rubble).
+  - **The meteorite** model lies in the crater until you take it; then it flies to you with a word.
+  - **The map marker** is the teleporter pad's star and beam (`SkyStation` PAD_STAR, padRayFade, padBeamFade) in the meteor's colour, drawn within `MARK_SEEN` 1200 studs while it is live.
+- **Sounds** (`Soundscape`): `meteor_glint`, `meteor_fall`, `meteor_boom` (with `meteor_debris`), `meteor_sizzle`, `meteor_hiss`, all from the Roblox library.
+- **Not verified**: how often meteors should come, the recipe amounts against real dust income, and how the held chunks wake with several players. Those need the owner's Play.
+- **Recorded** (owner: "record video of meteors"): a muted agent Play at `321e13c`, one clip per kind brought down with `DevMeteor` and filmed by a scripted camera (up at the star, down with the beam, held on the landing, then the character walks in to wake the chunks and take the meteorite): `docs/review/media/meteors/meteor-{comet,nebula,meteor}.mp4` (silent: agent Play is muted). Seen in them: the impacts (flash dome, ground ring, sparks, blur), the Nebula's pink ring and its fall, the Comet's chunks hanging and falling, the "+1 METEORITE" pickup. Also seen, and changed in `1145334`: the glint was lost on white cloud (now 76 px with a strong halo of its colour); the Comet's chunks hung in one tight clump with arcs too thin to see (now flung wider and to different heights, thicker arcs reaching 20 studs, denser motes, every third heart lights its chunk); the orange meteorite was hard to find in its crater (bigger, brighter halo, a thin smoke plume). Recorded again at `4d12922` (`meteor-*-2.mp4`): the star shows as a coloured flare against sky and cloud, the Comet's chunks hang apart with white sizzle arcs and blue glow. The orange meteorite itself is still small from 60 studs; its plume is faint against a bright sky.
+
+## December 6 (shop rework) — one core ladder, shut shops stay shut, no drones in gear shops, future-tech gear and models, title bars and dots, still viewports, a new loading screen
+
+Owner, Dec 6 (quotes and reading in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/shop-rework`, merged into `main` at `1b88fd4` and installed in shared Edit (place 124078027733625, universe 10774898335; save version 1028; canonical `build/DRONE_GAME.rbxl`). **Not published.**
+
+- **Progression** (`Shops.STORES`, `DigCube.RING_DRONES`, `Orders.STORY`): drone cores open Merge Machine 4, Advanced Shop 5, Ruby 8, Quartz 12, Expert Shop 15, Violet 20, Master Shop 25, Diamond 30 (were shops 10/24/32, grounds 10/16/24/32). Drone price growth (`ball`) 1.9 to 1.8. `Shops.nextGate(cores,rings,ores,areas)` names the next thing; the Drone Bay's bar shows it ("7 drone cores · 8 opens Ruby ground"). The server notices when a shop opens (`zoneStep`).
+- **No drones in gear shops**: `crew` is `hidden`, `S.SLOTS` has no Drones, the gear screen has no MAX button.
+- **Shut shops** (`TutorialView` `store`, `ShopStands` `Gate` line): a shop under its cores is grey with its prompt off and NEEDS n CORES under its name; `ShopView.gear:open` refuses too, and an open screen closes if the shop shuts. Prompt keys no longer draw over an open screen (`Flat.promptsHidden`, set to `menusVisible` in Client).
+- **Models** (`src/ShopArt.lua`, inlined into ShopView by `tools/build.py`): every gear thing remade by slot and id, seen in a temporary Edit preview (`docs/review/media/dec6-shop-rework/`).
+- **Futuristic gear** (owner, later the same day): things renamed as tech (Vacuum Cell, Vortex Tank, Storage Pod, Magnetic Boots, Plasma Spade, Pocket Scanner, Tether Reel, Survey Beacons ...; full table in `docs/SHOPS.md`); slots Scale, Lasso, Stakes are Scanner, Tether, Beacons; scanners, tethers, beacons, the pod and the spade remodelled. Ids, prices and numbers unchanged, so saves are untouched.
+- **Title bars and dots** (`Flat.bar`, `Flat.barText`; `Flat.depth` takes `tile`, `dots`): gear shops (the shop's colour; Master black with a gold name), Shell Shop (blue), Shield Shop (sky), Drone Bay (green, cores on the bar). Gear stage and bay stage: ink border, side band, larger dots. Shell Shop cards: ink border, dots behind the shell.
+- **Beams** (gear stage, Shell Shop cards): clear in the middle, lit toward the ends.
+- **Still viewports**: nothing turns or bobs in the gear shops, Shell Shop or Drone Bay.
+- **Loading screen** (`BootScreen`): sky blue cover with dots, DRONE / REVOLUTION as inked words, one bar with a green fill, status and percent, white tip. Steps, title and fly-in unchanged.
+- **With main's meteors** (merged the same day): the gear screen keeps the dust recipes and the Filter slot; Filters have a `ShopArt` model (a lit cartridge) and Silk Filter is Nano Filter.
+- **Not verified in Play** (the owner tests gameplay): how the new ladder paces against money, every screen at phone size. The title bars, dotted stages, end-lit beams, grey shut shops and the loading screen compile but were never seen rendered by an agent; only the models were (Edit preview).
+
 ## December 6 (rubble, streak) — pieces settle into the ground; the pickaxe's rubble waits for its hole; the vacuum streak and its bonus
 
 Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). **Not published. Not seen in Play** (the owner tests gameplay; the compile check could not run while Studio was in Play).
