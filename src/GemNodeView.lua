@@ -869,7 +869,9 @@ function GV:dustBurst(rec,at)
  end
  -- The words, after the dust has come out.
  local F=self.ctx.flat
- local bill=Instance.new('BillboardGui');bill.Name='DustWords';bill.LightInfluence=0;bill.AlwaysOnTop=true
+ -- (Not AlwaysOnTop: drawn that way it never showed at all in Play, Dec 6;
+ -- it floats in open air over the burst, so nothing hides it.)
+ local bill=Instance.new('BillboardGui');bill.Name='DustWords';bill.LightInfluence=0;bill.AlwaysOnTop=false
  bill.Size=UDim2.fromOffset(420,120);bill.StudsOffsetWorldSpace=Vector3.new(0,rec.r+2.4,0);bill.MaxDistance=160
  bill.Adornee=holder;bill.Parent=holder
  local function word(text,size,y)
