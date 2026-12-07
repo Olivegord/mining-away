@@ -3649,6 +3649,17 @@ scene.TUTORIAL_CELLS=2
 function scene.tutorialActive(p)
  return data(p).newStart==true and (Pro.TUTORIAL or p.tutorialTest==true)
 end
+-- (Owner, Dec 6: "exiting the tutorial and getting all drones back should
+-- unlock 4 dig layers".) Leaving the intro (the Tutorial button again, or
+-- RESET) gives every dig tool, so you dig all four layers (the Core Borer's
+-- depth 4; the two below owned too, so the shop does not sell them).
+scene.ALL_LAYERS={'dig1','dig2','dig3'}
+function scene.unlockAllLayers(profile)
+ profile.gear=type(profile.gear)=='table' and profile.gear or {}
+ for _,id in ipairs(scene.ALL_LAYERS) do
+  if Shops.GEAR_BY_ID[id] then profile.gear[id]=math.max(profile.gear[id] or 0,1) end
+ end
+end
 function scene.tutorialToggle(p)
  if p.player:GetAttribute('MA_TestingEnabled')~=true then return end
  local profile=data(p)
@@ -3659,6 +3670,7 @@ function scene.tutorialToggle(p)
   profile.newStart=nil;profile.tutorial=nil
   if p.tutorialBareId and type(profile.items)=='table' and type(profile.items.bare)=='table' then profile.items.bare[p.tutorialBareId]=nil end
   p.tutorialBareId=nil
+  scene.unlockAllLayers(profile)
  else
   p.tutorialTest=true
   profile.newStart=true;profile.tutorial=1
@@ -3680,6 +3692,7 @@ function scene.defaultLoadout(p)
  p.tutorialTest=nil;p.tutorialBareId=nil
  p.tutorialDug=nil;p.tutorialSold=nil;p.tutorialDropped=nil;p.tutorialGot=nil
  profile.newStart=nil;profile.tutorial=nil
+ scene.unlockAllLayers(profile)
  if type(profile.items)=='table' and type(profile.items.bare)=='table' then
   table.clear(profile.items.bare)
   -- (the balls those parked miners left go with them)
