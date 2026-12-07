@@ -120,7 +120,11 @@ do
  -- flare when you look at the sun.
  ok,err=pcall(Presentation.Bench.new,player,soundscape)
  if not ok then warn('[Bench] '..tostring(err)) end
- ok,err=pcall(Shops.RollerMount.client,player) -- (the Roller you ride, Dec 6; the hover bike is gone)
+ ok,err=pcall(Shops.RollerMount.client,player,{groundColor=function(x,z) -- (the Roller you ride, Dec 6; the hover bike is gone)
+  local D=DigCubeView.DigCube
+  if not D.BIOME_SEEDS or D.neverDug(x,z) or math.abs(x)>D.FIELD.EXTENT or math.abs(z)>D.FIELD.EXTENT then return nil end
+  return select(3,D.biomeInfo(x,z))
+ end})
  if not ok then warn('[Roller] '..tostring(err)) end
  -- The sky station (Dec 3): freefall and a parachute; space up top; your pad lights as it lifts you.
  if DigCubeView.DigCube.HUB_GROUND_R<=0 then

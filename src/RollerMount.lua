@@ -409,7 +409,18 @@ end
 
 -- Every client: roll every shell, run every seat's suspension and slide,
 -- pose every rider, drop the rocks; the rider's client also drives.
-function R.client(player)
+-- opts.groundColor(x, z): the ground's colour there, or nil (the biome
+-- ground is drawn in parts a ray passes through; the ray finds the plain
+-- baseplate under it, which is green everywhere).
+function R.client(player,opts)
+ opts=opts or {}
+ local function colorAt(at,hit)
+  if opts.groundColor then
+   local ok,c=pcall(opts.groundColor,at.X,at.Z)
+   if ok and typeof(c)=='Color3' then return c end
+  end
+  return hit and hit.Instance and hit.Instance:IsA('BasePart') and hit.Instance.Color or Color3.fromRGB(120,116,110)
+ end
  local views={}
  local rng=Random.new()
  local driving -- {m, state, seat, zoom}
@@ -468,7 +479,7 @@ function R.client(player)
  local function rock(at,out,ground)
   if rockCount>=R.TRAIL.CAP then return end
   local s=rng:NextNumber(R.TRAIL.SIZE[1],R.TRAIL.SIZE[2])
-  local color=ground and ground.Instance and ground.Instance:IsA('BasePart') and ground.Instance.Color or Color3.fromRGB(120,116,110)
+  local color=colorAt(at,ground)
   local h,sat,val=color:ToHSV()
   local p=Instance.new('Part');p.Name='Rock';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=true
   p.Material=Enum.Material.Slate;p.Color=Color3.fromHSV(h,sat*.8,val*rng:NextNumber(.62,.82))
@@ -678,9 +689,8 @@ function R.client(player)
     if v.travel>=R.TRAIL.EVERY then
      v.travel=0
      local hit=ray(body.Position,{model,rocks},R.RADIUS+3)
-     if hit and fx and hit.Instance and hit.Instance:IsA('BasePart') and hit.Instance.Color~=v.ground then
-      v.ground=hit.Instance.Color;tint(fx,v.ground)
-     end
+     local color=hit and colorAt(hit.Position,hit)
+     if color and fx and color~=v.ground then v.ground=color;tint(fx,color) end
      if hit then
       local dir=flat/speed
       local side=dir:Cross(Vector3.yAxis)
