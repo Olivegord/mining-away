@@ -789,8 +789,13 @@ local function easeOut(u: number): number u=math.clamp(u,0,1);return 1-(1-u)^3 e
 -- A chunk of the bag on the move: crawling diagonal lines over its rock,
 -- which fills it top down (in) or drains it (out). The same block draws
 -- in the bar and, square, over the drone doing it (BagMark).
-local function makeChunk(parent: Instance,z: number): any
- local g=Instance.new('CanvasGroup');g.Name='Chunk';g.BackgroundTransparency=1;g.BorderSizePixel=0
+-- `clip`: a plain Frame that clips (over a drone, in a BillboardGui, where
+-- the CanvasGroup's clip did not hold and the lines ran past the square,
+-- popping in and out where they were culled: owner, Dec 6, "the uis above
+-- the drones have the teleporting"); else a CanvasGroup (in the bar).
+local function makeChunk(parent: Instance,z: number,clip: boolean?): any
+ local g=Instance.new(clip and 'Frame' or 'CanvasGroup');g.Name='Chunk';g.BackgroundTransparency=1;g.BorderSizePixel=0
+ g.ClipsDescendants=true
  g.ZIndex=z;g.Parent=parent
  local fill=frame(g,'Rock',V.white);fill.ZIndex=z+1
  local grad=Instance.new('UIGradient');grad.Rotation=90;grad.Parent=fill
@@ -1209,7 +1214,7 @@ function HUD:animate(dt)
    local gui=Instance.new('BillboardGui');gui.Name='BagMark';gui.Size=UDim2.fromScale(MARK_STUDS,MARK_STUDS)
    gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.MaxDistance=160;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
    gui.ClipsDescendants=false
-   local b=makeChunk(gui,2)
+   local b=makeChunk(gui,2,true)
    b.block.AnchorPoint=Vector2.new(0,.5);b.block.Position=UDim2.fromScale(.5,.5);b.block.Size=UDim2.fromOffset(0,MARK)
    m={gui=gui,b=b,pop={x=0,v=0},k=0}
   end
@@ -1265,17 +1270,17 @@ function HUD:animate(dt)
   g.lastOff=off
   local w=place(g.block,xa,xb,off,fade,1)
   paintChunk(g.block,w,barH,g.dir,1,1,crawl,rockColor,rockK)
-  -- Its square over the drone fades out where it is, in its own colours
-  -- (in: full; out: emptied), at its size: no swell, no white.
+  -- Its square over the drone closes back to the left under its mask, in
+  -- its own colours (in: full; out: emptied), at its size: no swell, no
+  -- white, no fade.
   local m=g.mark
   if m then
    mark(m,g.conf)
-   -- Done: the mask closes back to the left (failed: it fades where it is).
    local open=math.clamp(m.pop.x,0,1)
-   local mfade=0
-   if g.ok then open=math.min(open,1-smooth(age/REVEAL)) else mfade=smooth((now-g.failAt)/FAIL) end
-   m.b.scale.Scale=m.k;m.b.block.GroupTransparency=mfade
-   m.b.block.Size=UDim2.fromOffset(math.floor(MARK*(reduced and (g.ok and 0 or 1) or easeOut(open))+.5),MARK)
+   local closing=g.ok and age/REVEAL or (now-(g.failAt or now))/FAIL
+   open=math.min(open,1-smooth(closing))
+   m.b.scale.Scale=m.k
+   m.b.block.Size=UDim2.fromOffset(math.floor(MARK*(reduced and 0 or easeOut(open))+.5),MARK)
    paintChunk(m.b,MARK,MARK,g.dir,g.dir=='in' and 1 or 0,0,crawl)
   end
  end
@@ -1296,7 +1301,7 @@ function HUD:animate(dt)
    seenMark[c.conf]=true
    -- The mask opens from the left over the drone as the line ties on.
    if reduced then m.pop.x=1;m.pop.v=0 else m.pop.x=math.min(1,m.pop.x+dt/REVEAL);m.pop.v=0 end
-   m.b.scale.Scale=m.k;m.b.block.GroupTransparency=0
+   m.b.scale.Scale=m.k
    m.b.block.Size=UDim2.fromOffset(math.floor(MARK*easeOut(m.pop.x)+.5),MARK)
    paintChunk(m.b,MARK,MARK,c.dir,share,0,crawl)
   end
