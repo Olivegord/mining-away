@@ -1,3 +1,21 @@
+## December 7 (meteors) — a long low streak across the sky; held chunks fill the ground again; a fountain from the meteorite; calmer arcs
+
+Owner, Dec 7 (quotes in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/meteors`, installed at `54a8d91` (save version 1031; all seven Sources compile). **Not published. Not seen**: Studio quit at 09:15 right after the install, and when reopened with the deep link it closed the place and quit again within 5 s, so it was left closed and nothing was recorded.
+
+- **The flight** (`Meteors.lua`, `MeteorView:fly`): the star flickers `GLINT` 2.4 s where it appears, `SKY` 2000 studs up a slant of 14–24° (`TILT` 2.2–4 studs sideways per stud down). Then it slides and is the head all the way down for `FALL` 7 s. `Meteors.flown` (a cubic) starts it from rest and brings it to the ground at `ARRIVE` 1.3 times its mean speed.
+  - **Drawing**: every point (head, the fiery tail of its last `MV.TAIL` .5 s, and a long faint trail of the whole path in 12 pieces) is drawn by `MV:far`. Widths and the head's size are scaled by how much nearer each is drawn, so nothing changes when it comes within `NEAR` 340.
+  - **The star** stays on the head, a little toward the camera, its twinkle settling over the first quarter. It grows with nearness, up to 3.4×. Size and brightness carry on from where the glint left off.
+  - **The trail** stays 5 s after it lands, fading (`MV.TRAIL`).
+  - **Sounds**: a quiet low `meteor_fall` as it starts to move, and the full whoosh 1.8 s before it lands.
+- **Aim** (Server `meteorSpawn`): it lands `NEAR` 70–150 studs from the player it is aimed at (was 34–72), so there is a run to make. It comes in from one side of them (±90°, give or take 34°), so it crosses their sky. Up to 6 tries go to a line with nothing solid within 600 studs of the ground.
+- **Landing at an angle** (`MV:impact`): sparks spray forward, burning bits go mostly the way it was going, and the dust thrown out is stronger ahead. It leaves a 16-stud scorched streak where it skidded in: a hot line for 3.5 s, the scorch fading after 18 s.
+- **Held chunks fill the ground** (`MV:drop`/`falling`): when they come down, each chunk goes back into the very cell it was broken out of, turning back to how it lay. Its top ends `MV.SINK` .12 under the ground round it, so the crater is whole again, cracked. Each is still handed to its nearest server pile for the vacuum.
+  - Chunks are 1.2–2.2 studs thick.
+  - The middle cell (`MV.GAP` 2.3) is left open, and a held meteorite hangs there at ground level, bobbing and turning while the chunks hang.
+- **The meteorite's fountain** (every kind): sparkles of its colour rising 10–18 studs/s from it (rate 30), and soft glows rising slower.
+- **Calmer arcs** (Comet): 5 (was 9), 0.07–0.16 studs thin (were 0.2–0.6), brightness 2.2. Each holds one pair of chunks 1–2.2 s (was 0.12–0.38), joining only chunks within 14 studs. Its curve sways slowly and its light breathes instead of re-rolling every frame. The zap sound is rarer and quieter.
+- **Not verified**: how the transition from the far star to the near streak looks in motion, and whether 70–150 studs and 7 s make a good chase. Also how the refilled crater reads from the side through the cracks. Those need the owner's Play (or a recording once Studio is open again).
+
 ## December 6 (meteors) — glint, beam, impact; meteorites; meteor dust; dust recipes and the Filter slot
 
 Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/meteors`. Installed at `321e13c` (save version 1026); the fixes from the recording at `4d12922` (save version 1029; all seven Sources compile). **Not published.** Gameplay not tested by an agent (the owner tests gameplay); recorded on request (below).
