@@ -1,3 +1,9 @@
+## December 6 (tutorial exit) — leaving the tutorial unlocks all four dig layers
+
+"also exiting the tutorial and getting all drones back should unlock 4 dig layers"
+
+Read: both ways out of the intro that give every drone back (the Tutorial button pressed again, and RESET) give the dig tools, so depth is 4.
+
 ## December 6 (bag masks) — the bag's bars slide in from the side under a mask
 
 "the bars still teleport. try to use masks to clip bars because they appear suddenly instead of coming from the side"

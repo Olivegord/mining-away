@@ -1,3 +1,7 @@
+## December 6 (tutorial exit) — all four dig layers on leaving the tutorial
+
+Server `scene.unlockAllLayers` (gear `dig1`, `dig2`, `dig3` to 1, so `Shops.gearValue(p,'depth')` is 4 and the shop does not sell the lower ones), called from `scene.tutorialToggle` when leaving and from `scene.defaultLoadout` (RESET). Installed at `5b4a992`. **Not published. Not seen in Play.**
+
 ## December 6 (bag masks) — the bag's chunks open from the side; a chunk that moves glides
 
 Owner, Dec 6 (quote in `docs/OWNER_REQUIREMENTS.md`). `TacticalHUD` only. Installed at `4a8c16f`. **Not published.**
