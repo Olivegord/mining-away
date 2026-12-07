@@ -8,43 +8,63 @@
 -- this bump happens ... the legs go up extra on the joints. make it physics
 -- based with a hinge"; "because it is a sphere, you can rotate the seat of
 -- the player a bit when turning to show real life forces".
+-- After the first ride (owner, Dec 6): "player is just winging wildly ...
+-- no visible seat. player should be sitting down. i also did not see any of
+-- the bumps. also ball should be like 3x size"; "rolling relative to the
+-- ground so no sliding effect"; "leave a trail of temporary offset rocks
+-- (and the model should also be like 2 studs in the ground so its not like
+-- rolling on one tiny tip".
 --
 -- A body wearing the Roller shell (Items.SHELL.Roller, two cores) gives its
--- owner one: the Plated shell blown up to SIZE, rolling. Left alone it
--- rolls after you; E beside it (yours only) to ride: W/S throttle, A/D
--- turn, jump to get off. Built from physics:
---   Body    an invisible ball, driven like the bike was: LinearVelocity
---           along the ground, AlignOrientation holding it upright on its yaw.
---   Spin    the shell, on a Motor6D every client turns by the distance
---           rolled (Motor6D.Transform: local, so each client rolls it).
---   Arm     on a HingeConstraint at the ball's middle along its forward
---           axis: the seat slides round the sphere, out of a turn (LEAN).
---   Saddle  the VehicleSeat, on a PrismaticConstraint up the Arm with a
---           SpringConstraint under it, tuned to who sits on it (RIDE): a
---           bump (BUMP) kicks it up and it bounces back, like a trot.
--- Every client poses every rider's legs over the sit animation (LEGS): down
--- and out round the saddle, each leg a damped hinge driven by the saddle's
--- travel on its spring, so a bump throws the thighs and knees up and they
--- flop back. Server: R.serve, R.own. Client: R.client.
+-- owner one: the Plated shell blown up to SIZE, sunk SINK into the ground.
+-- Left alone it rolls after you; E beside it (yours only) to ride: W/S
+-- throttle, A/D turn, jump to get off.
+--   Body  an invisible ball (its middle RADIUS over the ground), driven like
+--         the bike was: LinearVelocity along the ground, AlignOrientation
+--         upright on its yaw. A bump is a real hop of the whole ball.
+--   Spin  the shell, on a Motor6D. Every client rolls it by the ground it
+--         covers, about the axis across its real travel, at the radius it
+--         stands on: no slide, and turning does not twist it.
+--   Seat  an invisible VehicleSeat on a Motor6D from the ball's middle: one
+--         rigid assembly (the first build hung it on constraints and the
+--         rider swung loose). Every client runs its suspension and its slide
+--         round the sphere as a spring and a damped hinge (SPRING, LEAN),
+--         driven by the ball's own replicated hops and turns.
+-- The rider keeps the sit animation; every client adds the saddle on top
+-- (LEGS): thighs a little down and out, and a damped leg hinge the bumps
+-- throw up (thighs and knees) that flops back. Behind it each client drops
+-- the rocks the shell shoves aside (TRAIL). Server: R.serve. Client: R.client.
 local RunService=game:GetService('RunService')
 local Players=game:GetService('Players')
+local TweenService=game:GetService('TweenService')
 local R={}
-R.SIZE=9            -- the shell across (studs); a character is about 5 tall
-R.RADIUS=4.2        -- the ball that touches the ground (the shell's corners dip a little past it)
+R.SIZE=27           -- the shell across (studs); 3x the first build
+R.SINK=2            -- how deep the shell stands in the ground
+R.RADIUS=R.SIZE/2-R.SINK -- its middle over the ground: the ball that touches it, and the radius it rolls on
 R.TOP_SPEED=110     -- studs/s riding (walking is 16; the bike was 140)
-R.ACCEL=55
-R.BRAKE=120
+R.ACCEL=50
+R.BRAKE=110
 R.DRAG=.9
-R.TURN=2.2          -- rad/s at low speed, wider at speed
-R.FOLLOW={NEAR=13,SPEED=46,GAIN=2.4,ACCEL=60,TELEPORT=220,SIDE=8}
-R.LEAN={GAIN=1.1,MAX=26,SPEED=2.6,SMOOTH=5} -- degrees of slide round the ball per degree of the turn's pull; rad/s
-R.RIDE={HZ=2.1,ZETA=.28,LOW=-.3,HIGH=2.6,LIFT=.3} -- the saddle's spring; LIFT: seat bottom over the ball
-R.BUMP={MIN=10,GAP={.7,2.4},KICK={7,11},HOP={9,15},HOP_DECAY=10}
--- Legs (radians): REST down and out round the saddle; FLOP how much a bump
--- adds (per unit of the leg hinge's swing); the hinge itself (W, ZETA).
-R.LEGS={PITCH=.38,SPREAD=.42,KNEE=.55,FLOP={PITCH=.62,SPREAD=.2,KNEE=.95},W=15,ZETA=.26,
- TRAVEL=.95,VEL=.11,MAX=1.6,HANG=.7,SWAY=.05}
-local SEAT=Color3.fromRGB(78,76,74)
+R.TURN=1.9          -- rad/s at low speed, wider at speed
+R.FOLLOW={NEAR=R.RADIUS+12,SPEED=46,GAIN=2.4,ACCEL=60,TELEPORT=240,SIDE=R.RADIUS+8}
+-- A bump: the ball hops (HOP studs/s up, falling at G), every GAP seconds
+-- at full speed (less often slower), none below MIN.
+R.BUMP={MIN=8,GAP={.6,1.8},HOP={20,30},G=120}
+-- The seat: its spring (Hz, damping ratio; KICK: how much of a change in
+-- the ball's climb it takes; LOW/HIGH travel) and its hinge round the ball
+-- (degrees of slide per degree of the turn's pull, at most MAX; W, ZETA).
+R.SPRING={HZ=2.1,ZETA=.3,KICK=.45,LOW=-.6,HIGH=2.2}
+R.LEAN={GAIN=.45,MAX=8,W=6,ZETA=.55}
+R.LIFT=.4           -- seat bottom over the shell's top
+-- Legs (radians), added to the sit animation: DOWN and OUT round the
+-- saddle; FLOP per unit of the leg hinge's swing (thigh up, knee bend);
+-- the hinge (W, ZETA) chasing the seat's bounce (BY_SPEED of its speed,
+-- BY_TRAVEL of its travel, at most MAX).
+R.LEGS={DOWN=.35,OUT=.32,ROLL=.12,FLOP={UP=.7,OUT=.15,KNEE=.9},W=14,ZETA=.28,BY_SPEED=.1,BY_TRAVEL=.6,MAX=1.1}
+-- Rocks shoved aside: every EVERY studs rolled, one each side where the
+-- shell meets the ground (its ring there, plus SPREAD), SIZE across, gone
+-- after LIFE seconds over FADE; at most CAP on a client.
+R.TRAIL={EVERY=2.6,SPREAD={0,3.5},SIZE={.8,2.2},LIFE={4,6},FADE=1.2,CAP=220,BACK=2}
 local SHELL=Color3.fromRGB(238,238,236)
 
 local function part(parent,name,size,props)
@@ -55,18 +75,13 @@ local function part(parent,name,size,props)
  p.Parent=parent
  return p
 end
-local function attach(parent,name,cf)
- local a=Instance.new('Attachment');a.Name=name;a.CFrame=cf;a.Parent=parent
- return a
-end
--- An attachment at `pos` whose primary axis (X) points along `axis`.
-local function axisAt(parent,name,pos,axis,second)
- return attach(parent,name,CFrame.fromMatrix(pos,axis,second))
-end
-local function groundBelow(from,ignore)
+local function ray(from,ignore,length)
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
  params.FilterDescendantsInstances=ignore;params.IgnoreWater=false
- local hit=workspace:Raycast(from,Vector3.new(0,-400,0),params)
+ return workspace:Raycast(from,Vector3.new(0,-(length or 400),0),params)
+end
+local function groundBelow(from,ignore)
+ local hit=ray(from,ignore)
  return hit and hit.Position.Y
 end
 local function ignoreList(model)
@@ -75,65 +90,45 @@ local function ignoreList(model)
  return list
 end
 local function parts(model)
- local body=model:FindFirstChild('Body');local saddle=model:FindFirstChild('Saddle');local arm=model:FindFirstChild('Arm')
- if not (body and saddle and arm) then return nil end
- return {model=model,body=body,saddle=saddle,arm=arm,push=body:FindFirstChild('Push'),hold=body:FindFirstChild('Hold'),
-  lean=body:FindFirstChild('Lean'),ride=arm:FindFirstChild('Ride'),spring=arm:FindFirstChild('Bounce'),
-  roll=body:FindFirstChild('Roll'),spin=model:FindFirstChild('Spin')}
+ local body=model:FindFirstChild('Body');local seat=model:FindFirstChild('Seat')
+ if not (body and seat) then return nil end
+ return {model=model,body=body,seat=seat,push=body:FindFirstChild('Push'),hold=body:FindFirstChild('Hold'),
+  roll=body:FindFirstChild('Roll'),joint=body:FindFirstChild('SeatJoint'),eye=model:FindFirstChild('Eye')}
 end
 
 ------------------------------------------------------------------ motion
 -- Shared by the server (empty, rolling after you) and the rider's client:
--- `state` {speed, yaw, hop, turn, lastYaw, bumpIn}. Sets the drive, the
--- seat's lean and, now and then, a bump.
+-- `state` {speed, yaw, hopY, hopV, bumpIn}.
 function R.newState(body)
  local look=body.CFrame.LookVector
- local yaw=math.atan2(-look.X,-look.Z)
- return {speed=0,yaw=yaw,lastYaw=yaw,hop=0,turn=0,bumpIn=R.BUMP.GAP[1]}
-end
-function R.bump(m,state,rng)
- rng=rng or Random.new()
- state.hop=rng:NextNumber(R.BUMP.HOP[1],R.BUMP.HOP[2])
- local saddle=m.saddle
- saddle:ApplyImpulse(Vector3.yAxis*saddle.AssemblyMass*rng:NextNumber(R.BUMP.KICK[1],R.BUMP.KICK[2]))
+ return {speed=0,yaw=math.atan2(-look.X,-look.Z),hopY=0,hopV=0,bumpIn=R.BUMP.GAP[1]}
 end
 function R.apply(m,state,dt,rng)
  local forward=Vector3.new(-math.sin(state.yaw),0,-math.cos(state.yaw))
  local pos=m.body.Position
  local ahead=forward*math.clamp(state.speed*.08,-4,8)
  local ground=groundBelow(pos+Vector3.new(0,6,0)+ahead,ignoreList(m.model))
- local want=(ground or pos.Y-R.RADIUS)+R.RADIUS
- local climb=math.clamp((want-pos.Y)*8,-90,90)
- state.hop*=math.exp(-R.BUMP.HOP_DECAY*dt)
- m.push.VectorVelocity=forward*state.speed+Vector3.new(0,climb+state.hop,0)
+ -- The hop: a little ballistic arc of the whole ball.
+ if state.hopY>0 or state.hopV>0 then
+  state.hopV-=R.BUMP.G*dt;state.hopY+=state.hopV*dt
+  if state.hopY<=0 then state.hopY=0;state.hopV=0 end
+ end
+ local want=(ground or pos.Y-R.RADIUS)+R.RADIUS+state.hopY
+ local climb=math.clamp((want-pos.Y)*14,-120,120)
+ m.push.VectorVelocity=forward*state.speed+Vector3.new(0,climb,0)
  m.hold.CFrame=CFrame.Angles(0,state.yaw,0)
- -- The turn's pull: speed x yaw rate, as an angle against gravity. Turning
- -- left (yaw rising) throws you right: a positive hinge angle.
- local rate=(state.yaw-state.lastYaw)/math.max(dt,1e-3);state.lastYaw=state.yaw
- state.turn+=(rate-state.turn)*math.min(1,dt*R.LEAN.SMOOTH)
- local pull=math.deg(math.atan2(state.speed*state.turn,workspace.Gravity))
- m.lean.TargetAngle=math.clamp(pull*R.LEAN.GAIN,-R.LEAN.MAX,R.LEAN.MAX)
- if math.abs(state.speed)>R.BUMP.MIN then
-  state.bumpIn-=dt*(.45+math.abs(state.speed)/R.TOP_SPEED)
+ if math.abs(state.speed)>R.BUMP.MIN and state.hopY<=0 then
+  state.bumpIn-=dt*(.35+math.abs(state.speed)/R.TOP_SPEED)
   if state.bumpIn<=0 then
    rng=rng or Random.new()
-   R.bump(m,state,rng);state.bumpIn=rng:NextNumber(R.BUMP.GAP[1],R.BUMP.GAP[2])
+   state.hopV=rng:NextNumber(R.BUMP.HOP[1],R.BUMP.HOP[2])*math.clamp(math.abs(state.speed)/40,.5,1)
+   state.hopY=1e-3
+   state.bumpIn=rng:NextNumber(R.BUMP.GAP[1],R.BUMP.GAP[2])
   end
  end
 end
 
 ------------------------------------------------------------------ server
--- The saddle's spring for whoever (if anyone) sits on it: a trot at
--- RIDE.HZ, resting where it was built.
-local function tune(m)
- local mass=m.saddle.AssemblyMass
- local w=2*math.pi*R.RIDE.HZ
- local k=mass*w*w
- m.spring.Stiffness=k
- m.spring.Damping=2*R.RIDE.ZETA*math.sqrt(k*mass)
- m.spring.FreeLength=m.restLength+mass*workspace.Gravity/k
-end
-
 local function build(parent,owner,at,yaw)
  local model=Instance.new('Model');model.Name='Roller_'..owner.UserId
  model.ModelStreamingMode=Enum.ModelStreamingMode.Persistent
@@ -145,57 +140,37 @@ local function build(parent,owner,at,yaw)
  local spin=part(model,'Spin',Vector3.one,{Massless=true})
  spin.CFrame=base
  local roll=Instance.new('Motor6D');roll.Name='Roll';roll.Part0=body;roll.Part1=spin;roll.Parent=body
- local arm=part(model,'Arm',Vector3.one)
- arm.CFrame=base
- local rest=R.RADIUS+R.RIDE.LIFT+.25
- local saddle=Instance.new('VehicleSeat');saddle.Name='Saddle';saddle.Size=Vector3.new(2.6,.5,2.6);saddle.Color=SEAT
- saddle.Material=Enum.Material.SmoothPlastic;saddle.TopSurface=Enum.SurfaceType.Smooth;saddle.BottomSurface=Enum.SurfaceType.Smooth
- saddle.MaxSpeed=0;saddle.Torque=0;saddle.HeadsUpDisplay=false;saddle.CanTouch=false;saddle.CanQuery=false
- saddle:SetAttribute('Roller',true);saddle.CFrame=base*CFrame.new(0,rest,0);saddle.Parent=model
- -- A low front and back to the saddle.
- for _,z in ipairs({-1.1,1.1}) do
-  local lip=part(model,'Lip',Vector3.new(2.6,.45,.4),{Transparency=0,Color=SEAT,Material=Enum.Material.SmoothPlastic,Massless=true})
-  lip.CFrame=saddle.CFrame*CFrame.new(0,.45,z)
-  local weld=Instance.new('WeldConstraint');weld.Part0=saddle;weld.Part1=lip;weld.Parent=lip
- end
- -- Drive (as the bike's).
- local drive=attach(body,'Drive',CFrame.new())
+ -- The seat: invisible, on the shell's top, jointed to the ball's middle
+ -- (its Transform is the suspension and the slide, R.client).
+ local top=R.SIZE/2+R.LIFT+.25
+ local seat=Instance.new('VehicleSeat');seat.Name='Seat';seat.Size=Vector3.new(2.6,.5,2.6);seat.Transparency=1
+ seat.MaxSpeed=0;seat.Torque=0;seat.HeadsUpDisplay=false;seat.CanTouch=false;seat.CanCollide=false;seat.CanQuery=false;seat.Massless=true
+ seat:SetAttribute('Roller',true);seat.CFrame=base*CFrame.new(0,top,0);seat.Parent=model
+ local joint=Instance.new('Motor6D');joint.Name='SeatJoint';joint.Part0=body;joint.Part1=seat
+ joint.C0=CFrame.new();joint.C1=CFrame.new(0,-top,0);joint.Parent=body
+ -- What the rider's camera follows: over the ball, hopping with it, not bouncing with the seat.
+ local eye=part(model,'Eye',Vector3.one,{Massless=true})
+ eye.CFrame=base*CFrame.new(0,top+3,0)
+ local weld=Instance.new('WeldConstraint');weld.Part0=body;weld.Part1=eye;weld.Parent=eye
+ local drive=Instance.new('Attachment');drive.Name='Drive';drive.Parent=body
  local push=Instance.new('LinearVelocity');push.Name='Push';push.Attachment0=drive
  push.RelativeTo=Enum.ActuatorRelativeTo.World;push.MaxForce=math.huge;push.VectorVelocity=Vector3.zero;push.Parent=body
  local hold=Instance.new('AlignOrientation');hold.Name='Hold';hold.Mode=Enum.OrientationAlignmentMode.OneAttachment
  hold.Attachment0=drive;hold.RigidityEnabled=true;hold.CFrame=base.Rotation;hold.Parent=body
- -- The hinge round the ball's middle, along its forward axis.
- local fwd=Vector3.new(0,0,-1)
- local hinge=Instance.new('HingeConstraint');hinge.Name='Lean'
- hinge.Attachment0=axisAt(body,'LeanA',Vector3.zero,fwd,Vector3.yAxis);hinge.Attachment1=axisAt(arm,'LeanB',Vector3.zero,fwd,Vector3.yAxis)
- hinge.ActuatorType=Enum.ActuatorType.Servo;hinge.ServoMaxTorque=math.huge;hinge.AngularSpeed=R.LEAN.SPEED
- hinge.LimitsEnabled=true;hinge.LowerAngle=-R.LEAN.MAX-4;hinge.UpperAngle=R.LEAN.MAX+4;hinge.TargetAngle=0;hinge.Parent=body
- -- The saddle's travel up the arm, and the spring under it.
- local ride=Instance.new('PrismaticConstraint');ride.Name='Ride'
- ride.Attachment0=axisAt(arm,'RideA',Vector3.new(0,rest,0),Vector3.yAxis,Vector3.zAxis)
- ride.Attachment1=axisAt(saddle,'RideB',Vector3.zero,Vector3.yAxis,Vector3.zAxis)
- ride.LimitsEnabled=true;ride.LowerLimit=R.RIDE.LOW;ride.UpperLimit=R.RIDE.HIGH;ride.Restitution=.15;ride.Parent=arm
- local spring=Instance.new('SpringConstraint');spring.Name='Bounce'
- spring.Attachment0=attach(arm,'SpringA',CFrame.new(0,-2,0));spring.Attachment1=attach(saddle,'SpringB',CFrame.new())
- spring.Visible=false;spring.LimitsEnabled=false;spring.Parent=arm
- for _,pair in ipairs({{body,saddle},{body,arm}}) do
-  local n=Instance.new('NoCollisionConstraint');n.Part0=pair[1];n.Part1=pair[2];n.Parent=body
- end
  local prompt=Instance.new('ProximityPrompt');prompt.Name='Ride';prompt.ActionText='Ride';prompt.ObjectText='Roller'
- prompt.HoldDuration=0;prompt.MaxActivationDistance=R.RADIUS+9;prompt.RequiresLineOfSight=false;prompt.Parent=body
+ prompt.HoldDuration=0;prompt.MaxActivationDistance=R.RADIUS+10;prompt.RequiresLineOfSight=false;prompt.Parent=body
  model.PrimaryPart=body
  model.Parent=parent
  local m=parts(model)
- m.restLength=rest+2;m.owner=owner;m.prompt=prompt
- tune(m)
+ m.owner=owner;m.prompt=prompt
  return m
 end
 
 -- The shell: the Plated drone (DroneMeshes, loaded by the server) blown up
 -- to SIZE and welded to Spin; a plain white ball until it has loaded.
 local function dress(m)
- local spin=m.spin
- local fallback=part(m.model,'Shell',Vector3.one*R.SIZE*.94,{Shape=Enum.PartType.Ball,Transparency=0,Color=SHELL,
+ local spin=m.model:FindFirstChild('Spin')
+ local fallback=part(m.model,'Shell',Vector3.one*R.SIZE*.96,{Shape=Enum.PartType.Ball,Transparency=0,Color=SHELL,
   Material=Enum.Material.SmoothPlastic,Massless=true,CastShadow=true})
  fallback.CFrame=spin.CFrame
  local weld=Instance.new('WeldConstraint');weld.Part0=spin;weld.Part1=fallback;weld.Parent=fallback
@@ -219,10 +194,6 @@ local function dress(m)
  end)
 end
 
-local function setOwner(m,player)
- for _,p in ipairs({m.body,m.arm,m.saddle}) do pcall(function() p:SetNetworkOwner(player) end) end
-end
-
 -- ctx: {parent, park (a ground point to wait at), inSky(y)}.
 function R.serve(ctx)
  local self={ctx=ctx,mounts={},rng=Random.new()}
@@ -240,7 +211,7 @@ function R.serve(ctx)
   return ctx.park,0
  end
  local function place(at,model)
-  local ground=groundBelow(at+Vector3.new(0,30,0),ignoreList(model)) or at.Y
+  local ground=groundBelow(at+Vector3.new(0,40,0),ignoreList(model)) or at.Y
   return Vector3.new(at.X,ground+R.RADIUS,at.Z)
  end
  function self.own(player,want)
@@ -251,42 +222,24 @@ function R.serve(ctx)
    dress(m)
    m.state=R.newState(m.body)
    self.mounts[player]=m
-   setOwner(m,nil)
-   m.saddle:GetPropertyChangedSignal('Occupant'):Connect(function()
-    local humanoid=m.saddle.Occupant
+   pcall(function() m.body:SetNetworkOwner(nil) end)
+   m.seat:GetPropertyChangedSignal('Occupant'):Connect(function()
+    local humanoid=m.seat.Occupant
     local rider=humanoid and Players:GetPlayerFromCharacter(humanoid.Parent)
-    for _,n in ipairs(m.riderNoCollide or {}) do n:Destroy() end
-    m.riderNoCollide=nil
     if humanoid and rider~=player then
      -- (Yours only.)
-     local weld=m.saddle:FindFirstChild('SeatWeld');if weld then weld:Destroy() end
+     local w=m.seat:FindFirstChild('SeatWeld');if w then w:Destroy() end
      humanoid.Sit=false
      return
     end
-    if rider then
-     m.prompt.Enabled=false
-     -- The legs hang round the ball: no knocking into it.
-     m.riderNoCollide={}
-     for _,p in ipairs(humanoid.Parent:GetDescendants()) do
-      if p:IsA('BasePart') then
-       local n=Instance.new('NoCollisionConstraint');n.Part0=m.body;n.Part1=p;n.Parent=m.body
-       table.insert(m.riderNoCollide,n)
-      end
-     end
-     setOwner(m,rider)
-     task.delay(.15,function() if m.saddle.Occupant==humanoid then tune(m) end end)
-    else
-     m.prompt.Enabled=true
-     setOwner(m,nil)
-     m.state=R.newState(m.body)
-     m.lean.TargetAngle=0
-     task.delay(.15,function() if not m.saddle.Occupant then tune(m) end end)
-    end
+    m.prompt.Enabled=rider==nil
+    pcall(function() m.body:SetNetworkOwner(rider) end)
+    if not rider then m.state=R.newState(m.body) end
    end)
    m.prompt.Triggered:Connect(function(who)
-    if who~=player or m.saddle.Occupant then return end
+    if who~=player or m.seat.Occupant then return end
     local humanoid=who.Character and who.Character:FindFirstChildOfClass('Humanoid')
-    if humanoid and humanoid.Health>0 and not humanoid.SeatPart then m.saddle:Sit(humanoid) end
+    if humanoid and humanoid.Health>0 and not humanoid.SeatPart then m.seat:Sit(humanoid) end
    end)
   elseif not want and m then
    self.mounts[player]=nil
@@ -298,7 +251,7 @@ function R.serve(ctx)
  RunService.Heartbeat:Connect(function(dt)
   dt=math.min(dt,.1)
   for player,m in pairs(self.mounts) do
-   if m.saddle.Occupant or not m.body.Parent then continue end
+   if m.seat.Occupant or not m.body.Parent then continue end
    local state=m.state
    local character=player.Character
    local root=character and character:FindFirstChild('HumanoidRootPart')
@@ -310,7 +263,7 @@ function R.serve(ctx)
     if d>R.FOLLOW.TELEPORT or pos.Y<workspace.FallenPartsDestroyHeight+50 then
      local at,yaw=home(player)
      m.model:PivotTo(CFrame.new(place(at,m.model))*CFrame.Angles(0,yaw,0))
-     state.speed=0;state.yaw=yaw;state.lastYaw=yaw
+     state.speed=0;state.yaw=yaw
     elseif d>R.FOLLOW.NEAR then
      wantSpeed=math.min(R.FOLLOW.SPEED,(d-R.FOLLOW.NEAR)*R.FOLLOW.GAIN)
      local wantYaw=math.atan2(-gap.X,-gap.Z)
@@ -328,14 +281,18 @@ function R.serve(ctx)
 end
 
 ------------------------------------------------------------------ client
-local function sitting(m)
- local humanoid=m.saddle.Occupant
- return humanoid and humanoid.Parent
-end
--- A leg joint's rotation `rot` (in its Part0's frame) as its Transform.
-local function pose(motor,rot)
+-- A joint's extra rotation `rot` (in its Part0's frame) on top of what the
+-- animation set this frame. (If nothing animated it since our last write,
+-- start again from the animation's last pose rather than stack on ours.)
+local function poseOver(v,motor,rot)
+ local base=motor.Transform
+ local last=v.written[motor]
+ if last and base==last then base=v.base[motor] or CFrame.identity end
+ v.base[motor]=base
  local c0=motor.C0.Rotation
- motor.Transform=c0:Inverse()*rot*c0
+ local out=c0:Inverse()*rot*c0*base
+ motor.Transform=out
+ v.written[motor]=out
 end
 local function legJoints(character)
  local j={}
@@ -346,37 +303,42 @@ local function legJoints(character)
  end
  j.lh=find('LeftUpperLeg','LeftHip');j.rh=find('RightUpperLeg','RightHip')
  j.lk=find('LeftLowerLeg','LeftKnee');j.rk=find('RightLowerLeg','RightKnee')
- if not (j.lh and j.rh) then
-  -- R6
-  j.lh=find('Torso','Left Hip');j.rh=find('Torso','Right Hip');j.r6=true
- end
+ if not (j.lh and j.rh) then j.lh=find('Torso','Left Hip');j.rh=find('Torso','Right Hip') end
  return (j.lh and j.rh) and j or nil
 end
+-- A damped spring step toward `target` (x, v, natural rad/s w, ratio z).
+local function spring(x,v,target,w,z,dt)
+ v+=(w*w*(target-x)-2*z*w*v)*dt
+ return x+v*dt,v
+end
 
--- Every client: roll every shell and pose every rider; the rider's client
--- also drives.
+-- Every client: roll every shell, run every seat's suspension and slide,
+-- pose every rider, drop the rocks; the rider's client also drives.
 function R.client(player)
- local views={} -- model -> {angle, x, xv, lastExt, joints, character}
+ local views={}
  local rng=Random.new()
- local driving -- {m, state, seat}
+ local driving -- {m, state, seat, zoom}
  local folder -- MiningAway.Map.Rollers (R.serve)
- local function findModel(seat) return seat and seat.Parent and seat.Parent.Parent and seat.Parent.Parent.Name=='Rollers' and seat.Parent or nil end
+ local rocks=Instance.new('Folder');rocks.Name='RollerRocks';rocks.Parent=workspace
+ local rockCount=0
  local function stopDriving()
   if driving then
    local camera=workspace.CurrentCamera
    local humanoid=player.Character and player.Character:FindFirstChildOfClass('Humanoid')
-   if camera and humanoid and camera.CameraSubject==driving.m.body then camera.CameraSubject=humanoid end
+   if camera and humanoid and (camera.CameraSubject==driving.m.eye or camera.CameraSubject==driving.seat) then camera.CameraSubject=humanoid end
+   if driving.zoom then player.CameraMinZoomDistance=driving.zoom end
   end
   driving=nil
  end
  local function startDriving(seat)
-  local model=findModel(seat)
-  local m=model and parts(model)
-  if not (m and m.push and m.hold and m.lean) then return end
-  driving={m=m,state=R.newState(m.body),seat=seat}
-  -- The camera rides the ball, not the bouncing saddle.
+  local model=seat.Parent
+  local m=model and model.Parent and model.Parent.Name=='Rollers' and parts(model)
+  if not (m and m.push and m.hold) then return end
+  driving={m=m,state=R.newState(m.body),seat=seat,zoom=player.CameraMinZoomDistance}
+  -- The camera rides over the ball, back far enough to see it.
+  player.CameraMinZoomDistance=math.min(R.SIZE*1.6,player.CameraMaxZoomDistance)
   local camera=workspace.CurrentCamera
-  if camera then camera.CameraSubject=m.body end
+  if camera and m.eye then camera.CameraSubject=m.eye end
  end
  local function watch(character)
   local humanoid=character:WaitForChild('Humanoid',10)
@@ -393,9 +355,9 @@ function R.client(player)
   local seat=driving.seat
   if not seat.Parent or not seat.Occupant or seat.Occupant.Parent~=player.Character then stopDriving();return end
   dt=math.min(dt,.1)
-  -- (Sitting in a VehicleSeat hands the camera to the seat; keep it on the ball.)
+  -- (Sitting in a VehicleSeat hands the camera to the seat; keep it over the ball.)
   local camera=workspace.CurrentCamera
-  if camera and camera.CameraSubject==seat then camera.CameraSubject=driving.m.body end
+  if camera and camera.CameraSubject==seat and driving.m.eye then camera.CameraSubject=driving.m.eye end
   local state=driving.state
   local throttle,steer=seat.ThrottleFloat,seat.SteerFloat
   if throttle>0 then state.speed=math.min(R.TOP_SPEED,state.speed+R.ACCEL*dt)
@@ -406,7 +368,33 @@ function R.client(player)
   R.apply(driving.m,state,dt,rng)
  end)
 
- -- After the animations, before physics: the roll and the legs.
+ -- A rock the shell shoved aside: out of the furrow to its place, then
+ -- sunk away.
+ local function rock(at,out,ground)
+  if rockCount>=R.TRAIL.CAP then return end
+  local s=rng:NextNumber(R.TRAIL.SIZE[1],R.TRAIL.SIZE[2])
+  local color=ground and ground.Instance and ground.Instance:IsA('BasePart') and ground.Instance.Color or Color3.fromRGB(120,116,110)
+  local h,sat,val=color:ToHSV()
+  local p=Instance.new('Part');p.Name='Rock';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=true
+  p.Material=Enum.Material.Slate;p.Color=Color3.fromHSV(h,sat*.8,val*rng:NextNumber(.62,.82))
+  p.Size=Vector3.new(s,s*rng:NextNumber(.55,.9),s*rng:NextNumber(.7,1.1))
+  local turn=CFrame.Angles(rng:NextNumber(0,6.28),rng:NextNumber(0,6.28),rng:NextNumber(0,6.28))
+  local final=CFrame.new(at+out*rng:NextNumber(R.TRAIL.SPREAD[1],R.TRAIL.SPREAD[2])+Vector3.new(0,s*.2,0))*turn
+  p.CFrame=CFrame.new(at-Vector3.new(0,s*.4,0))*turn
+  p.Parent=rocks
+  rockCount+=1
+  TweenService:Create(p,TweenInfo.new(.28,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{CFrame=final}):Play()
+  task.delay(rng:NextNumber(R.TRAIL.LIFE[1],R.TRAIL.LIFE[2]),function()
+   if not p.Parent then return end
+   local t=TweenService:Create(p,TweenInfo.new(R.TRAIL.FADE,Enum.EasingStyle.Quad,Enum.EasingDirection.In),
+    {CFrame=final-Vector3.new(0,s,0),Size=p.Size*.3})
+   t.Completed:Connect(function() p:Destroy();rockCount-=1 end)
+   t:Play()
+  end)
+ end
+
+ -- After the animations, before physics: roll, seat, legs, rocks.
+ local ring=math.sqrt(math.max(0,(R.SIZE/2)^2-R.RADIUS^2)) -- where the shell meets the ground, out from its middle
  RunService.PreSimulation:Connect(function(dt)
   dt=math.min(dt,.1)
   if not (folder and folder.Parent) then
@@ -416,48 +404,78 @@ function R.client(player)
   end
   for _,model in ipairs(folder:GetChildren()) do
    local m=parts(model)
-   if not (m and m.roll) then continue end
+   if not (m and m.roll and m.joint) then continue end
+   local body=m.body
    local v=views[model]
    if not v then
-    v={angle=0,x=0,xv=0,lastExt=0}
+    local look=body.CFrame.LookVector
+    v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,yaw=math.atan2(-look.X,-look.Z),travel=0,written={},base={}}
     views[model]=v
     model.Destroying:Connect(function() views[model]=nil end)
     -- The E to ride is the owner's alone.
-    local prompt=m.body:FindFirstChild('Ride')
+    local prompt=body:FindFirstChild('Ride')
     if prompt and model:GetAttribute('Owner')~=player.UserId then
      prompt.Enabled=false
      prompt:GetPropertyChangedSignal('Enabled'):Connect(function() if prompt.Enabled then prompt.Enabled=false end end)
     end
    end
-   -- Roll by the ground covered along its forward axis.
-   local vel=m.body.AssemblyLinearVelocity
-   local along=vel:Dot(m.body.CFrame.LookVector)
-   v.angle=(v.angle-along*dt/R.RADIUS)%(2*math.pi)
-   m.roll.Transform=CFrame.Angles(v.angle,0,0)
-   -- The rider's legs.
-   local character=sitting(m)
-   if character~=v.character then v.character=character;v.joints=character and legJoints(character) or nil;v.x=0;v.xv=0 end
+   local vel=body.AssemblyLinearVelocity
+   local flat=Vector3.new(vel.X,0,vel.Z)
+   local speed=flat.Magnitude
+   -- Roll: about the axis across its real travel, by the ground covered
+   -- over the radius it stands on, held in the world (so a turn of the
+   -- ball's yaw does not twist the shell).
+   if speed>.05 then
+    local axis=Vector3.yAxis:Cross(flat/speed)
+    v.spin=CFrame.fromAxisAngle(axis,speed*dt/R.RADIUS)*v.spin -- (the top moves along the travel: (up x d) x up = d)
+   end
+   m.roll.Transform=body.CFrame.Rotation:Inverse()*v.spin
+   -- The seat's spring: a change in the ball's climb throws it (it sinks
+   -- as the ball leaps, and pops up as it lands).
+   local w=2*math.pi*R.SPRING.HZ
+   v.yv-=(vel.Y-v.lastVy)*R.SPRING.KICK;v.lastVy=vel.Y
+   v.y,v.yv=spring(v.y,v.yv,0,w,R.SPRING.ZETA,dt)
+   if v.y<R.SPRING.LOW then v.y=R.SPRING.LOW;v.yv=math.max(v.yv,0) elseif v.y>R.SPRING.HIGH then v.y=R.SPRING.HIGH;v.yv=math.min(v.yv,0) end
+   -- The hinge round the ball: a turn's pull slides the seat out of it.
+   local look=body.CFrame.LookVector
+   local yaw=math.atan2(-look.X,-look.Z)
+   local rate=((yaw-v.yaw+math.pi)%(2*math.pi)-math.pi)/math.max(dt,1e-3);v.yaw=yaw
+   local along=vel:Dot(look)
+   local pull=math.deg(math.atan2(along*rate,workspace.Gravity))
+   local target=math.rad(math.clamp(pull*R.LEAN.GAIN,-R.LEAN.MAX,R.LEAN.MAX))
+   v.lean,v.leanV=spring(v.lean,v.leanV,target,R.LEAN.W,R.LEAN.ZETA,dt)
+   m.joint.Transform=CFrame.Angles(0,0,-v.lean)*CFrame.new(0,v.y,0)
+   -- The rider: the sit animation, the saddle on top.
+   local humanoid=m.seat.Occupant
+   local character=humanoid and humanoid.Parent
+   if character~=v.character then v.character=character;v.joints=character and legJoints(character) or nil;v.flop=0;v.flopV=0;v.written={};v.base={} end
    local j=v.joints
-   if j and j.lh.Parent and m.ride then
+   if j and j.lh.Parent then
     local L=R.LEGS
-    local ext=m.ride.CurrentPosition
-    local extVel=(ext-v.lastExt)/math.max(dt,1e-3);v.lastExt=ext
-    -- The leg hinge: a damped spring chasing the saddle's travel and speed.
-    local target=math.clamp(ext*L.TRAVEL+extVel*L.VEL,-.3,L.MAX)
-    v.xv+=(L.W*L.W*(target-v.x)-2*L.ZETA*L.W*v.xv)*dt
-    v.x+=v.xv*dt
-    local x=math.clamp(v.x,-.4,L.MAX)
-    -- Legs keep hanging down as the seat slides round the ball.
-    local hang=math.rad(m.lean and m.lean.CurrentAngle or 0)*L.HANG
-    local sway=math.sin(v.angle*2)*L.SWAY*math.clamp(math.abs(along)/40,0,1)
-    local pitch=L.PITCH+x*L.FLOP.PITCH
-    local spread=L.SPREAD+x*L.FLOP.SPREAD
-    local knee=L.KNEE+x*L.FLOP.KNEE
-    local side=CFrame.Angles(0,0,hang)
-    pose(j.lh,side*CFrame.Angles(pitch+sway,0,0)*CFrame.Angles(0,0,-spread))
-    pose(j.rh,side*CFrame.Angles(pitch-sway,0,0)*CFrame.Angles(0,0,spread))
-    if j.lk then pose(j.lk,CFrame.Angles(-knee,0,0)) end
-    if j.rk then pose(j.rk,CFrame.Angles(-knee,0,0)) end
+    local kick=math.clamp(math.abs(v.yv)*L.BY_SPEED+math.max(v.y,0)*L.BY_TRAVEL,0,L.MAX)
+    v.flop,v.flopV=spring(v.flop,v.flopV,kick,L.W,L.ZETA,dt)
+    local f=math.clamp(v.flop,-.3,L.MAX+.3)
+    local pitch=-L.DOWN+f*L.FLOP.UP
+    local out=L.OUT+f*L.FLOP.OUT
+    poseOver(v,j.lh,CFrame.Angles(pitch,0,0)*CFrame.Angles(0,out,-L.ROLL))
+    poseOver(v,j.rh,CFrame.Angles(pitch,0,0)*CFrame.Angles(0,-out,L.ROLL))
+    if j.lk then poseOver(v,j.lk,CFrame.Angles(-f*L.FLOP.KNEE,0,0)) end
+    if j.rk then poseOver(v,j.rk,CFrame.Angles(-f*L.FLOP.KNEE,0,0)) end
+   end
+   -- Rocks: where the shell cuts the ground on each side, while it is down.
+   if speed>2 then
+    v.travel+=speed*dt
+    if v.travel>=R.TRAIL.EVERY then
+     v.travel=0
+     local hit=ray(body.Position,{model,rocks},R.RADIUS+3)
+     if hit then
+      local dir=flat/speed
+      local side=dir:Cross(Vector3.yAxis)
+      local back=hit.Position-dir*R.TRAIL.BACK
+      rock(back+side*ring,side,hit)
+      rock(back-side*ring,-side,hit)
+     end
+    end
    end
   end
  end)
