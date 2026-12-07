@@ -1,3 +1,11 @@
+## December 6 (bag square, puller) — the square over a drone; the seller drone pulls again
+
+Owner, Dec 6 (quote in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/geode-dust`, installed at `76e27dd` (install commit `fd2dc32`). **Not published.**
+
+- **Puller (seller drone) never pulled: two causes, both in `Profile`.** A seller's delivery id is `Workshop.emptierId(run, h.index)`, and `h.index` is its body's place among every drone (up to `Items.MAX_BODIES`, since every drone became a body on Dec 4); `cargoId` accepted only slots 1..`Workshop.EMPTIERS` (3), so a seller behind three other drones was refused every cell. And `P.takeCell` and the saved-delivery check refused more than 200 units, while a cell is a fifth of the bag (any bag past 1,000). Both refused takes made it hook, fail and let go forever. Now `cargoId` accepts any body slot (the three crystal-run couriers still use `EMPTIERS`), `P.MAX_DELIVERY=100000` (matches `Helpers H.SELL.MAX_CELL`) in both checks, `P.returnDelivery` puts a stale cell under its id back in the bag before it takes the next (Server `takeCell`), and sellers hover at the counter by seller order (`H:sellerSlot`), not body index.
+- **Bag square over a drone** (`TacticalHUD` mark): no track behind it; a BillboardGui sized `MARK_STUDS` (2.2) in the world with the 44 px square scaled to fill it; `MARK_GAP` (0.6) over the top of the drone's whole model (its bounding box); fades in over `MARK_FADE` and out in its own colours (in: full, out: emptied) with no scale change or white. The bar itself is unchanged.
+- Compiled (`tools/studio_compile_check.py`, all seven ok) and installed; `--status` all seven up to date. **Not verified in Play** (the owner tests gameplay): the seller hauling cells from a big bag with many drones, and how the square reads at distance.
+
 ## December 6 (geode dust) — geodes fly over and burst into dust; dust in the better shops; item and formula models; the hotbar; every drone pulls; a pulling animation
 
 Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/geode-dust`. **Not published.**

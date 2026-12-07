@@ -1,3 +1,9 @@
+## December 6 (bag square, puller) — the square over a drone without a background or pop, one size; the puller pulls again
+
+"for teh uis above the drones for the backpakc, make sure there is no bg, no rectangles that just pop in, and give it a fixed size above. also the puller is broken and never pulls"
+
+Read: the UI above the drones is the bag-bar square over a helper moving rock (TacticalHUD BagMark). "No bg": no track behind it. "No rectangles that just pop in": no pop, swell, gulp or white flash; it fades. "A fixed size above": one size in the world on every drone, a fixed gap over the top of its model. "The puller" is the seller drone (its model is the Puller).
+
 ## December 6 (geode dust) — geodes fly over and burst into dust; dust buys upgrades; item looks; a real hotbar; every drone pulls; a pulling animation
 
 "i foudn a use for geodes: 1. make sure pulling something still makes it fly over 2. when you get a geode add a bunch of dust particles that fly out (circles with low opacity wiht HUGE range in sizing) then some text that says like ruby dust or depedning on where you get it 3. you use this dust for various upgrades! like some upgrades require you to get like 1k ruby dust in better shops! 4. make sure all the formulas and ITEMS have unique models. dropped items and formulas should have the glow, the spinning things, and particles that ores used to have when they droppe.d overall should be lot larger and float 5. make sure the toolbar does not have specific spots for each one. its like a minecraft hotbar, except if you are only holding three things there are only three squares. also add a little gap and divider lin between hotbar cells for permanent things like shovel and temporary items. pickup up a non usable items animates it into the inventory square. duh 6. all drones should be able to \"pull\" not just mining drones 7. make sure the player actually has a pulling animtion"
