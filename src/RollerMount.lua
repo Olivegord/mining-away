@@ -47,6 +47,11 @@ R.BRAKE=50
 R.DRAG=.9
 R.TURN=1.6          -- rad/s at low speed, wider at speed
 R.FOLLOW={NEAR=R.RADIUS+10,SPEED=26,GAIN=2,ACCEL=30,TELEPORT=240,SIDE=R.RADIUS+6}
+-- The hub's own Roller (owner, Dec 6: "also spawn it in the hub ... like at
+-- the bottom"): one for anyone, parked on the ground under the sky station
+-- where the bike was. Left empty AFTER seconds it rolls home (straight back
+-- in place if it is farther than FOLLOW.TELEPORT), stopping within NEAR.
+R.HUB={AFTER=45,NEAR=3}
 -- A bump: the ball hops (HOP studs/s up, falling at G), every GAP seconds
 -- at full speed (less often slower), none below MIN.
 R.BUMP={MIN=5,GAP={.8,2.2},HOP={42,54},G=120} -- ("bumps should go higher", then "more upwards force on jumps": up 7.3-12 studs)
@@ -141,10 +146,11 @@ function R.apply(m,state,dt,rng)
 end
 
 ------------------------------------------------------------------ server
+-- (owner nil: the hub's, anyone's to ride.)
 local function build(parent,owner,at,yaw)
- local model=Instance.new('Model');model.Name='Roller_'..owner.UserId
+ local model=Instance.new('Model');model.Name=owner and 'Roller_'..owner.UserId or 'Roller_Hub'
  model.ModelStreamingMode=Enum.ModelStreamingMode.Persistent
- model:SetAttribute('Owner',owner.UserId)
+ if owner then model:SetAttribute('Owner',owner.UserId) end
  local base=CFrame.new(at)*CFrame.Angles(0,yaw,0)
  local body=part(model,'Body',Vector3.one*R.RADIUS*2,{Shape=Enum.PartType.Ball,CanCollide=true,
   CustomPhysicalProperties=PhysicalProperties.new(1,0,0,100,1)})
@@ -206,7 +212,8 @@ local function dress(m)
  end)
 end
 
--- ctx: {parent, park (a ground point to wait at), inSky(y)}.
+-- ctx: {parent, park (a ground point: the hub's Roller parks there, and yours
+-- waits round it while you are up in the sky), inSky(y)}.
 function R.serve(ctx)
  local self={ctx=ctx,mounts={},rng=Random.new()}
  local folder=ctx.parent:FindFirstChild('Rollers') or Instance.new('Folder')
@@ -220,11 +227,35 @@ function R.serve(ctx)
    local side=Vector3.new(look.X,0,look.Z);side=side.Magnitude>.01 and side.Unit:Cross(Vector3.yAxis) or Vector3.xAxis
    return root.Position+side*R.FOLLOW.SIDE,math.atan2(-look.X,-look.Z)
   end
-  return ctx.park,0
+  -- (Up in the sky: round the hub's, each in its own place.)
+  local angle=(player.UserId%8)/8*2*math.pi
+  return ctx.park+Vector3.new(math.cos(angle),0,math.sin(angle))*(R.SIZE+3),0
  end
  local function place(at,model)
   local ground=groundBelow(at+Vector3.new(0,40,0),ignoreList(model)) or at.Y
   return Vector3.new(at.X,ground+R.RADIUS,at.Z)
+ end
+ -- Riders: `only` (a player) or, for the hub's, anyone.
+ local function ride(m,only)
+  pcall(function() m.body:SetNetworkOwner(nil) end)
+  m.seat:GetPropertyChangedSignal('Occupant'):Connect(function()
+   local humanoid=m.seat.Occupant
+   local rider=humanoid and Players:GetPlayerFromCharacter(humanoid.Parent)
+   if humanoid and (not rider or (only and rider~=only)) then
+    -- (Yours only.)
+    local w=m.seat:FindFirstChild('SeatWeld');if w then w:Destroy() end
+    humanoid.Sit=false
+    return
+   end
+   m.prompt.Enabled=rider==nil
+   pcall(function() m.body:SetNetworkOwner(rider) end)
+   if not rider then m.state=R.newState(m.body);m.emptySince=os.clock() end
+  end)
+  m.prompt.Triggered:Connect(function(who)
+   if (only and who~=only) or m.seat.Occupant then return end
+   local humanoid=who.Character and who.Character:FindFirstChildOfClass('Humanoid')
+   if humanoid and humanoid.Health>0 and not humanoid.SeatPart then m.seat:Sit(humanoid) end
+  end)
  end
  function self.own(player,want)
   local m=self.mounts[player]
@@ -234,31 +265,22 @@ function R.serve(ctx)
    dress(m)
    m.state=R.newState(m.body)
    self.mounts[player]=m
-   pcall(function() m.body:SetNetworkOwner(nil) end)
-   m.seat:GetPropertyChangedSignal('Occupant'):Connect(function()
-    local humanoid=m.seat.Occupant
-    local rider=humanoid and Players:GetPlayerFromCharacter(humanoid.Parent)
-    if humanoid and rider~=player then
-     -- (Yours only.)
-     local w=m.seat:FindFirstChild('SeatWeld');if w then w:Destroy() end
-     humanoid.Sit=false
-     return
-    end
-    m.prompt.Enabled=rider==nil
-    pcall(function() m.body:SetNetworkOwner(rider) end)
-    if not rider then m.state=R.newState(m.body) end
-   end)
-   m.prompt.Triggered:Connect(function(who)
-    if who~=player or m.seat.Occupant then return end
-    local humanoid=who.Character and who.Character:FindFirstChildOfClass('Humanoid')
-    if humanoid and humanoid.Health>0 and not humanoid.SeatPart then m.seat:Sit(humanoid) end
-   end)
+   ride(m,player)
   elseif not want and m then
    self.mounts[player]=nil
    m.model:Destroy()
   end
  end
  Players.PlayerRemoving:Connect(function(player) self.own(player,false) end)
+ -- The hub's: parked at ctx.park, facing the way the bike did (+Z).
+ do
+  local hub=build(folder,nil,place(ctx.park,folder),math.pi)
+  dress(hub)
+  hub.state=R.newState(hub.body)
+  hub.emptySince=os.clock()
+  ride(hub,nil)
+  self.hub=hub
+ end
  -- Empty, it rolls after you (on the ground; it waits while you are up in the sky).
  RunService.Heartbeat:Connect(function(dt)
   dt=math.min(dt,.1)
@@ -287,6 +309,30 @@ function R.serve(ctx)
    local a=R.FOLLOW.ACCEL*dt
    state.speed+=math.clamp(wantSpeed-state.speed,-a*1.5,a)
    R.apply(m,state,dt,self.rng)
+  end
+  -- Empty a while, the hub's rolls home.
+  local hub=self.hub
+  if hub and hub.body.Parent and not hub.seat.Occupant then
+   local state=hub.state
+   local pos=hub.body.Position
+   local gap=Vector3.new(ctx.park.X-pos.X,0,ctx.park.Z-pos.Z)
+   local d=gap.Magnitude
+   local wantSpeed=0
+   if os.clock()-(hub.emptySince or 0)>R.HUB.AFTER then
+    if d>R.FOLLOW.TELEPORT or pos.Y<workspace.FallenPartsDestroyHeight+50 then
+     hub.model:PivotTo(CFrame.new(place(ctx.park,hub.model))*CFrame.Angles(0,math.pi,0))
+     state.speed=0;state.yaw=math.pi
+    elseif d>R.HUB.NEAR then
+     wantSpeed=math.min(R.FOLLOW.SPEED,d*R.FOLLOW.GAIN)
+     local wantYaw=math.atan2(-gap.X,-gap.Z)
+     local delta=(wantYaw-state.yaw+math.pi)%(2*math.pi)-math.pi
+     local step=R.TURN*1.4*dt
+     state.yaw+=math.clamp(delta,-step,step)
+    end
+   end
+   local a=R.FOLLOW.ACCEL*dt
+   state.speed+=math.clamp(wantSpeed-state.speed,-a*1.5,a)
+   R.apply(hub,state,dt,self.rng)
   end
  end)
  return self
@@ -421,9 +467,10 @@ function R.client(player)
     v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,yaw=math.atan2(-look.X,-look.Z),travel=0}
     views[model]=v
     model.Destroying:Connect(function() views[model]=nil end)
-    -- The E to ride is the owner's alone.
+    -- The E to ride is the owner's alone (the hub's has no owner: anyone's).
     local prompt=body:FindFirstChild('Ride')
-    if prompt and model:GetAttribute('Owner')~=player.UserId then
+    local owner=model:GetAttribute('Owner')
+    if prompt and owner and owner~=player.UserId then
      prompt.Enabled=false
      prompt:GetPropertyChangedSignal('Enabled'):Connect(function() if prompt.Enabled then prompt.Enabled=false end end)
     end
