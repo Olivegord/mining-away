@@ -1234,10 +1234,11 @@ do
 end
 if scene.converter then task.spawn(ShopStands.sellKiosk,scene.map,scene.converter) end
 -- The Roller (owner, Dec 6: "this will replace the hoverboard"; Shops.RollerMount):
--- no bike at spawn any more. A body wearing a Roller shell gives you a big
--- ball to ride that rolls after you (scene.helpers' `rollers`). While you
--- are up on the sky station it waits on the ground by the middle extraction
--- pad, where the bike was, and comes to you when you land.
+-- a body wearing a Roller shell gives you a big ball to ride that rolls
+-- after you (scene.helpers' `rollers`). While you are up on the sky station
+-- it waits on the ground by the middle extraction pad, and comes to you when
+-- you land. And ("also spawn it in the hub ... like at the bottom") the hub
+-- has one for anyone, parked there where the bike was.
 scene.skyHub=Config.DigCube.HUB_GROUND_R<=0
 do local ok,res=pcall(Shops.RollerMount.serve,{parent=scene.map,
  park=scene.skyHub and Vector3.new(-14,Config.DigCube.GROUND+2,10) or (scene.spawnPosition or home),
