@@ -28,6 +28,8 @@ Mid-task: "also player mining STILL has an issue where rocks teleport up. i thin
 
 Read: "rock piece fading" is a rubble piece's end (a 1.4 s shrink to nothing); it now settles into the ground over several seconds. The streak counts every piece the vacuum takes; its bar is its time left; tiers yellow, red, blue, white (200x); when it ends, a share of it is paid into the bag as a bonus shown in the bag bar. "No text other than a counter" drops the FULL word too. The teleport is the pickaxe's rubble being let loose inside its cell's rock before the server carves it. Built in PROJECT_STATE.
 
+Follow-ups: "no more play, just fix stuff" (agents start no Play for this work, not even a muted look). "why use a world billboard and not screengui over teh player??" (the streak counter is a ScreenGui placed over the player's head each frame; the world BillboardGui never showed). The bonus share was too small to see (1 unit for a 16x streak) and is now 30/50/75/100% by tier.
+
 ## December 6 (stars) — the pull's clovers become stars
 
 "change clovers to stars"

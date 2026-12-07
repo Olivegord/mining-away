@@ -169,7 +169,7 @@ end
 -- from 0). Shared: the client shows it, the server bounds what it pays.
 D.VAC_KEEP=2.5
 D.VAC_TIERS={10,40,100,200}
-D.VAC_BONUS={0,.1,.2,.3,.5}
+D.VAC_BONUS={0,.3,.5,.75,1} -- (Dec 6: .1/.2/.3/.5 paid 1 unit for a 16x streak, a sliver in the bar)
 function D.vacTier(n: number): number
  local tier=0
  for i,at in ipairs(D.VAC_TIERS) do if n>=at then tier=i end end
