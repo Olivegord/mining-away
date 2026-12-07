@@ -33,7 +33,8 @@
 -- The rider keeps the sit animation; every client adds the saddle on top
 -- (LEGS): thighs a little down and out, and a damped leg hinge the bumps
 -- throw up (thighs and knees) that flops back. Behind it each client drops
--- the rocks the shell shoves aside (TRAIL). Server: R.serve. Client: R.client.
+-- the rocks the shell shoves aside (TRAIL), draws its track, dust and grit,
+-- and plays its roll and its thuds (FX, SOUND). Server: R.serve. Client: R.client.
 local RunService=game:GetService('RunService')
 local Players=game:GetService('Players')
 local TweenService=game:GetService('TweenService')
@@ -52,13 +53,20 @@ R.FOLLOW={NEAR=R.RADIUS+10,SPEED=26,GAIN=2,ACCEL=30,TELEPORT=240,SIDE=R.RADIUS+6
 -- where the bike was. Left empty AFTER seconds it rolls home (straight back
 -- in place if it is farther than FOLLOW.TELEPORT), stopping within NEAR.
 R.HUB={AFTER=45,NEAR=3}
--- A bump: the ball hops (HOP studs/s up, falling at G), every GAP seconds
--- at full speed (less often slower), none below MIN.
-R.BUMP={MIN=5,GAP={.8,2.2},HOP={42,54},G=120} -- ("bumps should go higher", then "more upwards force on jumps": up 7.3-12 studs)
+-- A bump: the ball rolls over a rock in the ground and jolts (owner, Dec 6:
+-- "the jumping is weird. its like actual jumping. instead it should be like
+-- hitting rocks. like a little jarring bump, not on a timer, and not
+-- animated slowly"; the 7-12 stud hops before were "more upwards force on
+-- jumps"). The ground hides rocks: one in a CELL-stud square at CHANCE, at
+-- a place and size fixed by the square (every server, every client, the same
+-- rocks). Its middle passing within HIT of one kicks the ball HOP studs/s up
+-- (by the rock's size and the speed, none below MIN), falling at G: about a
+-- stud up, a sixth of a second off the ground.
+R.BUMP={MIN=5,CELL=5,CHANCE=.18,HIT=1.6,SIZE={.55,1},HOP={18,25},G=290}
 -- The seat: its spring (Hz, damping ratio; KICK: how much of a change in
 -- the ball's climb it takes; LOW/HIGH travel) and its hinge round the ball
 -- (degrees of slide per degree of the turn's pull, at most MAX; W, ZETA).
-R.SPRING={HZ=2.1,ZETA=.3,KICK=.45,LOW=-.6,HIGH=2.2}
+R.SPRING={HZ=5,ZETA=.35,KICK=.7,LOW=-.6,HIGH=1.4} -- (2.1 Hz before: a slow sway; a hit is a quick jolt)
 R.LEAN={GAIN=.45,MAX=8,W=6,ZETA=.55}
 -- Where the rider sits (owner: "it looks like you are standing. the rear of
 -- the player should be sitting on the ball (and a little in for good
@@ -77,11 +85,22 @@ R.INSET=0
 -- swing adds FLOP: each leg, one stiff stick, swings up and out and back.
 -- (Then: "make sure the legs are facing forwards": forward and down, a
 -- little apart; then "level it a BIT, but not 90": about 63 degrees.)
-R.LEGS={OUT=.3,FWD=1.1,FLOP={OUT=.25,FWD=.75},W=10,ZETA=.22,KICK=.3,JOLT=1,MAX=1.5}
+R.LEGS={OUT=.3,FWD=1.1,FLOP={OUT=.25,FWD=.75},W=16,ZETA=.3,KICK=.3,JOLT=1,MAX=1.5}
 -- Rocks shoved aside: every EVERY studs rolled, one each side where the
 -- shell meets the ground (its ring there, plus SPREAD), SIZE across, gone
 -- after LIFE seconds over FADE; at most CAP on a client.
 R.TRAIL={EVERY=1.8,SPREAD={0,2.2},SIZE={.5,1.4},LIFE={4,6},FADE=1.2,CAP=220,BACK=1.2}
+-- What it leaves and makes (owner: "make sure it has beams and particles for
+-- trails, and has a noise while riding"), on every client: a TRACK pressed
+-- in the ground behind it (a Trail between two points where the shell meets
+-- the ground, WIDTH of that ring, LIFE seconds) and a thin bright RUT at
+-- each edge; DUST rolled up behind and GRIT thrown back (per second at full
+-- speed); a HIT, where the ball jolts up off a rock, bursts both, throws a
+-- rock out and thuds. The rolling sound (ROLL, looped over REGION) rises
+-- in pitch and volume with speed, softer with no one riding.
+R.FX={TRACK={WIDTH=.75,LIFE=2.6},RUT={LIFE=1.4},DUST=26,GRIT=40,HIT={DUST=10,GRIT=22,JOLT=8,GAP=.12}}
+R.SOUND={ROLL='9125875480',REGION={1,8},VOLUME=.55,EMPTY=.5,PITCH={.62,1},
+ THUD={'9118598279','9118598469'},THUD_VOLUME=.7,EARTH='9113806729',EARTH_VOLUME=.3,RANGE=110}
 local SHELL=Color3.fromRGB(238,238,236)
 
 local function part(parent,name,size,props)
@@ -115,10 +134,31 @@ end
 
 ------------------------------------------------------------------ motion
 -- Shared by the server (empty, rolling after you) and the rider's client:
--- `state` {speed, yaw, hopY, hopV, bumpIn}.
+-- `state` {speed, yaw, hopY, hopV, rock (the square of the rock under it)}.
 function R.newState(body)
  local look=body.CFrame.LookVector
- return {speed=0,yaw=math.atan2(-look.X,-look.Z),hopY=0,hopV=0,bumpIn=R.BUMP.GAP[1]}
+ return {speed=0,yaw=math.atan2(-look.X,-look.Z),hopY=0,hopV=0}
+end
+-- The rock hidden in square (cx, cz), if there is one: its point and size.
+local function mix(a,b,k)
+ local n=bit32.bxor(a*73856093,b*19349663,k*83492791)
+ n=bit32.bxor(n,bit32.rshift(n,13));n=(n*1664525+1013904223)%4294967296 -- (exact: under 2^53)
+ return bit32.bxor(n,bit32.rshift(n,16))/4294967296
+end
+function R.rockIn(cx,cz)
+ local B=R.BUMP
+ if mix(cx,cz,1)>=B.CHANCE then return nil end
+ return Vector3.new((cx+mix(cx,cz,2))*B.CELL,0,(cz+mix(cx,cz,3))*B.CELL),B.SIZE[1]+(B.SIZE[2]-B.SIZE[1])*mix(cx,cz,4)
+end
+-- The rock the ball's middle is over now (its square's key and its size).
+local function rockUnder(pos)
+ local B=R.BUMP
+ local cx,cz=math.floor(pos.X/B.CELL),math.floor(pos.Z/B.CELL)
+ for dx=-1,1 do for dz=-1,1 do
+  local at,size=R.rockIn(cx+dx,cz+dz)
+  if at and (Vector3.new(pos.X,0,pos.Z)-at).Magnitude<B.HIT then return (cx+dx)..','..(cz+dz),size end
+ end end
+ return nil
 end
 function R.apply(m,state,dt,rng)
  local forward=Vector3.new(-math.sin(state.yaw),0,-math.cos(state.yaw))
@@ -131,18 +171,18 @@ function R.apply(m,state,dt,rng)
   if state.hopY<=0 then state.hopY=0;state.hopV=0 end
  end
  local want=(ground or pos.Y-R.RADIUS)+R.RADIUS+state.hopY
- local climb=math.clamp((want-pos.Y)*14,-120,120)
+ -- (The hop's own speed goes straight in: a jolt, not eased toward.)
+ local climb=math.clamp((want-pos.Y)*14+state.hopV,-120,120)
  m.push.VectorVelocity=forward*state.speed+Vector3.new(0,climb,0)
  m.hold.CFrame=CFrame.Angles(0,state.yaw,0)
- if math.abs(state.speed)>R.BUMP.MIN and state.hopY<=0 then
-  state.bumpIn-=dt*(.35+math.abs(state.speed)/R.TOP_SPEED)
-  if state.bumpIn<=0 then
-   rng=rng or Random.new()
-   state.hopV=rng:NextNumber(R.BUMP.HOP[1],R.BUMP.HOP[2])*math.clamp(math.abs(state.speed)/40,.5,1)
-   state.hopY=1e-3
-   state.bumpIn=rng:NextNumber(R.BUMP.GAP[1],R.BUMP.GAP[2])
-  end
+ -- Over a rock: a jolt up.
+ local key,size=rockUnder(pos)
+ if key and key~=state.rock and math.abs(state.speed)>R.BUMP.MIN and state.hopY<=0 then
+  rng=rng or Random.new()
+  state.hopV=rng:NextNumber(R.BUMP.HOP[1],R.BUMP.HOP[2])*size*math.clamp(math.abs(state.speed)/R.TOP_SPEED,.45,1)
+  state.hopY=1e-3
  end
+ state.rock=key
 end
 
 ------------------------------------------------------------------ server
@@ -450,6 +490,76 @@ function R.client(player)
 
  -- After the animations, before physics: roll, seat, legs, rocks.
  local ring=math.sqrt(math.max(0,(R.SIZE/2)^2-R.RADIUS^2)) -- where the shell meets the ground, out from its middle
+ -- Its trails, dust, grit and sound (R.FX, R.SOUND): on the ball (which
+ -- keeps upright on its yaw, so its back is +Z), at the ground.
+ local DUST_TEXTURE='rbxasset://textures/particles/smoke_main.dds'
+ local GRIT_TEXTURE='rbxasset://textures/ui/VR/circleWhite.png'
+ local function soundGroup()
+  local scape=game:GetService('SoundService'):FindFirstChild('DroneBlowerSoundscape')
+  return scape and scape:FindFirstChild('Actions')
+ end
+ local function makeFx(body)
+  local fx={}
+  local floor=-R.RADIUS+.08
+  local function at(name,pos,turn)
+   local a=Instance.new('Attachment');a.Name='Roller'..name;a.CFrame=CFrame.new(pos)*(turn or CFrame.identity);a.Parent=body
+   return a
+  end
+  local function trail(name,a0,a1,life,tr)
+   local t=Instance.new('Trail');t.Name='Roller'..name;t.Attachment0=a0;t.Attachment1=a1
+   t.FaceCamera=false;t.Lifetime=life;t.MinLength=.15;t.LightInfluence=1;t.LightEmission=0
+   t.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,tr),NumberSequenceKeypoint.new(.7,(1+tr)/2),NumberSequenceKeypoint.new(1,1)})
+   t.WidthScale=NumberSequence.new(1);t.Parent=body
+   return t
+  end
+  local half=ring*R.FX.TRACK.WIDTH
+  fx.track=trail('Track',at('TrackL',Vector3.new(-half,floor,0)),at('TrackR',Vector3.new(half,floor,0)),R.FX.TRACK.LIFE,.45)
+  fx.ruts={}
+  for _,side in ipairs({-1,1}) do
+   table.insert(fx.ruts,trail('Rut',at('RutLow',Vector3.new(side*ring,floor+.02,0)),at('RutHigh',Vector3.new(side*ring,floor+.3,0)),R.FX.RUT.LIFE,.2))
+  end
+  -- Dust and grit at each side where the shell meets the ground, thrown back and up.
+  fx.dust={};fx.grit={}
+  for _,side in ipairs({-1,1}) do
+   local a=at('Spray',Vector3.new(side*ring*.85,floor+.3,ring*.35),CFrame.Angles(math.rad(58),0,side*math.rad(-12)))
+   local d=Instance.new('ParticleEmitter');d.Name='RollerDust';d.Texture=DUST_TEXTURE;d.Rate=0
+   d.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,1.1),NumberSequenceKeypoint.new(1,3.4)})
+   d.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.45),NumberSequenceKeypoint.new(.6,.72),NumberSequenceKeypoint.new(1,1)})
+   d.Lifetime=NumberRange.new(.8,1.5);d.Speed=NumberRange.new(4,9);d.Drag=3;d.Acceleration=Vector3.new(0,1.2,0)
+   d.SpreadAngle=Vector2.new(30,30);d.Rotation=NumberRange.new(0,360);d.RotSpeed=NumberRange.new(-40,40);d.LightInfluence=1
+   d.Parent=a;table.insert(fx.dust,d)
+   local g=Instance.new('ParticleEmitter');g.Name='RollerGrit';g.Texture=GRIT_TEXTURE;g.Rate=0
+   g.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.22),NumberSequenceKeypoint.new(1,.1)})
+   g.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.8,0),NumberSequenceKeypoint.new(1,1)})
+   g.Lifetime=NumberRange.new(.35,.75);g.Speed=NumberRange.new(9,17);g.Drag=1;g.Acceleration=Vector3.new(0,-60,0)
+   g.SpreadAngle=Vector2.new(22,22);g.LightInfluence=1
+   g.Parent=a;table.insert(fx.grit,g)
+  end
+  local roll=Instance.new('Sound');roll.Name='RollerRoll';roll.SoundId='rbxassetid://'..R.SOUND.ROLL
+  roll.Looped=true;roll.PlaybackRegionsEnabled=true;roll.LoopRegion=NumberRange.new(R.SOUND.REGION[1],R.SOUND.REGION[2])
+  roll.RollOffMinDistance=12;roll.RollOffMaxDistance=R.SOUND.RANGE;roll.Volume=0;roll.SoundGroup=soundGroup()
+  roll.Parent=body;roll:Play()
+  fx.roll=roll;fx.volume=0
+  return fx
+ end
+ -- Colours from the ground under it.
+ local function tint(fx,color)
+  local h,sat,val=color:ToHSV()
+  fx.track.Color=ColorSequence.new(Color3.fromHSV(h,math.min(1,sat*1.1),val*.55))
+  for _,t in ipairs(fx.ruts) do t.Color=ColorSequence.new(Color3.fromHSV(h,sat*.5,math.min(1,val*1.35+.12))) end
+  for _,d in ipairs(fx.dust) do d.Color=ColorSequence.new(color:Lerp(Color3.fromRGB(236,226,206),.45)) end
+  for _,g in ipairs(fx.grit) do g.Color=ColorSequence.new(Color3.fromHSV(h,sat,val*.6)) end
+ end
+ local function thud(body,size)
+  local group=soundGroup()
+  local function one(id,volume,pitch)
+   local sd=Instance.new('Sound');sd.Name='RollerThud';sd.SoundId='rbxassetid://'..id;sd.Volume=volume;sd.PlaybackSpeed=pitch
+   sd.RollOffMinDistance=10;sd.RollOffMaxDistance=R.SOUND.RANGE;sd.SoundGroup=group;sd.Parent=body;sd:Play()
+   game:GetService('Debris'):AddItem(sd,3)
+  end
+  one(R.SOUND.THUD[rng:NextInteger(1,#R.SOUND.THUD)],R.SOUND.THUD_VOLUME*(.6+.4*size),rng:NextNumber(.78,.95))
+  one(R.SOUND.EARTH,R.SOUND.EARTH_VOLUME*size,rng:NextNumber(.7,.85))
+ end
  RunService.PreSimulation:Connect(function(dt)
   dt=math.min(dt,.1)
   if not (folder and folder.Parent) then
@@ -464,7 +574,9 @@ function R.client(player)
    local v=views[model]
    if not v then
     local look=body.CFrame.LookVector
-    v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,yaw=math.atan2(-look.X,-look.Z),travel=0}
+    v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,yaw=math.atan2(-look.X,-look.Z),travel=0,hitAt=0}
+    local ok,fx=pcall(makeFx,body)
+    if ok then v.fx=fx;tint(fx,Color3.fromRGB(120,116,110)) else warn('[Roller] '..tostring(fx)) end
     views[model]=v
     model.Destroying:Connect(function() views[model]=nil end)
     -- The E to ride is the owner's alone (the hub's has no owner: anyone's).
@@ -531,12 +643,44 @@ function R.client(player)
     pose(j.rh,CFrame.Angles(fwd,0,0)*CFrame.Angles(0,0,out))
     for _,joint in ipairs({j.lk,j.rk,j.la,j.ra}) do pose(joint,CFrame.identity) end
    end
+   -- Trails, dust, grit and the rolling sound, by speed while it is down;
+   -- a jolt up off a rock bursts them and thuds.
+   local fx=v.fx
+   if fx then
+    local down=math.abs(vel.Y)<6
+    local k=math.clamp(speed/R.TOP_SPEED,0,1)
+    fx.track.Enabled=down and speed>1
+    for _,t in ipairs(fx.ruts) do t.Enabled=down and speed>4 end
+    for _,d in ipairs(fx.dust) do d.Rate=down and R.FX.DUST*k*.5 or 0 end
+    for _,g in ipairs(fx.grit) do g.Rate=down and speed>6 and R.FX.GRIT*k*.5 or 0 end
+    local want=down and R.SOUND.VOLUME*k^.7*(m.seat.Occupant and 1 or R.SOUND.EMPTY) or fx.volume*.9
+    fx.volume+=(want-fx.volume)*math.min(1,dt*10)
+    fx.roll.Volume=fx.volume
+    fx.roll.PlaybackSpeed=R.SOUND.PITCH[1]+(R.SOUND.PITCH[2]-R.SOUND.PITCH[1])*k
+    if jolt>R.FX.HIT.JOLT and vel.Y>4 and os.clock()-v.hitAt>R.FX.HIT.GAP then
+     v.hitAt=os.clock()
+     local size=math.clamp(vel.Y/R.BUMP.HOP[2],.3,1)
+     for _,d in ipairs(fx.dust) do d:Emit(math.floor(R.FX.HIT.DUST*size)) end
+     for _,g in ipairs(fx.grit) do g:Emit(math.floor(R.FX.HIT.GRIT*size)) end
+     pcall(thud,body,size)
+     local hit=ray(body.Position,{model,rocks},R.RADIUS+4)
+     if hit and speed>.5 then
+      local dir=flat/speed
+      local side=dir:Cross(Vector3.yAxis)
+      rock(hit.Position+dir*ring*.4+side*ring*.5,side,hit)
+      rock(hit.Position+dir*ring*.4-side*ring*.5,-side,hit)
+     end
+    end
+   end
    -- Rocks: where the shell cuts the ground on each side, while it is down.
    if speed>2 then
     v.travel+=speed*dt
     if v.travel>=R.TRAIL.EVERY then
      v.travel=0
      local hit=ray(body.Position,{model,rocks},R.RADIUS+3)
+     if hit and fx and hit.Instance and hit.Instance:IsA('BasePart') and hit.Instance.Color~=v.ground then
+      v.ground=hit.Instance.Color;tint(fx,v.ground)
+     end
      if hit then
       local dir=flat/speed
       local side=dir:Cross(Vector3.yAxis)
