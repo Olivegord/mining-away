@@ -1,3 +1,24 @@
+## December 6 (shops, progression, dots, loading) — real models, a title bar, no drones in the gear shops, one core ladder, shut shops stay shut, dots on main UI, a new loading screen, still viewports
+
+With a screenshot of the Advanced Shop (locked at 7 of 10 cores, a Shop Vac on the stage, the "E Shop" key showing through the open screen):
+
+"1. every model in the shop makes no sense, and looks ugly 2. the main thing needs a bar 3. no buying drones in these shops 4. the second shop should not be 10 drones! rework the whole progression thing 5. the thing holding the item viewport should have a border, more of the patterned dot effects 6. the beams in the bg are super ugly if you see behind. make them a gradient where they are NOT colored in the middle -- only the ends. 7. you should not even be able to open the shop if you dont have enough drones 8. overall MOST main ui in the game needs to have the patterned dot effect 9. rework the loading screen to fit thenew ui"
+
+Then: "also dont animate the viewports, it looks laggy"
+
+Read:
+
+1. Every thing in the four gear shops is modelled again as what it is (`src/ShopArt.lua`), not a few blocks.
+2. A screen's name rides a title bar: one strong colour under the depth stack with the halftone dots at its ends (`Flat.bar`). Gear shops, Shell Shop, Shield Shop, Drone Bay.
+3. The gear shops sell no drones. A drone is bought at the Shell Shop only.
+4. One ladder of drone cores with something opening every few: Merge Machine 4, Advanced Shop 5, Ruby ground 8, Quartz 12, Expert Shop 15, Violet 20, Master Shop 25, Diamond 30. The Drone Bay says what the next cores open.
+5. The card behind a thing has an ink border and the halftone dots in from its sides (gear stage, Shell Shop cards, the bay's stage).
+6. Beams behind a thing are clear in the middle and lit only toward the ends.
+7. A shop your cores have not opened does not open: its building is grey, its prompt is off, its sign says NEEDS n CORES.
+8. "Patterned dot effect" is the halftone of `Flat.depth`. Main surfaces (title bars, buttons that act, the card a thing stands on, the loading bar) wear it. My reading of "most main ui": not small buttons, cells or rows.
+9. The loading screen is the new UI: one strong colour with dots, the name as inked words, one chunky bar, white inked words.
+10. No ViewportFrame turns or bobs: gear shops, Shell Shop, Drone Bay. Each thing stands still at its own best angle.
+
 ## December 6 (stars) — the pull's clovers become stars
 
 "change clovers to stars"

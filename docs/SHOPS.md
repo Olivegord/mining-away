@@ -30,9 +30,11 @@ Four shops on the sky station's ring of slabs, each the gear kiosk model (`87719
 | Shop | Opens at | Colour | Slab | Price band |
 | --- | --- | --- | --- | --- |
 | Basic | 0 drones | green | old Vacuum slab | $100 – $8k |
-| Advanced | 10 drones (with Ruby ground) | yellow | old Crew slab | $1.7k – $200k |
-| Expert | 24 drones (with Violet) | violet | old Pack slab | $300k – $6.5M |
-| Master | 32 drones (with Diamond) | black and gold | old Prestige slab | $10M – $600M |
+| Advanced | 5 drone cores | yellow | old Crew slab | $1.7k – $200k |
+| Expert | 15 drone cores | violet | old Pack slab | $300k – $6.5M |
+| Master | 25 drone cores | black and gold | old Prestige slab | $10M – $600M |
+
+(Owner, Dec 6: "the second shop should not be 10 drones! rework the whole progression thing". It was 10, 24, 32, each landing with a ground. Now one ladder of drone cores with something every few: Merge Machine 4, Advanced Shop 5, Ruby ground 8, Quartz 12, Expert Shop 15, Violet 20, Master Shop 25, Diamond 30; `Shops.STORES`, `DigCube.RING_DRONES`, `Items.MERGE_AT`, and `Shops.nextGate` for "what do my next cores open". A shop your cores have not opened is shut: grey, no prompt, NEEDS n CORES on its sign; `TutorialView` `store`.)
 
 Each shelf (`Shops.shelf`) is sorted like Bee Swarm's: by slot, then price.
 
@@ -49,7 +51,6 @@ Each shelf (`Shops.shelf`) is sorted like Bee Swarm's: by slot, then price.
 | Stakes (crew patch) | Survey Stakes 56 | Field Flags 72 | Wide Claim 88 | Grand Claim 96 |
 | Dig tool (depth) | Trench Spade 2, Shaft Drill 3 | Core Borer 4 | | |
 | Javelin | | Javelin Pickaxe | | |
-| Mining Drone (repeatable) | up to 6 | up to 14 | up to 20 | up to 26 |
 
 Shells (vacuum, seller, charger, research) stay at the Stock Shop.
 
@@ -57,7 +58,8 @@ Shells (vacuum, seller, charger, research) stay at the Stock Shop.
 
 - A thing is one purchase (`Gear` level 1). In a slot the best owned is used (`Shops.current`, `lineBest`, `gearValue`), whatever order they were bought in. The shelf says "Power 2x → 3x", IN USE, OWNED, or faint "yours is better".
 - The server sells only what that shop sells, only at that shop's station, and only if your drones have opened it (`Shops.buyGear` `store`, `drones`; `scene.buyGear`).
-- Mining Drones: one ladder (`crew`, same prices) sold in every shop up to that shop's cap; past it the cell says MORE AT THE NEXT SHOP.
+- No gear shop sells a drone (owner, Dec 6: "no buying drones in these shops"). The `crew` ladder is hidden (`hidden=true`; saved levels still count); a drone is bought at the Shell Shop (`ball`, growth 1.8).
+- Every thing's model is in `src/ShopArt.lua` (`Art.model(e)`, by slot and id), shown standing still (`Art.angle`, `Art.tilt`): no viewport turns.
 - **Saves**: the old ladders (Sharp Drills, Appraiser, Big Backpack, Long Nozzle, Wide Mouth, Long Rope, Fast Rotors, Big Plots, Deep Dig) are off the shelves but their saved levels still count: each stat is the better of the saved ladder level and the best thing owned. Pickaxe and boots ids (`pick1`–`pick10`, `boots1`–`boots6`) are unchanged.
 
 ## The shop screen (Dec 6): one thing at a time

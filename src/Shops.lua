@@ -217,7 +217,9 @@ S.GEAR={
  -- counts the bare drones bought and `mshell` the Mining Shells, each its own
  -- price ladder; `miner` is now how many of a new start's starter miners
  -- have been given a Mining Shell and fly.)
- {id='ball',tab='Vacuum',hidden=true,title='Drone',blurb='A bare drone',stat='Drones',unit='',icon='drill',color={174,170,165},max=32,cost=10,growth=1.9,value=function(l) return l end,show=function() return false end},
+ -- (Dec 6, the progression rework: 1.8 a drone, was 1.9, so the 25th and
+ -- 30th drones cost what the Master Shop's things do: see S.STORES.)
+ {id='ball',tab='Vacuum',hidden=true,title='Drone',blurb='A bare drone',stat='Drones',unit='',icon='drill',color={174,170,165},max=32,cost=10,growth=1.8,value=function(l) return l end,show=function() return false end},
  {id='mshell',tab='Vacuum',hidden=true,title='Mining Shell',blurb='Digs the rock beside you',stat='Shells',unit='',icon='drill',color={86,190,255},max=60,cost=15,growth=1.6,value=function(l) return l end,show=function() return false end},
  {id='miner',tab='Vacuum',hidden=true,title='Mining Drone',blurb='A drone that digs beside you',stat='Drones',unit='',icon='drill',color={86,190,255},max=4,cost=10,growth=6,value=function(l) return l end,show=function(p) return p and p.newStart==true end},
  -- Owner, Dec 1: "there should be an upgrade that makes it so you can dig to
@@ -238,7 +240,10 @@ S.GEAR={
  -- More miners (owner, Dec 1: drone count opens the ore rings,
  -- DigCube.RING_DRONES). Each level adds a permanent mining drone to the
  -- fleet (Server scene.buyGear, Profile.addMiner).
- {id='crew',tab='Crew',caps={Basic=6,Advanced=14,Expert=20,Master=26},title='Mining Drone',blurb='Another drone that digs beside you',stat='Extra miners',unit='',icon='drill',color={86,190,255},max=26,cost=400,growth=1.42,value=function(l) return l end},
+ -- (Owner, Dec 6: "no buying drones in these shops". Off every shelf: a
+ -- drone is bought at the Shell Shop, S.STOCK's Drone, and nowhere else.
+ -- Kept hidden so saved levels load; the miners it gave stay in the fleet.)
+ {id='crew',tab='Crew',hidden=true,title='Mining Drone',blurb='Another drone that digs beside you',stat='Extra miners',unit='',icon='drill',color={86,190,255},max=26,cost=400,growth=1.42,value=function(l) return l end},
  {id='drill',hidden=true,tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=30,cost=90,growth=1.55,value=function(l) return 100+20*l end},
  {id='rotors',hidden=true,tab='Crew',title='Fast Rotors',blurb='Drones fly faster',stat='Speed',unit='%',icon='rotors',color={90,200,255},max=8,cost=120,growth=2,value=function(l) return 100+15*l end},
  {id='plot',hidden=true,tab='Crew',title='Big Plots',blurb='Your crew digs a wider patch',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=6,cost=220,growth=2.2,value=function(l) return 48+8*l end},
@@ -275,19 +280,40 @@ S.GEAR={
 -- used at once if it beats what you hold. Here four stations on the sky
 -- station, opened by drone count like the rings. Every upgrade is a named
 -- thing bought once (pickaxes, vacuums, backpacks, boots, drill bits,
--- rotors, scales, lassos, claim stakes, dig tools); only the Mining Drone
--- is bought again and again, and each shop sells it up to its own cap.
+-- rotors, scales, lassos, claim stakes, dig tools). No shop sells a drone.
+--
+-- The ladder (owner, Dec 6: "the second shop should not be 10 drones!
+-- rework the whole progression thing"). One number, your drone cores, and
+-- one way to raise it: a Drone from the Shell Shop ($10, 1.8 times more
+-- each: S.GEAR 'ball'). Something opens every few cores, a shop and then
+-- the ground whose dust that shop's better things cost, so the next thing
+-- is never far and a shop shows what its ground is for:
+--   cores  opens                     that drone costs about
+--     0    Basic Shop, Amber ground
+--     4    the Merge Machine (Items.MERGE_AT)      $60
+--     5    Advanced Shop                           $105
+--     8    Ruby ground                             $610
+--    12    Quartz ground                           $6,400
+--    15    Expert Shop                             $37,000
+--    20    Violet ground                           $710,000
+--    25    Master Shop                             $13M
+--    30    Diamond ground                          $250M
+-- (The grounds: DigCube.RING_DRONES. Before: Advanced and Ruby both at 10,
+-- Quartz 16, Expert and Violet 24, Master and Diamond 32, so the Advanced
+-- Shop's $1,700 Duffel sat behind about $7,000 of drones.) A shop you
+-- cannot use does not open: its prompt is off and its kiosk grey until
+-- your cores reach it (TutorialView, as the intro shuts buildings).
 S.STORES={
  {id='Basic',title='Basic Shop',drones=0,color={92,196,120}},
- {id='Advanced',title='Advanced Shop',drones=10,color={236,186,48}},
- {id='Expert',title='Expert Shop',drones=24,color={150,104,228}},
- {id='Master',title='Master Shop',drones=32,color={40,40,48}},
+ {id='Advanced',title='Advanced Shop',drones=5,color={236,186,48}},
+ {id='Expert',title='Expert Shop',drones=15,color={150,104,228}},
+ {id='Master',title='Master Shop',drones=25,color={40,40,48}},
 }
 S.STORE_BY_ID={};for i,st in ipairs(S.STORES) do st.index=i;S.STORE_BY_ID[st.id]=st end
 -- What a slot is called on the shelf, in shelf order.
 -- (Blind playtest, Dec 5: the second order says "Buy a Trench Spade" and it was the
 -- last cell of the Basic Shop, below the fold: dig tools sit right after the pickaxes.)
-S.SLOTS={'Pickaxe','Dig tool','Vacuum','Backpack','Boots','Drill bits','Rotors','Scale','Lasso','Stakes','Javelin','Drones'}
+S.SLOTS={'Pickaxe','Dig tool','Vacuum','Backpack','Boots','Drill bits','Rotors','Scale','Lasso','Stakes','Javelin'}
 S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 -- Pickaxes: power multiplies every blow (fewer blows a cell); shape is what
 -- else a breaking blow takes with it (Server scene.pickShape: 'one', a
@@ -464,6 +490,20 @@ end
 function S.gearMax(e,store) return e.caps and store and e.caps[store] or e.max end
 -- Whether a shop is open to someone with this many drones.
 function S.storeOpen(store,drones) local st=S.STORE_BY_ID[store];return st~=nil and (drones or 0)>=st.drones end
+-- The next thing your cores open: how many it takes and what it is called
+-- (nil: everything is open). `rings` is DigCube.RING_DRONES and `ores` the
+-- ore names (DigCube.ORES), `areas` the last ore area you have shielded.
+function S.nextGate(cores,rings,ores,areas)
+ cores=cores or 0
+ local need,name=nil,nil
+ local function offer(n,what) if n>cores and (not need or n<need) then need,name=n,what end end
+ offer(S.Items.MERGE_AT,'the Merge Machine')
+ for _,st in ipairs(S.STORES) do offer(st.drones,'the '..st.title) end
+ for ore,n in ipairs(rings or {}) do
+  if ore>(areas or 1) and ores and ores[ore] then offer(n,ores[ore].name..' ground') end
+ end
+ return need,name
+end
 -- The cheapest shop selling an entry (for "ready at the ... Shop").
 function S.storeOf(e)
  for _,st in ipairs(S.STORES) do if S.sells(st.id,e) then return st end end

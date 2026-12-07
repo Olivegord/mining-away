@@ -11356,6 +11356,13 @@ function scene.zoneStep(_dt: number)
   if p.droneCount and p.droneCount<Shops.Items.MERGE_AT and count>=Shops.Items.MERGE_AT and not scene.introStep(p) then
    notice(p,count..' drone cores · the Merge Machine by the Drone Bay is open')
   end
+  -- (And as a shop opens: Shops.STORES. Its kiosk takes its colour back on
+  -- the client, TutorialView.)
+  if p.droneCount and not scene.introStep(p) then
+   for _,st in ipairs(Shops.STORES) do
+    if st.drones>0 and p.droneCount<st.drones and count>=st.drones then notice(p,count..' drone cores · the '..st.title..' is open') end
+   end
+  end
   -- (Dec 3, later: the rings no longer open by themselves. The count is
   -- your drone cores, and the shield is extended at the Shield Shop once
   -- you have enough: Shops.areas, scene.unlockArea. Told once when the

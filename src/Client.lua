@@ -581,6 +581,7 @@ local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.from
 local fleetView
 local function inspectingFleet() return fleetView and fleetView:isOpen() end
 local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) end
+Shops.Flat.promptsHidden=menusVisible -- (no key squares drawn over an open screen: Flat)
 local selectorView=SelectorView.new({world=world,player=player,parent=localFX,command=command,profile=function() return profile end,
  reducedMotion=CrystalImpactView.reducedMotion,
  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2 end,
@@ -959,7 +960,7 @@ ShopView.areaShop=ShopView.areas({parent=player:WaitForChild('PlayerGui'),audio=
 -- The drone bay (Presentation.Bay, DroneBayView): your drones, their shells
 -- and gadgets, and the backpack. Kept on ShopView too (no new local).
 ShopView.bay=Presentation.Bay.new({parent=player:WaitForChild('PlayerGui'),hud=safeRoot,localFX=localFX,net=command.Parent,
- items=Shops.Items,shops=Shops,flat=Shops.Flat,audio=soundscape,profile=function() return profile end,
+ items=Shops.Items,shops=Shops,dig=DigCubeView.DigCube,flat=Shops.Flat,audio=soundscape,profile=function() return profile end,
  blocked=function() return menusVisible() end,onVisibility=function() syncModalTouch() end,
  send=function(action,payload) command:FireServer(action,payload);return true end,
  buy=function(id)

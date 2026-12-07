@@ -378,8 +378,10 @@ end
 -- The whole stack on `parent` (over its mesh, under its words). o: {pattern
 -- ('halftone' default, 'gears', 'cubes', false), outline (px, false for
 -- none), side (px), tone ('dark' for a dark surface: fainter light), color
--- (the face colour the tints come from; default the parent's)}. Returns the
--- holder; hide it to lay the surface flat again.
+-- (the face colour the tints come from; default the parent's), tile and
+-- dots (the halftone's size in px and how see-through it is, for a big
+-- surface that wants more of it)}. Returns the holder; hide it to lay the
+-- surface flat again.
 function F.depth(parent,o)
  o=o or {}
  local zz=parent:IsA('GuiObject') and parent.ZIndex or 1
@@ -404,12 +406,12 @@ function F.depth(parent,o)
  -- 2. Texture, in the face's own light tint.
  local name=o.pattern==nil and 'halftone' or o.pattern
  if name=='halftone' then
-  local tile=math.clamp(math.min(h*2.4,w),80,150)
+  local tile=o.tile or math.clamp(math.min(h*2.4,w),80,150)
   local pw=math.min(tile,math.floor(w/2))
   for k,side in ipairs({0,1}) do
    new('ImageLabel',hold,{Name='Halftone',BackgroundTransparency=1,Image=F.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
     TileSize=UDim2.fromOffset(tile,tile),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.new(0,pw,1,0),
-    Rotation=k==2 and 180 or 0,ImageColor3=tint,ImageTransparency=dark and .75 or .55,ZIndex=zz,Active=false})
+    Rotation=k==2 and 180 or 0,ImageColor3=tint,ImageTransparency=o.dots or (dark and .75 or .55),ZIndex=zz,Active=false})
   end
  elseif name then
   F.pattern(hold,name,{ZIndex=zz,ImageColor3=tint,ImageTransparency=dark and .86 or .8})
@@ -436,6 +438,35 @@ function F.depth(parent,o)
   layer('InkRight',{BackgroundColor3=F.INK,AnchorPoint=Vector2.new(1,0),Position=UDim2.fromScale(1,0),Size=UDim2.new(0,ink,1,0)})
  end
  return hold
+end
+-- A screen's title bar (owner, Dec 6: "the main thing needs a bar";
+-- "overall MOST main ui in the game needs to have the patterned dot
+-- effect"): one strong colour under the whole depth stack, the halftone
+-- dots at both its ends. set(color) repaints it (a dark colour takes the
+-- fainter light). o: more options for F.depth. Its words: F.barText.
+function F.bar(parent,color,props,o)
+ local bar=new('Frame',parent,{Name='Bar',BackgroundColor3=color,ZIndex=z(parent),ClipsDescendants=true})
+ for k,v in pairs(props or {}) do bar[k]=v end
+ local face=F.vivid(bar,color,true)
+ local self={root=bar,face=face}
+ function self.set(c)
+  if self.color==c then return end
+  self.color=c
+  bar.BackgroundColor3=c;face.ImageColor3=c
+  local opt={color=c,outline=4,tone=(c.R*.3+c.G*.59+c.B*.11)<.3 and 'dark' or nil}
+  for k,v in pairs(o or {}) do opt[k]=v end
+  self.depth=F.depth(bar,opt)
+ end
+ self.set(color)
+ return self
+end
+-- Words on a bar: heavy and white with the ink outline and the drop.
+function F.barText(bar,text,size,props)
+ local t=F.label(bar,text,size,C.white,{ZIndex=bar.ZIndex+3,TextXAlignment=Enum.TextXAlignment.Left})
+ local color=nil
+ for k,v in pairs(props or {}) do if k=='TextColor3' then color=v else t[k]=v end end
+ F.depthText(t,nil,color)
+ return t
 end
 -- 3D words: white, an ink outline, and an ink copy dropped under them. The
 -- drop follows the word's text, size, font, place and visibility. on=false
@@ -466,6 +497,7 @@ function F.depthText(label,on,color)
  local ds=drop:FindFirstChild('Ink');if ds then ds.Enabled=true;ds.Thickness=s.Thickness end
  return drop
 end
+F.shownPrompts={}
 local driftAcc=0
 RunService.RenderStepped:Connect(function(dt)
  driftAcc+=dt
@@ -480,6 +512,11 @@ RunService.RenderStepped:Connect(function(dt)
  for g in pairs(rainbows) do
   if g.Parent then g.Rotation=(t*90)%360 end
  end
+ -- (Dec 6: a prompt's key and word showed through an open shop's veil, "E
+ -- Shop" over the Advanced Shop's own BUY. F.promptsHidden, set by the
+ -- client, is true while a screen is up; the keys are not drawn then.)
+ local hide=F.promptsHidden~=nil and F.promptsHidden()==true
+ for _,g in pairs(F.shownPrompts) do if g.Enabled==hide then g.Enabled=not hide end end
 end)
 
 ------------------------------------------------------------------ pieces
@@ -634,7 +671,7 @@ function F.prompts(player)
  end
  for _,d in ipairs(workspace:GetDescendants()) do adopt(d) end
  workspace.DescendantAdded:Connect(adopt)
- local shown={}
+ local shown=F.shownPrompts
  PPS.PromptShown:Connect(function(p,input)
   if not p:GetAttribute('FlatPrompt') or shown[p] then return end
   local anchor=p.Parent

@@ -935,7 +935,9 @@ D.UNLOCKED_ORE=1
 -- shield over that ore's area at the Shield Shop: Shops.unlockArea, saved as
 -- profile.areas, still published as MA_Rings. ringsFor is no longer used by
 -- the server.)
-D.RING_DRONES={0,10,16,24,32}
+-- (Dec 6, the progression rework, Shops.STORES: 8, 12, 20, 30; was 10, 16,
+-- 24, 32. The shops open between them: 5, 15, 25.)
+D.RING_DRONES={0,8,12,20,30}
 -- Rock pays more the farther out its ring (Amber 1x .. Diamond 16x), on top
 -- of layer and toughness, so a new ring is a jump in income, as a new field
 -- is in Bee Swarm. Gems already pay by their ore (GEM_PRICE). Meadows and
