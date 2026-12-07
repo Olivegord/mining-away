@@ -765,18 +765,23 @@ end
 local ROCK_FOOT=Color3.fromRGB(196,190,214)
 -- The count while it rolls (greyed out), before it lands white.
 local COUNT_GREY=Color3.fromRGB(150,146,162)
--- The square over a drone moving rock in or out of the bag, in pixels.
+-- The square over a drone moving rock in or out of the bag (owner, Dec 6:
+-- "for the uis above the drones for the backpack, make sure there is no bg,
+-- no rectangles that just pop in, and give it a fixed size above"): drawn
+-- at MARK pixels and scaled to MARK_STUDS in the world, so it is one size
+-- on every drone, near or far, MARK_GAP studs over the top of its model.
+-- No track behind it, no pop, swell or white flash: it fades in as the
+-- line ties on and fades out in its own colours (MARK_FADE) as it ends.
 local MARK=44
+local MARK_STUDS=2.2
+local MARK_GAP=.6
+local MARK_FADE=.22
 -- A chunk of the bag on the move: crawling diagonal lines over its rock,
 -- which fills it top down (in) or drains it (out). The same block draws
 -- in the bar and, square, over the drone doing it (BagMark).
-local function makeChunk(parent: Instance,z: number,track: boolean?): any
+local function makeChunk(parent: Instance,z: number): any
  local g=Instance.new('CanvasGroup');g.Name='Chunk';g.BackgroundTransparency=1;g.BorderSizePixel=0
  g.ZIndex=z;g.Parent=parent
- if track then
-  -- (Over a drone there is no bar behind it: its own see-through track.)
-  local back=frame(g,'Track',V.ink);back.BackgroundTransparency=.45;back.Size=UDim2.fromScale(1,1);back.ZIndex=z
- end
  local fill=frame(g,'Rock',V.white);fill.ZIndex=z+1
  local grad=Instance.new('UIGradient');grad.Rotation=90;grad.Parent=fill
  local lines={}
@@ -1182,16 +1187,29 @@ function HUD:animate(dt)
   local part=body(conf)
   if not part then if m then m.gui.Enabled=false end;return m end
   if not m then
-   local gui=Instance.new('BillboardGui');gui.Name='BagMark';gui.Size=UDim2.fromOffset(MARK+24,MARK+24)
+   -- (Sized in studs: the world's size, not the screen's.)
+   local gui=Instance.new('BillboardGui');gui.Name='BagMark';gui.Size=UDim2.fromScale(MARK_STUDS,MARK_STUDS)
    gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.MaxDistance=160;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
    gui.ClipsDescendants=false
-   local b=makeChunk(gui,2,true)
+   local b=makeChunk(gui,2)
    b.block.AnchorPoint=Vector2.new(.5,.5);b.block.Position=UDim2.fromScale(.5,.5);b.block.Size=UDim2.fromOffset(MARK,MARK)
-   m={gui=gui,b=b,pop={x=0,v=0}}
+   m={gui=gui,b=b,pop={x=0,v=0},k=0}
   end
-  if m.gui.Adornee~=part then m.gui.Adornee=part;m.gui.Parent=part end
-  m.gui.StudsOffsetWorldSpace=Vector3.new(0,part.Size.Y*.5+2.6,0)
+  if m.gui.Adornee~=part then
+   m.gui.Adornee=part;m.gui.Parent=part
+   -- Over the top of its whole model, the same gap on every shell.
+   local model=part.Parent
+   local top=part.Size.Y*.5
+   if model and model:IsA('Model') then
+    local ok,cf,size=pcall(function() return (model :: Model):GetBoundingBox() end)
+    if ok then top=cf.Position.Y+size.Y*.5-part.Position.Y end
+   end
+   m.gui.StudsOffsetWorldSpace=Vector3.new(0,top+MARK_GAP+MARK_STUDS*.5,0)
+  end
   m.gui.Enabled=true
+  -- The MARK-pixel square scaled to fill the billboard.
+  local px=m.gui.AbsoluteSize.X
+  m.k=px>0 and px/MARK or 0
   return m
  end
  for _,g in ipairs(cells.ghosts) do
@@ -1226,21 +1244,15 @@ function HUD:animate(dt)
   g.lastOff=off
   local w=place(g.block,xa,xb,off,fade,1)
   paintChunk(g.block,w,barH,g.dir,1,1,crawl,rockColor,rockK)
-  -- Its square over the drone goes with it: a swell as it whitens, then a
-  -- gulp down to nothing (done), or a fade (failed).
+  -- Its square over the drone fades out where it is, in its own colours
+  -- (in: full; out: emptied), at its size: no swell, no white.
   local m=g.mark
   if m then
    mark(m,g.conf)
-   local scale,mfade
-   if g.ok then
-    local u=math.max(0,age-WHITEN)/LEAVE
-    scale=age<WHITEN and 1+.15*smooth(age/WHITEN) or 1.15*(1-backIn(u))
-    mfade=smooth((u-.6)/.4)
-   else
-    scale=1;mfade=smooth((now-g.failAt)/FAIL)
-   end
-   m.b.scale.Scale=math.max(0,scale);m.b.block.GroupTransparency=mfade
-   paintChunk(m.b,MARK,MARK,g.dir,1,1,crawl)
+   local mfade=g.ok and smooth(age/MARK_FADE) or smooth((now-g.failAt)/FAIL)
+   mfade=math.max(mfade,1-math.clamp(m.pop.x,0,1))
+   m.b.scale.Scale=m.k;m.b.block.GroupTransparency=mfade
+   paintChunk(m.b,MARK,MARK,g.dir,g.dir=='in' and 1 or 0,0,crawl)
   end
  end
  local seen,seenMark={},{}
@@ -1258,9 +1270,9 @@ function HUD:animate(dt)
   local m=mark(self.bagMarks[c.conf],c.conf);self.bagMarks[c.conf]=m
   if m then
    seenMark[c.conf]=true
-   -- Pops up over the drone with a bounce as the line ties on.
-   if reduced then m.pop.x=1;m.pop.v=0 else springTo(m.pop,1,dt,20,.45) end
-   m.b.scale.Scale=math.max(0,m.pop.x);m.b.block.GroupTransparency=0
+   -- Fades in over the drone as the line ties on (no pop: one size).
+   if reduced then m.pop.x=1;m.pop.v=0 else m.pop.x=math.min(1,m.pop.x+dt/MARK_FADE);m.pop.v=0 end
+   m.b.scale.Scale=m.k;m.b.block.GroupTransparency=1-smooth(m.pop.x)
    paintChunk(m.b,MARK,MARK,c.dir,share,0,crawl)
   end
  end
