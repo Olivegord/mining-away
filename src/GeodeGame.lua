@@ -393,9 +393,18 @@ return function(GV,Nodes,Mods,ModFX)
   local edge=ink(trackBar,3);edge.Name='Edge'
   local zone=block(trackBar,'Green',F and WHITE or GO,0,0,120,H);zone.ZIndex=3
   if F then F.linear(zone,{MINT,GO,GO_DEEP},90) end
-  local mark=cloverOf(bar,56,8);mark.holder.Position=UDim2.fromOffset(0,H/2)
-  -- (Your needle: a star too, green while it is in the green.)
-  cloverPaint(mark)
+  -- Your needle (owner, Dec 6: "the thing you control in the bar should
+  -- just be a white bar, not a star"): a plain white bar across the track
+  -- with the ink outline, square; it still grows as the next star fills.
+  local mark do
+   local holder=Instance.new('Frame');holder.Name='Needle';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
+   holder.Size=UDim2.fromOffset(8,H+20);holder.ZIndex=8;holder.Parent=bar
+   local scale=Instance.new('UIScale');scale.Parent=holder
+   local face=Instance.new('Frame');face.Name='Face';face.BorderSizePixel=0;face.BackgroundColor3=WHITE;face.Size=UDim2.fromScale(1,1);face.ZIndex=9;face.Parent=holder
+   ink(face,2)
+   mark={holder=holder,scale=scale,face=face}
+   holder.Position=UDim2.fromOffset(0,H/2)
+  end
   local call=art(track,'Call',44,9)
   -- (HOLD E beside the bar, not on your head under it.)
   local hint=art(reel,'Hint',28,8);hint.frame.Position=UDim2.fromOffset(W+74,18+H/2)
@@ -1133,7 +1142,6 @@ return function(GV,Nodes,Mods,ModFX)
    ui.edge.Color=INK:Lerp(STRAIN,math.clamp((g.strain-.3)*1.2,0,.8))
    local tremble=(not still and g.strain>.5) and (g.strain-.5)*10 or 0
    ui.mark.holder.Position=UDim2.fromOffset(math.floor(g.hand*W+math.noise(clock*30,.5)*tremble+.5),math.floor(H/2+math.noise(.5,clock*31)*tremble*.5+.5))
-   if ui.markGreen~=inZone then ui.markGreen=inZone;cloverPaint(ui.mark,inZone and GO or PALE) end
    -- (It grows while it is in the green; given, it stands full a moment.)
    local k=g.progress
    ui.mark.scale.Scale=math.max(.72+.43*k+(inZone and .05*math.sin(clock*14) or 0),1.3*flash)
@@ -1197,7 +1205,6 @@ return function(GV,Nodes,Mods,ModFX)
     -- The line gives: it ends early, with the stars it has.
     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish',fail=true}) end
     g.phase='finale';g.finaleAt=clock;g.fail=true
-    cloverPaint(ui.mark,STRAIN);ui.markGreen=false
    end
   elseif g.phase=='done' then
    -- Every star given: once the server has counted them all, the charge.
