@@ -6296,6 +6296,15 @@ function scene.friendsNear(p)
  end
  return n
 end
+-- How long a pull lasts (owner, Dec 6: "you just have an amount of time
+-- (not shown)"): longer for a bigger rock and for each clover it can give,
+-- a little different each time; never shown.
+function scene.geodePullTime(r,starMax)
+ local R=Config.GemNodes.ROPE
+ local t=R.TIME_BASE+R.TIME_STAR*(starMax or 1)+R.TIME_R*(r or 2)
+ t*=1+scene.gemRandom:NextNumber(-R.TIME_SPREAD,R.TIME_SPREAD)
+ return math.clamp(t,R.TIME_MIN,R.TIME_MAX)
+end
 function scene.geodeCommand(p,action,payload)
  if type(payload)~='table' or type(payload.id)~='string' then return end
  if action=='GeodeRope' then scene.geodeRope(p,payload.id);return end
@@ -6314,10 +6323,18 @@ function scene.geodeCommand(p,action,payload)
    workers+=friends*scene.FRIEND_CLOVERS
    notice(p,(friends==1 and 'A friend is' or friends..' friends are')..' here · +'..friends*scene.FRIEND_CLOVERS..' clovers')
   end
-  rope.game={startAt=now,stars=0,starAt=now,starMax=math.clamp(workers,1,G.ROPE.STARS),crew=0,mods={},odds={},lucks={},mask=0}
+  rope.game={startAt=now,stars=0,starAt=now,starMax=math.clamp(workers,1,G.ROPE.STARS),crew=0,mods={},odds={},lucks={},mask=0,tugs=0,tugAt=0}
+  -- (Its time: kept here, never sent; geodeRopeStep ends it.)
+  rope.game.endAt=now+scene.geodePullTime(node.r,rope.game.starMax)
   rope.pulling=true
-  for k,v in pairs({Game=true,GameAt=now,Pulling=true,Stars=0,StarMax=rope.game.starMax,Crew=0,Failed=false}) do part:SetAttribute(k,v) end
+  for k,v in pairs({Game=true,GameAt=now,Pulling=true,Stars=0,StarMax=rope.game.starMax,Crew=0,Failed=false,Tugs=0}) do part:SetAttribute(k,v) end
  elseif not game then return
+ elseif op=='tug' then
+  -- A tug in the green: random bits of the shell come off (every client
+  -- knocks the same ones off from Tugs).
+  if now<game.tugAt+G.ROPE.TUG_GAP then return end
+  game.tugs+=1;game.tugAt=now
+  part:SetAttribute('Tugs',game.tugs)
  elseif op=='star' then
   if game.stars>=game.starMax or now<game.starAt+G.ROPE.STAR_GAP then return end
   game.stars+=1;game.starAt=now
@@ -6397,6 +6414,8 @@ function scene.geodeRopeStep(node,dt)
  -- A pull left running (the client gone quiet) ends on its own.
  local game=rope.game
  if game and now-game.startAt>R.GAME_MAX then scene.geodeCommand(p,'GeodeGame',{id=node.id,op='finish'}) end
+ -- Its time is up: out it comes, with the clovers it has.
+ if game and not rope.flyAt and game.endAt and now>=game.endAt then scene.geodeCommand(p,'GeodeGame',{id=node.id,op='finish'}) end
 end
 -- Out it comes: an arc from where it was to just short of your feet. The
 -- ropes come off at once (the tension is gone: you land on your behind).

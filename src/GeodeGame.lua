@@ -29,8 +29,12 @@
 --    with luck x2, PERFECT), unseen until it lands.
 --  * Doing badly ends it early: full strain and you pull extra hard, slide
 --    back a bit, time slows, then a yank (GeodeRope's poses, Nodes.ROPE.YANK)
---    and out it comes with the stars it has. Every star in: the charge and
---    the yank.
+--    and out it comes with the stars it has.
+--  * Since Dec 6 ("you just have an amount of time (not shown) and every tug
+--    pulls off random bits"): a pull lasts a time only the server knows
+--    (scene.geodePullTime), then out it comes with the clovers it has. Every
+--    tug in the green tears random bits of the shell off (op 'tug', Tugs);
+--    with every clover in, the bar stays full and you keep tugging.
 --  * It flies slowly, cycling sizes, outlines and effects in the air
 --    (GeodeLook.lookCycle); it lands, the cycling stops, and one modifier a
 --    clover lands on it in turn (Nodes.revealAt): its look on the rock
@@ -1097,7 +1101,10 @@ return function(GV,Nodes,Mods,ModFX)
    -- clover kept out of the green), so a recording shows the line giving.)
    local auto=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoPlay'))
    local bad=RunService:IsStudio() and tonumber(Players.LocalPlayer:GetAttribute('GeodeAutoFail'))
+   -- (Since Dec 6 a pull ends when its time is up, so auto play keeps
+   -- tugging after its clovers.)
    if bad and g.given>=bad then g.holding=g.hand>=g.spot
+   elseif auto and g.given>=auto then g.holding=(g.spot-g.hand)-.28*g.handV>0
    elseif auto or bad then g.holding=(g.spot-g.hand)-.28*g.handV>0 and g.given<(auto or bad) end
    -- Your needle: round while you hold, back when you let go (it bounces
    -- off the ends).
@@ -1170,9 +1177,15 @@ return function(GV,Nodes,Mods,ModFX)
     self:kick(rec,.05,.08)
     g.buzz=math.max(g.buzz or 0,.3)
     if audio then audio:play('flag_charge',nil,{level=.3,pitch=1.05+.15*math.random()});audio:play('rock_clack',nil,{level=.2,pitch=.65}) end
+    -- (Each tug knocks random bits of the shell off: the server counts it
+    -- and every client throws the same bits, GemNodeView tugChip.)
+    if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='tug'}) end
    end
    g.steady=(inZone and g.holding) and .06+.14*g.progress or 0
-   if g.progress>=1 then
+   -- (Every clover in, the bar stays full and you keep tugging until the
+   -- pull's time is up: the server ends it, owner Dec 6.)
+   local room=g.given<math.max(1,g.starMax or 1)
+   if g.progress>=1 and room then
     -- A star: the server counts it (and rolls its modifier, unseen); one
     -- of your drones brings it in (gameStarHit). No pause: straight on.
     local q=g.roundTime>0 and g.roundIn/g.roundTime or 0
@@ -1188,7 +1201,6 @@ return function(GV,Nodes,Mods,ModFX)
     g.flashAt=clock
     g.kickV+=160
     g.round+=1;g.progress=0;g.roundIn=0;g.roundTime=0;g.lastProgress=0;g.tickAcc=0;g.wasIn=nil
-    if g.given>=math.max(1,g.starMax) then g.phase='done';g.doneAt=clock end
    elseif g.strain>=1 then
     -- The line gives: it ends early, with the stars it has.
     if self.ctx.net then self.ctx.net:FireServer('GeodeGame',{id=rec.id,op='finish',fail=true}) end

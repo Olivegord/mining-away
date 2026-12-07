@@ -16,9 +16,10 @@
 --  * Grip 2 (two cells left holding it): it shivers in the rock.
 --  * Roped and pulled (GeodeRope, embedded below): it shakes harder as the
 --    pull builds, leans and creeps toward you, its cracks burn brighter.
---  * Stars (since Nov 28 latest, in place of the old three stages): each
---    star a drone gives knocks a few pieces of the shell off, with dust and
---    sparkles, and its cracks burn brighter with the stars it has.
+--  * Tugs (since Dec 6, in place of a few pieces a clover): every tug in
+--    the green tears random bits of the shell off (Tugs, tugChip); each
+--    clover a drone gives is a knock and sparkles, and its cracks burn
+--    brighter with the clovers it has.
 --  * It flies (FlyAt): a slow, high arc to just short of your feet,
 --    tumbling, cycling sizes, outlines and effects (GeodeLook.lookCycle); it
 --    lands (LandAt) with a thump, a camera shake, a short freeze, dust, and
@@ -359,22 +360,56 @@ function GV:modsShown(rec,serverNow)
  end
  return mask
 end
--- A star given (all clients): a few pieces of the shell knocked off, the
--- side toward the puller first, a knock, dust and sparkles. No pause.
-function GV:starChip(rec,stars,starMax)
- if rec.inner then rec.inner:Destroy();rec.inner=nil end
+-- A tug in the green (all clients, from Tugs): 0 to 2 random bits of the
+-- shell torn off toward the puller (ROPE.TUG_BITS; the same ones on every
+-- client, from the rock's seed and the tug's number), small stone chips and
+-- a puff of dust with them. What is left bursts off as it flies.
+function GV:tugChip(rec,tug,quiet)
  local alive={}
  for _,pc in ipairs(rec.pieces) do if not pc.gone then table.insert(alive,pc) end end
- -- (Over all its stars about half the shell goes; the rest bursts off as
- -- it flies.)
- local count=math.min(#alive,math.max(1,math.floor(#alive*.5/math.max(1,starMax-stars+1)+.5)))
+ local R=Random.new(math.floor(rec.seed*100)+tug*97)
+ local bits=Nodes.ROPE.TUG_BITS
+ local count=math.min(#alive,R:NextInteger(bits[1],bits[2]))
+ if count<=0 then return end
+ if rec.inner then rec.inner:Destroy();rec.inner=nil end
  local frame=rec.frame or rec.part.CFrame
- local toward=self:pullDir(rec) or Vector3.xAxis
- local aim=(toward*.65+Vector3.yAxis*.35).Unit
- local R=Random.new(math.floor(rec.seed*100)+stars*53)
- for _,pc in ipairs(alive) do pc.score=frame:VectorToWorldSpace(pc.normal):Dot(aim)+R:NextNumber(0,.45) end
- table.sort(alive,function(a,b) return a.score>b.score end)
- for i=1,count do self:dropPiece(rec,alive[i],frame,false,R) end
+ for _=1,count do
+  local pc=table.remove(alive,R:NextInteger(1,#alive))
+  if quiet then self:dropPiece(rec,pc,frame,true)
+  else
+   -- (Torn toward you: its own way out, plus your pull.)
+   pc.gone=true
+   for _,c in ipairs(pc.cracks) do c.part:Destroy() end
+   pc.cracks={}
+   pc.part.Parent=self.folder
+   local toward=self:pullDir(rec) or Vector3.zero
+   local out=frame:VectorToWorldSpace(pc.normal)
+   self:fling(pc.part,frame*pc.rel,out*R:NextNumber(7,12)+toward*R:NextNumber(6,12)+Vector3.yAxis*R:NextNumber(7,13),R,1.6)
+  end
+ end
+ if quiet or not rec.gem then return end
+ local reduced=self:reduced()
+ local at=frame.Position
+ if not reduced then
+  for _=1,2+count*2 do
+   local s=rec.r*R:NextNumber(.08,.17)
+   local bit=plain(self.folder,'GeodeChip',rec.stone:Lerp(Color3.new(0,0,0),R:NextNumber(0,.15)),Enum.Material.SmoothPlastic)
+   bit.Size=Vector3.new(s,s*R:NextNumber(.6,1),s*R:NextNumber(.7,1.2))
+   local out=R:NextUnitVector()
+   out=Vector3.new(out.X,math.abs(out.Y),out.Z)
+   self:fling(bit,CFrame.new(at+out*rec.r*.85),out*R:NextNumber(7,14)+Vector3.yAxis*R:NextNumber(5,10),R,1)
+  end
+  if rec.dust then rec.dust:Emit(4+3*count) end
+ end
+ local audio=self.ctx.audio
+ if audio then
+  audio:play('shovel_break',at,{level=.45+.1*count,pitch=.9+R:NextNumber(0,.25)})
+  audio:play('geode_crack',at,{level=.3+.1*count,pitch=1.05+R:NextNumber(0,.2)})
+ end
+end
+-- A clover given (all clovers): a knock, dust and sparkles. No pause.
+function GV:starChip(rec,stars,starMax)
+ local frame=rec.frame or rec.part.CFrame
  self:kick(rec,.16,.25)
  local reduced=self:reduced()
  if rec.dust and not reduced then rec.dust:Emit(8) end
@@ -463,22 +498,20 @@ function GV:step(rec,clock,dt,serverNow,reduced)
  if part:GetAttribute('Ready')==true and not rec.ready then rec.ready=true;self:reveal(rec) end
  local stage=part:GetAttribute('Stage') or 0
  while rec.stage<stage do rec.stage+=1;self:shellStage(rec,rec.stage,false) end
- -- Stars given (each knocks a few pieces off; a late join sees them off quietly).
+ -- Tugs (owner, Dec 6: "every tug pulls off random bits"): each knocks
+ -- random bits of the shell off, the same ones on every client; a late
+ -- join sees them off quietly.
+ local tugs=part:GetAttribute('Tugs') or 0
+ if (rec.tugs or 0)<tugs then
+  local late=rec.tugs==nil
+  for t=(rec.tugs or 0)+1,tugs do self:tugChip(rec,t,late) end
+ end
+ rec.tugs=tugs
+ -- Clovers given: a knock and a sparkle (the shell comes off with the tugs).
  local stars=part:GetAttribute('Stars') or 0
  local starMax=part:GetAttribute('StarMax') or 0
- if (rec.stars or 0)<stars then
-  if rec.stars==nil and stars>0 then
-   -- (Built after its stars were given: their pieces are simply gone.)
-   for s=1,stars do
-    local alive={}
-    for _,pc in ipairs(rec.pieces) do if not pc.gone then table.insert(alive,pc) end end
-    local n=math.min(#alive,math.max(1,math.floor(#alive*.5/math.max(1,starMax-s+1)+.5)))
-    for i=1,n do self:dropPiece(rec,alive[i],rec.part.CFrame,true) end
-   end
-   if rec.inner then rec.inner:Destroy();rec.inner=nil end
-  else
-   for s=(rec.stars or 0)+1,stars do self:starChip(rec,s,starMax) end
-  end
+ if (rec.stars or 0)<stars and rec.stars~=nil then
+  for s=rec.stars+1,stars do self:starChip(rec,s,starMax) end
  end
  rec.stars=stars
  local roped=(part:GetAttribute('RopedBy') or 0)~=0

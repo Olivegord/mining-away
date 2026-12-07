@@ -90,6 +90,16 @@ N.ROPE={
  CHARGE=2.4, -- every clover in: the charge, time slowing while the clovers merge into your luck, the crack, then it flies
  YANK=1.5, -- the line gave (full strain): the strain, the slide, the slow moment and the yank, before it flies
  GAME_MAX=120, -- a pull left running this long ends on its own
+ -- Tugs, not stages (owner, Dec 6: "make chunks fly off during succesful
+ -- pulls! instead of it being staged. you just have an amount of time (not
+ -- shown) and every tug pulls off random bits"): a pull lasts a time the
+ -- server keeps to itself (Server scene.geodePullTime: TIME_BASE, TIME_STAR
+ -- a clover it can give, TIME_R a stud of radius, give or take TIME_SPREAD),
+ -- then out it comes. Every tug in the green knocks random bits of the
+ -- shell off (TUG_BITS, GemNodeView tugChip); the server counts them no
+ -- closer than TUG_GAP.
+ TIME_BASE=4,TIME_STAR=1.6,TIME_R=.6,TIME_SPREAD=.12,TIME_MIN=6,TIME_MAX=20,
+ TUG_GAP=.3,TUG_BITS={0,2},
  -- The reveal on the ground (owner: "when it lands the cycling stops and it
  -- just has the star ui, then in multiple stages based on the stars it
  -- collects modifiers"): the first modifier REVEAL.FIRST after it lands,
