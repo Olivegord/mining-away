@@ -1,3 +1,11 @@
+## December 6 (bag masks) — the bag's chunks open from the side; a chunk that moves glides
+
+Owner, Dec 6 (quote in `docs/OWNER_REQUIREMENTS.md`). `TacticalHUD` only. Installed at `4a8c16f`. **Not published.**
+
+- Each chunk's CanvasGroup is its mask: the lines and fill are painted at the chunk's full width, and the group opens from the left over `REVEAL` (0.3 s, ease out), so the bars slide in under it. Same for the square over the drone (left edge fixed), which closes back to the left as its line ends (a failed line still fades where it is).
+- A chunk whose place or width jumps by more than 4 px glides there (`GLIDE` 16/s); smaller steps (riding the rock's front) are followed exactly.
+- Compiled and installed; `--status` all seven up to date. **Not seen in Play.**
+
 ## December 6 (bag square, puller) — the square over a drone; the seller drone pulls again
 
 Owner, Dec 6 (quote in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/geode-dust`, installed at `76e27dd` (install commit `fd2dc32`). **Not published.**

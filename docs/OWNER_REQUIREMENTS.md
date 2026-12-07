@@ -1,3 +1,9 @@
+## December 6 (bag masks) — the bag's bars slide in from the side under a mask
+
+"the bars still teleport. try to use masks to clip bars because they appear suddenly instead of coming from the side"
+
+Read: "the bars" are the bag's moving chunks with their diagonal lines, in the bar and in the square over a drone. A chunk showed at full width on its first frame, and one whose place moved (one before it ended) jumped there.
+
 ## December 6 (bag square, puller) — the square over a drone without a background or pop, one size; the puller pulls again
 
 "for teh uis above the drones for the backpakc, make sure there is no bg, no rectangles that just pop in, and give it a fixed size above. also the puller is broken and never pulls"
