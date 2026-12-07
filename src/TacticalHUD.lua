@@ -770,12 +770,22 @@ local COUNT_GREY=Color3.fromRGB(150,146,162)
 -- no rectangles that just pop in, and give it a fixed size above"): drawn
 -- at MARK pixels and scaled to MARK_STUDS in the world, so it is one size
 -- on every drone, near or far, MARK_GAP studs over the top of its model.
--- No track behind it, no pop, swell or white flash: it fades in as the
--- line ties on and fades out in its own colours (MARK_FADE) as it ends.
+-- No track behind it, no pop, swell or white flash: a mask opens over it
+-- from the left as the line ties on and closes back as it ends (REVEAL).
 local MARK=44
 local MARK_STUDS=2.2
 local MARK_GAP=.6
-local MARK_FADE=.22
+-- (Owner, Dec 6 later: "the bars still teleport. try to use masks to clip
+-- bars because they appear suddenly instead of coming from the side".)
+-- Every chunk is its own mask: its CanvasGroup clips the lines and the
+-- fill, which are painted at the chunk's full width, and the mask opens
+-- from the left over REVEAL (in the bar and over the drone), so the bars
+-- slide in from the side under it instead of appearing. Over the drone it
+-- closes back to the left as the line ends. A chunk whose place jumps (one
+-- before it ended) glides there (GLIDE per second) instead of teleporting.
+local REVEAL=.3
+local GLIDE=16
+local function easeOut(u: number): number u=math.clamp(u,0,1);return 1-(1-u)^3 end
 -- A chunk of the bag on the move: crawling diagonal lines over its rock,
 -- which fills it top down (in) or drains it (out). The same block draws
 -- in the bar and, square, over the drone doing it (BagMark).
@@ -1158,11 +1168,19 @@ function HUD:animate(dt)
  local z=self.cargo.ZIndex+3
  local cursor=x1
  local function place(b: any,xa: number,xb: number,off: number,fade: number,scale: number): number
-  local a=R(xa);local w=math.max(3,R(xb)-a)
-  b.block.Visible=not t.limitless
+  -- A jump glides (a chunk before it ended); a small step is followed exactly.
+  local wa,ww=xa,math.max(3,xb-xa)
+  if b.gx==nil or reduced then b.gx,b.gw=wa,ww end
+  local k=math.min(1,dt*GLIDE)
+  if math.abs(wa-b.gx)>4 then b.gx+=(wa-b.gx)*k else b.gx=wa end
+  if math.abs(ww-b.gw)>4 then b.gw+=(ww-b.gw)*k else b.gw=ww end
+  local a=R(b.gx);local w=math.max(3,R(b.gx+b.gw)-a)
+  -- The mask opens from the left; what is under it is drawn at full width.
+  local open=(b.born and not reduced) and easeOut((now-b.born)/REVEAL) or 1
+  b.block.Visible=not t.limitless and open>0
   b.block.AnchorPoint=Vector2.new(0,.5)
   b.block.Position=UDim2.fromOffset(a,math.floor(Y+barH/2+off+.5))
-  b.block.Size=UDim2.fromOffset(w,barH)
+  b.block.Size=UDim2.fromOffset(math.floor(w*open+.5),barH)
   b.block.GroupTransparency=fade
   b.scale.Scale=math.max(0,scale)
   return w
@@ -1192,7 +1210,7 @@ function HUD:animate(dt)
    gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.MaxDistance=160;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
    gui.ClipsDescendants=false
    local b=makeChunk(gui,2)
-   b.block.AnchorPoint=Vector2.new(.5,.5);b.block.Position=UDim2.fromScale(.5,.5);b.block.Size=UDim2.fromOffset(MARK,MARK)
+   b.block.AnchorPoint=Vector2.new(0,.5);b.block.Position=UDim2.fromScale(.5,.5);b.block.Size=UDim2.fromOffset(0,MARK)
    m={gui=gui,b=b,pop={x=0,v=0},k=0}
   end
   if m.gui.Adornee~=part then
@@ -1210,6 +1228,9 @@ function HUD:animate(dt)
   -- The MARK-pixel square scaled to fill the billboard.
   local px=m.gui.AbsoluteSize.X
   m.k=px>0 and px/MARK or 0
+  -- (Its left edge stays put as the mask opens and closes: UIScale scales
+  -- from the anchor, so the left edge is placed by the scaled size.)
+  m.b.block.Position=UDim2.new(.5,-math.floor(MARK*m.k*.5+.5),.5,0)
   return m
  end
  for _,g in ipairs(cells.ghosts) do
@@ -1249,16 +1270,19 @@ function HUD:animate(dt)
   local m=g.mark
   if m then
    mark(m,g.conf)
-   local mfade=g.ok and smooth(age/MARK_FADE) or smooth((now-g.failAt)/FAIL)
-   mfade=math.max(mfade,1-math.clamp(m.pop.x,0,1))
+   -- Done: the mask closes back to the left (failed: it fades where it is).
+   local open=math.clamp(m.pop.x,0,1)
+   local mfade=0
+   if g.ok then open=math.min(open,1-smooth(age/REVEAL)) else mfade=smooth((now-g.failAt)/FAIL) end
    m.b.scale.Scale=m.k;m.b.block.GroupTransparency=mfade
+   m.b.block.Size=UDim2.fromOffset(math.floor(MARK*(reduced and (g.ok and 0 or 1) or easeOut(open))+.5),MARK)
    paintChunk(m.b,MARK,MARK,g.dir,g.dir=='in' and 1 or 0,0,crawl)
   end
  end
  local seen,seenMark={},{}
  for _,c in ipairs(cells.chunks) do
   local b=self.bagChunks[c.conf]
-  if not b then b=makeChunk(self.cargo,z);self.bagChunks[c.conf]=b end
+  if not b then b=makeChunk(self.cargo,z);b.born=now;self.bagChunks[c.conf]=b end
   seen[c.conf]=true
   local sp=c.spring or {off=c.dir=='out' and 1 or -1,scale=1}
   local xa,xb
@@ -1270,9 +1294,10 @@ function HUD:animate(dt)
   local m=mark(self.bagMarks[c.conf],c.conf);self.bagMarks[c.conf]=m
   if m then
    seenMark[c.conf]=true
-   -- Fades in over the drone as the line ties on (no pop: one size).
-   if reduced then m.pop.x=1;m.pop.v=0 else m.pop.x=math.min(1,m.pop.x+dt/MARK_FADE);m.pop.v=0 end
-   m.b.scale.Scale=m.k;m.b.block.GroupTransparency=1-smooth(m.pop.x)
+   -- The mask opens from the left over the drone as the line ties on.
+   if reduced then m.pop.x=1;m.pop.v=0 else m.pop.x=math.min(1,m.pop.x+dt/REVEAL);m.pop.v=0 end
+   m.b.scale.Scale=m.k;m.b.block.GroupTransparency=0
+   m.b.block.Size=UDim2.fromOffset(math.floor(MARK*easeOut(m.pop.x)+.5),MARK)
    paintChunk(m.b,MARK,MARK,c.dir,share,0,crawl)
   end
  end
