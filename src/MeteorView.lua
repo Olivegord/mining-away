@@ -50,7 +50,7 @@ MV.SPARK='rbxasset://textures/particles/sparkles_main.dds'
 MV.SMOKE='rbxasset://textures/particles/smoke_main.dds'
 MV.FIRE='rbxasset://textures/particles/fire_main.dds'
 MV.NEAR=340 -- studs: anything farther is drawn this far out on its own line of sight
-MV.STAR_PX=58 -- the glint's size on screen, px (it swells as the fall nears)
+MV.STAR_PX=76 -- the glint's size on screen, px (it swells as the fall nears)
 MV.MARK={NEAR=60,FAR=150,star=1.3,beam=1.6,top=700}
 MV.WHITE=Color3.new(1,1,1)
 MV.CHARCOAL=Color3.fromRGB(46,40,38)
@@ -211,11 +211,11 @@ function MV:starGui(rec)
  if rec.star then return rec.star end
  local anchor=part(rec.holder,'MeteorStar',Vector3.one*.1,rec.hot);anchor.Transparency=1
  local bb=Instance.new('BillboardGui');bb.Name='Glint';bb.Adornee=anchor;bb.LightInfluence=0;bb.AlwaysOnTop=false
- bb.Brightness=3;bb.MaxDistance=1e5;bb.Size=UDim2.fromOffset(MV.STAR_PX,MV.STAR_PX);bb.ResetOnSpawn=false
+ bb.Brightness=3;bb.MaxDistance=1e5;bb.Size=UDim2.fromOffset(MV.STAR_PX,MV.STAR_PX);bb.ResetOnSpawn=false;bb.ClipsDescendants=false
  local glow=Instance.new('ImageLabel');glow.Name='Glow';glow.BackgroundTransparency=1;glow.AnchorPoint=Vector2.new(.5,.5)
- glow.Position=UDim2.fromScale(.5,.5);glow.Size=UDim2.fromScale(.8,.8);glow.Image=MV.GLOW;glow.ImageColor3=rec.color;glow.ImageTransparency=1;glow.Parent=bb
+ glow.Position=UDim2.fromScale(.5,.5);glow.Size=UDim2.fromScale(1.7,1.7);glow.Image=MV.GLOW;glow.ImageColor3=rec.color;glow.ImageTransparency=1;glow.ZIndex=1;glow.Parent=bb
  local star=Instance.new('ImageLabel');star.Name='FourPointStar';star.BackgroundTransparency=1;star.AnchorPoint=Vector2.new(.5,.5)
- star.Position=UDim2.fromScale(.5,.5);star.Size=UDim2.fromScale(1,1);star.Image=MV.STAR;star.ImageColor3=rec.hot;star.ImageTransparency=1;star.Parent=bb
+ star.Position=UDim2.fromScale(.5,.5);star.Size=UDim2.fromScale(1,1);star.Image=MV.STAR;star.ImageColor3=rec.hot;star.ImageTransparency=1;star.ZIndex=2;star.Parent=bb
  bb.Parent=anchor
  rec.star={anchor=anchor,bb=bb,img=star,glow=glow}
  return rec.star
@@ -233,7 +233,8 @@ function MV:glint(rec,age,span,cam,now)
  local px=MV.STAR_PX*(.5+.5*u+.3*flick)*inK
  s.bb.Size=UDim2.fromOffset(px,px)
  s.img.ImageTransparency=1-math.clamp(inK*(.3+.7*flick),0,1)
- s.glow.ImageTransparency=1-math.clamp(inK*(.15+.35*flick),0,.6)
+ -- (Its halo is the meteor's colour and strong: a white flare alone is lost on white cloud.)
+ s.glow.ImageTransparency=1-math.clamp(inK*(.45+.4*flick),0,.85)
  s.img.Rotation=age*8
  s.bb.Enabled=true
  if not rec.tink then rec.tink=1;self:sound('meteor_glint',nil,{level=.55,pitch=1}) end
@@ -415,7 +416,7 @@ function MV:meteorite(rec)
  local h=rec.holder
  local model=Instance.new('Model');model.Name='Meteorite'
  local stone=MV.CHARCOAL:Lerp(rec.deep,.3)
- local core=part(model,'Core',Vector3.one*2.6,stone,Enum.Material.Basalt,Enum.PartType.Ball)
+ local core=part(model,'Core',Vector3.one*3.2,stone,Enum.Material.Basalt,Enum.PartType.Ball)
  local r=self.random
  for i=1,5 do
   local s=r:NextNumber(1.1,1.9)
@@ -432,13 +433,16 @@ function MV:meteorite(rec)
  model.PrimaryPart=core
  rec.offsets={}
  for _,p in ipairs(model:GetChildren()) do if p:IsA('BasePart') then rec.offsets[p]=p.CFrame end end
- local glow=Instance.new('BillboardGui');glow.Name='Glow';glow.Size=UDim2.fromScale(8,8);glow.LightInfluence=0;glow.Adornee=core;glow.MaxDistance=300
+ local glow=Instance.new('BillboardGui');glow.Name='Glow';glow.Size=UDim2.fromScale(12,12);glow.LightInfluence=0;glow.Adornee=core;glow.MaxDistance=300
  local dot=Instance.new('ImageLabel');dot.BackgroundTransparency=1;dot.Size=UDim2.fromScale(1,1);dot.Image=MV.GLOW;dot.ImageColor3=rec.color;dot.ImageTransparency=.55;dot.Parent=glow
  glow.Parent=core
  local light=Instance.new('PointLight');light.Color=rec.color;light.Range=16;light.Brightness=2.5;light.Shadows=false;light.Parent=core
  local embers=emitter(core,{light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,.22,1,0),life={1.2,2.4},speed={1,3},accel=Vector3.new(0,3,0),spread=Vector2.new(40,40),
   shape=Enum.ParticleEmitterShape.Sphere})
  embers.Rate=self:reduced() and 2 or 6;embers.Enabled=true
+ local plume=emitter(core,{texture=MV.SMOKE,color=ColorSequence.new(Color3.fromRGB(110,102,100),Color3.fromRGB(170,164,160)),size=nseq(0,1.6,1,6),tr=nseq(0,.55,1,1),
+  life={3.5,5},speed={4,7},drag=.3,accel=Vector3.new(0,1.5,0),spread=Vector2.new(8,8),rot=25,influence=1})
+ plume.Rate=self:reduced() and 1.5 or 4;plume.Enabled=true
  model.Parent=h
  rec.model=model;rec.cracks=cracks;rec.mlight=light;rec.mdot=dot;rec.restAt=0;rec.settle=0
  self:placeMeteorite(rec)
@@ -538,7 +542,8 @@ function MV:raise(rec)
    local heart=part(rec.holder,'MeteorHeart',Vector3.new(.9,.3,.9),rec.hot,Enum.Material.Neon)
    local a0=Instance.new('Attachment');a0.Name='Arc';a0.Parent=heart
    local c={parts=parts,base=base,pos=mid,rot=CFrame.new(),heart=heart,heartRel=CFrame.new(0,-h*.5,0),arc=a0,h=h,
-    vel=Vector3.new((mx-at.X)*r:NextNumber(.4,1.1),r:NextNumber(20,34),(mz-at.Z)*r:NextNumber(.4,1.1)),
+    vel=float and Vector3.new((mx-at.X)*r:NextNumber(1.6,3)+r:NextNumber(-6,6),r:NextNumber(12,36),(mz-at.Z)*r:NextNumber(1.6,3)+r:NextNumber(-6,6))
+     or Vector3.new((mx-at.X)*r:NextNumber(.4,1.1),r:NextNumber(20,34),(mz-at.Z)*r:NextNumber(.4,1.1)),
     axis=r:NextUnitVector(),spin=r:NextNumber(2,5),drift=r:NextNumber(.2,.5),phase=r:NextNumber(0,6),freq=r:NextNumber(.6,1.1),born=os.clock()}
    if not float then
     -- (Its place in the ring: the angle it lies at, a radius and a height.)
@@ -549,18 +554,19 @@ function MV:raise(rec)
     trail.Color=ColorSequence.new(rec.hot,rec.color);trail.Transparency=nseq(0,.2,1,1);trail.WidthScale=nseq(0,1,1,0);trail.Parent=heart
     heart.Size=Vector3.new(1.1,1.1,1.1);heart.Shape=Enum.PartType.Ball
    end
+   if float and #rec.chunks%3==0 then local l=Instance.new('PointLight');l.Color=rec.color;l.Range=9;l.Brightness=1.6;l.Shadows=false;l.Parent=heart end
    table.insert(rec.chunks,c)
   end
  end
  rec.tilt=tilt
  -- The air round them.
- local air=part(rec.holder,'MeteorAir',Vector3.new(R*2.4,12,R*2.4),rec.color);air.Transparency=1;air.Position=at+Vector3.yAxis*9
+ local air=part(rec.holder,'MeteorAir',float and Vector3.new(R*4.4,16,R*4.4) or Vector3.new(R*2.4,12,R*2.4),rec.color);air.Transparency=1;air.Position=at+Vector3.yAxis*(float and 11 or 9)
  if float then
-  local motes=emitter(air,{light=1,color=ColorSequence.new(MV.WHITE,rec.color),size=nseq(0,.12,.5,.22,1,0),life={1.4,3},speed={.3,1.2},drag=.5,
+  local motes=emitter(air,{light=1,color=ColorSequence.new(MV.WHITE,rec.color),size=nseq(0,.2,.5,.4,1,0),life={1.4,3},speed={.3,1.2},drag=.5,
    shape=Enum.ParticleEmitterShape.Box,rot=60})
-  motes.Rate=self:reduced() and 6 or 22;motes.Enabled=true
+  motes.Rate=self:reduced() and 10 or 40;motes.Enabled=true
   rec.arcs={}
-  for i=1,(self:reduced() and 3 or 6) do
+  for i=1,(self:reduced() and 4 or 9) do
    local beam=Instance.new('Beam');beam.Name='Sizzle'..i;beam.FaceCamera=true;beam.Segments=14;beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=4
    beam.Color=ColorSequence.new(MV.WHITE,rec.color);beam.Enabled=false;beam.Parent=air
    table.insert(rec.arcs,{beam=beam,nextAt=0})
@@ -620,14 +626,14 @@ function MV:hold(rec,dt,now)
      local c2=rec.chunks[r:NextInteger(1,#rec.chunks)]
      if c2~=c1 then local d=(c2.pos-c1.pos).Magnitude;if d<bd and d>2 then best,bd=c2,d end end
     end
-    if best and bd<16 then
+    if best and bd<20 then
      a.beam.Attachment0=c1.arc;a.beam.Attachment1=best.arc;a.beam.Enabled=true
      if r:NextNumber()<.25 then self:sound('crystal_electric',c1.pos,{level=.35,pitch=r:NextNumber(1.1,1.5)}) end
     else a.beam.Enabled=false end
    end
    if a.beam.Enabled then
     a.beam.CurveSize0=r:NextNumber(-3,3);a.beam.CurveSize1=r:NextNumber(-3,3)
-    a.beam.Width0=r:NextNumber(.06,.28);a.beam.Width1=r:NextNumber(.06,.28)
+    a.beam.Width0=r:NextNumber(.2,.6);a.beam.Width1=r:NextNumber(.2,.6)
     local tr=r:NextNumber(0,.35)
     a.beam.Transparency=nseq(0,tr,.5,math.min(1,tr+r:NextNumber(0,.3)),1,tr)
    end
@@ -755,7 +761,7 @@ function MV:after(rec,t,now,dt,cam)
  if rec.model and rec.mlight and not rec.flying then
   local pulse=.5+.5*math.sin(now*2.4+rec.seed)
   rec.mlight.Brightness=1.8+1.4*pulse
-  rec.mdot.ImageTransparency=.62-.15*pulse
+  rec.mdot.ImageTransparency=.45-.17*pulse
  end
  self:shardsStep(rec,t,now)
  -- The held rock.
