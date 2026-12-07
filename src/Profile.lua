@@ -187,6 +187,8 @@ function P.validate(p,uid)
  if p.modsSeen~=nil and (not integer(p.modsSeen) or p.modsSeen<0 or p.modsSeen>65535) then return false,'Invalid ore modifier log' end
  -- (Geode dust by ore, Shops.DUST. Optional; made by the first geode.)
  local dustOK,dustError=Shops.validateDust(p.geodeDust);if not dustOK then return false,dustError end
+ -- (Meteorites by kind, Shops.ROCKS. Optional; made by the first one picked up.)
+ local rockOK,rockError=Shops.validateMeteorites(p.meteorites);if not rockOK then return false,rockError end
  -- (The plot's ore shelf, Config.PlotDisplays: the biggest gem you have dug
  -- of each ore, Amber to Diamond, in kg; 0 = none yet. Optional.)
  if p.oreBest~=nil then

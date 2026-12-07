@@ -700,6 +700,15 @@ STAKES.stakes4=function(m,c)
 end
 MAKE.Beacons=function(m,c,e) (STAKES[e.id] or STAKES.stakes1)(m,c,e) end
 
+-- Filters (sieve1..4, the meteors' "finer vacuum"): a cartridge. A lit core
+-- shows between three bands of its colour, dark caps, a steel port on top.
+MAKE.Filter=function(m,c)
+ post(m,1.3,2.9,at(0,0,0),tint(c,.55),NEON)
+ for i=-1,1 do post(m,2,.62,at(0,i*.86,0),c) end
+ post(m,2.2,.5,at(0,1.55,0),DARK);post(m,2.2,.5,at(0,-1.55,0),DARK)
+ post(m,.8,.5,at(0,2,0),STEEL_D)
+end
+
 ------------------------------------------------------------------ out
 function A.model(e)
  local m=Instance.new('Model')
@@ -710,7 +719,7 @@ function A.model(e)
 end
 -- Where the camera stands (radians round the thing from its front, toward
 -- its right) and how high (the rise over the run).
-local ANGLE={Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scanner=.7,Tether=.9,Beacons=.5}
+local ANGLE={Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scanner=.7,Tether=.9,Beacons=.5,Filter=.5}
 local TILT={Rotors=.3,Tether=.34,Boots=.42,Vacuum=.34,Scanner=.36}
 function A.angle(e) return ANGLE[e.slot or ''] or .5 end
 function A.tilt(e) return TILT[e.slot or ''] or .3 end

@@ -2447,6 +2447,15 @@ task.spawn(function()
  local ok,err=pcall(Presentation.Artifacts.start,{parent=localFX,audio=soundscape,reduced=CrystalImpactView.reducedMotion})
  if not ok then warn('[Artifacts] '..tostring(err)) end
 end)
+-- Meteors (Presentation.Meteors, MeteorView; Shops.Meteors): the glint, the
+-- fall, the impact, the meteorite, the meteor rock, a Comet's or Nebula's
+-- hanging chunks (handed to the dig field's piles, pickupView.dig) and the
+-- marker beam (Shops.SkyStation's pad star in the meteor's colour).
+task.spawn(function()
+ local ok,err=pcall(Presentation.Meteors.new,{parent=localFX,player=player,meteors=Shops.Meteors,shops=Shops,flat=Shops.Flat,dig=DigCubeView.DigCube,
+  field=pickupView.dig,audio=soundscape,beat=cameraBeat,reduced=CrystalImpactView.reducedMotion,sky=Shops.SkyStation})
+ if not ok then warn('[Meteors] '..tostring(err)) end
+end)
 -- The ore spires: a cluster of giant ore crystals in every ore biome
 -- (Presentation.Spires; scenery, the rock under them is never dug).
 task.spawn(function()

@@ -230,6 +230,8 @@ S.GEAR={
  {id='backpack',hidden=true,tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=20,cost=80,growth=1.5,value=function(l) return 100+100*l end}, -- (value(0) is the starting bag, Cards.BASE_CAPACITY: 300 until Dec 4)
  {id='reach',hidden=true,tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
  {id='mouth',hidden=true,tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
+ -- (The Filters' stat, S.THINGS sieve1..4: extra dust, percent; nothing on the ladder.)
+ {id='sieve',hidden=true,tab='Vacuum',title='Filter',blurb='More dust',stat='Dust',unit='%',icon='suction',color={255,150,90},max=0,cost=1,growth=1,value=function(l) return 0 end},
  {id='rope',hidden=true,tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
  -- The endless ladder (owner, Dec 3: "work on endless ladder";
  -- docs/FINAL_LOOP.md 4.1). Bee Swarm's money never runs out of things to
@@ -319,7 +321,7 @@ S.STORE_BY_ID={};for i,st in ipairs(S.STORES) do st.index=i;S.STORE_BY_ID[st.id]
 -- timy". So the things are tech: a Vacuum Cell, Magnetic Boots, a Pocket
 -- Scanner, a Tether Reel, Survey Beacons. Ids and numbers are as they were;
 -- the slots Scale, Lasso and Stakes are Scanner, Tether and Beacons.)
-S.SLOTS={'Pickaxe','Dig tool','Vacuum','Backpack','Boots','Drill bits','Rotors','Scanner','Tether','Beacons','Javelin'}
+S.SLOTS={'Pickaxe','Dig tool','Vacuum','Filter','Backpack','Boots','Drill bits','Rotors','Scanner','Tether','Beacons','Javelin'}
 S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 -- Pickaxes: power multiplies every blow (fewer blows a cell); shape is what
 -- else a breaking blow takes with it (Server scene.pickShape: 'one', a
@@ -359,6 +361,13 @@ S.THINGS={
  thing('vac2','Advanced','Vacuum','Vortex Tank',2000,'reach',{reach=27,mouth=80},{64,196,222},'suction','Reach',' studs','Reaches 27 studs, 80° wide'),
  thing('vac3','Expert','Vacuum','Cyclone Turbine',400000,'reach',{reach=30,mouth=90},{255,96,132},'suction','Reach',' studs','Reaches 30 studs, 90° wide'),
  thing('vac4','Master','Vacuum','Storm Core',12000000,'reach',{reach=33,mouth=100},{120,150,255},'suction','Reach',' studs','Reaches 33 studs, 100° wide'),
+ -- Filters (owner, Dec 6: "some upgrades should include like finer vacuum
+ -- +10% dust etc."): more of every dust, the geodes' and the meteors'
+ -- (S.dustBonus; Server scene.geodeDust, scene.meteorDust).
+ thing('sieve1','Basic','Filter','Fine Mesh',600,'sieve',{sieve=10},{214,206,190},'suction','Dust','%','+10% dust'),
+ thing('sieve2','Advanced','Filter','Nano Filter',12000,'sieve',{sieve=25},{255,150,90},'suction','Dust','%','+25% dust'),
+ thing('sieve3','Expert','Filter','Cyclone Filter',900000,'sieve',{sieve=50},{255,78,190},'suction','Dust','%','+50% dust'),
+ thing('sieve4','Master','Filter','Star Sieve',40000000,'sieve',{sieve=100},{80,210,255},'suction','Dust','%','+100% dust'),
  -- Backpacks (was Big Backpack).
  thing('bag1','Basic','Backpack','Storage Pod',100,'backpack',{backpack=400},{214,190,140},'backpack','Bag','','Holds 400 rock'),
  thing('bag2','Basic','Backpack','Field Pack',450,'backpack',{backpack=600},{150,110,255},'backpack','Bag','','Holds 600 rock'),
@@ -436,25 +445,68 @@ S.GEAR_BY_ID={};for _,entry in ipairs(S.GEAR) do S.GEAR_BY_ID[entry.id]=entry en
 -- the profile keeps it (geodeDust, by ore, DigCube.ORES order) across
 -- prestige. Some things in the Advanced, Expert and Master Shops cost dust
 -- as well as money (`dust`: which ore, how much). The Basic Shop costs none.
+-- (Dec 6, meteors: Meteors. Three more dusts, 6 to 8, vacuumed out of the
+-- rock where a meteor lands rather than burst from a geode: owner, "meteor
+-- dust (functions as any other dust, but instead of getting from ores you
+-- vacuum it)". `from` says where each comes from on the shop's note.)
 S.DUST={
- {name='Amber',color={255,153,20}},
- {name='Ruby',color={226,62,78}},
- {name='Quartz',color={97,177,224}},
- {name='Violet',color={152,98,222}},
- {name='Diamond',color={236,226,246}},
+ {name='Amber',color={255,153,20},from='Amber geodes'},
+ {name='Ruby',color={226,62,78},from='Ruby geodes'},
+ {name='Quartz',color={97,177,224},from='Quartz geodes'},
+ {name='Violet',color={152,98,222},from='Violet geodes'},
+ {name='Diamond',color={236,226,246},from='Diamond geodes'},
+ {name='Meteor',color={255,120,48},from='vacuum meteor rock',meteor=1},
+ {name='Nebula',color={255,78,190},from='vacuum nebula meteor rock',meteor=2},
+ {name='Comet',color={80,210,255},from='vacuum comet rock',meteor=3},
 }
+-- Recipes (owner, Dec 6: "this dust ALONG with the other dust is used for
+-- recipes for items ... all shops should have a few just straight cash
+-- items. but as you progress, more require different combiniations of DUST
+-- to get good items. this requires some luck"). Each is a list of {dust,
+-- amount}; `rock` is a meteorite it takes as well (S.ROCKS: 1 Meteorite, 2
+-- Nebula, 3 Comet). The Basic Shop is all cash; about half of the Advanced
+-- Shop takes one dust (meteor dust for two); the Expert Shop's good things
+-- take two dusts, a geode's and a meteor's; the Master Shop's three, and
+-- the best of them a meteorite. Nebula and Comet meteors are the rare ones
+-- (Meteors.KINDS weight), so the top of every line waits on the sky.
 S.DUST_COST={
  -- Advanced
- pick4={2,500},pick5={3,1000},boots4={1,400},bag4={1,300},bits4={2,600},scale4={3,500},
+ pick4={{2,500}},pick5={{3,1000},{6,150}},boots4={{1,400}},bag4={{1,300}},bits4={{2,600},{6,120}},scale4={{3,500}},
+ sieve2={{6,200}},
  -- Expert
- pick6={4,1500},pick7={3,2000},boots5={2,1000},bits6={2,2000},bag6={1,1200},scale6={3,1500},vac3={4,800},
+ pick6={{4,1500},{6,300}},pick7={{3,2000},{7,200}},boots5={{2,1000},{6,250}},bits6={{2,2000},{7,150}},bag6={{1,1200},{6,250}},
+ scale6={{3,1500},{4,500}},vac3={{4,800},{6,300}},sieve3={{4,800},{7,300}},
  -- Master
- pick8={5,2500},pick9={5,5000},pick10={5,10000},boots6={4,3000},bits8={4,5000},bag8={3,4000},scale8={2,5000},vac4={5,2000},
+ pick8={{5,2500},{7,400},{6,600}},pick9={{5,5000},{8,300},{4,2000}},pick10={{5,10000},{8,800},{7,800},rock=3},
+ boots6={{4,3000},{8,200},{6,500}},bits8={{4,5000},{7,600},{6,800},rock=2},bag8={{3,4000},{6,1000},{7,300}},
+ scale8={{2,5000},{8,400},{6,600},rock=1},vac4={{5,2000},{7,500},{6,800}},sieve4={{5,2000},{8,500},{7,400},rock=3},
 }
-for id,d in pairs(S.DUST_COST) do local e=S.GEAR_BY_ID[id];if e then e.dust={ore=d[1],amount=d[2]} end end
+for id,d in pairs(S.DUST_COST) do
+ local e=S.GEAR_BY_ID[id]
+ if e then
+  e.dust={};for _,x in ipairs(d) do table.insert(e.dust,{ore=x[1],amount=x[2]}) end
+  e.rock=d.rock
+ end
+end
 function S.dust(p,ore) local d=p and p.geodeDust;local n=type(d)=='table' and d[ore];return type(n)=='number' and n or 0 end
 function S.dustName(ore) local d=S.DUST[ore];return d and d.name..' Dust' or 'Dust' end
-function S.dustShort(e,p) return e.dust and math.max(0,e.dust.amount-S.dust(p,e.dust.ore)) or 0 end
+function S.dustFrom(ore) local d=S.DUST[ore];return d and d.from or '' end
+-- All the dust a recipe still lacks (0: none).
+function S.dustShort(e,p)
+ local short=0
+ for _,d in ipairs(e.dust or {}) do short+=math.max(0,d.amount-S.dust(p,d.ore)) end
+ return short
+end
+-- The first dust a recipe lacks and how much (nil, 0: none).
+function S.dustMissing(e,p)
+ for _,d in ipairs(e.dust or {}) do
+  local short=d.amount-S.dust(p,d.ore)
+  if short>0 then return d.ore,short end
+ end
+ return nil,0
+end
+-- The Filters' extra dust, percent (S.THINGS sieve1..4).
+function S.dustBonus(p) return S.gearValue(p,'sieve') end
 function S.addDust(p,ore,n)
  if not S.DUST[ore] or type(n)~='number' or n<=0 then return 0 end
  n=math.floor(n)
@@ -462,6 +514,38 @@ function S.addDust(p,ore,n)
  for i=#p.geodeDust+1,#S.DUST do p.geodeDust[i]=0 end
  p.geodeDust[ore]=math.min(1e9,(p.geodeDust[ore] or 0)+n)
  return n
+end
+-- Meteorites (Meteors): the stone a meteor leaves where it lands, picked up
+-- once by each player near it and kept by kind across prestige
+-- (profile.meteorites). The best recipes take one (`rock`).
+S.ROCKS={
+ {name='Meteorite',color={255,120,48}},
+ {name='Nebula Meteorite',color={255,78,190}},
+ {name='Comet Meteorite',color={80,210,255}},
+}
+function S.meteorites(p,kind) local m=p and p.meteorites;local n=type(m)=='table' and m[kind];return type(n)=='number' and n or 0 end
+function S.addMeteorite(p,kind,n)
+ if not S.ROCKS[kind] then return 0 end
+ n=math.floor(n or 1)
+ if n<=0 then return 0 end
+ p.meteorites=type(p.meteorites)=='table' and p.meteorites or {}
+ for i=#p.meteorites+1,#S.ROCKS do p.meteorites[i]=0 end
+ p.meteorites[kind]=math.min(1e6,(p.meteorites[kind] or 0)+n)
+ return n
+end
+function S.validateMeteorites(m)
+ if m==nil then return true end
+ if type(m)~='table' or #m>#S.ROCKS then return false,'Invalid meteorites' end
+ for k,v in pairs(m) do if type(k)~='number' or k<1 or k>#m or k%1~=0 or not integer(v) or v>1e6 then return false,'Invalid meteorites' end end
+ return true
+end
+function S.rockShort(e,p) return e.rock and math.max(0,1-S.meteorites(p,e.rock)) or 0 end
+-- Why a recipe cannot be paid yet (nil: it can).
+function S.recipeWhy(e,p)
+ local ore,short=S.dustMissing(e,p)
+ if ore then return 'Need '..short..' more '..S.dustName(ore) end
+ if S.rockShort(e,p)>0 then return 'Need a '..S.ROCKS[e.rock].name end
+ return nil
 end
 function S.validateDust(d)
  if d==nil then return true end
@@ -575,10 +659,14 @@ function S.buyGear(p,id,level,tx,expectedRun,count,store,drones)
  count=integer(count) and math.clamp(count,1,most) or 1
  local first=S.gearPrice(entry,owned)
  if S.balance(p,'Quartz')<first then return false,'Need $'..first end
- -- (Geode dust: a one-time thing, so one level.)
- local short=S.dustShort(entry,p)
- if short>0 then return false,'Need '..short..' more '..S.dustName(entry.dust.ore) end
- if entry.dust then p.geodeDust[entry.dust.ore]-=entry.dust.amount;count=1 end
+ -- (A recipe, dust and a meteorite: a one-time thing, so one level.)
+ local why=S.recipeWhy(entry,p)
+ if why then return false,why end
+ if entry.dust or entry.rock then
+  for _,d in ipairs(entry.dust or {}) do p.geodeDust[d.ore]-=d.amount end
+  if entry.rock then p.meteorites[entry.rock]-=1 end
+  count=1
+ end
  local cost,bought=0,0
  while bought<count and owned+bought<most do
   local price=S.gearPrice(entry,owned+bought)

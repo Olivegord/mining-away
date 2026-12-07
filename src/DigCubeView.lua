@@ -29,6 +29,7 @@ local DigCube=require('./DigCube')
 local StrikeArt=RoleEffectView and RoleEffectView.StrikeArt or nil
 local RockChunks=require('./RockChunks')
 local DigVacuum=require('./DigVacuum')
+DigVacuum.useDigCube(DigCube)
 local GemTether=require('./GemTether')
 RockChunks.wedges=DigCube.polyWedges
 local ROCK,ROCK_VARIANT=DigCube.rockLook()
@@ -229,9 +230,24 @@ ROLE_FX.O={proxy={tone=C3(25,12,45),cap=.5,mesh={}},carve=true,
    {smoke=true,color=C3(60,40,70),tr={.75,1},size={.8,2.2},speed={.5,1.2},life={.8,1.3},rate=8,accel=2,most=10,stop=1.5}}},
  spray={{color={C3(255,255,255),C3(255,90,220),C3(110,60,255)},tr={0,1},size={.24,0},speed={30,64},life={.6,1.2},drag=1,accel=-24,spread=40,count=36,light=1}},
  sounds={{cue='crystal_split',rock=9}},quake=true,light=true,hold='heavy',lift=2,speed=1.6}
+-- A meteor's crater (DigCube Meteor, Meteors; Dec 6): its rock is blown up
+-- and out, glowing hot at first and smoking, with orange embers; MeteorView
+-- draws the fireball, the flash and the dust ring over it. A Nebula's or
+-- Comet's crater (DigCube MeteorHold) breaks with no rubble of its own:
+-- MeteorView lifts its rock into the air as chunks, and they become the
+-- rubble when they come down (Field.meteorPile).
+ROLE_FX.F={proxy={tone=C3(60,30,20),cap=.6,mesh={}},
+ rubble={per=1.6,min=1,max=6,count=34,up={34,50},out={18,30},spin={6,14},dark={.45,.6},near=.4,dcap=.85,scorch=C3(52,24,14),pattern='blast',
+  trail={{color={C3(255,240,214),C3(255,120,48)},tr={0,1},size={.2,0},speed={1,3},life={.3,.7},rate=24,accel=-8,most=14,stop=1.4,light=1},
+   {smoke=true,color=C3(58,46,42),tr={.7,1},size={.7,2},speed={.5,1},life={.7,1.2},rate=10,accel=2,most=12,stop=1.6}}},
+ spray={{color={C3(255,250,236),C3(255,140,60),C3(120,36,12)},tr={0,1},size={.26,0},speed={36,70},life={.7,1.4},drag=.7,accel=-30,spread=75,count=44,light=1},
+  {smoke=true,color=C3(120,104,96),tr={.55,1},size={2.4,6},speed={2,6},life={1.2,2},drag=1.2,accel=1.6,spread=180,count=10}},
+ sounds={{cue='crystal_split',rock=9}},quake=true,light=true,hold='heavy',lift=1.8,speed=1.8}
+ROLE_FX.Q={proxy={cap=0,mesh={}},rubble={per=1,min=0,max=0,count=0,up={0,0},out={0,0},spin={0,0},dark={0,0},near=0,dcap=0},
+ sounds={},hold='piece',lift=1,speed=1}
 V.ROLE_FX=ROLE_FX
 for code,fx in pairs(ROLE_FX) do fx.code=code end
-local BIG_ATTACK={C=true,P=true,A=true,Y=true,J=true,O=true,W=true}
+local BIG_ATTACK={C=true,P=true,A=true,Y=true,J=true,O=true,W=true,F=true}
 -- Chunk bulk (cube root of its volume, studs): tiny ~4, medium ~6,
 -- large ~7.5, huge ~9. Big formations shake hard; large ones also pause.
 local BIG_BULK=8
@@ -1360,7 +1376,15 @@ end
 function V:claim(entry: any,f: any)
  f.dust=entry;f.claimedEver=true;table.insert(entry.frags,f)
  if not entry.keeper then entry.keeper=f;f.keeper=true end
+ -- Meteor rubble (Server scene.meteorAt; Meteors.TINT) wears its meteor's colour.
+ local mc=entry.meteor
+ if mc and not f.meteorTint then
+  f.meteorTint=true
+  for _,q in ipairs(f.parts) do q.part.Color=q.part.Color:Lerp(mc,V.METEOR_TINT) end
+  if f.hot then f.hot.to=f.hot.to:Lerp(mc,V.METEOR_TINT) end
+ end
 end
+V.METEOR_TINT=.42
 -- A resting piece drops when the rock under it is dug away (checked every
 -- REST_CHECK, only after a break in this view), falling to the new surface.
 function V:restOnRock(f: any,now: number)
@@ -1443,6 +1467,22 @@ function V:dustPebble(entry: any,now: number)
   if #parts>0 then
    local pos=base.Position
    local f={parts=parts,settled=true,base=base,settledAt=now,k=1,scale=1,at=now,T=0,wait=0,born=now,
+    pos=pos,clear=0,axis=Vector3.xAxis,turn=0,from=pos,land=pos,hop=0,out=Vector3.xAxis,floor=ground}
+   self:claim(entry,f);table.insert(self.frags,f)
+  end
+ end
+end
+-- Pieces built elsewhere (MeteorView's fallen chunks) join a pile of this
+-- view as its rubble: each {parts={{part,size,rel}},base=CFrame}, lying
+-- still where it came down, collected by the vacuum like any piece.
+function V:adoptPieces(entry: any,list: {any})
+ local now=os.clock()
+ for _,c in ipairs(list) do
+  if c.parts and #c.parts>0 then
+   for _,q in ipairs(c.parts) do q.part.Parent=self.fx end
+   local pos=c.base.Position
+   local ground=self:surfaceY(pos) or pos.Y
+   local f={parts=c.parts,settled=true,base=c.base,settledAt=now,k=1,scale=1,at=now,T=0,wait=0,born=now,
     pos=pos,clear=0,axis=Vector3.xAxis,turn=0,from=pos,land=pos,hop=0,out=Vector3.xAxis,floor=ground}
    self:claim(entry,f);table.insert(self.frags,f)
   end
@@ -4529,6 +4569,9 @@ function V:addDust(part: Instance,live: boolean)
  local now=os.clock()
  local entry={part=part,owner=part:GetAttribute('Owner'),units=count,initial=count,frags={},born=live and now or now-10,flown=0,at=part.Position,
   total=part:GetAttribute('Units0') or count,frac=tonumber(part:GetAttribute('TookFrac')) or 0,bornAt=tonumber(part:GetAttribute('Born')),life=tonumber(part:GetAttribute('Life'))}
+ -- (Meteor rock's rubble: its meteor's colour, Server scene.meteorAt.)
+ local mc=part:GetAttribute('MeteorColor')
+ if typeof(mc)=='Color3' then entry.meteor=mc end
  -- (cut short by the server when you have too many lying: DigCube.RUBBLE_PILES)
  part:GetAttributeChangedSignal('Life'):Connect(function() entry.life=tonumber(part:GetAttribute('Life')) or entry.life end)
  if live then
@@ -4559,6 +4602,13 @@ function V:addDust(part: Instance,live: boolean)
   end
  end
  self.dust[part]=entry
+ -- A Nebula's or Comet's held rock came down here (Server scene.meteorFall):
+ -- the chunks MeteorView drew falling become this pile's pieces.
+ local hook=field and field.meteorPile
+ if hook and part:GetAttribute('MeteorId') then
+  local ok,err=pcall(hook,self,part,entry)
+  if not ok then warn('[Meteors] pile: '..tostring(err)) end
+ end
  table.insert(self.connections,part:GetAttributeChangedSignal('Count'):Connect(function()
   entry.units=part:GetAttribute('Count') or 0
  end))
@@ -4661,6 +4711,8 @@ function V:rubbleArrive(f: any,target: Vector3,now: number)
   for _,g in ipairs(entry.frags) do if g~=f and not g.dead then last=false;break end end
  end
  if last then self:rubbleSpark(target,color,big and 5 or 3) end
+ -- (Meteor rubble: a spark of its meteor's colour with every piece in.)
+ if entry and entry.meteor and not self:reduced() then self:rubbleSpark(target,entry.meteor,last and 4 or 1) end
  if not mine or not self.ctx.audio then return end
  local chain=self.gulp
  if not chain or now-chain.at>.8 then chain={n=0,at=now};self.gulp=chain end

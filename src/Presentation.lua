@@ -1221,6 +1221,7 @@ local cameraBeats={
  Slam={.36,.40,.014,true,95}, Blast={.30,.46,.018,true,110}, Pop={.05,.14,.02},
  CompactorGrip={.08,.17,.017}, CompactorPress={.17,.25,.021,true}, CompactorEject={.20,.27,.016,true},
  DroneShot={.025,.11,.020}, SentryShot={.04,.15,.027}, DroneDeath={.07,.19,.034},
+ Meteor={.42,.55,.016,true,150}, -- (a meteor landing, MeteorView)
 }
 local function cameraListener(camera,player)
  local character=player and player.Character

@@ -30,6 +30,22 @@ Read:
 8. "Patterned dot effect" is the halftone of `Flat.depth`. Main surfaces (title bars, buttons that act, the card a thing stands on, the loading bar) wear it. My reading of "most main ui": not small buttons, cells or rows.
 9. The loading screen is the new UI: one strong colour with dots, the name as inked words, one chunky bar, white inked words.
 10. No ViewportFrame turns or bobs: gear shops, Shell Shop, Drone Bay. Each thing stands still at its own best angle.
+## December 6 (meteors) — stars glint, meteors slam down; meteorites and meteor dust; dust recipes in the shops
+
+"add meteors. they should fall from the sky. how it should look is somewhere random in the sky a glint spawns (use the drone mining lens flare ASSET not something custom) it will nto actually appear in the sky -- for low end devices it needs to be near. but use trickery and moving it so that it APPEARS like a distant star. it flickers for a littel bit, then a beam spawns there and it slams into the ground with many layered particles and some new sounds and a flash and a blur effect. the meteor landed! you can pick it up as an itme, and also the rock around it is modified so it drops meteor dust (functions as any other dust, but instead of getting from ores you vacuum it)"
+
+"this dust ALONG with the other dust is used for recipes for items (just more things you need in shops. all shops should have a few just straight cash items. but as you progress, more require different combiniations of DUST to get good items. this requires some luck. of course, some upgrades should include like finer vacuum +10% dust etc."
+
+"anyway this system should be good, and not all metors should look the same. like for example the best meteor, when it hits splits a few cells into voronoi chunks (as if they are broken) and they get launced into zero gravity with some velocity and drag, so there are like chunks in the air. there should be small particle effects in this radius and also beams between random floating chunks that sizzle. when you get close, they all fall and you can vacuum."
+
+"along wiht the default meteor, and this blue meteor. add one other color with a similar cool effect"
+
+"all of them should be marked in the map with the same flare and beam as teleporters, but in the color of the metoerite"
+
+Mid-task: "record video of meteors"
+
+Read: the star is the drone mining lens flare (`MINING_STAR`), drawn a short way from the camera on the exact line to a point far up the meteor's path, so it sits where a distant star would and costs nothing; it flickers, then the beam comes down that line and the impact layers flash, particles, sound, a camera beat and a blur. The meteorite is an item each player near picks up once (kept by kind). The rock round the crater, for a while, gives that meteor's own dust when its rubble is vacuumed, counted like the geode dusts. Shops keep their plain cash items; the better gear in each takes a recipe of dusts (geode dusts and meteor dusts, the best also a meteorite), which takes luck to collect. A new Filter slot (+10% to +100% dust) is the "finer vacuum". Three looks: the common orange Meteor (a crater), the pink Nebula (its rock lifted into a slow ring that flings out and falls when you come near) and the best, the blue Comet (Voronoi chunks hanging in zero gravity with sparkles and sizzling arcs between them, falling when you come near). Each live one has the teleporter pad star and beam on the map in its colour.
+
 ## December 6 (needle) — the thing you steer in the pull's bar is a plain white bar
 
 "ok the thing you control in the bar should just be a white bar, not a star"

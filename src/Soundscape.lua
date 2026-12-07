@@ -292,6 +292,18 @@ if DOWNLOADS.ball then
 end
 -- Keep the existing Ramiel base intact and leave Nomad's prism_blast untouched.
 CUES.ramiel_blast=table.clone(CUES.prism_blast)
+-- Meteors (MeteorView; Dec 6, owner: "some new sounds"). ProSoundEffects
+-- clips in Roblox's licensed library: the glint is the crystal tink lifted
+-- high; the fall the heavy air whoosh, lower; the landing "Deep Hits Big
+-- Reverberant Booms Rumbling Tail 2" with "Avalanche Crashing 4" under it;
+-- a Comet's hanging chunks sizzle ("Electric Arcing 2") and a Nebula's
+-- ring hisses ("Fireworks Hiss 2").
+CUES.meteor_glint={id='9125869138',volume=.26,duration=.29,pitch=2.3,attack=.004,cooldown=.2,range=1e5,maxVoices=2,skipMissing=true}
+CUES.meteor_fall={id='9113077334',region={.35,1.75},volume=.62,pitch=.62,attack=.02,cooldown=.5,range=700,duration=1.4,maxVoices=2,skipMissing=true}
+CUES.meteor_boom={id='9125484367',volume=.95,attack=.003,cooldown=.4,range=900,nearDistance=60,naturalTail=true,duration=5.1,maxVoices=2,layers={'meteor_debris'},skipMissing=true,reserved=true}
+CUES.meteor_debris={id='9113217346',volume=.5,attack=.01,cooldown=.4,range=300,naturalTail=true,duration=2.8,maxVoices=2,skipMissing=true}
+CUES.meteor_sizzle={id='9114237966',volume=.34,attack=.05,range=110,skipMissing=true,hold=.4}
+CUES.meteor_hiss={id='9112780743',volume=.26,attack=.08,range=90,skipMissing=true,hold=.4}
 if DOWNLOADS.synth and DOWNLOADS.boom then
  CUES.synth_explosion={id=DOWNLOADS.synth,volume=.40,duration=6.741562,pitch=1,attack=.006,
   cooldown=.16,nearDistance=22,range=120,maxVoices=3,reserved=true,naturalTail=true,skipMissing=true}
