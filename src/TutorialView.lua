@@ -46,14 +46,18 @@ T.STEPS={
 }
 -- The buildings, by their station's Interaction, and the step that opens
 -- each (99: when the intro is done). `kiosk`: its model, greyed with it.
+-- `store`: a shop your drone cores open (Shops.STORES; owner, Dec 6: "you
+-- should not even be able to open the shop if you dont have enough
+-- drones"): shut the same way, grey with its prompt off and "NEEDS n CORES"
+-- under its name, until your cores reach it; then its colour climbs back.
 T.BUILDINGS={
  {interaction='Sell',kiosk='SellKiosk',opens=2},
  {interaction='Bay',opens=5},
  {interaction='Stock',kiosk='StockKiosk',opens=3},
  {interaction='StoreBasic',kiosk='BasicKiosk',opens=99},
- {interaction='StoreAdvanced',kiosk='AdvancedKiosk',opens=99},
- {interaction='StoreExpert',kiosk='ExpertKiosk',opens=99},
- {interaction='StoreMaster',kiosk='MasterKiosk',opens=99},
+ {interaction='StoreAdvanced',kiosk='AdvancedKiosk',opens=99,store='Advanced'},
+ {interaction='StoreExpert',kiosk='ExpertKiosk',opens=99,store='Expert'},
+ {interaction='StoreMaster',kiosk='MasterKiosk',opens=99,store='Master'},
  {interaction='Areas',opens=99},
 }
 T.GREY=Color3.fromRGB(150,150,154)
@@ -233,6 +237,9 @@ function T.new(o: any)
   -- (Dec 6: there are two sell counters, the sky one and the ground one, and
   -- only the first found was shut: every station of this kind, by its prompt.)
   for _,d in ipairs(promptsOf(b.interaction)) do if d.Parent then d.Enabled=not on end end
+  -- (A shop's sign: the cores it needs show only while it is shut.)
+  local gate=b.store and st and st:FindFirstChild('StoreTitle') and st.StoreTitle:FindFirstChild('Gate')
+  if gate then gate.Visible=on end
   -- (A kiosk that loads later is caught by the next sweep.)
   shut[b.interaction]=on and #parts>0 or nil
  end
@@ -243,6 +250,9 @@ function T.new(o: any)
   local stepNow=type(now)=='number' and now or nil
   for _,b in ipairs(T.BUILDINGS) do
    local closed=stepNow~=nil and stepNow<b.opens
+   -- (Cores not published yet: leave a shop as it is.)
+   local cores=player:GetAttribute('MA_Drones')
+   if b.store and type(cores)=='number' and not Shops.storeOpen(b.store,cores) then closed=true end
    if closed then setShut(b,true) elseif shut[b.interaction]~=nil or closed==false then setShut(b,false) end
   end
   -- (Playtest, Dec 6: the Merge Machine's presses took E beside the bay all
@@ -264,6 +274,7 @@ function T.new(o: any)
   highlight.Adornee=adornee;highlight.Enabled=adornee~=nil
  end
  player:GetAttributeChangedSignal('MA_Tutorial'):Connect(sweep)
+ player:GetAttributeChangedSignal('MA_Drones'):Connect(function() pcall(sweep) end)
  task.spawn(function() while folder.Parent do pcall(sweep);task.wait(1.5) end end)
  local function setArrow(on: boolean)
   for _,c in ipairs(chevrons) do c.model.Parent=on and folder or nil end

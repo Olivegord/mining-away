@@ -349,7 +349,7 @@ function Stands.storeStation(map,st,existing)
  station:SetAttribute('Interaction','Store'..st.id);station:SetAttribute('StoreId',st.id);station:SetAttribute('ShopKey',nil)
  for _,c in ipairs(station:GetChildren()) do if c.Name=='ShopSign' or c:IsA('SurfaceGui') then c:Destroy() end end
  local prompt=station:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
- prompt.ActionText='Shop';prompt.ObjectText=st.drones>0 and (st.title..' · '..st.drones..' drones') or st.title
+ prompt.ActionText='Shop';prompt.ObjectText=st.title
  prompt.HoldDuration=0;prompt.MaxActivationDistance=12;prompt.RequiresLineOfSight=false
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.Enabled=true;prompt.Parent=station
  -- Its name floats over the kiosk (no box: Builder Sans heavy, ink outline,
@@ -360,14 +360,15 @@ function Stands.storeStation(map,st,existing)
  for _,c in ipairs(board:GetChildren()) do c:Destroy() end
  local ink=Color3.fromRGB(26,24,30)
  local color=st.id=='Master' and Color3.fromRGB(255,206,84) or Color3.fromRGB(table.unpack(st.color)):Lerp(Color3.new(1,1,1),.15)
- local function line(text,y,h,c)
-  local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,y);t.Size=UDim2.fromScale(1,h)
+ local function line(text,y,h,c,name)
+  local t=Instance.new('TextLabel');t.Name=name or 'Name';t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,y);t.Size=UDim2.fromScale(1,h)
   t.Text=text;t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
   t.TextColor3=c;t.TextStrokeTransparency=1;t.Parent=board
   local stroke=Instance.new('UIStroke');stroke.Color=ink;stroke.Thickness=3;stroke.Parent=t
  end
  line(string.upper(st.title),0,.64,color)
- if st.drones>0 then line(st.drones..' CORES',.66,.34,Color3.new(1,1,1)) end
+ -- (Shown by each client only while its player's cores are short: TutorialView.)
+ if st.drones>0 then line('NEEDS '..st.drones..' CORES',.66,.34,Color3.new(1,1,1),'Gate') end
  return station
 end
 -- The shop buildings (owner, Dec 6: "give them all custom modeled ones based on

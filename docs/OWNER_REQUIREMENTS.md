@@ -1,3 +1,35 @@
+## December 6 (futuristic gear) — the upgrades are tech, not old-time or household things
+
+After seeing the new shop models (a hand vac, a canvas sack, a brass balance, a magnifying glass, rope lassos):
+
+"reminder that the upgrades and models are futuristic! dont do model vacuums. do like vacuum cell or something like that. or like magnetic boots"
+
+"teh scale and lassos make no sense, along with magnifiying glass. like why are they old timy"
+
+"most of them just require a rename. the models are ismple enough to pass"
+
+Read: every upgrade is a piece of future tech, in name and in shape. Most models stay and are renamed (Vacuum Cell, Vortex Tank, Storage Pod, Magnetic Boots, Plasma Spade). The old-time ones are remodelled: scales, magnifiers, the loupe and the ledger are scanners; lassos are tether reels; wooden stakes are lit beacons; the cloth sack is a pod. The slots Scale, Lasso and Stakes are Scanner, Tether and Beacons. Ids, prices and numbers do not change.
+
+## December 6 (shops, progression, dots, loading) — real models, a title bar, no drones in the gear shops, one core ladder, shut shops stay shut, dots on main UI, a new loading screen, still viewports
+
+With a screenshot of the Advanced Shop (locked at 7 of 10 cores, a Shop Vac on the stage, the "E Shop" key showing through the open screen):
+
+"1. every model in the shop makes no sense, and looks ugly 2. the main thing needs a bar 3. no buying drones in these shops 4. the second shop should not be 10 drones! rework the whole progression thing 5. the thing holding the item viewport should have a border, more of the patterned dot effects 6. the beams in the bg are super ugly if you see behind. make them a gradient where they are NOT colored in the middle -- only the ends. 7. you should not even be able to open the shop if you dont have enough drones 8. overall MOST main ui in the game needs to have the patterned dot effect 9. rework the loading screen to fit thenew ui"
+
+Then: "also dont animate the viewports, it looks laggy"
+
+Read:
+
+1. Every thing in the four gear shops is modelled again as what it is (`src/ShopArt.lua`), not a few blocks.
+2. A screen's name rides a title bar: one strong colour under the depth stack with the halftone dots at its ends (`Flat.bar`). Gear shops, Shell Shop, Shield Shop, Drone Bay.
+3. The gear shops sell no drones. A drone is bought at the Shell Shop only.
+4. One ladder of drone cores with something opening every few: Merge Machine 4, Advanced Shop 5, Ruby ground 8, Quartz 12, Expert Shop 15, Violet 20, Master Shop 25, Diamond 30. The Drone Bay says what the next cores open.
+5. The card behind a thing has an ink border and the halftone dots in from its sides (gear stage, Shell Shop cards, the bay's stage).
+6. Beams behind a thing are clear in the middle and lit only toward the ends.
+7. A shop your cores have not opened does not open: its building is grey, its prompt is off, its sign says NEEDS n CORES.
+8. "Patterned dot effect" is the halftone of `Flat.depth`. Main surfaces (title bars, buttons that act, the card a thing stands on, the loading bar) wear it. My reading of "most main ui": not small buttons, cells or rows.
+9. The loading screen is the new UI: one strong colour with dots, the name as inked words, one chunky bar, white inked words.
+10. No ViewportFrame turns or bobs: gear shops, Shell Shop, Drone Bay. Each thing stands still at its own best angle.
 ## December 6 (meteors) — stars glint, meteors slam down; meteorites and meteor dust; dust recipes in the shops
 
 "add meteors. they should fall from the sky. how it should look is somewhere random in the sky a glint spawns (use the drone mining lens flare ASSET not something custom) it will nto actually appear in the sky -- for low end devices it needs to be near. but use trickery and moving it so that it APPEARS like a distant star. it flickers for a littel bit, then a beam spawns there and it slams into the ground with many layered particles and some new sounds and a flash and a blur effect. the meteor landed! you can pick it up as an itme, and also the rock around it is modified so it drops meteor dust (functions as any other dust, but instead of getting from ores you vacuum it)"
@@ -27,6 +59,8 @@ Read: the star is the drone mining lens flare (`MINING_STAR`), drawn a short way
 Mid-task: "also player mining STILL has an issue where rocks teleport up. i think you instantiate the rocks in the same spot before moving them is my guess"
 
 Read: "rock piece fading" is a rubble piece's end (a 1.4 s shrink to nothing); it now settles into the ground over several seconds. The streak counts every piece the vacuum takes; its bar is its time left; tiers yellow, red, blue, white (200x); when it ends, a share of it is paid into the bag as a bonus shown in the bag bar. "No text other than a counter" drops the FULL word too. The teleport is the pickaxe's rubble being let loose inside its cell's rock before the server carves it. Built in PROJECT_STATE.
+
+Follow-ups: "no more play, just fix stuff" (agents start no Play for this work, not even a muted look). "why use a world billboard and not screengui over teh player??" (the streak counter is a ScreenGui placed over the player's head each frame; the world BillboardGui never showed). The bonus share was too small to see (1 unit for a 16x streak) and is now 30/50/75/100% by tier.
 
 ## December 6 (stars) — the pull's clovers become stars
 

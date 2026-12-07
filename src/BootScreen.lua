@@ -6,11 +6,10 @@
 -- still see stuff going on in the bg??? also remove the tv static loader.
 -- instead the text should be bigger and have mesh gradient elements in
 -- rectangles"):
--- 1. Loading: flat bone, no grain, nothing moving behind it. The name is
---    set large in two mesh-gradient rectangles (Flat.mesh); under it six
---    rectangles, one per real step (world, assets, character, save, ground,
---    client ready), fill with mesh gradients as the steps finish, never a
---    timer. The ground step waits until the world has stopped building: the
+-- 1. Loading: one flat cover, nothing moving behind it. The name is set
+--    large; under it the loader fills as the six real steps (world, assets,
+--    character, save, ground, client ready) finish, never a timer. (Nov 27
+--    it was bone with mesh rectangles; Dec 6 see "Third look" below.) The ground step waits until the world has stopped building: the
 --    area round you and the hub streamed in, the dig field's chunks round
 --    you built (DigCubeView sets MA_GroundPending) and no burst of new parts
 --    for a second. Only then does the screen lift.
@@ -18,6 +17,18 @@
 --    the hub, the name rises, PLAY waits (click, tap, Enter, Space or A).
 -- 3. Play: the camera flies down behind your character into the normal
 --    game view, the HUD comes back and the controls are handed over.
+--
+-- Third look (owner, Dec 6: "rework the loading screen to fit thenew ui";
+-- the same day, "overall MOST main ui in the game needs to have the
+-- patterned dot effect"). The new UI is one strong colour, the halftone
+-- dots in from the sides, heavy white words with an ink outline and a drop,
+-- and few boxes. So: the cover is one sky blue (Flat.vivid) with the dots
+-- in from both edges and a shade toward its foot; the name is words, not
+-- rectangles (DRONE white, REVOLUTION gold, both inked with a drop); the
+-- six step rectangles are one chunky bar (ink edge, a green fill under the
+-- depth stack) with the step's words and a percent over it; the tip is
+-- white inked words at the foot. The steps, the wait for a quiet world,
+-- the title and the fly-in are as they were.
 --
 -- While it holds the screen it sets the LocalPlayer attribute MA_TitleUp
 -- (WeatherView waits with its announcement). MA_SkipTitle on the
@@ -33,19 +44,19 @@ local B={}
 -- Drawn on a 1920x1080 canvas on the 8 px grid, scaled to fit the screen.
 local W,H=1920,1080
 local BONE=Color3.fromRGB(246,244,243)
-local STONE=Color3.fromRGB(226,220,219)
 local SOOT=Color3.fromRGB(78,73,72)
-local ASH=Color3.fromRGB(128,121,119)
 local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
 local BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
-local MEDIUM=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
+local INK=Color3.fromRGB(24,22,30)
+local WHITE=Color3.new(1,1,1)
+local SKY=Color3.fromRGB(76,182,255)
+local GO=Color3.fromRGB(64,226,120)
+local GOLD=Color3.fromRGB(255,204,51)
 local STEPS={'world','assets','character','profile','ground','ready'}
 local STATUS={world='Finding the hub',assets='Polishing crystals',character='Waking your drones',profile='Reading your save',ground='Laying the ground',ready='Charging up'}
--- The mesh each step's rectangle fills with, left to right.
-local CELL_MESH={'ore','mint','gold','ember','aurora','dusk'}
--- The column everything lines up in, and the step rectangles in it.
+-- The column everything lines up in, and the bar in it.
 local X0,COL=392,1136
-local CELL_W,CELL_H,GAP=176,72,16
+local BAR_Y,BAR_H,EDGE=60,72,6 -- the bar under the status words; its ink edge
 local LOADER_Y,PLAY_Y=640,672
 local BRAND_Y=396 -- the name's middle while loading; it rises on the title
 local QUIET=40 -- new parts in half a second that still count as a quiet world
@@ -83,27 +94,50 @@ local function text(parent,name,font,size,color,props)
  t.Parent=parent
  return t
 end
--- A square rectangle filled with a real mesh gradient. The image keeps the
--- rectangle's full size, so growing the rectangle reveals it, never squashes it.
-local function rect(flat,parent,name,mesh,x,y,w,h)
- local f=Instance.new('Frame');f.Name=name;f.Position=UDim2.fromOffset(x,y);f.Size=UDim2.fromOffset(w,h);f.BorderSizePixel=0
- f.BackgroundColor3=flat and flat.MESH_BASE[mesh] or STONE;f.ClipsDescendants=true
- f.ZIndex=(parent:IsA('GuiObject') and parent.ZIndex or 1)+1;f.Parent=parent
- local img=flat and flat.mesh(f,mesh,{Size=UDim2.fromOffset(w,h)}) or nil
- return f,img
-end
 local function onMesh(flat,mesh,fallback) return flat and flat.ON_MESH[mesh] or fallback end
+-- Words with an ink outline and a drop under them, drawn as ink copies of
+-- the word round it and below it. (A UIStroke is in screen pixels, so it
+-- would not scale with this canvas, and it does not fade with its text:
+-- the Dec 6 PLAY that stood there in outline.) ink, drop: canvas px.
+-- Returns every label, the face last; `say` sets them all.
+local function inked(parent,name,font,size,color,props,ink,drop)
+ local labels={}
+ local z=(parent:IsA('GuiObject') and parent.ZIndex or 1)+2
+ local function copy(n,c,dx,dy,zi)
+  local t=text(parent,n,font,size,c,props)
+  t.Position=t.Position+UDim2.fromOffset(dx,dy);t.ZIndex=zi
+  table.insert(labels,t)
+ end
+ local around=size>=60 and 16 or 8
+ for i=1,around do
+  local a=(i-1)/around*math.pi*2
+  local dx,dy=math.cos(a)*ink,math.sin(a)*ink
+  copy(name..'Ink',INK,dx,dy,z)
+  if (drop or 0)>0 and dy>-ink*.5 then copy(name..'Drop',INK,dx,dy+drop,z) end
+ end
+ copy(name,color,0,0,z+1)
+ return labels
+end
+local function say(labels,words)
+ if labels.said==words then return end
+ labels.said=words
+ for _,t in ipairs(labels) do t.Text=words end
+end
 local function list(...)
  local out={}
  for i=1,select('#',...) do local o=select(i,...);if o then table.insert(out,o) end end
  return out
 end
--- 0 shown, 1 gone: each object's own transparency.
+-- 0 shown, 1 gone: each object's own transparency, from where it rests
+-- (REST: the dots and the shade are part see-through when shown).
+local REST=setmetatable({},{__mode='k'})
 local function fade(objects,a)
  for _,o in ipairs(objects) do
-  if o:IsA('ImageLabel') then o.ImageTransparency=a
-  elseif o:IsA('TextLabel') then o.TextTransparency=a
-  else o.BackgroundTransparency=a end
+  local v=1-(1-(REST[o] or 0))*(1-a)
+  if o:IsA('CanvasGroup') then o.GroupTransparency=v
+  elseif o:IsA('ImageLabel') then o.ImageTransparency=v
+  elseif o:IsA('TextLabel') then o.TextTransparency=v
+  else o.BackgroundTransparency=v end
  end
 end
 
@@ -145,39 +179,70 @@ local function build(pg)
  local flat=Shops and Shops.Flat
  local gui=Instance.new('ScreenGui');gui.Name='MiningAwayBoot';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false
  gui.DisplayOrder=60;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
- -- Flat bone over everything while loading: no grain, nothing moving.
+ -- One sky blue over everything while loading, nothing moving: the paper
+ -- mesh in that colour, the halftone dots in from both edges, and a shade
+ -- toward its foot. (The dots are sized to the screen in `step`.)
  local cover=Instance.new('Frame');cover.Name='Cover';cover.Size=UDim2.fromScale(1,1);cover.BorderSizePixel=0
- cover.BackgroundColor3=BONE;cover.Parent=gui
+ cover.BackgroundColor3=SKY;cover.ClipsDescendants=true;cover.Parent=gui
+ local coverParts={cover}
+ local dots={}
+ if flat then
+  table.insert(coverParts,flat.vivid(cover,SKY,true))
+  for k,side in ipairs({0,1}) do
+   local d=Instance.new('ImageLabel');d.Name='Halftone';d.BackgroundTransparency=1;d.Image=flat.PATTERN.halftone;d.ScaleType=Enum.ScaleType.Tile
+   d.AnchorPoint=Vector2.new(side,0);d.Position=UDim2.fromScale(side,0);d.Size=UDim2.new(.24,0,1,0);d.TileSize=UDim2.fromOffset(360,360)
+   d.Rotation=k==2 and 180 or 0;d.ImageColor3=SKY:Lerp(WHITE,.6);d.ImageTransparency=.4;d.Active=false;d.Parent=cover
+   REST[d]=.4;table.insert(dots,d);table.insert(coverParts,d)
+  end
+ end
+ do
+  local shade=Instance.new('Frame');shade.Name='Shade';shade.Size=UDim2.fromScale(1,1);shade.BorderSizePixel=0;shade.BackgroundColor3=Color3.new(0,0,0)
+  shade.Active=false;shade.Parent=cover
+  local g=Instance.new('UIGradient');g.Rotation=90;g.Transparency=NumberSequence.new(1,.72);g.Parent=shade
+  table.insert(coverParts,shade)
+ end
  local canvas=Instance.new('Frame');canvas.Name='Canvas';canvas.AnchorPoint=Vector2.new(.5,.5);canvas.Position=UDim2.fromScale(.5,.5)
  canvas.Size=UDim2.fromOffset(W,H);canvas.BackgroundTransparency=1;canvas.ZIndex=2;canvas.Parent=gui
  local fit=Instance.new('UIScale');fit.Parent=canvas
- -- The name, large, in two mesh rectangles: DRONE on the ore pastels,
- -- REVOLUTION on dusk under it.
+ -- The name, large, as words: DRONE white and REVOLUTION gold under it,
+ -- each with its ink outline and a drop. No box behind them.
  local brand=Instance.new('Frame');brand.Name='Brand';brand.AnchorPoint=Vector2.new(.5,.5);brand.Position=UDim2.fromOffset(W/2,BRAND_Y)
- brand.Size=UDim2.fromOffset(COL,360);brand.BackgroundTransparency=1;brand.ZIndex=2;brand.Parent=canvas
+ brand.Size=UDim2.fromOffset(COL,380);brand.BackgroundTransparency=1;brand.ZIndex=2;brand.Parent=canvas
  local brandScale=Instance.new('UIScale');brandScale.Parent=brand
- local name,nameMesh=rect(flat,brand,'Drone','ore',0,0,COL,264)
- local nameText=text(name,'Word',HEAVY,232,onMesh(flat,'ore',SOOT),{Text='DRONE',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(COL/2,136),Size=UDim2.fromOffset(COL,264)})
- local sub,subMesh=rect(flat,brand,'Revolution','dusk',0,264,COL,96)
- local subText=text(sub,'Word',BOLD,48,onMesh(flat,'dusk',BONE),{Text='R E V O L U T I O N',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(COL/2,48),Size=UDim2.fromOffset(COL,96)})
- -- The loader: one rectangle per step, filling with its mesh gradient.
- local loader=Instance.new('Frame');loader.Name='Loader';loader.Position=UDim2.fromOffset(X0,LOADER_Y);loader.Size=UDim2.fromOffset(COL,CELL_H+80)
- loader.BackgroundTransparency=1;loader.ZIndex=2;loader.Parent=canvas
- local cells,loading={},{}
- for i,mesh in ipairs(CELL_MESH) do
-  local cell=Instance.new('Frame');cell.Name='Step'..i;cell.AnchorPoint=Vector2.new(.5,.5)
-  cell.Position=UDim2.fromOffset((i-1)*(CELL_W+GAP)+CELL_W/2,CELL_H/2);cell.Size=UDim2.fromOffset(CELL_W,CELL_H)
-  cell.BackgroundColor3=STONE;cell.BorderSizePixel=0;cell.ClipsDescendants=true;cell.ZIndex=3;cell.Parent=loader
-  local pop=Instance.new('UIScale');pop.Parent=cell
-  local fill,img=rect(flat,cell,'Fill',mesh,0,0,CELL_W,CELL_H)
-  fill.Size=UDim2.fromOffset(0,CELL_H)
-  cells[i]={frame=cell,fill=fill,pop=pop}
-  for _,o in ipairs(list(cell,fill,img)) do table.insert(loading,o) end
+ local brandParts={}
+ for _,t in ipairs(inked(brand,'Drone',HEAVY,248,WHITE,{Text='DRONE',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(COL/2,136),Size=UDim2.fromOffset(COL,264)},12,16)) do
+  table.insert(brandParts,t)
  end
- local status=text(loader,'Status',BOLD,40,SOOT,{Position=UDim2.fromOffset(0,CELL_H+24),Size=UDim2.fromOffset(COL,48),TextXAlignment=Enum.TextXAlignment.Left})
- local tip=text(canvas,'Tip',MEDIUM,30,ASH,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.fromOffset(W/2,H-64),Size=UDim2.fromOffset(COL,80),
-  TextWrapped=true,RichText=true,TextYAlignment=Enum.TextYAlignment.Bottom})
- table.insert(loading,status);table.insert(loading,tip)
+ for _,t in ipairs(inked(brand,'Revolution',HEAVY,100,GOLD,{Text='REVOLUTION',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(COL/2,312),Size=UDim2.fromOffset(COL,112)},7,9)) do
+  table.insert(brandParts,t)
+ end
+ -- The loader: the step's words and a percent over one chunky bar. The bar
+ -- is an ink edge round a dark bed, and a green fill that grows across it
+ -- under the depth stack (its dots show at the ends as it gets there). A
+ -- CanvasGroup, so the whole bar fades as one.
+ local loader=Instance.new('Frame');loader.Name='Loader';loader.Position=UDim2.fromOffset(X0,LOADER_Y);loader.Size=UDim2.fromOffset(COL,BAR_Y+BAR_H)
+ loader.BackgroundTransparency=1;loader.ZIndex=2;loader.Parent=canvas
+ local loading={}
+ local status=inked(loader,'Status',HEAVY,40,WHITE,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(COL-200,48),TextXAlignment=Enum.TextXAlignment.Left},4,5)
+ local percent=inked(loader,'Percent',HEAVY,40,WHITE,{Position=UDim2.fromOffset(COL-200,0),Size=UDim2.fromOffset(200,48),TextXAlignment=Enum.TextXAlignment.Right},4,5)
+ local bar=Instance.new('CanvasGroup');bar.Name='Bar';bar.Position=UDim2.fromOffset(0,BAR_Y);bar.Size=UDim2.fromOffset(COL,BAR_H)
+ bar.BackgroundColor3=INK;bar.BorderSizePixel=0;bar.ZIndex=3;bar.Parent=loader
+ local bed=Instance.new('Frame');bed.Name='Bed';bed.Position=UDim2.fromOffset(EDGE,EDGE);bed.Size=UDim2.fromOffset(COL-EDGE*2,BAR_H-EDGE*2)
+ bed.BackgroundColor3=SKY:Lerp(INK,.72);bed.BorderSizePixel=0;bed.ZIndex=3;bed.Parent=bar
+ local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromOffset(0,BAR_H-EDGE*2);fill.BackgroundTransparency=1;fill.BorderSizePixel=0
+ fill.ClipsDescendants=true;fill.ZIndex=4;fill.Parent=bed
+ do
+  local face=Instance.new('Frame');face.Name='Face';face.Size=UDim2.fromOffset(COL-EDGE*2,BAR_H-EDGE*2);face.BackgroundColor3=GO;face.BorderSizePixel=0
+  face.ZIndex=4;face.Parent=fill
+  if flat then flat.vivid(face,GO,true);flat.depth(face,{color=GO,outline=false,side=10,tile=150,dots=.4}) end
+ end
+ table.insert(loading,bar)
+ for _,t in ipairs(status) do table.insert(loading,t) end
+ for _,t in ipairs(percent) do table.insert(loading,t) end
+ local tipHold=Instance.new('Frame');tipHold.Name='Tip';tipHold.AnchorPoint=Vector2.new(.5,1);tipHold.Position=UDim2.fromOffset(W/2,H-64)
+ tipHold.Size=UDim2.fromOffset(COL,88);tipHold.BackgroundTransparency=1;tipHold.ZIndex=2;tipHold.Parent=canvas
+ local tip=inked(tipHold,'Words',BOLD,30,WHITE,{Size=UDim2.fromOffset(COL,88),TextWrapped=true,RichText=true,TextYAlignment=Enum.TextYAlignment.Bottom},3,0)
+ for _,t in ipairs(tip) do table.insert(loading,t) end
  -- PLAY: a mint mesh rectangle, the key to press under the word.
  local button=Instance.new('TextButton');button.Name='Play';button.AnchorPoint=Vector2.new(.5,.5);button.Position=UDim2.fromOffset(W/2,PLAY_Y)
  button.Size=UDim2.fromOffset(352,128);button.BackgroundColor3=flat and flat.MESH_BASE.mint or BONE;button.BorderSizePixel=0
@@ -195,14 +260,9 @@ local function build(pg)
   for _,l in ipairs({playLabel,hint}) do local d=flat.depthText(l);if d then table.insert(drops,d) end end
  end
  gui.Parent=pg
- -- In on the film's curve: the name's rectangles draw out from the left,
- -- the step rectangles rise from their baseline one after another.
- if flat then
-  flat.extend(name,'x',0,.8,.05);flat.extend(sub,'x',0,.8,.15)
-  for i,cell in ipairs(cells) do flat.extend(cell.frame,'y',1,.5,.25+.05*i) end
- end
- return {gui=gui,cover=cover,fit=fit,brand=brand,brandScale=brandScale,brandParts=list(name,nameMesh,nameText,sub,subMesh,subText),
-  loader=loader,cells=cells,loading=loading,status=status,tip=tip,button=button,press=press,hint=hint,play=list(button,buttonMesh,playLabel,hint),depth=depth,drops=drops}
+ return {gui=gui,cover=cover,coverParts=coverParts,dots=dots,fit=fit,brand=brand,brandScale=brandScale,brandParts=brandParts,
+  loader=loader,fill=fill,loading=loading,status=status,percent=percent,tip=tip,tipHold=tipHold,button=button,press=press,hint=hint,
+  play=list(button,buttonMesh,playLabel,hint),depth=depth,drops=drops}
 end
 
 -- Hide (true) or restore (false) the game's own screens while the title is up.
@@ -331,25 +391,29 @@ local function step(dt)
  if world then B.mark('world') end
  if not s.done.ground then ground(s,now,player,world,root) end
  local size=ui.gui.AbsoluteSize
- if size.X>0 and size.Y>0 then ui.fit.Scale=math.min(size.X/W,size.Y/H) end
+ if size.X>0 and size.Y>0 then
+  ui.fit.Scale=math.min(size.X/W,size.Y/H)
+  -- (The cover's dots: square tiles a quarter of the screen wide.)
+  if ui.dotsFor~=size.X then
+   ui.dotsFor=size.X
+   local w=math.max(120,math.floor(size.X*.24))
+   for _,d in ipairs(ui.dots) do d.Size=UDim2.new(0,w,1,0);d.TileSize=UDim2.fromOffset(w,w) end
+  end
+ end
  local done,pending=0,nil
  for _,name in ipairs(STEPS) do if s.done[name] then done+=1 elseif not pending then pending=name end end
  local camera=workspace.CurrentCamera
  if s.phase=='loading' then
   -- The shown fill eases toward the steps done and creeps a little into the
-  -- next rectangle, so the current step is always visibly moving.
+  -- next step, so the bar is always visibly moving.
   local target=done/#STEPS
   s.shown+=(target-s.shown)*math.min(1,dt*5)+dt*.02
   s.shown=math.min(s.shown,target<1 and target+.05 or 1)
-  local v=s.shown*#STEPS
-  for i,cell in ipairs(ui.cells) do
-   local k=math.clamp(v-(i-1),0,1)
-   cell.fill.Size=UDim2.fromOffset(math.floor(CELL_W*k+.5),CELL_H)
-   -- A filled rectangle swells once and settles.
-   if k>=1 and not cell.fullAt then cell.fullAt=now end
-   cell.pop.Scale=cell.fullAt and 1+.06*math.sin(math.pi*math.clamp((now-cell.fullAt)/.35,0,1)) or 1
-  end
-  ui.status.Text=pending and STATUS[pending] or 'Ready'
+  ui.fill.Size=UDim2.fromOffset(math.floor((COL-EDGE*2)*s.shown+.5),BAR_H-EDGE*2)
+  say(ui.status,pending and STATUS[pending] or 'Ready')
+  say(ui.percent,math.floor(s.shown*100+.5)..'%')
+  -- (The name settles in over the first half second.)
+  if age<.6 then ui.brandScale.Scale=.94+.06*ease(age/.5) end
   -- Every step done (or MAX_WAIT, whatever is still missing) and at least
   -- a beat on screen: lift the screen.
   if (done==#STEPS and age>1.1 and s.shown>.97) or age>MAX_WAIT then
@@ -362,9 +426,9 @@ local function step(dt)
  if s.phase=='title' or s.phase=='flying' then
   local t=now-(s.titleAt or now)
   local lift=ease(t/.9)
-  ui.cover.BackgroundTransparency=lift
+  fade(ui.coverParts,lift)
   fade(ui.loading,lift)
-  ui.loader.Visible=lift<1;ui.tip.Visible=lift<1
+  ui.loader.Visible=lift<1;ui.tipHold.Visible=lift<1
   -- The name rises and settles a little smaller over the live world.
   ui.brand.Position=UDim2.fromOffset(W/2,BRAND_Y-80*lift);ui.brandScale.Scale=1-.16*lift
   if s.phase=='title' then
@@ -431,7 +495,7 @@ local function step(dt)
  -- A new tip every few seconds while it is up.
  if now>=(s.tipAt or 0) then
   s.tipAt=now+5.5;s.tip=(s.tip or math.random(#TIPS))%#TIPS+1
-  ui.tip.Text='<b>TIP</b>   '..TIPS[s.tip]
+  say(ui.tip,'<b>TIP</b>   '..TIPS[s.tip])
  end
 end
 

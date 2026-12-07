@@ -48,9 +48,10 @@ local HEAD,PAD,GAP=48,16,12
 -- edge and everything else one grid on the left.)
 local SHEET_W,SHEET_H=1000,660
 local MIN_W,MAX_W=1000,1480
-local TABS_Y,TABS_H=92,48
+local BAR_H,CORES_X=64,280 -- the title bar, and where your cores start on it
+local TABS_Y,TABS_H=BAR_H+12,48
 local GRID_Y=TABS_Y+TABS_H+12
-local SIDE_Y=72
+local SIDE_Y=BAR_H+12
 local SIDE=360
 local STAGE_H,ACT_H=236,64
 local CELL=104 -- a square in the grid: a drone, a shell, a formula
@@ -280,12 +281,18 @@ function B.new(ctx)
   BackgroundTransparency=1,ZIndex=2})
  self.panel=panel
  self.scale=F.new('UIScale',panel,{})
- self.title=words(F,panel,'YOUR DRONES',44,{Name='Title',Size=UDim2.fromOffset(520,52),ZIndex=3})
- -- Your drone cores under the name (owner, Dec 3: circles, "Drone cores: 4").
- self.cores=F.cores(panel,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.fromOffset(4,68),Size=UDim2.fromOffset(0,20),ZIndex=4})
- self.count=words(F,panel,'',22,{Name='CoreCount',FontFace=F.SANS_BOLD,Position=UDim2.fromOffset(0,54),Size=UDim2.fromOffset(300,28),TextColor3=SOFT,ZIndex=3})
- local close=F.button(panel,{size=UDim2.fromOffset(56,56),color=F.C.soot,mesh='ember',onClick=function() self:close() end})
- close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,-2);close.root.ZIndex=3;F.cross(close.root,F.C.bone,3)
+ -- (Owner, Dec 6, later: "the main thing needs a bar"; "MOST main ui in the
+ -- game needs to have the patterned dot effect": the name rides a bar in
+ -- the bay's green, F.bar, dots at its ends, and your drone cores sit on it
+ -- beside the name: circles, then "7 drone cores · 5 opens ...".)
+ local bar=F.bar(panel,Color3.fromRGB(64,190,110),{Name='Bar',Size=UDim2.new(1,-72,0,BAR_H),ZIndex=3})
+ self.title=F.barText(bar.root,'YOUR DRONES',34,{Name='Title',Position=UDim2.fromOffset(20,0),Size=UDim2.new(0,250,1,-10)})
+ self.cores=F.cores(bar.root,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,CORES_X,.5,-5),Size=UDim2.fromOffset(0,20),ZIndex=6})
+ self.count=F.barText(bar.root,'',20,{Name='CoreCount',Position=UDim2.fromOffset(CORES_X,0),Size=UDim2.new(1,-CORES_X-16,1,-10)})
+ local close=F.button(panel,{size=UDim2.fromOffset(BAR_H,BAR_H),color=F.C.soot,mesh='ember',onClick=function() self:close() end})
+ close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
+ do local x=F.cross(close.root,F.C.bone,3);x.Position=UDim2.new(.5,0,.5,-5);x.ZIndex=close.root.ZIndex+3
+  for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
  -- (Owner, Dec 6: "remove that buy drone thing? thatas just the shop".)
  -- Everything you have, one grid down the left (owner, Dec 6: "making
  -- EVERYTHING fit on the left side, and just have a divider box that says
@@ -983,11 +990,20 @@ function B:refresh()
  local cores=game:GetService('Players').LocalPlayer:GetAttribute('MA_Drones')
  if type(cores)~='number' then cores=#list end
  local label=cores..(cores==1 and ' drone core' or ' drone cores')
+ -- (And what the next ones open: owner, Dec 6, "rework the whole
+ -- progression thing"; Shops.nextGate: the merge machine, a shop, ground.)
+ do
+  local S,D=self.ctx.shops,self.ctx.dig
+  local need,what=nil,nil
+  if S and S.nextGate then need,what=S.nextGate(cores,D and D.RING_DRONES,D and D.ORES,S.areas(p)) end
+  if need then label=label..' · '..need..' opens '..what end
+ end
  if self.coresShown~=label then
   self.coresShown=label
-  local w=self.cores.set(cores,20,300)
+  local w=self.cores.set(cores,20,220)
   self.count.Text=label
-  self.count.Position=UDim2.fromOffset(w+14,54)
+  self.count.Position=UDim2.fromOffset(CORES_X+w+12,0)
+  self.count.Size=UDim2.new(1,-(CORES_X+w+28),1,-10)
  end
  -- (A drone that came back with a new shell: its copy once it has a body.)
  for _,c in pairs(self.cells) do
@@ -1122,10 +1138,11 @@ function B:update()
    c.bar.BackgroundColor3=conf:GetAttribute('State')=='Ready' and F.VIVID.cash or F.VIVID.go
   else c.bar.Visible=false end
  end
- -- Only these turn (a turning ViewportFrame redraws every frame).
- turn(self.big,dt,.3)
+ -- Nothing turns (owner, Dec 6: "dont animate the viewports, it looks
+ -- laggy"; a turning ViewportFrame redraws every frame). The drone on the
+ -- stage is tilted once, when it is shown.
+ if self.big.aimed~=self.big.model then self.big.aimed=self.big.model;turn(self.big,0,.3) end
  self:paintTabs()
- if self.held.Visible then turn(self.heldView,dt) end
  local c=self:selectedCell()
  local conf=c and c.d.conf
  local r=(c and c.d.research and c.d.gadget and conf) and (conf:GetAttribute('Research') or 0) or 0
@@ -1231,7 +1248,7 @@ function B:close()
 end
 function B:stageColor(color)
  self.stage.BackgroundColor3=color
- if self.stageDepth~=color then self.stageDepth=color;self.F.depth(self.stage,{pattern=false,outline=4,side=12,color=color}) end
+ if self.stageDepth~=color then self.stageDepth=color;self.F.depth(self.stage,{outline=4,side=12,color=color,tile=170,dots=.5}) end
  self.stageFall.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(Color3.new(1,1,1),.35)),ColorSequenceKeypoint.new(.6,color),
   ColorSequenceKeypoint.new(1,color:Lerp(INK,.25))})
 end

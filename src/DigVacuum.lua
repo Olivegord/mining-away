@@ -84,7 +84,7 @@ local TIER_LOOK={
  {color=Color3.fromRGB(255,255,255),rate=40,speed=74,size=8,hot=1},
 }
 local INK=Color3.fromRGB(34,24,44)
-local BOARD_W,BOARD_H=170,130 -- the counter's billboard (pixels): room for sparks over it
+local BOARD_W,BOARD_H=170,130 -- the counter's screen frame (pixels): room for sparks over it
 local STREAK_BAR_W,STREAK_BAR_H=72,8
 local SPARKS=36
 local Vac={}
@@ -262,10 +262,16 @@ function Vac:rig(player: Player): any
  local cone=player==Players.LocalPlayer and newCone(model) or nil
  r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false,hum={},whine={}}
  if player==Players.LocalPlayer then
-  -- The streak counter over the tool: the count, its bar, its sparks.
-  local board=Instance.new('BillboardGui');board.Name='VacuumCount';board.Size=UDim2.fromOffset(BOARD_W,BOARD_H)
-  board.StudsOffsetWorldSpace=Vector3.new(0,2.6,0);board.AlwaysOnTop=true;board.LightInfluence=0;board.Adornee=glow;board.Parent=model
-  board.ClipsDescendants=false
+  -- The streak counter over you: the count, its bar, its sparks. A screen
+  -- GUI placed over your head each frame (owner, Dec 6: "why use a world
+  -- billboard and not screengui over teh player"; the billboard never
+  -- showed): always on top, one size on screen.
+  local screen=Instance.new('ScreenGui');screen.Name='VacuumStreak';screen.ResetOnSpawn=false;screen.IgnoreGuiInset=true
+  screen.DisplayOrder=6;screen.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+  screen.Parent=player:FindFirstChildOfClass('PlayerGui')
+  model.Destroying:Connect(function() screen:Destroy() end)
+  local board=Instance.new('Frame');board.Name='VacuumCount';board.BackgroundTransparency=1;board.AnchorPoint=Vector2.new(.5,1)
+  board.Size=UDim2.fromOffset(BOARD_W,BOARD_H);board.Visible=false;board.Parent=screen
   local holder=Instance.new('Frame');holder.Name='Count';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
   holder.Position=UDim2.new(.5,0,1,-34);holder.Size=UDim2.fromOffset(BOARD_W,60);holder.ZIndex=3;holder.Parent=board
   local scale=Instance.new('UIScale');scale.Parent=holder
@@ -284,7 +290,7 @@ function Vac:rig(player: Player): any
    local sq=Instance.new('Frame');sq.Name='Spark';sq.BorderSizePixel=0;sq.AnchorPoint=Vector2.new(.5,.5);sq.Visible=false;sq.ZIndex=2;sq.Parent=board
    sparks[k]={f=sq,life=0}
   end
-  r.count={board=board,holder=holder,text=text,stroke=stroke,track=track,fill=fill,scale=scale,sparks=sparks,emit=0,shown=0}
+  r.count={screen=screen,board=board,holder=holder,text=text,stroke=stroke,track=track,fill=fill,scale=scale,sparks=sparks,emit=0,shown=0}
  end
  self.rigs[player]=r
  return r
@@ -515,7 +521,7 @@ end
 -- bar under it draining to the end of the streak, and square sparks rising
 -- off it, more and faster each tier. It shows from the first piece and
 -- fades as the streak ends.
-function Vac:drawCount(c: any,mine: boolean,w: number,now: number,reduced: boolean)
+function Vac:drawCount(c: any,mine: boolean,w: number,now: number,reduced: boolean,root: BasePart)
  local dt=math.clamp(now-(c.at or now),0,.1);c.at=now
  local run=mine and self.streak or 0
  local left=run>0 and math.clamp(1-(now-self.streakAt)/DigCube.VAC_KEEP,0,1) or 0
@@ -528,7 +534,15 @@ function Vac:drawCount(c: any,mine: boolean,w: number,now: number,reduced: boole
  c.punch=math.max(0,(c.punch or 0)-dt*7)
  local flash=math.clamp(1-(now-(c.flash or -10))/.35,0,1)
  local alpha=1-c.shown
- c.board.Enabled=c.shown>0 or c.live==true
+ -- Over your head, on screen (its foot a little above it).
+ local camera=workspace.CurrentCamera
+ local spot,onScreen=Vector3.zero,false
+ if camera then
+  local v,on=camera:WorldToViewportPoint(root.Position+Vector3.yAxis*3.4)
+  spot,onScreen=v,on and v.Z>0
+ end
+ c.board.Position=UDim2.fromOffset(math.floor(spot.X+.5),math.floor(spot.Y+.5))
+ c.board.Visible=onScreen and (c.shown>0 or c.live==true)
  if c.shown>0 then
   local label=tostring(c.run or 0)..'x'
   if c.text.Text~=label then c.text.Text=label end
@@ -620,7 +634,7 @@ function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number
  r.glow.Size=Vector3.new(.5*TOOL,(.84+.08*heat)*pop,(.84+.08*heat)*pop)
  r.glow.Color=(choke and CHOKE or MOUTH):Lerp(r.glowColor or MOUTH,choke and 0 or .35+.65*heat)
  r.glow.Transparency=w>.02 and .55-.5*math.max(heat,choke and .5 or 0) or 1
- if r.count then self:drawCount(r.count,mine,w,now,reduced) end
+ if r.count then self:drawCount(r.count,mine,w,now,reduced,root) end
  local mouth=axis:PointToWorldSpace(Vector3.new(MOUTH_X*pop,0,0))
  if mine then self.mouth=mouth end
  -- The mouth: a dark hole, and a rim that flares as a piece goes in.

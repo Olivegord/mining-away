@@ -217,7 +217,9 @@ S.GEAR={
  -- counts the bare drones bought and `mshell` the Mining Shells, each its own
  -- price ladder; `miner` is now how many of a new start's starter miners
  -- have been given a Mining Shell and fly.)
- {id='ball',tab='Vacuum',hidden=true,title='Drone',blurb='A bare drone',stat='Drones',unit='',icon='drill',color={174,170,165},max=32,cost=10,growth=1.9,value=function(l) return l end,show=function() return false end},
+ -- (Dec 6, the progression rework: 1.8 a drone, was 1.9, so the 25th and
+ -- 30th drones cost what the Master Shop's things do: see S.STORES.)
+ {id='ball',tab='Vacuum',hidden=true,title='Drone',blurb='A bare drone',stat='Drones',unit='',icon='drill',color={174,170,165},max=32,cost=10,growth=1.8,value=function(l) return l end,show=function() return false end},
  {id='mshell',tab='Vacuum',hidden=true,title='Mining Shell',blurb='Digs the rock beside you',stat='Shells',unit='',icon='drill',color={86,190,255},max=60,cost=15,growth=1.6,value=function(l) return l end,show=function() return false end},
  {id='miner',tab='Vacuum',hidden=true,title='Mining Drone',blurb='A drone that digs beside you',stat='Drones',unit='',icon='drill',color={86,190,255},max=4,cost=10,growth=6,value=function(l) return l end,show=function(p) return p and p.newStart==true end},
  -- Owner, Dec 1: "there should be an upgrade that makes it so you can dig to
@@ -240,7 +242,10 @@ S.GEAR={
  -- More miners (owner, Dec 1: drone count opens the ore rings,
  -- DigCube.RING_DRONES). Each level adds a permanent mining drone to the
  -- fleet (Server scene.buyGear, Profile.addMiner).
- {id='crew',tab='Crew',caps={Basic=6,Advanced=14,Expert=20,Master=26},title='Mining Drone',blurb='Another drone that digs beside you',stat='Extra miners',unit='',icon='drill',color={86,190,255},max=26,cost=400,growth=1.42,value=function(l) return l end},
+ -- (Owner, Dec 6: "no buying drones in these shops". Off every shelf: a
+ -- drone is bought at the Shell Shop, S.STOCK's Drone, and nowhere else.
+ -- Kept hidden so saved levels load; the miners it gave stay in the fleet.)
+ {id='crew',tab='Crew',hidden=true,title='Mining Drone',blurb='Another drone that digs beside you',stat='Extra miners',unit='',icon='drill',color={86,190,255},max=26,cost=400,growth=1.42,value=function(l) return l end},
  {id='drill',hidden=true,tab='Crew',title='Sharp Drills',blurb='Your crew digs faster',stat='Dig speed',unit='%',icon='drill',color={242,120,84},max=30,cost=90,growth=1.55,value=function(l) return 100+20*l end},
  {id='rotors',hidden=true,tab='Crew',title='Fast Rotors',blurb='Drones fly faster',stat='Speed',unit='%',icon='rotors',color={90,200,255},max=8,cost=120,growth=2,value=function(l) return 100+15*l end},
  {id='plot',hidden=true,tab='Crew',title='Big Plots',blurb='Your crew digs a wider patch',stat='Plot',unit=' studs',icon='plot',color={166,122,232},max=6,cost=220,growth=2.2,value=function(l) return 48+8*l end},
@@ -277,19 +282,46 @@ S.GEAR={
 -- used at once if it beats what you hold. Here four stations on the sky
 -- station, opened by drone count like the rings. Every upgrade is a named
 -- thing bought once (pickaxes, vacuums, backpacks, boots, drill bits,
--- rotors, scales, lassos, claim stakes, dig tools); only the Mining Drone
--- is bought again and again, and each shop sells it up to its own cap.
+-- rotors, scales, lassos, claim stakes, dig tools). No shop sells a drone.
+--
+-- The ladder (owner, Dec 6: "the second shop should not be 10 drones!
+-- rework the whole progression thing"). One number, your drone cores, and
+-- one way to raise it: a Drone from the Shell Shop ($10, 1.8 times more
+-- each: S.GEAR 'ball'). Something opens every few cores, a shop and then
+-- the ground whose dust that shop's better things cost, so the next thing
+-- is never far and a shop shows what its ground is for:
+--   cores  opens                     that drone costs about
+--     0    Basic Shop, Amber ground
+--     4    the Merge Machine (Items.MERGE_AT)      $60
+--     5    Advanced Shop                           $105
+--     8    Ruby ground                             $610
+--    12    Quartz ground                           $6,400
+--    15    Expert Shop                             $37,000
+--    20    Violet ground                           $710,000
+--    25    Master Shop                             $13M
+--    30    Diamond ground                          $250M
+-- (The grounds: DigCube.RING_DRONES. Before: Advanced and Ruby both at 10,
+-- Quartz 16, Expert and Violet 24, Master and Diamond 32, so the Advanced
+-- Shop's $1,700 Duffel sat behind about $7,000 of drones.) A shop you
+-- cannot use does not open: its prompt is off and its kiosk grey until
+-- your cores reach it (TutorialView, as the intro shuts buildings).
 S.STORES={
  {id='Basic',title='Basic Shop',drones=0,color={92,196,120}},
- {id='Advanced',title='Advanced Shop',drones=10,color={236,186,48}},
- {id='Expert',title='Expert Shop',drones=24,color={150,104,228}},
- {id='Master',title='Master Shop',drones=32,color={40,40,48}},
+ {id='Advanced',title='Advanced Shop',drones=5,color={236,186,48}},
+ {id='Expert',title='Expert Shop',drones=15,color={150,104,228}},
+ {id='Master',title='Master Shop',drones=25,color={40,40,48}},
 }
 S.STORE_BY_ID={};for i,st in ipairs(S.STORES) do st.index=i;S.STORE_BY_ID[st.id]=st end
 -- What a slot is called on the shelf, in shelf order.
 -- (Blind playtest, Dec 5: the second order says "Buy a Trench Spade" and it was the
 -- last cell of the Basic Shop, below the fold: dig tools sit right after the pickaxes.)
-S.SLOTS={'Pickaxe','Dig tool','Vacuum','Filter','Backpack','Boots','Drill bits','Rotors','Scale','Lasso','Stakes','Javelin','Drones'}
+-- (Owner, Dec 6: "the upgrades and models are futuristic! dont do model
+-- vacuums. do like vacuum cell ... or like magnetic boots"; "the scale and
+-- lassos make no sense, along with magnifiying glass. like why are they old
+-- timy". So the things are tech: a Vacuum Cell, Magnetic Boots, a Pocket
+-- Scanner, a Tether Reel, Survey Beacons. Ids and numbers are as they were;
+-- the slots Scale, Lasso and Stakes are Scanner, Tether and Beacons.)
+S.SLOTS={'Pickaxe','Dig tool','Vacuum','Filter','Backpack','Boots','Drill bits','Rotors','Scanner','Tether','Beacons','Javelin'}
 S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 -- Pickaxes: power multiplies every blow (fewer blows a cell); shape is what
 -- else a breaking blow takes with it (Server scene.pickShape: 'one', a
@@ -310,10 +342,10 @@ S.PICKS={
 }
 -- Boots: walk faster (studs a second on top of 16).
 S.BOOTS={
- {title='Trail Boots',store='Basic',price=300,speed=3,color={176,132,92}},
- {title='Hiking Boots',store='Basic',price=2500,speed=6,color={120,160,90}},
- {title='Climbing Boots',store='Advanced',price=20000,speed=9,color={90,140,200}},
- {title='Runner Boots',store='Advanced',price=150000,speed=12,color={255,120,80}},
+ {title='Grip Boots',store='Basic',price=300,speed=3,color={176,132,92}},
+ {title='Magnetic Boots',store='Basic',price=2500,speed=6,color={120,160,90}},
+ {title='Spike Boots',store='Advanced',price=20000,speed=9,color={90,140,200}},
+ {title='Dash Boots',store='Advanced',price=150000,speed=12,color={255,120,80}},
  {title='Rocket Boots',store='Expert',price=1200000,speed=16,color={255,84,92}},
  {title='Comet Boots',store='Master',price=10000000,speed=20,color={190,150,255}},
 }
@@ -325,29 +357,29 @@ local function thing(id,store,slot,title,price,main,gives,color,icon,stat,unit,b
 end
 S.THINGS={
  -- Vacuums: reach and cone together (was Long Nozzle and Wide Mouth).
- thing('vac1','Basic','Vacuum','Hand Vac',150,'reach',{reach=21,mouth=70},{124,214,96},'suction','Reach',' studs','Reaches 21 studs, 70° wide'),
- thing('vac2','Advanced','Vacuum','Shop Vac',2000,'reach',{reach=27,mouth=80},{64,196,222},'suction','Reach',' studs','Reaches 27 studs, 80° wide'),
- thing('vac3','Expert','Vacuum','Turbo Vac',400000,'reach',{reach=30,mouth=90},{255,96,132},'suction','Reach',' studs','Reaches 30 studs, 90° wide'),
- thing('vac4','Master','Vacuum','Storm Vac',12000000,'reach',{reach=33,mouth=100},{120,150,255},'suction','Reach',' studs','Reaches 33 studs, 100° wide'),
+ thing('vac1','Basic','Vacuum','Vacuum Cell',150,'reach',{reach=21,mouth=70},{124,214,96},'suction','Reach',' studs','Reaches 21 studs, 70° wide'),
+ thing('vac2','Advanced','Vacuum','Vortex Tank',2000,'reach',{reach=27,mouth=80},{64,196,222},'suction','Reach',' studs','Reaches 27 studs, 80° wide'),
+ thing('vac3','Expert','Vacuum','Cyclone Turbine',400000,'reach',{reach=30,mouth=90},{255,96,132},'suction','Reach',' studs','Reaches 30 studs, 90° wide'),
+ thing('vac4','Master','Vacuum','Storm Core',12000000,'reach',{reach=33,mouth=100},{120,150,255},'suction','Reach',' studs','Reaches 33 studs, 100° wide'),
  -- Filters (owner, Dec 6: "some upgrades should include like finer vacuum
  -- +10% dust etc."): more of every dust, the geodes' and the meteors'
  -- (S.dustBonus; Server scene.geodeDust, scene.meteorDust).
  thing('sieve1','Basic','Filter','Fine Mesh',600,'sieve',{sieve=10},{214,206,190},'suction','Dust','%','+10% dust'),
- thing('sieve2','Advanced','Filter','Silk Filter',12000,'sieve',{sieve=25},{255,150,90},'suction','Dust','%','+25% dust'),
+ thing('sieve2','Advanced','Filter','Nano Filter',12000,'sieve',{sieve=25},{255,150,90},'suction','Dust','%','+25% dust'),
  thing('sieve3','Expert','Filter','Cyclone Filter',900000,'sieve',{sieve=50},{255,78,190},'suction','Dust','%','+50% dust'),
  thing('sieve4','Master','Filter','Star Sieve',40000000,'sieve',{sieve=100},{80,210,255},'suction','Dust','%','+100% dust'),
  -- Backpacks (was Big Backpack).
- thing('bag1','Basic','Backpack','Canvas Sack',100,'backpack',{backpack=400},{214,190,140},'backpack','Bag','','Holds 400 rock'),
- thing('bag2','Basic','Backpack','Rucksack',450,'backpack',{backpack=600},{150,110,255},'backpack','Bag','','Holds 600 rock'),
- thing('bag3','Advanced','Backpack','Duffel',1700,'backpack',{backpack=900},{90,160,230},'backpack','Bag','','Holds 900 rock'),
+ thing('bag1','Basic','Backpack','Storage Pod',100,'backpack',{backpack=400},{214,190,140},'backpack','Bag','','Holds 400 rock'),
+ thing('bag2','Basic','Backpack','Field Pack',450,'backpack',{backpack=600},{150,110,255},'backpack','Bag','','Holds 600 rock'),
+ thing('bag3','Advanced','Backpack','Cargo Tube',1700,'backpack',{backpack=900},{90,160,230},'backpack','Bag','','Holds 900 rock'),
  thing('bag4','Advanced','Backpack','Ore Crate',6000,'backpack',{backpack=1200},{200,140,80},'backpack','Bag','','Holds 1,200 rock'),
  thing('bag5','Expert','Backpack','Cargo Pack',300000,'backpack',{backpack=1700},{120,200,120},'backpack','Bag','','Holds 1,700 rock'),
  thing('bag6','Expert','Backpack','Mine Cart Pack',2000000,'backpack',{backpack=2200},{140,140,160},'backpack','Bag','','Holds 2,200 rock'),
  thing('bag7','Master','Backpack','Hauler',15000000,'backpack',{backpack=2800},{255,170,60},'backpack','Bag','','Holds 2,800 rock'),
- thing('bag8','Master','Backpack','Star Hold',80000000,'backpack',{backpack=3500},{255,230,90},'backpack','Bag','','Holds 3,500 rock'),
+ thing('bag8','Master','Backpack','Star Vault',80000000,'backpack',{backpack=3500},{255,230,90},'backpack','Bag','','Holds 3,500 rock'),
  -- Drill bits: the crew digs faster (was Sharp Drills).
  thing('bits1','Basic','Drill bits','Steel Bits',250,'drill',{drill=140},{168,176,188},'drill','Dig speed','%','Crew digs at 140%'),
- thing('bits2','Basic','Drill bits','Hard Bits',1500,'drill',{drill=200},{214,128,76},'drill','Dig speed','%','Crew digs at 200%'),
+ thing('bits2','Basic','Drill bits','Titanium Bits',1500,'drill',{drill=200},{214,128,76},'drill','Dig speed','%','Crew digs at 200%'),
  thing('bits3','Advanced','Drill bits','Carbide Bits',9000,'drill',{drill=280},{120,120,140},'drill','Dig speed','%','Crew digs at 280%'),
  thing('bits4','Advanced','Drill bits','Tungsten Bits',50000,'drill',{drill=360},{90,150,234},'drill','Dig speed','%','Crew digs at 360%'),
  thing('bits5','Expert','Drill bits','Diamond Bits',450000,'drill',{drill=460},{150,230,255},'drill','Dig speed','%','Crew digs at 460%'),
@@ -360,26 +392,26 @@ S.THINGS={
  thing('rot3','Expert','Rotors','Jet Rotors',500000,'rotors',{rotors=190},{255,96,132},'rotors','Speed','%','Drones fly at 190%'),
  thing('rot4','Master','Rotors','Comet Rotors',20000000,'rotors',{rotors=220},{190,150,255},'rotors','Speed','%','Drones fly at 220%'),
  -- Scales: every sale pays more (was Appraiser).
- thing('scale1','Basic','Scale','Magnifier',400,'appraise',{appraise=20},{255,214,120},'coin','Sale bonus','%','Sales pay +20%'),
- thing('scale2','Basic','Scale','Brass Scale',2500,'appraise',{appraise=50},{214,170,76},'coin','Sale bonus','%','Sales pay +50%'),
- thing('scale3','Advanced','Scale',"Jeweler's Loupe",14000,'appraise',{appraise=90},{255,196,64},'coin','Sale bonus','%','Sales pay +90%'),
- thing('scale4','Advanced','Scale','Assay Kit',80000,'appraise',{appraise=130},{226,75,112},'coin','Sale bonus','%','Sales pay +130%'),
- thing('scale5','Expert','Scale','Gold Scale',750000,'appraise',{appraise=180},{255,200,40},'coin','Sale bonus','%','Sales pay +180%'),
- thing('scale6','Expert','Scale','Assay Lab',6500000,'appraise',{appraise=230},{70,184,139},'coin','Sale bonus','%','Sales pay +230%'),
- thing('scale7','Master','Scale','Crystal Loupe',40000000,'appraise',{appraise=300},{150,230,255},'coin','Sale bonus','%','Sales pay +300%'),
- thing('scale8','Master','Scale','Star Ledger',200000000,'appraise',{appraise=400},{255,230,90},'coin','Sale bonus','%','Sales pay +400%'),
+ thing('scale1','Basic','Scanner','Pocket Scanner',400,'appraise',{appraise=20},{255,214,120},'coin','Sale bonus','%','Sales pay +20%'),
+ thing('scale2','Basic','Scanner','Ore Scanner',2500,'appraise',{appraise=50},{214,170,76},'coin','Sale bonus','%','Sales pay +50%'),
+ thing('scale3','Advanced','Scanner','Laser Gauge',14000,'appraise',{appraise=90},{255,196,64},'coin','Sale bonus','%','Sales pay +90%'),
+ thing('scale4','Advanced','Scanner','Assay Kit',80000,'appraise',{appraise=130},{226,75,112},'coin','Sale bonus','%','Sales pay +130%'),
+ thing('scale5','Expert','Scanner','Spectrometer',750000,'appraise',{appraise=180},{255,200,40},'coin','Sale bonus','%','Sales pay +180%'),
+ thing('scale6','Expert','Scanner','Assay Lab',6500000,'appraise',{appraise=230},{70,184,139},'coin','Sale bonus','%','Sales pay +230%'),
+ thing('scale7','Master','Scanner','Prism Scanner',40000000,'appraise',{appraise=300},{150,230,255},'coin','Sale bonus','%','Sales pay +300%'),
+ thing('scale8','Master','Scanner','Star Appraiser',200000000,'appraise',{appraise=400},{255,230,90},'coin','Sale bonus','%','Sales pay +400%'),
  -- Lassos: gems from further away (was Long Rope).
- thing('lasso1','Basic','Lasso','Twine Lasso',120,'rope',{rope=21},{232,170,92},'rope','Lasso',' studs','Lassos gems 21 studs away'),
- thing('lasso2','Advanced','Lasso','Hemp Lasso',2500,'rope',{rope=26},{176,132,92},'rope','Lasso',' studs','Lassos gems 26 studs away'),
- thing('lasso3','Expert','Lasso','Steel Cable',350000,'rope',{rope=31},{168,176,188},'rope','Lasso',' studs','Lassos gems 31 studs away'),
- thing('lasso4','Master','Lasso','Star Line',10000000,'rope',{rope=36},{255,230,90},'rope','Lasso',' studs','Lassos gems 36 studs away'),
+ thing('lasso1','Basic','Tether','Tether Reel',120,'rope',{rope=21},{232,170,92},'rope','Tether',' studs','Tethers gems 21 studs away'),
+ thing('lasso2','Advanced','Tether','Mag Tether',2500,'rope',{rope=26},{176,132,92},'rope','Tether',' studs','Tethers gems 26 studs away'),
+ thing('lasso3','Expert','Tether','Grapple Line',350000,'rope',{rope=31},{168,176,188},'rope','Tether',' studs','Tethers gems 31 studs away'),
+ thing('lasso4','Master','Tether','Star Tether',10000000,'rope',{rope=36},{255,230,90},'rope','Tether',' studs','Tethers gems 36 studs away'),
  -- Claim stakes: the crew digs a wider patch (was Big Plots).
- thing('stakes1','Basic','Stakes','Survey Stakes',250,'plot',{plot=56},{166,122,232},'plot','Plot',' studs','Crew patch 56 studs'),
- thing('stakes2','Advanced','Stakes','Field Flags',4000,'plot',{plot=72},{226,75,112},'plot','Plot',' studs','Crew patch 72 studs'),
- thing('stakes3','Expert','Stakes','Wide Claim',600000,'plot',{plot=88},{89,150,234},'plot','Plot',' studs','Crew patch 88 studs'),
- thing('stakes4','Master','Stakes','Grand Claim',30000000,'plot',{plot=96},{255,230,90},'plot','Plot',' studs','Crew patch 96 studs'),
+ thing('stakes1','Basic','Beacons','Survey Beacons',250,'plot',{plot=56},{166,122,232},'plot','Plot',' studs','Crew patch 56 studs'),
+ thing('stakes2','Advanced','Beacons','Holo Flags',4000,'plot',{plot=72},{226,75,112},'plot','Plot',' studs','Crew patch 72 studs'),
+ thing('stakes3','Expert','Beacons','Wide Claim',600000,'plot',{plot=88},{89,150,234},'plot','Plot',' studs','Crew patch 88 studs'),
+ thing('stakes4','Master','Beacons','Grand Claim',30000000,'plot',{plot=96},{255,230,90},'plot','Plot',' studs','Crew patch 96 studs'),
  -- Dig tools: dig one layer deeper (was Deep Dig).
- thing('dig1','Basic','Dig tool','Trench Spade',150,'depth',{depth=2},{255,150,60},'drill','Depth',' layers','Dig 2 layers down'),
+ thing('dig1','Basic','Dig tool','Plasma Spade',150,'depth',{depth=2},{255,150,60},'drill','Depth',' layers','Dig 2 layers down'),
  thing('dig2','Basic','Dig tool','Shaft Drill',600,'depth',{depth=3},{226,120,60},'drill','Depth',' layers','Dig 3 layers down'),
  thing('dig3','Advanced','Dig tool','Core Borer',2400,'depth',{depth=4},{200,90,60},'drill','Depth',' layers','Dig all 4 layers'),
 }
@@ -548,6 +580,20 @@ end
 function S.gearMax(e,store) return e.caps and store and e.caps[store] or e.max end
 -- Whether a shop is open to someone with this many drones.
 function S.storeOpen(store,drones) local st=S.STORE_BY_ID[store];return st~=nil and (drones or 0)>=st.drones end
+-- The next thing your cores open: how many it takes and what it is called
+-- (nil: everything is open). `rings` is DigCube.RING_DRONES and `ores` the
+-- ore names (DigCube.ORES), `areas` the last ore area you have shielded.
+function S.nextGate(cores,rings,ores,areas)
+ cores=cores or 0
+ local need,name=nil,nil
+ local function offer(n,what) if n>cores and (not need or n<need) then need,name=n,what end end
+ offer(S.Items.MERGE_AT,'the Merge Machine')
+ for _,st in ipairs(S.STORES) do offer(st.drones,'the '..st.title) end
+ for ore,n in ipairs(rings or {}) do
+  if ore>(areas or 1) and ores and ores[ore] then offer(n,ores[ore].name..' ground') end
+ end
+ return need,name
+end
 -- The cheapest shop selling an entry (for "ready at the ... Shop").
 function S.storeOf(e)
  for _,st in ipairs(S.STORES) do if S.sells(st.id,e) then return st end end

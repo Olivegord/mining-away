@@ -163,6 +163,8 @@ def module_bundle(names):
    code=code.replace("require('./CrewAbilities')",'(function()\n'+(ROOT/'src/CrewAbilities.lua').read_text()+'\nend)()')
   if name=='LaserShowcase':
    code=code.replace("require('./ShowcaseVFX')",'(function()\n'+(ROOT/'src/ShowcaseVFX.lua').read_text()+'\nend)()')
+  if name=='ShopView':
+   code=code.replace("require('./ShopArt')",'(function()\n'+(ROOT/'src/ShopArt.lua').read_text()+'\nend)()')
   if name=='SaleView':
    code=code.replace("require('./SaleLedger')",'(function()\n'+(ROOT/'src/SaleLedger.lua').read_text()+'\nend)()')
   if name=='PickupView':
