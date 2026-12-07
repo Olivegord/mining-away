@@ -6321,7 +6321,7 @@ function scene.geodeCommand(p,action,payload)
   local friends=scene.friendsNear(p)
   if friends>0 then
    workers+=friends*scene.FRIEND_CLOVERS
-   notice(p,(friends==1 and 'A friend is' or friends..' friends are')..' here · +'..friends*scene.FRIEND_CLOVERS..' clovers')
+   notice(p,(friends==1 and 'A friend is' or friends..' friends are')..' here · +'..friends*scene.FRIEND_CLOVERS..' stars')
   end
   rope.game={startAt=now,stars=0,starAt=now,starMax=math.clamp(workers,1,G.ROPE.STARS),crew=0,mods={},odds={},lucks={},mask=0,tugs=0,tugAt=0}
   -- (Its time: kept here, never sent; geodeRopeStep ends it.)

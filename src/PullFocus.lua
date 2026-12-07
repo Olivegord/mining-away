@@ -33,7 +33,7 @@ return function(GV)
  local TweenService=game:GetService('TweenService')
  local DARK=Color3.fromRGB(10,9,18)
  local WHITE=Color3.new(1,1,1)
- local LEAF=Color3.fromRGB(24,196,74) -- a drone that has given its clover (deep: flat colour draws light in a ViewportFrame)
+ local LEAF=Color3.fromRGB(214,146,18) -- a drone that has given its star, luck gold (deep: flat colour draws light in a ViewportFrame; was clover green until Dec 6)
  local GOLD=Color3.fromRGB(255,206,72) -- the flash as a clover is given
  local RIM=3 -- the outline, in pixels
  local ROPE_YOU=Color3.fromRGB(255,228,168)

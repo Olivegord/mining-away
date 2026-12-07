@@ -75,12 +75,14 @@ return function(GV,Nodes,Mods,ModFX)
  local STRAIN=Color3.fromRGB(255,84,92) -- Flat.VIVID.strain
  local WARN=Color3.fromRGB(255,170,96)
  local DUSK=Color3.fromRGB(64,52,86) -- Flat.MESH_BASE.dusk
- local LEAF={Color3.fromRGB(214,255,222),Color3.fromRGB(96,236,140),Color3.fromRGB(22,170,100)} -- a luck clover, lit from the top
+ -- (Owner, Dec 6: "change clovers to stars": a luck star, gold, lit from
+ -- the top; the names below still say clover.)
+ local LEAF={Color3.fromRGB(255,246,176),Color3.fromRGB(255,184,40),Color3.fromRGB(226,120,18)} -- a luck star, lit from the top
  local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold) -- Flat.HEAVY
  local RAINBOW={Color3.fromRGB(255,92,120),Color3.fromRGB(255,190,64),Color3.fromRGB(250,246,96),Color3.fromRGB(96,236,140),
   Color3.fromRGB(96,170,255),Color3.fromRGB(206,112,255)} -- Flat.RAINBOW, as a loop
  local KEYS={[Enum.KeyCode.E]=true,[Enum.KeyCode.DPadUp]=true,[Enum.KeyCode.ButtonR2]=true}
- local HEART='♥' -- a clover is four of them, points in (they take the ink outline; the 🍀 emoji does not)
+ local STAR='★' -- a luck star (it takes the ink outline; an emoji does not)
  -- Tuning, in track lengths (the bar is 1 long) and seconds.
  local T={
   -- (Owner, Nov 28 latest: "make the mini game a tiny bit easier": the
@@ -321,37 +323,26 @@ return function(GV,Nodes,Mods,ModFX)
 
 
  ------------------------------------------------------------ clovers
- -- A luck clover: four hearts, points in, each lit from the top in its
- -- colour with the ink outline, on a short stem. Returns its parts.
+ -- A luck star (since Dec 6, in place of the clover): one big star lit
+ -- from the top in its colour with the ink outline. Returns its parts.
  local function cloverOf(parent,size,z)
-  local holder=Instance.new('Frame');holder.Name='Clover';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
+  local holder=Instance.new('Frame');holder.Name='Star';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
   holder.Size=UDim2.fromOffset(size,size);holder.ZIndex=z or 6;holder.Parent=parent
   local scale=Instance.new('UIScale');scale.Parent=holder
-  local stem=Instance.new('Frame');stem.Name='Stem';stem.AnchorPoint=Vector2.new(.5,0);stem.BorderSizePixel=0;stem.ZIndex=z or 6
-  stem.Size=UDim2.fromOffset(math.max(3,math.floor(size*.1)),math.floor(size*.46));stem.Position=UDim2.fromOffset(math.floor(size*.54),math.floor(size*.52))
-  stem.Rotation=-34;stem.BackgroundColor3=LEAF[3];stem.Parent=holder
-  ink(stem,2)
-  local leaves={}
-  local d=size*.2
-  for _,spec in ipairs({{0,-1,0},{1,0,90},{0,1,180},{-1,0,270}}) do
-   local t=Instance.new('TextLabel');t.Name='Leaf';t.BackgroundTransparency=1;t.AnchorPoint=Vector2.new(.5,.5);t.ZIndex=(z or 6)+1
-   t.Size=UDim2.fromOffset(math.floor(size*.64),math.floor(size*.64));t.Position=UDim2.fromOffset(size*.5+spec[1]*d,size*.5+spec[2]*d)
-   t.Rotation=spec[3];t.FontFace=HEAVY;t.TextSize=math.floor(size*.64);t.Text=HEART;t.TextColor3=WHITE;t.Parent=holder
-   local st=ink(t,math.max(2,math.floor(size/20)));st.LineJoinMode=Enum.LineJoinMode.Round
-   local g=Instance.new('UIGradient');g.Rotation=90-spec[3];g.Parent=t
-   table.insert(leaves,{label=t,grad=g,stroke=st})
-  end
-  local c={holder=holder,scale=scale,stem=stem,leaves=leaves}
-  return c
+  local t=Instance.new('TextLabel');t.Name='Leaf';t.BackgroundTransparency=1;t.AnchorPoint=Vector2.new(.5,.5);t.ZIndex=(z or 6)+1
+  t.Size=UDim2.fromOffset(size,size);t.Position=UDim2.fromOffset(size*.5,size*.5)
+  t.FontFace=HEAVY;t.TextSize=math.floor(size*1.05);t.Text=STAR;t.TextColor3=WHITE;t.Parent=holder
+  local st=ink(t,math.max(2,math.floor(size/16)));st.LineJoinMode=Enum.LineJoinMode.Round
+  local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=t
+  return {holder=holder,scale=scale,leaves={{label=t,grad=g,stroke=st}}}
  end
  -- Its colour: luck green; a modifier's once that clover's roll has landed;
  -- the rainbow for Prismatic.
  local function cloverPaint(c,color,rainbow)
-  for i,leaf in ipairs(c.leaves) do
-   leaf.grad.Color=rainbow and ColorSequence.new(rainbowAt(i/4),rainbowAt(i/4+.18))
+  for _,leaf in ipairs(c.leaves) do
+   leaf.grad.Color=rainbow and ColorSequence.new({ColorSequenceKeypoint.new(0,rainbowAt(0)),ColorSequenceKeypoint.new(.5,rainbowAt(.33)),ColorSequenceKeypoint.new(1,rainbowAt(.66))})
     or (color and lit(color,.62,.14) or ColorSequence.new({ColorSequenceKeypoint.new(0,LEAF[1]),ColorSequenceKeypoint.new(.5,LEAF[2]),ColorSequenceKeypoint.new(1,LEAF[3])}))
   end
-  c.stem.BackgroundColor3=rainbow and RAINBOW[4] or (color and color:Lerp(INK,.35) or LEAF[3])
  end
 
  ------------------------------------------------------------ the screen
@@ -403,6 +394,7 @@ return function(GV,Nodes,Mods,ModFX)
   local zone=block(trackBar,'Green',F and WHITE or GO,0,0,120,H);zone.ZIndex=3
   if F then F.linear(zone,{MINT,GO,GO_DEEP},90) end
   local mark=cloverOf(bar,56,8);mark.holder.Position=UDim2.fromOffset(0,H/2)
+  -- (Your needle: a star too, green while it is in the green.)
   cloverPaint(mark)
   local call=art(track,'Call',44,9)
   -- (HOLD E beside the bar, not on your head under it.)
@@ -1141,7 +1133,7 @@ return function(GV,Nodes,Mods,ModFX)
    ui.edge.Color=INK:Lerp(STRAIN,math.clamp((g.strain-.3)*1.2,0,.8))
    local tremble=(not still and g.strain>.5) and (g.strain-.5)*10 or 0
    ui.mark.holder.Position=UDim2.fromOffset(math.floor(g.hand*W+math.noise(clock*30,.5)*tremble+.5),math.floor(H/2+math.noise(.5,clock*31)*tremble*.5+.5))
-   if ui.markGreen~=inZone then ui.markGreen=inZone;cloverPaint(ui.mark,not inZone and PALE or nil) end
+   if ui.markGreen~=inZone then ui.markGreen=inZone;cloverPaint(ui.mark,inZone and GO or PALE) end
    -- (It grows while it is in the green; given, it stands full a moment.)
    local k=g.progress
    ui.mark.scale.Scale=math.max(.72+.43*k+(inZone and .05*math.sin(clock*14) or 0),1.3*flash)
