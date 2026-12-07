@@ -38,33 +38,36 @@ local RunService=game:GetService('RunService')
 local Players=game:GetService('Players')
 local TweenService=game:GetService('TweenService')
 local R={}
-R.SIZE=27           -- the shell across (studs); 3x the first build
+R.SIZE=13.5         -- the shell across (studs) (Dec 6: 27, then "should be half size")
 R.SINK=2            -- how deep the shell stands in the ground
 R.RADIUS=R.SIZE/2-R.SINK -- its middle over the ground: the ball that touches it, and the radius it rolls on
-R.TOP_SPEED=110     -- studs/s riding (walking is 16; the bike was 140)
-R.ACCEL=50
-R.BRAKE=110
+R.TOP_SPEED=40      -- studs/s riding (walking is 16; was 110: "move a lot slower")
+R.ACCEL=22
+R.BRAKE=50
 R.DRAG=.9
-R.TURN=1.9          -- rad/s at low speed, wider at speed
-R.FOLLOW={NEAR=R.RADIUS+12,SPEED=46,GAIN=2.4,ACCEL=60,TELEPORT=240,SIDE=R.RADIUS+8}
+R.TURN=1.6          -- rad/s at low speed, wider at speed
+R.FOLLOW={NEAR=R.RADIUS+10,SPEED=26,GAIN=2,ACCEL=30,TELEPORT=240,SIDE=R.RADIUS+6}
 -- A bump: the ball hops (HOP studs/s up, falling at G), every GAP seconds
 -- at full speed (less often slower), none below MIN.
-R.BUMP={MIN=8,GAP={.6,1.8},HOP={20,30},G=120}
+R.BUMP={MIN=5,GAP={.7,2},HOP={30,40},G=120} -- ("bumps should go higher": up 3.7-6.7 studs)
 -- The seat: its spring (Hz, damping ratio; KICK: how much of a change in
 -- the ball's climb it takes; LOW/HIGH travel) and its hinge round the ball
 -- (degrees of slide per degree of the turn's pull, at most MAX; W, ZETA).
 R.SPRING={HZ=2.1,ZETA=.3,KICK=.45,LOW=-.6,HIGH=2.2}
 R.LEAN={GAIN=.45,MAX=8,W=6,ZETA=.55}
 R.LIFT=.4           -- seat bottom over the shell's top
--- Legs (radians), added to the sit animation: DOWN and OUT round the
--- saddle; FLOP per unit of the leg hinge's swing (thigh up, knee bend);
--- the hinge (W, ZETA) chasing the seat's bounce (BY_SPEED of its speed,
--- BY_TRAVEL of its travel, at most MAX).
-R.LEGS={DOWN=.35,OUT=.32,ROLL=.12,FLOP={UP=.7,OUT=.15,KNEE=.9},W=14,ZETA=.28,BY_SPEED=.1,BY_TRAVEL=.6,MAX=1.1}
+-- Legs (radians; owner: "legs should be straight out, not like a chair";
+-- "for the legs on a bump, hips through feet should be a solid stick"), in
+-- place of the sit animation's: straight, OUT to each side round the ball
+-- and a little FWD, knees always straight. A bump throws them up at the
+-- hips: the leg hinge (a damped spring, W, ZETA) is kicked by every jolt of
+-- the ball's climb (KICK rad/s per stud/s beyond JOLT a frame), and its
+-- swing adds FLOP: each leg, one stiff stick, swings up and out and back.
+R.LEGS={OUT=.72,FWD=.18,FLOP={OUT=.6,FWD=.3},W=10,ZETA=.22,KICK=.22,JOLT=1,MAX=1.4}
 -- Rocks shoved aside: every EVERY studs rolled, one each side where the
 -- shell meets the ground (its ring there, plus SPREAD), SIZE across, gone
 -- after LIFE seconds over FADE; at most CAP on a client.
-R.TRAIL={EVERY=2.6,SPREAD={0,3.5},SIZE={.8,2.2},LIFE={4,6},FADE=1.2,CAP=220,BACK=2}
+R.TRAIL={EVERY=1.8,SPREAD={0,2.2},SIZE={.5,1.4},LIFE={4,6},FADE=1.2,CAP=220,BACK=1.2}
 local SHELL=Color3.fromRGB(238,238,236)
 
 local function part(parent,name,size,props)
@@ -281,18 +284,11 @@ function R.serve(ctx)
 end
 
 ------------------------------------------------------------------ client
--- A joint's extra rotation `rot` (in its Part0's frame) on top of what the
--- animation set this frame. (If nothing animated it since our last write,
--- start again from the animation's last pose rather than stack on ours.)
-local function poseOver(v,motor,rot)
- local base=motor.Transform
- local last=v.written[motor]
- if last and base==last then base=v.base[motor] or CFrame.identity end
- v.base[motor]=base
+-- A leg joint's rotation `rot` (in its Part0's frame) as its Transform,
+-- in place of the animation's.
+local function pose(motor,rot)
  local c0=motor.C0.Rotation
- local out=c0:Inverse()*rot*c0*base
- motor.Transform=out
- v.written[motor]=out
+ motor.Transform=c0:Inverse()*rot*c0
 end
 local function legJoints(character)
  local j={}
@@ -303,6 +299,7 @@ local function legJoints(character)
  end
  j.lh=find('LeftUpperLeg','LeftHip');j.rh=find('RightUpperLeg','RightHip')
  j.lk=find('LeftLowerLeg','LeftKnee');j.rk=find('RightLowerLeg','RightKnee')
+ j.la=find('LeftFoot','LeftAnkle');j.ra=find('RightFoot','RightAnkle')
  if not (j.lh and j.rh) then j.lh=find('Torso','Left Hip');j.rh=find('Torso','Right Hip') end
  return (j.lh and j.rh) and j or nil
 end
@@ -409,7 +406,7 @@ function R.client(player)
    local v=views[model]
    if not v then
     local look=body.CFrame.LookVector
-    v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,yaw=math.atan2(-look.X,-look.Z),travel=0,written={},base={}}
+    v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,yaw=math.atan2(-look.X,-look.Z),travel=0}
     views[model]=v
     model.Destroying:Connect(function() views[model]=nil end)
     -- The E to ride is the owner's alone.
@@ -433,7 +430,8 @@ function R.client(player)
    -- The seat's spring: a change in the ball's climb throws it (it sinks
    -- as the ball leaps, and pops up as it lands).
    local w=2*math.pi*R.SPRING.HZ
-   v.yv-=(vel.Y-v.lastVy)*R.SPRING.KICK;v.lastVy=vel.Y
+   local jolt=vel.Y-v.lastVy
+   v.yv-=jolt*R.SPRING.KICK;v.lastVy=vel.Y
    v.y,v.yv=spring(v.y,v.yv,0,w,R.SPRING.ZETA,dt)
    if v.y<R.SPRING.LOW then v.y=R.SPRING.LOW;v.yv=math.max(v.yv,0) elseif v.y>R.SPRING.HIGH then v.y=R.SPRING.HIGH;v.yv=math.min(v.yv,0) end
    -- The hinge round the ball: a turn's pull slides the seat out of it.
@@ -445,22 +443,23 @@ function R.client(player)
    local target=math.rad(math.clamp(pull*R.LEAN.GAIN,-R.LEAN.MAX,R.LEAN.MAX))
    v.lean,v.leanV=spring(v.lean,v.leanV,target,R.LEAN.W,R.LEAN.ZETA,dt)
    m.joint.Transform=CFrame.Angles(0,0,-v.lean)*CFrame.new(0,v.y,0)
-   -- The rider: the sit animation, the saddle on top.
+   -- The rider: legs straight out round the ball; every jolt (leaving
+   -- the ground, landing) kicks the leg hinge up and it flops back.
    local humanoid=m.seat.Occupant
    local character=humanoid and humanoid.Parent
-   if character~=v.character then v.character=character;v.joints=character and legJoints(character) or nil;v.flop=0;v.flopV=0;v.written={};v.base={} end
+   if character~=v.character then v.character=character;v.joints=character and legJoints(character) or nil;v.flop=0;v.flopV=0 end
+   local L=R.LEGS
+   v.flopV+=math.max(0,math.abs(jolt)-L.JOLT)*L.KICK
+   v.flop,v.flopV=spring(v.flop,v.flopV,0,L.W,L.ZETA,dt)
+   if v.flop>L.MAX then v.flop=L.MAX;v.flopV=math.min(v.flopV,0) elseif v.flop<-.35 then v.flop=-.35;v.flopV=math.max(v.flopV,0) end
    local j=v.joints
    if j and j.lh.Parent then
-    local L=R.LEGS
-    local kick=math.clamp(math.abs(v.yv)*L.BY_SPEED+math.max(v.y,0)*L.BY_TRAVEL,0,L.MAX)
-    v.flop,v.flopV=spring(v.flop,v.flopV,kick,L.W,L.ZETA,dt)
-    local f=math.clamp(v.flop,-.3,L.MAX+.3)
-    local pitch=-L.DOWN+f*L.FLOP.UP
+    local f=v.flop
     local out=L.OUT+f*L.FLOP.OUT
-    poseOver(v,j.lh,CFrame.Angles(pitch,0,0)*CFrame.Angles(0,out,-L.ROLL))
-    poseOver(v,j.rh,CFrame.Angles(pitch,0,0)*CFrame.Angles(0,-out,L.ROLL))
-    if j.lk then poseOver(v,j.lk,CFrame.Angles(-f*L.FLOP.KNEE,0,0)) end
-    if j.rk then poseOver(v,j.rk,CFrame.Angles(-f*L.FLOP.KNEE,0,0)) end
+    local fwd=L.FWD+f*L.FLOP.FWD
+    pose(j.lh,CFrame.Angles(fwd,0,0)*CFrame.Angles(0,0,-out))
+    pose(j.rh,CFrame.Angles(fwd,0,0)*CFrame.Angles(0,0,out))
+    for _,joint in ipairs({j.lk,j.rk,j.la,j.ra}) do pose(joint,CFrame.identity) end
    end
    -- Rocks: where the shell cuts the ground on each side, while it is down.
    if speed>2 then
