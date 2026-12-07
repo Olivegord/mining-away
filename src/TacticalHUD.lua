@@ -218,7 +218,7 @@ function Cells:step(units: number,capacity: number,confs: {Instance},serverNow: 
     local result=tostring(conf:GetAttribute('XferResult') or '')
     local ok=result:sub(-3)==':ok' or (c.kind=='Research' and c.p>=.85)
     -- (The bag before this frame: it may change on the same frame the line ends.)
-    table.insert(self.ghosts,{dir=c.dir,from=c.from,to=c.to,size=c.to-c.from,at=now,ok=ok,live=self.prevUnits or units})
+    table.insert(self.ghosts,{conf=conf,dir=c.dir,from=c.from,to=c.to,size=c.to-c.from,at=now,ok=ok,live=self.prevUnits or units})
    end
    self.last[conf]=nil
   end
@@ -671,13 +671,9 @@ end
 function HUD:updateBackpack(profile,player,world,now,width,fighting)
  local amount,capacity=HUD.backpackState(profile)
  local ratio=math.clamp(amount/capacity,0,1)
- local full=amount>=capacity
  local runId=profile and profile.run and profile.run.id
- if self.bagRun==runId and self.bagAmount and amount>self.bagAmount then
-  self.bagPickupAt=os.clock();self.bagBefore=self.bagAmount
- elseif self.bagRun~=runId or (self.bagAmount and amount<self.bagAmount) then
-  self.bagPickupAt=nil
- end
+ -- (A new run: the bar and its count start where the bag is, not rolling.)
+ if self.bagRun~=runId then self.bagRock=nil;self.bagNum=nil end
  self.bagRun=runId;self.bagAmount=amount
  -- What is in the bag: its sale value and, unit by unit, the colour of the
  -- weather mark it carries (refs.bagLoad, from the shared sale rules).
@@ -704,7 +700,7 @@ function HUD:updateBackpack(profile,player,world,now,width,fighting)
   colors[i]=color or base
  end
  self.bagTarget={ratio=ratio,colors=colors,limitless=limitless,width=width,capacity=capacity,amount=amount}
- self.refs.cargoText.TextColor3=full and V.luck or V.white
+ -- (The count's colour is animate's: grey while it rolls, white once it lands.)
  local target=world:GetAttribute('PackCounterPosition')
  local character=player.Character
  local root=character and character:FindFirstChild('HumanoidRootPart')
@@ -747,6 +743,82 @@ end
 -- quick exponential ease-in out.
 local function expoOut(t) t=math.clamp(t,0,1);return t>=1 and 1 or 1-2^(-10*t) end
 local function expoIn(t) t=math.clamp(t,0,1);return t<=0 and 0 or 2^(10*(t-1)) end
+-- The bag's motion (owner, Dec 6: "rework the main backpack ui. it is
+-- janky, there are weird flashes, linear curves. ugly things. make it much
+-- more expressive, playful, and just work"). Everything in it rides a
+-- spring (sub-stepped, so a long frame never throws one), nothing flashes
+-- white on a pickup, and a chunk keeps one block from its line to its end.
+local function springTo(s: any,want: number,dt: number,w: number,z: number)
+ local n=math.max(1,math.ceil(dt*240))
+ local h=dt/n
+ for _=1,n do s.v+=(-(s.x-want)*w*w-s.v*2*z*w)*h;s.x+=s.v*h end
+end
+local function smooth(u: number): number u=math.clamp(u,0,1);return u*u*(3-2*u) end
+-- Ease in with a little wind-up first (it dips the other way, then goes).
+local function backIn(u: number): number u=math.clamp(u,0,1);return u*u*(2.7*u-1.7) end
+local function comma(n: number): string
+ local s=tostring(math.floor(n));local k=0
+ repeat s,k=s:gsub('^(-?%d+)(%d%d%d)','%1,%2') until k==0
+ return s
+end
+-- The rock fill's gradient foot (the fill is its colour, shaded to this).
+local ROCK_FOOT=Color3.fromRGB(196,190,214)
+-- The count while it rolls (greyed out), before it lands white.
+local COUNT_GREY=Color3.fromRGB(150,146,162)
+-- The square over a drone moving rock in or out of the bag, in pixels.
+local MARK=44
+-- A chunk of the bag on the move: crawling diagonal lines over its rock,
+-- which fills it top down (in) or drains it (out). The same block draws
+-- in the bar and, square, over the drone doing it (BagMark).
+local function makeChunk(parent: Instance,z: number,track: boolean?): any
+ local g=Instance.new('CanvasGroup');g.Name='Chunk';g.BackgroundTransparency=1;g.BorderSizePixel=0
+ g.ZIndex=z;g.Parent=parent
+ if track then
+  -- (Over a drone there is no bar behind it: its own see-through track.)
+  local back=frame(g,'Track',V.ink);back.BackgroundTransparency=.45;back.Size=UDim2.fromScale(1,1);back.ZIndex=z
+ end
+ local fill=frame(g,'Rock',V.white);fill.ZIndex=z+1
+ local grad=Instance.new('UIGradient');grad.Rotation=90;grad.Parent=fill
+ local lines={}
+ for j=1,40 do
+  local line=frame(g,'Line',V.white);line.AnchorPoint=Vector2.new(.5,.5);line.Rotation=45
+  line.Size=UDim2.fromOffset(4,90);line.BackgroundTransparency=.3;line.ZIndex=z+3
+  lines[j]=line
+ end
+ local scale=Instance.new('UIScale');scale.Parent=g
+ return {block=g,fill=fill,gradient=grad,lines=lines,scale=scale}
+end
+-- share: how much rock is in it (0..1). white: its ending (lines gone, all
+-- white). rockK: an in-chunk landing turns into the bar's rock colour, so
+-- the hand-over to the fill is seamless.
+local function paintChunk(b: any,w: number,h: number,dir: string,share: number,white: number,crawl: number,rock: Color3?,rockK: number?)
+ local out=dir=='out'
+ local tint=(out and V.strain or V.go):Lerp(V.white,white)
+ for j,line in ipairs(b.lines) do
+  local x=(j-1)*11-h+(out and crawl or -crawl)
+  local show=x<w+h and white<.999
+  line.Visible=show
+  if show then
+   line.Position=UDim2.fromOffset(math.floor(x+.5),math.floor(h/2))
+   line.BackgroundColor3=tint;line.BackgroundTransparency=.3+.7*white
+  end
+ end
+ share=share+(1-share)*white
+ local top,low
+ if out then
+  b.fill.AnchorPoint=Vector2.new(0,1);b.fill.Position=UDim2.fromScale(0,1)
+  top,low=Color3.fromRGB(255,176,176):Lerp(V.white,white),V.strain:Lerp(V.white,white)
+ else
+  b.fill.AnchorPoint=Vector2.new(0,0);b.fill.Position=UDim2.fromScale(0,0)
+  top,low=V.white,Color3.fromRGB(150,250,186):Lerp(V.white,white)
+ end
+ if rock and rockK and rockK>0 then
+  top=top:Lerp(rock,rockK)
+  low=low:Lerp(Color3.new(rock.R*ROCK_FOOT.R,rock.G*ROCK_FOOT.G,rock.B*ROCK_FOOT.B),rockK)
+ end
+ b.gradient.Color=ColorSequence.new(top,low)
+ b.fill.Size=UDim2.fromScale(1,math.clamp(share,0,1))
+end
 local ROW_IN,ROW_OUT,CARD_IN,CARD_OUT=.5,.28,.6,.3
 -- A row on the card: it draws in from the left like a bar and pulls back
 -- out the same way; its place in the stack glides (animate).
@@ -922,8 +994,6 @@ function HUD:animate(dt)
  end
  local t=self.bagTarget
  if not t then return end
- -- Each piece in jolts the bag a little; a unit in lights the newest square
- -- and jolts it more.
  -- Client driven (DigCubeView Field:stepShares): the bag's units, plus the
  -- pieces the vacuum has taken (one unit each) that the server has not
  -- counted yet (MA_RubbleMine - MA_RubbleUnits, both whole). It only climbs
@@ -941,45 +1011,18 @@ function HUD:animate(dt)
   if now-self.bagDipAt<1 then live=self.bagLive end
  else self.bagDipAt=nil end
  self.bagUnits=units
- if self.bagLive and live>self.bagLive then
-  self.bagPickupAt=now;self.bagBefore=self.bagLive;self.bagJolt=now;self.bagJoltSize=.045
- end
- local pieces=tonumber(me:GetAttribute('MA_BagPieces')) or 0
- if self.bagPieces and pieces>self.bagPieces and self.bagJolt~=now and (now-(self.bagJolt or -10))>.06 then
-  self.bagJolt=now;self.bagJoltSize=.02
- end
- self.bagPieces=pieces
- -- A vacuumer's cell goes into the bag: one whole square at once, so a
- -- bigger jolt.
- local cubes=tonumber(me:GetAttribute('MA_CellIn')) or 0
- if self.bagCubes and cubes>self.bagCubes then self.bagJolt=now;self.bagJoltSize=.09 end
- self.bagCubes=cubes
  self.bagLive=live
- if not t.limitless then
-  local text=string.format('%d/%d',math.floor(live+1e-6),t.capacity)
-  if self.refs.cargoText.Text~=text then self.refs.cargoText.Text=text end
- end
- local liveRatio=t.limitless and t.ratio or math.clamp(live/t.capacity,0,1)
- local shownRatio=self.bagShown or liveRatio
- shownRatio+=(liveRatio-shownRatio)*math.min(1,dt*(liveRatio<shownRatio and 9 or 18))
- if math.abs(liveRatio-shownRatio)<.002 or reduced then shownRatio=liveRatio end
- do
-  -- A jolt is a little hop of the bar, never a scale (owner, Nov 30: the
-  -- rock "can move and bounce, but it always needs to represent the width
-  -- perfectly").
-  -- (Owner, Nov 30 later: "make sure the bar does not shake when
-  -- something enters it". No hop any more: the bar holds still.)
-  self.bagBounce=0
- end
- self.bagShown=shownRatio
- local lowFlash=Players.LocalPlayer:GetAttribute('ReducedFlashing')==true
  -- The bar (BagCells): the rock as one fill, the chunks on the move
  -- lifted out of it (up: coming in at the front; down: going out from the
  -- start), each on its own spring.
- -- (Owner, Nov 29: "the bar is thicker".)
- -- (Owner, Nov 30: "make the main bar ui at the top": the bar heads the card.)
- local barY,barH,lift=0,40,11
+ -- (Owner, Nov 29: "the bar is thicker". Nov 30: the bar heads the card,
+ -- and "the bar does not shake": it holds still, and the rock is always
+ -- drawn its exact width once it has come to rest.)
+ local Y,barH,lift=0,40,11
  local barW=t.width
+ local cap=math.max(1,t.capacity)
+ local per=barW/cap -- pixels a unit
+ local function R(x: number): number return math.floor(math.clamp(x,0,barW)+.5) end
  local helpers=self.helperFolder
  if not helpers or not helpers.Parent then
   local net=game:GetService('ReplicatedStorage'):FindFirstChild('MiningAway')
@@ -993,55 +1036,93 @@ function HUD:animate(dt)
  end
  local cells=self.bagCells
  cells:step(t.limitless and 0 or live,t.capacity,confs,workspace:GetServerTimeNow(),now,dt,reduced)
- local cap=math.max(1,t.capacity)
- local Y=barY+(self.bagBounce or 0)
- local function px(u: number): number return math.floor(barW*u/cap+.5) end
+ self.bagMarks=self.bagMarks or {}
+ -- A line that just ended hands its own block (and its square over the
+ -- drone) to its ending: never a new block for a frame (that blinked).
+ for _,g in ipairs(cells.ghosts) do
+  if g.block==nil then
+   local again=cells.order[g.conf]~=nil
+   g.block=not again and self.bagChunks[g.conf] or false
+   g.mark=not again and self.bagMarks[g.conf] or false
+   if not again then self.bagChunks[g.conf]=nil;self.bagMarks[g.conf]=nil end
+  end
+ end
  -- Endings (owner, Nov 30: "after the respective rectangle is filled un
  -- fllied, it should turn white and either leave or enter vertically. for
  -- entering, there is no animation for the rest of the stuff. for leaving,
  -- it leaves fully, then everything slides left"):
  --  * in: the full chunk turns white (WHITEN), then drops into its place in
- --    the bar with a slow settle (DROP_IN); the rock is held short of it
- --    until it lands, then simply includes it.
- --  * out: the emptied chunk turns white, sinks away and fades (LEAVE); the
- --    rock waits where it was until it has gone, then slides left.
- -- The rock is always drawn exactly its size: only its place moves.
- local WHITEN,DROP_IN,LEAVE=.18,.6,.45
+ --    the bar and settles with a little give (DROP_IN), turning the rock's
+ --    colour as it lands; the rock is held short of it until then.
+ --  * out: the emptied chunk turns white, winds up and sinks away (LEAVE);
+ --    the rock waits where it was until it has gone, then slides left.
+ --  * a line that failed floats off and fades from wherever it was (FAIL).
+ local WHITEN,DROP_IN,LEAVE,FAIL=.18,.6,.45,.45
  local BEHIND_FADE=.3 -- the track fading in behind a whitened chunk going out
- local holdOut,pendingOut,hideIn=0,0,0
+ local holdOut,pendingOut,hideIn,snap=0,0,0,0
  for i=#cells.ghosts,1,-1 do
   local g=cells.ghosts[i]
   local age=now-g.at
-  if not g.landed then
-   if g.dir=='out' and live<=g.live-g.size*.5 then g.landed=true
-   elseif g.dir=='in' and live>=g.live+g.size*.5 then g.landed=true end
+  if g.ok and not g.landed then
+   -- Landed: the bag's count has taken it (the rock's length jumps by it,
+   -- unsprung: the chunk is already standing in that place).
+   if g.dir=='out' and live<=g.live-g.size*.5 then g.landed=true;snap-=g.size
+   elseif g.dir=='in' and live>=g.live+g.size*.5 then g.landed=true;snap+=g.size end
   end
-  if not g.landed and (age>1.5 or not g.ok) then g.ok=false end
+  if g.ok and not g.landed and age>1.5 then g.ok=false end
+  if not g.ok and not g.failAt then g.failAt=now end
   local over=g.dir=='out' and age>=WHITEN+LEAVE or g.dir=='in' and age>=WHITEN+DROP_IN
-  if g.dir=='out' then
-   if g.ok and not over then holdOut+=g.size end
-   if g.ok and not g.landed then pendingOut+=g.size end
-  elseif g.ok and g.landed and not over then hideIn+=g.size end
-  g.over=over
-  if over and (g.landed or not g.ok) then table.remove(cells.ghosts,i)
-  elseif age>3 then table.remove(cells.ghosts,i) end
+  if g.ok then
+   if g.dir=='out' then
+    if not over then holdOut+=g.size end
+    if not g.landed then pendingOut+=g.size end
+   elseif g.landed and not over then hideIn+=g.size end
+  end
+  if (g.ok and over and g.landed) or (not g.ok and now-g.failAt>=FAIL) or age>4 then
+   if g.block then g.block.block:Destroy() end
+   if g.mark then g.mark.gui:Destroy() end
+   table.remove(cells.ghosts,i)
+  end
+ end
+ -- The rock's length rides a spring toward the bag's count: a pickup
+ -- swells it, a sale pours it out, both easing in and out (it used to
+ -- jump a unit at a time and flash white on every one).
+ local rock=self.bagRock
+ if not rock or reduced or t.limitless then rock={x=live,v=0};self.bagRock=rock
+ else
+  rock.x+=snap
+  springTo(rock,live,dt,17,.8)
+  if math.abs(rock.x-live)<.01 and math.abs(rock.v)<.05 then rock.x=live;rock.v=0 end
  end
  -- The rock's place: after the chunks going out, held while one leaves,
- -- then sliding left (never jumping right).
+ -- then sliding left on a spring (never jumping right).
  local taken=cells.taken or 0
- local shift=self.bagShift or holdOut
- if holdOut>=shift or reduced then shift=holdOut else shift+=(holdOut-shift)*math.min(1,dt*9) end
- if math.abs(shift-holdOut)<.01 then shift=holdOut end
- self.bagShift=shift
- local rockW=math.max(0,live-taken-pendingOut-hideIn)
- local x0=px(taken+shift)
- local x1=x0+px(rockW)
- -- Everything after the chunks going out (the chunks coming in, the empty
- -- track) holds and slides with the rock: shown this many units over.
- local after=shift-pendingOut
- local frontX=math.max(px((cells.front or live)+after),x1)
- self.bagTrack.Visible=not t.limitless and frontX<barW
- self.bagTrack.Position=UDim2.fromOffset(frontX,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX),barH)
+ local sh=self.bagShiftS
+ if not sh or reduced or holdOut>=sh.x then sh={x=holdOut,v=0};self.bagShiftS=sh
+ else
+  springTo(sh,holdOut,dt,15,.9)
+  if sh.x<holdOut+.01 then sh.x=holdOut;sh.v=0 end
+ end
+ local shift=sh.x
+ local rockW=math.max(0,rock.x-taken-pendingOut-hideIn)
+ local x0=(taken+shift)*per
+ local x1=x0+rockW*per
+ local e0,e1=R(x0),R(x1)
+ local full=live>=t.capacity-1e-6 and not t.limitless
+ self.bagFullK=(self.bagFullK or 0)+((full and 1 or 0)-(self.bagFullK or 0))*math.min(1,dt*6)
+ local rockColor=CELL_PLAIN:Lerp(Color3.fromRGB(255,244,214),smooth(self.bagFullK))
+ self.bagFill.Visible=not t.limitless and e1>e0
+ self.bagFill.Position=UDim2.fromOffset(e0,Y);self.bagFill.Size=UDim2.fromOffset(math.max(0,e1-e0),barH)
+ self.bagFill.BackgroundColor3=rockColor
+ -- The rock's front edge catches the light while it moves (by its speed:
+ -- a soft lip that comes and goes with the motion, never a flash).
+ do
+  local lip=self.bagLip
+  if not lip then lip=frame(self.cargo,'Lip',V.white);lip.ZIndex=self.bagFill.ZIndex+1;self.bagLip=lip end
+  local glow=reduced and 0 or math.clamp((math.abs(rock.v)*per-10)/110,0,1)
+  lip.Visible=not t.limitless and glow>.01 and e1-e0>=6
+  lip.Position=UDim2.fromOffset(e1-3,Y);lip.Size=UDim2.fromOffset(3,barH);lip.BackgroundTransparency=1-.6*glow
+ end
  -- (Owner, Nov 30 later: "when a segment is leaving keep the outline of
  -- the bar behind it" and "make the bg only appear AFTER it turns white,
  -- with a bit of fade".) Where a chunk has gone out, the see-through track
@@ -1049,7 +1130,7 @@ function HUD:animate(dt)
  do
   local k=0
   for _,g in ipairs(cells.ghosts) do
-   if g.dir=='out' and g.ok then k=math.max(k,math.clamp((now-g.at)/BEHIND_FADE,0,1)) end
+   if g.dir=='out' and g.ok then k=math.max(k,smooth((now-g.at)/BEHIND_FADE)) end
   end
   if k==0 and shift>.01 then k=1 end
   if reduced and k>0 then k=1 end
@@ -1057,100 +1138,174 @@ function HUD:animate(dt)
   if not behind then
    behind=frame(self.cargo,'BagBehind',V.ink);behind.ZIndex=self.bagTrack.ZIndex;self.bagBehind=behind
   end
-  local bx=px(taken)
-  behind.Visible=not t.limitless and k>0 and x0>bx
-  behind.Position=UDim2.fromOffset(bx,Y);behind.Size=UDim2.fromOffset(math.max(0,x0-bx),barH)
+  local bx=R(taken*per)
+  behind.Visible=not t.limitless and k>0 and e0>bx
+  behind.Position=UDim2.fromOffset(bx,Y);behind.Size=UDim2.fromOffset(math.max(0,e0-bx),barH)
   behind.BackgroundTransparency=1-.55*k
  end
- self.bagFill.Visible=not t.limitless and x1>x0
- self.bagFill.Position=UDim2.fromOffset(x0,Y);self.bagFill.Size=UDim2.fromOffset(math.max(0,x1-x0),barH)
- local flash=(lowFlash or reduced) and 0 or math.clamp(1-(now-(self.bagPickupAt or -10))/.5,0,1)
- local full=live>=t.capacity-1e-6 and not t.limitless
- self.bagFullK=(self.bagFullK or 0)+((full and 1 or 0)-(self.bagFullK or 0))*math.min(1,dt*6)
- local base=CELL_PLAIN:Lerp(Color3.fromRGB(255,244,214),self.bagFullK)
- self.bagFill.BackgroundColor3=base:Lerp(V.white,flash*flash)
  local leaving=#cells.ghosts>0
  for _,c in ipairs(cells.chunks) do if c.dir=='out' then leaving=true;break end end
- self:stepSparkles(full and not reduced and not leaving,x0,Y,math.max(0,x1-x0),barH,now,dt)
- -- A chunk (on its line, or playing out its ending): no box, no outline,
- -- crawling diagonal lines over its rock, which fills it top down.
- local seen={}
+ self:stepSparkles(full and not reduced and not leaving,e0,Y,math.max(0,e1-e0),barH,now,dt)
+ -- The chunks, in the bar: going out where they lift from the start of the
+ -- rock; coming in one after another from the rock's front edge (so they
+ -- ride it as it grows), endings first.
  local crawl=reduced and 0 or (now*16)%11
- local function block(key: any): any
-  local b=self.bagChunks[key]
-  if not b then
-   local blockFrame=Instance.new('CanvasGroup');blockFrame.Name='Chunk';blockFrame.BackgroundTransparency=1;blockFrame.BorderSizePixel=0
-   blockFrame.AnchorPoint=Vector2.new(0,.5);blockFrame.ZIndex=self.cargo.ZIndex+3;blockFrame.Parent=self.cargo
-   local lines={}
-   for j=1,40 do
-    local line=frame(blockFrame,'Line',V.white);line.AnchorPoint=Vector2.new(.5,.5);line.Rotation=45
-    line.Size=UDim2.fromOffset(4,90);line.BackgroundTransparency=.3;line.ZIndex=blockFrame.ZIndex+3
-    lines[j]=line
-   end
-   local fill=frame(blockFrame,'Rock',V.white);fill.ZIndex=blockFrame.ZIndex+1
-   local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=fill
-   local scale=Instance.new('UIScale');scale.Parent=blockFrame
-   b={block=blockFrame,fill=fill,gradient=g,scale=scale,lines=lines};self.bagChunks[key]=b
-  end
-  seen[key]=true
-  return b
- end
- local function draw(b: any,from: number,to: number,off: number,scale: number,dir: string,share: number,white: number,fade: number)
-  local cx0=px(from)
-  local w=math.max(3,px(to)-cx0)
+ local z=self.cargo.ZIndex+3
+ local cursor=x1
+ local function place(b: any,xa: number,xb: number,off: number,fade: number,scale: number): number
+  local a=R(xa);local w=math.max(3,R(xb)-a)
   b.block.Visible=not t.limitless
-  b.block.Position=UDim2.fromOffset(cx0,math.floor(Y+barH/2+off+.5))
+  b.block.AnchorPoint=Vector2.new(0,.5)
+  b.block.Position=UDim2.fromOffset(a,math.floor(Y+barH/2+off+.5))
   b.block.Size=UDim2.fromOffset(w,barH)
   b.block.GroupTransparency=fade
   b.scale.Scale=math.max(0,scale)
-  local out=dir=='out'
-  local tint=(out and V.strain or V.go):Lerp(V.white,white)
-  for j,line in ipairs(b.lines) do
-   local x=(j-1)*11-barH+(out and crawl or -crawl)
-   line.Visible=x<w+barH
-   if line.Visible then
-    line.Position=UDim2.fromOffset(math.floor(x+.5),math.floor(barH/2))
-    line.BackgroundColor3=tint;line.BackgroundTransparency=.3+.7*white
-   end
-  end
-  share=share+(1-share)*white
-  if out then
-   b.fill.AnchorPoint=Vector2.new(0,1);b.fill.Position=UDim2.fromScale(0,1)
-   b.gradient.Color=ColorSequence.new(Color3.fromRGB(255,176,176):Lerp(V.white,white),V.strain:Lerp(V.white,white))
-  else
-   b.fill.AnchorPoint=Vector2.new(0,0);b.fill.Position=UDim2.fromScale(0,0)
-   b.gradient.Color=ColorSequence.new(V.white,Color3.fromRGB(150,250,186):Lerp(V.white,white))
-  end
-  b.fill.Size=UDim2.fromScale(1,math.clamp(share,0,1))
+  return w
  end
- for _,c in ipairs(cells.chunks) do
-  local sp=c.spring or {off=c.dir=='out' and 1 or -1,scale=1}
-  local out=c.dir=='out'
-  local o=out and 0 or after
-  draw(block(c.conf),c.from+o,c.to+o,sp.off*lift,sp.scale,c.dir,out and 1-c.p or c.p,0,0)
+ -- The drone a line belongs to: its body, where its square rides.
+ local function body(conf: Instance): BasePart?
+  local fx=self.helperFx
+  if not fx or not fx.Parent then
+   local p=workspace:FindFirstChild('MiningAwayPresentation');fx=p and p:FindFirstChild('HelperDrones');self.helperFx=fx
+  end
+  local m=fx and fx:FindFirstChild('Helper_'..conf.Name)
+  local hull=m and m:FindFirstChild('Hull')
+  local part=hull and hull:IsA('Model') and (hull :: any).PrimaryPart
+  return part or nil
+ end
+ -- (Owner, Dec 6: "when anything is happenign ot the bar it should be shown
+ -- above teh respective drone. so the rectnagle should appear (always a
+ -- square) with same red or green styling and diagonal bars and should
+ -- animate with the EXACT same progress".) The same chunk, square, over
+ -- the drone: the same progress, painted the same way, frame for frame.
+ local function mark(m: any,conf: Instance): any
+  local part=body(conf)
+  if not part then if m then m.gui.Enabled=false end;return m end
+  if not m then
+   local gui=Instance.new('BillboardGui');gui.Name='BagMark';gui.Size=UDim2.fromOffset(MARK+24,MARK+24)
+   gui.AlwaysOnTop=true;gui.LightInfluence=0;gui.MaxDistance=160;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+   gui.ClipsDescendants=false
+   local b=makeChunk(gui,2,true)
+   b.block.AnchorPoint=Vector2.new(.5,.5);b.block.Position=UDim2.fromScale(.5,.5);b.block.Size=UDim2.fromOffset(MARK,MARK)
+   m={gui=gui,b=b,pop={x=0,v=0}}
+  end
+  if m.gui.Adornee~=part then m.gui.Adornee=part;m.gui.Parent=part end
+  m.gui.StudsOffsetWorldSpace=Vector3.new(0,part.Size.Y*.5+2.6,0)
+  m.gui.Enabled=true
+  return m
  end
  for _,g in ipairs(cells.ghosts) do
   local age=now-g.at
-  -- (Owner, Nov 30 later: the white "should be instant, not a fill or
-  -- unfill".) It is white from the first frame and holds WHITEN.
-  local white=1
-  local u=math.clamp((age-WHITEN)/(g.dir=='out' and LEAVE or DROP_IN),0,1)
+  if not g.block then g.block=makeChunk(self.cargo,z) end
+  local off,fade,rockK=0,0,0
+  local xa,xb
   if g.dir=='in' then
+   xa=cursor;xb=cursor+g.size*per
    if g.ok then
-    -- Drops into its place: down from above with a soft settle.
-    local e=1-(1-u)^3
-    draw(block(g),g.from,g.to,(-1+e)*lift,1,'in',1,white,0)
+    cursor=xb
+    -- White and held, then down into place with a damped settle.
+    local s=math.max(0,age-WHITEN)
+    off=age<WHITEN and -lift or -lift*math.exp(-7*s)*math.cos(10*s)
+    rockK=smooth(s/(DROP_IN*.8))
    else
-    draw(block(g),g.from,g.to,-lift*(1+u),1,'in',0,white,u)
+    g.failOff=g.failOff or g.lastOff or -lift
+    local u=(now-g.failAt)/FAIL
+    off=g.failOff-lift*smooth(u);fade=smooth(u)
    end
   else
-   -- Sinks away and fades.
-   draw(block(g),g.from,g.to,lift+(barH+lift)*u*u,1,'out',0,white,u)
+   xa,xb=g.from*per,g.to*per
+   if g.ok then
+    local u=math.max(0,age-WHITEN)/LEAVE
+    off=lift+(barH+lift)*backIn(u);fade=smooth((u-.25)/.75)
+   else
+    g.failOff=g.failOff or g.lastOff or lift
+    local u=(now-g.failAt)/FAIL
+    off=g.failOff+lift*smooth(u);fade=smooth(u)
+   end
+  end
+  g.lastOff=off
+  local w=place(g.block,xa,xb,off,fade,1)
+  paintChunk(g.block,w,barH,g.dir,1,1,crawl,rockColor,rockK)
+  -- Its square over the drone goes with it: a swell as it whitens, then a
+  -- gulp down to nothing (done), or a fade (failed).
+  local m=g.mark
+  if m then
+   mark(m,g.conf)
+   local scale,mfade
+   if g.ok then
+    local u=math.max(0,age-WHITEN)/LEAVE
+    scale=age<WHITEN and 1+.15*smooth(age/WHITEN) or 1.15*(1-backIn(u))
+    mfade=smooth((u-.6)/.4)
+   else
+    scale=1;mfade=smooth((now-g.failAt)/FAIL)
+   end
+   m.b.scale.Scale=math.max(0,scale);m.b.block.GroupTransparency=mfade
+   paintChunk(m.b,MARK,MARK,g.dir,1,1,crawl)
+  end
+ end
+ local seen,seenMark={},{}
+ for _,c in ipairs(cells.chunks) do
+  local b=self.bagChunks[c.conf]
+  if not b then b=makeChunk(self.cargo,z);self.bagChunks[c.conf]=b end
+  seen[c.conf]=true
+  local sp=c.spring or {off=c.dir=='out' and 1 or -1,scale=1}
+  local xa,xb
+  if c.dir=='out' then xa,xb=c.from*per,c.to*per
+  else xa=cursor;xb=cursor+(c.to-c.from)*per;cursor=xb end
+  local share=c.dir=='out' and 1-c.p or c.p
+  local w=place(b,xa,xb,sp.off*lift,0,sp.scale)
+  paintChunk(b,w,barH,c.dir,share,0,crawl)
+  local m=mark(self.bagMarks[c.conf],c.conf);self.bagMarks[c.conf]=m
+  if m then
+   seenMark[c.conf]=true
+   -- Pops up over the drone with a bounce as the line ties on.
+   if reduced then m.pop.x=1;m.pop.v=0 else springTo(m.pop,1,dt,20,.45) end
+   m.b.scale.Scale=math.max(0,m.pop.x);m.b.block.GroupTransparency=0
+   paintChunk(m.b,MARK,MARK,c.dir,share,0,crawl)
   end
  end
  for key,b in pairs(self.bagChunks) do
   if not seen[key] then b.block:Destroy();self.bagChunks[key]=nil end
  end
+ for key,m in pairs(self.bagMarks) do
+  if not seenMark[key] then m.gui:Destroy();self.bagMarks[key]=nil end
+ end
+ -- The empty track, after everything in the bar.
+ local frontX=R(math.max(cursor,x1))
+ self.bagTrack.Visible=not t.limitless and frontX<barW
+ self.bagTrack.Position=UDim2.fromOffset(frontX,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX),barH)
+ -- The count (owner, Dec 6: "the number above the bar for how full it is
+ -- should animate up or down (greyed out) and then when it is done the
+ -- number bounces and turns white to signify the change state"). It rolls
+ -- toward what the bag holds plus what is on its way in, less what is on
+ -- its way out (each line's chunk by its progress), grey while anything
+ -- moves; once all is still it lands: a bounce, and white (gold if full).
+ local label=self.refs.cargoText
+ local numTarget=live
+ for _,c in ipairs(cells.chunks) do numTarget+=(c.dir=='in' and 1 or -1)*(c.to-c.from)*c.p end
+ local pending=false
+ for _,g in ipairs(cells.ghosts) do
+  if g.ok and not g.landed then pending=true;numTarget+=(g.dir=='in' and 1 or -1)*g.size end
+ end
+ numTarget=math.max(0,t.limitless and numTarget or math.min(numTarget,t.capacity))
+ local num=self.bagNum
+ if not num then num={x=numTarget,v=0,busyAt=-10,busy=false,pop={x=1,v=0},grey=0};self.bagNum=num end
+ if reduced then num.x=numTarget;num.v=0 else springTo(num,numTarget,dt,13,1) end
+ if math.abs(num.x-numTarget)<.05 and math.abs(num.v)<.5 then num.x=numTarget;num.v=0 end
+ if num.x~=numTarget or #cells.chunks>0 or pending then num.busyAt=now end
+ local busy=now-num.busyAt<.18
+ if num.busy and not busy and not reduced then num.pop.v+=9 end
+ num.busy=busy
+ if reduced then num.pop.x=1;num.pop.v=0 else springTo(num.pop,1,dt,24,.3) end
+ -- (Greys softly as it starts; whitens at once as it lands, with the bounce.)
+ num.grey=busy and num.grey+(1-num.grey)*math.min(1,dt*16) or 0
+ local shown=math.floor((busy and num.x or live)+.5)
+ local text=t.limitless and comma(shown) or string.format('%d/%d',shown,t.capacity)
+ if label.Text~=text then label.Text=text end
+ label.TextColor3=(full and V.luck or V.white):Lerp(COUNT_GREY,num.grey)
+ local pop=label:FindFirstChild('Pop') :: UIScale?
+ if not pop then local made=Instance.new('UIScale');made.Name='Pop';made.Parent=label;pop=made end
+ ;(pop :: UIScale).Scale=math.max(.5,num.pop.x)
 end
 -- The full bag's sparkles: a few small four-point stars (two thin crossed
 -- bars) that pop up at random places on the rock, twinkle and fade.
@@ -1648,7 +1803,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'
  self.batteryValue.TextColor3=activity.charging>0 and V.go or charge<25 and V.luck or V.white
  -- (Owner, Nov 30 later: "make the 6/300 text sit inside the bar".)
- r.cargoText.Position=UDim2.fromOffset(0,0);r.cargoText.Size=UDim2.fromOffset(BAR_WIDTH,40);r.cargoText.TextSize=20
+ -- (Anchored at its middle: the count's bounce swells from the centre.)
+ r.cargoText.AnchorPoint=Vector2.new(.5,.5);r.cargoText.Position=UDim2.fromOffset(BAR_WIDTH/2,20);r.cargoText.Size=UDim2.fromOffset(BAR_WIDTH,40);r.cargoText.TextSize=20
  r.cargoText.ZIndex=self.cargo.ZIndex+8
  local working=activity.assigned;local delivering=activity.delivering
  local pin=Players.LocalPlayer:GetAttribute('MA_Selector')

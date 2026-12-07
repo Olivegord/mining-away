@@ -1,3 +1,9 @@
+## December 6 (bag bar) — the backpack bar reworked; a square over the drone; a rolling count
+
+"rework the main backpack ui. it is janky, there are weird flashes, linear curves. ugly things. make it much more expressive, playful, and just work"; "also when anything is happenign ot the bar it should be shown above teh respective drone. so the rectnagle should appear (always a square) with same red or green styling and diagonal bars and should animate with the EXACT same progress just so you can see what is happening."; "also the number above the bar for how full it is should animate up or down (greyed out) and then when it is done the number bounces and turns white to signify the change state".
+
+Read: the bar keeps its look and its earlier rules (one fill, no outline, chunks lifted out, white endings, no shaking, exact width at rest); its motion is what changes. "The number above the bar" is the count drawn over the bar (it sits inside it since Nov 30).
+
 ## December 6 (shops, bay) — the shops and the bay, redone
 
 "shops are HORRIBLE. they just have a bunch of slop squares and unreadible upgrades for a roblox game. look at how to do this better. do lOTS of research and fix hte shops"; then "next, go rework the drone inventory equp stand. actually make that ui and not location bsed and rework that UI completely to be better and not suck"; "take inspiratin from bee swarm simulator upgrades and stuff".

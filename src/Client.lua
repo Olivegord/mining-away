@@ -2828,7 +2828,9 @@ connect(RunService.Heartbeat,function(dt)
  if profile and profile.run then
   local amount=cargoUnits(profile);local capacity=profile.capacity or 10
   -- While a plot is dug the bag has no limit (one payout when it is done): show the haul alone.
-  cargoText.Text=capacity>=1e8 and comma(amount) or string.format('%s/%s',comma(amount),comma(capacity))
+  -- (Once the HUD has the count in its bar it alone writes it, rolling it
+  -- frame by frame; written here too it flickered between two values.)
+  if cargoText.Parent and cargoText.Parent.Name=='Resources' then cargoText.Text=capacity>=1e8 and comma(amount) or string.format('%s/%s',comma(amount),comma(capacity)) end
   cargoFill.Size=UDim2.fromScale(math.clamp(amount/math.max(1,capacity),0,1),1)
   cargoFill.BackgroundColor3=amount>=capacity and palette.accent or palette.mineral
 
