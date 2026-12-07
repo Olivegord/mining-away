@@ -15,6 +15,7 @@ local V={}
 V.WIDTH=248
 V.BAR=180
 V.TASK=30
+V.MAX_OPEN=3 -- orders under way shown at once with MORE open
 local GOLD=Flat.VIVID.cash
 local SKY=Flat.VIVID.sky
 local GO=Flat.VIVID.go
@@ -65,9 +66,19 @@ function V.new(o: any)
    local done=Orders.complete(entry)
    if done then ready+=1 end
    if folded and not done and shown>0 then continue end
+   -- (Playtest, Dec 6: open, the list ran off the bottom of the screen.)
+   if not done and shown>=V.MAX_OPEN then continue end
    if not done then shown+=1 end
    local def=entry.def
    words(def.title,20,def.daily and SKY or GOLD,y,26);y+=28
+   -- (Playtest, Dec 6: nothing said what an order pays until it was done.)
+   if not done then
+    local reward=def.reward or {}
+    local pays=reward.cash and Flat.money(reward.cash) or ''
+    local item=reward.item and Shops.Items.ITEMS[reward.item]
+    if item then pays=pays..(pays~='' and '  +  ' or '')..(reward.count or 1)..' '..item.short end
+    if pays~='' then words(pays,15,GOLD,y,20);y+=22 end
+   end
    if done then
     local reward=def.reward or {}
     local text='CLAIM $'..tostring(reward.cash or 0)

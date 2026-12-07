@@ -556,7 +556,7 @@ function V.gear(o)
   note.Text=''
   if locked then
    local s=Shops.STORE_BY_ID[self.store]
-   setB(buyB,'OPENS AT '..s.drones..' DRONES',false)
+   setB(buyB,'OPENS AT '..s.drones..' CORES',false) -- (drone cores, Shops.cores: the sign said DRONES, the bay says cores)
   elseif st=='use' then setB(buyB,'IN USE',false)
   elseif st=='own' then setB(buyB,'OWNED',false)
   elseif st=='max' then setB(buyB,'ALL BOUGHT HERE',false)
@@ -614,7 +614,7 @@ function V.gear(o)
   local e=row.entry;local level=Shops.gearLevel(p,e.id)
   local b=which=='max' and maxB or buyB
   if level>=e.max or self.pending[e.id] then return end
-  if not storeOpen() then local s=Shops.STORE_BY_ID[self.store];shake(b.root);o.notify('The '..s.title..' opens at '..s.drones..' drones');return end
+  if not storeOpen() then local s=Shops.STORE_BY_ID[self.store];shake(b.root);o.notify('The '..s.title..' opens at '..s.drones..' drone cores');return end
   if not near() then o.notify('Walk back to the shop');shake(b.root);return end
   local n=affordable(e,level,balance(),p)
   if n<1 then
@@ -670,7 +670,7 @@ function V.gear(o)
   self.store=Shops.STORE_BY_ID[store] and store or 'Basic'
   local s=Shops.STORE_BY_ID[self.store]
   title.Text=string.upper(s.title)
-  gate.Text=storeOpen() and '' or ('Opens at '..s.drones..' drones · you have '..o.drones())
+  gate.Text=storeOpen() and '' or ('Opens at '..s.drones..' drone cores · you have '..o.drones())
   for _,row in ipairs(self.rows) do row.tile:Destroy() end
   table.clear(self.rows)
   local p=o.profile()
@@ -861,7 +861,7 @@ function V.stock(o)
   local p=o.profile()
   local list={}
   for _,row in ipairs(self.rows) do
-   local on=Shops.stockShown(p or {},row.line) and row.line.at==nil -- (the Drone is sold at the drone bay)
+   local on=Shops.stockShown(p or {},row.line)
    row.cell.Visible=on
    if on then table.insert(list,row) end
   end
@@ -1492,7 +1492,9 @@ function V.areas(o)
   local can=self.ready
   if self.pending and os.clock()-self.pending>4 then self.pending=nil end
   if not self.pending then
-   act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].name)) or 'NOT ENOUGH CORES')
+   -- (Playtest, Dec 6: "NOT ENOUGH CORES" gave no target. How many more.)
+   local short=math.max(1,(need or 0)-have)
+   act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].name)) or ('NEED '..short..' MORE '..(short==1 and 'CORE' or 'CORES')))
   end
   act.set(nil,DEEP,can and Flat.ON_MESH.mint or (nextOre and RED or WHITE),can)
   act.root.BackgroundTransparency=can and 0 or .2

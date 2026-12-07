@@ -367,7 +367,7 @@ function Stands.storeStation(map,st,existing)
   local stroke=Instance.new('UIStroke');stroke.Color=ink;stroke.Thickness=3;stroke.Parent=t
  end
  line(string.upper(st.title),0,.64,color)
- if st.drones>0 then line(st.drones..' DRONES',.66,.34,Color3.new(1,1,1)) end
+ if st.drones>0 then line(st.drones..' CORES',.66,.34,Color3.new(1,1,1)) end
  return station
 end
 -- The shop buildings (owner, Dec 6: "give them all custom modeled ones based on
@@ -530,6 +530,11 @@ function Stands.sellKiosk(map,converter)
  kiosk.Parent=map
  retire(map,converter,'Sell')
  converter.CFrame=kiosk:GetPivot()*CFrame.new(0,converter.Size.Y/2,-4.4*SELL_SCALE)
+ -- (Playtest, Dec 6: the sky counter's authored prompt still said "Sell
+ -- cargo"; the ground one says "Sell ore". One sell, one name.)
+ for _,d in ipairs(converter:GetDescendants()) do
+  if d:IsA('ProximityPrompt') then d.ActionText='Sell ore';d.ObjectText='SELL' end
+ end
 end
 -- The ground sell station (owner, Dec 4: "add a sell station at the very middle of
 -- the map where selling drones will go"): the red sell kiosk again, on the ground
@@ -545,7 +550,8 @@ function Stands.groundSell(map,at,toward)
  addSign(counter,'SELL',2.4)
  -- (Owner, Dec 5: "selling should be pressing a button".)
  counter:SetAttribute('Interaction','Sell')
- local prompt=Instance.new('ProximityPrompt');prompt.ActionText='Sell ore';prompt.ObjectText='SELL';prompt.MaxActivationDistance=14;prompt.RequiresLineOfSight=false;prompt.Parent=counter
+ -- (11, not 14: the middle teleport pad's hold prompt is a few studs away.)
+ local prompt=Instance.new('ProximityPrompt');prompt.ActionText='Sell ore';prompt.ObjectText='SELL';prompt.MaxActivationDistance=11;prompt.RequiresLineOfSight=false;prompt.Parent=counter
  counter.Parent=map
  task.spawn(function()
   local kiosk=loadKiosk('GroundSellKiosk',111229099027603,SELL_SCALE,{Red=Color3.fromRGB(214,48,40),Black=Color3.fromRGB(30,28,30),

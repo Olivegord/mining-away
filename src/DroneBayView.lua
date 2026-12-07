@@ -69,7 +69,7 @@ local function words(F,parent,text,size,props)
  return t
 end
 local ORDER={Research=1,Split=1,Vacuum=2,Visor=2,Shard=2,Seller=3,Cradle=3,Charger=4,Roller=4,Bare=5}
-local NAMES={Research='RESEARCH',Vacuum='VACUUM',Seller='SELLER',Charger='CHARGER',Mining='MINER',Bare='BARE',
+local NAMES={Research='RESEARCH',Vacuum='VACUUM',Seller='SELLER',Charger='CHARGER',Mining='MINING',Bare='BARE', -- (Dec 6: MINER here, Mining Shell in the shop: one name)
  Cradle='CRADLE',Visor='VISOR',Split='SPLIT',Shard='SHARD',Roller='ROLLER'}
 local SHELL_ORDER={'Research','Vacuum','Seller','Charger','Cradle','Visor','Split','Shard','Roller','Mining'}
 -- Cores (Items.CORES; owner, Dec 6): a drone's core is drawn as circles in
@@ -731,9 +731,9 @@ function B:doAct()
 end
 local SHAPE={crater='sticks, then blows a bowl',ring='thumps, then a wave lifts the top layer off',chain='lightning hops from rock to rock',
  well='pulls the rubble in and eats a deep bowl',line='cuts a long straight trench where you aim',column='a beam from the sky drills to the bottom'}
-local MINING='Mines rock with its laser. Fits any drone.'
+local MINING='Digs the rock beside you with its laser. Fits any drone.' -- (the shell shop's words)
 function B:shellWords(kind)
- if kind=='Mining' then return self:canMerge() and 'Mines rock with its laser. Fits a white core.' or MINING end
+ if kind=='Mining' then return self:canMerge() and 'Digs the rock beside you with its laser. Fits a white core.' or MINING end
  local line=self.ctx.shops.STOCK_BY_ID and self.ctx.shops.STOCK_BY_ID[kind]
  local need=ITEMS.SHELL[kind] and ITEMS.SHELL[kind].cores or 1
  if line and need>1 then

@@ -2751,9 +2751,9 @@ connect(UIS.InputBegan,function(input,processed)
   local cancelled=selectorView:cancelPreview()
   if (not cancelled or key~=Enum.KeyCode.ButtonB) and not logisticsView:recall() then command:FireServer('Recall') end
  elseif not modal.Visible and key==Enum.KeyCode.U then cargoAction()
- elseif not modal.Visible and key==Enum.KeyCode.L then command:FireServer('LaunchStorage')
- elseif not modal.Visible and key==Enum.KeyCode.C then logisticsView:cycle()
- elseif not modal.Visible and (key==Enum.KeyCode.Q or key==Enum.KeyCode.ButtonX) then command:FireServer('Evade')
+ -- (Dec 6 playthrough: L said "Fill storage before launching" by a sell
+ -- counter, C cycled carriers and Q fired an Evade that does nothing: the
+ -- orbital launch and the turrets are gone, so are their keys.)
  elseif not modal.Visible and (key==Enum.KeyCode.T or key==Enum.KeyCode.ButtonY) and player:GetAttribute('MA_TestingEnabled')==true then
   -- In the Dig Cube, T gives a small random dig crew (and names it).
   if world:FindFirstChild('DigField') then command:FireServer('RoleLoadout',{dig=true}) else command:FireServer('TestLoadout') end
@@ -2850,7 +2850,7 @@ connect(RunService.Heartbeat,function(dt)
  soundscape:observeMining(world,ownerRoot(),drones,resourceIndex,player.UserId,now)
  hud.Visible=not menusVisible() and not (l.short and ownActive)
  if not ownActive and (l.mobile or touch) and not l.actionAtTop then recall.Position=UDim2.fromOffset((view.X-l.recallWidth)/2,l.recallY) end
- if #reprints>0 and os.clock()>noticeUntil then notice.Text=#reprints>2 and tostring(#reprints)..' drones reprinting for free' or table.concat(reprints,' · ') end
+ if #reprints>0 and os.clock()>noticeUntil then notice.Text=#reprints>2 and tostring(#reprints)..' drones reprinting' or table.concat(reprints,' · ') end -- (reprints cost money since Dec 3: not "for free")
  local hr=ownerRoot();local nearestEnemy,dist=nil,65
  if hr then for turret in pairs(turrets) do if turret.Parent then
   local hp=turret:GetAttribute('HP') or 0;local rootPart=turret.PrimaryPart or turret:FindFirstChildWhichIsA('BasePart',true)

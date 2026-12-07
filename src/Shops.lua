@@ -520,7 +520,7 @@ function S.buyGear(p,id,level,tx,expectedRun,count,store,drones)
  if not entry or entry.hidden or entry.stock then return false,'Unknown upgrade' end
  if entry.show and not entry.show(p) then return false,'Unknown upgrade' end
  if type(store)~='string' or not S.STORE_BY_ID[store] or not S.sells(store,entry) then return false,'Not sold here' end
- if not S.storeOpen(store,drones) then return false,'The '..S.STORE_BY_ID[store].title..' opens at '..S.STORE_BY_ID[store].drones..' drones' end
+ if not S.storeOpen(store,drones) then return false,'The '..S.STORE_BY_ID[store].title..' opens at '..S.STORE_BY_ID[store].drones..' drone cores' end
  p.gear=type(p.gear)=='table' and p.gear or {}
  local owned=S.gearLevel(p,id)
  local most=S.gearMax(entry,store)
@@ -580,7 +580,10 @@ S.STOCK={
   -- (Owner, Dec 5: "the shells should be bought in the shell shop . drones
  -- from elsewhere": the Drone is bought at the drone bay, `at='bay'`, with
  -- the bay's own button; it is never a card on the shell shop's shelf.)
- {id='Drone',gear='ball',grant='ball',at='bay',title='Drone',blurb='A bare drone. It follows you until you give it a shell',price=10,starter=true,tier=1},
+ -- (Dec 6: the bay's button went ("remove that buy drone thing? thatas just
+ -- the shop") and nothing sold a drone: a new start's intro stopped at "Buy
+ -- your first drone". The Drone is the shell shop's first card again.)
+ {id='Drone',gear='ball',grant='ball',title='Drone',blurb='A bare drone. It follows you until you give it a shell',price=10,starter=true,tier=1},
  {id='Mining',gear='mshell',grant='mining',title='Mining Shell',blurb='Put it on a drone: it digs the rock beside you',price=15,starter=true,tier=1},
  {id='Vacuum',gear='vacbot',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1},
  {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2},

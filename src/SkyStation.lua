@@ -142,7 +142,9 @@ function S.mount(D,map)
   -- standing which is stupid": a hold prompt on the pad. S.step lifts whoever
   -- finished the hold; S.padGlow fills the ring while you hold.)
   local prompt=Instance.new('ProximityPrompt');prompt.Name='LiftPad';prompt.ActionText='Hold to go up';prompt.ObjectText='Teleporter'
-  prompt.HoldDuration=math.max(.2,E.hold or 1.5);prompt.MaxActivationDistance=E.r+4;prompt.RequiresLineOfSight=false
+  -- (Playtest, Dec 6: from E.r+4 the middle pad's prompt reached the ground
+  -- sell counter's and E went to whichever you faced. On the disc, or just off it.)
+  prompt.HoldDuration=math.max(.2,E.hold or 1.5);prompt.MaxActivationDistance=E.r+1.5;prompt.RequiresLineOfSight=false
   prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.Parent=disc
   prompt.Triggered:Connect(function(player) S.asked[player]=i end)
   if main then

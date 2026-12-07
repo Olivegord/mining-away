@@ -3731,7 +3731,7 @@ function scene.introStep(p)
  if type(step)~='number' or step>=Pro.TUTORIAL_DONE then return nil end
  return step
 end
-scene.INTRO_OPENS={sell=2,bay=3,stock=4,items=6} -- (Dec 5: the drone is bought at the bay, step 3; the shell shop opens for its shell, step 4)
+scene.INTRO_OPENS={sell=2,stock=3,bay=5,items=6} -- (Dec 6: the drone and its shell are both bought at the shell shop, steps 3 and 4; the bay opens to put it on, step 5)
 function scene.introOpen(p,what)
  local step=scene.introStep(p)
  if not step then return true end
@@ -9468,7 +9468,7 @@ local function sellBackpack(p: any,automatic: boolean?)
     target=station.Position+Vector3.yAxis*(station.Size.Y*.5+.3)
    end
   end
-  if not target then notice(p,'Sell your backpack at the Workshop or SELL ORE.');return end
+  if not target then notice(p,'Walk to a SELL counter to sell.');return end
  end
  if Pro.cargoUnits(data(p))==0 then
   if not automatic then notice(p,'Your backpack is empty.') end
@@ -9924,7 +9924,7 @@ function scene.buyGear(p,payload)
  -- drones have opened it.)
  local store=type(payload.store)=='string' and Shops.STORE_BY_ID[payload.store] and payload.store or nil
  if not (store and atStation(p,shopStations[store],20)) then notice(p,'Visit a shop.');return end
- if not Shops.storeOpen(store,p.droneCount or 0) then local st=Shops.STORE_BY_ID[store];notice(p,'The '..st.title..' opens at '..st.drones..' drones');return end
+ if not Shops.storeOpen(store,p.droneCount or 0) then local st=Shops.STORE_BY_ID[store];notice(p,'The '..st.title..' opens at '..st.drones..' drone cores');return end
  transact(p,'gear:'..payload.txId,function(copy)
   local before=Shops.gearLevel(copy,'crew')
   local ok,result=Shops.buyGear(copy,payload.upgradeId,payload.level,payload.txId,payload.runId,payload.count,store,p.droneCount or 0)
@@ -9946,15 +9946,11 @@ end
 -- The Stock Shop (Shops.STOCK): one shell off this round's shelf.
 function scene.buyStock(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
- -- (Dec 5: a Drone is bought at the drone bay, shells at the shell shop.)
+ -- (Dec 6: the Drone and every shell are bought at the shell shop.)
  local line=type(payload.shellId)=='string' and Shops.STOCK_BY_ID[payload.shellId]
  if not line then return end
- if line.at=='bay' then
-  if not scene.introOpen(p,'bay') then return end
- else
-  if not scene.introOpen(p,'stock') then return end
-  if not atStation(p,shopStations.Stock,20) then notice(p,'Visit the Shell Shop.');return end
- end
+ if not scene.introOpen(p,'stock') then return end
+ if not atStation(p,shopStations.Stock,20) then notice(p,'Visit the Shell Shop.');return end
  scene.itemBodies(p) -- (the bay's bodies are laid out before a drone is added to them)
  local round=Shops.stockRound(os.time())
  transact(p,'stock:'..payload.txId,function(copy)
@@ -9965,7 +9961,7 @@ function scene.buyStock(p,payload)
   -- lies in the bay's backpack until you put it on one. Shops.STOCK.)
   scene.tutorialTick(p)
   if scene.helpers then scene.helpers:sync(p) end
-  if result.gear=='ball' then notice(p,'A drone! Buy it a shell at the shell shop')
+  if result.gear=='ball' then notice(p,'A drone! Now buy it a Mining Shell')
   elseif scene.introStep(p)==nil then notice(p,result.title..' is in your drone bay') end
   refreshStats(p)
   p.player:SetAttribute('MA_GearBought',result.gear..':'..result.level)

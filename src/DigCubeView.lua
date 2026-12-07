@@ -5735,6 +5735,28 @@ end
 -- world `at` lands on, picked exactly as the server's scene.digShovel picks
 -- it: the cell the point is in, else the top cell under it, then whatever
 -- rock still lies over that. (view, cell id, chunk key) or nil.
+-- The cells of a view the server never digs (Server F.blocked, marked fixed
+-- there by DigCube.markFixed; the client's cube has no such list): the
+-- landing slab, the ground sell station and the teleport pads. (Playtest,
+-- Dec 6: next to the landing the pickaxe's outline sat on the grey slab and
+-- every blow there was refused, with nothing to say so.) Worked out once a view.
+local function neverDugCells(view: any): {[number]:boolean}
+ local cube,o=view.cube,view.origin
+ if view.neverDug and view.neverDugCube==cube then return view.neverDug end
+ local set={}
+ local circles={}
+ if DigCube.LANDING and DigCube.HUB_GROUND_R<=0 then table.insert(circles,{0,0,DigCube.LANDING.r}) end
+ if DigCube.SELL then table.insert(circles,{DigCube.SELL.x,DigCube.SELL.z,DigCube.SELL.clear}) end
+ for _,e in ipairs(DigCube.EXTRACT.sites) do table.insert(circles,{e[1],e[2],DigCube.EXTRACT.clear}) end
+ for id,c in ipairs(cube.cells) do
+  for _,r in ipairs(circles) do
+   local x,z=r[1]-o.X,r[2]-o.Z
+   if c.maxX>x-r[3] and c.minX<x+r[3] and c.maxZ>z-r[3] and c.minZ<z+r[3] and DigCube.polyDistance(c.poly,x,z)<r[3] then set[id]=true;break end
+  end
+ end
+ view.neverDug=set;view.neverDugCube=cube
+ return set
+end
 function Field:shovelCell(at: Vector3): (any?,number?,string?)
  local i,j=DigCube.chunkAt(at.X,at.Z)
  local key=DigCube.chunkKey(i,j)
@@ -5761,6 +5783,7 @@ function Field:shovelCell(at: Vector3): (any?,number?,string?)
  local depth=Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_DigDepth')
  if type(depth)=='number' and cube.cells[id].layer>depth then return nil end
  if (cube.fixed and cube.fixed[id]) or (cube.sealed and cube.sealed[id]) or view.sealedIds[id] or (view.geodes[id] and not view.geodes[id].vein) then return nil end
+ if neverDugCells(view)[id] then return nil end
  return view,id,key
 end
 -- Rock a blow can break near `from`, looking `toward` first (CrewView

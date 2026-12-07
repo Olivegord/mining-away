@@ -36,9 +36,10 @@ T.TRAVEL={down={'Press E on the glass hatch','In the middle of the station'},up=
 T.STEPS={
  {text='Dig and vacuum the rock',sub='Fill your bag',target='field'},
  {text='Your bag is full',sub='Press E at the sell station',target='Sell'},
- {text='Buy your first drone',sub='At the drone bay',target='Bay'},
- {text='Buy it a Mining Shell',sub='At the shell shop',target='Stock'},
- {text='Put the shell on your drone',sub='Press BAY, or go to the drone bay',target='Bay'},
+ -- (Dec 6: the drone is the shell shop's first card; the bay only fits it.)
+ {text='Buy your first drone',sub='At the shell shop',target='Stock'},
+ {text='Buy it a Mining Shell',sub='In the same shop',target='Stock'},
+ {text='Put the shell on your drone',sub='At the drone bay',target='Bay'},
  -- (Blind playtest, Dec 5: "Something is in the rock" named nothing to do;
  -- the item lay there unnoticed through a whole round of digging.)
  {text='Dig with the pickaxe',sub='It knocks an item loose · walk over it',target='field'},
@@ -47,8 +48,8 @@ T.STEPS={
 -- each (99: when the intro is done). `kiosk`: its model, greyed with it.
 T.BUILDINGS={
  {interaction='Sell',kiosk='SellKiosk',opens=2},
- {interaction='Bay',opens=3},
- {interaction='Stock',kiosk='StockKiosk',opens=4},
+ {interaction='Bay',opens=5},
+ {interaction='Stock',kiosk='StockKiosk',opens=3},
  {interaction='StoreBasic',kiosk='BasicKiosk',opens=99},
  {interaction='StoreAdvanced',kiosk='AdvancedKiosk',opens=99},
  {interaction='StoreExpert',kiosk='ExpertKiosk',opens=99},
@@ -135,6 +136,17 @@ function T.new(o: any)
   if dig and dig.HUB_GROUND_R<=0 then
    local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
    if hr and dig.inSky(hr.Position.Y) then return Vector3.new(0,dig.STATION.y,0) end
+   -- (Playtest, Dec 6: you land on the grey slab, which is never dug, and
+   -- nothing said to walk off it. On it, the arrow leads just past its edge,
+   -- out the way you face.)
+   if hr and dig.neverDug(hr.Position.X,hr.Position.Z) then
+    local look=hr.CFrame.LookVector
+    local flat=Vector3.new(hr.Position.X,0,hr.Position.Z)
+    local dir=flat.Magnitude>8 and flat.Unit or Vector3.new(look.X,0,look.Z)
+    dir=dir.Magnitude>1e-3 and dir.Unit or Vector3.xAxis
+    local r=dig.LANDING.r+12
+    return Vector3.new(dir.X*r,hr.Position.Y,dir.Z*r)
+   end
    return nil
   end
   local c=plotCenter()
@@ -196,7 +208,7 @@ function T.new(o: any)
   if world and os.clock()-promptsAt>10 then
    promptsAt=os.clock();promptList={}
    for _,d in ipairs(world:GetDescendants()) do
-    local key=d:IsA('ProximityPrompt') and d.Parent and d.Parent:GetAttribute('Interaction')
+    local key=d:IsA('ProximityPrompt') and d.Parent and (d.Name=='MergePrompt' and 'Merge' or d.Parent:GetAttribute('Interaction'))
     if type(key)=='string' then promptList[key]=promptList[key] or {};table.insert(promptList[key],d) end
    end
   end
@@ -233,6 +245,11 @@ function T.new(o: any)
    local closed=stepNow~=nil and stepNow<b.opens
    if closed then setShut(b,true) elseif shut[b.interaction]~=nil or closed==false then setShut(b,false) end
   end
+  -- (Playtest, Dec 6: the Merge Machine's presses took E beside the bay all
+  -- through the intro, long before there was a core to merge. Off until it ends.)
+  for _,d in ipairs(promptsOf('Merge')) do
+   if d.Parent and d.Enabled~=(stepNow==nil) then d.Enabled=stepNow==nil end
+  end
   -- The one you need now glows.
   local info=stepNow and T.STEPS[stepNow]
   local want=info and info.target~='field' and info.target
@@ -261,6 +278,7 @@ function T.new(o: any)
  local saidAt=os.clock()
  local said=''
  local wasGone=false
+ local spent=false -- (the line has been seen for its whole hold and left)
  local function refresh()
   step=player:GetAttribute('MA_Tutorial')
   local info=type(step)=='number' and T.STEPS[step]
@@ -295,9 +313,13 @@ function T.new(o: any)
   local selling=os.clock()<(tonumber(player:GetAttribute('MA_SaleUntil')) or 0)
   local want=(info and player:GetAttribute('MA_TitleUp')~=true and not selling and not (o.shopOpen and o.shopOpen())) and true or false
   -- (the line's own time: from when its words last changed, counted only while it can be seen)
-  if label.Text~=said then said=label.Text;saidAt=os.clock() end
-  if not want then saidAt=math.max(saidAt,os.clock()-T.LINE_HOLD+2) end
+  if label.Text~=said then said=label.Text;saidAt=os.clock();spent=false end
+  -- (Playtest, Dec 6: "Hold E at the teleport pad · Buy your first drone"
+  -- came during the sale, had 2 s left when it ended and was never read.
+  -- While something hides a line it has not finished saying, its time waits.)
+  if not want and not spent then saidAt=math.max(saidAt,os.clock()-1) end
   local gone=math.clamp((os.clock()-saidAt-T.LINE_HOLD)/.45,0,1)
+  if gone>=1 then spent=true end
   if gone>0 then box.Position=UDim2.new(.5,0,0,150-260*gone*gone);wasGone=true
   elseif wasGone then wasGone=false;box.Position=UDim2.new(.5,0,0,150) end
   if gone>=1 then want=false end
