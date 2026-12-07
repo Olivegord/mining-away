@@ -89,16 +89,29 @@ end
 local function gem(m,s,cf,color)
  return box(m,s,s,s,cf*CFrame.Angles(math.rad(45),0,math.rad(35.26)),color,NEON)
 end
--- A four-point star, lit, facing cf's Z.
+-- A four-point star, lit, facing cf's Z: eight slivers round its middle.
 local function star(m,s,cf,color)
- box(m,s,s*.3,s*.14,cf,color,NEON);box(m,s*.3,s,s*.14,cf,color,NEON)
- box(m,s*.46,s*.46,s*.16,cf*rot(0,0,45),color,NEON)
+ local L,W=s*.56,s*.17
+ local o=cf.Position
+ for i=0,3 do
+  local a=cf:VectorToWorldSpace(V(math.cos(i*PI/2),math.sin(i*PI/2),0))
+  local b=cf:VectorToWorldSpace(V(-math.sin(i*PI/2),math.cos(i*PI/2),0))
+  tri(m,o,a*L,b*W,s*.14,color,NEON);tri(m,o,a*L,-b*W,s*.14,color,NEON)
+ end
 end
 -- A lump of rock or ore.
 local function lump(m,s,cf,color,mat)
  return box(m,s,s*.8,s*.9,cf*rot(18,34,12),color,mat)
 end
 
+-- Lean the whole thing: every part turned about the origin. (Not PivotTo:
+-- a model with no primary part pivots about its bounding box, whose turn
+-- is its first part's, so two things leaned the same came out differently.)
+local function lean(m,cf)
+ for _,p in ipairs(m:GetDescendants()) do
+  if p:IsA('BasePart') then p.CFrame=cf*p.CFrame end
+ end
+end
 local MAKE={}
 ------------------------------------------------------------------ pickaxes
 -- A pick head across the top of a shaft at height `top`: two arms curving
@@ -149,10 +162,10 @@ MAKE.Pickaxe=function(m,c,e)
  end
  if long then
   -- The Javelin: a throwing flag under the head, a spike for a foot.
-  tri(m,V(.18,top-1.5,-.04),V(0,.95,0),V(1.5,0,0),.08,c)
+  tri(m,V(.18,top-1.5,-.04),V(0,.95,0),V(1.5,0,0),.08,WHITE)
   for s=-1,1,2 do tri(m,V(0,-H/2,-.15),V(0,-.7,0),V(s*.24,0,0),.3,STEEL) end
  end
- m:PivotTo(rot(0,0,-26))
+ lean(m,rot(0,0,-26))
 end
 MAKE.Javelin=MAKE.Pickaxe
 
@@ -177,7 +190,7 @@ DIG.dig1=function(m,c)
  box(m,1.6,1.2,.18,at(0,-1.9,0),c)
  box(m,.2,1.5,.24,at(0,-1.9,.06),tint(c,.25))
  for s=-1,1,2 do tri(m,V(0,-2.5,-.09),V(0,-.9,0),V(s*.8,0,0),.18,c) end
- m:PivotTo(rot(0,0,20))
+ lean(m,rot(0,0,20))
 end
 -- Shaft Drill: two grips, a motor, a long screw.
 DIG.dig2=function(m,c)
@@ -190,7 +203,7 @@ DIG.dig2=function(m,c)
  post(m,.6,.5,at(0,.85,0),DARK)
  post(m,.3,.5,at(0,.45,0),STEEL_D)
  screw(m,STEEL,at(0,.1,0),1.45,.42,7)
- m:PivotTo(rot(0,0,14))
+ lean(m,rot(0,0,14))
 end
 -- Core Borer: a wide toothed barrel under a motor, a crossbar to turn it.
 DIG.dig3=function(m,c)
@@ -205,7 +218,7 @@ DIG.dig3=function(m,c)
  post(m,.5,.5,at(0,1.7,0),STEEL_D)
  rod(m,.28,3.4,at(0,1.85,0),STEEL)
  for s=-1,1,2 do rod(m,.46,.8,at(s*1.55,1.85,0),tint(c,-.3)) end
- m:PivotTo(rot(0,0,10))
+ lean(m,rot(0,0,10))
 end
 MAKE['Dig tool']=function(m,c,e) (DIG[e.id] or DIG.dig1)(m,c,e) end
 
@@ -449,8 +462,7 @@ MAKE['Drill bits']=function(m,c,e)
  else
   bit(m,c,at(0,0,-.2),1,glow);bit(m,c,at(-1.45,-.35,.25),.68,glow);bit(m,c,at(1.45,-.35,.25),.68,glow)
  end
- if crown and n>1 then for i=0,n-1 do post(m,.7,.16,at((i-(n-1)/2)*1.7,2.75-(n>2 and i~=1 and .9 or (n==2 and i==1 and 1 or 0)),0),GOLD) end end
- m:PivotTo(rot(0,0,-12))
+ lean(m,rot(0,0,-12))
 end
 
 ------------------------------------------------------------------ rotors
@@ -479,7 +491,7 @@ MAKE.Rotors=function(m,c,e)
    link(m,(cf*at(.4,-.3,0)).Position,(cf*at(2.7,.45,0)).Position,.18,STEEL_D)
   end
  end
- m:PivotTo(rot(38,0,0))
+ lean(m,rot(38,0,0))
 end
 
 ------------------------------------------------------------------ scales
@@ -487,8 +499,8 @@ end
 local function magnifier(m,c,lens)
  ring(m,at(0,.7,0)*CFrame.Angles(PI/2,0,0),1.25,.34,16,c)
  if lens then
-  box(m,1.5,1.5,.2,at(0,.7,0)*rot(0,0,45),lens,NEON)
-  box(m,1.05,1.05,.26,at(0,.7,0),tint(lens,.4),NEON)
+  axle(m,2.3,.14,at(0,.7,0),lens,NEON)
+  star(m,1.3,at(0,.7,.1),WHITE)
  else
   axle(m,2.3,.12,at(0,.7,0),GLASS)
   box(m,.7,.14,.04,at(-.35,1.15,.08)*rot(0,0,40),WHITE,NEON)
@@ -564,7 +576,7 @@ SCALE.scale6=function(m,c)
  gem(m,.3,at(0,-.78,.62),C(255,170,60))
  for s=-1,1,2 do rod(m,.5,.3,at(s*.45,-.3,-.75),STEEL) end
 end
-SCALE.scale7=function(m,c) magnifier(m,c,tint(c,.2)) end
+SCALE.scale7=function(m,c) magnifier(m,c,tint(c,-.3)) end
 -- Star Ledger: a thick book, a star on its cover, a ribbon to mark the page.
 SCALE.scale8=function(m,c)
  local lean=rot(-18,0,0)
@@ -578,25 +590,29 @@ end
 MAKE.Scale=function(m,c,e) (SCALE[e.id] or SCALE.scale2)(m,c,e) end
 
 ------------------------------------------------------------------ lassos
--- A coil of rope with its loop standing out of it.
-local LASSO={lasso1={.2,2},lasso2={.28,3},lasso3={.3,3,'hook'},lasso4={.3,4,'star'}}
+-- A coil of thick rope lying flat, its loop standing up out of the middle
+-- on the knot, the tail trailing off the front.
+local LASSO={lasso1={.3,2},lasso2={.36,3},lasso3={.36,3,'hook'},lasso4={.36,4,'star'}}
 MAKE.Lasso=function(m,c,e)
  local o=LASSO[e.id] or LASSO.lasso1
  local d,turns,finish=o[1],o[2],o[3]
  local lit=finish=='star' and NEON or nil
- for t=0,turns-1 do ring(m,at(0,t*d*.92,0),1.5-(t%2)*.08,d,14,t%2==0 and c or tint(c,-.16),lit) end
- local top=(turns-1)*d*.92
- -- The loop: out over the front of the coil, and the knot it runs through.
- ring(m,at(.3,top+.5,1.9)*rot(-64,0,0),1,d*.9,14,c,lit)
- ball(m,d*2,at(.3,top+.08,1),tint(c,-.34))
- pipe(m,{V(.3,top+.08,1),V(.9,top+.1,.4),V(1.45,top,-.3)},d*.9,c,lit)
+ for t=0,turns-1 do ring(m,at(0,t*d*.9,0),1.4-(t%2)*.1,d,16,t%2==0 and c or tint(c,-.18),lit) end
+ local top=(turns-1)*d*.9
+ local up=at(0,top+d*.4,-.25)*rot(-16,0,0)
+ ring(m,up*at(0,1.35,0)*CFrame.Angles(PI/2,0,0),1.2,d*.9,16,c,lit)
+ ball(m,d*2.2,up*at(0,.12,0),tint(c,-.36))
+ local tail={(up*at(0,.12,0)).Position,V(.8,top+.1,1.2),V(1.7,-d*.3,1.55),V(2.3,-d*.3,.9)}
+ pipe(m,tail,d*.9,c,lit)
  if finish=='hook' then
-  ring(m,at(-2,top+.1,.4)*rot(0,0,0),.42,.2,8,STEEL_D,nil,.1,.8)
-  link(m,V(-1.5,top,0),V(-1.65,top+.1,.2),.26,DARK)
+  ring(m,at(2.6,-d*.3,.6),.42,.22,8,STEEL_D,nil,.05,.75)
+  ball(m,.4,at(2.3,-d*.3,.9),DARK)
  elseif finish=='star' then
-  star(m,.9,at(.3,top+1.1,2.6)*rot(-30,0,0),WHITE)
+  star(m,1.3,up*at(0,1.35,0),WHITE)
+ else
+  ball(m,d*1.3,at(2.3,-d*.3,.9),tint(c,-.36))
  end
- m:PivotTo(rot(30,0,0))
+ lean(m,rot(8,0,0))
 end
 
 ------------------------------------------------------------------ stakes
