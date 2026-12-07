@@ -1,3 +1,7 @@
+## December 6 (stars) — gold stars in place of clovers
+
+Owner, Dec 6 (quote in `docs/OWNER_REQUIREMENTS.md`). Installed at `3655e8a` (save version 1023). **Not published.** `GeodeGame` `cloverOf` draws one `★` lit gold from the top (`LEAF` is now luck gold) with the ink outline, wherever a clover was: the row over the rock, over each drone, the one flying in, and your needle (green `GO` while in the green, pale out of it, red at full strain). PullFocus glows a drone that has given one in gold (`LEAF` 214,146,18). The friend notice says "+N stars". Code names still say clover. Seen in a muted agent look (`docs/review/media/pull-stars.jpg`).
+
 ## December 6 (tugs, holograms, dust at the break)
 
 Owner, Dec 6 (quotes in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/geode-dust`, installed at `bfc5847` (save version 1022). **Not published.**

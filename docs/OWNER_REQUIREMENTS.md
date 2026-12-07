@@ -1,3 +1,9 @@
+## December 6 (stars) — the pull's clovers become stars
+
+"change clovers to stars"
+
+Read: the luck icons in the pull (the row over the rock, over each drone, the one that flies in) are stars again, gold for luck; the mechanics stay.
+
 ## December 6 (tugs, holograms, dust at the break) — chunks fly off on every tug in a hidden time; the glowing drones in the sky; dust when the rock breaks
 
 "dust shuld come when the rock breaks"
