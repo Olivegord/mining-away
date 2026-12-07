@@ -4882,6 +4882,8 @@ function scene.digFieldStep()
    for _,x in ipairs({p.digPlot.x0,p.digPlot.x1}) do for _,z in ipairs({p.digPlot.z0,p.digPlot.z1}) do table.insert(points,Vector3.new(x,DigCube.GROUND,z)) end end
   end
  end
+ -- (A meteor on its way, or lying, loads and keeps the chunks it lands in.)
+ scene.meteorPoints(points)
  for _,d in pairs(drones) do
   local job=d.digJob
   if job and job.ch and F.chunks[job.ch.key]==job.ch then job.ch.seenAt=now end
@@ -6515,9 +6517,10 @@ end
 function scene.geodeDust(p,part,node)
  if node.dusted then return end
  node.dusted=true
- local ore=math.clamp(math.floor(tonumber(node.tier) or 1),1,#Shops.DUST)
+ local ore=math.clamp(math.floor(tonumber(node.tier) or 1),1,#DigCube.ORES)
  local stars=tonumber(part:GetAttribute('Stars')) or 0
- local n=Shops.addDust(data(p),ore,scene.geodeDustAmount(node.r,stars))
+ -- (The Filters, Shops.dustBonus: more of every dust.)
+ local n=Shops.addDust(data(p),ore,scene.geodeDustAmount(node.r,stars)*(1+Shops.dustBonus(data(p))/100))
  if n<=0 then return end
  part:SetAttribute('DustOre',ore);part:SetAttribute('DustAmount',n)
  p.dirty=true;p.publishDirty=true
@@ -7746,7 +7749,10 @@ function scene.digBreak(job,d,p)
  local _,floor=DigCube.contact(cube,rest)
  local center=dig.origin+Vector3.new(lx,floor+1,lz)
  if cells[1] and cube.cells[cells[1]] then scene.orderTick(p,'dig',#cells,{layer=cube.cells[cells[1]].layer,ring=(DigCube.groundOre(center.X,center.Z))}) end
- if style.rockCarry==false then
+ if style.rockCarry==false and style.noRock then
+  -- (A Nebula's or Comet's crater, DigCube MeteorHold: its rock hangs in
+  -- the air first; scene.meteorFall makes the rubble when it comes down.)
+ elseif style.rockCarry==false then
   -- Strikers and Chargers: rock comes out right away, bigger chunks drop
   -- more (less what the earlier stages already paid).
   local volume=job.volume or DigCube.volume(cube,job.ids)
@@ -8492,9 +8498,17 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  -- (Dec 6: each pile lies its own time, DigCube.pileLife.)
  local life=scene.DIG_TOUCH_RUBBLE and DigCube.pileLife(math.random()) or 150
  part:SetAttribute('Life',life)
+ -- (Meteor rock, scene.meteorAt: vacuuming this pile gives meteor dust too.)
+ local met=scene.meteorAt(position)
+ if met then
+  part:SetAttribute('Meteor',met.kind);part:SetAttribute('MeteorColor',Shops.Meteors.color(met.kind))
+  local tag=scene.meteorTag
+  if tag and tag.m==met then part:SetAttribute('MeteorId',met.id);part:SetAttribute('MeteorSlot',tag.slot) end
+ end
  part.Parent=dig.dustFolder
  local dust={ch=dig,p=p,owner=owner,part=part,position=Vector3.new(position.X,dig.origin.Y+first.y0+.5,position.Z),
-  cargo=cargo,material=ore.material,value=value,units=count,initial=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),born=now,expires=now+life,range=collect and collect.range or nil}
+  cargo=cargo,material=ore.material,value=value,units=count,initial=count,wx=scene.weatherMark(),readyAt=now+(collect and collect.ready or DigCube.PAUSE*.6),born=now,expires=now+life,range=collect and collect.range or nil,
+  meteor=met and met.kind or nil}
  table.insert(scene.digField.dust,dust)
  -- Too many of yours lying (mining fast): the oldest go now, shrinking away.
  do
@@ -8631,6 +8645,8 @@ function scene.digCollectRubble(p,payload)
    -- pieces were never paid and the bag snapped back 12 s later. Still
    -- bounded by rock you broke: scene.RUBBLE_PIECES per unit of each pile emptied.
    p.rubbleCredit=(p.rubbleCredit or 0)+math.max(0,(dust.frac or f0)-f0)*(dust.initial or 0)*scene.RUBBLE_PIECES
+   -- (Meteor rubble: its share of the pile's dust, scene.meteorDust.)
+   if dust.meteor then scene.meteorDust(p,dust,math.max(0,(dust.frac or f0)-f0)*(dust.initial or 0)) end
    if gone then table.remove(list,i) end
   end
  end
@@ -8709,6 +8725,8 @@ function scene.helperTakeDust(p,dust,pack)
   for i=#list,1,-1 do if list[i]==dust then table.remove(list,i);break end end
  end
  if units>0 and p.digPlot then p.digHaul=(p.digHaul or 0)+Workshop.saleItem(cargo).cash*units end
+ -- (A vacuum drone takes meteor dust as well, scene.meteorDust.)
+ if units>0 and dust.meteor then scene.meteorDust(p,dust,units) end
  local packed=cargo
  if (pack or 1)>1 then
   packed=Workshop.saleCargo(dust.material,math.clamp(math.floor(dust.value*mult*pack+.5),1,300000),true,Workshop.PITY_PERCENT,150,marks,'Original')
@@ -8738,6 +8756,294 @@ function scene.digDustAdd(p,dust,units)
   notice(p,'Bag full  ·  sell to pick up more')
  end
  return accepted
+end
+------------------------------------------------------------------ meteors
+-- Meteors (owner, Dec 6: "add meteors. they should fall from the sky ...
+-- the meteor landed! you can pick it up as an itme, and also the rock
+-- around it is modified so it drops meteor dust"; Shops.Meteors has the
+-- whole design). The server says when and where (a random player out in
+-- the field, Meteors.NEAR from them), breaks the crater, keeps the rock
+-- round it as meteor rock (scene.meteorAt: digRock marks its piles and
+-- vacuuming them pays meteor dust, scene.meteorDust), hands out the
+-- meteorite (scene.meteorTake) and, for the Nebula and the Comet, holds the
+-- crater's rock in the air until someone comes close (scene.meteorRelease)
+-- and then makes its rubble (scene.meteorFall). Each meteor is a Folder in
+-- ReplicatedStorage.Meteors (so it reaches every client wherever they
+-- stand) whose attributes MeteorView draws from: Kind, Target, Sky,
+-- GlintAt, StrikeAt, LandedAt, Expires, RockUntil, FallAt, Sharers,
+-- TakenBy.
+scene.meteors={list={},nextAt=nil,serial=0,stepAt=0,rng=Random.new(),made=0}
+-- (Studio: the first one comes soon and the first three are one of each,
+-- the best first, so a test sees them all.)
+scene.METEOR_STUDIO={first={10,16},every={45,70},kinds={3,2,1}}
+function scene.meteorFolder()
+ local f=scene.meteorsFolder
+ if f and f.Parent then return f end
+ f=RS:FindFirstChild('Meteors')
+ if not f then f=Instance.new('Folder');f.Name='Meteors';f.Parent=RS end
+ scene.meteorsFolder=f
+ return f
+end
+-- Players a meteor may be aimed at: out in the field (not on the landing,
+-- in the sky station or in the intro).
+function scene.meteorCandidates()
+ local out={}
+ for _,p in pairs(profiles) do
+  local hr=not p.leaving and p.session and characterRoot(p)
+  if hr and scene.introStep(p)==nil and not DigCube.inSky(hr.Position.Y) and not DigCube.neverDug(hr.Position.X,hr.Position.Z,-16) then
+   table.insert(out,{p=p,at=hr.Position})
+  end
+ end
+ return out
+end
+-- Open ground it may land on for p: diggable, in an area p has open, off
+-- the landing, the plots, the pads and the landmarks, and clear of any
+-- other meteor's rock.
+function scene.meteorSiteOk(x,z,p)
+ local M=Shops.Meteors
+ local r=M.CRATER+3
+ if DigCube.neverDug(x,z,r) or DigCube.inLandmark(x,z,r) or DigCube.inExtract(x,z,r) or DigCube.hubGreyAt(x,z) then return false end
+ if DigCube.farAt(x,z) or DigCube.lockedAt(x,z,p.rings) or scene.digInBlocked(x,z,-r) then return false end
+ local i,j=DigCube.chunkAt(x,z)
+ if not DigCube.inField(i,j) or scene.digBlocked(i,j) then return false end
+ for _,m in ipairs(scene.meteors.list) do
+  local dx,dz=x-m.target.X,z-m.target.Z
+  if dx*dx+dz*dz<(M.ROCK*2)^2 then return false end
+ end
+ return true
+end
+-- A new meteor (kind and player optional); nil when there is nowhere for it.
+function scene.meteorSpawn(kind,p)
+ local M=Shops.Meteors;local S=scene.meteors;local rng=S.rng
+ local c
+ if p then
+  local hr=characterRoot(p)
+  if hr then c={p=p,at=hr.Position} end
+ else
+  local list=scene.meteorCandidates()
+  if #list>0 then c=list[rng:NextInteger(1,#list)] end
+ end
+ if not c then return nil end
+ local x,z
+ for _=1,24 do
+  local a=rng:NextNumber()*math.pi*2
+  local d=rng:NextNumber(M.NEAR[1],M.NEAR[2])
+  local tx,tz=c.at.X+math.cos(a)*d,c.at.Z+math.sin(a)*d
+  if scene.meteorSiteOk(tx,tz,c.p) then x,z=tx,tz;break end
+ end
+ if not x then return nil end
+ S.made+=1
+ if not kind and inStudio then kind=scene.METEOR_STUDIO.kinds[S.made] end
+ kind=kind or M.pick(rng:NextNumber())
+ S.serial+=1
+ local id='M'..S.serial
+ local a=rng:NextNumber()*math.pi*2
+ local sky=M.skyDir(math.cos(a),math.sin(a),rng:NextNumber(M.TILT[1],M.TILT[2]))
+ local y=scene.digSurface(x,z) or DigCube.GROUND
+ local m={id=id,kind=kind,owner=c.p.player.UserId,target=Vector3.new(x,y,z),sky=sky,glintAt=now+M.LEAD,
+  strikeAt=now+M.LEAD+M.GLINT+M.FALL,taken={},state='coming'}
+ local f=Instance.new('Folder');f.Name=id
+ f:SetAttribute('Id',id);f:SetAttribute('Kind',kind);f:SetAttribute('Target',m.target);f:SetAttribute('Sky',sky)
+ f:SetAttribute('GlintAt',m.glintAt);f:SetAttribute('StrikeAt',m.strikeAt);f:SetAttribute('Owner',m.owner);f:SetAttribute('TakenBy',',')
+ f.Parent=scene.meteorFolder()
+ m.folder=f
+ table.insert(S.list,m)
+ return m
+end
+-- The landed meteor whose rock `position` is in (nil: none).
+function scene.meteorAt(position)
+ local R=Shops.Meteors.ROCK;local life=Shops.Meteors.ROCK_LIFE
+ for _,m in ipairs(scene.meteors.list) do
+  if m.landedAt and now<m.landedAt+life then
+   local dx,dz=position.X-m.target.X,position.Z-m.target.Z
+   if dx*dx+dz*dz<=R*R then return m end
+  end
+ end
+ return nil
+end
+-- Where meteors are coming down or still hanging: their chunks are built
+-- and kept (scene.digFieldStep).
+function scene.meteorPoints(points)
+ for _,m in ipairs(scene.meteors.list) do
+  if m.state~='down' and not (m.state=='landed' and now>m.landedAt+3) then
+   table.insert(points,Vector3.new(m.target.X,DigCube.GROUND,m.target.Z))
+  end
+ end
+end
+function scene.meteorStep()
+ local S=scene.meteors;local M=Shops.Meteors
+ if now<S.stepAt or not scene.digField then return end
+ S.stepAt=now+.1
+ local first=inStudio and scene.METEOR_STUDIO.first or M.FIRST
+ local every=inStudio and scene.METEOR_STUDIO.every or M.EVERY
+ if not S.nextAt then
+  if #scene.meteorCandidates()>0 then S.nextAt=now+S.rng:NextNumber(first[1],first[2]) end
+ elseif now>=S.nextAt then
+  S.nextAt=scene.meteorSpawn() and now+S.rng:NextNumber(every[1],every[2]) or now+8
+ end
+ for i=#S.list,1,-1 do
+  local m=S.list[i]
+  if m.state=='coming' and now>=m.strikeAt then scene.meteorImpact(m) end
+  if m.state=='held' then
+   local woke=nil
+   for _,p in pairs(profiles) do
+    local hr=characterRoot(p)
+    if hr and not p.leaving then
+     local d=hr.Position-m.target
+     if Vector3.new(d.X,0,d.Z).Magnitude<=M.WAKE and math.abs(d.Y)<40 then woke=p;break end
+    end
+   end
+   if woke or now>=m.landedAt+M.HOLD_MAX then scene.meteorRelease(m,woke) end
+  end
+  if m.state=='falling' and now>=m.fallAt+M.DROP then scene.meteorFall(m) end
+  if m.landedAt then
+   -- The meteorite: each player near takes it once.
+   if now<m.landedAt+M.LIFE and now>=m.landedAt+.8 then
+    for _,p in pairs(profiles) do
+     if not m.taken[p.player.UserId] and healthy(p) then
+      local hr=characterRoot(p)
+      if hr then
+       local d=hr.Position-m.target
+       if Vector3.new(d.X,0,d.Z).Magnitude<=M.PICKUP and math.abs(d.Y)<16 then scene.meteorTake(m,p) end
+      end
+     end
+    end
+   end
+   if now>=m.landedAt+math.max(M.LIFE,M.ROCK_LIFE) then
+    m.folder:Destroy();table.remove(S.list,i)
+   end
+  end
+ end
+end
+-- It lands: the crater is broken by its player (else whoever is nearest).
+-- A Meteor's rock is blown out as rubble at once (DigCube Meteor, every
+-- pile meteor rock); a Nebula's and a Comet's hangs in the air
+-- (DigCube MeteorHold: no rubble yet).
+function scene.meteorImpact(m)
+ local M=Shops.Meteors;local k=M.KINDS[m.kind]
+ m.landedAt=now;m.state=k.effect=='crater' and 'landed' or 'held'
+ local y=scene.digSurface(m.target.X,m.target.Z)
+ if y then m.target=Vector3.new(m.target.X,y,m.target.Z) end
+ local f=m.folder
+ f:SetAttribute('Target',m.target);f:SetAttribute('LandedAt',now);f:SetAttribute('Expires',now+M.LIFE);f:SetAttribute('RockUntil',now+M.ROCK_LIFE)
+ local p=profiles[m.owner]
+ if not p or p.leaving or not p.session then
+  p=nil
+  local best=math.huge
+  for _,q in pairs(profiles) do
+   local hr=not q.leaving and q.session and characterRoot(q)
+   if hr then local d=(hr.Position-m.target).Magnitude;if d<best then p,best=q,d end end
+  end
+ end
+ if not p then return end
+ m.owner=p.player.UserId;f:SetAttribute('Owner',m.owner)
+ local style=DigCube.STYLES[k.effect=='crater' and 'Meteor' or 'MeteorHold']
+ local r=M.CRATER
+ local at=m.target
+ local cells=scene.itemPlanCells({radius=r,depth=2},{point=at},at,r+1,function(x,z)
+  local d=math.sqrt((x-at.X)^2+(z-at.Z)^2)
+  if d>r then return nil end
+  return d<=r*.55 and 2 or 1,0
+ end,0)
+ local by,order={},{}
+ for _,n in ipairs(cells) do
+  if not n.dig.cube.removed[n.id] then
+   local list=by[n.dig]
+   if not list then list={};by[n.dig]=list;table.insert(order,n.dig) end
+   table.insert(list,n.id)
+  end
+ end
+ local digger={owner=m.owner,role=style.role,id='meteor'..m.id}
+ local broke=0
+ for _,dig in ipairs(order) do
+  local ids=by[dig]
+  broke+=#ids
+  -- (The crater's deepest cell: where its held rubble lies, scene.meteorFall.)
+  local deep=ids[1]
+  for _,id in ipairs(ids) do if dig.cube.cells[id].layer>dig.cube.cells[deep].layer then deep=id end end
+  if not m.ref or dig.cube.cells[deep].layer>m.ref.dig.cube.cells[m.ref.id].layer then m.ref={dig=dig,id=deep} end
+  scene.digBreak({ch=dig,ids=ids,left=table.clone(ids),style=style,code=style.code},digger,p)
+ end
+ f:SetAttribute('Broke',broke)
+end
+-- Someone came close to a Nebula's or Comet's hanging rock (or it has hung
+-- for HOLD_MAX): it comes down, shared by the players near (the one who
+-- woke it first), Meteors.SHARERS at most.
+function scene.meteorRelease(m,woke)
+ local M=Shops.Meteors
+ m.state='falling';m.fallAt=now
+ local sharers={}
+ if woke then table.insert(sharers,woke) end
+ for _,p in pairs(profiles) do
+  if #sharers>=M.SHARERS then break end
+  local hr=p~=woke and not p.leaving and characterRoot(p)
+  if hr and (hr.Position-m.target).Magnitude<=M.SHARE_RANGE then table.insert(sharers,p) end
+ end
+ m.sharers=sharers
+ local ids={}
+ for _,p in ipairs(sharers) do table.insert(ids,tostring(p.player.UserId)) end
+ m.folder:SetAttribute('Sharers',table.concat(ids,','))
+ m.folder:SetAttribute('FallAt',now)
+end
+-- Its rock has come down: Meteors.PILES piles of meteor rubble for each
+-- player sharing it, round the crater. Each pile names its meteor and slot
+-- (MeteorId, MeteorSlot), so MeteorView hands it the chunks that fell there.
+function scene.meteorFall(m)
+ local M=Shops.Meteors;local k=M.KINDS[m.kind]
+ m.state='down'
+ local ref=m.ref
+ local sharers=m.sharers or {}
+ if not ref or scene.digField.chunks[ref.dig.key]~=ref.dig or not ref.dig.cube or #sharers==0 then return end
+ local slots=#sharers*M.PILES
+ local per=math.max(2,math.floor(k.units/slots+.5))
+ local slot=0
+ for _,p in ipairs(sharers) do
+  for j=1,M.PILES do
+   slot+=1
+   if p.player.Parent and not p.leaving then
+    local a=slot/slots*math.pi*2+m.kind
+    local d=M.CRATER*(.3+.5*(j-1)/math.max(1,M.PILES-1))
+    scene.meteorTag={m=m,slot=slot}
+    local ok,err=pcall(scene.digRock,p,p.player.UserId,{ref.id},per,m.target+Vector3.new(math.cos(a)*d,0,math.sin(a)*d),nil,ref.dig)
+    scene.meteorTag=nil
+    if not ok then warn('[Meteors] pile: '..tostring(err)) end
+   end
+  end
+ end
+end
+-- The meteorite into p's pocket (Shops.ROCKS, kept across prestige).
+function scene.meteorTake(m,p)
+ local k=Shops.Meteors.KINDS[m.kind]
+ local uid=p.player.UserId
+ m.taken[uid]=true
+ if Shops.addMeteorite(data(p),k.rock,1)<=0 then return end
+ p.dirty=true;p.publishDirty=true
+ local list={}
+ for id in pairs(m.taken) do table.insert(list,tostring(id)) end
+ m.folder:SetAttribute('TakenBy',','..table.concat(list,',')..',')
+ p.meteorSerial=(p.meteorSerial or 0)+1
+ p.player:SetAttribute('MA_MeteoriteGot',string.format('%d|%d|%s',m.kind,p.meteorSerial,m.id))
+end
+-- `units` of a meteor pile taken by p (their vacuum, or their vacuum
+-- drone): its dust (Meteors perUnit and the Filters, Shops.dustBonus),
+-- fractions carried to the next. The client floats it (MA_MeteorDust:
+-- kind|amount|serial|x|y|z).
+function scene.meteorDust(p,dust,units)
+ local M=Shops.Meteors
+ local k=M.KINDS[dust.meteor]
+ if not k or not (units>0) then return end
+ local profile=data(p)
+ p.meteorOwed=p.meteorOwed or {}
+ local owed=(p.meteorOwed[dust.meteor] or 0)+M.dustFor(dust.meteor,units)*(1+Shops.dustBonus(profile)/100)
+ local whole=math.floor(owed)
+ p.meteorOwed[dust.meteor]=owed-whole
+ if whole<=0 then return end
+ local n=Shops.addDust(profile,k.dust,whole)
+ if n<=0 then return end
+ p.dirty=true;p.publishDirty=true
+ p.meteorDustSerial=(p.meteorDustSerial or 0)+1
+ local at=dust.position
+ p.player:SetAttribute('MA_MeteorDust',string.format('%d|%d|%d|%.1f|%.1f|%.1f',dust.meteor,n,p.meteorDustSerial,at.X,at.Y,at.Z))
 end
 -- A gem's cargo. Rolled (`roll`, DigCube.rollGem): its ore's price per kg,
 -- with its size and trait bits; else (a sealed gem paid at a chunk reset)
@@ -11452,6 +11758,7 @@ RunService.Heartbeat:Connect(function(dt: number)
  scene.zoneStep(math.min(dt,.1))
  scene.helpers:step(math.min(dt,.1))
  scene.itemStep()
+ scene.meteorStep()
  scene.stepClusterShots()
  discoveries:Step()
  scene.weather:step(now)

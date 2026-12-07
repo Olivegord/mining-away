@@ -179,7 +179,8 @@ end
 -- without it, whatever the money; `p` is the profile.)
 local function affordable(e,level,bal,p)
  local n,total=0,0
- if p and Shops.dustShort and Shops.dustShort(e,p)>0 then return 0,0 end
+ -- (A recipe, Shops.DUST_COST: every dust it takes, and its meteorite.)
+ if p and Shops.recipeWhy and Shops.recipeWhy(e,p) then return 0,0 end
  while level+n<e.max do
   local price=Shops.gearPrice(e,level+n)
   if total+price>bal then break end
@@ -188,6 +189,32 @@ local function affordable(e,level,bal,p)
  return n,total
 end
 V.affordable=affordable
+-- A recipe's ingredients in order: {color, need, have, rock} (rock: a
+-- meteorite, drawn as a diamond).
+local function recipe(e,p)
+ local out={}
+ for _,d in ipairs(e.dust or {}) do
+  local c=Shops.DUST[d.ore].color
+  table.insert(out,{color=Color3.fromRGB(c[1],c[2],c[3]),need=d.amount,have=Shops.dust(p,d.ore),name=Shops.dustName(d.ore)})
+ end
+ if e.rock then
+  local c=Shops.ROCKS[e.rock].color
+  table.insert(out,{color=Color3.fromRGB(c[1],c[2],c[3]),need=1,have=Shops.meteorites(p,e.rock),rock=true,name=Shops.ROCKS[e.rock].name})
+ end
+ return out
+end
+V.recipe=recipe
+-- One ingredient's mark: a square of its colour (a diamond for a
+-- meteorite), outlined in ink.
+local function chip(parent,size,color,rock,z)
+ local holder=Instance.new('Frame');holder.BackgroundTransparency=1;holder.Size=UDim2.fromOffset(size,size);holder.ZIndex=z
+ local sq=Instance.new('Frame');sq.Name='Mark';sq.AnchorPoint=Vector2.new(.5,.5);sq.Position=UDim2.fromScale(.5,.5);sq.BorderSizePixel=0
+ sq.Size=rock and UDim2.fromScale(.72,.72) or UDim2.fromScale(1,1);sq.Rotation=rock and 45 or 0;sq.BackgroundColor3=color;sq.ZIndex=z;sq.Parent=holder
+ local ink=Instance.new('UIStroke');ink.Name='Ink';ink.Color=Shops.Flat.INK;ink.Thickness=math.max(1,math.floor(size/9));ink.LineJoinMode=Enum.LineJoinMode.Miter;ink.Parent=sq
+ holder.Parent=parent
+ return holder,sq,ink
+end
+V.chip=chip
 
 ------------------------------------------------------------------ the things
 -- Each thing as a little model of parts in its own colour, so the stage and
@@ -288,6 +315,14 @@ MAKERS.Stakes=function(m,c)
  end
  piece(m,Vector3.new(2.5,.05,.05),Color3.fromRGB(240,236,220),CFrame.new(0,-.9,0))
 end
+-- A Filter (Shops.THINGS sieve1..4): a canister of fine mesh rings with a glowing core.
+MAKERS.Filter=function(m,c)
+ piece(m,Vector3.new(2.6,1.9,1.9),c,UP,nil,CYL)
+ for i=-1,1 do piece(m,Vector3.new(.22,2.05,2.05),DARK,CFrame.new(0,i*.8,0)*UP,METAL,CYL) end
+ piece(m,Vector3.new(2.7,.8,.8),Color3.fromRGB(255,236,200),UP,Enum.Material.Neon,CYL)
+ piece(m,Vector3.new(.5,1.2,1.2),DARK,CFrame.new(0,1.5,0)*UP,METAL,CYL)
+ piece(m,Vector3.new(.5,1.2,1.2),DARK,CFrame.new(0,-1.5,0)*UP,METAL,CYL)
+end
 MAKERS['Dig tool']=function(m,c)
  piece(m,Vector3.new(.26,3.2,.26),WOOD,CFrame.new(0,.6,0))
  piece(m,Vector3.new(1,.26,.3),DARK,CFrame.new(0,2.2,0))
@@ -316,7 +351,7 @@ end
 
 ------------------------------------------------------------------ the words
 -- What each kind of thing does, in a few plain words.
-local DOES={Pickaxe='Break rock in fewer hits',Vacuum='Sucks up loose rock',Backpack='Carry more before you sell',
+local DOES={Pickaxe='Break rock in fewer hits',Vacuum='Sucks up loose rock',Filter='More dust from geodes and meteor rock',Backpack='Carry more before you sell',
  Boots='Walk faster',['Drill bits']='Your drones dig faster',Rotors='Your drones fly faster',Scale='Every sale pays more',
  Lasso='Rope gems from further away',Stakes='Your drones dig a wider patch',['Dig tool']='Dig deeper down',
  Javelin='Throw it and your drones start first',Drones='Another drone that digs beside you'}
@@ -361,6 +396,7 @@ local function lines(p,e)
  elseif e.slot=='Lasso' then stat(have,e.give,'Ropes %s studs')
  elseif e.slot=='Stakes' then stat(have,e.give,'Patch %s studs wide')
  elseif e.slot=='Dig tool' then stat(have,e.give,'Digs %s layers down')
+ elseif e.slot=='Filter' then stat(have,e.give,'+%s%% dust','%')
  elseif e.slot=='Javelin' then table.insert(out,{text='Throws '..num(e.value(1))..' studs'})
  else table.insert(out,{text=e.blurb or ''}) end
  return out
@@ -458,6 +494,25 @@ function V.gear(o)
  local note=words(panel,'',22,{Name='Note',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(IX,BY-30),
   Size=UDim2.fromOffset(IW,26),TextColor3=SOFT,ZIndex=4})
 
+ -- The recipe, on the stage's foot: each dust's square and how much
+ -- (have / need while short), a meteorite's diamond.
+ local strip=fnew('Frame',stage,{Name='Recipe',BackgroundTransparency=1,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,14,1,-12),Size=UDim2.new(1,-28,0,30),ZIndex=7})
+ fnew('UIListLayout',strip,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,14),SortOrder=Enum.SortOrder.LayoutOrder})
+ function self:recipe(e,p,st)
+  for _,c in ipairs(strip:GetChildren()) do if c:IsA('GuiObject') then c:Destroy() end end
+  strip.Visible=st==nil and (e.dust~=nil or e.rock~=nil)
+  if not strip.Visible then return end
+  for k,g in ipairs(recipe(e,p)) do
+   local item=fnew('Frame',strip,{Name='Need'..k,BackgroundTransparency=1,Size=UDim2.fromOffset(0,30),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=k,ZIndex=7})
+   fnew('UIListLayout',item,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder})
+   local short=g.have<g.need
+   local holder,sq=chip(item,22,g.color,g.rock,7);holder.LayoutOrder=1
+   if short then sq.BackgroundTransparency=.45 end
+   local text=short and (num(g.have)..'/'..num(g.need)) or num(g.need)
+   local t=Flat.label(item,text,22,short and g.color:Lerp(WHITE,.25) or g.color,{Name='Amount',Size=UDim2.fromOffset(0,30),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=2,ZIndex=7})
+   t.TextXAlignment=Enum.TextXAlignment.Left
+  end
+ end
  -- The counter: every thing in the shop, by slot then price.
  local CY,TILE=SY+SH+36,88
  local counter=fnew('ScrollingFrame',panel,{Name='Counter',Position=UDim2.fromOffset(0,CY),Size=UDim2.fromOffset(W,TILE+28),BackgroundTransparency=1,ZIndex=4,
@@ -500,14 +555,13 @@ function V.gear(o)
    row.dim.BackgroundTransparency=(st=='worse' or (st=='own')) and .55 or 1
    local price=Shops.gearPrice(row.entry,Shops.gearLevel(p,row.entry.id))
    row.price.Text=(st=='use' and 'IN USE') or (st=='own' and 'OWNED') or (st=='max' and 'ALL') or Flat.money(price)
-   -- (Its dust too, in the dust's colour, while it is still to buy.)
+   -- (Its recipe too, a square of each dust's colour, while it is still
+   -- to buy: solid once you have enough of it.)
    if row.dust then
-    local d=row.entry.dust
-    row.dust.Visible=d~=nil and st==nil
-    if d then
-     local short=Shops.dustShort(row.entry,p)
-     row.dust.Text=Flat.money(d.amount):sub(2)..' '..string.upper(Shops.DUST[d.ore].name)
-     row.dust.TextTransparency=short>0 and .25 or 0
+    row.dust.Visible=st==nil
+    for k,g in ipairs(recipe(row.entry,p)) do
+     local m=row.marks[k]
+     if m then local short=g.have<g.need;m.sq.BackgroundTransparency=short and .55 or 0;m.ink.Transparency=short and .5 or 0 end
     end
    end
   end
@@ -545,8 +599,8 @@ function V.gear(o)
   -- The buttons.
   local n,total=affordable(e,level,balance(),p)
   local price=Shops.gearPrice(e,level)
-  local dust=e.dust
-  local dustShort=dust and Shops.dustShort(e,p) or 0
+  local why=(e.dust or e.rock) and Shops.recipeWhy(e,p) or nil
+  self:recipe(e,p,st)
   local function setB(b,text,on,mesh)
    if on then b.set(text,nil,nil,true,b.mesh~=mesh and mesh or nil) else b.set(text,FC.stone,FC.ash,false) end
   end
@@ -567,18 +621,24 @@ function V.gear(o)
    setB(maxB,armed and self.armed.which=='max' and 'SURE?' or (n>1 and ('MAX '..n) or 'MAX'),n>0,'gold')
    note.TextColor3=SOFT
    if n<1 and balance()<price then note.Text='Need '..Flat.money(price-balance())..' more'
-   elseif dustShort>0 then
-    -- (Geode dust: geodes of that ore burst into it.)
-    local c=Shops.DUST[dust.ore].color
-    note.TextColor3=Color3.fromRGB(c[1],c[2],c[3]):Lerp(Flat.INK,.4)
-    note.Text='Need '..Flat.money(dustShort):sub(2)..' more '..Shops.dustName(dust.ore)..' · from '..Shops.DUST[dust.ore].name..' geodes'
+   elseif why then
+    -- (A recipe: the first thing it still lacks, and where that comes from:
+    -- geodes of that ore burst into dust; meteor rock is vacuumed.)
+    local ore,short=Shops.dustMissing(e,p)
+    if ore then
+     local c=Shops.DUST[ore].color
+     note.TextColor3=Color3.fromRGB(c[1],c[2],c[3]):Lerp(Flat.INK,.4)
+     note.Text='Need '..Flat.money(short):sub(2)..' more '..Shops.dustName(ore)..' · '..Shops.dustFrom(ore)
+    else
+     local c=Shops.ROCKS[e.rock].color
+     note.TextColor3=Color3.fromRGB(c[1],c[2],c[3]):Lerp(Flat.INK,.4)
+     note.Text='Need a '..Shops.ROCKS[e.rock].name..' · where one lands'
+    end
    elseif n<1 then note.Text='Need '..Flat.money(price-balance())..' more'
    elseif st=='worse' then note.Text='Yours is better'
    elseif armed then note.Text=self.armed.which=='max' and ('Buy '..n..' for '..Flat.money(total)..'? Press again') or 'Press again to buy'
-   elseif dust then
-    local c=Shops.DUST[dust.ore].color
-    note.TextColor3=Color3.fromRGB(c[1],c[2],c[3]):Lerp(Flat.INK,.4)
-    note.Text='+ '..Flat.money(dust.amount):sub(2)..' '..Shops.dustName(dust.ore)..' · you have '..Flat.money(Shops.dust(p,dust.ore)):sub(2)
+   elseif e.dust or e.rock then
+    note.Text='Takes the dust shown, and the money'
    end
   end
   if view and self.shown~=e.id then
@@ -620,8 +680,8 @@ function V.gear(o)
   if n<1 then
    shake(b.root);shake(wallet)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
-   local short=Shops.dustShort(e,p)
-   if short>0 and balance()>=Shops.gearPrice(e,level) then o.notify('Need '..Flat.money(short):sub(2)..' more '..Shops.dustName(e.dust.ore));return end
+   local why=Shops.recipeWhy(e,p)
+   if why and balance()>=Shops.gearPrice(e,level) then o.notify(why);return end
    o.notify('Need '..Flat.money(Shops.gearPrice(e,level)-balance())..' more');return
   end
   -- First press arms it, a second within three seconds buys.
@@ -645,10 +705,16 @@ function V.gear(o)
   row.price=words(tile,'',16,{Name='Price',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
    Position=UDim2.new(0,0,1,-2),Size=UDim2.new(1,0,0,20),ZIndex=8})
   row.dim=fnew('Frame',tile,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=9,Active=false})
-  -- Geode dust it costs, over the price (Shops.DUST): in its colour, outlined.
-  if e.dust then
-   local c=Shops.DUST[e.dust.ore].color
-   row.dust=Flat.label(tile,'',13,Color3.fromRGB(c[1],c[2],c[3]),{Name='Dust',AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-20),Size=UDim2.new(1,0,0,16),ZIndex=8})
+  -- Its recipe over the price (Shops.DUST_COST): a small square of each
+  -- dust's colour, a diamond for a meteorite.
+  if e.dust or e.rock then
+   row.dust=fnew('Frame',tile,{Name='Dust',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-21),Size=UDim2.new(1,-8,0,11),ZIndex=8})
+   fnew('UIListLayout',row.dust,{FillDirection=Enum.FillDirection.Horizontal,HorizontalAlignment=Enum.HorizontalAlignment.Center,Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder})
+   row.marks={}
+   for k,g in ipairs(recipe(e,nil)) do
+    local holder,sq,ink=chip(row.dust,11,g.color,g.rock,8);holder.LayoutOrder=k
+    row.marks[k]={sq=sq,ink=ink}
+   end
   end
   -- Owned: a tick in the corner (green on the one in use).
   row.tick=fnew('Frame',tile,{Name='Tick',AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-4,0,4),Size=UDim2.fromOffset(22,22),BackgroundColor3=GREEN,ZIndex=10,Visible=false})

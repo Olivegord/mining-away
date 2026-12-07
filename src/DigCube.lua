@@ -1412,6 +1412,12 @@ D.STYLES={
  Well={code='W',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={214,96,255},rockCarry=false},
  Trench={code='R',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={255,35,72},rockCarry=false},
  Shaft={code='O',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={255,84,217},rockCarry=false},
+ -- A meteor's crater (Server scene.meteorImpact, Meteors; Dec 6). Never a
+ -- drone's role. A Meteor's rock is blown out burning (DigCubeView
+ -- ROLE_FX.F); a Nebula's or Comet's is held in the air first (Q: no rubble
+ -- at the break, noRock: no piles until it falls, scene.meteorFall).
+ Meteor={code='F',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={255,120,48},rockCarry=false},
+ MeteorHold={code='Q',kernel='shot',pick='cone',size='cell',pieces='none',power=1,color={80,210,255},rockCarry=false,noRock=true},
  Lancer={code='Z',kernel='pulse',pick='cone',size='medium',pieces='none',early=true,power=1,color={255,236,170},pulse={charge=.45,interval=.7,bite=.36,hover=7}},
 } :: {[string]:any}
 D.STYLES_BY_CODE={} :: {[string]:any} -- code -> style; each style also gets .role=<key>
