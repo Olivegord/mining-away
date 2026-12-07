@@ -1,3 +1,15 @@
+## December 6 (futuristic gear) — the upgrades are tech, not old-time or household things
+
+After seeing the new shop models (a hand vac, a canvas sack, a brass balance, a magnifying glass, rope lassos):
+
+"reminder that the upgrades and models are futuristic! dont do model vacuums. do like vacuum cell or something like that. or like magnetic boots"
+
+"teh scale and lassos make no sense, along with magnifiying glass. like why are they old timy"
+
+"most of them just require a rename. the models are ismple enough to pass"
+
+Read: every upgrade is a piece of future tech, in name and in shape. Most models stay and are renamed (Vacuum Cell, Vortex Tank, Storage Pod, Magnetic Boots, Plasma Spade). The old-time ones are remodelled: scales, magnifiers, the loupe and the ledger are scanners; lassos are tether reels; wooden stakes are lit beacons; the cloth sack is a pod. The slots Scale, Lasso and Stakes are Scanner, Tether and Beacons. Ids, prices and numbers do not change.
+
 ## December 6 (shops, progression, dots, loading) — real models, a title bar, no drones in the gear shops, one core ladder, shut shops stay shut, dots on main UI, a new loading screen, still viewports
 
 With a screenshot of the Advanced Shop (locked at 7 of 10 cores, a Shop Vac on the stage, the "E Shop" key showing through the open screen):

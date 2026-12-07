@@ -195,8 +195,8 @@ end
 V.affordable=affordable
 
 ------------------------------------------------------------------ the things
--- Each thing as a little model of what it is (ShopArt: a sack, a duffel, a
--- drum vac with its hose, a balance), so the stage and the counter show the
+-- Each thing as a little model of what it is (ShopArt: a pod, a tank with
+-- its hose, a hand scanner, a tether reel), so the stage and the counter show the
 -- thing and not a square with words in it.
 local Art=require('./ShopArt')
 local function rgb(t) return Color3.fromRGB(t[1],t[2],t[3]) end
@@ -212,8 +212,8 @@ end
 ------------------------------------------------------------------ the words
 -- What each kind of thing does, in a few plain words.
 local DOES={Pickaxe='Break rock in fewer hits',Vacuum='Sucks up loose rock',Backpack='Carry more before you sell',
- Boots='Walk faster',['Drill bits']='Your drones dig faster',Rotors='Your drones fly faster',Scale='Every sale pays more',
- Lasso='Rope gems from further away',Stakes='Your drones dig a wider patch',['Dig tool']='Dig deeper down',
+ Boots='Walk faster',['Drill bits']='Your drones dig faster',Rotors='Your drones fly faster',Scanner='Every sale pays more',
+ Tether='Tether gems from further away',Beacons='Your drones dig a wider patch',['Dig tool']='Dig deeper down',
  Javelin='Throw it and your drones start first'}
 local SHAPES={one='Breaks one cell',cross='Breaks a cross of 5',ring='Breaks a ring of 9',wide='Breaks two rings'}
 local function num(n)
@@ -246,9 +246,9 @@ local function lines(p,e)
  elseif e.slot=='Backpack' then stat(have,e.give,'Holds %s rock')
  elseif e.slot=='Drill bits' then stat(have/100,e.give/100,'Drones dig %sx','x')
  elseif e.slot=='Rotors' then stat(have/100,e.give/100,'Drones fly %sx','x')
- elseif e.slot=='Scale' then stat(have,e.give,'Sales pay +%s%%','%')
- elseif e.slot=='Lasso' then stat(have,e.give,'Ropes %s studs')
- elseif e.slot=='Stakes' then stat(have,e.give,'Patch %s studs wide')
+ elseif e.slot=='Scanner' then stat(have,e.give,'Sales pay +%s%%','%')
+ elseif e.slot=='Tether' then stat(have,e.give,'Reaches %s studs')
+ elseif e.slot=='Beacons' then stat(have,e.give,'Patch %s studs wide')
  elseif e.slot=='Dig tool' then stat(have,e.give,'Digs %s layers down')
  elseif e.slot=='Javelin' then table.insert(out,{text='Throws '..num(e.value(1))..' studs'})
  else table.insert(out,{text=e.blurb or ''}) end

@@ -3,9 +3,14 @@
 -- slot drew every thing in it the same and only the colour changed: the
 -- Hand Vac, the Shop Vac and the Storm Vac were one bin with a row of loose
 -- cubes for a hose; every backpack was one box. Now each thing is the thing
--- its name says: a Canvas Sack is a tied sack, a Duffel a duffel, an Ore
--- Crate a crate of ore, the Shop Vac a drum on casters with a hose, a
--- Magnifier a magnifying glass, a Brass Scale a balance. Each is built
+-- its name says. And the things are futuristic (owner, Dec 6, later: "the
+-- upgrades and models are futuristic! dont do model vacuums. do like
+-- vacuum cell ... or like magnetic boots"; "the scale and lassos make no
+-- sense, along with magnifiying glass. like why are they old timy"): a
+-- Storage Pod is a capsule with a lit window, a scanner throws a fan of
+-- light or floats its sample over a lit pad, a tether is a reel of cable
+-- with a magnet or a claw on its line, a beacon is a steel post with a lit
+-- head. No cloth sacks, balances, magnifying glasses, ropes or wood. Each is built
 -- from a few plain solids (blocks, cylinders, balls, wedges, round blobs)
 -- in the thing's own colour with wood, steel and dark trim, chunky like a
 -- toy, so the black outline the shop draws round it (DroneBayView's rim)
@@ -180,16 +185,19 @@ local function screw(m,c,cf,d,step,n,glow)
  post(m,d*.16,step*.9,cf*at(0,-step*n+step*.1,0),glow or tint(c,.4),glow and NEON or nil)
 end
 local DIG={}
--- Trench Spade: a D-handle, a shaft, a pointed blade.
+-- Plasma Spade: a D-handle, a shaft, a pointed blade with a lit edge.
 DIG.dig1=function(m,c)
- post(m,.3,3,at(0,.75,0),WOOD)
- box(m,1.15,.26,.32,at(0,2.85,0),WOOD_D);box(m,1.15,.24,.32,at(0,2.2,0),WOOD_D)
- for s=-1,1,2 do box(m,.24,.5,.32,at(s*.46,2.52,0),WOOD_D) end
+ post(m,.3,3,at(0,.75,0),STEEL_D)
+ box(m,1.15,.26,.32,at(0,2.85,0),DARK);box(m,1.15,.24,.32,at(0,2.2,0),DARK)
+ for s=-1,1,2 do box(m,.24,.5,.32,at(s*.46,2.52,0),DARK) end
  post(m,.46,.75,at(0,-.85,0),tint(c,-.3))
  box(m,1.6,.2,.34,at(0,-1.22,0),tint(c,-.3))
  box(m,1.6,1.2,.18,at(0,-1.9,0),c)
- box(m,.2,1.5,.24,at(0,-1.9,.06),tint(c,.25))
- for s=-1,1,2 do tri(m,V(0,-2.5,-.09),V(0,-.9,0),V(s*.8,0,0),.18,c) end
+ box(m,.2,1.5,.24,at(0,-1.9,.06),tint(c,.6),NEON)
+ for s=-1,1,2 do
+  tri(m,V(0,-2.5,-.09),V(0,-.9,0),V(s*.8,0,0),.18,c)
+  link(m,V(s*.8,-2.5,.02),V(0,-3.4,.02),.14,tint(c,.6),NEON)
+ end
  lean(m,rot(0,0,20))
 end
 -- Shaft Drill: two grips, a motor, a long screw.
@@ -236,7 +244,7 @@ local function turbine(m,c,x,d,len)
  axle(m,d*.5,.36,at(x,0,-len/2-.5),STEEL_D)
 end
 local VAC={}
--- Hand Vac: a stubby hand-held with a flat mouth and a loop to hold.
+-- Vacuum Cell: a stubby hand-held cell with a flat mouth and a loop to hold.
 VAC.vac1=function(m,c)
  axle(m,1.5,2.1,at(0,0,-.35),c)
  axle(m,1.62,.4,at(0,0,-1.5),DARK)
@@ -248,7 +256,7 @@ VAC.vac1=function(m,c)
  box(m,.34,.16,.42,at(0,1.58,-.35),tint(c,.5))
  for i=-1,1 do box(m,.1,.5,.12,at(.76,0,-.6+i*.3),DARK) end
 end
--- Shop Vac: a drum on casters, a lid with a motor, a hose to a floor head.
+-- Vortex Tank: a drum on casters, a lid with a motor, a hose to its mouth.
 VAC.vac2=function(m,c)
  post(m,2.3,2,at(0,0,0),c)
  post(m,2.42,.24,at(0,-.5,0),tint(c,-.3))
@@ -266,7 +274,7 @@ VAC.vac2=function(m,c)
  box(m,1.6,.34,.7,at(.6,-1.3,3.55),c)
  box(m,1.4,.1,.5,at(.6,-1.5,3.55),DARK)
 end
--- Turbo Vac: one big blower with a grip under it and a bar on top.
+-- Cyclone Turbine: one big blower with a grip under it and a bar on top.
 VAC.vac3=function(m,c)
  turbine(m,c,0,1.7,2.5)
  box(m,.5,1.1,.6,at(0,-1.2,-.4)*rot(-14,0,0),DARK)
@@ -274,7 +282,7 @@ VAC.vac3=function(m,c)
  pipe(m,{V(0,.8,-.9),V(0,1.45,-.7),V(0,1.45,.5),V(0,.8,.7)},.28,STEEL_D)
  for s=-1,1,2 do tri(m,V(s*.86,.05,-1.2),V(0,0,.9),V(s*.5,0,0),.14,tint(c,-.3)) end
 end
--- Storm Vac: two blowers side by side under a lit mast.
+-- Storm Core: two blowers side by side under a lit mast.
 VAC.vac4=function(m,c)
  turbine(m,c,-.85,1.35,2.5);turbine(m,c,.85,1.35,2.5)
  box(m,.7,.7,2,at(0,.3,0),DARK)
@@ -288,17 +296,16 @@ MAKE.Vacuum=function(m,c,e) (VAC[e.id] or VAC.vac1)(m,c,e) end
 
 ------------------------------------------------------------------ backpacks
 local BAG={}
--- Canvas Sack: a full cloth sack tied at the neck.
+-- Storage Pod: a capsule with two dark bands, a lit window, a handle.
 BAG.bag1=function(m,c)
- blob(m,2.7,2.7,2.4,at(0,-.35,0),c)
- blob(m,2.3,1,2.1,at(0,-1.25,0),tint(c,-.14))
- post(m,.95,.6,at(0,1.05,0),c)
- ring(m,at(0,1,0),.5,.2,10,WOOD_D)
- blob(m,1.5,.7,1.3,at(0,1.6,0),tint(c,.14))
- pipe(m,{V(.45,1,.25),V(.8,.5,.55),V(.75,-.05,.75)},.16,WOOD_D)
- box(m,.75,.75,.1,at(-.4,-.3,1.14)*rot(-8,-14,6),tint(c,-.26))
+ post(m,2.1,1.5,at(0,-.1,0),c)
+ ball(m,2.1,at(0,.65,0),c);ball(m,2.1,at(0,-.85,0),tint(c,-.16))
+ post(m,2.2,.26,at(0,.6,0),DARK);post(m,2.2,.26,at(0,-.8,0),DARK)
+ box(m,1,.9,.3,at(0,-.1,.95),DARK)
+ box(m,.8,.7,.3,at(0,-.1,1),WHITE,NEON)
+ pipe(m,{V(-.5,1.5,0),V(-.5,2,0),V(.5,2,0),V(.5,1.5,0)},.2,DARK)
 end
--- Rucksack: a round-topped pack, a pocket on the front, a bedroll on top.
+-- Field Pack: a round-topped pack, a pocket on the front, a roll on top.
 BAG.bag2=function(m,c)
  box(m,2.1,2,1.25,at(0,-.3,0),c)
  rod(m,1.25,2.1,at(0,.7,0),c)
@@ -313,7 +320,7 @@ BAG.bag2=function(m,c)
   box(m,.36,2.3,.2,at(s*.6,-.2,-.7),DARK)
  end
 end
--- Duffel: a long round bag, two bands, two handles.
+-- Cargo Tube: a long round bag, two bands, two handles.
 BAG.bag3=function(m,c)
  rod(m,1.8,3.4,at(0,0,0),c)
  for s=-1,1,2 do
@@ -494,58 +501,61 @@ MAKE.Rotors=function(m,c,e)
  lean(m,rot(38,0,0))
 end
 
------------------------------------------------------------------- scales
--- A magnifying glass facing +Z: a rim, a lens, a handle down to the right.
-local function magnifier(m,c,lens)
- ring(m,at(0,.7,0)*CFrame.Angles(PI/2,0,0),1.25,.34,16,c)
- if lens then
-  axle(m,2.3,.14,at(0,.7,0),lens,NEON)
-  star(m,1.3,at(0,.7,.1),WHITE)
- else
-  axle(m,2.3,.12,at(0,.7,0),GLASS)
-  box(m,.7,.14,.04,at(-.35,1.15,.08)*rot(0,0,40),WHITE,NEON)
-  box(m,.3,.12,.04,at(-.62,.72,.08)*rot(0,0,40),WHITE,NEON)
+------------------------------------------------------------------ scanners
+-- (Owner, Dec 6: "the scale and lassos make no sense, along with
+-- magnifiying glass. like why are they old timy": no balances, magnifying
+-- glasses, loupes or ledgers. What tells you what your ore is worth is a
+-- scanner.)
+local function glow(p,t) if p then p.Transparency=t end;return p end
+-- A hand scanner: a grip, a body with a lit screen on top, an emitter at
+-- the front throwing a flat fan of light.
+local function scanner(m,c,big)
+ box(m,.62,1.5,.72,at(0,-1.15,-.35)*rot(-14,0,0),DARK)
+ box(m,1.5,1,2.3,at(0,0,0),c)
+ box(m,1.56,.22,2.36,at(0,-.3,0),tint(c,-.3))
+ box(m,1.2,.12,1.15,at(0,.5,-.4),DARK)
+ box(m,1,.08,.95,at(0,.56,-.4),tint(c,.6),NEON)
+ axle(m,1.15,.5,at(0,0,1.35),DARK)
+ axle(m,.8,.14,at(0,0,1.62),tint(c,.6),NEON)
+ for s=-1,1,2 do glow(tri(m,V(0,0,1.7),V(0,0,1.9),V(s*1.25,0,0),.07,tint(c,.6),NEON),.35) end
+ box(m,.3,.3,.3,at(.5,.56,.55),RED,NEON)
+ if big then
+  post(m,.16,1.1,at(-.5,1,-.9),STEEL_D);ball(m,.42,at(-.5,1.6,-.9),tint(c,.6),NEON)
+  for s=-1,1,2 do box(m,.2,.7,1.4,at(s*.84,.05,-.2),DARK) end
  end
- link(m,V(.95,-.25,0),V(1.25,-.55,0),.5,tint(c,-.34))
- link(m,V(1.25,-.55,0),V(2.2,-1.5,0),.42,WOOD_D)
- ball(m,.5,at(2.2,-1.5,0),lens and GOLD or WOOD_D)
 end
--- A balance: a base, a pillar, a beam tipped to the heavy pan.
-local function balance(m,c,ornate)
- box(m,2.4,.3,1.3,at(0,-1.9,0),DARK)
- box(m,1.6,.24,.9,at(0,-1.65,0),tint(c,-.3))
- post(m,.3,3,at(0,-.1,0),c)
- ball(m,.56,at(0,1.5,0),ornate and GOLD or tint(c,.3))
- local lean=rot(0,0,-9)
- box(m,3.8,.22,.26,at(0,1.2,0)*lean,c)
- for s=-1,1,2 do
-  local top=(at(0,1.2,0)*lean*at(s*1.75,0,0)).Position
-  local y=top.Y-1.5
-  ball(m,.3,CFrame.new(top),tint(c,-.3))
-  for k=-1,1,2 do link(m,top,V(top.X+k*.5,y,0),.07,STEEL_D);link(m,top,V(top.X,y,k*.5),.07,STEEL_D) end
-  post(m,1.4,.16,at(top.X,y,0),tint(c,.2))
-  post(m,1.1,.12,at(top.X,y-.12,0),tint(c,-.3))
-  if s>0 then
-   if ornate then box(m,.9,.3,.5,at(top.X,y+.24,0),GOLD);box(m,.6,.3,.45,at(top.X,y+.52,0)*rot(0,24,0),GOLD)
-   else gem(m,.6,at(top.X,y+.48,0),C(255,170,60)) end
-  else
-   post(m,.5,.34,at(top.X-.2,y+.25,0),STEEL);post(m,.36,.26,at(top.X+.3,y+.2,.1),STEEL_D)
-  end
+-- A scan pad: a lit plate, the sample floating over it in a column of
+-- light, rings of light turning round it.
+local function pad(m,c,rings,sample,starred)
+ post(m,2.8,.4,at(0,-1.7,0),DARK)
+ post(m,2.4,.14,at(0,-1.45,0),tint(c,.6),NEON)
+ post(m,1.7,.16,at(0,-1.43,0),DARK)
+ for i=0,2 do
+  local cf=CFrame.Angles(0,i*PI*2/3+.4,0)*at(1.25,-1.2,0)
+  box(m,.36,.6,.36,cf,c);box(m,.2,.16,.2,cf*at(0,.36,0),tint(c,.6),NEON)
  end
+ glow(post(m,1.5,2.9,at(0,.1,0),tint(c,.6),NEON),.8)
+ if starred then star(m,1.5,at(0,.3,0),WHITE) else gem(m,.95,at(0,.3,0),sample or C(255,170,60)) end
+ ring(m,at(0,.3,0),1.35,.11,16,tint(c,.5),NEON)
+ if rings>1 then ring(m,at(0,.3,0)*rot(62,0,24),1.6,.09,16,WHITE,NEON) end
+ if rings>2 then ring(m,at(0,.3,0)*rot(-58,0,-30),1.85,.08,16,tint(c,.3),NEON) end
 end
 local SCALE={}
-SCALE.scale1=function(m,c) magnifier(m,c) end
-SCALE.scale2=function(m,c) balance(m,c,false) end
--- Jeweler's Loupe: a stubby lens, its cover swung out below it.
+-- Pocket Scanner, Ore Scanner.
+SCALE.scale1=function(m,c) scanner(m,c,false) end
+SCALE.scale2=function(m,c) pad(m,c,1) end
+-- Laser Gauge: a fork with a beam across it, the gem it measures in the beam.
 SCALE.scale3=function(m,c)
- axle(m,1.7,.9,at(0,.9,0),DARK)
- axle(m,1.86,.3,at(0,.9,.4),c);axle(m,1.86,.24,at(0,.9,-.35),c)
- axle(m,1.4,.1,at(0,.9,.56),GLASS)
- box(m,.5,.12,.04,at(-.25,1.2,.63)*rot(0,0,40),WHITE,NEON)
- axle(m,.5,1.1,at(0,-.15,0),GOLD)
- box(m,1.5,1.5,.24,at(.55,-1,0)*rot(0,0,-20),c)
- axle(m,1.5,.24,at(.95,-1.65,0),c)
- box(m,.9,.9,.3,at(.6,-1.05,0)*rot(0,0,-20),tint(c,-.3))
+ box(m,.7,1.5,.7,at(0,-1.5,0),DARK)
+ box(m,2.7,.56,.86,at(0,-.5,0),c)
+ box(m,1,.3,.08,at(0,-.5,.46),tint(c,.6),NEON)
+ for s=-1,1,2 do
+  box(m,.52,2,.86,at(s*1.09,.75,0),c)
+  box(m,.58,.3,.92,at(s*1.09,1.65,0),tint(c,-.3))
+  rod(m,.44,.3,at(s*.72,1.05,0),DARK)
+ end
+ rod(m,.16,1.5,at(0,1.05,0),RED,NEON)
+ gem(m,.6,at(0,1.05,0),C(150,230,255))
 end
 -- Assay Kit: an open case, three vials standing in it.
 SCALE.scale4=function(m,c)
@@ -562,7 +572,18 @@ SCALE.scale4=function(m,c)
  end
  link(m,V(-1,-.7,.6),V(.9,-.75,.7),.12,STEEL)
 end
-SCALE.scale5=function(m,c) balance(m,c,true) end
+-- Spectrometer: a box that splits what it sees into three lit beams.
+SCALE.scale5=function(m,c)
+ box(m,2.2,1.5,1.7,at(-.7,0,0),c)
+ box(m,2.26,.26,1.76,at(-.7,-.5,0),tint(c,-.3))
+ box(m,1.2,.1,.9,at(-.8,.78,0),tint(c,.6),NEON)
+ for sz=-1,1,2 do box(m,.5,.24,.4,at(-.7,-.86,sz*.55),DARK) end
+ rod(m,.9,.5,at(.6,0,0),DARK)
+ gem(m,.7,at(1.15,0,0),WHITE)
+ for i,lit in ipairs({C(255,84,92),GOLD,C(76,182,255)}) do
+  link(m,V(1.2,0,0),V(3,(2-i)*.85,0),.17,lit,NEON)
+ end
+end
 -- Assay Lab: a microscope over a lit sample.
 SCALE.scale6=function(m,c)
  box(m,2,.36,2.2,at(0,-1.8,.1),DARK)
@@ -576,82 +597,94 @@ SCALE.scale6=function(m,c)
  gem(m,.3,at(0,-.78,.62),C(255,170,60))
  for s=-1,1,2 do rod(m,.5,.3,at(s*.45,-.3,-.75),STEEL) end
 end
-SCALE.scale7=function(m,c) magnifier(m,c,tint(c,-.3)) end
--- Star Ledger: a thick book, a star on its cover, a ribbon to mark the page.
+-- Prism Scanner: the pad with every ring lit, a star in its light.
+SCALE.scale7=function(m,c) pad(m,c,3,nil,true) end
+-- Star Appraiser: a slate of light on a stand, a star and its numbers on it.
 SCALE.scale8=function(m,c)
- local lean=rot(-18,0,0)
- box(m,2.3,3,.6,lean,WHITE)
- box(m,2.5,3.2,.16,lean*at(-.05,0,.34),c);box(m,2.5,3.2,.16,lean*at(-.05,0,-.34),c)
- box(m,.2,3.2,.84,lean*at(-1.25,0,0),tint(c,-.3))
- for s=-1,1,2 do box(m,.5,.5,.2,lean*at(.95,s*1.3,.36),tint(c,-.4)) end
- star(m,1.4,lean*at(-.05,.1,.46),WHITE)
- box(m,.3,.9,.06,lean*at(.5,-1.8,0),RED)
+ local lean=at(0,.3,0)*rot(-16,0,0)
+ box(m,2.7,3.3,.3,lean,DARK)
+ glow(box(m,2.4,3,.1,lean*at(0,0,.18),tint(c,.2),NEON),.15)
+ star(m,1.5,lean*at(0,.55,.3),WHITE)
+ for i=0,3 do box(m,.36,.3+i*.2,.08,lean*at(-.84+i*.56,-1.2+i*.1,.28),WHITE,NEON) end
+ box(m,1.2,.3,1.3,at(0,-1.6,-.5),DARK)
+ box(m,.4,1,.3,at(0,-1.2,-.7)*rot(20,0,0),STEEL_D)
 end
-MAKE.Scale=function(m,c,e) (SCALE[e.id] or SCALE.scale2)(m,c,e) end
+MAKE.Scanner=function(m,c,e) (SCALE[e.id] or SCALE.scale1)(m,c,e) end
 
------------------------------------------------------------------- lassos
--- A coil of thick rope lying flat, its loop standing up out of the middle
--- on the knot, the tail trailing off the front.
-local LASSO={lasso1={.3,2},lasso2={.36,3},lasso3={.36,3,'hook'},lasso4={.36,4,'star'}}
-MAKE.Lasso=function(m,c,e)
+------------------------------------------------------------------ tethers
+-- A tether reel: a spool of cable between two discs on a grip, the line
+-- running out the front to its head (a loop, a magnet, a claw, a star).
+local LASSO={lasso1={'loop'},lasso2={'magnet'},lasso3={'claw'},lasso4={'star',true}}
+MAKE.Tether=function(m,c,e)
  local o=LASSO[e.id] or LASSO.lasso1
- local d,turns,finish=o[1],o[2],o[3]
- local lit=finish=='star' and NEON or nil
- for t=0,turns-1 do ring(m,at(0,t*d*.9,0),1.4-(t%2)*.1,d,16,t%2==0 and c or tint(c,-.18),lit) end
- local top=(turns-1)*d*.9
- local up=at(0,top+d*.4,-.25)*rot(-16,0,0)
- ring(m,up*at(0,1.35,0)*CFrame.Angles(PI/2,0,0),1.2,d*.9,16,c,lit)
- ball(m,d*2.2,up*at(0,.12,0),tint(c,-.36))
- local tail={(up*at(0,.12,0)).Position,V(.8,top+.1,1.2),V(1.7,-d*.3,1.55),V(2.3,-d*.3,.9)}
- pipe(m,tail,d*.9,c,lit)
- if finish=='hook' then
-  ring(m,at(2.6,-d*.3,.6),.42,.22,8,STEEL_D,nil,.05,.75)
-  ball(m,.4,at(2.3,-d*.3,.9),DARK)
- elseif finish=='star' then
-  star(m,1.3,up*at(0,1.35,0),WHITE)
- else
-  ball(m,d*1.3,at(2.3,-d*.3,.9),tint(c,-.36))
+ local head,lit=o[1],o[2] and NEON or nil
+ for s=-1,1,2 do
+  rod(m,2.4,.3,at(s*.8,0,0),DARK)
+  rod(m,1,.34,at(s*.8,0,0),tint(c,.6),NEON)
+  box(m,.22,1.3,.5,at(s*1.02,-.75,0),DARK)
  end
- lean(m,rot(8,0,0))
+ rod(m,1.6,1.3,at(0,0,0),c,lit)
+ for i=-1,1 do rod(m,1.66,.1,at(i*.36,0,0),tint(c,-.3)) end
+ rod(m,.5,2.5,at(0,0,0),STEEL_D)
+ box(m,2.26,.3,.6,at(0,-1.35,0),DARK)
+ box(m,.56,1.3,.66,at(0,-2,-.2)*rot(-12,0,0),DARK)
+ local tip=V(.5,.55,2.9)
+ pipe(m,{V(0,.75,.3),V(.15,1.05,1.6),tip},.2,c,lit)
+ ball(m,.44,CFrame.new(tip),DARK)
+ if head=='loop' then
+  ring(m,CFrame.new(tip+V(.1,-.1,.5))*rot(70,0,0),.5,.16,10,STEEL)
+ elseif head=='magnet' then
+  local cf=CFrame.new(tip)*rot(-10,10,0)
+  box(m,1.1,.4,.4,cf*at(0,0,.3),RED)
+  for s=-1,1,2 do box(m,.36,.4,.7,cf*at(s*.37,0,.8),RED);box(m,.38,.42,.26,cf*at(s*.37,0,1.25),WHITE) end
+ elseif head=='claw' then
+  for i=0,2 do
+   local cf=CFrame.new(tip)*rot(-10,10,0)*CFrame.Angles(0,0,i*PI*2/3)
+   tri(m,(cf*at(0,.14,.1)).Position,cf:VectorToWorldSpace(V(0,0,1.1)),cf:VectorToWorldSpace(V(0,.5,0)),.22,STEEL)
+  end
+ else
+  ball(m,.7,CFrame.new(tip+V(.1,0,.5)),tint(c,.6),NEON)
+  star(m,1.5,CFrame.new(tip+V(.1,0,.55))*rot(0,20,0),WHITE)
+ end
 end
 
 ------------------------------------------------------------------ stakes
--- A wooden stake driven in at p: a pointed foot, a painted top.
+-- A beacon driven in at p: a steel post, a pointed foot, a lit head.
 local function stakeAt(m,c,x,z,h)
- box(m,.34,h,.34,at(x,h/2,z),WOOD)
- box(m,.38,.4,.38,at(x,h-.2,z),c)
- for s=-1,1,2 do tri(m,V(x,0,z-.17),V(0,-.5,0),V(s*.17,0,0),.34,WOOD_D) end
+ box(m,.34,h,.34,at(x,h/2,z),STEEL_D)
+ box(m,.44,.14,.44,at(x,h-.5,z),DARK)
+ box(m,.4,.44,.4,at(x,h-.2,z),tint(c,.5),NEON)
+ for s=-1,1,2 do tri(m,V(x,0,z-.17),V(0,-.5,0),V(s*.17,0,0),.34,DARK) end
 end
 local STAKES={}
--- Survey Stakes: three stakes, a string run round them.
+-- Survey Beacons: three beacons, a line of light run round them.
 STAKES.stakes1=function(m,c)
  local pts={{-1.5,.9,2.2},{1.5,.8,2},{0,-1.1,2.6}}
  for _,p in ipairs(pts) do stakeAt(m,c,p[1],p[2],p[3]) end
  for i=1,3 do
   local a,b=pts[i],pts[i%3+1]
-  link(m,V(a[1],a[3]-.55,a[2]),V(b[1],b[3]-.55,b[2]),.08,WHITE)
+  link(m,V(a[1],a[3]-.2,a[2]),V(b[1],b[3]-.2,b[2]),.1,WHITE,NEON)
  end
- box(m,.5,.3,.05,at(.25,2.2,-1.1),c)
 end
--- Field Flags: two poles, a pennant on each.
+-- Holo Flags: two poles, a pennant of light on each.
 STAKES.stakes2=function(m,c)
  for i,p in ipairs({{-.9,.3,3.6},{1,-.5,2.7}}) do
   post(m,.2,p[3],at(p[1],p[3]/2,p[2]),STEEL)
-  ball(m,.34,at(p[1],p[3],p[2]),GOLD)
-  tri(m,V(p[1]+.1,p[3]-1.15,p[2]-.04),V(0,1,0),V(1.6,0,0),.08,i==1 and c or tint(c,.3))
-  blob(m,1.1,.4,1.1,at(p[1],.05,p[2]),WOOD_D)
+  ball(m,.34,at(p[1],p[3],p[2]),WHITE,NEON)
+  glow(tri(m,V(p[1]+.1,p[3]-1.15,p[2]-.04),V(0,1,0),V(1.6,0,0),.08,i==1 and tint(c,.3) or WHITE,NEON),.2)
+  post(m,1.1,.3,at(p[1],.1,p[2]),DARK)
  end
 end
 -- Wide Claim: a sign on two posts, an arrow across it.
 STAKES.stakes3=function(m,c)
  for s=-1,1,2 do
-  box(m,.32,3.2,.32,at(s*1.2,1.6,0),WOOD)
-  for k=-1,1,2 do tri(m,V(s*1.2,0,-.16),V(0,-.5,0),V(k*.16,0,0),.32,WOOD_D) end
+  box(m,.32,3.2,.32,at(s*1.2,1.6,0),STEEL_D)
+  for k=-1,1,2 do tri(m,V(s*1.2,0,-.16),V(0,-.5,0),V(k*.16,0,0),.32,DARK) end
  end
  box(m,3.2,1.5,.24,at(0,2.5,.2),c)
  box(m,3.3,.16,.3,at(0,3.25,.2),tint(c,-.36));box(m,3.3,.16,.3,at(0,1.75,.2),tint(c,-.36))
- box(m,1.6,.3,.08,at(-.3,2.5,.36),WHITE)
- for k=-1,1,2 do tri(m,V(.5,2.5,.32),V(0,k*.55,0),V(.75,0,0),.08,WHITE) end
+ box(m,1.6,.3,.08,at(-.3,2.5,.36),WHITE,NEON)
+ for k=-1,1,2 do tri(m,V(.5,2.5,.32),V(0,k*.55,0),V(.75,0,0),.08,WHITE,NEON) end
 end
 -- Grand Claim: a tall standard, a swallow-tailed banner under its crossbar.
 STAKES.stakes4=function(m,c)
@@ -663,9 +696,9 @@ STAKES.stakes4=function(m,c)
  box(m,2,.24,.14,at(0,3.85,.12),tint(c,-.36))
  for s=-1,1,2 do tri(m,V(s*1,1.8,.07),V(0,-.9,0),V(-s*1,0,0),.1,c) end
  star(m,1.1,at(0,2.9,.22),WHITE)
- blob(m,1.6,.6,1.6,at(0,.1,0),ROCK)
+ post(m,1.6,.4,at(0,.2,0),DARK);post(m,1.3,.12,at(0,.42,0),tint(c,.6),NEON)
 end
-MAKE.Stakes=function(m,c,e) (STAKES[e.id] or STAKES.stakes1)(m,c,e) end
+MAKE.Beacons=function(m,c,e) (STAKES[e.id] or STAKES.stakes1)(m,c,e) end
 
 ------------------------------------------------------------------ out
 function A.model(e)
@@ -677,8 +710,8 @@ function A.model(e)
 end
 -- Where the camera stands (radians round the thing from its front, toward
 -- its right) and how high (the rise over the run).
-local ANGLE={Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scale=.4,Lasso=.3,Stakes=.5}
-local TILT={Rotors=.3,Lasso=.34,Boots=.42,Vacuum=.34}
+local ANGLE={Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scanner=.7,Tether=.9,Beacons=.5}
+local TILT={Rotors=.3,Tether=.34,Boots=.42,Vacuum=.34,Scanner=.36}
 function A.angle(e) return ANGLE[e.slot or ''] or .5 end
 function A.tilt(e) return TILT[e.slot or ''] or .3 end
 return A

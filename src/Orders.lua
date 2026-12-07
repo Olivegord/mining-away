@@ -33,8 +33,8 @@ O.STORY={
   -- a handful of rock and one small sale; the bag now starts at 100.)
   tasks={{kind='dig',n=5,text='Break rock'},{kind='rock',n=40,text='Vacuum rock'},{kind='sell',n=25,text='Earn money'}},
   reward={cash=100}},
- {title='Deeper',say='The good rock is under the top layer. Buy a Trench Spade at the Basic Shop.',
-  tasks={{kind='depth',n=2,text='Buy a Trench Spade'},{kind='dig',n=8,layer=2,text='Break rock on layer 2'}},
+ {title='Deeper',say='The good rock is under the top layer. Buy a Plasma Spade at the Basic Shop.',
+  tasks={{kind='depth',n=2,text='Buy a Plasma Spade'},{kind='dig',n=8,layer=2,text='Break rock on layer 2'}},
   reward={cash=200,item='Sticky',count=2}},
  {title='What Is In There',say='Round stones in the rock are geodes. Dig one out, rope it and pull.',
   tasks={{kind='geode',n=1,text='Pull a geode'},{kind='item',n=1,text='Use an item'}},

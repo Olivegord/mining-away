@@ -36,20 +36,20 @@ Four shops on the sky station's ring of slabs, each the gear kiosk model (`87719
 
 (Owner, Dec 6: "the second shop should not be 10 drones! rework the whole progression thing". It was 10, 24, 32, each landing with a ground. Now one ladder of drone cores with something every few: Merge Machine 4, Advanced Shop 5, Ruby ground 8, Quartz 12, Expert Shop 15, Violet 20, Master Shop 25, Diamond 30; `Shops.STORES`, `DigCube.RING_DRONES`, `Items.MERGE_AT`, and `Shops.nextGate` for "what do my next cores open". A shop your cores have not opened is shut: grey, no prompt, NEEDS n CORES on its sign; `TutorialView` `store`.)
 
-Each shelf (`Shops.shelf`) is sorted like Bee Swarm's: by slot, then price.
+Each shelf (`Shops.shelf`) is sorted like Bee Swarm's: by slot, then price. The things are future tech (owner, Dec 6: "the upgrades and models are futuristic! dont do model vacuums. do like vacuum cell ... or like magnetic boots"): names and models; ids and numbers are as before.
 
 | Slot | Basic | Advanced | Expert | Master |
 | --- | --- | --- | --- | --- |
 | Pickaxe | Copper, Iron, Amber | Ruby, Cobalt | Violet, Emerald | Diamond, Prism, Star |
-| Vacuum (reach, cone) | Hand Vac 21/70° | Shop Vac 27/80° | Turbo Vac 30/90° | Storm Vac 33/100° |
-| Backpack | Canvas Sack 400, Rucksack 600 | Duffel 900, Ore Crate 1,200 | Cargo Pack 1,700, Mine Cart Pack 2,200 | Hauler 2,800, Star Hold 3,500 |
-| Boots | Trail, Hiking | Climbing, Runner | Rocket | Comet |
-| Drill bits (crew dig speed) | Steel 140%, Hard 200% | Carbide 280%, Tungsten 360% | Diamond 460%, Laser 560% | Plasma 700%, Star 900% |
+| Vacuum (reach, cone) | Vacuum Cell 21/70° | Vortex Tank 27/80° | Cyclone Turbine 30/90° | Storm Core 33/100° |
+| Backpack | Storage Pod 400, Field Pack 600 | Cargo Tube 900, Ore Crate 1,200 | Cargo Pack 1,700, Mine Cart Pack 2,200 | Hauler 2,800, Star Vault 3,500 |
+| Boots | Grip, Magnetic | Spike, Dash | Rocket | Comet |
+| Drill bits (crew dig speed) | Steel 140%, Titanium 200% | Carbide 280%, Tungsten 360% | Diamond 460%, Laser 560% | Plasma 700%, Star 900% |
 | Rotors (drone speed) | Light 130% | Fast 160% | Jet 190% | Comet 220% |
-| Scale (sale bonus) | Magnifier +20%, Brass Scale +50% | Jeweler's Loupe +90%, Assay Kit +130% | Gold Scale +180%, Assay Lab +230% | Crystal Loupe +300%, Star Ledger +400% |
-| Lasso (gem rope) | Twine 21 | Hemp 26 | Steel Cable 31 | Star Line 36 |
-| Stakes (crew patch) | Survey Stakes 56 | Field Flags 72 | Wide Claim 88 | Grand Claim 96 |
-| Dig tool (depth) | Trench Spade 2, Shaft Drill 3 | Core Borer 4 | | |
+| Scanner (sale bonus) | Pocket Scanner +20%, Ore Scanner +50% | Laser Gauge +90%, Assay Kit +130% | Spectrometer +180%, Assay Lab +230% | Prism Scanner +300%, Star Appraiser +400% |
+| Tether (gem rope) | Tether Reel 21 | Mag Tether 26 | Grapple Line 31 | Star Tether 36 |
+| Beacons (crew patch) | Survey Beacons 56 | Holo Flags 72 | Wide Claim 88 | Grand Claim 96 |
+| Dig tool (depth) | Plasma Spade 2, Shaft Drill 3 | Core Borer 4 | | |
 | Javelin | | Javelin Pickaxe | | |
 
 Shells (vacuum, seller, charger, research) stay at the Stock Shop.
