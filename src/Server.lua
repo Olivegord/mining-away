@@ -10918,6 +10918,11 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.openResource(p,payload)
  elseif action=='PickupOre' then
   scene.requestOrePickup(p,payload)
+ elseif action=='DevMeteor' then
+  -- Studio only: bring one down near you now (payload.kind 1..3, else picked).
+  if not RunService:IsStudio() then return end
+  local k=type(payload)=='table' and math.floor(tonumber(payload.kind) or 0) or 0
+  scene.meteorSpawn(Shops.Meteors.KINDS[k] and k or nil,p)
  elseif action=='DevFillBag' then
   if not RunService:IsStudio() then return end
   local field=p.workField and scene.patchById[p.workField] or patches[1]
