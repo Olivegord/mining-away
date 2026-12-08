@@ -8,6 +8,14 @@ Then: "show me the current kit examples". After the kit board (`docs/review/medi
 
 "i like this. however, the bg shadow is very ugly. fix that and then i think this is good. also make sure that any important elements are all large. you can have tiny decorative elements, but make sure they are -- tiny......"
 
+Then, of the HUD in Play (thick ink-outlined words): "also make sure the text fits it. the font in that recent image is ugly especially with the border". Shown four text treatments over the station (`text-options-1.jpg`: the outlined words now, clean words with no edge, dark words on pale glass chips, a rounded font with a faint edge), the owner chose:
+
+"do C but less padding and stupid extra room. make it more transparent, and no borders on text pills. a little less rounding"
+
+and: "for the reset buttons, to show heirarchy make it bold and black"
+
+Read of the text: "C" is the third panel counted from the left, the chips, since every change asked for is about the pills. Words on the world sit on small see-through glass tags that hug them: dark words, no outline, no border on the tag, a small corner (4–7 px), little padding. A colour that means something tints the glass or deepens the words. The menu tiles' words (RESET, INTRO, MUSIC, BAY, DRONES, ORDERS) are black and extra bold, above their icons.
+
 Read: the square rule of Nov 26 is over. Surfaces are softly rounded (pills for long low things), edged with hairlines, and meters are split gradient pills with a small gap and a tiny marker. Nothing glows, halos or casts a shadow behind anything (the kit's glows and blobs are gone). Two sizes only: what you read or press is big, decoration (markers, leader lines, tiny labels, dots) is truly tiny. Mesh gradients, meaning colours, Builder Sans and floating words with an ink edge stay; the words are Bold now, the edges thinner.
 
 ## December 7 (meteors) — they streak across the sky and land at an angle; held chunks fill the ground again; a fountain from the meteorite; calmer blue arcs
