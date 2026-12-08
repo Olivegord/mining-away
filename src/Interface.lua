@@ -1,6 +1,6 @@
 -- Shared native skin, in the Flat language (Shops.Flat; owner, Nov 25:
 -- "make all the ui super flat and grid based with barely any text"): warm
--- greys, square tiles, no studs, gradients or outlines.
+-- greys, no studs, gradients or outlines; softly rounded since Dec 7.
 local U={}
 local TweenService=game:GetService('TweenService')
 local GuiService=game:GetService('GuiService')
@@ -16,12 +16,13 @@ local function buttonText(color)
  return brightness>.6 and C.ink or C.text
 end
 local function layer(parent) return parent:IsA('GuiObject') and parent.ZIndex+1 or 2 end
--- Square: a corner is kept (code looks for it) but never rounds.
-function U.corner(parent,_radius)
- local c=parent:FindFirstChildOfClass('UICorner') or Instance.new('UICorner');c.CornerRadius=UDim.new(0,0);c.Parent=parent;return c
+-- (Soft, Dec 7: corners round again, gently: what the old code asked for,
+-- never more than 14 px, so nothing turns bubbly.)
+function U.corner(parent,radius)
+ local c=parent:FindFirstChildOfClass('UICorner') or Instance.new('UICorner');c.CornerRadius=UDim.new(0,math.clamp(radius or 0,0,14));c.Parent=parent;return c
 end
 function U.stroke(parent,color,width)
- local s=parent:FindFirstChildOfClass('UIStroke') or Instance.new('UIStroke');s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;s.Color=color or C.line;s.Thickness=math.min(width or 2,2);s.Parent=parent;return s
+ local s=parent:FindFirstChildOfClass('UIStroke') or Instance.new('UIStroke');s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;s.Color=color or C.line;s.Thickness=math.min(width or 1.5,1.5);s.Parent=parent;return s
 end
 function U.frame(parent,pos,size,color)
  local f=Instance.new('Frame');f.Position=pos;f.Size=size;f.BackgroundColor3=color or C.panel;f.BorderSizePixel=0;f.ZIndex=layer(parent);f.Parent=parent;return f
@@ -35,9 +36,9 @@ function U.unskin(root)
  local texture=root:FindFirstChild('StudSurface');if texture then texture:Destroy() end
  local gradient=root:FindFirstChildOfClass('UIGradient');if gradient then gradient:Destroy() end
 end
-function U.skin(root,color,_radius,_textureOpacity)
+function U.skin(root,color,radius,_textureOpacity)
  color=color or C.panel
- root.BackgroundColor3=color;root.BackgroundTransparency=0;root.BorderSizePixel=0;U.corner(root,0)
+ root.BackgroundColor3=color;root.BackgroundTransparency=0;root.BorderSizePixel=0;U.corner(root,radius or 10)
  local edge=root:FindFirstChildOfClass('UIStroke');if edge then edge:Destroy() end
  local texture=root:FindFirstChild('StudSurface');if texture then texture:Destroy() end
  U.gradient(root,color)

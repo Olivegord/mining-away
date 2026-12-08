@@ -139,8 +139,8 @@ return function(Mods)
  function FX.word(parent,text,size,color)
   local label=Instance.new('TextLabel');label.BackgroundTransparency=1;label.Size=UDim2.fromScale(1,1);label.FontFace=HEAVY
   label.TextSize=size;label.TextColor3=color or WHITE;label.Text=text
-  local ink=Instance.new('UIStroke');ink.Name='Ink';ink.Color=INK;ink.Thickness=math.max(2,math.floor(size/11+.5))
-  ink.LineJoinMode=Enum.LineJoinMode.Miter;ink.Parent=label
+  local ink=Instance.new('UIStroke');ink.Name='Ink';ink.Color=INK;ink.Thickness=math.max(1.25,size/16);ink.Transparency=.12
+  ink.LineJoinMode=Enum.LineJoinMode.Round;ink.Parent=label
   label.Parent=parent
   return label
  end

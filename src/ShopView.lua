@@ -215,7 +215,9 @@ local function chip(parent,size,color,rock,z)
  local holder=Instance.new('Frame');holder.BackgroundTransparency=1;holder.Size=UDim2.fromOffset(size,size);holder.ZIndex=z
  local sq=Instance.new('Frame');sq.Name='Mark';sq.AnchorPoint=Vector2.new(.5,.5);sq.Position=UDim2.fromScale(.5,.5);sq.BorderSizePixel=0
  sq.Size=rock and UDim2.fromScale(.72,.72) or UDim2.fromScale(1,1);sq.Rotation=rock and 45 or 0;sq.BackgroundColor3=color;sq.ZIndex=z;sq.Parent=holder
- local ink=Instance.new('UIStroke');ink.Name='Ink';ink.Color=Shops.Flat.INK;ink.Thickness=math.max(1,math.floor(size/9));ink.LineJoinMode=Enum.LineJoinMode.Miter;ink.Parent=sq
+ -- (Soft, Dec 7: softly rounded, a thin edge.)
+ Shops.Flat.round(sq,math.max(2,math.floor(size*(rock and .18 or .28))))
+ local ink=Instance.new('UIStroke');ink.Name='Ink';ink.Color=Shops.Flat.INK;ink.Thickness=math.max(1,math.floor(size/12));ink.LineJoinMode=Enum.LineJoinMode.Round;ink.Parent=sq
  holder.Parent=parent
  return holder,sq,ink
 end
@@ -323,9 +325,13 @@ function V.gear(o)
  -- card, where the thing stands, and lit only out toward the border.)
  local SX,SY,SW,SH=72,BAR_H+24,400,356
  local stage=fnew('Frame',panel,{Name='Stage',Position=UDim2.fromOffset(SX,SY),Size=UDim2.fromOffset(SW,SH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
+ -- (Soft, Dec 7: a rounded card; its layers, beams and flash take the corner.)
+ local STAGE_R=28
+ Flat.round(stage,STAGE_R)
  Flat.mesh(stage,'paper');stage.BackgroundColor3=PALE
  local stageFall=fnew('UIGradient',stage:FindFirstChild('Mesh'),{Rotation=90})
  local beamLayer=fnew('CanvasGroup',stage,{Name='Beams',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4,Active=false})
+ Flat.round(beamLayer,STAGE_R)
  local hub=fnew('Frame',beamLayer,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.46),Size=UDim2.fromOffset(2,2)})
  do
   local R=Random.new(4417)
@@ -345,6 +351,7 @@ function V.gear(o)
  local stamp=words(stage,'',30,{Name='Stamp',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-18,0,12),
   Size=UDim2.fromOffset(240,36),ZIndex=9})
  local flash=fnew('Frame',stage,{Name='Flash',Size=UDim2.fromScale(1,1),BackgroundColor3=WHITE,BackgroundTransparency=1,ZIndex=12,Active=false})
+ Flat.round(flash,STAGE_R)
  local count=words(stage,'',22,{Name='Count',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,1),
   Position=UDim2.new(.5,0,1,-22),Size=UDim2.fromOffset(200,26),TextColor3=INK,TextTransparency=.35,ZIndex=9})
  -- The arrows either side of the stage.
@@ -464,7 +471,7 @@ function V.gear(o)
   stageFall.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.35)),ColorSequenceKeypoint.new(.6,color),ColorSequenceKeypoint.new(1,color:Lerp(INK,.25))})
   stage.BackgroundColor3=color
   -- (Its border, side and dots take the card's colour.)
-  if self.stageColor~=color then self.stageColor=color;Flat.depth(stage,{color=color,outline=4,side=12,tile=190,dots=.5}) end
+  if self.stageColor~=color then self.stageColor=color;Flat.depth(stage,{color=color,tile=190,dots=.5,radius=STAGE_R,line=2}) end
   kind.Text=string.upper(e.slot or '')
   name.Text=e.title
   does.Text=DOES[e.slot or ''] or (e.blurb or '')
@@ -575,13 +582,15 @@ function V.gear(o)
  local function buildTile(e,i,x)
   local tile=fnew('TextButton',counter,{Name=e.id,Text='',AutoButtonColor=false,Position=UDim2.fromOffset(x,10),Size=UDim2.fromOffset(TILE,TILE),
    BackgroundColor3=rgb(e.color or {200,200,200}),ZIndex=5,Selectable=true})
+  Flat.round(tile,18)
   Flat.vivid(tile,rgb(e.color or {200,200,200}),true)
   local row={entry=e,tile=tile,x=x}
   row.view=Bay and Bay.viewport(tile,6,{Name='Thing',Position=UDim2.fromOffset(6,2),Size=UDim2.fromOffset(TILE-12,TILE-26)}) or nil
   if row.view then row.view.aspect=(TILE-12)/(TILE-26);stand(Bay,row.view,e) end
-  row.price=words(tile,'',16,{Name='Price',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
+  row.price=words(tile,'',18,{Name='Price',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
    Position=UDim2.new(0,0,1,-2),Size=UDim2.new(1,0,0,20),ZIndex=8})
   row.dim=fnew('Frame',tile,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=9,Active=false})
+  Flat.round(row.dim,18)
   -- Its recipe over the price (Shops.DUST_COST): a small square of each
   -- dust's colour, a diamond for a meteorite.
   if e.dust or e.rock then
@@ -595,11 +604,13 @@ function V.gear(o)
   end
   -- Owned: a tick in the corner (green on the one in use).
   row.tick=fnew('Frame',tile,{Name='Tick',AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-4,0,4),Size=UDim2.fromOffset(22,22),BackgroundColor3=GREEN,ZIndex=10,Visible=false})
+  Flat.round(row.tick,'pill')
   fnew('Frame',row.tick,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(8,13),Size=UDim2.fromOffset(8,3),Rotation=45,BackgroundColor3=WHITE,ZIndex=11})
   fnew('Frame',row.tick,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(14,11),Size=UDim2.fromOffset(13,3),Rotation=-50,BackgroundColor3=WHITE,ZIndex=11})
   -- The picked one: lifted, an ink ring.
   row.ring=fnew('Frame',tile,{Name='Ring',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=12,Visible=false})
-  fnew('UIStroke',row.ring,{Thickness=4,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Miter,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+  Flat.round(row.ring,18)
+  fnew('UIStroke',row.ring,{Thickness=3,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
   tile.Activated:Connect(function() self:select(i) end)
   tile.SelectionGained:Connect(function() if self.index~=i then self:select(i,true) end end)
   return row
@@ -758,6 +769,7 @@ function V.stock(o)
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
  local scale=fnew('UIScale',panel,{})
  local CW,CH,GAP,PAD,TOP,STAGE=216,336,16,14,112,168
+ local CARD_R=24
  local WHITE=Color3.new(1,1,1)
  local DEEP=Color3.fromRGB(26,20,44)
  -- (Fourth look, owner, Dec 3: "this looks pretttttty ugly ... i dont think
@@ -858,6 +870,8 @@ function V.stock(o)
   -- (Common's white would be a white card: it is slate.)
   local color=line.tier==1 and SLATE or Color3.fromRGB(unpack(tier.color))
   local cell=fnew('Frame',panel,{Name=line.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
+  -- (Soft, Dec 7: a rounded card; every layer in it takes the corner.)
+  Flat.round(cell,CARD_R)
   local face=Flat.mesh(cell,'paper');cell.BackgroundColor3=PALE
   local grad=fnew('UIGradient',face,{Rotation=90,Color=fall(color)})
   local row={line=line,cell=cell,face=face,grad=grad,color=color,spin=0,seed=i*1.7,on=true}
@@ -869,11 +883,13 @@ function V.stock(o)
    local dots=fnew('ImageLabel',cell,{Name='Halftone',BackgroundTransparency=1,Image=Flat.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
     TileSize=UDim2.fromOffset(130,130),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.fromOffset(CW/2,STAGE+72),
     Rotation=k==2 and 180 or 0,ImageColor3=color:Lerp(WHITE,.6),ImageTransparency=.45,ZIndex=4,Active=false})
+   Flat.round(dots,CARD_R)
    fnew('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
   end
   do
-   local edge=fnew('Frame',cell,{Name='Border',BackgroundTransparency=1,Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),ZIndex=11,Active=false})
-   fnew('UIStroke',edge,{Thickness=4,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Miter,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+   local edge=fnew('Frame',cell,{Name='Border',BackgroundTransparency=1,Position=UDim2.fromOffset(3,3),Size=UDim2.new(1,-6,1,-6),ZIndex=11,Active=false})
+   Flat.round(edge,CARD_R-3)
+   fnew('UIStroke',edge,{Thickness=2,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
   end
   -- The card's own light (owner, Dec 6: "maek the bgs more instersting.
   -- particles perharps. the beams. (no repeating pattern here)"): behind
@@ -885,6 +901,7 @@ function V.stock(o)
   do
    local R=Random.new(i*977+13)
    local fx=fnew('CanvasGroup',cell,{Name='Life',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4,Active=false})
+   Flat.round(fx,CARD_R)
    local hub=fnew('Frame',fx,{Name='Beams',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(CW/2,36+STAGE/2),Size=UDim2.fromOffset(2,2)})
    local beams=2+line.tier
    local angle=R:NextNumber(0,180)
@@ -961,11 +978,13 @@ function V.stock(o)
    row.buy={root=b,label=label,set=function(text) if text then label.Text=text end end}
   end
   -- Why you cannot buy one that is there (locked, you have the most): plain words where the button was.
-  row.why=plain(cell,'',14,INK,{Name='Why',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
+  row.why=plain(cell,'',17,INK,{Name='Why',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
    Position=UDim2.new(0,PAD,1,-PAD),Size=UDim2.new(1,-PAD*2,0,44),TextWrapped=true,ZIndex=8,Visible=false})
   row.dim=fnew('Frame',cell,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),BackgroundTransparency=1,ZIndex=11,Active=false})
+  Flat.round(row.dim,CARD_R)
   -- (A buy, a restock: the card flashes white.)
   row.flash=fnew('Frame',cell,{Name='Flash',Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=12,Active=false})
+  Flat.round(row.flash,CARD_R)
   local function point(on) row.hover=on;tween(cell,.2,{Position=row.base+UDim2.fromOffset(0,on and -8 or 0)}) end
   cell.MouseEnter:Connect(function() point(true) end);cell.MouseLeave:Connect(function() point(false) end)
   row.buy.root.SelectionGained:Connect(function() point(true) end);row.buy.root.SelectionLost:Connect(function() point(false) end)
@@ -978,6 +997,7 @@ function V.stock(o)
   BackgroundTransparency=.45,ZIndex=30,Visible=false,Selectable=false})
  local askBox=fnew('TextButton',askVeil,{Name='Box',Text='',AutoButtonColor=false,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
   Size=UDim2.fromOffset(384,216),BackgroundColor3=PALE,ZIndex=31,Selectable=false})
+ Flat.round(askBox,28);Flat.hairline(askBox,1.5,INK,.75)
  fnew('UIScale',askBox,{})
  local askTitle=plain(askBox,'',30,INK,{Name='Title',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,24),Size=UDim2.new(1,0,0,36),ZIndex=32})
  local askPrice=plain(askBox,'',44,INK,{Name='Price',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,62),Size=UDim2.new(1,0,0,52),ZIndex=32})
@@ -1416,6 +1436,7 @@ function V.areas(o)
   local row={}
   row.swatch=fnew('Frame',side,{Name=info.name,Position=UDim2.fromOffset(2,y+8),Size=UDim2.fromOffset(24,24),BackgroundColor3=SHUT,ZIndex=4})
   Flat.outline(row.swatch,2)
+  Flat.round(row.swatch,'pill')
   row.name=plain(side,string.upper(info.name),30,INK,{Position=UDim2.fromOffset(40,y),Size=UDim2.new(1,-40,0,40),ZIndex=4})
   self.rows[ore]=row
  end

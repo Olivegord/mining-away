@@ -55,6 +55,8 @@ local SIDE_Y=BAR_H+12
 local SIDE=360
 local STAGE_H,ACT_H=236,64
 local CELL=104 -- a square in the grid: a drone, a shell, a formula
+local CELL_R=18 -- (Soft, Dec 7) its corner
+local BAR_IN=14 -- a cell's foot bar stays this far in from its sides
 local SLOT=84
 local DIV_H=28 -- a section's divider: its name and a line
 local RIM=5 -- the rim's reach, px each side
@@ -349,6 +351,7 @@ function B.new(ctx)
  local side=F.new('Frame',panel,{Name='Side',BackgroundTransparency=1,Position=UDim2.fromOffset(SHEET_W-SIDE,SIDE_Y),Size=UDim2.fromOffset(SIDE,SHEET_H-SIDE_Y),ZIndex=4,Visible=false})
  self.side=side
  local stage=F.new('Frame',side,{Name='Stage',Size=UDim2.fromOffset(SIDE,STAGE_H),BackgroundColor3=GREY,ZIndex=5,ClipsDescendants=true})
+ F.round(stage,24) -- (Soft, Dec 7: a rounded card.)
  local face=F.mesh(stage,'paper',{ZIndex=5},true)
  self.stageFall=F.new('UIGradient',face,{Rotation=90})
  self.stage=stage
@@ -359,13 +362,14 @@ function B.new(ctx)
  local function slot(name,caption)
   local s=F.new('TextButton',side,{Name=name,Text='',AutoButtonColor=false,BackgroundColor3=F.C.paper,ZIndex=6,Selectable=false,Size=UDim2.fromOffset(104,104)})
   s.BackgroundColor3=Color3.fromRGB(232,228,222)
+  F.round(s,CELL_R)
   F.vivid(s,s.BackgroundColor3,true)
-  F.depth(s,{pattern=false,outline=3,side=8,color=s.BackgroundColor3})
+  F.depth(s,{pattern=false,color=s.BackgroundColor3,line=1.5})
   -- (Where what you hold can go, the slot turns mint.)
   local glow=F.mesh(s,'mint',{ZIndex=7,ImageTransparency=1})
   local v=viewport(s,8,{Position=UDim2.fromOffset(8,24),Size=UDim2.new(1,-16,1,-36)})
   local cap=words(F,s,caption,16,{Name='Caption',Position=UDim2.fromOffset(10,4),Size=UDim2.new(1,-20,0,20),TextColor3=SOFT,ZIndex=10})
-  local edge=F.new('UIStroke',s,{Name='Edge',Color=F.INK,Thickness=4,LineJoinMode=Enum.LineJoinMode.Miter,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Transparency=1})
+  local edge=F.new('UIStroke',s,{Name='Edge',Color=F.INK,Thickness=3,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Transparency=1})
   F.new('UIScale',s,{})
   return {button=s,glow=glow,view=v,caption=cap,edge=edge}
  end
@@ -514,14 +518,18 @@ local CELL_GREY=Color3.fromRGB(214,210,206)
 local function cellFace(F,b,color)
  local f=b:FindFirstChild('Foot')
  if not f then
+  -- (Soft, Dec 7: rounded; every layer takes the corner.)
+  F.round(b,CELL_R)
   F.vivid(b,CELL_GREY,true)
   f=F.new('Frame',b,{Name='Foot',BorderSizePixel=0,Size=UDim2.fromScale(1,1),ZIndex=b.ZIndex,Active=false})
+  F.fillCorner(f,b)
   F.new('UIGradient',f,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.2,.96),
    NumberSequenceKeypoint.new(.4,.84),NumberSequenceKeypoint.new(.6,.62),NumberSequenceKeypoint.new(.8,.32),NumberSequenceKeypoint.new(1,.05)})})
   -- Its colour along the edges too, just inside the ink outline.
-  local edge=F.new('Frame',b,{Name='ColorEdge',BackgroundTransparency=1,Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-16),ZIndex=b.ZIndex+1,Active=false})
-  F.new('UIStroke',edge,{Name='Line',Thickness=5,Transparency=0,LineJoinMode=Enum.LineJoinMode.Miter,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
-  F.depth(b,{pattern=false,outline=3,side=8,color=CELL_GREY})
+  local edge=F.new('Frame',b,{Name='ColorEdge',BackgroundTransparency=1,Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,1,-12),ZIndex=b.ZIndex+1,Active=false})
+  F.round(edge,CELL_R-6)
+  F.new('UIStroke',edge,{Name='Line',Thickness=3,Transparency=0,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+  F.depth(b,{pattern=false,color=CELL_GREY,line=1.5})
  end
  f.BackgroundColor3=color
  local edge=b:FindFirstChild('ColorEdge');if edge then edge.Line.Color=color end
@@ -547,18 +555,22 @@ function B:cell(d,i)
   -- The picked one: an ink ring. Where what you hold fits: a green one.
   -- (Inside the square, so the scroll's edge never cuts it.)
   local mark=F.new('Frame',b,{Name='Ring',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=10,Visible=false})
-  local ring=F.new('UIStroke',mark,{Thickness=4,Color=Color3.new(1,1,1),LineJoinMode=Enum.LineJoinMode.Miter,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
-  mark.Size=UDim2.new(1,-8,1,-8);mark.Position=UDim2.fromOffset(4,4)
+  local ring=F.new('UIStroke',mark,{Thickness=4,Color=Color3.new(1,1,1),LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+  mark.Size=UDim2.new(1,-8,1,-8);mark.Position=UDim2.fromOffset(4,4);F.round(mark,CELL_R-4)
   -- A research drone's formula: a square of its colour (outlined when empty).
   local badge=F.block(b,Color3.new(1,1,1),{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-8,0,8),Size=UDim2.fromOffset(16,16),ZIndex=7,Visible=false})
-  local badgeLine=F.new('UIStroke',badge,{Color=F.INK,Thickness=2,LineJoinMode=Enum.LineJoinMode.Miter})
-  local bar=F.block(b,F.VIVID.go,{AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(0,0,0,5),ZIndex=9,Visible=false})
+  F.round(badge,5)
+  local badgeLine=F.new('UIStroke',badge,{Color=F.INK,Thickness=1.5,LineJoinMode=Enum.LineJoinMode.Round})
+  -- (A thin pill along the foot, inside the rounded corners.)
+  local bar=F.block(b,F.VIVID.go,{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,BAR_IN,1,-5),Size=UDim2.new(0,0,0,3),ZIndex=9,Visible=false})
+  F.round(bar,'pill')
   local scale=F.new('UIScale',b,{})
   -- Its core, top left (shown once the merge machine is open).
   local dots=F.cores(b,{Position=UDim2.fromOffset(8,14),Size=UDim2.fromOffset(0,14),ZIndex=7})
   local n,colors=coreDots(d.core or 1)
   dots.set(n,14,nil,nil,colors);dots.root.Visible=false
   local dim=F.new('Frame',b,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=9,Active=false})
+  F.round(dim,CELL_R)
   c={d=d,button=b,view=v,name=name,mark=mark,ring=ring,badge=badge,badgeLine=badgeLine,bar=bar,scale=scale,dots=dots,dim=dim,color=color}
   self:hookDrag(b,function() return self:cellPick(c) end)
   self.cells[d.key]=c
@@ -866,7 +878,8 @@ function B:bagSquare(r,i)
    TextXAlignment=Enum.TextXAlignment.Right,ZIndex=9})
   count.FontFace=F.HEAVY;F.depthText(count,true)
   local mark=F.new('Frame',b,{Name='Ring',Size=UDim2.new(1,-8,1,-8),Position=UDim2.fromOffset(4,4),BackgroundTransparency=1,ZIndex=10})
-  local edge=F.new('UIStroke',mark,{Name='Shown',Color=Color3.new(1,1,1),Thickness=4,LineJoinMode=Enum.LineJoinMode.Miter,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Enabled=false})
+  F.round(mark,CELL_R-4)
+  local edge=F.new('UIStroke',mark,{Name='Shown',Color=Color3.new(1,1,1),Thickness=4,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Enabled=false})
   F.new('UIScale',b,{})
   s={button=b,view=v,name=name,count=count,edge=edge,row=r,seed=i*1.7+(r.key=='gadget' and .9 or 0)}
   self:hookDrag(b,function() return self:bagPick(s) end)
@@ -1134,7 +1147,7 @@ function B:update()
   if c.d.research and conf then
    local r=c.d.gadget and (conf:GetAttribute('Research') or 0) or 0
    c.bar.Visible=c.d.gadget~=nil
-   c.bar.Size=UDim2.new(r,0,0,3)
+   c.bar.Size=UDim2.new(0,math.floor((CELL-BAR_IN*2)*math.clamp(r,0,1)+.5),0,3)
    c.bar.BackgroundColor3=conf:GetAttribute('State')=='Ready' and F.VIVID.cash or F.VIVID.go
   else c.bar.Visible=false end
  end
@@ -1248,7 +1261,7 @@ function B:close()
 end
 function B:stageColor(color)
  self.stage.BackgroundColor3=color
- if self.stageDepth~=color then self.stageDepth=color;self.F.depth(self.stage,{outline=4,side=12,color=color,tile=170,dots=.5}) end
+ if self.stageDepth~=color then self.stageDepth=color;self.F.depth(self.stage,{color=color,tile=170,dots=.5,line=2}) end
  self.stageFall.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(Color3.new(1,1,1),.35)),ColorSequenceKeypoint.new(.6,color),
   ColorSequenceKeypoint.new(1,color:Lerp(INK,.25))})
 end

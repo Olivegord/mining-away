@@ -24,7 +24,7 @@ local C = {
 -- dusk block and gold strip are gone. Its words float on the world outlined
 -- in ink, cash a big gold number, guidance gold, and the bag's five cells
 -- are the only blocks (see-through ink slots filling in strong colour).
-local V={ink=Color3.fromRGB(34,24,44),cash=Color3.fromRGB(255,204,51),luck=Color3.fromRGB(255,184,40),go=Color3.fromRGB(64,226,120),strain=Color3.fromRGB(255,84,92),
+local V={ink=Color3.fromRGB(30,29,34),cash=Color3.fromRGB(255,204,51),luck=Color3.fromRGB(255,184,40),go=Color3.fromRGB(64,226,120),strain=Color3.fromRGB(255,84,92),
  white=Color3.new(1,1,1)}
 local function ink(o: GuiObject, thick: number?)
  local s=o:FindFirstChild('Ink') :: UIStroke?
@@ -32,7 +32,8 @@ local function ink(o: GuiObject, thick: number?)
  local stroke=s :: UIStroke
  -- (Round joins: mitred corners spiked into the next letter and the
  -- heavy words read as one smudge; owner, Nov 29: "some text is unreadible".)
- stroke.Color=V.ink;stroke.Thickness=thick or 2;stroke.LineJoinMode=Enum.LineJoinMode.Round
+ -- (Soft, Dec 7: thinner and a little see-through, like Flat.outline.)
+ stroke.Color=V.ink;stroke.Thickness=math.max(1.25,(thick or 2)*.7);stroke.LineJoinMode=Enum.LineJoinMode.Round;stroke.Transparency=.12
  return stroke
 end
 -- The ground's pastels, made strong for the bag's cells.
@@ -42,7 +43,7 @@ local function strong(c: Color3): Color3
 end
 local MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
 local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
-local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
+local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold) -- (Soft, Dec 7: Bold)
 -- (Owner, Nov 25 later: "more abstract and overall larger", and "the
 -- backpack ui just doesnt fill up": with a 300-unit bag ten squares were 30
 -- units each. Twenty now, in two rows, each 5% of the bag.)
@@ -76,6 +77,14 @@ local function text(parent: Instance, name: string, x: number, y: number, w: num
  t.TextXAlignment=Enum.TextXAlignment.Left; t.TextTruncate=Enum.TextTruncate.AtEnd; t.Text=''
  t.ZIndex=parent:IsA('GuiObject') and parent.ZIndex+1 or 2; t.Parent=parent
  return t
+end
+-- (Soft, Dec 7: rounded; 'pill' or px.)
+local function round(o: GuiObject, r: any): UICorner
+ local c=o:FindFirstChild('Round') :: UICorner?
+ if not c then local made=Instance.new('UICorner');made.Name='Round';made.Parent=o;c=made end
+ local corner=c :: UICorner
+ corner.CornerRadius=(r==nil or r=='pill') and UDim.new(1,0) or UDim.new(0,r)
+ return corner
 end
 local function plain(f: GuiObject)
  if interfaceKit then interfaceKit.unskin(f) end
@@ -122,6 +131,7 @@ function HUD.attachHealth(view: Model, source: Instance, color: Color3, turret: 
 	track.AnchorPoint=Vector2.new(.5,.5); track.Position=UDim2.fromScale(.5,.5)
 	local cap=Instance.new('UISizeConstraint'); cap.MaxSize=Vector2.new(turret and 84 or 44,6); cap.Parent=track
 	local fill = frame(track, 'Fill', color);fill.Position=UDim2.fromScale(0,0)
+	round(track);round(fill)
 	local function update()
 		local health = source:GetAttribute('HP') or 0
 		local maximum = source:GetAttribute('MaxHP') or 1
@@ -302,7 +312,7 @@ function HUD.new(refs: any)
    -- (Owner, Nov 29 later: the card was "unreidible, money is yellow for
    -- some reason". Cash is white like every word on the card; the square
    -- stays only as the unseen target sale credits fly into.)
-   value.Position=UDim2.fromOffset(0,0);value.Size=UDim2.fromOffset(WIDTH,48);value.TextSize=40;value.FontFace=HEAVY
+   value.Position=UDim2.fromOffset(0,0);value.Size=UDim2.fromOffset(WIDTH,48);value.TextSize=46;value.FontFace=HEAVY
    value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=V.white;value.Text='0'
    value.TextStrokeTransparency=1;ink(value,3)
    coin.BackgroundTransparency=1
@@ -332,7 +342,7 @@ function HUD.new(refs: any)
  -- What the bag would sell for now (marks included): the reason to go sell.
  self.worth=text(self.cargo,'Worth',0,0,140,24,20,V.white);self.worth.FontFace=HEAVY;ink(self.worth,3)
  refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=HEAVY
- refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText,3);refs.cargoText.TextSize=20
+ refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText,3);refs.cargoText.TextSize=24
  refs.cargoText.TextXAlignment=Enum.TextXAlignment.Center;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
@@ -340,8 +350,17 @@ function HUD.new(refs: any)
  -- The bag's bar (BagCells): one see-through ink track, no outline, no
  -- lines; the rock in it one gradient fill; each chunk a line is moving
  -- its own block lifted out of the bar (made as lines tie on).
- self.bagTrack=frame(self.cargo,'BagBar',V.ink);self.bagTrack.BackgroundTransparency=.45
- self.bagFill=frame(self.cargo,'Filled',CELL_PLAIN);self.bagFill.ZIndex=self.bagTrack.ZIndex+1
+ -- (Soft, Dec 7: both are pills, like the owner's research bars, with a
+ -- small gap where the rock meets the empty track and a tiny marker in it.)
+ self.bagTrack=frame(self.cargo,'BagBar',V.ink);self.bagTrack.BackgroundTransparency=.45;round(self.bagTrack)
+ self.bagFill=frame(self.cargo,'Filled',CELL_PLAIN);self.bagFill.ZIndex=self.bagTrack.ZIndex+1;round(self.bagFill)
+ do
+  local m=frame(self.cargo,'Marker',V.ink);m.AnchorPoint=Vector2.new(.5,.5);m.Size=UDim2.fromOffset(2,48)
+  m.ZIndex=self.bagFill.ZIndex+2;m.Visible=false;round(m)
+  local tip=frame(m,'Tip',V.ink);tip.AnchorPoint=Vector2.new(.5,.5);tip.Position=UDim2.new(.5,0,0,0)
+  tip.Size=UDim2.fromOffset(5,5);tip.Rotation=45;tip.ZIndex=m.ZIndex
+  self.bagMarker=m
+ end
  do
   local shade=Instance.new('UIGradient');shade.Rotation=90
   shade.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(196,190,214));shade.Parent=self.bagFill
@@ -415,18 +434,21 @@ function HUD.new(refs: any)
    -- (Drawn at 28 by 24 and shown larger: the mark fills the button's top.)
    F.new('UIScale',art,{Scale=1.55})
    local e={key=key,button=b,right=right,extra=draw(art,tone)}
-   F.text(b.root,word,15,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-6),Size=UDim2.new(1,0,0,18),ZIndex=b.root.ZIndex+2})
+   F.text(b.root,word,16,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-6),Size=UDim2.new(1,0,0,18),ZIndex=b.root.ZIndex+2})
    -- (Open: a rule along its foot. Something to collect: a green square.)
-   e.mark=F.block(b.root,tone,{AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,4),ZIndex=b.root.ZIndex+3,Visible=false})
-   e.dot=F.block(b.root,F.VIVID.go,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-5,0,5),Size=UDim2.fromOffset(14,14),ZIndex=b.root.ZIndex+3,Visible=false})
+   -- (Soft, Dec 7: a short pill under the word while open; a small round dot.)
+   e.mark=F.block(b.root,tone,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-2),Size=UDim2.fromOffset(28,3),ZIndex=b.root.ZIndex+3,Visible=false})
+   F.round(e.mark,'pill')
+   e.dot=F.block(b.root,F.VIVID.go,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-6,0,6),Size=UDim2.fromOffset(12,12),ZIndex=b.root.ZIndex+3,Visible=false})
+   F.round(e.dot,'pill')
    table.insert(self.menuButtons,e);self.menuBy[key]=e
   end
   add('bay','BAY','dusk',false,function(art,tone)
-   for i=0,3 do F.block(art,tone,{Position=UDim2.fromOffset(2+(i%2)*14,(i//2)*13),Size=UDim2.fromOffset(10,10)}) end
+   for i=0,3 do F.round(F.block(art,tone,{Position=UDim2.fromOffset(2+(i%2)*14,(i//2)*13),Size=UDim2.fromOffset(10,10)}),3) end
    return nil
   end)
   add('drones','DRONES','aurora',false,function(art,tone)
-   local cube=F.block(art,tone,{Position=UDim2.fromOffset(6,10),Size=UDim2.fromOffset(16,13)})
+   local cube=F.block(art,tone,{Position=UDim2.fromOffset(6,10),Size=UDim2.fromOffset(16,13)});F.round(cube,4)
    F.block(cube,Color3.fromRGB(40,200,104),{Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(8,2)})
    F.block(art,tone,{Position=UDim2.fromOffset(13,6),Size=UDim2.fromOffset(2,4)})
    F.block(art,tone,{Position=UDim2.fromOffset(1,4),Size=UDim2.fromOffset(26,2)})
@@ -442,11 +464,11 @@ function HUD.new(refs: any)
   -- (Testers, owner Dec 3: "a test button to get back the default
   -- loadout": out of the intro, every drone flying in its shell.)
   add('loadout','RESET','ember',true,function(art,tone)
-   for i=0,2 do F.block(art,tone,{Position=UDim2.fromOffset(2+i*9,4+(2-i)*5),Size=UDim2.fromOffset(6,16-(2-i)*5)}) end
+   for i=0,2 do F.round(F.block(art,tone,{Position=UDim2.fromOffset(2+i*9,4+(2-i)*5),Size=UDim2.fromOffset(6,16-(2-i)*5)}),'pill') end
    return nil
   end)
   add('orders','ORDERS','gold',true,function(art,tone)
-   for i,w in ipairs({28,28,18}) do F.block(art,tone,{Position=UDim2.fromOffset(0,(i-1)*9+1),Size=UDim2.fromOffset(w,5)}) end
+   for i,w in ipairs({28,28,18}) do F.round(F.block(art,tone,{Position=UDim2.fromOffset(0,(i-1)*9+1),Size=UDim2.fromOffset(w,5)}),'pill') end
    return nil
   end)
   -- (Blind playtest, Dec 4 late: the tester's FLEET read as "my drones"; one
@@ -500,7 +522,7 @@ function HUD:revealBay()
  root.Rotation=-200
  local ring=Instance.new('UIStroke')
  ring.Name='RevealRing';ring.Color=Color3.fromRGB(255,204,51);ring.Thickness=0
- ring.LineJoinMode=Enum.LineJoinMode.Miter;ring.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;ring.Parent=root
+ ring.LineJoinMode=Enum.LineJoinMode.Round;ring.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;ring.Parent=root
  local word=F.label(root,'BAY',30,Color3.fromRGB(255,204,51),{Name='RevealWord',AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(1,14,.5,0),
   Size=UDim2.fromOffset(160,40),TextXAlignment=Enum.TextXAlignment.Left,TextTransparency=1,ZIndex=root.ZIndex+4})
  F.shine(word,Color3.fromRGB(255,184,40))
@@ -811,6 +833,9 @@ local function easeOut(u: number): number u=math.clamp(u,0,1);return 1-(1-u)^3 e
 local function makeChunk(parent: Instance,z: number,clip: boolean?): any
  local g=Instance.new(clip and 'Frame' or 'CanvasGroup');g.Name='Chunk';g.BackgroundTransparency=1;g.BorderSizePixel=0
  g.ClipsDescendants=true
+ -- (Soft, Dec 7: the lifted block is rounded too; a CanvasGroup clips to its
+ -- corner. Over a drone it stays a plain clipping frame.)
+ if not clip then round(g,12) end
  g.ZIndex=z;g.Parent=parent
  local fill=frame(g,'Rock',V.white);fill.ZIndex=z+1
  local grad=Instance.new('UIGradient');grad.Rotation=90;grad.Parent=fill
@@ -909,7 +934,7 @@ function HUD:stepBiome(now: number)
    local g=Instance.new('CanvasGroup');g.Name='BiomeTitle';g.AnchorPoint=Vector2.new(.5,0);g.Position=UDim2.new(.5,0,0,0)
    g.Size=UDim2.fromOffset(200,48);g.BackgroundTransparency=1;g.GroupTransparency=1;g.Parent=self.refs.root
    local gs=Instance.new('UIScale');gs.Name='Fit';gs.Parent=g;title.scale=gs
-   local swatch=frame(g,'Swatch',C.bone);swatch.Size=UDim2.fromOffset(48,48)
+   local swatch=frame(g,'Swatch',C.bone);swatch.Size=UDim2.fromOffset(48,48);round(swatch,14)
    if self.flat then self.flat.grain(swatch,.1) end
    -- (Nov 28, vivid: no plate; the words float beside the swatch, outlined.)
    local plate=frame(g,'Plate',C.paper);plate.Position=UDim2.fromOffset(48,0);plate.Size=UDim2.fromOffset(152,48);plate.BackgroundTransparency=1
@@ -1172,7 +1197,7 @@ function HUD:animate(dt)
  -- a soft lip that comes and goes with the motion, never a flash).
  do
   local lip=self.bagLip
-  if not lip then lip=frame(self.cargo,'Lip',V.white);lip.ZIndex=self.bagFill.ZIndex+1;self.bagLip=lip end
+  if not lip then lip=frame(self.cargo,'Lip',V.white);lip.ZIndex=self.bagFill.ZIndex+1;round(lip);self.bagLip=lip end
   local glow=reduced and 0 or math.clamp((math.abs(rock.v)*per-10)/110,0,1)
   lip.Visible=not t.limitless and glow>.01 and e1-e0>=6
   lip.Position=UDim2.fromOffset(e1-3,Y);lip.Size=UDim2.fromOffset(3,barH);lip.BackgroundTransparency=1-.6*glow
@@ -1191,7 +1216,7 @@ function HUD:animate(dt)
   if reduced and k>0 then k=1 end
   local behind=self.bagBehind
   if not behind then
-   behind=frame(self.cargo,'BagBehind',V.ink);behind.ZIndex=self.bagTrack.ZIndex;self.bagBehind=behind
+   behind=frame(self.cargo,'BagBehind',V.ink);behind.ZIndex=self.bagTrack.ZIndex;round(behind);self.bagBehind=behind
   end
   local bx=R(taken*per)
   behind.Visible=not t.limitless and k>0 and e0>bx
@@ -1349,8 +1374,18 @@ function HUD:animate(dt)
  end
  -- The empty track, after everything in the bar.
  local frontX=R(math.max(cursor,x1))
- self.bagTrack.Visible=not t.limitless and frontX<barW
- self.bagTrack.Position=UDim2.fromOffset(frontX,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX),barH)
+ -- (Soft: a 3 px gap between the rock and the empty track, and the tiny
+ -- marker standing in it, only while both are there.)
+ local gap=(frontX>4 and frontX<barW-4) and 3 or 0
+ self.bagTrack.Visible=not t.limitless and frontX+gap<barW
+ self.bagTrack.Position=UDim2.fromOffset(frontX+gap,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX-gap),barH)
+ do
+  local m=self.bagMarker
+  if m then
+   m.Visible=not t.limitless and gap>0
+   m.Position=UDim2.fromOffset(frontX+1,math.floor(Y+barH/2+.5))
+  end
+ end
  -- The count (owner, Dec 6: "the number above the bar for how full it is
  -- should animate up or down (greyed out) and then when it is done the
  -- number bounces and turns white to signify the change state"). It rolls
@@ -1422,10 +1457,10 @@ function HUD:stepBonus(now: number,dt: number,front: number,per: number,barW: nu
   b.x0=x0
   local color=BONUS_TIER[b.tier] or BONUS_TIER[1]
   if not b.box then
-   local box=frame(self.cargo,'Bonus',color);box.ZIndex=z;box.ClipsDescendants=true
-   local stroke=Instance.new('UIStroke');stroke.Name='Lit';stroke.Thickness=3;stroke.Color=color
-   stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.LineJoinMode=Enum.LineJoinMode.Miter;stroke.Parent=box
-   local fire=frame(box,'Fire',color);fire.ZIndex=z+1
+   local box=frame(self.cargo,'Bonus',color);box.ZIndex=z;box.ClipsDescendants=true;round(box,12)
+   local stroke=Instance.new('UIStroke');stroke.Name='Lit';stroke.Thickness=2.5;stroke.Color=color
+   stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.LineJoinMode=Enum.LineJoinMode.Round;stroke.Parent=box
+   local fire=frame(box,'Fire',color);fire.ZIndex=z+1;round(fire,12)
    local grad=Instance.new('UIGradient');grad.Parent=fire
    b.box,b.stroke,b.fire,b.grad=box,stroke,fire,grad
   end
@@ -1556,7 +1591,7 @@ local function nameWidth(s: string,size: number?): number
  local key=s..'|'..tostring(size or 13)
  local w=nameWidths[key]
  if not w then
-  w=math.ceil(game:GetService('TextService'):GetTextSize(s,size or 13,Enum.Font.BuilderSansExtraBold,Vector2.new(1000,100)).X)
+  w=math.ceil(game:GetService('TextService'):GetTextSize(s,size or 13,Enum.Font.BuilderSansBold,Vector2.new(1000,100)).X)
   nameWidths[key]=w
  end
  return w
@@ -1573,12 +1608,12 @@ local STORE={Vacuum=Color3.fromRGB(76,182,255),Seller=Color3.fromRGB(178,124,255
 -- plain numbers after the squares: the charge, then the hold in its colour.
 local PIPS,PIP,PIP_GAP,LINE_GAP,LINE_H=5,10,2,3,3
 local PIPS_W=PIPS*PIP+(PIPS-1)*PIP_GAP
-local DRONE_NAME=15
+local DRONE_NAME=17
 local function pipRow(parent: Instance): {any}
  local pips={}
  for k=1,PIPS do
   local t=frame(parent,'Pip',V.ink);t.BackgroundTransparency=.55
-  t.Size=UDim2.fromOffset(PIP,PIP);t.Position=UDim2.fromOffset((k-1)*(PIP+PIP_GAP),0)
+  t.Size=UDim2.fromOffset(PIP,PIP);t.Position=UDim2.fromOffset((k-1)*(PIP+PIP_GAP),0);round(t,3)
   local f=frame(t,'Fill',V.white);f.Size=UDim2.fromScale(0,1)
   local g=Instance.new('UIGradient');g.Rotation=90;g.Parent=f
   pips[k]={track=t,fill=f,gradient=g}
@@ -1587,7 +1622,7 @@ local function pipRow(parent: Instance): {any}
 end
 local function smallNumber(parent: Instance,name: string): TextLabel
  local n=Instance.new('TextLabel');n.Name=name;n.BackgroundTransparency=1
- n.Size=UDim2.fromOffset(44,PIP);n.TextSize=14;n.FontFace=NUM_FONT;n.TextColor3=V.white
+ n.Size=UDim2.fromOffset(44,PIP);n.TextSize=15;n.FontFace=NUM_FONT;n.TextColor3=V.white
  -- (Owner, Dec 1: "make hud readible". Plain 12 px numbers vanished on
  -- bright ground; a faint thin ink edge keeps them quiet but legible.)
  do local st=ink(n,1);st.Transparency=.45 end
@@ -1671,8 +1706,8 @@ function HUD:updateDrones(world: Instance,width: number): number
     local bar=frame(f,'Bars',V.ink);bar.BackgroundTransparency=1
     local pips=pipRow(bar)
     local line=frame(bar,'Hold',V.ink);line.BackgroundTransparency=.55
-    line.Position=UDim2.fromOffset(0,PIP+LINE_GAP);line.Size=UDim2.fromOffset(PIPS_W,LINE_H)
-    local lineFill=frame(line,'Fill',V.white);lineFill.Size=UDim2.fromScale(0,1)
+    line.Position=UDim2.fromOffset(0,PIP+LINE_GAP);line.Size=UDim2.fromOffset(PIPS_W,LINE_H);round(line)
+    local lineFill=frame(line,'Fill',V.white);lineFill.Size=UDim2.fromScale(0,1);round(lineFill)
     local lineG=Instance.new('UIGradient');lineG.Parent=lineFill
     local battN=smallNumber(bar,'Charge');battN.Position=UDim2.fromOffset(PIPS_W+6,0)
     local storeN=smallNumber(bar,'HoldNumber')
@@ -1728,7 +1763,7 @@ function HUD:updateDrones(world: Instance,width: number): number
     row.lineFill.Size=UDim2.fromScale(math.clamp(store/stored,0,1),1)
     row.lineG.Color=ColorSequence.new(c:Lerp(V.white,.35),c)
     row.storeN.TextColor3=c:Lerp(V.white,.35)
-    row.storeN.Position=UDim2.fromOffset(PIPS_W+6+nameWidth(row.battN.Text,14)+8,0)
+    row.storeN.Position=UDim2.fromOffset(PIPS_W+6+nameWidth(row.battN.Text,15)+8,0)
    end
    y+=rowH+ROW_GAP
   end
@@ -1981,7 +2016,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  self.batteryValue.TextColor3=activity.charging>0 and V.go or charge<25 and V.luck or V.white
  -- (Owner, Nov 30 later: "make the 6/300 text sit inside the bar".)
  -- (Anchored at its middle: the count's bounce swells from the centre.)
- r.cargoText.AnchorPoint=Vector2.new(.5,.5);r.cargoText.Position=UDim2.fromOffset(BAR_WIDTH/2,20);r.cargoText.Size=UDim2.fromOffset(BAR_WIDTH,40);r.cargoText.TextSize=20
+ r.cargoText.AnchorPoint=Vector2.new(.5,.5);r.cargoText.Position=UDim2.fromOffset(BAR_WIDTH/2,20);r.cargoText.Size=UDim2.fromOffset(BAR_WIDTH,40);r.cargoText.TextSize=24
  r.cargoText.ZIndex=self.cargo.ZIndex+8
  local working=activity.assigned;local delivering=activity.delivering
  local pin=Players.LocalPlayer:GetAttribute('MA_Selector')

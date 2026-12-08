@@ -587,7 +587,8 @@ function View:catch(kind,source,at,color)
  icon.AnchorPoint=Vector2.new(.5,.5);icon.Size=UDim2.fromOffset(46,46);icon.Position=UDim2.fromOffset(from.X,from.Y);icon.Parent=layer
  local shine=Instance.new('Frame');shine.BorderSizePixel=0;shine.BackgroundColor3=WHITE;shine.BackgroundTransparency=.35
  shine.Position=UDim2.fromOffset(6,6);shine.Size=UDim2.new(1,-12,0,8);shine.Parent=icon
- local stroke=Instance.new('UIStroke');stroke.Thickness=3;stroke.Color=Color3.fromRGB(34,24,44);stroke.LineJoinMode=Enum.LineJoinMode.Miter;stroke.Parent=icon
+ local stroke=Instance.new('UIStroke');stroke.Thickness=2;stroke.Color=Color3.fromRGB(30,29,34);stroke.LineJoinMode=Enum.LineJoinMode.Round;stroke.Parent=icon
+ do local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,12);c.Parent=icon;local c2=Instance.new('UICorner');c2.CornerRadius=UDim.new(1,0);c2.Parent=shine end
  local born=os.clock()
  local T=.62
  local lift=-120-math.random()*60

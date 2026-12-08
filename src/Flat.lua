@@ -20,17 +20,50 @@
 --
 -- Bundled into the client as Shops.Flat (the client script has no local
 -- register to spare); TacticalHUD receives it through Interface.flat.
+--
+-- SOFT (owner, Dec 7, with five pictures: a pale controller-shaped panel
+-- covered in blurred neon glows, rainbow rings and thin line drawings; a
+-- blue globe ringed by glassy arc sliders and colour dots; isometric
+-- outlined cards with frosted gradient blocks and little outlined labels on
+-- leader lines; a green-to-yellow-to-pink slab with outlined cards on it;
+-- "User Research": big thin numbers over gradient pill bars split by a
+-- marker. "here is the vibe of the ui i am going for. work on implementing
+-- while keeping elements that make sense, minimal, good vibes, adn still
+-- roblox"). What the pictures share, so what the kit now draws:
+--  * a pale warm ground and soft colour: the real mesh gradients (kept:
+--    they are what the pictures' frosted blocks are), lit softly from
+--    above, not a hard rim or a slab's side;
+--  * rounded: pills for bars, buttons and chips, soft rounded cards
+--    (F.round). The square language of Nov 25 to Dec 6 ends here;
+--  * hairlines: a thin near-black line round what is outlined (F.hairline),
+--    never a thick ink rim, and filled colour carries no line at all;
+--  * calm words: Builder Sans (kept: Roblox's own, close to the pictures'
+--    grotesk); big numbers lighter with their unit in grey (F.figure);
+--    small words in outlined chips (F.chip), sentence case;
+--  * a bar is a gradient pill with a thin marker and a small triangle
+--    (F.meter).
+-- Kept because they make sense: one colour per meaning (F.VIVID), few
+-- words, the blur behind a screen, the core circles, still viewports, a
+-- screen's title bar (now a soft pill), the halftone dots (much fainter).
+-- "Still roblox": everything stays big enough for a thumb, and words that
+-- float on the world keep a thin soft outline so they read on any ground.
+-- (Owner on the first look: "i like this. however, the bg shadow is very
+-- ugly ... make sure that any important elements are all large. you can
+-- have tiny decorative elements, but make sure they are -- tiny". So no
+-- glow, halo or shadow sits behind anything, and there are two sizes and
+-- nothing between: what you read or press is big (F.SIZE), what decorates
+-- is tiny (a marker, a leader line, a dot, a counter).)
 local F={}
 local RunService=game:GetService('RunService')
 F.U=8
 F.C={
- bone=Color3.fromRGB(246,244,243),
- paper=Color3.fromRGB(232,227,226),
- stone=Color3.fromRGB(208,201,200),
- taupe=Color3.fromRGB(168,160,159),
- ash=Color3.fromRGB(128,121,119),
- soot=Color3.fromRGB(78,73,72),
- coal=Color3.fromRGB(46,43,43),
+ bone=Color3.fromRGB(247,246,243),
+ paper=Color3.fromRGB(236,234,229),
+ stone=Color3.fromRGB(216,213,207),
+ taupe=Color3.fromRGB(170,166,160),
+ ash=Color3.fromRGB(130,126,121),
+ soot=Color3.fromRGB(62,60,58),
+ coal=Color3.fromRGB(32,31,31),
  white=Color3.new(1,1,1),
 }
 local C=F.C
@@ -38,7 +71,10 @@ F.MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Med
 F.MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 F.SANS=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
 F.SANS_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
-F.HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
+-- (Soft: the heavy face is Bold, not ExtraBold; the pictures' words are calm.)
+F.HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+-- Big numbers (the pictures' "83%"): light and large.
+F.LIGHT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Regular)
 local TS=game:GetService('TweenService')
 -- The film's curve: a long exponential ease-out (fast start, a soft landing).
 function F.tween(o,t,props,style,dir)
@@ -92,6 +128,139 @@ function F.new(class,parent,props)
 end
 local new=F.new
 local function z(parent,k) return (parent and parent:IsA('GuiObject') and parent.ZIndex or 1)+(k or 1) end
+
+------------------------------------------------------------------ soft
+F.LINE=1.5 -- a hairline
+F.MUTED=Color3.fromRGB(140,136,131) -- the grey of a unit or a second line
+F.GLASS=Color3.fromRGB(250,249,247) -- a pale chip or card over the world
+-- The soft dot (tools/soft_dot.py): white in every pixel, solid to 45% of
+-- its radius, then a smooth fade. Nine-sliced it is a blurred rounded shape.
+F.SOFT_DOT='rbxassetid://76952181097321'
+-- Corner radius: 'pill' (or nil) rounds the ends fully; a number is px.
+-- The layers drawn inside a surface (its mesh, light, dots) carry the
+-- attribute Fill and round with it.
+function F.round(o,r)
+ if not o then return nil end
+ local c=o:FindFirstChild('Round') or new('UICorner',o,{Name='Round'})
+ c.CornerRadius=(r==nil or r=='pill') and UDim.new(1,0) or UDim.new(0,r)
+ for _,ch in ipairs(o:GetChildren()) do
+  if ch:GetAttribute('Fill') then
+   local cc=ch:FindFirstChild('Round') or new('UICorner',ch,{Name='Round'});cc.CornerRadius=c.CornerRadius
+  end
+ end
+ return c
+end
+-- A surface's own radius for its size: a long low thing is a pill, a
+-- squarer one a soft rounded block (about a quarter of its short side).
+function F.radiusFor(w,h)
+ if w<=0 or h<=0 then return 12 end
+ if w/h>=1.8 and h<=96 then return 'pill' end
+ return math.clamp(math.floor(math.min(w,h)*.26+.5),8,28)
+end
+local function offsetSize(o)
+ if not o:IsA('GuiObject') then return 0,0 end
+ local s=o.Size
+ return s.X.Scale==0 and s.X.Offset or 0,s.Y.Scale==0 and s.Y.Offset or 0
+end
+-- A layer that fills `parent` takes its corner.
+local function fillCorner(layer,parent)
+ layer:SetAttribute('Fill',true)
+ local pc=parent and parent:FindFirstChildOfClass('UICorner')
+ if pc then new('UICorner',layer,{Name='Round',CornerRadius=pc.CornerRadius}) end
+ return layer
+end
+F.fillCorner=fillCorner
+-- A thin near-black line round a box (not its words): drawn on the box's
+-- border, round joins.
+function F.hairline(o,thick,color,alpha)
+ local s=o:FindFirstChild('Hairline') or new('UIStroke',o,{Name='Hairline'})
+ s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;s.LineJoinMode=Enum.LineJoinMode.Round
+ s.Color=color or F.INK;s.Thickness=thick or F.LINE;s.Transparency=alpha or 0
+ return s
+end
+-- Ink or white, whichever reads on `c`.
+function F.onColor(c)
+ return (c.R*.3+c.G*.59+c.B*.11)>.62 and F.INK or C.white
+end
+-- Two sizes (owner, Dec 7): the words and numbers you read or press are
+-- big; decoration is tiny. Text px.
+F.SIZE={title=40,head=30,big=26,body=22,chip=20,tiny=11}
+-- A small label in a pill (the pictures' "Goal", "1:03-1:25", "3 Section"):
+-- pale with a hairline and near-black words, or o.color for a solid chip
+-- with words that read on it. Sizes itself to its words. o: {size (text
+-- px: F.SIZE.chip for words that matter, F.SIZE.tiny for a decorative
+-- tag), color, textColor, font, line (hairline px)}.
+function F.chip(parent,text,o)
+ o=o or {}
+ local size=o.size or F.SIZE.chip
+ local c=new('TextLabel',parent,{Name='Chip',AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,size+12),BackgroundColor3=o.color or F.GLASS,
+  BackgroundTransparency=0,Text=text or '',TextSize=size,FontFace=o.font or F.SANS,TextColor3=o.textColor or (o.color and F.onColor(o.color)) or F.INK,
+  TextXAlignment=Enum.TextXAlignment.Center,ZIndex=z(parent)})
+ local pad=math.floor(size*.75+.5)
+ new('UIPadding',c,{PaddingLeft=UDim.new(0,pad),PaddingRight=UDim.new(0,pad)})
+ F.round(c,'pill')
+ if not o.color or o.line then F.hairline(c,o.line or 1.25) end
+ return c
+end
+-- A big number with its unit in grey, a little smaller (rich text).
+function F.figure(value,unit,size)
+ if not unit or unit=='' then return tostring(value) end
+ return string.format('%s<font color="#8C8883" size="%d">%s</font>',tostring(value),math.floor((size or 40)*.62+.5),unit)
+end
+-- A gradient pill bar (the pictures' research bars): the whole run of
+-- colours pale behind, the part done solid, a small gap, and a thin marker
+-- with a triangle over it where it stands. o: {colors, height, marker
+-- (false for none), gap}. Returns {root, done, rest, marker, set(t)}.
+local function sampleSeq(colors,t)
+ local n=#colors
+ if n==1 then return colors[1] end
+ local f=1+math.clamp(t,0,1)*(n-1)
+ local i=math.min(n-1,math.floor(f))
+ return colors[i]:Lerp(colors[i+1],f-i)
+end
+F.sample=sampleSeq
+local function span(colors,a,b)
+ local keys={}
+ for k=0,4 do keys[k+1]=ColorSequenceKeypoint.new(k/4,sampleSeq(colors,a+(b-a)*k/4)) end
+ return ColorSequence.new(keys)
+end
+function F.meter(parent,props,o)
+ o=o or {}
+ local h=o.height or 20
+ local root=new('Frame',parent,{Name='Meter',BackgroundTransparency=1,Size=UDim2.fromOffset(240,h),ZIndex=z(parent)})
+ for k,v in pairs(props or {}) do root[k]=v end
+ local self={root=root,colors=o.colors or {F.VIVID.go,F.VIVID.cash},t=0}
+ local gap=o.gap or 3
+ local function pill(name,zz)
+  local f=new('Frame',root,{Name=name,BackgroundColor3=C.white,ZIndex=root.ZIndex+zz,Active=false})
+  F.round(f,'pill')
+  return f,new('UIGradient',f,{Name='Linear'})
+ end
+ local rest,rg=pill('Rest',0)
+ rest.BackgroundTransparency=o.restAlpha or .55
+ local done,dg=pill('Done',1)
+ local marker=new('Frame',root,{Name='Marker',BackgroundColor3=F.INK,AnchorPoint=Vector2.new(.5,.5),Size=UDim2.new(0,2,1,6),ZIndex=root.ZIndex+3,Active=false,
+  Visible=o.marker~=false})
+ F.round(marker,'pill')
+ local tri=new('Frame',marker,{Name='Point',BackgroundColor3=F.INK,AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,0,-2),Size=UDim2.fromOffset(5,5),
+  Rotation=45,ZIndex=root.ZIndex+3,Active=false})
+ new('UICorner',tri,{CornerRadius=UDim.new(0,1)})
+ self.done,self.rest,self.marker=done,rest,marker
+ function self.set(t,colors)
+  t=math.clamp(tonumber(t) or 0,0,1)
+  if colors then self.colors=colors end
+  self.t=t
+  local g=(t>0 and t<1) and gap or 0
+  done.Visible=t>0;rest.Visible=t<1
+  done.Position=UDim2.fromScale(0,0);done.Size=UDim2.new(t,-g/2,1,0)
+  rest.Position=UDim2.new(t,g/2,0,0);rest.Size=UDim2.new(1-t,-g/2,1,0)
+  dg.Color=span(self.colors,0,math.max(t,.02));rg.Color=span(self.colors,t,1)
+  marker.Position=UDim2.new(t,0,.5,0)
+  marker.Visible=o.marker~=false and t>0
+ end
+ self.set(o.value or 0)
+ return self
+end
 
 -- A flat block: one colour, square, nothing else.
 function F.block(parent,color,props)
@@ -219,6 +388,8 @@ function F.mesh(parent,name,props,still)
  local img=new('ImageLabel',parent,{Name='Mesh',BackgroundTransparency=1,Image=id,Size=UDim2.fromScale(1,1),
   ScaleType=Enum.ScaleType.Crop,ImageRectSize=Vector2.new(340,340),ZIndex=parent:IsA('GuiObject') and parent.ZIndex or 1,Active=false})
  for k,v in pairs(props or {}) do img[k]=v end
+ -- (Soft: it rounds with its surface.)
+ if not (props and props.Position) then fillCorner(img,parent) end
  if parent:IsA('GuiObject') and F.MESH_BASE[name] and parent.BackgroundTransparency<1 then parent.BackgroundColor3=F.MESH_BASE[name] end
  -- A window of its own onto the image, drifting on a slow loop.
  local seed=(meshSerial*2.399)%(math.pi*2)
@@ -267,23 +438,25 @@ end
 -- moment. Words float on the world in a heavy face with a dark outline, each
 -- line its own colour meaning one thing; a block is only something you press
 -- or a cell that holds something, and then it is one strong colour.
-F.INK=Color3.fromRGB(34,24,44) -- the outline under floating words
+-- (Soft, Dec 7: a neutral near-black, the pictures' line colour.)
+F.INK=Color3.fromRGB(30,29,34) -- hairlines, and the outline under floating words
 F.VIVID={
- go=Color3.fromRGB(64,226,120), -- ready, pull, progress
- cash=Color3.fromRGB(255,204,51), -- money
- luck=Color3.fromRGB(255,184,40), -- a lucky roll, guidance
- strain=Color3.fromRGB(255,84,92), -- slipping, full
- sky=Color3.fromRGB(76,182,255),
+ go=Color3.fromRGB(74,222,128), -- ready, pull, progress
+ cash=Color3.fromRGB(255,204,64), -- money
+ luck=Color3.fromRGB(255,186,56), -- a lucky roll, guidance
+ strain=Color3.fromRGB(255,92,84), -- slipping, full
+ sky=Color3.fromRGB(88,140,255),
  white=Color3.new(1,1,1),
 }
--- The outline under a floating word (square joins: the language is square).
+-- The outline under a floating word. (Soft: thinner and a little see-
+-- through, round joins; thick is the old ink weight, drawn at about 0.7.)
 function F.outline(o,thick,color)
  local s=o:FindFirstChild('Ink') or new('UIStroke',o,{Name='Ink'})
- s.Color=color or F.INK;s.Thickness=thick or 2;s.LineJoinMode=Enum.LineJoinMode.Miter
- s.ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual
+ s.Color=color or F.INK;s.Thickness=math.max(1.25,(thick or 2)*.7);s.LineJoinMode=Enum.LineJoinMode.Round
+ s.ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual;s.Transparency=.12
  return s
 end
--- A floating word: heavy, centred, outlined, no box.
+-- A floating word: bold, centred, a thin soft outline, no box.
 function F.label(parent,text,size,color,props)
  size=size or 20
  local t=new('TextLabel',parent,{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),Text=text or '',TextSize=size,FontFace=F.HEAVY,
@@ -355,8 +528,9 @@ end
 --  small, packed and faint, on its title bar
 -- Only the main thing wears it: a screen's title bar and the buttons that
 -- act, and the keys of the prompts. Small buttons, close, cells, rows and
--- sections stay plain. Still square. Images from tools/ui_patterns.swift
--- (assets/pattern/ids.json).
+-- sections stay plain. Images from tools/ui_patterns.swift
+-- (assets/pattern/ids.json). (Dec 7: the slab, the streaks and the ink rim
+-- gave way to the soft stack below; who wears it is unchanged.)
 F.PATTERN={shine='rbxassetid://123263333609602',glow='rbxassetid://127027823749311',halftone='rbxassetid://106964958644509',
  gears='rbxassetid://103349532724993',cubes='rbxassetid://123745295139277'}
 F.PATTERN_TILE={gears=72,cubes=72}
@@ -375,127 +549,113 @@ end
 local function fall(o,top,bottom)
  return new('UIGradient',o,{Rotation=90,Transparency=NumberSequence.new(top,bottom)})
 end
--- The whole stack on `parent` (over its mesh, under its words). o: {pattern
--- ('halftone' default, 'gears', 'cubes', false), outline (px, false for
--- none), side (px), tone ('dark' for a dark surface: fainter light), color
--- (the face colour the tints come from; default the parent's), tile and
--- dots (the halftone's size in px and how see-through it is, for a big
--- surface that wants more of it)}. Returns the holder; hide it to lay the
--- surface flat again.
+-- (Soft, Dec 7.) The stack is now what the pictures do to a coloured
+-- thing: it is lit softly from above and a little deeper at its foot (a
+-- volume, not a slab), it may carry a faint halftone at its ends (Dec 6's
+-- dots, kept quiet), and a soft sheen lies across its top. No side band,
+-- no streaks, no ink rim (filled colour has no line), and nothing behind
+-- it. Every layer rounds with the surface (the surface
+-- gets its own radius if it has none). o: {pattern ('halftone' default,
+-- 'gears', 'cubes', false), tone ('dark'), color, tile, dots, radius,
+-- line (a hairline, px, for a surface that wants an edge)}. outline and
+-- side are the old stack's and are ignored. Returns the holder; hide it to
+-- lay the surface flat again.
 function F.depth(parent,o)
  o=o or {}
  local zz=parent:IsA('GuiObject') and parent.ZIndex or 1
- local dark=o.tone=='dark'
  local old=parent:FindFirstChild('Depth');if old then old:Destroy() end
  local oldInk=parent:FindFirstChild('DepthInk');if oldInk then oldInk:Destroy() end
  local base=o.color or (parent:IsA('GuiObject') and parent.BackgroundColor3) or C.paper
- local tint=base:Lerp(C.white,dark and .35 or .6)
- local w=parent:IsA('GuiObject') and parent.Size.X.Scale==0 and parent.Size.X.Offset or 0
- local h=parent:IsA('GuiObject') and parent.Size.Y.Scale==0 and parent.Size.Y.Offset or 0
+ local dark=o.tone=='dark' or (base.R*.3+base.G*.59+base.B*.11)<.3
+ local tint=base:Lerp(C.white,dark and .3 or .55)
+ local w,h=offsetSize(parent)
+ if not parent:FindFirstChildOfClass('UICorner') and parent:IsA('GuiObject') then F.round(parent,o.radius or F.radiusFor(w,h)) end
  if w<=0 then w=480 end
  if h<=0 then h=48 end
- local hold=new('Frame',parent,{Name='Depth',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ClipsDescendants=true,ZIndex=zz,Active=false})
+ local hold=new('Frame',parent,{Name='Depth',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=zz,Active=false})
  local function layer(name,props)
   local f=new('Frame',hold,{Name=name,BorderSizePixel=0,ZIndex=zz,Active=false})
   for k,v in pairs(props) do f[k]=v end
-  return f
+  return fillCorner(f,parent)
  end
- -- 1. Lit from above: deeper toward the bottom, a tint of itself on top.
- fall(layer('Shade',{BackgroundColor3=BLACK,Size=UDim2.fromScale(1,1)}),1,dark and .7 or .78)
- fall(layer('Light',{BackgroundColor3=tint,Size=UDim2.fromScale(1,.55)}),dark and .7 or .35,1)
- -- 2. Texture, in the face's own light tint.
+ -- 1. A volume: deeper toward the foot, its own light tint on the top.
+ fall(layer('Shade',{BackgroundColor3=BLACK,Size=UDim2.fromScale(1,1)}),1,dark and .78 or .88)
+ fall(layer('Light',{BackgroundColor3=tint,Size=UDim2.fromScale(1,.6)}),dark and .72 or .4,1)
+ -- 2. The dots, quiet, in from the ends (owner, Dec 6; Dec 7 kept them faint).
  local name=o.pattern==nil and 'halftone' or o.pattern
  if name=='halftone' then
   local tile=o.tile or math.clamp(math.min(h*2.4,w),80,150)
   local pw=math.min(tile,math.floor(w/2))
   for k,side in ipairs({0,1}) do
-   new('ImageLabel',hold,{Name='Halftone',BackgroundTransparency=1,Image=F.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
+   fillCorner(new('ImageLabel',hold,{Name='Halftone',BackgroundTransparency=1,Image=F.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
     TileSize=UDim2.fromOffset(tile,tile),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.new(0,pw,1,0),
-    Rotation=k==2 and 180 or 0,ImageColor3=tint,ImageTransparency=o.dots or (dark and .75 or .55),ZIndex=zz,Active=false})
+    Rotation=k==2 and 180 or 0,ImageColor3=tint,ImageTransparency=math.max(o.dots or 0,dark and .86 or .78),ZIndex=zz,Active=false}),parent)
   end
  elseif name then
-  F.pattern(hold,name,{ZIndex=zz,ImageColor3=tint,ImageTransparency=dark and .86 or .8})
+  fillCorner(F.pattern(hold,name,{ZIndex=zz,ImageColor3=tint,ImageTransparency=dark and .9 or .86}),parent)
  end
- -- 3. The reflections: cropped to fill the surface, wide and faint.
- new('ImageLabel',hold,{Name='Shine',BackgroundTransparency=1,Image=F.PATTERN.shine,ScaleType=Enum.ScaleType.Crop,Size=UDim2.fromScale(1,1),
-  ImageTransparency=dark and .9 or .8,ZIndex=zz,Active=false})
- -- 4. The glow wrapping the inside, in the tint.
- new('ImageLabel',hold,{Name='Glow',BackgroundTransparency=1,Image=F.PATTERN.glow,ScaleType=Enum.ScaleType.Slice,SliceCenter=Rect.new(40,40,88,88),
-  SliceScale=math.clamp(h/128,.25,.6),Size=UDim2.fromScale(1,1),ImageColor3=tint,ImageTransparency=dark and .65 or .3,ZIndex=zz,Active=false})
- -- 5. A rim of light along the top edge.
- layer('Rim',{BackgroundColor3=tint,BackgroundTransparency=dark and .55 or .15,Size=UDim2.new(1,0,0,2)})
- -- 6. The side: a solid band of its own colour, deeper, under a step line.
- local side=o.side or math.clamp(math.floor(h*.18+.5),5,14)
- layer('Side',{BackgroundColor3=base:Lerp(BLACK,.4),BackgroundTransparency=.08,AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),
-  Size=UDim2.new(1,0,0,side)})
- layer('Step',{BackgroundColor3=base:Lerp(BLACK,.62),AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-side),Size=UDim2.new(1,0,0,1)})
- -- 7. The ink outline, inside the bounds so no panel can cut it.
- local ink=o.outline==nil and 3 or o.outline
- if ink then
-  layer('InkTop',{BackgroundColor3=F.INK,Size=UDim2.new(1,0,0,ink)})
-  layer('InkBottom',{BackgroundColor3=F.INK,AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,ink)})
-  layer('InkLeft',{BackgroundColor3=F.INK,Size=UDim2.new(0,ink,1,0)})
-  layer('InkRight',{BackgroundColor3=F.INK,AnchorPoint=Vector2.new(1,0),Position=UDim2.fromScale(1,0),Size=UDim2.new(0,ink,1,0)})
- end
+ -- 3. A soft sheen over the top, like light on a rounded glass.
+ local sheen=layer('Sheen',{BackgroundColor3=C.white,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,math.max(2,math.floor(h*.08))),
+  Size=UDim2.new(1,-math.max(8,math.floor(h*.3)),0,math.max(4,math.floor(h*.32)))})
+ sheen.BackgroundTransparency=0
+ fall(sheen,dark and .84 or .7,1)
+ if o.line then F.hairline(parent,o.line) end
  return hold
 end
--- A screen's title bar (owner, Dec 6: "the main thing needs a bar";
--- "overall MOST main ui in the game needs to have the patterned dot
--- effect"): one strong colour under the whole depth stack, the halftone
--- dots at both its ends. set(color) repaints it (a dark colour takes the
--- fainter light). o: more options for F.depth. Its words: F.barText.
+-- A screen's title bar (owner, Dec 6: "the main thing needs a bar"): soft
+-- since Dec 7, a pill of one strong colour (its mesh, the soft stack and
+-- faint dots), nothing behind it. set(color) repaints it.
+-- o: more options for F.depth. Its words: F.barText.
 function F.bar(parent,color,props,o)
- local bar=new('Frame',parent,{Name='Bar',BackgroundColor3=color,ZIndex=z(parent),ClipsDescendants=true})
+ local bar=new('Frame',parent,{Name='Bar',BackgroundColor3=color,ZIndex=z(parent)})
  for k,v in pairs(props or {}) do bar[k]=v end
+ F.round(bar,'pill')
  local face=F.vivid(bar,color,true)
  local self={root=bar,face=face}
  function self.set(c)
   if self.color==c then return end
   self.color=c
   bar.BackgroundColor3=c;face.ImageColor3=c
-  local opt={color=c,outline=4,tone=(c.R*.3+c.G*.59+c.B*.11)<.3 and 'dark' or nil}
+  local opt={color=c,tone=(c.R*.3+c.G*.59+c.B*.11)<.3 and 'dark' or nil}
   for k,v in pairs(o or {}) do opt[k]=v end
   self.depth=F.depth(bar,opt)
+  -- (Its words follow: white on a deep colour, ink on a pale one.)
+  for _,t in ipairs(bar:GetChildren()) do
+   if t:IsA('TextLabel') and t:GetAttribute('BarText') and not t:GetAttribute('OwnColor') then t.TextColor3=F.onColor(c) end
+  end
  end
  self.set(color)
  return self
 end
--- Words on a bar: heavy and white with the ink outline and the drop.
+-- Words on a bar: bold, in the colour that reads on it, a faint edge.
 function F.barText(bar,text,size,props)
  local t=F.label(bar,text,size,C.white,{ZIndex=bar.ZIndex+3,TextXAlignment=Enum.TextXAlignment.Left})
  local color=nil
  for k,v in pairs(props or {}) do if k=='TextColor3' then color=v else t[k]=v end end
+ -- (The old bars left 12 px at the foot for their side; centred again.)
+ if t.Size.Y.Scale==1 and t.Size.Y.Offset<0 then t.Size=UDim2.new(t.Size.X.Scale,t.Size.X.Offset,1,0) end
+ t:SetAttribute('BarText',true)
+ if color then t:SetAttribute('OwnColor',true) end
  F.depthText(t,nil,color)
  return t
 end
--- 3D words: white, an ink outline, and an ink copy dropped under them. The
--- drop follows the word's text, size, font, place and visibility. on=false
--- takes it off again (the word keeps the colour it is given).
+-- Words on a coloured surface (Soft, Dec 7: the 3D words and their ink
+-- drop are gone): bold, white on a deep colour and ink on a pale one (or
+-- `color`), with a faint edge of the surface's own deep shade so white
+-- still reads on the mesh. on=false takes the edge off (the word keeps the
+-- colour it is given). Returns nil (there is no drop any more).
 function F.depthText(label,on,color)
  local drop=label.Parent and label.Parent:FindFirstChild((label.Name)..'Drop')
- if on==false then
-  if drop then drop.Visible=false end
-  local s=label:FindFirstChild('Ink');if s then s.Enabled=false end
-  return
- end
- local px=math.max(2,math.floor(label.TextSize/9+.5))
- local s=F.outline(label,math.max(2,math.floor(label.TextSize/10+.5)));s.Enabled=true
- label.TextColor3=color or C.white
- if not drop then
-  drop=label:Clone()
-  for _,c in ipairs(drop:GetChildren()) do if not c:IsA('UIStroke') then c:Destroy() end end
-  drop.Name=label.Name..'Drop';drop.ZIndex=math.max(1,label.ZIndex-1);drop.TextColor3=F.INK
-  drop.Parent=label.Parent
-  for _,prop in ipairs({'Text','TextSize','FontFace','Visible','TextXAlignment','TextYAlignment','TextTransparency','Size','AnchorPoint'}) do
-   label:GetPropertyChangedSignal(prop):Connect(function() drop[prop]=label[prop] end)
-  end
-  local function place() drop.Position=label.Position+UDim2.fromOffset(0,px) end
-  label:GetPropertyChangedSignal('Position'):Connect(place);place()
-  label.Destroying:Connect(function() drop:Destroy() end)
- end
- drop.Visible=label.Visible
- local ds=drop:FindFirstChild('Ink');if ds then ds.Enabled=true;ds.Thickness=s.Thickness end
- return drop
+ if drop then drop.Visible=false end
+ local s=F.outline(label,2)
+ if on==false then s.Enabled=false;return nil end
+ local surface=label.Parent
+ while surface and surface:IsA('GuiObject') and surface.BackgroundTransparency>=1 do surface=surface.Parent end
+ local base=(surface and surface:IsA('GuiObject')) and surface.BackgroundColor3 or C.soot
+ label.TextColor3=color or F.onColor(base)
+ local white=label.TextColor3==C.white or (label.TextColor3.R+label.TextColor3.G+label.TextColor3.B)>2.4
+ s.Enabled=white;s.Color=base:Lerp(BLACK,.45);s.Thickness=1.25;s.Transparency=.55
+ return nil
 end
 F.shownPrompts={}
 local driftAcc=0
@@ -521,32 +681,36 @@ end)
 
 ------------------------------------------------------------------ pieces
 -- Strip the old kit's decoration (rounding, outlines, gradients, studs,
--- rims, gloss) from an existing object.
+-- rims, gloss) from an existing object. (Soft: the kit's own corner and
+-- hairline, named Round and Hairline, stay.)
 function F.flatten(o)
  for _,c in ipairs(o:GetChildren()) do
-  if c:IsA('UICorner') or c:IsA('UIStroke') or c:IsA('UIGradient') or c.Name=='StudSurface' or c.Name=='KitRim' or c.Name=='KitGloss' then c:Destroy() end
+  if ((c:IsA('UICorner') and c.Name~='Round') or (c:IsA('UIStroke') and c.Name~='Hairline') or c:IsA('UIGradient')) or c.Name=='StudSurface' or c.Name=='KitRim' or c.Name=='KitGloss' then c:Destroy() end
  end
  if o:IsA('GuiObject') then o.BorderSizePixel=0 end
  return o
 end
--- A flat button. o: {text, size(px), color, textColor, onClick, font}.
--- Hover lifts a layer of grain over it; press darkens it.
+-- A button (Soft, Dec 7): rounded (a pill when long and low, a soft block
+-- when squarer), one colour or a mesh. A main one (a mesh button over 48 px
+-- square, or o.depth) wears the soft stack (F.depth) and its words are
+-- white or ink, whichever reads; small buttons, close, cells and rows stay
+-- plain (o.depth=false). Pointed at, a pale wash; pressed, it darkens.
+-- Disabled, it lies flat and its words take the colour the caller gives,
+-- such as red for a price out of reach. o: {text, size, pos, color,
+-- textColor, textSize, font, onClick, mesh, depth, pattern, radius}.
 function F.button(parent,o)
  o=o or {}
  local color=o.color or C.soot
  local b=new('TextButton',parent,{Text='',AutoButtonColor=false,BackgroundColor3=color,Size=o.size or UDim2.fromOffset(64,32),
   Position=o.pos or UDim2.new(),ZIndex=z(parent),Selectable=true})
+ local w,h=offsetSize(b)
+ F.round(b,o.radius or F.radiusFor(w,h))
  local label=F.text(b,o.text or '',o.textSize or 14,o.textColor or C.bone,{FontFace=o.font or F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=b.ZIndex+2})
  local _,noise=F.grain(b,0,b.ZIndex+1)
  -- Pointed at: a pale wash over the face.
- local wash=new('Frame',b,{Name='Hover',Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=b.ZIndex+1,Active=false})
+ local wash=fillCorner(new('Frame',b,{Name='Hover',Size=UDim2.fromScale(1,1),BackgroundColor3=C.white,BackgroundTransparency=1,ZIndex=b.ZIndex+1,Active=false}),b)
  -- (o.mesh: the face is a mesh gradient while enabled; disabled it is flat.)
  local face=o.mesh and F.mesh(b,o.mesh,{ZIndex=b.ZIndex}) or nil
- -- (Dec 4: a main button wears the whole depth stack over its mesh (see
- -- depth) and 3D words while it can be pressed. Main is a mesh button larger
- -- than 48 px square; o.depth=false leaves one plain, o.depth=true forces
- -- it, o.pattern picks another texture. Disabled, it lies flat and its words
- -- take the colour the caller gives, such as red for a price out of reach.)
  local sz=b.Size
  local main=sz.X.Scale>0 or sz.Y.Scale>0 or sz.X.Offset*sz.Y.Offset>2304
  local lines=face and o.depth~=false and (o.depth or main) and F.depth(b,{pattern=o.pattern,color=F.MESH_BASE[o.mesh]}) or nil
@@ -554,19 +718,19 @@ function F.button(parent,o)
  local hovering=false
  local function paint()
   b.BackgroundColor3=self.color
+  if face then face.Visible=self.enabled;if self.enabled then b.BackgroundColor3=F.MESH_BASE[self.mesh] or self.color end end
   if lines then
    lines.Visible=self.enabled
    if self.enabled and label.Text~='' then F.depthText(label) else F.depthText(label,false);label.TextColor3=self.textColor end
   end
-  if face then face.Visible=self.enabled;if self.enabled then b.BackgroundColor3=F.MESH_BASE[self.mesh] or self.color end end
-  wash.BackgroundTransparency=(hovering and self.enabled) and .8 or 1
+  wash.BackgroundTransparency=(hovering and self.enabled) and .84 or 1
  end
  self.paint=paint
  b.MouseEnter:Connect(function() hovering=true;paint() end)
  b.MouseLeave:Connect(function() hovering=false;paint() end)
  b.SelectionGained:Connect(function() hovering=true;paint() end)
  b.SelectionLost:Connect(function() hovering=false;paint() end)
- b.MouseButton1Down:Connect(function() if self.enabled then b.BackgroundColor3=self.color:Lerp(C.coal,.35) end end)
+ b.MouseButton1Down:Connect(function() if self.enabled then b.BackgroundColor3=b.BackgroundColor3:Lerp(C.coal,.25);wash.BackgroundTransparency=1 end end)
  b.MouseButton1Up:Connect(paint)
  b.Activated:Connect(function() paint();if o.onClick then o.onClick(self) end end)
  function self.set(text,col,textColor,enabled,mesh)
@@ -605,7 +769,7 @@ function F.cores(parent,props)
    if not d then
     d=new('Frame',holder,{Name='Core',AnchorPoint=Vector2.new(0,.5),BackgroundColor3=C.white,ZIndex=holder.ZIndex+1,Active=false,LayoutOrder=i})
     new('UICorner',d,{CornerRadius=UDim.new(1,0)})
-    new('UIStroke',d,{Name='Rim',Color=F.CORE_INK,Thickness=2})
+    new('UIStroke',d,{Name='Rim',Color=F.CORE_INK,Thickness=1.5})
     self.dots[i]=d
    end
    local whole=i<=lit
@@ -624,7 +788,7 @@ end
 function F.cross(parent,color,thick)
  local holder=new('Frame',parent,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.42,.42),ZIndex=z(parent,2)})
  for _,r in ipairs({45,-45}) do
-  new('Frame',holder,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1.35,0,0,thick or 2),Rotation=r,BackgroundColor3=color or C.bone,ZIndex=holder.ZIndex})
+  F.round(new('Frame',holder,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1.35,0,0,thick or 2),Rotation=r,BackgroundColor3=color or C.bone,ZIndex=holder.ZIndex}),'pill')
  end
  return holder
 end
@@ -633,6 +797,7 @@ function F.squares(parent,n,size,gap,color)
  local out={}
  for i=1,n do
   out[i]=new('Frame',parent,{Position=UDim2.fromOffset((i-1)*(size+gap),0),Size=UDim2.fromOffset(size,size),BackgroundColor3=color or C.stone,ZIndex=z(parent)})
+  F.round(out[i],math.max(2,math.floor(size*.3)))
  end
  return out
 end
@@ -643,9 +808,11 @@ function F.soundMark(parent,color)
  local bars={}
  for i,h in ipairs({.55,1,.75}) do
   bars[i]=new('Frame',holder,{AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,(i-1)*6,1,0),Size=UDim2.new(0,4,h,0),BackgroundColor3=color or C.soot,ZIndex=holder.ZIndex})
+  F.round(bars[i],'pill')
  end
  local heights={.55,1,.75}
  local strike=new('Frame',holder,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(24,3),Rotation=-40,BackgroundColor3=color or C.soot,ZIndex=holder.ZIndex+1,Visible=false})
+ F.round(strike,'pill')
  return function(on)
   -- (Off was one flat dash, which read as "minimise"; Dec 1.) Off: the
   -- bars stay, dimmed, with one line struck across them.
@@ -658,7 +825,7 @@ function F.soundMark(parent,color)
  end
 end
 -- Roblox's own prompt card (key, action, object name, rounded dark panel)
--- becomes a key square and one word. Prompts that already draw their own
+-- becomes a key cap and one word in a chip. Prompts that already draw their own
 -- look (Style Custom: the gem tether, the pack counter) are left alone.
 function F.prompts(player)
  local PPS=game:GetService('ProximityPromptService')
@@ -681,36 +848,51 @@ function F.prompts(player)
   local key=input==Enum.ProximityPromptInputType.Gamepad and ((p.GamepadKeyCode.Name:gsub('^Button','')))
    or (p.KeyboardKeyCode.Name)
   word=word:sub(1,1)..word:sub(2):lower()
-  -- (Nov 28, vivid: no dusk block. A green key square and the word floating
-  -- beside it, outlined; on touch the word sits on the green, to tap.)
-  local w=(touch and 0 or 40)+12+#word*11+12
+  -- (Soft, Dec 7: the key is a rounded green cap with a glow, the word sits
+  -- in a pale chip beside it, and a thin leader line drops from the key to
+  -- the thing, like the pictures' labels. On touch the chip itself is green,
+  -- to tap.)
+  local K=48 -- the key cap (big: you press it)
+  local KX=touch and 0 or K+8
+  local w=KX+#word*13+44
   local gui=new('BillboardGui',player:FindFirstChildOfClass('PlayerGui'),{Name='FlatPrompt',Adornee=anchor,AlwaysOnTop=true,LightInfluence=0,
-   Size=UDim2.fromOffset(w,40),StudsOffsetWorldSpace=Vector3.new(0,2.4,0),ResetOnSpawn=false,Active=true,ClipsDescendants=false})
-  local b=new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text='',AutoButtonColor=false})
-  local face=touch and b or new('Frame',b,{Name='Key',Size=UDim2.fromOffset(40,40),ZIndex=b.ZIndex+1})
-  if touch then b.BackgroundTransparency=0 end
-  F.vivid(face,F.VIVID.go,true)
-  F.depth(face,{outline=2}) -- (Dec 4: the key is the main thing.)
-  if not touch then F.depthText(F.label(face,key,20,C.white,{ZIndex=face.ZIndex+3})) end
-  F.label(b,word,20,C.white,{TextXAlignment=Enum.TextXAlignment.Left,Position=UDim2.fromOffset(touch and 12 or 50,0),
-   Size=UDim2.new(1,touch and -24 or -50,1,0),ZIndex=b.ZIndex+3})
+   Size=UDim2.fromOffset(w,K+16),StudsOffsetWorldSpace=Vector3.new(0,2.4,0),ResetOnSpawn=false,Active=true,ClipsDescendants=false})
+  local b=new('TextButton',gui,{Size=UDim2.new(1,0,0,K),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=2})
+  local chip=F.chip(b,word,{size=24,font=F.SANS_BOLD,color=touch and F.VIVID.go or nil})
+  chip.Size=UDim2.fromOffset(0,K-4);chip.AnchorPoint=Vector2.new(0,.5);chip.Position=UDim2.new(0,KX,.5,0);chip.ZIndex=b.ZIndex+2
+  local lead=touch and (#word*6+22) or K/2
+  if touch then chip.Name='Key'
+  else
+   local face=new('Frame',b,{Name='Key',Size=UDim2.fromOffset(K,K),ZIndex=b.ZIndex+2})
+   F.round(face,14)
+   F.vivid(face,F.VIVID.go,true)
+   F.depth(face,{pattern=false})
+   F.depthText(F.label(face,key,26,C.white,{ZIndex=face.ZIndex+3}))
+  end
+  -- (Decoration, so tiny: a hairline leader and a small foot dot.)
+  local line=new('Frame',gui,{Name='Leader',BackgroundColor3=F.INK,AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromOffset(lead,K+2),Size=UDim2.fromOffset(2,9),ZIndex=1})
+  F.round(line,'pill')
+  F.round(new('Frame',gui,{Name='Foot',BackgroundColor3=F.INK,AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromOffset(lead,K+10),Size=UDim2.fromOffset(4,4),ZIndex=1}),'pill')
   if p.HoldDuration>0 then
-   -- A hold prompt (the teleport pads): the press is held, and a white bar
-   -- fills along the bottom while it is.
+   -- A hold prompt (the teleport pads): the press is held, and a green bar
+   -- fills a thin pill under the word while it is.
    b.MouseButton1Down:Connect(function() p:InputHoldBegin() end)
    b.MouseButton1Up:Connect(function() p:InputHoldEnd() end)
    b.MouseLeave:Connect(function() p:InputHoldEnd() end)
-   local bar=new('Frame',b,{Name='Hold',BackgroundColor3=C.white,BorderSizePixel=0,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,6),Size=UDim2.new(0,0,0,4),ZIndex=b.ZIndex+4})
+   local track=new('Frame',gui,{Name='HoldTrack',BackgroundColor3=F.GLASS,BackgroundTransparency=.15,Position=UDim2.fromOffset(KX+6,K+5),Size=UDim2.new(1,-KX-12,0,6),ZIndex=2})
+   F.round(track,'pill')
+   local bar=new('Frame',track,{Name='Hold',BackgroundColor3=F.VIVID.go,BorderSizePixel=0,Size=UDim2.new(0,0,1,0),ZIndex=3})
+   F.round(bar,'pill')
    local tween=nil
    local TS=game:GetService('TweenService')
    local began=p.PromptButtonHoldBegan:Connect(function()
     if tween then tween:Cancel() end
-    bar.Size=UDim2.new(0,0,0,4)
-    tween=TS:Create(bar,TweenInfo.new(p.HoldDuration,Enum.EasingStyle.Linear),{Size=UDim2.new(1,0,0,4)});tween:Play()
+    bar.Size=UDim2.new(0,0,1,0)
+    tween=TS:Create(bar,TweenInfo.new(p.HoldDuration,Enum.EasingStyle.Linear),{Size=UDim2.new(1,0,1,0)});tween:Play()
    end)
    local ended=p.PromptButtonHoldEnded:Connect(function()
     if tween then tween:Cancel() end
-    tween=TS:Create(bar,TweenInfo.new(.15),{Size=UDim2.new(0,0,0,4)});tween:Play()
+    tween=TS:Create(bar,TweenInfo.new(.15),{Size=UDim2.new(0,0,1,0)});tween:Play()
    end)
    gui.Destroying:Connect(function() began:Disconnect();ended:Disconnect() end)
   else

@@ -71,7 +71,8 @@ return function(Mods)
   local f
   if kind=='ring' then
    f=frame(layer,WHITE,size,size,o.z);f.BackgroundTransparency=1
-   local s=Instance.new('UIStroke');s.Color=o.color or WHITE;s.Thickness=o.thick or 4;s.LineJoinMode=Enum.LineJoinMode.Miter;s.Parent=f
+   local s=Instance.new('UIStroke');s.Color=o.color or WHITE;s.Thickness=o.thick or 4;s.LineJoinMode=Enum.LineJoinMode.Round;s.Parent=f
+   do local c=Instance.new('UICorner');c.CornerRadius=UDim.new(1,0);c.Parent=f end
   elseif kind=='star' then
    f=frame(layer,WHITE,size,size,o.z);f.BackgroundTransparency=1
    local a=frame(f,o.color or WHITE,size,math.max(2,size*.18),o.z);a.Position=UDim2.fromScale(.5,.5)
@@ -80,7 +81,8 @@ return function(Mods)
    f=frame(layer,o.color or WHITE,size,o.thick or 3,o.z)
   else
    f=frame(layer,o.color or WHITE,size,size,o.z)
-   if o.ink then local s=Instance.new('UIStroke');s.Color=INK;s.Thickness=2;s.LineJoinMode=Enum.LineJoinMode.Miter;s.Parent=f end
+   if o.ink then local s=Instance.new('UIStroke');s.Color=INK;s.Thickness=1.5;s.LineJoinMode=Enum.LineJoinMode.Round;s.Parent=f end
+   do local c=Instance.new('UICorner');c.CornerRadius=UDim.new(.28,0);c.Parent=f end
   end
   local p={f=f,kind=kind,at=o.at,vel=o.vel or Vector2.zero,acc=o.acc or Vector2.zero,drag=o.drag or 0,life=o.life or .6,born=now+(o.delay or 0),
    size=size,to=o.to or 1,spin=o.spin or 0,rot=o.rot or 0,fade0=o.fade0 or 0,thick=o.thick,h=o.h,hGrow=o.hGrow,growIn=o.growIn}
@@ -314,7 +316,8 @@ return function(Mods)
    if #S.orbit==0 then
     for k=1,3 do
      local e=frame(front,Color3.fromRGB(200,170,255),10,10,10);table.insert(S.own,e)
-     local st=Instance.new('UIStroke');st.Color=INK;st.Thickness=2;st.LineJoinMode=Enum.LineJoinMode.Miter;st.Parent=e
+     local st=Instance.new('UIStroke');st.Color=INK;st.Thickness=1.5;st.LineJoinMode=Enum.LineJoinMode.Round;st.Parent=e
+     do local c=Instance.new('UICorner');c.CornerRadius=UDim.new(1,0);c.Parent=e end
      table.insert(S.orbit,{f=e,tilt=(k-1)*math.pi/3})
     end
    end

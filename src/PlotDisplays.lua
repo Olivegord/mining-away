@@ -51,7 +51,7 @@ local function word(anchor,text,color,size,lift)
  local t=Instance.new('TextLabel')
  t.Size=UDim2.fromScale(1,1);t.BackgroundTransparency=1;t.Text=text;t.TextColor3=color
  t.FontFace=FONT;t.TextSize=size;t.Parent=gui
- local s=Instance.new('UIStroke');s.Color=PD.INK;s.Thickness=2;s.LineJoinMode=Enum.LineJoinMode.Miter;s.Parent=t
+ local s=Instance.new('UIStroke');s.Color=PD.INK;s.Thickness=1.5;s.Transparency=.12;s.LineJoinMode=Enum.LineJoinMode.Round;s.Parent=t
  return gui
 end
 

@@ -6096,7 +6096,7 @@ function scene.testBedBuild(B)
  for i,line in ipairs({{'TEST GEODES',34,Color3.new(1,1,1)},{'Studio only  ·  rope one with E',18,Color3.fromRGB(255,204,51)}}) do
   local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Size=UDim2.new(1,0,0,i==1 and 38 or 24);t.Position=UDim2.fromOffset(0,i==1 and 0 or 38)
   t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy);t.TextSize=line[2];t.TextColor3=line[3];t.Text=line[1]
-  local ink=Instance.new('UIStroke');ink.Color=Color3.fromRGB(34,24,44);ink.Thickness=i==1 and 3 or 2;ink.LineJoinMode=Enum.LineJoinMode.Miter;ink.Parent=t
+  local ink=Instance.new('UIStroke');ink.Color=Color3.fromRGB(34,24,44);ink.Thickness=i==1 and 2 or 1.5;ink.LineJoinMode=Enum.LineJoinMode.Round;ink.Parent=t
   t.Parent=gui
  end
  for i,socket in ipairs(T.sockets) do

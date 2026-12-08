@@ -43,7 +43,7 @@ local function gradient(o,top,bottom)
  return g
 end
 local function outline(o,thick)
- local s=Instance.new('UIStroke');s.Color=INK;s.Thickness=thick or 2;s.LineJoinMode=Enum.LineJoinMode.Miter
+ local s=Instance.new('UIStroke');s.Color=INK;s.Thickness=math.max(1.25,(thick or 2)*.7);s.LineJoinMode=Enum.LineJoinMode.Round
  s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;s.Parent=o
  return s
 end

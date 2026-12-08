@@ -148,7 +148,7 @@ return function(GV,Nodes,Mods,ModFX)
   return f
  end
  local function ink(o,thick)
-  local s=Instance.new('UIStroke');s.Name='Ink';s.Color=INK;s.Thickness=thick or 2;s.LineJoinMode=Enum.LineJoinMode.Miter;s.Parent=o
+  local s=Instance.new('UIStroke');s.Name='Ink';s.Color=INK;s.Thickness=math.max(1.25,(thick or 2)*.7);s.Transparency=.12;s.LineJoinMode=Enum.LineJoinMode.Round;s.Parent=o
   return s
  end
  -- A floating word: heavy, outlined in ink, no box (Flat.label).
@@ -728,7 +728,8 @@ return function(GV,Nodes,Mods,ModFX)
    local at=(f.AbsolutePosition+f.AbsoluteSize*.5)/sc
    local side=math.max(f.AbsoluteSize.X,f.AbsoluteSize.Y)/sc
    ring.Position=UDim2.fromOffset(at.X,at.Y);ring.Size=UDim2.fromOffset(side,side);ring.Rotation=0;ring.ZIndex=8;ring.Parent=ui.gui
-   local stroke=Instance.new('UIStroke');stroke.Color=(g.luckX or 1)>=16 and LUCK or LEAF[2];stroke.Thickness=8;stroke.LineJoinMode=Enum.LineJoinMode.Miter;stroke.Parent=ring
+   local stroke=Instance.new('UIStroke');stroke.Color=(g.luckX or 1)>=16 and LUCK or LEAF[2];stroke.Thickness=6;stroke.LineJoinMode=Enum.LineJoinMode.Round;stroke.Parent=ring
+   do local c=Instance.new('UICorner');c.CornerRadius=UDim.new(.26,0);c.Parent=ring end
    local grow=TweenInfo.new(.7,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
    TweenService:Create(ring,grow,{Size=UDim2.fromOffset(side*4.5,side*4.5),Rotation=i%2==0 and 12 or -12}):Play()
    TweenService:Create(stroke,grow,{Transparency=1,Thickness=2}):Play()

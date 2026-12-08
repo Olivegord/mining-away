@@ -45,7 +45,7 @@ local B={}
 local W,H=1920,1080
 local BONE=Color3.fromRGB(246,244,243)
 local SOOT=Color3.fromRGB(78,73,72)
-local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
+local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold) -- (Soft, Dec 7)
 local BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local INK=Color3.fromRGB(24,22,30)
 local WHITE=Color3.new(1,1,1)
@@ -101,6 +101,8 @@ local function onMesh(flat,mesh,fallback) return flat and flat.ON_MESH[mesh] or 
 -- the Dec 6 PLAY that stood there in outline.) ink, drop: canvas px.
 -- Returns every label, the face last; `say` sets them all.
 local function inked(parent,name,font,size,color,props,ink,drop)
+ -- (Soft, Dec 7: a thinner edge and no drop under the words.)
+ ink=math.max(1.5,ink*.6);drop=0
  local labels={}
  local z=(parent:IsA('GuiObject') and parent.ZIndex or 1)+2
  local function copy(n,c,dx,dy,zi)
@@ -227,14 +229,20 @@ local function build(pg)
  local percent=inked(loader,'Percent',HEAVY,40,WHITE,{Position=UDim2.fromOffset(COL-200,0),Size=UDim2.fromOffset(200,48),TextXAlignment=Enum.TextXAlignment.Right},4,5)
  local bar=Instance.new('CanvasGroup');bar.Name='Bar';bar.Position=UDim2.fromOffset(0,BAR_Y);bar.Size=UDim2.fromOffset(COL,BAR_H)
  bar.BackgroundColor3=INK;bar.BorderSizePixel=0;bar.ZIndex=3;bar.Parent=loader
+ -- (Soft, Dec 7: a pill, its bed a pill, and the fill a pill whose end is
+ -- round too: a CanvasGroup clips to its own corner.)
+ local function pill(o) local c=Instance.new('UICorner');c.Name='Round';c.CornerRadius=UDim.new(1,0);c.Parent=o end
+ pill(bar)
  local bed=Instance.new('Frame');bed.Name='Bed';bed.Position=UDim2.fromOffset(EDGE,EDGE);bed.Size=UDim2.fromOffset(COL-EDGE*2,BAR_H-EDGE*2)
  bed.BackgroundColor3=SKY:Lerp(INK,.72);bed.BorderSizePixel=0;bed.ZIndex=3;bed.Parent=bar
- local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromOffset(0,BAR_H-EDGE*2);fill.BackgroundTransparency=1;fill.BorderSizePixel=0
- fill.ClipsDescendants=true;fill.ZIndex=4;fill.Parent=bed
+ pill(bed)
+ local fill=Instance.new('CanvasGroup');fill.Name='Fill';fill.Size=UDim2.fromOffset(0,BAR_H-EDGE*2);fill.BackgroundTransparency=1;fill.BorderSizePixel=0
+ fill.ZIndex=4;fill.Parent=bed
+ pill(fill)
  do
   local face=Instance.new('Frame');face.Name='Face';face.Size=UDim2.fromOffset(COL-EDGE*2,BAR_H-EDGE*2);face.BackgroundColor3=GO;face.BorderSizePixel=0
   face.ZIndex=4;face.Parent=fill
-  if flat then flat.vivid(face,GO,true);flat.depth(face,{color=GO,outline=false,side=10,tile=150,dots=.4}) end
+  if flat then flat.vivid(face,GO,true);flat.depth(face,{color=GO,tile=150,dots=.4}) end
  end
  table.insert(loading,bar)
  for _,t in ipairs(status) do table.insert(loading,t) end
@@ -256,7 +264,7 @@ local function build(pg)
  -- as it leaves: `depthShown`.)
  local depth,drops=nil,{}
  if flat and flat.depth then
-  depth=flat.depth(button,{color=flat.MESH_BASE.mint,outline=4})
+  depth=flat.depth(button,{color=flat.MESH_BASE.mint})
   for _,l in ipairs({playLabel,hint}) do local d=flat.depthText(l);if d then table.insert(drops,d) end end
  end
  gui.Parent=pg

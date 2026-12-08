@@ -14,7 +14,7 @@ local Orders=Shops.Orders
 local V={}
 V.WIDTH=248
 V.BAR=180
-V.TASK=30
+V.TASK=34
 V.MAX_OPEN=3 -- orders under way shown at once with MORE open
 local GOLD=Flat.VIVID.cash
 local SKY=Flat.VIVID.sky
@@ -70,21 +70,21 @@ function V.new(o: any)
    if not done and shown>=V.MAX_OPEN then continue end
    if not done then shown+=1 end
    local def=entry.def
-   words(def.title,20,def.daily and SKY or GOLD,y,26);y+=28
+   words(def.title,22,def.daily and SKY or GOLD,y,28);y+=30
    -- (Playtest, Dec 6: nothing said what an order pays until it was done.)
    if not done then
     local reward=def.reward or {}
     local pays=reward.cash and Flat.money(reward.cash) or ''
     local item=reward.item and Shops.Items.ITEMS[reward.item]
     if item then pays=pays..(pays~='' and '  +  ' or '')..(reward.count or 1)..' '..item.short end
-    if pays~='' then words(pays,15,GOLD,y,20);y+=22 end
+    if pays~='' then words(pays,17,GOLD,y,22);y+=24 end
    end
    if done then
     local reward=def.reward or {}
     local text='CLAIM $'..tostring(reward.cash or 0)
     local key=entry.key
-    local claim=Flat.button(body,{size=UDim2.fromOffset(V.BAR,40),pos=UDim2.fromOffset(V.WIDTH-V.BAR,y),color=GO,mesh='mint',
-     text=text,textSize=20,textColor=Flat.C.coal,onClick=function(self)
+    local claim=Flat.button(body,{size=UDim2.fromOffset(V.BAR,48),pos=UDim2.fromOffset(V.WIDTH-V.BAR,y),color=GO,mesh='mint',
+     text=text,textSize=22,textColor=Flat.C.coal,onClick=function(self)
       self.set('...',nil,nil,false)
       o.send('ClaimOrder',{key=key})
      end})
@@ -94,7 +94,7 @@ function V.new(o: any)
      claim.root.Position=UDim2.fromOffset(V.WIDTH-V.BAR,y+10)
      Flat.tween(claim.root,.28,{Position=UDim2.fromOffset(V.WIDTH-V.BAR,y)},Enum.EasingStyle.Back,Enum.EasingDirection.Out)
     end
-    y+=48
+    y+=56
    else
     -- (Owner, Dec 3: "still tiny text ... the quest bars could be taller, as
     -- there is plenty of verticle space".) A task is one tall bar: its words
@@ -107,22 +107,28 @@ function V.new(o: any)
      -- task is one purchase, so it reads 0/1 and then 1/1.)
      local shownHave,shownN=have,task.n
      if task.kind=='depth' then shownHave,shownN=full and 1 or 0,1 end
-     local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.WIDTH,V.TASK),Position=UDim2.fromOffset(0,y),BackgroundTransparency=.35,ClipsDescendants=true})
-     if shownHave>0 then Flat.block(track,full and GO or Color3.fromRGB(40,170,96),{Size=UDim2.new(shownHave/shownN,0,1,0)}) end
-     Flat.text(track,task.text,16,WHITE,{FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-90,1,0),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=track.ZIndex+2})
-     Flat.text(track,string.format('%d/%d',shownHave,shownN),16,WHITE,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(1,-90,0,0),Size=UDim2.fromOffset(80,V.TASK),ZIndex=track.ZIndex+2})
+     -- (Soft, Dec 7: the bar is a pill and so is its fill, which shares its
+     -- left end; the words are bigger.)
+     local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.WIDTH,V.TASK),Position=UDim2.fromOffset(0,y),BackgroundTransparency=.35})
+     Flat.round(track,'pill')
+     if shownHave>0 then
+      local fill=Flat.block(track,full and GO or Color3.fromRGB(40,170,96),{Size=UDim2.new(shownHave/shownN,0,1,0)})
+      Flat.round(fill,'pill')
+     end
+     Flat.text(track,task.text,18,WHITE,{FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(14,0),Size=UDim2.new(1,-84,1,0),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=track.ZIndex+2})
+     Flat.text(track,string.format('%d/%d',shownHave,shownN),18,WHITE,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(1,-82,0,0),Size=UDim2.fromOffset(68,V.TASK),ZIndex=track.ZIndex+2})
      y+=V.TASK+6
     end
     y+=6
    end
   end
   if open==0 then
-   words(state.story>#Orders.STORY and 'All done today' or 'No orders',16,WHITE,y,24);y+=26
+   words(state.story>#Orders.STORY and 'All done today' or 'No orders',18,WHITE,y,26);y+=28
   end
   if open>1 then
-   Flat.button(body,{size=UDim2.fromOffset(72,26),pos=UDim2.fromOffset(V.WIDTH-72,y),color=Flat.C.coal,text=folded and 'MORE' or 'LESS',textSize=13,
+   Flat.button(body,{size=UDim2.fromOffset(84,32),pos=UDim2.fromOffset(V.WIDTH-84,y),color=Flat.C.coal,text=folded and 'MORE' or 'LESS',textSize=16,
     onClick=function() folded=not folded;render() end})
-   y+=30
+   y+=36
   end
   height=y
  end
@@ -139,9 +145,9 @@ function V.new(o: any)
   local title,cash=string.match(raw,'^(.-)|(%d+)|')
   if not title then return end
   local pop=Flat.new('Frame',gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.34,0),Size=UDim2.fromOffset(600,120)})
-  local name=Flat.label(pop,string.upper(title),46,WHITE,{Size=UDim2.new(1,0,0,56)})
+  local name=Flat.label(pop,string.upper(title),50,WHITE,{Size=UDim2.new(1,0,0,60)})
   Flat.shine(name,GOLD)
-  local pay=Flat.label(pop,'ORDER DONE  +$'..cash,24,GOLD,{Size=UDim2.new(1,0,0,30),Position=UDim2.fromOffset(0,60)})
+  local pay=Flat.label(pop,'ORDER DONE  +$'..cash,28,GOLD,{Size=UDim2.new(1,0,0,34),Position=UDim2.fromOffset(0,64)})
   local grow=Instance.new('UIScale');grow.Scale=.6;grow.Parent=pop
   Flat.tween(grow,.22,{Scale=1},Enum.EasingStyle.Back,Enum.EasingDirection.Out)
   task.delay(1.5,function()
