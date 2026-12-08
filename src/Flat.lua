@@ -212,7 +212,7 @@ F.TAG_ALPHA=.42
 -- of it, so it still reads on the glass.
 F.TAG_INK={ink=Color3.fromRGB(30,29,34),gold=Color3.fromRGB(160,104,0),go=Color3.fromRGB(22,132,66),
  strain=Color3.fromRGB(196,44,44),grey=Color3.fromRGB(118,114,110)}
-function F.tagPad(size) return math.max(5,math.floor(size*.3+.5)) end
+function F.tagPad(size) return math.max(4,math.floor(size*.22+.5)) end
 function F.tagRadius(size) return math.clamp(math.floor(size*.22+.5),4,7) end
 -- A big number with its unit in grey, a little smaller (rich text).
 function F.figure(value,unit,size)
