@@ -1,3 +1,15 @@
+## December 7 (soft UI) — the reference vibe: rounded, hairlines, pill meters, no halos; important things big, decoration tiny
+
+With five reference images (a pale panel with neon glows, blurred blobs and line art; a globe ringed by glassy arc sliders; outlined rounded isometric cards with small outlined label chips on leader lines; a gradient slab; "User Research" gradient pill bars split by a marker with a small triangle, big thin numbers with a grey %, a green chip):
+
+"here is the vibe of the ui i am going for. work on implementing while keeping elements that make sense, minimal, good vibes, adn still roblox"
+
+Then: "show me the current kit examples". After the kit board (`docs/review/media/dec7-soft-ui/kit-preview-1.jpg`):
+
+"i like this. however, the bg shadow is very ugly. fix that and then i think this is good. also make sure that any important elements are all large. you can have tiny decorative elements, but make sure they are -- tiny......"
+
+Read: the square rule of Nov 26 is over. Surfaces are softly rounded (pills for long low things), edged with hairlines, and meters are split gradient pills with a small gap and a tiny marker. Nothing glows, halos or casts a shadow behind anything (the kit's glows and blobs are gone). Two sizes only: what you read or press is big, decoration (markers, leader lines, tiny labels, dots) is truly tiny. Mesh gradients, meaning colours, Builder Sans and floating words with an ink edge stay; the words are Bold now, the edges thinner.
+
 ## December 7 (meteors) — they streak across the sky and land at an angle; held chunks fill the ground again; a fountain from the meteorite; calmer blue arcs
 
 "ok when i mean the segments are cut up and floating, when -- in the blue for example -- they go back, they should fill the ground, tehse segments. there should also be more particles coming from the center of the metteorite to signify there is somethign there. the blue beams should also be less agressive and smaller adn change less frequently."
