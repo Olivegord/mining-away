@@ -45,9 +45,13 @@ function V.new(o: any)
  local hosted=false
  local height,ready=0,0
  local render
+ -- (Owner, Dec 7 later: each line on a small see-through glass tag, dark
+ -- words, no outline; a colour that means something tints the glass.)
  local function words(text: string,size: number,color: Color3,y: number,h: number): TextLabel
-  return Flat.label(body,text,size,color,{Size=UDim2.fromOffset(V.WIDTH,h),Position=UDim2.fromOffset(0,y),
+  local t=Flat.label(body,text,size,color,{Size=UDim2.fromOffset(V.WIDTH,h),Position=UDim2.fromOffset(0,y),
    TextXAlignment=Enum.TextXAlignment.Right,TextTruncate=Enum.TextTruncate.AtEnd})
+  Flat.tag(t,{tint=color~=WHITE and color or nil})
+  return t
  end
  local shownDone: {[string]:boolean}={}
  render=function()
@@ -70,14 +74,14 @@ function V.new(o: any)
    if not done and shown>=V.MAX_OPEN then continue end
    if not done then shown+=1 end
    local def=entry.def
-   words(def.title,22,def.daily and SKY or GOLD,y,28);y+=30
+   words(def.title,22,def.daily and SKY or GOLD,y,28);y+=32
    -- (Playtest, Dec 6: nothing said what an order pays until it was done.)
    if not done then
     local reward=def.reward or {}
     local pays=reward.cash and Flat.money(reward.cash) or ''
     local item=reward.item and Shops.Items.ITEMS[reward.item]
     if item then pays=pays..(pays~='' and '  +  ' or '')..(reward.count or 1)..' '..item.short end
-    if pays~='' then words(pays,17,GOLD,y,22);y+=24 end
+    if pays~='' then words(pays,17,GOLD,y,22);y+=27 end
    end
    if done then
     local reward=def.reward or {}

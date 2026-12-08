@@ -78,6 +78,14 @@ local function text(parent: Instance, name: string, x: number, y: number, w: num
  t.ZIndex=parent:IsA('GuiObject') and parent.ZIndex+1 or 2; t.Parent=parent
  return t
 end
+-- (Owner, Dec 7 later: words on the world sit on small see-through glass
+-- tags, dark, no outline: Flat.tag. TI: the dark shades that read on one.)
+local TI={ink=Color3.fromRGB(30,29,34),gold=Color3.fromRGB(160,104,0),go=Color3.fromRGB(22,132,66),strain=Color3.fromRGB(196,44,44)}
+local function tag(self: any, label: GuiObject, o: any?): any
+ local F=self and self.flat
+ if F and F.tag then return F.tag(label,o) end
+ return nil
+end
 -- (Soft, Dec 7: rounded; 'pill' or px.)
 local function round(o: GuiObject, r: any): UICorner
  local c=o:FindFirstChild('Round') :: UICorner?
@@ -314,10 +322,10 @@ function HUD.new(refs: any)
    -- stays only as the unseen target sale credits fly into.)
    value.Position=UDim2.fromOffset(0,0);value.Size=UDim2.fromOffset(WIDTH,48);value.TextSize=46;value.FontFace=HEAVY
    value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=V.white;value.Text='0'
-   value.TextStrokeTransparency=1;ink(value,3)
+   value.TextStrokeTransparency=1;tag(self,value)
    coin.BackgroundTransparency=1
    local gain=text(row,'Gain',WIDTH-100,0,100,52,20,V.go);gain.TextXAlignment=Enum.TextXAlignment.Right;gain.FontFace=HEAVY;gain.TextTransparency=1
-   ink(gain,2)
+   tag(self,gain,{color=TI.go})
    entry.coin=coin;entry.gain=gain;entry.shown=0;entry.gainAmount=0;entry.gainAt=-10
   end
   self.wallets[i]=entry
@@ -340,10 +348,11 @@ function HUD.new(refs: any)
  self.cargo=frame(self.topBar,'CargoCounter',C.panel);plain(self.cargo)
  -- (No "Bag" word: owner, Nov 29 later.)
  -- What the bag would sell for now (marks included): the reason to go sell.
- self.worth=text(self.cargo,'Worth',0,0,140,24,20,V.white);self.worth.FontFace=HEAVY;ink(self.worth,3)
+ self.worth=text(self.cargo,'Worth',0,0,140,24,20,V.white);self.worth.FontFace=HEAVY;tag(self,self.worth)
  refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=HEAVY
  refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText,3);refs.cargoText.TextSize=24
  refs.cargoText.TextXAlignment=Enum.TextXAlignment.Center;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
+ tag(self,refs.cargoText)
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
  self.bagCells=Cells.new()
@@ -371,16 +380,15 @@ function HUD.new(refs: any)
  self.sellArrow=text(self.cargo,'SellDirection',0,34,18,22,18,V.luck);ink(self.sellArrow)
  self.sellArrow.Text='▲';self.sellArrow.TextXAlignment=Enum.TextXAlignment.Center
  self.battery=frame(refs.resources,'BatteryCounter',C.panel);plain(self.battery);self.battery.Visible=false
- do local cap=text(self.battery,'Caption',0,0,90,28,18,V.white);cap.Text='Power';cap.FontFace=HEAVY;ink(cap) end
+ do local cap=text(self.battery,'Caption',0,0,90,28,18,V.white);cap.Text='Power';cap.FontFace=HEAVY;tag(self,cap) end
  self.batteryValue=text(self.battery,'Charge',WIDTH-110,0,110,28,18,C.text);self.batteryValue.TextXAlignment=Enum.TextXAlignment.Right;self.batteryValue.FontFace=HEAVY
- ink(self.batteryValue)
+ tag(self,self.batteryValue)
  -- The Drones list (owner, Nov 29 later: "below the bag, also add a smaller
  -- ui that says drones. that shows each of your drones battery life, how
  -- full theyre storage is. everything that you need to see that may not be
  -- shown. sort it with headings by types of shells"). HUD:updateDrones.
  self.dronePanel=frame(refs.resources,'DronePanel',C.panel);plain(self.dronePanel);self.dronePanel.BackgroundTransparency=1
- self.droneTitle=text(self.dronePanel,'Title',0,0,WIDTH,22,17,V.white);self.droneTitle.Text='Drones';self.droneTitle.FontFace=HEAVY
- do local s=ink(self.droneTitle,1.5);s.Transparency=.45 end
+ self.droneTitle=text(self.dronePanel,'Title',0,0,WIDTH,22,17,TI.ink);self.droneTitle.Text='Drones';self.droneTitle.FontFace=HEAVY
  self.droneHeads={};self.droneRows={}
  do -- The arrow: folds the rows away and brings them back (the title too).
   -- (Owner, Nov 30 later: "the arrow should not be a dropdown, but a move
@@ -389,11 +397,15 @@ function HUD.new(refs: any)
   -- tab at the edge that brings the sheet back.
   local sheet=frame(self.dronePanel,'Sheet',V.ink);sheet.BackgroundTransparency=1;sheet.Size=UDim2.fromScale(1,1)
   self.droneSheet=sheet;self.droneSlide=0
+  -- (Dec 7 later: one see-through glass card behind the whole list, sized
+  -- to it, in place of an outline on every word.)
+  local glass=frame(sheet,'Glass',Color3.fromRGB(250,249,247));glass.BackgroundTransparency=.42;glass.ZIndex=sheet.ZIndex
+  glass.Visible=false;round(glass,7);self.droneGlass=glass
   self.droneTitle.Parent=sheet;self.droneTitle.Size=UDim2.fromOffset(58,22);self.droneTitle.ZIndex=sheet.ZIndex+1
   local arrow=text(self.dronePanel,'Arrow',60,0,20,22,14,V.white);arrow.FontFace=HEAVY;arrow.TextXAlignment=Enum.TextXAlignment.Center
   arrow.ZIndex=sheet.ZIndex+2
-  do local st=ink(arrow,1.2);st.Transparency=.45 end
   arrow.Text='\u{25C0}'
+  tag(self,arrow)
   self.droneToggle=arrow
   local b=Instance.new('TextButton');b.Name='FoldDrones';b.BackgroundTransparency=1;b.BorderSizePixel=0
   b.Position=UDim2.fromOffset(-12,-11);b.Size=UDim2.fromOffset(44,44);b.Text='';b.AutoButtonColor=false;b.ZIndex=arrow.ZIndex+1
@@ -434,7 +446,9 @@ function HUD.new(refs: any)
    -- (Drawn at 28 by 24 and shown larger: the mark fills the button's top.)
    F.new('UIScale',art,{Scale=1.55})
    local e={key=key,button=b,right=right,extra=draw(art,tone)}
-   F.text(b.root,word,16,tone,{FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-6),Size=UDim2.new(1,0,0,18),ZIndex=b.root.ZIndex+2})
+   -- (Owner, Dec 7 later: "for the reset buttons, to show heirarchy make it
+   -- bold and black".)
+   F.text(b.root,word,16,TI.ink,{FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold),TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-6),Size=UDim2.new(1,0,0,18),ZIndex=b.root.ZIndex+2})
    -- (Open: a rule along its foot. Something to collect: a green square.)
    -- (Soft, Dec 7: a short pill under the word while open; a small round dot.)
    e.mark=F.block(b.root,tone,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-2),Size=UDim2.fromOffset(28,3),ZIndex=b.root.ZIndex+3,Visible=false})
@@ -476,13 +490,15 @@ function HUD.new(refs: any)
   -- buttons carry the word TEST.)
   for _,k in ipairs({'tutorial','loadout'}) do
    local root=self.menuBy[k].button.root
-   F.label(root,'TEST',11,V.white,{AnchorPoint=Vector2.new(0,0),Position=UDim2.fromOffset(4,2),Size=UDim2.fromOffset(34,12),TextXAlignment=Enum.TextXAlignment.Left,ZIndex=root.ZIndex+4})
+   -- (A tiny tag, well inside the tile's rounded corner.)
+   local t=F.label(root,'TEST',11,V.white,{AnchorPoint=Vector2.new(0,0),Position=UDim2.fromOffset(13,8),Size=UDim2.fromOffset(34,12),TextXAlignment=Enum.TextXAlignment.Left,ZIndex=root.ZIndex+5})
+   tag(self,t,{alpha=.15})
   end
  end
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
- do local cap=text(self.growth,'Caption',0,0,98,24,18,V.white);cap.Text='Next drone';cap.FontFace=HEAVY;ink(cap) end
+ do local cap=text(self.growth,'Caption',0,0,98,24,18,V.white);cap.Text='Next drone';cap.FontFace=HEAVY;tag(self,cap) end
  self.growthValue=text(self.growth,'Progress',WIDTH-90,0,90,24,18,C.text);self.growthValue.TextXAlignment=Enum.TextXAlignment.Right;self.growthValue.FontFace=HEAVY
- ink(self.growthValue)
+ tag(self,self.growthValue)
  self.growthTrack=frame(self.growth,'Track',V.ink);self.growthTrack.BackgroundTransparency=.45;self.growthTrack.Position=UDim2.fromOffset(0,26)
  self.growthFill=frame(self.growthTrack,'Fill',C.stone);self.growthFill.Size=UDim2.fromScale(0,1)
  -- Dig Cube: how deep you are and which ore that layer holds (deeper pays more).
@@ -495,7 +511,7 @@ function HUD.new(refs: any)
  for _,button in {refs.recall,refs.evade} do
   button.Parent=self.dock;plain(button);button.Active=true;button.TextSize=16;button.FontFace=MONO_BOLD
   button.TextXAlignment=Enum.TextXAlignment.Left;button.TextStrokeTransparency=1
-  button.FontFace=HEAVY;button.TextSize=18;button.TextColor3=V.white;ink(button)
+  button.FontFace=HEAVY;button.TextSize=18;button.TextColor3=TI.ink;tag(self,button)
  end
  refs.unload.Visible=false;refs.test.Visible=false;refs.context.Visible=false
  self.connection=UIS.LastInputTypeChanged:Connect(function(input) self.input=input end)
@@ -944,9 +960,9 @@ function HUD:stepBiome(now: number)
    local list=Instance.new('UIListLayout');list.FillDirection=Enum.FillDirection.Horizontal;list.VerticalAlignment=Enum.VerticalAlignment.Center
    list.SortOrder=Enum.SortOrder.LayoutOrder;list.Padding=UDim.new(0,10);list.Parent=row
    local name=text(row,'Name',0,0,0,48,26,V.white);name.FontFace=HEAVY;name.AutomaticSize=Enum.AutomaticSize.X;name.TextTruncate=Enum.TextTruncate.None;name.LayoutOrder=1
-   ink(name,3)
+   tag(self,name)
    local tier=text(row,'Tier',0,0,0,48,18,V.white);tier.FontFace=HEAVY;tier.AutomaticSize=Enum.AutomaticSize.X;tier.TextTruncate=Enum.TextTruncate.None;tier.LayoutOrder=2
-   ink(tier,2)
+   tag(self,tier)
    title.gui=g;title.swatch=swatch;title.plate=plate;title.row=row;title.name=name;title.tier=tier
    self.biomeTitle=title
   end
@@ -954,7 +970,7 @@ function HUD:stepBiome(now: number)
   title.tier.Text=tostring(lp:GetAttribute('MA_BiomeTier') or '')
   local color=lp:GetAttribute('MA_BiomeColor')
   title.swatch.BackgroundColor3=typeof(color)=='Color3' and strong(color) or C.bone
-  title.tier.TextColor3=typeof(color)=='Color3' and strong(color):Lerp(V.white,.15) or V.white
+  title.tier.TextColor3=typeof(color)=='Color3' and strong(color):Lerp(TI.ink,.4) or TI.ink
  end
  if not title then return end
  local age=now-(self.biomeAt or -100)
@@ -1041,7 +1057,7 @@ function HUD:animate(dt)
   entry.gain.TextTransparency=entry.gainAmount>0 and math.clamp((age-1.1)/.5,0,1) or 1
   -- Just after the number (TextBounds is on screen, so drawn CARD_SCALE
   -- larger), and its outline fades with it (it stayed as a dark smudge).
-  entry.gain.Position=UDim2.fromOffset(math.floor(entry.value.TextBounds.X/(self.uiScale or CARD_SCALE)+14),reduced and 4 or math.floor(4-6*math.clamp(age/1.6,0,1)+.5))
+  entry.gain.Position=UDim2.fromOffset(math.floor(entry.value.TextBounds.X/(self.uiScale or CARD_SCALE)+30),reduced and 4 or math.floor(4-6*math.clamp(age/1.6,0,1)+.5))
   entry.gain.TextXAlignment=Enum.TextXAlignment.Left
   local gainInk=entry.gain:FindFirstChild('Ink')
   if gainInk and gainInk:IsA('UIStroke') then gainInk.Transparency=entry.gain.TextTransparency end
@@ -1414,7 +1430,7 @@ function HUD:animate(dt)
  local shown=math.floor((busy and num.x or live)+.5)
  local text=t.limitless and comma(shown) or string.format('%d/%d',shown,t.capacity)
  if label.Text~=text then label.Text=text end
- label.TextColor3=(full and V.luck or V.white):Lerp(COUNT_GREY,num.grey)
+ label.TextColor3=(full and TI.gold or TI.ink):Lerp(COUNT_GREY,num.grey)
  local pop=label:FindFirstChild('Pop') :: UIScale?
  if not pop then local made=Instance.new('UIScale');made.Name='Pop';made.Parent=label;pop=made end
  ;(pop :: UIScale).Scale=math.max(.5,num.pop.x)
@@ -1622,10 +1638,9 @@ local function pipRow(parent: Instance): {any}
 end
 local function smallNumber(parent: Instance,name: string): TextLabel
  local n=Instance.new('TextLabel');n.Name=name;n.BackgroundTransparency=1
- n.Size=UDim2.fromOffset(44,PIP);n.TextSize=15;n.FontFace=NUM_FONT;n.TextColor3=V.white
- -- (Owner, Dec 1: "make hud readible". Plain 12 px numbers vanished on
- -- bright ground; a faint thin ink edge keeps them quiet but legible.)
- do local st=ink(n,1);st.Transparency=.45 end
+ n.Size=UDim2.fromOffset(44,PIP);n.TextSize=15;n.FontFace=NUM_FONT;n.TextColor3=TI.ink
+ -- (Owner, Dec 1: "make hud readible". Since Dec 7 later they are dark on
+ -- the list's glass card, no edge.)
  n.TextXAlignment=Enum.TextXAlignment.Left;n.TextYAlignment=Enum.TextYAlignment.Center;n.Text=''
  n.ZIndex=(parent:IsA('GuiObject') and parent.ZIndex or 1)+1;n.Parent=parent
  return n
@@ -1699,10 +1714,8 @@ function HUD:updateDrones(world: Instance,width: number): number
    local row=self.droneRows[rows]
    if not row then
     local f=frame(self.droneSheet,'Shell',V.ink);f.BackgroundTransparency=1
-    local name=text(f,'Name',0,0,ROW_NAME_W,ROW_H,DRONE_NAME,V.white);name.FontFace=HEAVY;name.TextTruncate=Enum.TextTruncate.None
-    do local st=ink(name,1.5);st.Transparency=.35 end
-    local count=text(f,'Count',0,0,30,ROW_H,14,V.white);count.FontFace=NUM_FONT
-    do local st=ink(count,1);st.Transparency=.45 end
+    local name=text(f,'Name',0,0,ROW_NAME_W,ROW_H,DRONE_NAME,TI.ink);name.FontFace=HEAVY;name.TextTruncate=Enum.TextTruncate.None
+    local count=text(f,'Count',0,0,30,ROW_H,14,TI.ink);count.FontFace=NUM_FONT
     local bar=frame(f,'Bars',V.ink);bar.BackgroundTransparency=1
     local pips=pipRow(bar)
     local line=frame(bar,'Hold',V.ink);line.BackgroundTransparency=.55
@@ -1754,7 +1767,7 @@ function HUD:updateDrones(world: Instance,width: number): number
    end
    local says=clock<(row.describeUntil or 0)
    row.battN.Text=(says and 'battery ' or '')..string.format('%d%%',math.floor(battery*100+.5))
-   row.battN.TextColor3=low and LOW_TOP or V.white
+   row.battN.TextColor3=low and TI.strain or TI.ink
    row.line.Visible=hasStore
    row.storeN.Visible=hasStore and num~=nil
    row.storeN.Text=(says and num and HUD.STORE_WORD[g.key] or '')..(num or '')
@@ -1762,9 +1775,10 @@ function HUD:updateDrones(world: Instance,width: number): number
     local c=STORE[g.key] or V.white
     row.lineFill.Size=UDim2.fromScale(math.clamp(store/stored,0,1),1)
     row.lineG.Color=ColorSequence.new(c:Lerp(V.white,.35),c)
-    row.storeN.TextColor3=c:Lerp(V.white,.35)
+    row.storeN.TextColor3=c:Lerp(TI.ink,.45)
     row.storeN.Position=UDim2.fromOffset(PIPS_W+6+nameWidth(row.battN.Text,15)+8,0)
    end
+   row.numW=PIPS_W+6+nameWidth(row.battN.Text,15)+(row.storeN.Visible and 8+nameWidth(row.storeN.Text,15) or 0)
    y+=rowH+ROW_GAP
   end
  end
@@ -1775,9 +1789,18 @@ function HUD:updateDrones(world: Instance,width: number): number
  end
  -- (Owner, Nov 30 later: "remove the space between the text and the
  -- bars".) The bars start just after the longest name, in one column.
+ local barsW=0
  for i=1,rows do
   local row=self.droneRows[i]
   row.bars.Position=UDim2.fromOffset(nameW+NAME_GAP,row.barY or 0)
+  barsW=math.max(barsW,row.numW or PIPS_W)
+ end
+ -- The glass card: just round the title and the rows, a little padding.
+ if self.droneGlass then
+  local glass=self.droneGlass
+  glass.Visible=rows>0
+  glass.Position=UDim2.fromOffset(-8,-4)
+  glass.Size=UDim2.fromOffset(math.max(nameWidth('Drones',17)+4,nameW+NAME_GAP+barsW)+16,y-ROW_GAP+8)
  end
  -- Folded away (the sheet all the way off): only the arrow's line is kept.
  if total>0 and not open and (self.droneSlide or 0)>.98 then return 0 end
@@ -1841,7 +1864,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
     if not entry.started and p then entry.started=true;entry.shown=balance end
     entry.target=balance
     entry.tile.Size=UDim2.fromOffset(width,moneyHeight);entry.tile.Position=UDim2.fromOffset(0,0);shown+=1
-    entry.value.TextColor3=V.white:Lerp(V.go,pulse*.6)
+    entry.value.TextColor3=TI.ink:Lerp(TI.go,pulse*.8)
    else
     entry.tile.Size=UDim2.fromOffset(width,rowHeight);table.insert(extra,entry)
     local value=balance/100
@@ -1969,8 +1992,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   -- The guidance line floats in gold, outlined.
   for _,v in self.selectorStatus:GetChildren() do if v:IsA('UIGradient') or v:IsA('UICorner') then v:Destroy() end end
   self.selectorStatus.BackgroundTransparency=1
-  ink(self.selectorStatus,2)
   local statusPad=Instance.new('UIPadding');statusPad.PaddingLeft=UDim.new(0,10);statusPad.Parent=self.selectorStatus
+  tag(self,self.selectorStatus)
  end
  self.moneyStrip.Visible=shown>0
  self.moneyStrip.Size=UDim2.fromOffset(width+pad*2,moneyHeight+pad+2)
@@ -2003,7 +2026,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  if growthVisible then
   local fraction=math.clamp((growth.earnings or 0)/math.max(1,growth.saleRequired),0,1)
   self.growthValue.Text=growth.eligible and 'Ready' or tostring(math.floor(fraction*100))..'%'
-  self.growthValue.TextColor3=growth.eligible and V.luck or V.white
+  self.growthValue.TextColor3=growth.eligible and TI.gold or TI.ink
   self.growthTrack.Size=UDim2.fromOffset(width,4)
   self.growthFill.Size=UDim2.fromScale(growth.eligible and 1 or fraction,1)
   if self.flat and not self.growthLinear then
@@ -2013,7 +2036,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  end
  local charge=math.floor(100*activity.battery/math.max(1,activity.maxBattery)+.5)
  self.batteryValue.Text=activity.charging>0 and activity.charging..' charging' or activity.docking>0 and 'Docking' or charge..'%'
- self.batteryValue.TextColor3=activity.charging>0 and V.go or charge<25 and V.luck or V.white
+ self.batteryValue.TextColor3=activity.charging>0 and TI.go or charge<25 and TI.gold or TI.ink
  -- (Owner, Nov 30 later: "make the 6/300 text sit inside the bar".)
  -- (Anchored at its middle: the count's bounce swells from the centre.)
  r.cargoText.AnchorPoint=Vector2.new(.5,.5);r.cargoText.Position=UDim2.fromOffset(BAR_WIDTH/2,20);r.cargoText.Size=UDim2.fromOffset(BAR_WIDTH,40);r.cargoText.TextSize=24
@@ -2082,7 +2105,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  self.selectorStatus.Text=statusText or ''
  -- (Owner, Nov 29: "too many things are highlighted". Gold is for cash and
  -- for the one thing to do now: a full bag. Every other line is white.)
- self.selectorStatus.TextColor3=(guidance=='Bag full  ·  sell' or status=='BagFull') and V.luck or V.white
+ self.selectorStatus.TextColor3=(guidance=='Bag full  ·  sell' or status=='BagFull') and TI.gold or TI.ink
  local statusX=showRecall and recallWidth+4 or 0
  self.selectorStatus.Position=UDim2.fromOffset(statusX,0)
  self.selectorStatus.Size=UDim2.fromOffset(math.max(0,dockWidth-statusX),buttonHeight)

@@ -109,8 +109,11 @@ function T.new(o: any)
  local box=Instance.new('Frame');box.Name='Line';box.BackgroundTransparency=1;box.AnchorPoint=Vector2.new(.5,0)
  box.Position=UDim2.new(.5,0,0,150);box.Size=UDim2.fromOffset(600,76);box.Parent=gui
  local label=Flat.label(box,'',32,Color3.new(1,1,1),{Size=UDim2.new(1,0,0,42)})
- Flat.shine(label,T.COLOR)
- local sub=Flat.label(box,'',20,Color3.new(1,1,1),{Size=UDim2.new(1,0,0,26),Position=UDim2.fromOffset(0,44)})
+ -- (Owner, Dec 7 later: on small see-through glass tags, dark words, no
+ -- outline; the step's line keeps its gold in the glass.)
+ Flat.tag(label,{tint=T.COLOR})
+ local sub=Flat.label(box,'',20,Color3.new(1,1,1),{Size=UDim2.new(1,0,0,26),Position=UDim2.fromOffset(0,50)})
+ Flat.tag(sub)
 
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
  local function ground(at: Vector3): Vector3

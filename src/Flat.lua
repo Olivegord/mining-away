@@ -193,15 +193,27 @@ F.SIZE={title=40,head=30,big=26,body=22,chip=20,tiny=11}
 function F.chip(parent,text,o)
  o=o or {}
  local size=o.size or F.SIZE.chip
- local c=new('TextLabel',parent,{Name='Chip',AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,size+12),BackgroundColor3=o.color or F.GLASS,
-  BackgroundTransparency=0,Text=text or '',TextSize=size,FontFace=o.font or F.SANS,TextColor3=o.textColor or (o.color and F.onColor(o.color)) or F.INK,
+ -- (Owner, Dec 7 later: "less padding and stupid extra room. make it more
+ -- transparent, and no borders on text pills. a little less rounding".)
+ local c=new('TextLabel',parent,{Name='Chip',AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,math.floor(size*1.4+.5)),BackgroundColor3=o.color or F.TAG_GLASS,
+  BackgroundTransparency=o.color and 0 or F.TAG_ALPHA,Text=text or '',TextSize=size,FontFace=o.font or F.SANS,TextColor3=o.textColor or (o.color and F.onColor(o.color)) or F.INK,
   TextXAlignment=Enum.TextXAlignment.Center,ZIndex=z(parent)})
- local pad=math.floor(size*.75+.5)
+ local pad=F.tagPad(size)
  new('UIPadding',c,{PaddingLeft=UDim.new(0,pad),PaddingRight=UDim.new(0,pad)})
- F.round(c,'pill')
- if not o.color or o.line then F.hairline(c,o.line or 1.25) end
+ F.round(c,F.tagRadius(size))
+ if o.line then F.hairline(c,o.line) end
  return c
 end
+-- Tags (owner, Dec 7 later): words on the world sit on a small see-through
+-- glass tag that hugs them: no border, a small corner, little padding.
+F.TAG_GLASS=Color3.fromRGB(250,249,247)
+F.TAG_ALPHA=.42
+-- Words on a tag are dark; a colour that means something is a deeper shade
+-- of it, so it still reads on the glass.
+F.TAG_INK={ink=Color3.fromRGB(30,29,34),gold=Color3.fromRGB(160,104,0),go=Color3.fromRGB(22,132,66),
+ strain=Color3.fromRGB(196,44,44),grey=Color3.fromRGB(118,114,110)}
+function F.tagPad(size) return math.max(5,math.floor(size*.3+.5)) end
+function F.tagRadius(size) return math.clamp(math.floor(size*.22+.5),4,7) end
 -- A big number with its unit in grey, a little smaller (rich text).
 function F.figure(value,unit,size)
  if not unit or unit=='' then return tostring(value) end
@@ -484,6 +496,105 @@ function F.rainbow(label,on)
  if on==false then rainbows[g]=nil;return g end
  g.Color=F.RAINBOW;g.Enabled=true;rainbows[g]=true
  return g
+end
+-- Put a word that floats on the world onto a tag (owner, Dec 7 later): its
+-- outline and shine go, it turns dark, and a small see-through glass tag
+-- hugs its words. The label keeps its own place and size, so code that
+-- moves or recolours it each frame still works; the tag follows (it is a
+-- sibling just under it, measured from the words). A label in a list
+-- layout, or one that sizes itself, becomes its own tag instead.
+-- o: {color (its words; false keeps them), tint (a meaning colour mixed
+-- into the glass), alpha}. Returns the tag.
+local TextService=game:GetService('TextService')
+local function enumFont(face)
+ local w=face.Weight.Value
+ if string.find(face.Family,'BuilderSans') then
+  return w<=400 and Enum.Font.BuilderSans or w<=500 and Enum.Font.BuilderSansMedium or w<=700 and Enum.Font.BuilderSansBold or Enum.Font.BuilderSansExtraBold
+ end
+ return Enum.Font.BuilderSansBold
+end
+local measured,measuredN={},0
+local function measure(text,size,face,width)
+ local key=text..'|'..size..'|'..face.Family..face.Weight.Name..'|'..(width or 0)
+ local m=measured[key]
+ if not m then
+  m=TextService:GetTextSize(text,size,enumFont(face),Vector2.new(width or 4000,4000))
+  if measuredN>4000 then measured,measuredN={},0 end
+  measured[key]=m;measuredN+=1
+ end
+ return m
+end
+local TAG_PROPS={Text=true,ContentText=true,TextSize=true,FontFace=true,Position=true,Size=true,AnchorPoint=true,Visible=true,
+ TextTransparency=true,TextXAlignment=true,TextYAlignment=true,ZIndex=true,TextWrapped=true}
+function F.tag(label,o)
+ o=o or {}
+ for _,c in ipairs(label:GetChildren()) do
+  if c:IsA('UIStroke') and c.ApplyStrokeMode==Enum.ApplyStrokeMode.Contextual then c:Destroy()
+  elseif c:IsA('UIGradient') and c.Name=='Shine' then rainbows[c]=nil;c:Destroy() end
+ end
+ label.TextStrokeTransparency=1
+ if o.color~=false then label.TextColor3=o.color or F.INK end
+ local size=label.TextSize
+ local padX,padY=F.tagPad(size),math.max(1,math.floor(size*.05+.5))
+ local alpha=o.alpha or F.TAG_ALPHA
+ local glass=o.tint and F.TAG_GLASS:Lerp(o.tint,.32) or F.TAG_GLASS
+ local parent=label.Parent
+ local laid=parent and (parent:FindFirstChildWhichIsA('UIListLayout') or parent:FindFirstChildWhichIsA('UIGridLayout'))
+ if laid or label.AutomaticSize~=Enum.AutomaticSize.None then
+  label.BackgroundColor3=glass;label.BackgroundTransparency=alpha;label.BorderSizePixel=0
+  F.round(label,F.tagRadius(size))
+  local pad=label:FindFirstChildOfClass('UIPadding') or new('UIPadding',label,{})
+  pad.PaddingLeft=UDim.new(0,padX);pad.PaddingRight=UDim.new(0,padX);pad.PaddingTop=UDim.new(0,padY);pad.PaddingBottom=UDim.new(0,padY)
+  label.AutomaticSize=Enum.AutomaticSize.XY;label.Size=UDim2.fromOffset(0,0)
+  return label
+ end
+ local tag=new('Frame',parent,{Name=label.Name..'Tag',BackgroundColor3=glass,BackgroundTransparency=alpha,BorderSizePixel=0,Active=false,Visible=false})
+ F.round(tag,F.tagRadius(size))
+ local scale=nil
+ local function update()
+  if not tag.Parent then return end
+  local text=label.ContentText
+  if not label.Visible or text=='' then tag.Visible=false;return end
+  local P,S,A=label.Position,label.Size,label.AnchorPoint
+  local wrap=label.TextWrapped and S.X.Scale==0 and S.X.Offset>0 and S.X.Offset or nil
+  local m=measure(text,label.TextSize,label.FontFace,wrap)
+  local w,h=m.X,m.Y
+  if S.X.Scale==0 and S.X.Offset>0 then w=math.min(w,S.X.Offset) end
+  local pl,pr,pt,pb=0,0,0,0
+  local up=label:FindFirstChildOfClass('UIPadding')
+  if up then pl,pr,pt,pb=up.PaddingLeft.Offset,up.PaddingRight.Offset,up.PaddingTop.Offset,up.PaddingBottom.Offset end
+  local kx=label.TextXAlignment==Enum.TextXAlignment.Left and 0 or label.TextXAlignment==Enum.TextXAlignment.Right and 1 or .5
+  local ky=label.TextYAlignment==Enum.TextYAlignment.Top and 0 or label.TextYAlignment==Enum.TextYAlignment.Bottom and 1 or .5
+  local xs=P.X.Scale-A.X*S.X.Scale+kx*S.X.Scale
+  local xo=P.X.Offset-A.X*S.X.Offset+kx*S.X.Offset-kx*w+(1-kx)*pl-kx*pr
+  local ys=P.Y.Scale-A.Y*S.Y.Scale+ky*S.Y.Scale
+  local yo=P.Y.Offset-A.Y*S.Y.Offset+ky*S.Y.Offset-ky*h+(1-ky)*pt-ky*pb
+  tag.Position=UDim2.new(xs,math.floor(xo-padX+.5),ys,math.floor(yo-padY+.5))
+  tag.Size=UDim2.fromOffset(math.ceil(w+padX*2),math.ceil(h+padY*2))
+  tag.ZIndex=label.ZIndex-1
+  tag.BackgroundTransparency=1-(1-alpha)*(1-label.TextTransparency)
+  tag.Visible=true
+ end
+ -- (A bounce on the words, a UIScale, bounces the tag with them.)
+ local function follow(child)
+  if child:IsA('UIScale') then
+   scale=scale or new('UIScale',tag,{})
+   scale.Scale=child.Scale
+   child:GetPropertyChangedSignal('Scale'):Connect(function() if scale then scale.Scale=child.Scale end end)
+  end
+ end
+ for _,c in ipairs(label:GetChildren()) do follow(c) end
+ label.ChildAdded:Connect(follow)
+ if label.ZIndex<=1 then label.ZIndex=2 end
+ label.Changed:Connect(function(prop) if TAG_PROPS[prop] then update() end end)
+ label.AncestryChanged:Connect(function(child)
+  if child==label then
+   if label.Parent then tag.Parent=label.Parent;update() else tag:Destroy() end
+  end
+ end)
+ label.Destroying:Connect(function() tag:Destroy() end)
+ update()
+ return tag
 end
 -- A vivid surface: the paper mesh gradient multiplied into `color`, so a
 -- strong colour still has the mesh's soft shifts in it.
@@ -859,7 +970,7 @@ function F.prompts(player)
    Size=UDim2.fromOffset(w,K+16),StudsOffsetWorldSpace=Vector3.new(0,2.4,0),ResetOnSpawn=false,Active=true,ClipsDescendants=false})
   local b=new('TextButton',gui,{Size=UDim2.new(1,0,0,K),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=2})
   local chip=F.chip(b,word,{size=24,font=F.SANS_BOLD,color=touch and F.VIVID.go or nil})
-  chip.Size=UDim2.fromOffset(0,K-4);chip.AnchorPoint=Vector2.new(0,.5);chip.Position=UDim2.new(0,KX,.5,0);chip.ZIndex=b.ZIndex+2
+  chip.AnchorPoint=Vector2.new(0,.5);chip.Position=UDim2.new(0,KX,.5,0);chip.ZIndex=b.ZIndex+2
   local lead=touch and (#word*6+22) or K/2
   if touch then chip.Name='Key'
   else
