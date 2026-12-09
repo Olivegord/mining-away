@@ -34,7 +34,19 @@ S.CATCH_UP=260    -- a following drone farther than this from its player jumps t
 -- ... instead of being a tilt, the camera should literally just move up ...
 -- only one camera shake": cam = glow, so the camera leaves on the launch
 -- itself; it only moves straight up, no tilt; one shake, at the launch.)
-S.LIFT={glow=1.1,cam=1.1,rise=3.4,n=40,appear=1}
+-- (Owner, Dec 8: "after you are done charging up, the player begins to
+-- float upwards and also spin on random axes slowly gain speed. as they
+-- float up at a constant rate and spin faster, random body parts do the
+-- glow animation and teleport up. at the top can be the same". `glow` is
+-- now the float, 1.1 -> 2.8: S.FLOAT.)
+S.LIFT={glow=2.8,cam=2.8,rise=3.4,n=40,appear=1}
+-- The float before you go (S.liftFx): you rise `rise` studs a second (up to
+-- speed over `ease`), tumbling about two random axes at `spin0` radians a
+-- second, winding up to `spin1` by the end. From `first` seconds your parts
+-- catch one at a time in a random order; each glows for about `catch`
+-- seconds, then zips up the column on its own, each with a note a little
+-- higher than the last (`pitch0` to `pitch1`).
+S.FLOAT={rise=3.2,ease=.35,spin0=.5,spin1=13,first=.4,catch=.55,pitch0=.9,pitch1=2.1}
 S.DRAIN=2 -- let go of the key and the charge ring drains this many times faster than it filled (S.padGlow)
 -- (Owner, Dec 6: "make the teleporters use a prompt you hold for, and not
 -- standing which is stupid". A pad is a hold prompt now (S.mount, S.step).
@@ -56,6 +68,30 @@ S.CHARGE={segs=20,inset=1.1,width=.7,tickEvery=2}
 -- crew's landings (2.6 before); each lies `lodge` studs sunk into the ground
 -- where it hit and works itself free in the shimmy before it flies.)
 S.DROP={height=120,fall=.3,near=9,far=30,apart=8,first=.35,gap={.25,.75},rest={.7,2.9},lodge=1.3,beat=5.5}
+-- Paragliders (owner, Dec 8: "there should be an upgrade that is
+-- paragliders for drones. self explanatory but still pretty funny"; the
+-- Basic Shop's Paragliders, Shops 'glide1'). With them your crew does not
+-- slam down after you land (S.DROP): each drone comes in on a little
+-- paraglider of its own, from high up off to one side, weaving and swinging
+-- under its wing, flares, sets down soft and flies on almost at once. A
+-- glide takes `time` seconds from `height` studs over its spot and `out`
+-- studs off it, weaving `weave` studs side to side; the wing swings `swing`
+-- radians under it; the drone rests `rest` seconds; the wing is `span` across.
+S.GLIDE={time=3.4,height=58,out=30,weave=8,swing=.3,rest=.35,span=5.6}
+-- Where a gliding drone is `t` seconds into its glide down to `to` (`seed`
+-- picks the side it comes from), and how far along it is (u, 1 = down).
+-- Before its turn (t < 0) it is still coming in, farther up the same line.
+function S.glidePath(to,t,seed)
+ local G=S.GLIDE
+ local u=math.clamp(t/G.time,-1.2,1)
+ local a=(seed or 0)*2.39996
+ local dir=Vector3.new(math.cos(a),0,math.sin(a))
+ local side=Vector3.new(-dir.Z,0,dir.X)
+ local k=1-u
+ return to+Vector3.yAxis*(G.height*k^1.35)+dir*(G.out*k^1.15)+side*(G.weave*math.sin(u*math.pi*1.6)*k),u
+end
+-- How long a drop takes to reach the ground (a glide or the plain fall).
+function S.dropFall(q) return q and q.glide and S.GLIDE.time or S.DROP.fall end
 -- One landing of a batch (batch: a table kept per player): x, z, when it starts
 -- to fall, how long it lies there.
 function S.dropPlan(batch,pos,now)
@@ -278,12 +314,21 @@ function S.mountHatch(D,map)
  return m
 end
 
--- Where a lift sets you down: on the deck by the hole, facing out.
+-- Where a lift sets you down: on the glass by the hole, facing in. (Until
+-- Dec 8 anywhere round the hole, facing out. Since the hub became a
+-- courtyard round the hatch, open toward the spawn (ShopStands Stands.PLACE),
+-- you land on that open side, by the spawn, facing the shop row, so every
+-- arrival shows the whole hub the same way.) `angle`: the open side's
+-- middle (degrees from +X toward +Z); `spread` either way of it; `look`:
+-- the point you face (the shop row's middle).
+S.ARRIVE={angle=90,spread=35,look=Vector3.new(0,0,-40)}
 function S.arrival(D,R)
- local a=R and R:NextNumber(0,math.pi*2) or math.random()*math.pi*2
+ local A=S.ARRIVE
+ local u=R and R:NextNumber(-1,1) or math.random()*2-1
+ local a=math.rad(A.angle+A.spread*u)
  local r=D.STATION.arrive
  local at=Vector3.new(math.cos(a)*r,D.STATION.y+3,math.sin(a)*r)
- return CFrame.lookAt(at,at+Vector3.new(math.cos(a),0,math.sin(a)))
+ return CFrame.lookAt(at,Vector3.new(A.look.X,at.Y,A.look.Z))
 end
 
 -- Server, every zone tick: lift each player who finished a pad's hold
@@ -309,10 +354,7 @@ function S.step(D,ctx,players,dt)
     local reach=E.r+10
     near=math.abs(pos.Y-D.GROUND)<12 and dx*dx+dz*dz<reach*reach
     -- (Dec 8: a zone's pad lifts only whoever bought its teleporter.)
-    if near and site[3] and ctx.padOpen and not ctx.padOpen(p,site[3]) then
-     near=false
-     if ctx.padShut then ctx.padShut(p,site[3]) end
-    end
+    if near and site[3] and ctx.padOpen and not ctx.padOpen(p,site[3]) then near=false end
    end
    if near and hr then
     -- Held where you stand through the glow (S.liftFx draws it for everyone),
@@ -429,6 +471,73 @@ local function canopyModel(hr)
  local weld=Instance.new('Weld');weld.Name='ChuteWeld';weld.Part0=hr;weld.Part1=root
  weld.C0=CFrame.new(0,2.5,0);weld.Parent=root
  return m,weld,hip
+end
+
+-- Client: a drone's paraglider (S.GLIDE). A small arch of seven panels, in
+-- the drone's colour and white, a lit leading edge, three pairs of lines
+-- down to the drone's top. Anchored and posed every frame (S.posePara);
+-- S.stowPara folds it away. Made for a crew drone (Client) and an
+-- automation drone (HelperView) alike.
+function S.paraglider(parent,color)
+ local G=S.GLIDE
+ local m=Instance.new('Model');m.Name='Paraglider'
+ local function block(name,size,c,material)
+  local b=Instance.new('Part');b.Name=name;b.Size=size;b.Color=c;b.Material=material or Enum.Material.SmoothPlastic
+  b.Anchored=true;b.CanCollide=false;b.CanQuery=false;b.CanTouch=false;b.CastShadow=false
+  b.TopSurface=Enum.SurfaceType.Smooth;b.BottomSurface=Enum.SurfaceType.Smooth;b:SetAttribute('NoStuds',true)
+  b.Parent=m
+  return b
+ end
+ local N=7
+ local R=G.span*.62
+ local w=G.span/N*1.1
+ local panels={}
+ for i=1,N do
+  local k=i-(N+1)/2
+  local a=math.rad(k*15)
+  local p=block('Wing',Vector3.new(w,.14,1.8),i%2==0 and Color3.fromRGB(246,246,250) or color)
+  local edge=block('Edge',Vector3.new(w,.18,.18),color:Lerp(Color3.new(1,1,1),.55),Enum.Material.Neon)
+  panels[i]={part=p,edge=edge,at=Vector3.new(math.sin(a)*R,math.cos(a)*R-R,0),turn=CFrame.Angles(0,0,-a)}
+ end
+ local harness=block('Harness',Vector3.new(.2,.2,.2),color);harness.Transparency=1
+ local hip=Instance.new('Attachment');hip.Parent=harness
+ for _,i in ipairs({1,4,7}) do
+  for _,z in ipairs({-.7,.7}) do
+   local a=Instance.new('Attachment');a.Position=Vector3.new(0,-.07,z);a.Parent=panels[i].part
+   local beam=Instance.new('Beam');beam.Attachment0=a;beam.Attachment1=hip;beam.Width0=.05;beam.Width1=.05
+   beam.Color=ColorSequence.new(Color3.fromRGB(236,238,244));beam.FaceCamera=true;beam.Segments=1;beam.Parent=m
+  end
+ end
+ m.Parent=parent
+ return {model=m,panels=panels,harness=harness}
+end
+-- base: the drone's middle, facing the way it glides. The wing rides on its
+-- lines over the drone, swung `swing` radians about the line of travel and
+-- nosed down a little; `open` (0 to 1) spreads it from a bunched heap.
+function S.posePara(rec,base,swing,open)
+ if not rec or not rec.model.Parent then return end
+ local spread=math.max(open,.08)
+ local wing=base*CFrame.Angles(0,0,swing)*CFrame.new(0,2.6+1.4*open,0)*CFrame.Angles(math.rad(-9),0,0)
+ for _,pn in ipairs(rec.panels) do
+  local cf=wing*CFrame.new(pn.at*spread)*pn.turn
+  pn.part.CFrame=cf;pn.edge.CFrame=cf*CFrame.new(0,0,-.9)
+ end
+ rec.harness.CFrame=base*CFrame.new(0,.75,0)
+end
+-- Down: the wing sags over the drone and fades, then it is gone.
+function S.stowPara(rec)
+ if not rec or rec.stowed then return end
+ rec.stowed=true
+ local Tw=game:GetService('TweenService')
+ for _,pn in ipairs(rec.panels) do
+  for _,b in ipairs({pn.part,pn.edge}) do
+   if b.Parent then
+    Tw:Create(b,TweenInfo.new(.55,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{CFrame=b.CFrame*CFrame.new(0,-2.2,.6)*CFrame.Angles(math.rad(50),0,0),Transparency=1}):Play()
+   end
+  end
+ end
+ for _,x in ipairs(rec.model:GetDescendants()) do if x:IsA('Beam') then x.Enabled=false end end
+ game:GetService('Debris'):AddItem(rec.model,.6)
 end
 
 function S.fall(D,player,audio)
@@ -783,6 +892,14 @@ local function streak(at,size,color,down)
  end
  p.Parent=workspace
 end
+-- A little pop where one part leaves in the float: a white ball that swells
+-- into the part's colour and is gone.
+local function pip(at,color)
+ local b=glowPart('LiftPip',WHITE,Enum.PartType.Ball)
+ b.Size=Vector3.one*.6;b.CFrame=CFrame.new(at);b.Transparency=0
+ Tween:Create(b,TweenInfo.new(.22,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=Vector3.one*3.2,Transparency=1,Color=color}):Play()
+ b.Parent=workspace;Debris:AddItem(b,.26)
+end
 -- The bang at either end: a white ball of light, and a ring along the ground.
 local function bang(at,floorY,color)
  local ball=glowPart('LiftFlash',WHITE,Enum.PartType.Ball)
@@ -838,7 +955,6 @@ function S.liftFx(D,localPlayer,opts)
  opts=opts or {}
  local L=S.LIFT
  local ZIP=.12      -- seconds the zip takes to run up your body
- local CATCH=.7    -- seconds over which your parts catch, feet first
  local SETTLE=.9    -- seconds the colours take to drain off after you land
  local function cue(name,at,o) if opts.audio then pcall(function() opts.audio:play(name,at,o) end) end end
  local gui=nil
@@ -869,13 +985,43 @@ function S.liftFx(D,localPlayer,opts)
     low=math.min(low,e.y);high=math.max(high,e.y)
     table.insert(parts,e)
    elseif x:IsA('Decal') then table.insert(decals,{decal=x,transparency=x.Transparency})
-   elseif x:IsA('Motor6D') then table.insert(joints,{joint=x,c0=x.C0,part=x.Part1}) end
+   elseif x:IsA('Motor6D') then table.insert(joints,{joint=x,c0=x.C0,part=x.Part1,root=x.Part0==hr}) end
   end
   local byPart={}
   for _,e in ipairs(parts) do
+   -- (rank: the landing's order, feet first; the float takes them at random)
    e.rank=math.clamp((e.y-low)/math.max(high-low,.1)+(math.random()-.5)*.25,0,1)
    byPart[e.part]=e
   end
+  -- The float (S.FLOAT): a shuffled turn for each part. It catches at
+  -- catchAt, glows, and zips up on its own at goAt; the last one goes as the
+  -- float ends (L.glow).
+  local F=S.FLOAT
+  do
+   local order=table.clone(parts)
+   for i=#order,2,-1 do local j=math.random(i);order[i],order[j]=order[j],order[i] end
+   local n=#order
+   local span=math.max(.1,L.glow-F.first-F.catch-.05)
+   for i,e in ipairs(order) do
+    local u=n>1 and (i-1)/(n-1) or 1
+    e.order=u
+    e.catchAt=F.first+span*u+(math.random()-.5)*span/math.max(n,1)*.6
+    e.goAt=math.min(L.glow-.02,e.catchAt+F.catch*(.8+.4*math.random()))
+    if i==n then e.goAt=L.glow-.02 end
+   end
+  end
+  -- How high you float and how far you have turned, t seconds in.
+  local axisA=Random.new():NextUnitVector()
+  local axisB=Random.new():NextUnitVector()
+  local function floatAt(t)
+   t=math.clamp(t,0,L.glow)
+   local h=t<F.ease and F.rise*t*t/(2*F.ease) or F.rise*(t-F.ease/2)
+   local T=L.glow
+   local turn=F.spin0*t+(F.spin1-F.spin0)*t^3/(3*T*T)
+   return h,CFrame.fromAxisAngle(axisA,turn)*CFrame.fromAxisAngle(axisB,turn*.55)
+  end
+  local hum=ch:FindFirstChildOfClass('Humanoid')
+  local camOffset=hum and hum.CameraOffset or Vector3.zero
   -- your drones close by go with you, each one colour, after you
   local drones={}
   if mine and opts.drones then
@@ -917,16 +1063,19 @@ function S.liftFx(D,localPlayer,opts)
    if hash(step+31,e.seed)<k*.85 then return NEON[1] end
    return NEON[math.floor(r/.95*#NEON)%#NEON+1]
   end
-  local function shake(t,amount)
+  -- `lift` (the float) raises and turns the whole body on its root joint,
+  -- about the middle of you; the root part stays on the pad.
+  local function shake(t,amount,lift)
    for _,j in ipairs(joints) do
     if j.joint.Parent then
      local e=byPart[j.part]
      local a=amount*(e and e.live or 0)
+     local base=(j.root and lift) and lift*j.c0 or j.c0
      -- parts snap sideways and hold there a moment (most frames still)
      local step=math.floor(t*16)
      local seed=e and e.seed or 0
-     if a<=0 or hash(step,seed+3)<.45 then j.joint.C0=j.c0
-     else j.joint.C0=j.c0*CFrame.new((hash(step,seed+5)-.5)*a*2.2,(hash(step,seed+7)-.5)*a*.3,(hash(step,seed+9)-.5)*a*2.2) end
+     if a<=0 or hash(step,seed+3)<.45 then j.joint.C0=base
+     else j.joint.C0=base*CFrame.new((hash(step,seed+5)-.5)*a*2.2,(hash(step,seed+7)-.5)*a*.3,(hash(step,seed+9)-.5)*a*2.2) end
     end
    end
   end
@@ -957,6 +1106,7 @@ function S.liftFx(D,localPlayer,opts)
    for _,d in ipairs(drones) do for _,e in ipairs(d.parts) do unpaint(e) end end
    column:Destroy()
    if mine then
+    if hum and hum.Parent then hum.CameraOffset=camOffset end
     if camType and camera then camera.CameraType=camType;camType=nil end
     if camera then camera.FieldOfView=baseFov end
     if gui then gui.BackgroundTransparency=1 end
@@ -972,51 +1122,61 @@ function S.liftFx(D,localPlayer,opts)
    local t=clock()
    local arriveAt=L.cam+L.rise*.5+L.appear
    if phase=='charge' then
+    -- The float (S.FLOAT): up at a steady rate, tumbling faster and faster;
+    -- one part at a time glows and zips up the column on its own.
     local u=math.clamp(t/L.glow,0,1)
-    setColumn(groundAt,.15+.9*u*u,.6-.5*u)
+    setColumn(groundAt,.15+1.2*u*u,.6-.5*u)
+    local h,turn=floatAt(t)
+    local lift=CFrame.new(0,h,0)*turn
+    if mine and hum and not camFrom then hum.CameraOffset=camOffset+Vector3.yAxis*h end
+    local shift=groundAt-hr.Position
+    if shift.Magnitude<20 then shift=Vector3.zero end
+    local function zip(e)
+     e.gone=true;e.live=0
+     if e.part.Parent then
+      local at=e.part.Position+shift
+      streak(at,e.part.Size,e.neon,false);pip(at,e.neon)
+      cue('vac_tink',heard(at),{level=.9,pitch=F.pitch0+(F.pitch1-F.pitch0)*(e.order or 1)})
+     end
+     hide(e,true)
+     for _,dc in ipairs(decals) do if dc.decal.Parent==e.part then dc.decal.Transparency=1 end end
+    end
     for _,e in ipairs(parts) do
-     local k=math.clamp((t-e.rank*CATCH)/(L.glow-CATCH),0,1)
-     e.live=t>=e.rank*CATCH and .25+.75*k or 0
-     if e.live>0 then paint(e,flicker(e,t,k)) end
+     if not e.gone then
+      if t>=e.goAt then zip(e)
+      elseif t>=e.catchAt then
+       local k=math.clamp((t-e.catchAt)/math.max(e.goAt-e.catchAt,.05),0,1)
+       e.live=.3+.7*k
+       paint(e,flicker(e,t,k))
+      end
+     end
     end
     for _,dr in ipairs(drones) do
-     if t>=.2+dr.rank*CATCH then
+     if t>=.2+dr.rank*L.glow*.6 then
       local c=math.sin((t+dr.rank*9)*(10+22*u))>.86 and WHITE or dr.neon
       for _,e in ipairs(dr.parts) do paint(e,c) end
      end
      local at=dr.model.Parent and dr.model:GetPivot().Position
      if at and (at-groundAt).Magnitude<120 then dr.at=at end
     end
-    shake(t,.14+.4*u*u)
-    if t>=L.glow-ZIP then phase='zip' end
-   end
-   if phase=='zip' then
-    -- from the feet up, each part becomes its streak
-    local z=math.clamp((t-(L.glow-ZIP))/ZIP,0,1)
-    local shift=groundAt-hr.Position
-    if shift.Magnitude<20 then shift=Vector3.zero end
-    for _,e in ipairs(parts) do
-     if not e.gone and z>=e.rank then
-      e.gone=true;e.live=0
-      if e.part.Parent then streak(e.part.Position+shift,e.part.Size,e.neon,false) end
-      hide(e,true)
-     end
-    end
-    shake(t,.4)
-    setColumn(groundAt,1.1+1.6*z,.05)
-    if z>=1 and not zipped then
+    shake(t,.12+.22*u,lift)
+    if t>=L.glow and not zipped then
+     -- the last of you is gone: the flash where you hung, the column snaps shut
      zipped=true
+     for _,e in ipairs(parts) do if not e.gone then zip(e) end end
      faces(false)
+     for _,j in ipairs(joints) do if j.joint.Parent then j.joint.C0=j.c0 end end
+     local top=groundAt+Vector3.yAxis*h
      for _,dr in ipairs(drones) do
       if dr.at then streak(dr.at,Vector3.new(2.8,2.8,2.8),dr.neon,false) end
       for _,e in ipairs(dr.parts) do unpaint(e) end
      end
-     bang(groundAt,floorY,NEON[1])
+     bang(top,floorY,NEON[1])
      Tween:Create(column,TweenInfo.new(.3,Enum.EasingStyle.Quart,Enum.EasingDirection.In),{Size=Vector3.new(500,.05,.05),Transparency=1}):Play()
-     motes(groundAt,false)
-     cue('wx_dome_thud',heard(groundAt),{level=1.3,pitch=1.15})
-     cue('jav_whoosh',heard(groundAt),{level=1.8,pitch=.6})
-     cue('metal_land',heard(groundAt),{level=1.2,pitch=1.6})
+     motes(top,false)
+     cue('wx_dome_thud',heard(top),{level=1.3,pitch=1.15})
+     cue('jav_whoosh',heard(top),{level=1.8,pitch=.6})
+     cue('metal_land',heard(top),{level=1.2,pitch=1.6})
      if mine then camShake=.09 end
      phase='gone'
     end
@@ -1083,6 +1243,8 @@ function S.liftFx(D,localPlayer,opts)
    -- the landing, and a little with its own speed
    if mine and camera and not camFrom and not camDone and t>=L.cam then
     camFrom=camera.CFrame;camType=camera.CameraType;camera.CameraType=Enum.CameraType.Scriptable
+    -- (the float raised the camera with you; it climbs on from there)
+    if hum and hum.Parent then hum.CameraOffset=camOffset end
    end
    if camFrom and camera then
     local to=pl:GetAttribute('MA_LiftTo')
@@ -1132,14 +1294,9 @@ end
 -- healthbar for taking damage. when you die you wake up on your plot").
 -- The bar is Roblox's own (owner, Dec 4: "dont use that weird fake
 -- healthbar, use the real ting"): the square bar drawn here is gone and
--- the CoreGui health bar is left on. Dying fades to black; you open your
--- eyes on your plot.
+-- the CoreGui health bar is left on. (Dying no longer fades to black,
+-- owner Dec 8: you come apart, S.deathFx, and wake on your plot.)
 function S.vitals(player)
- local gui=Instance.new('ScreenGui');gui.Name='Vitals';gui.ResetOnSpawn=false;gui.IgnoreGuiInset=true;gui.DisplayOrder=40
- gui.Parent=player:WaitForChild('PlayerGui')
- local dark=Instance.new('Frame');dark.Name='Sleep';dark.Size=UDim2.fromScale(1,1);dark.BackgroundColor3=Color3.new(0,0,0)
- dark.BackgroundTransparency=1;dark.BorderSizePixel=0;dark.ZIndex=10;dark.Parent=gui
- local Tween=game:GetService('TweenService')
  local function core()
   -- (not while the title screen holds the screen: it hides the core guis and puts them back)
   if player:GetAttribute('MA_TitleUp')==true then return end
@@ -1149,18 +1306,262 @@ function S.vitals(player)
   local hum=ch:WaitForChild('Humanoid',10)
   if not hum then return end
   core()
-  if dark.BackgroundTransparency<1 then
-   -- waking up
-   Tween:Create(dark,TweenInfo.new(1.4,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{BackgroundTransparency=1}):Play()
-  end
-  hum.Died:Connect(function()
-   Tween:Create(dark,TweenInfo.new(.9,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{BackgroundTransparency=0}):Play()
-  end)
  end
  if player.Character then task.spawn(bind,player.Character) end
  player.CharacterAdded:Connect(bind)
  player:GetAttributeChangedSignal('MA_TitleUp'):Connect(core)
  core()
+end
+
+-- A physical bit flung about the world (the launched body, a wrecked drone):
+-- it flies under gravity, turning, and is stopped by whatever it meets that
+-- collides (a ray along its step): it bounces off hard hits, slides a little
+-- and comes to rest. b.cf, b.vel, b.axis/b.rate (its turn), b.half (how far
+-- its middle stays off a surface). Returns the hit's speed when it struck
+-- something this step (for a clunk), else nil.
+local function flight(b,dt,gravity,bounce,params)
+ if b.still then return nil end
+ b.vel-=Vector3.yAxis*gravity*dt
+ local from=b.cf.Position
+ local step=b.vel*dt
+ local reach=step.Magnitude+b.half
+ local hit=reach>1e-4 and workspace:Raycast(from,step.Unit*reach,params) or nil
+ local turn=CFrame.fromAxisAngle(b.axis,b.rate*dt)
+ if hit then
+  local n=hit.Normal
+  local into=-b.vel:Dot(n)
+  local at=hit.Position+n*b.half
+  if into>10 and (b.hits or 0)<3 then
+   b.hits=(b.hits or 0)+1
+   b.vel=(b.vel+n*into*(1+bounce))*.7
+   b.rate*=.55
+   b.cf=CFrame.new(at)*b.cf.Rotation
+   return into
+  end
+  -- (slow enough: it lies where it is)
+  b.still=true;b.vel=Vector3.zero
+  b.cf=CFrame.new(at)*b.cf.Rotation
+  return into>3 and into or nil
+ end
+ b.cf=CFrame.new(from+step)*turn*b.cf.Rotation
+ return nil
+end
+local function bitParams(skip)
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.RespectCanCollide=true
+ local list=table.clone(skip)
+ for _,pl in ipairs(Players:GetPlayers()) do if pl.Character then table.insert(list,pl.Character) end end
+ params.FilterDescendantsInstances=list
+ return params
+end
+local KEEP={SpecialMesh=true,FileMesh=true,BlockMesh=true,CylinderMesh=true,Decal=true,Texture=true,SurfaceAppearance=true}
+-- A copy of one part with only its looks (no joints, scripts or effects).
+local function bare(x)
+ local c=x:Clone()
+ for _,k in ipairs(c:GetChildren()) do if not KEEP[k.ClassName] then k:Destroy() end end
+ c.Anchored=true;c.CanCollide=false;c.CanQuery=false;c.CanTouch=false;c.Massless=true
+ return c
+end
+
+-- Client: dying (owner, Dec 8: "when you die it should not fade to black.
+-- isntead hte body parts should sort of be launced"). Seen by everyone: when
+-- a player dies (the server's MA_DiedAt, Server scene.playerDied) their body
+-- comes apart with a pop and a puff of smoke, and every part of it (limbs,
+-- head, hat, the pickaxe in hand) is flung out and up, tumbling, bounces and
+-- clatters about and lies where it lands until they wake on their plot, then
+-- fades. The copies stand in a model with a Humanoid and the clothes, so a
+-- shirt stays on its arm. Your own camera follows your head.
+-- LAUNCH: up and out (studs a second, ranges), turn (radians a second),
+-- gravity, how much of a hit's speed comes back, the fade at the end.
+S.LAUNCH={up={30,50},out={9,22},spin={5,14},gravity=105,bounce=.4,fade=.6,life=9}
+function S.deathFx(localPlayer,audio)
+ local function cue(name,at,o) if audio then pcall(function() audio:play(name,at,o) end) end end
+ local CLOTHES={Shirt=true,Pants=true,ShirtGraphic=true,BodyColors=true}
+ local function launch(pl)
+  local ch=pl.Character
+  local hr=ch and ch:FindFirstChild('HumanoidRootPart')
+  if not (ch and hr) or ch:GetAttribute('MA_Launched') then return end
+  ch:SetAttribute('MA_Launched',true)
+  local LA=S.LAUNCH
+  local center=hr.Position
+  local model=Instance.new('Model');model.Name='Launched_'..pl.Name
+  local hum=Instance.new('Humanoid');hum.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+  hum.HealthDisplayType=Enum.HumanoidHealthDisplayType.AlwaysOff;hum.BreakJointsOnDeath=false;hum.RequiresNeck=false
+  hum.Parent=model
+  local bits,head={},nil
+  for _,x in ipairs(ch:GetDescendants()) do
+   if x:IsA('BasePart') and x~=hr and x.Transparency<.95 then
+    local c=bare(x);c.Parent=model
+    local out=Vector3.new(x.Position.X-center.X,0,x.Position.Z-center.Z)
+    if out.Magnitude<.3 then local a=math.random()*math.pi*2;out=Vector3.new(math.cos(a),0,math.sin(a)) end
+    local R=Random.new()
+    local b={part=c,cf=x.CFrame,
+     vel=out.Unit*R:NextNumber(LA.out[1],LA.out[2])+Vector3.yAxis*R:NextNumber(LA.up[1],LA.up[2])+(x.Position.Y-center.Y)*Vector3.yAxis*3,
+     axis=R:NextUnitVector(),rate=R:NextNumber(LA.spin[1],LA.spin[2]),half=math.max(.25,math.min(x.Size.X,x.Size.Y,x.Size.Z)*.5)}
+    table.insert(bits,b)
+    if x.Name=='Head' then head=c end
+    x.Transparency=1
+   elseif x:IsA('Decal') then x.Transparency=1
+   elseif CLOTHES[x.ClassName] and x.Parent==ch then x:Clone().Parent=model end
+  end
+  model.Parent=workspace
+  -- the pop: a puff of smoke, a crack and a whoosh
+  local host=Instance.new('Part');host.Anchored=true;host.CanCollide=false;host.CanQuery=false;host.CanTouch=false
+  host.Transparency=1;host.Size=Vector3.new(2,3,2);host.CFrame=CFrame.new(center);host.Parent=workspace
+  local puff=Instance.new('ParticleEmitter');puff.Texture='rbxasset://textures/particles/smoke_main.dds';puff.Rate=0
+  puff.Color=ColorSequence.new(Color3.fromRGB(246,244,240));puff.LightInfluence=.4
+  puff.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,2),NumberSequenceKeypoint.new(1,5.5)})
+  puff.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.15),NumberSequenceKeypoint.new(1,1)})
+  puff.Speed=NumberRange.new(7,16);puff.Drag=5;puff.Lifetime=NumberRange.new(.5,.9);puff.SpreadAngle=Vector2.new(180,180)
+  puff.RotSpeed=NumberRange.new(-90,90);puff.Parent=host
+  task.defer(function() if puff.Parent then puff:Emit(16) end end)
+  Debris:AddItem(host,1.2)
+  local mine=pl==localPlayer
+  local heard=not mine and center or nil
+  cue('breaker_fracture',heard,{level=1,pitch=1.35})
+  cue('jav_whoosh',heard,{level=1.1,pitch=1.15})
+  -- (your camera goes with your head)
+  if mine and head then local cam=workspace.CurrentCamera;if cam then cam.CameraSubject=head end end
+  local params=bitParams({model})
+  local born=os.clock()
+  local clatter=0
+  local conn
+  local function gone()
+   if conn then conn:Disconnect();conn=nil end
+   local cam=workspace.CurrentCamera
+   if mine and cam and head and cam.CameraSubject==head then
+    local new=pl.Character and pl.Character:FindFirstChildOfClass('Humanoid')
+    if new then cam.CameraSubject=new end
+   end
+   for _,b in ipairs(bits) do
+    if b.part.Parent then Tween:Create(b.part,TweenInfo.new(LA.fade),{Transparency=1}):Play() end
+   end
+   for _,x in ipairs(model:GetDescendants()) do
+    if x:IsA('Decal') then Tween:Create(x,TweenInfo.new(LA.fade),{Transparency=1}):Play() end
+   end
+   Debris:AddItem(model,LA.fade+.1)
+  end
+  conn=RunService.RenderStepped:Connect(function(dt)
+   dt=math.min(dt,1/20)
+   -- (until they wake: their new body, or this one gone)
+   if pl.Character~=ch or not ch.Parent or os.clock()-born>LA.life then gone();return end
+   clatter=math.max(0,clatter-dt)
+   for _,b in ipairs(bits) do
+    local hit=flight(b,dt,LA.gravity,LA.bounce,params)
+    if hit and hit>12 and clatter<=0 then
+     clatter=.07
+     cue('scrap_tap',b.cf.Position,{level=math.clamp(hit/40,.25,.8),pitch=.9+math.random()*.6})
+    end
+    if b.part.Parent then b.part.CFrame=b.cf end
+   end
+  end)
+ end
+ local function watch(pl)
+  pl:GetAttributeChangedSignal('MA_DiedAt'):Connect(function()
+   local ok,err=pcall(launch,pl)
+   if not ok then warn('[SkyStation] launch '..tostring(err)) end
+  end)
+ end
+ for _,pl in ipairs(Players:GetPlayers()) do watch(pl) end
+ Players.PlayerAdded:Connect(watch)
+end
+
+-- Client: a drone's wreck (owner, Dec 8: "your dones should also fall to
+-- the ground to signify you need to reprint"). When a drone dies with you, a
+-- dark copy of it as it was drawn (lights out) drops out of the air where it
+-- was, tumbling; it hits the ground with a clunk, bounces, lies there crooked
+-- with a puff of smoke, and stays until it is paid for at your printer
+-- kiosk (S.clearWreck: lifted off in a mint flash; it prints on its printer).
+-- view: the drone's drawn model; byRest: only the parts its renderer marked
+-- as its body (Client's `Rest`), else whatever shows now.
+-- WRECK: gravity, a small hop as its power cuts (pop) and drift (side), its
+-- turn, how much of a hit comes back, how dark it goes.
+S.WRECK={gravity=110,pop=7,side=4,spin={3,7},bounce=.3,dark=.45}
+function S.wreck(parent,view,byRest,audio)
+ local W=S.WRECK
+ if not view then return nil end
+ local pivot=view:GetPivot()
+ local model=Instance.new('Model');model.Name='DroneWreck'
+ local parts={}
+ local SOOT=Color3.fromRGB(46,44,52)
+ for _,x in ipairs(view:GetDescendants()) do
+  if x:IsA('BasePart') then
+   local rest=x:GetAttribute('Rest')
+   local solid
+   if byRest then solid=type(rest)=='number' and rest<.9 else solid=x.Transparency<.9 and x.LocalTransparencyModifier<.9 end
+   if solid then
+    local c=bare(x)
+    if byRest then c.Transparency=rest end
+    -- (its lights go out)
+    if c.Material==Enum.Material.Neon then c.Material=Enum.Material.SmoothPlastic;c.Color=c.Color:Lerp(SOOT,.7)
+    else c.Color=c.Color:Lerp(SOOT,W.dark) end
+    c.CastShadow=true
+    c.Parent=model
+    table.insert(parts,{part=c,rel=pivot:ToObjectSpace(x.CFrame)})
+   end
+  end
+ end
+ if #parts==0 then model:Destroy();return nil end
+ model.Parent=parent
+ local size=model:GetExtentsSize()
+ local R=Random.new()
+ local a=R:NextNumber(0,math.pi*2)
+ local rec={model=model,parts=parts,audio=audio,
+  b={cf=pivot,vel=Vector3.new(math.cos(a)*W.side,W.pop,math.sin(a)*W.side),axis=R:NextUnitVector(),rate=R:NextNumber(W.spin[1],W.spin[2]),
+   half=math.max(.4,math.min(size.X,size.Y,size.Z)*.45)},
+  params=bitParams({parent}),born=os.clock()}
+ if audio then pcall(function() audio:play('laser_stop',pivot.Position,{level=.7,pitch=.6}) end) end
+ return rec
+end
+function S.stepWreck(rec,dt)
+ if not rec or rec.cleared or not rec.model.Parent then return end
+ local b=rec.b
+ dt=math.min(dt,1/20)
+ if not b.still then
+  local hit=flight(b,dt,S.WRECK.gravity,S.WRECK.bounce,rec.params)
+  if hit and rec.audio then
+   local first=not rec.landed
+   rec.landed=true
+   pcall(function() rec.audio:play(first and 'metal_land' or 'scrap_tap',b.cf.Position,{level=first and 1.1 or .6,pitch=first and .75+math.random()*.2 or 1.1}) end)
+  end
+  if b.still then
+   -- lying crooked on the ground, a last puff of smoke
+   local yaw=math.atan2(-b.cf.LookVector.X,-b.cf.LookVector.Z)
+   rec.settleFrom=b.cf.Rotation
+   rec.settleTo=CFrame.Angles(0,yaw,0)*CFrame.Angles(math.rad(math.random(-28,28)),0,math.rad(math.random(14,30)*(math.random()<.5 and -1 or 1)))
+   rec.settleAt=os.clock()
+   local host=Instance.new('Part');host.Anchored=true;host.CanCollide=false;host.CanQuery=false;host.CanTouch=false
+   host.Transparency=1;host.Size=Vector3.one;host.CFrame=CFrame.new(b.cf.Position);host.Parent=rec.model
+   local smoke=Instance.new('ParticleEmitter');smoke.Texture='rbxasset://textures/particles/smoke_main.dds';smoke.Rate=0
+   smoke.Color=ColorSequence.new(Color3.fromRGB(120,116,124));smoke.LightInfluence=.6
+   smoke.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(1,3)})
+   smoke.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.35),NumberSequenceKeypoint.new(1,1)})
+   smoke.Speed=NumberRange.new(2,5);smoke.Drag=2;smoke.Lifetime=NumberRange.new(.9,1.6);smoke.SpreadAngle=Vector2.new(30,30)
+   smoke.Acceleration=Vector3.new(0,3,0);smoke.Parent=host
+   task.defer(function() if smoke.Parent then smoke:Emit(6) end end)
+  end
+ end
+ if rec.settleAt then
+  local u=math.clamp((os.clock()-rec.settleAt)/.25,0,1)
+  u=u*u*(3-2*u)
+  b.cf=CFrame.new(b.cf.Position)*rec.settleFrom:Lerp(rec.settleTo,u)
+  if u>=1 then rec.settleAt=nil end
+ end
+ for _,p in ipairs(rec.parts) do if p.part.Parent then p.part.CFrame=b.cf*p.rel end end
+end
+-- Paid for (or alive again): lifted off in a mint flash and gone.
+function S.clearWreck(rec)
+ if not rec or rec.cleared then return end
+ rec.cleared=true
+ if not rec.model.Parent then return end
+ local at=rec.b.cf.Position
+ for _,p in ipairs(rec.parts) do
+  if p.part.Parent then
+   p.part.Material=Enum.Material.Neon;p.part.Color=NEON[1]
+   Tween:Create(p.part,TweenInfo.new(.4,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{CFrame=p.part.CFrame+Vector3.yAxis*3,Transparency=1}):Play()
+  end
+ end
+ pip(at,NEON[1])
+ Debris:AddItem(rec.model,.45)
 end
 
 -- Client: each printer's hologram (owner, Dec 4: "each printer should show
@@ -1184,8 +1585,9 @@ function S.printerHolos(fx)
   for _,x in ipairs(copy:GetDescendants()) do
    if x:IsA('BasePart') then
     local rest=x:GetAttribute('Rest')
-    -- (only what the drone's body was made of: Client marks those `Rest`; a beam or a tool added later is left out)
-    local solid=type(rest)=='number' and rest<.9
+    -- (only what the drone's body was made of: Client marks those `Rest`; a beam or a tool added later is left out.
+    -- An automation drone's hull has no marks: what shows is its body.)
+    local solid=type(rest)=='number' and rest<.9 or rest==nil and view.Name=='Hull' and x.Transparency<.9
     x.Anchored=true;x.CanCollide=false;x.CanQuery=false;x.CanTouch=false;x.CastShadow=false
     if solid then
      seen+=1
@@ -1216,7 +1618,9 @@ function S.printerHolos(fx)
    for _,head in ipairs(CS:GetTagged('MA_PrinterHead')) do
     if head:IsDescendantOf(workspace) then
      live[head]=true
-     local view=fx:FindFirstChild('View_'..tostring(head:GetAttribute('DroneId')))
+     local id=tostring(head:GetAttribute('DroneId'))
+     -- (an automation drone's printer: its hull, from HelperView, S.holoSource)
+     local view=fx:FindFirstChild('View_'..id) or (S.holoSource and S.holoSource(id))
      local rec=shown[head]
      if rec and rec.view~=view then rec.model:Destroy();shown[head]=nil;rec=nil end
      if not rec and view then
@@ -1278,30 +1682,34 @@ local function chargeRing(folder,disc)
  return segs
 end
 -- A zone's pad you have not bought (Dec 8; its model's `Ore` over your
--- MA_Pads): dark. No beam, no star, the ball grey and unlit, its prompt off,
--- and a small glass sign over it naming its teleporter and the shop that
--- sells it (opts.flat, opts.shops). Bought, the ball swells once as it lights.
-S.PAD_SHUT={lamp=Color3.fromRGB(118,120,126),lit=Color3.fromRGB(214,255,232),sign=140}
-local function padSign(m,flat,shops)
+-- MA_Pads): dark. No beam, no star, no ball, no light, its prompt off, and
+-- a lock over the post where the ball was (owner, Dec 8: "for the
+-- teleporter just show a locked sign, and not light on. nothing that says
+-- that": no words, no name, no shop). The lock is drawn in the soft kit's
+-- ink on a small glass tag (Flat.TAG_GLASS): a round shackle over a body
+-- with a keyhole. Bought, the ball comes back and swells once as it lights.
+S.PAD_SHUT={lit=Color3.fromRGB(214,255,232),cap=Color3.fromRGB(92,96,104),sign=140,
+ ink=Color3.fromRGB(30,29,34),glass=Color3.fromRGB(250,249,247),alpha=.42}
+local function padSign(m)
  local post=m:FindFirstChild('Post')
- local ore=m:GetAttribute('Ore')
- if not (post and flat and shops) then return nil end
- local title,store=(m:GetAttribute('Zone') or '')..' Teleporter',nil
- for _,e in ipairs(shops.GIVERS and shops.GIVERS.pads or {}) do
-  if e.give==ore then title=e.title;local st=shops.STORE_BY_ID[e.store];store=st and st.title end
+ if not post then return nil end
+ local L=S.PAD_SHUT
+ local bb=Instance.new('BillboardGui');bb.Name='ShutSign';bb.Size=UDim2.fromOffset(46,54)
+ bb.StudsOffsetWorldSpace=Vector3.new(0,post.Size.Y*.5+1.2+(m:GetAttribute('Lamp') or 1.7)*.5,0)
+ bb.LightInfluence=0;bb.MaxDistance=L.sign;bb.ResetOnSpawn=false;bb.Adornee=post
+ local function frame(parent,name,size,pos,color,alpha,radius,z)
+  local f=Instance.new('Frame');f.Name=name;f.Size=size;f.Position=pos;f.AnchorPoint=Vector2.new(.5,0)
+  f.BackgroundColor3=color or L.ink;f.BackgroundTransparency=alpha or 0;f.BorderSizePixel=0;f.ZIndex=z or 1
+  if radius then local c=Instance.new('UICorner');c.CornerRadius=radius;c.Parent=f end
+  f.Parent=parent
+  return f
  end
- local bb=Instance.new('BillboardGui');bb.Name='ShutSign';bb.Size=UDim2.fromOffset(320,70)
- bb.StudsOffsetWorldSpace=Vector3.new(0,post.Size.Y*.5+(m:GetAttribute('Lamp') or 1.3)+4.6,0)
- bb.LightInfluence=0;bb.MaxDistance=S.PAD_SHUT.sign;bb.ResetOnSpawn=false;bb.Adornee=post
- local list=Instance.new('Frame');list.BackgroundTransparency=1;list.Size=UDim2.fromScale(1,1);list.Parent=bb
- local lay=Instance.new('UIListLayout');lay.FillDirection=Enum.FillDirection.Vertical;lay.HorizontalAlignment=Enum.HorizontalAlignment.Center
- lay.VerticalAlignment=Enum.VerticalAlignment.Bottom;lay.Padding=UDim.new(0,4);lay.SortOrder=Enum.SortOrder.LayoutOrder;lay.Parent=list
- local one=flat.label(list,title,22,nil,{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.new(),LayoutOrder=1})
- flat.tag(one)
- if store then
-  local two=flat.label(list,store,15,nil,{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.new(),LayoutOrder=2})
-  flat.tag(two,{color=Color3.fromRGB(96,92,100)})
- end
+ local tag=frame(bb,'Glass',UDim2.fromScale(1,1),UDim2.fromScale(.5,0),L.glass,L.alpha,UDim.new(0,7),1)
+ local shackle=frame(tag,'Shackle',UDim2.fromOffset(18,22),UDim2.fromOffset(23,6),L.ink,1,UDim.new(.5,0),2)
+ local stroke=Instance.new('UIStroke');stroke.Color=L.ink;stroke.Thickness=4;stroke.LineJoinMode=Enum.LineJoinMode.Round;stroke.Parent=shackle
+ local body=frame(tag,'Body',UDim2.fromOffset(28,21),UDim2.fromOffset(23,24),L.ink,0,UDim.new(0,5),3)
+ frame(body,'Hole',UDim2.fromOffset(6,6),UDim2.fromOffset(14,5),L.glass,0,UDim.new(.5,0),4)
+ frame(body,'Slot',UDim2.fromOffset(3,7),UDim2.fromOffset(14,9),L.glass,0,UDim.new(0,1),4)
  bb.Parent=post
  return bb
 end
@@ -1341,17 +1749,18 @@ function S.padGlow(map,player,audio,opts)
     if shutWas[m]~=shut then
      local lampPart=m:FindFirstChild('Lamp')
      if lampPart then
-      lampPart.Color=shut and S.PAD_SHUT.lamp or S.PAD_SHUT.lit
-      lampPart.Material=shut and Enum.Material.SmoothPlastic or Enum.Material.Neon
+      -- (shut: the ball is gone; the lock stands where it was)
+      lampPart.LocalTransparencyModifier=shut and 1 or 0
+      lampPart.Color=S.PAD_SHUT.lit;lampPart.Material=Enum.Material.Neon
       local light=lampPart:FindFirstChildOfClass('PointLight');if light then light.Enabled=not shut end
       local halo=lampPart:FindFirstChild('Halo');if halo then halo.Enabled=not shut end
      end
-     local cap=m:FindFirstChild('PostCap');if cap then cap.Color=shut and S.PAD_SHUT.lamp or MINT;cap.Material=shut and Enum.Material.SmoothPlastic or Enum.Material.Neon end
+     local cap=m:FindFirstChild('PostCap');if cap then cap.Color=shut and S.PAD_SHUT.cap or MINT;cap.Material=shut and Enum.Material.SmoothPlastic or Enum.Material.Neon end
      local disc=m:FindFirstChild('Disc')
      local prompt=disc and disc:FindFirstChild('LiftPad')
      if prompt then prompt.Enabled=not shut end
      local sign=m:FindFirstChild('ShutSign',true)
-     if shut and not sign then pcall(padSign,m,opts.flat,opts.shops)
+     if shut and not sign then pcall(padSign,m)
      elseif sign then sign.Enabled=shut end
      -- (just bought: the ball swells once as it lights)
      if shutWas[m]==true and not shut then charge[m]=1 end

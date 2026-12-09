@@ -446,6 +446,9 @@ function HV:build(conf: Configuration): any
  return v
 end
 function HV:drop(v: any)
+ if v.glider then v.glider.model:Destroy();v.glider=nil end
+ if self.ctx.nap and self.ctx.nap.Antics then self.ctx.nap.Antics.clear(v) end
+ if v.wreck then v.wreck.model:Destroy();v.wreck=nil end
  if v.rope then v.rope:destroy() end
  if v.line then v.line.rope:destroy() end
  if v.hum and self.ctx.audio and self.ctx.audio.stopLoop then self.ctx.audio:stopLoop(v.hum) end
@@ -465,6 +468,9 @@ end
 -- Striker) while it keeps you company; asleep, DroneNap drops it.
 -- (Nothing is towed on a line since Nov 29.)
 local TIED={}
+-- A paraglider's colour by the drone's job (SkyStation.paraglider).
+local GLIDE_COLOR={Vacuum=Color3.fromRGB(124,214,96),Seller=Color3.fromRGB(255,196,64),Charger=Color3.fromRGB(90,200,255),
+ Research=Color3.fromRGB(150,236,120),Bare=Color3.fromRGB(110,215,255)}
 local CALM={Follow=true,Back=true,Release=true,Unplug=true,Study=true,Ready=true,Hungry=true}
 local STEADY={Suck=true,Hook=true,Pull=true,Feed=true,Plug=true,Charge=true,Drop=true,Drowsy=true,Sleep=true,Wake=true}
 local BOB,BOB_HZ=.12,.14
@@ -496,7 +502,45 @@ function HV:move(v: any,serverNow: number,dt: number)
  -- rock bits where it hits, a quick shimmy, then it flies off.
  local dropAt=tonumber(conf:GetAttribute('DropAt')) or 0
  local DR=self.ctx.drop
- if dropAt>0 and DR then
+ local Sky=self.ctx.sky
+ local gliding=dropAt>0 and Sky~=nil and conf:GetAttribute('DropGlide')==true
+ if not gliding and v.glider then v.glider.pose=nil end
+ if gliding then
+  -- On a paraglider (Shops 'glide1'; the crew's glide, Client): in from
+  -- high off to one side under its wing, a soft landing and a little hop.
+  local G=Sky.GLIDE
+  local to=conf:GetAttribute('DropTo')
+  if typeof(to)~='Vector3' or to==Vector3.zero then to=logical end
+  local seed=tonumber(conf:GetAttribute('DropSeed')) or 0
+  local T=serverNow-dropAt
+  local spot,u=Sky.glidePath(to,T,seed)
+  local ahead=Sky.glidePath(to,T+.12,seed)
+  local way=Vector3.new(ahead.X-spot.X,0,ahead.Z-spot.Z)
+  if not v.glider or v.glider.dropAt~=dropAt then
+   if v.glider then Sky.stowPara(v.glider) end
+   v.glider=Sky.paraglider(self.fx,GLIDE_COLOR[v.kind] or GLIDE_COLOR.Bare)
+   v.glider.dropAt=dropAt;v.glider.born=os.clock()
+  end
+  local g=v.glider
+  if u<1 then
+   local open=math.clamp((os.clock()-g.born)/.35,0,1)
+   open=1+2.2*(open-1)^3+1.2*(open-1)^2
+   g.pose={way=way.Magnitude>.01 and way.Unit or (g.pose and g.pose.way) or Vector3.zAxis,swing=G.swing*math.sin(T*2.3+seed*7)*(1-.5*math.max(u,0)),open=open}
+  else
+   if v.dropSeen~=dropAt then
+    v.dropSeen=dropAt
+    if T<G.time+.6 then
+     local foot=to-Vector3.yAxis*1.4
+     self:play('flag_settle',foot,{pitch=1.2,level=.9})
+     self:play('pack_land',foot,{pitch=1.35,level=.5})
+    end
+    Sky.stowPara(g)
+   end
+   g.pose=nil
+   spot+=Vector3.yAxis*(.35*math.sin(math.pi*math.clamp((T-G.time)/.3,0,1)))
+  end
+  v.pos=spot;v.velocity=Vector3.zero
+ elseif dropAt>0 and DR then
   local to=conf:GetAttribute('DropTo')
   if typeof(to)~='Vector3' or to==Vector3.zero then to=logical end
   local T=serverNow-dropAt
@@ -577,7 +621,29 @@ function HV:move(v: any,serverNow: number,dt: number)
  -- (In a geode pull, Helpers H:geodeStep: straining on its rope like the crew.)
  local gems=self.ctx.gemNodes and self.ctx.gemNodes()
  if gems then pose=gems:dronePose(conf,pose) end
+ -- Antics (owner, Dec 8, DroneAntics): a rare bump with a drone it touches;
+ -- the vacuum drone often sneezes after a pile; a hop copying your jump from
+ -- your fourth in a row; a whole cell under it pulls it down, heavy.
+ local Antics=Nap and Nap.Antics
+ if Antics then
+  if v.anticWas=='Suck' and state~='Suck' then Antics.workEnded(v,v.kind=='Vacuum' and 'vacuum' or 'cube',t0) end
+  v.anticWas=state
+  local load=0
+  if v.kind=='Seller' and (state=='Reel' or state=='Carry') then load=1
+  elseif v.kind=='Vacuum' and (state=='Follow' or state=='Approach' or state=='Hook') then
+   local owner=Players:GetPlayerByUserId(v.owner)
+   local capacity=owner and tonumber(owner:GetAttribute('BackpackCapacity')) or 0
+   if capacity>0 and capacity<1e8 and (conf:GetAttribute('Load') or 0)>=math.ceil(capacity/DRAWERS) then load=1 end
+  end
+  pose=Antics.pose(v,v.owner,pose,t0,dt,self.ctx.audio,{calm=CALM[state]==true and dropAt<=0 and not TIED[state],load=load,fx=self.fx,reduced=self:reduced()})
+ end
  v.body.CFrame=pose
+ -- (its paraglider over it, on its lines: the glide above)
+ local g=v.glider
+ if g and not g.stowed and Sky then
+  if g.pose then Sky.posePara(g,CFrame.lookAt(pose.Position,pose.Position+g.pose.way),g.pose.swing,g.pose.open)
+  else Sky.stowPara(g) end
+ end
  if v.wedges then
   local frame=v.body.CFrame
   -- The puller's rectangle turns steadily, faster while it hauls.
@@ -1472,6 +1538,7 @@ function HV:update()
  -- (The packs first: the ropes tie to their drawers.)
  self:stepLights(now,dt,serverNow)
  for _,v in pairs(self.views) do
+  if self:stepDead(v,dt) then continue end
   self:move(v,serverNow,dt)
   -- Its rope into a geode its owner pulls (GeodeRope, from GeodeRope/GeodeWait).
   local gems=self.ctx.gemNodes and self.ctx.gemNodes()
@@ -1498,6 +1565,40 @@ function HV:update()
  self:stepBeads()
  self:stepTexts()
  self:stepLamps(now,dt)
+end
+-- An automation drone's hull by its key (its printer's hologram, SkyStation.holoSource).
+function HV:hullOf(key: string): Instance?
+ for _,v in pairs(self.views) do if v.key==key then return v.view end end
+ return nil
+end
+-- Dead with its player (Helpers H:kill; owner, Dec 8: "your dones should
+-- also fall to the ground to signify you need to reprint"): the drone is
+-- taken out of the world and a dark wreck of it drops from where it was and
+-- lies there (SkyStation.wreck) until it is paid for at the kiosk (PrintAt)
+-- or alive again; then the wreck lifts off and the drone comes back. True
+-- while it is dead (nothing else of it runs).
+function HV:stepDead(v: any,dt: number): boolean
+ local Sky=self.ctx.sky
+ local dead=v.conf:GetAttribute('State')=='Dead'
+ local paid=(tonumber(v.conf:GetAttribute('PrintAt')) or 0)>0
+ if v.wreck and (not dead or (paid and os.clock()-v.wreck.born>1.5)) then Sky.clearWreck(v.wreck);v.wreck=nil end
+ if not dead then
+  if v.model.Parent==nil then v.model.Parent=self.fx end
+  v.aliveSeen=true
+  return false
+ end
+ if v.model.Parent~=nil then
+  if v.aliveSeen and not paid and Sky then v.wreck=Sky.wreck(self.fx,v.view or v.model,false,self.ctx.audio) end
+  v.aliveSeen=false
+  self:ropeOn(v,false)
+  if v.cone and v.coneShown then v.coneAt=nil;v.coneW=0;self:stepVacuumCone(v,'Sleep',false,0) end
+  if self.ctx.hoses then self.ctx.hoses[v.key]=nil end
+  if v.glider then v.glider.model:Destroy();v.glider=nil end
+  v.taut=0 -- (no rope pulls on your walk: HV:stepHeft)
+  v.model.Parent=nil
+ end
+ if v.wreck then Sky.stepWreck(v.wreck,dt) end
+ return true
 end
 -- A taut rope on your backpack slows your walk (owner, Nov 26: "walking
 -- around pulls the drones so make sure the drones feel hefty. this can be

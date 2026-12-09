@@ -18,6 +18,9 @@ V.TASK=34
 V.MAX_OPEN=3 -- orders under way shown at once with MORE open
 local GOLD=Flat.VIVID.cash
 local SKY=Flat.VIVID.sky
+-- (The rock folk's quests, Shops.RockFolk: a warm stone tint.)
+local STONE=Color3.fromRGB(196,164,128)
+V.MAX_ROCKS=2 -- rock quests under way shown with MORE open (done ones always show)
 local GO=Flat.VIVID.go
 local WHITE=Color3.new(1,1,1)
 
@@ -52,6 +55,35 @@ function V.new(o: any)
    TextXAlignment=Enum.TextXAlignment.Right,TextTruncate=Enum.TextTruncate.AtEnd})
   Flat.tag(t,{tint=color~=WHITE and color or nil})
   return t
+ end
+ -- (Owner, Dec 3: "still tiny text ... the quest bars could be taller, as
+ -- there is plenty of verticle space".) A task is one tall bar: its words
+ -- on the left and its count on the right, inside it, the fill behind.
+ -- need: the targets when they differ from the tasks' (a rock quest's).
+ local function bars(def: any,prog: {number},need: {number}?,y: number): number
+  for i,task in ipairs(def.tasks) do
+   local n=need and need[i] or task.n
+   local have=math.min(n,math.floor(prog[i] or 0))
+   local full=have>=n
+   -- (Blind playtest, Dec 5: "Buy a Trench Spade 1/2", half done before
+   -- anything was bought. A dig depth is a level you are on, from 1: the
+   -- task is one purchase, so it reads 0/1 and then 1/1.)
+   local shownHave,shownN=have,n
+   if task.kind=='depth' then shownHave,shownN=full and 1 or 0,1 end
+   -- (Soft, Dec 7: the bar is a pill and so is its fill, which shares its
+   -- left end; the words are bigger.)
+   local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.WIDTH,V.TASK),Position=UDim2.fromOffset(0,y),BackgroundTransparency=.35})
+   Flat.round(track,'pill')
+   if shownHave>0 then
+    local fill=Flat.block(track,full and GO or Color3.fromRGB(40,170,96),{Size=UDim2.new(shownHave/shownN,0,1,0)})
+    Flat.round(fill,'pill')
+   end
+   local count=task.kind=='sell' and (Flat.money(shownHave)..'/'..Flat.money(shownN)) or string.format('%d/%d',shownHave,shownN)
+   Flat.text(track,task.text or Shops.RockFolk.text(task),18,WHITE,{FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(14,0),Size=UDim2.new(1,-84,1,0),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=track.ZIndex+2})
+   Flat.text(track,count,18,WHITE,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(1,-82,0,0),Size=UDim2.fromOffset(68,V.TASK),ZIndex=track.ZIndex+2})
+   y+=V.TASK+6
+  end
+  return y+6
  end
  local shownDone: {[string]:boolean}={}
  render=function()
@@ -103,27 +135,23 @@ function V.new(o: any)
     -- (Owner, Dec 3: "still tiny text ... the quest bars could be taller, as
     -- there is plenty of verticle space".) A task is one tall bar: its words
     -- on the left and its count on the right, inside it, the fill behind.
-    for i,task in ipairs(def.tasks) do
-     local have=math.min(task.n,math.floor(entry.prog[i] or 0))
-     local full=have>=task.n
-     -- (Blind playtest, Dec 5: "Buy a Trench Spade 1/2", half done before
-     -- anything was bought. A dig depth is a level you are on, from 1: the
-     -- task is one purchase, so it reads 0/1 and then 1/1.)
-     local shownHave,shownN=have,task.n
-     if task.kind=='depth' then shownHave,shownN=full and 1 or 0,1 end
-     -- (Soft, Dec 7: the bar is a pill and so is its fill, which shares its
-     -- left end; the words are bigger.)
-     local track=Flat.block(body,Color3.fromRGB(20,22,30),{Size=UDim2.fromOffset(V.WIDTH,V.TASK),Position=UDim2.fromOffset(0,y),BackgroundTransparency=.35})
-     Flat.round(track,'pill')
-     if shownHave>0 then
-      local fill=Flat.block(track,full and GO or Color3.fromRGB(40,170,96),{Size=UDim2.new(shownHave/shownN,0,1,0)})
-      Flat.round(fill,'pill')
-     end
-     Flat.text(track,task.text,18,WHITE,{FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(14,0),Size=UDim2.new(1,-84,1,0),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=track.ZIndex+2})
-     Flat.text(track,string.format('%d/%d',shownHave,shownN),18,WHITE,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(1,-82,0,0),Size=UDim2.fromOffset(68,V.TASK),ZIndex=track.ZIndex+2})
-     y+=V.TASK+6
-    end
-    y+=6
+    y=bars(def,entry.prog,nil,y)
+   end
+  end
+  -- The rock folk's quests (Shops.RockFolk): the rock's name and the
+  -- quest's. One that is done is turned in at its rock, so instead of
+  -- CLAIM it says where to go.
+  local okRocks,rocks=pcall(function() return Http:JSONDecode(player:GetAttribute('MA_Rocks')) end)
+  local rockShown=0
+  for _,entry in ipairs(okRocks and Shops.RockFolk.list(rocks,player.UserId) or {}) do
+   open+=1
+   if not entry.done and (folded or rockShown>=V.MAX_ROCKS) then continue end
+   if not entry.done then rockShown+=1 end
+   words(entry.rock.name..' · '..entry.def.title,22,STONE,y,28);y+=32
+   if entry.done then
+    words('Done! Back to '..entry.rock.name,18,GO,y,24);y+=32
+   else
+    y=bars(entry.def,entry.prog,entry.need,y)
    end
   end
   if open==0 then
@@ -136,10 +164,12 @@ function V.new(o: any)
   end
   height=y
  end
- player:GetAttributeChangedSignal('MA_Orders'):Connect(function()
-  local fine,why=pcall(render)
-  if not fine then warn('[Orders] '..tostring(why)) end
- end)
+ for _,name in ipairs({'MA_Orders','MA_Rocks'}) do
+  player:GetAttributeChangedSignal(name):Connect(function()
+   local fine,why=pcall(render)
+   if not fine then warn('[Orders] '..tostring(why)) end
+  end)
+ end
  pcall(render)
 
  -- A finished order: its name and reward, big, in the middle, then gone.

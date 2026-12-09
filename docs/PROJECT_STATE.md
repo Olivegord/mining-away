@@ -1,3 +1,121 @@
+## December 8 (lobby courtyard) — the hub's buildings stand as one U round the hatch, on three terraces, facing where you spawn
+
+Owner, Dec 8 (quote in `docs/OWNER_REQUIREMENTS.md`): the lobby is "very very confusing and does not make good use of space". Branch `codex/lobby-courtyard`; installed `916a77f` in shared Edit (save version 1069), canonical `build/DRONE_GAME.rbxl` sha256 `d3dd33a5…62b`. Not published. Stills in `docs/review/media/dec8-lobby/` (before/after top, oblique, spawn view, each wing, the plan).
+
+- **Before**: ten buildings evenly round the ring at r 85, between eight like plot gates; the glass middle empty; spawn faced +Z, away from the hatch.
+- **Layout** (`ShopStands` `Stands.PLACE`, x, z and facing per building; `Stands.ROWS`; `Stands.frame`): a U on the glass round the hatch, open to +Z.
+  - Left wing, facing +X, at x −50: Sell (z 22), Drone Bay (3), Merge Machine (−15, an 8-deep slab).
+  - Back row, facing +Z towards the spawn, at z −40: Shell Stock, Basic, Advanced, Expert, Master (x −44 to 44, 22 apart).
+  - Right wing, facing −X, at x 50: Zone Shield (z −10), Research (16).
+- **Terraces** (`Stands.terraces`, `Map.HubTerraces`, `Stands.TERRACE`): one pale plate per row, top level with the slabs, 4 studs in front, 2 behind and at the sides. The single slabs go see-through once their terrace stands (`Stands.underTerrace`).
+- **Moved at server start** (`Stands.arrange`): each slab to its frame, carrying its stand, station part and (for Sell) `workspace.Converter` with it (`carry`). The Edit map still shows the authored slabs at their old places.
+- **Facing**: the spawn near the middle turns to face −Z (`Stands.SPAWN_LOOK`); the lift arrival (`SkyStation` `S.ARRIVE`) lands you at r 30 on the open +Z side within ±35° and turns you to look into the courtyard.
+- **Names**: DRONE BAY's floats 4.5 higher (`Stands.LIFT`) so it no longer runs into MERGE MACHINE's. Sell keeps no name (Nov 29).
+- **Seen** in a muted agent look after the install: every building at its planned place, the spawn and player facing −Z, the arrival view showing the whole U, names apart, no `[Hub]` errors.
+- **Not checked** (the owner tests gameplay): walking the courtyard and through the gaps to each plot gate, phones, the tutorial arrows that point at the buildings, and the outer deck ring, which is now empty.
+
+## December 8 (drone antics) — rare bumps, sneezes, hops copying a held jump, a tumble on a failed pull, a sag under a load
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): of the "funny, not punchline" ideas, they want rare bumps (especially against other players' swarms), sneezes (especially the vacuum drone), drones copying a held jump from about the fourth jump, a tumble, and a heavy-load sag. Branch `codex/funny-moments` (code `0c513bd`). Installed in shared Edit at `4f4049e` (save version 1068; all seven Sources compile; only the client Source changed; canonical sha256 `064d2eb7…`). **Not published.**
+
+- **`src/DroneAntics.lua`** (new; embedded in `DroneNap` by `tools/build.py`, reached as `Presentation.Nap.Antics`). It runs client only, on its own `os.clock`, on top of each drone's drawn pose. It never moves a drone where the server has it.
+  - **Bump** (`A.BUMP`): two drones within 3.3 studs bump with a chance per second while touching: .012 in the same crew, .12 across owners. Each is knocked 8 studs/s apart and lifted, with a `wood_knock`. Both cool down for 10 s. The wobble settles on a low-damped spring (`A.SPRING`). Each observer rolls its own dice.
+  - **Sneeze** (`A.SNEEZE`, `A.workEnded`):
+    - Chance: .45 after a vacuum drone's `Suck` ends; .035 after a miner's `Mine` or `SpecialMine`.
+    - Timing: it starts .5–1.6 s later and waits while the drone is busy.
+    - Wind-up: 1.15 s, tipping back with two breaths in (`vac_tink`).
+    - Sneeze: a dust puff, `flag_swish` and `salt_pour`. The vacuum drone sneezes down and bounces up; a miner sneezes forward and is thrown back.
+  - **Hop** (`A.HOP`, `A.watchJumps` once a frame in `Client`): jumps are read from each character root's climb (vy rising past 16), so this works for every player.
+    - Jumps up to 1.35 s apart count in a row. From the fourth on, each of that player's calm drones hops 1.8 high for .5 s.
+    - The delay is .1 s plus .045 s per stud from where the player jumped (at most .9 s), so the hops ripple outwards. The owner's own drones land with a soft `pack_step`.
+  - **Sag** (`A.SAG`): automation drones with a whole cell hang .95 lower on a spring and bob slowly. That is the vacuum drone's full cell in Follow, Approach or Hook, and the seller's Reel or Carry. Speed is unchanged (server).
+  - Reduced motion, Destroyed and Reprinting skip the antics. `Client` drone teardown and `HelperView` `HV:drop` call `A.clear`.
+- **Tumble** (`GeodeRope` `TUMBLE`, `GV:dronePose`): a recoil now carries `tumble` when the geode's `Failed` is set. The drone goes over backwards (.6 s, 5 studs back, an arc), lies on its back rocking (1 s, `flag_dirt`), then flips upright with a hop (.55 s, `pack_step`). Good pulls keep the old recoil. Automation drones on a rope get it too, through the same `dronePose`.
+- **Merge**: main's swing dizziness (`Playthings.dronePose`) conflicted at the same place in `Client` `renderDrone`. Both were kept: the dizziness first, then the antics.
+- **Not seen in Play by an agent** (the owner tests gameplay): every chance and timing above is a first guess. Bumps across swarms need two players. The sneeze puff's direction on the vacuum drone, the hop ripple and the tumble's look were not checked.
+
+## December 8 (locked pads, ball arc, dizzy drones) — a locked pad shows only a lock; the kicked ball lobs and falls heavy; drones swing along late and get dizzy
+
+Owner, Dec 8, on pictures of the playthings (quotes in `docs/OWNER_REQUIREMENTS.md`; pictures and a kick clip in `docs/review/media/dec8-playthings/`, untracked): "for the teleporter just show a locked sign, and not light on. nothing that says that. the soccer ball should arc upwards with exxegeratted gravity"; "your drones should swing with you but delayed ... when you get off, they all get dizzy". Code `b6a9f2d` on `codex/marble-toys`, merged as `5d529e1`; installed in shared Edit (save version 1065; all seven Sources compile; canonical sha256 `c4b5cc71…`). **Not published.**
+
+- **Locked pad** (`SkyStation` `padSign`, `padGlow`): the ball is hidden (LocalTransparencyModifier), its light and halo are off, the cap is plain grey, and the beam and star are off as before. A small ink padlock on a glass tag (46 x 54 px; a round shackle, a body, a keyhole) floats where the ball was, out to 140 studs. No words. The server no longer sends "Buy the … at the …" when you stand on a locked pad.
+- **The ball** (`Playthings`): a `VectorForce` pulls it down 1.5 times its weight more (`P.BALL.GRAVITY` 2.5x). The kick is steep (`P.KICK` SPEED 58 along the ground, LIFT 115 up; MAX 160): about 13 studs up, down about 27 studs on, near the goal, then bouncing. A hard landing gives a dust puff and a soft thump.
+- **Drones on the swing** (`Playthings.lead`, `Playthings.dronePose`; two calls in `Client.lua`, the dizzy tune in `DroneNap.SONGS.dizzy`):
+  - **While you ride**: each drone following you steers for where you were 0.35 s ago, plus 0.22 s per slot after the first (at most 1.4 s), so they trail your arc and chase you with their usual inertia.
+  - **When you get off**: each of your following drones circles a little, tilts, droops and spins, slowing to a stop on a whole turn so it ends facing the way it was. It gives a woozy six-note beep. This lasts 4 s after a full swing, less after a small one.
+  - **Who sees it**: every client draws it, for every rider's drones.
+- **Checked** in Studio's Luau, read-only:
+  - The ball's extra force (1,616 on a 5.49 mass at gravity 196.2).
+  - The follow lag (slot 1 0.35 s, slot 3 0.79 s).
+  - The dizzy pose: it starts and ends on the drone's own pose and facing, and leaves a mining drone alone.
+  - The lock sign builds.
+  - Over 200 seeds with the rock folk's perches counted as the server counts them: no plaything within 49 studs of a rock and no pad within 44.
+  - This check caught a bug before install: a new local named `at` hid the ball's ground point.
+- **Not verified** (the owner tests gameplay): how the lob and its bounce feel, whether the trailing drones read as swinging along, and how the dizzy wobble looks.
+
+## December 8 (rock folk) — a floating rock in each zone gives quests like Bee Swarm's bears; each in its zone's rock with contrasting eyes; Glint is the Diamond zone's star rock
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): rock npcs, one per zone, with a Bee Swarm-like quest progression across fields, drawn like the supplied picture (a floating faceted stone with eyes, no antennae); then "based off of the rock design of that area with contrasting eyes", and for Diamond "the star rocks already in that area" instead of the rainbow diamond. Branch `codex/rock-folk` (`1a55c69`, merged with main at `b643bca`); installed in shared Edit (save version 1064, `5f3cdf5`; all seven Sources compile and match; canonical sha256 `a4242f13…`). **Not published.**
+
+- **Reshaped, same day** (owner: "some of them look mad because of facets in the eyes. make them bigger, and different shapes ... proportionally small in a huge fat body and very close together"): `RockFolk.SHAPES` gives each its own body: Pebble a fat round cushion, Burl a six-sided stump, Garnet heavy at the bottom, Brine a squat five-sided salt chunk, Dusk tall with a round belly, Glint a wide lump (radius 5–5.4 studs, about 1.6× before, stretched wider than tall). They float `RockFolk.LIFT` 2.4 studs over the ground; talk reach 20, never-dug perch 9. The eyes are thin upright ovals (.15 × .21 of a radius, .06 apart) set flat to the front, a little proud of every facet round them, so no facet edge slants through one (the cause of the cross look). Seen once built in Edit (front and close); placement and rules rechecked on the four seeds. Installed with a79a50a, save version 1066, not published; not seen in Play.
+- **The six** (`src/RockFolk.lua`, bundled as `Shops.RockFolk` in both bundles): Pebble (meadow, open from the start), Burl (Amber, open), Garnet (Ruby, 8 cores), Brine (Quartz, 12), Dusk (Violet, 20), Glint (Diamond, 30). Each floats `HOVER` 7.5 over its region of that ground nearest the landing (`RockFolk.sites`: from the WorldSeed on the server and every client, nothing sent; at least 150 out, clear of landmarks, ore spires, the Far Lands and each other). Its perch, a 12 × 12 square under it, is never dug (added to the server's `F.spires` before the marble playthings are placed, so they keep clear too). On four test worlds every rock landed in its own ground: Pebble and Burl about 155–300 out, Garnet and Brine 400–490, Dusk 530–600, Glint 600–700.
+- **How they work** (Bee Swarm's bears, not their names): walk up and press E (Talk). One quest at a time per rock; its counts start when you take it; you turn it in back at that rock (no CLAIM: the walk back is the point), and it gives the next at once. A rock in a zone your shield does not cover says so and names the cores it takes. Not during the intro.
+  - Five line quests a rock (`RockFolk.ROCKS[].line`), harder as they go, sending you to other grounds, layers 2–4, geodes from a ground, items, a money goal (Garnet's, a share of your next Drone), a meteorite (Glint's). The fifth pays a free Drone (a bare body in the bay; a full bay pays a Drone's price instead) besides cash.
+  - After the line, endless **favours** rolled per player and count (`RockFolk.favour`, not saved): its own ground, its neighbours, a layer, geodes; a little bigger each time up to the 21st; 12% of your next Drone, the zone's dust, an item every third.
+  - Pay: cash is a share of your next Drone's price (`Shops.Daily.base`, at least $500) fixed when you take the quest (25%, 30%, 40%, 50%, 60%; 80% for Glint's last), so the card says what you get; items; the zone's geode dust (40–120).
+  - Counts: breaks (with the ground's name, `scene.groundName`, and the layer), rock vacuumed (the pile's ground), geodes (where it landed), items used, sales, meteorites picked up (now also counted for orders), drones and depth (levels; a level you already have starts met).
+  - Saved as `profile.rocks` (`{step, on, prog, need, cash, favours}` per rock; repaired in place, not in `Profile.validate`, like `profile.orders`). Sent as `MA_Rocks` (and `MA_RockBase`); the talk reply is `MA_RockTalk`; a turn-in also pops like an order (`MA_OrderDone`). Action `RockTalk` (`scene.rockTalk`: within 24 studs across and 40 up or down, 0.5 s apart).
+- **Their look** (`src/RockFolkView.lua`, `Presentation.Rocks`; built on each client, nothing replicated): the picture's shape from wedge triangles (about 170 parts): a flat-topped lid that overhangs, a ledge out to the sides at the middle, a round bowl to a short point, and a dark V hollow down the front with specks, two oval Neon eyes in it and a small light of their colour. Each in its ground: the biome's three tones (light on top, deep below) and material (Amber wood, Quartz salt), the hollow its deep tone darkened. Pebble is dirt under a grass cap. Glint is night slate (the StarSpires and tetrapods), a starry hollow, star-white eyes and two small stellated stars on it (Neon core, fourteen pyramid points). Eyes: Pebble pink, Burl cyan, Garnet mint, Brine orange, Dusk yellow-lime, Glint star white. An ink outline (one Highlight) on the nearest within 130 studs.
+  - It bobs and tips, turns to look at you within 40 studs, blinks, hops when talked to and spins round once on a turn-in. Over it a gold "!" (a quest for you) or a green one (yours is done). Its line is typed out on a glass tag over it; a card at the foot of the screen shows the rock's name on a bar in its colour, the quest, its tasks as pill bars and what it pays (10 s, or until you walk away).
+  - The ORDERS log (`OrdersView`) lists rock quests after the others: done ones always ("Done! Back to Pebble"), up to two under way with MORE open.
+- **Checked**: compile of all seven Sources, before and after merging main. A rule check in Studio Edit (`loadstring` of DigCube, OreSpires and RockFolk; nothing in the place changed): first talk gives Hello Up There; a break in the wrong ground does not count; done shows ready; turn-in pays $130 at base $500 and gives the next; Garnet is locked with one area; Pebble's line ends in a Drone and then favours; a depth task you already meet starts met; a broken save repairs; Sparkle's money goal is $80,000 at a $1M base; placement on four seeds. The six models were built once in Edit for screenshots and removed (first try read as cut gems; reshaped).
+- **Not verified** (the owner tests gameplay): any of it in Play (talking, the bubble, the card, the markers, the log entries, counts moving, the Drone reward), how far the walks between rocks feel, quest sizes against real digging speed, the client cost of about 1,050 parts, and how the rocks look at dusk and night.
+- **Read open**: "replace the rainbow sort of diamond with the star rocks" was read as Glint's look. If it meant taking the Diamond crystal towers out of the Diamond zone, that is not done.
+
+## December 8 (funny moments) — the teleport float, drone paragliders, dying flings you apart and drops your drones
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`). The asks:
+- The teleporter: after the charge, you float and tumble while your parts glow and zip up one by one.
+- A paraglider upgrade for drones.
+- Death: no fade to black. The body is launched apart, and the drones fall as a sign they need reprinting. The automation drones "dont actually go awaay".
+
+Branch `codex/funny-moments` (code `b8e5388`, merged with main at `e4c3f8a`). Installed in shared Edit at `e4c3f8a` (`fbeec37`, save version 1063; all seven Sources compile; canonical sha256 `de0cdf0a…`). **Not published.**
+
+- **Float** (`SkyStation` `S.LIFT.glow` 1.1 -> 2.8, `S.FLOAT`, `S.liftFx`). Drawn for everyone by each client:
+  - The body rises 3.2 studs/s, up to speed in .35 s.
+  - It tumbles about two random axes, from .5 to 13 rad/s by the end.
+  - This works through the root Motor6D's `C0`, so the root part stays on the pad and the server's hold is unchanged. Your own camera follows with `Humanoid.CameraOffset`.
+  - From .4 s, the parts catch in a shuffled order. Each flickers for about .55 s, then zips up the column with a streak, a swelling pip and a `vac_tink` note rising from pitch .9 to 2.1. The part and its decals hide.
+  - At 2.8 s the rest go, and the old bang, motes and cues play at the floated height.
+  - The station arrival is unchanged. Main's zone-pad gate (`padOpen`, `padShut`) and `padGlow`'s `S.LIFT.glow+.2` window work with the longer glow.
+- **Paragliders** (`Shops` `glide1`, Basic Shop, slot `Glider`, 750, one level, `gear glider`; `ShopArt` `MAKE.Glider`; `ShopView` lines).
+  - When `scene.hasGliders`, the server's `crewCatchUp` (after a drop or a lift) gives each miner `dropIn.glide`. `Helpers` `H:catchUp` does the same for the automation drones.
+  - They publish `DropGlide`, `DropSeed` and `DropWake` (from `Sky.dropFall`: 3.4 s, not the drop's fall).
+  - The path is `S.glidePath` (`S.GLIDE`). It is shared by the server, `Client` and `HelperView`: from 58 up and 30 out, weaving 8 to the side, easing in.
+  - The wing is `S.paraglider`: seven lit panels in an arch on beam lines, tinted per drone kind for helpers. On landing it plays `flag_settle` and `pack_land` with a few bits and a hop, then `S.stowPara` folds it away. Without the upgrade the old slam drop is unchanged.
+- **Death** (`S.vitals`, `S.deathFx`):
+  - The black fade is gone. `vitals` only turns the core health bar on.
+  - On a change of a player's `MA_DiedAt`, each client copies that body's visible parts into `Launched_<name>`. The copy is a model with a Humanoid and the clothes, so the shirt and pants stay on. The originals are hidden.
+  - The parts fly (`S.LAUNCH`: up 30–50, out 9–22, spin 5–14, gravity 105, bounce .4), with a smoke puff, `breaker_fracture`, `jav_whoosh` and a `scrap_tap` clatter on bounces.
+  - Your camera's subject is the head copy. The copies fade once the new character comes, and the camera goes back to it.
+- **Drones fall as wrecks** (`S.wreck`, `S.stepWreck`, `S.clearWreck`, `S.WRECK`):
+  - A dead drone leaves a darkened copy (neon to SmoothPlastic) that drops with `laser_stop`, lands with `metal_land` and settles crooked in a puff.
+  - It stays until its print starts (`Reprinting`, or `ReprintAt` 1.5 s old), then lifts off in mint.
+  - Miners: `Client` `renderDrone`. `Presentation` `_droneDeath` skips its shatter for a wrecked drone, so combat deaths fall too.
+  - Helpers: `HelperView` `stepDead`.
+- **The bug, automation drones never dying**:
+  - `Server` `playerDied` now also runs `scene.helpers:kill`. That drops what the helper held, ends its transfer, returns its cell, clears its fields and sets `h.dead` and state `Dead`.
+  - A dead helper is skipped by `catchUp` and the swarm. `H:deadStep` brings it back at `ctx.printSpot` once printed.
+  - The printer kiosk now lists miners and then helpers (`printList`, `printId`, `printTier`: helper power 1/2/4 maps to tier 1/2/3; price at least the miner share). It rebuilds on an id signature.
+  - The notice reads "Your drones are down. Pay at the printer kiosk on your plot to print them."
+- **Checks**: all seven Sources compile in Studio Edit (`tools/studio_compile_check.py`). There is no local Luau runtime here, so the specs did not run; the code was reviewed by hand. The merge with main conflicted only in `Shops`, `ShopView` and `ShopArt` (main's zone teleporters); both sides were kept.
+- **Not seen in Play by an agent** (the owner tests gameplay):
+  - The float's look and timing, and whether 13 rad/s reads as funny or too much.
+  - The glide path and the wing at real camera distances.
+  - The launch physics and camera.
+  - Wrecks for miners and helpers, and the helper rows at the kiosk.
+- **Known gap**: changing a dead helper's shell makes it come back alive without printing.
+
 ## December 8 (title in the sky) — the loading screen and title are the camera in the sky, drones with ore crossing it, big words with no box
 
 Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): the fourth look read as "too much like software" and its background was "unsightly". They asked for the menu camera in the sky showing the skybox, loaded drones flying across, no text container, everything bigger. Then: drones closer and fewer, the skybox's bottom fade out of view, and the camera slowly turning. Branch `codex/playtest-dec8`, last installed at `3514882` (save version 1062; all seven Sources compile; canonical sha256 `6102c7ff…`). Not published.

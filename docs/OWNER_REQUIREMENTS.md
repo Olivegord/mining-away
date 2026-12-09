@@ -1,3 +1,63 @@
+## December 8 (lobby courtyard) — the sky station hub is "very very confusing" and wastes space
+
+"work on reorginizng the lobby area. it is very confusing. very very confusing and does not make good use of space"
+
+Read:
+
+- "The lobby area": the sky station hub at y 700, where you spawn and where the lift brings you back. An earlier note calls it "the main lobby thing".
+- "Very confusing": ten small buildings stood evenly round the whole ring at r 85, in between eight identical plot gates. Every way you turned looked the same, nothing was grouped, and you spawned facing away from the hatch.
+- "Does not make good use of space": the big glass middle stood empty while everything sat far out at the wall.
+- So the hub becomes one courtyard round the hatch, open towards where you spawn and arrive. Things that belong together stand together on a shared pale terrace: selling and drones on the left, the shops in one row at the back, the zone shield and research on the right. The gaps between the groups lead to the plot gates. The Sell kiosk keeps no name over it (owner, Nov 29: "remove the giant billboard gui sell").
+
+## December 8 (drone antics) — rare bumps, sneezes, hops copying a held jump, a tumble on a failed pull, a sag under a load
+
+Of the "funny, not punchline" ideas offered after the funny-moments work:
+
+"i like the bump. make it rare though. especially when in contact with other people's drone swarms. sneezing idea is great! especially for vacuum drone. i like it. jumping ideas is great! just trigger it after the player holds jump. so drones dont jump until like after 4 jumps tumbling is great heavy ore sag is also good"
+
+Read:
+
+- "The bump ... rare ... especially when in contact with other people's drone swarms": two touching drones only now and then knock apart and wobble back. Inside your own crew it is very rare. Where your swarm brushes another player's it is about ten times likelier, though still occasional.
+- "Sneezing ... especially for vacuum drone": the vacuum drone often sneezes a little after it finishes sucking up a pile. It sneezes out of its iris, downwards, and bounces itself up. Other drones only sneeze once in a while after digging, forwards, and are thrown back.
+- "Trigger it after the player holds jump ... after like 4 jumps": jumps count in a row while they come close together, as holding jump makes them. From the fourth on, your drones copy each jump, in a ripple out from you. A drone at work does not join in.
+- "Tumbling": a drone on a geode rope whose pull fails goes over backwards, lies on its back a moment, then flips upright with a hop. A good pull keeps the old small throw back.
+- "Heavy ore sag": the miners carry nothing, so this is the automation drones with a whole cell under them: the vacuum drone bringing a full cell, the seller drone carrying one to the counter. They hang lower and bob slow and heavy. Their speed is the server's and is unchanged.
+
+## December 8 (locked pads, ball arc, dizzy drones) — a pad you have not bought shows only a lock; the kicked ball lobs with heavy gravity; your drones swing along late and get dizzy
+
+On pictures of the marble playthings and a locked Amber pad (it had "Amber Teleporter / Basic Shop" over it): "for the teleporter just show a locked sign, and not light on. nothing that says that. the soccer ball should arc upwards with exxegeratted gravity"
+
+"also your drones should swing with you but delayed, so they like try to catch up, and when you get off, they all get dizzy"
+
+Read:
+- "A locked sign" is a lock symbol, not words. "Not light on": the pad's ball, its light, halo and lit cap are all off; the ball is hidden and the lock stands where it was. "Nothing that says that": no teleporter name, no shop name, and no notice when you stand on it.
+- "Arc upwards with exaggerated gravity": the ball is kicked steeply and falls much harder than anything else, so it pops up high and drops fast.
+- "Your drones should swing with you but delayed": the drones following you trace your swing a beat behind, each a little later than the one before, chasing you. "When you get off, they all get dizzy": the drones following you wobble, tilt, droop and spin down for a few seconds, with a woozy beep. They are plain grey cubes whose personality is behaviour (Nov 26), so there are no cartoon stars.
+
+## December 8 (rock folk) — a floating rock in each zone that gives quests like Bee Swarm's bears; each in its zone's rock with contrasting eyes; the Diamond one is the star rock
+
+"so beeswarm simulator has bears that give you quests. in addition to the daily quests there should be rock mpcs, on per zone that spawn and have a quest progression similar to beeswarm that requires different fields and stuff. they should look like the image (minus the antana) where they are floating rocks with eyes" (with a picture: a fat faceted stone with pale plates, an overhanging lid, a dark starry hollow down its front, two round glowing eyes, two antennae, an ink outline). Then, while it was being built: "and also make them based off of the rock design of that area with contrasting eyes. for the diamond zone. replace the rainbow sort of diamond with the star rocks already in that area".
+
+Read:
+- "Rock npcs, one per zone": one quest-giving rock in each zone of the ground (DigCube biomes): the meadow, Amber, Ruby, Quartz, Violet and Diamond (the placeholder Rock rim and the Far Lands have none). Beside the Foreman's line and the daily orders, not instead of them.
+- "A quest progression similar to beeswarm that requires different fields": what makes Bee Swarm's bears work, not their names: you walk to the giver and talk to get one quest at a time; counts start when you take it; tasks name other fields (here grounds), deeper layers and geodes; you walk back to that giver to turn it in; a line that grows harder and ends in a big reward (here a free Drone); endless smaller repeatables afterwards; a giver in a zone you have not opened waits there in sight.
+- "The rock design of that area": the zone's own ground colours and material (wood for Amber, salt for Quartz), its deep tone in the hollow, grass over dirt for the meadow. "Contrasting eyes": each rock's eyes in a colour that stands against its own rock.
+- "For the diamond zone, replace the rainbow sort of diamond with the star rocks": read as the Diamond zone's rock folk being made like the black star rocks of that zone (the StarSpires landmark and its tetrapods), not the glassy Diamond. (Not read as removing the Diamond crystal towers from that zone.)
+
+## December 8 (funny moments) — the teleport float, drone paragliders, dying flings you apart and drops your drones
+
+"lets make the game more funny in a few ways: 1. change teh teleporter animation. after you are done charging up, the player begins to float upwards and also spin on random axes slowly gain speed. as they float up at a constant rate and spin faster, random body parts do the glow animation and teleport up. at the top can be the same 2. there should be an upgrade that is paragliders for drones. self explanatory but still pretty funny 3. when you die it should not fade to black. isntead hte body parts should sort of be launced, and your dones should also fall to the ground to signify you need to reprint (this is a bug where they dont actually go awaay any other ideas that are not punchline jokes but just funny?"
+
+Read:
+
+- "Done charging up" is the end of the hold on a pad's prompt. What comes after it, the old 1.1 s glow, is now the float, 2.8 s.
+- "Float upwards at a constant rate": you rise at one steady speed, reached almost at once. "Spin on random axes, slowly gain speed": you tumble about two axes picked at random for each lift, slow at first and much faster by the end.
+- "Random body parts do the glow animation and teleport up": while you float, your parts catch one at a time in a random order, each glowing briefly before it zips up the column alone, each with a note a little higher than the last. The last part goes as the float ends. "At the top can be the same": the arrival at the station is unchanged.
+- "Paragliders for drones": an upgrade at the Basic Shop. Whenever your crew catches up with you (after a drop from the station or a lift up to it), each drone, the automation drones too, comes down on a small wing along a weaving path instead of dropping in. On landing the wing folds away. "Paragliders" is the owner's own word and is kept. The wing is an arch of lit panels, in keeping with future tech.
+- "Not fade to black": the dark fade on death is gone. "Body parts launched": everyone sees the body fly apart, bounce and settle until that player wakes on their plot. Your own camera rides your head.
+- "Drones fall to the ground to signify you need to reprint": your drones die with you. Each drops where it was as a dark wreck and stays there until you print it again at the kiosk on your plot. "A bug where they don't actually go away": the automation drones never died and kept following you. Now they die too, each with its own row and price at the kiosk.
+- "Any other ideas that are not punchline jokes but just funny?" was answered in chat. Nothing was built from it.
+
 ## December 8 (title in the sky) — the menu camera in the sky, drones crossing it, no text box, everything bigger
 
 Of the fourth loading screen and title (paper, ink name, a glass card with PLAY over the orbit round the hub):

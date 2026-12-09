@@ -243,6 +243,8 @@ S.GEAR={
  -- (The zones' teleporters, S.THINGS tele1..5: how many zones' pads, in
  -- zone order, lift you. 0 to start: only the middle pad.)
  {id='pads',hidden=true,tab='Vacuum',title='Teleporters',blurb='Zone pads that lift you',stat='Teleporters',unit='',icon='rotors',color={120,232,164},max=0,cost=1,growth=1,value=function(l) return 0 end},
+ -- (Paragliders' stat, S.THINGS glide1: 1 once your drones glide in after you.)
+ {id='glider',hidden=true,tab='Crew',title='Paragliders',blurb='Drones glide in after you',stat='Gliders',unit='',icon='rotors',color={110,215,255},max=0,cost=1,growth=1,value=function(l) return 0 end},
  {id='rope',hidden=true,tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
  -- The endless ladder (owner, Dec 3: "work on endless ladder";
  -- docs/FINAL_LOOP.md 4.1). Bee Swarm's money never runs out of things to
@@ -333,7 +335,7 @@ S.STORE_BY_ID={};for i,st in ipairs(S.STORES) do st.index=i;S.STORE_BY_ID[st.id]
 -- timy". So the things are tech: a Vacuum Cell, Magnetic Boots, a Pocket
 -- Scanner, a Tether Reel, Survey Beacons. Ids and numbers are as they were;
 -- the slots Scale, Lasso and Stakes are Scanner, Tether and Beacons.)
-S.SLOTS={'Pickaxe','Dig tool','Teleporter','Vacuum','Filter','Backpack','Boots','Drill bits','Rotors','Scanner','Tether','Beacons','Chamber','Rack','Javelin'}
+S.SLOTS={'Pickaxe','Dig tool','Teleporter','Vacuum','Filter','Backpack','Boots','Drill bits','Rotors','Glider','Scanner','Tether','Beacons','Chamber','Rack','Javelin'}
 S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 -- Pickaxes: power multiplies every blow (fewer blows a cell); shape is what
 -- else a breaking blow takes with it (Server scene.pickShape: 'one', a
@@ -411,6 +413,12 @@ S.THINGS={
  thing('rot2','Advanced','Rotors','Fast Rotors',3000,'rotors',{rotors=160},{255,150,60},'rotors','Speed','%','Drones fly at 160%'),
  thing('rot3','Expert','Rotors','Jet Rotors',500000,'rotors',{rotors=190},{255,96,132},'rotors','Speed','%','Drones fly at 190%'),
  thing('rot4','Master','Rotors','Comet Rotors',20000000,'rotors',{rotors=220},{190,150,255},'rotors','Speed','%','Drones fly at 220%'),
+ -- Paragliders (owner, Dec 8: "there should be an upgrade that is
+ -- paragliders for drones. self explanatory but still pretty funny"): after
+ -- you drop from the station your drones glide in on little wings and are
+ -- up again at once, instead of slamming down and lying there a moment
+ -- (SkyStation.GLIDE; Server scene.hasGliders).
+ thing('glide1','Basic','Glider','Paragliders',750,'glider',{glider=1},{110,215,255},'rotors','Gliders','','Your drones glide in after you'),
  -- Scales: every sale pays more (was Appraiser).
  thing('scale1','Basic','Scanner','Pocket Scanner',400,'appraise',{appraise=20},{255,214,120},'coin','Sale bonus','%','Sales pay +20%'),
  thing('scale2','Basic','Scanner','Ore Scanner',2500,'appraise',{appraise=50},{214,170,76},'coin','Sale bonus','%','Sales pay +50%'),

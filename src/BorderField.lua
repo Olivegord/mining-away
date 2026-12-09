@@ -192,12 +192,12 @@ local function signShow(w: Wall?,c: number,dist: number)
  end
  local seed=D.BIOME_SEEDS[w.k]
  local biome=seed and D.BIOMES[seed[3]]
- if not (biome and (biome.ore or biome.far)) then sign.gui.Enabled=false;return end
+ if not (biome and (biome.ore or biome.far or (biome.label and not biome.grass))) then sign.gui.Enabled=false;return end
  -- (Owner, Dec 4: "dont have it say how much it costs to unlock a new
  -- area, just say the area name on it, like ruby or whatever".)
  if sign.text~=w.k then
   sign.text=w.k
-  sign.name.Text=string.upper(biome.name);sign.name.TextColor3=Color3.fromRGB(seed[5],seed[6],seed[7]):Lerp(Color3.new(1,1,1),.25)
+  sign.name.Text=string.upper(biome.label or biome.name);sign.name.TextColor3=Color3.fromRGB(seed[5],seed[6],seed[7]):Lerp(Color3.new(1,1,1),.25)
  end
  local fade=1-math.clamp((B.SIGN-dist)/B.SIGN_FADE,0,1)
  sign.name.TextTransparency=fade

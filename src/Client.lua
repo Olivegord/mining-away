@@ -159,8 +159,11 @@ do
   end})
   if not ok then warn('[SkyStation] '..tostring(err)) end
  end
- -- Health is back (Dec 3, later): a bar while you are hurt, black out and wake on your plot.
+ -- Health is back (Dec 3, later): a bar while you are hurt; you wake on your plot.
  ok,err=pcall(Shops.SkyStation.vitals,player)
+ if not ok then warn('[SkyStation] '..tostring(err)) end
+ -- Dying (owner, Dec 8): no black; everyone sees the body come apart and fly.
+ ok,err=pcall(Shops.SkyStation.deathFx,player,soundscape)
  if not ok then warn('[SkyStation] '..tostring(err)) end
  -- Each printer's hologram of the drone it prints (owner, Dec 4).
  ok,err=pcall(Shops.SkyStation.printerHolos,localFX)
@@ -1589,6 +1592,9 @@ local function destroyDrone(d)
  if d.healMuzzle then d.healMuzzle:Destroy() end
  if d.healTarget then d.healTarget:Destroy() end
  presentation:destroyDrone(d)
+ if d.glider then d.glider.model:Destroy();d.glider=nil end
+ if d.wreck then d.wreck.model:Destroy();d.wreck=nil end
+ if Presentation.Nap.Antics then Presentation.Nap.Antics.clear(d) end
  presentation:destroyMiningBeam(d.beam);d.view:Destroy()
 end
 connect(world.DescendantRemoving,function(source)
@@ -1755,6 +1761,26 @@ local function renderDrone(d,dt,now)
  local previousPosition=d.pos
  local previousVelocity=d.velocity or Vector3.zero
  local s=d.source;local state=s:GetAttribute('State') or 'Follow'
+ -- Dead (owner, Dec 8: "your dones should also fall to the ground to
+ -- signify you need to reprint"): a dark wreck of it drops from where it was
+ -- (before this frame poses it at its printer) and lies there until it is
+ -- paid for at the kiosk, then lifts off (SkyStation.wreck). The drone itself
+ -- stays hidden at its printer meanwhile, as before.
+ do
+  local Sky=Shops.SkyStation
+  local dead=state=='Destroyed' or state=='Reprinting' or (s:GetAttribute('HP') or 1)<=0
+  if not dead then d.aliveSeen=true;d.wrecked=nil
+  elseif d.aliveSeen and not d.wreck then
+   d.aliveSeen=false;d.wrecked=true
+   d.wreck=Sky.wreck(localFX,d.view,true,soundscape)
+  end
+  local w=d.wreck
+  if w then
+   local paid=(s:GetAttribute('ReprintAt') or 0)>0 and os.clock()-w.born>1.5
+   if not dead or paid or state=='Reprinting' then Sky.clearWreck(w);d.wreck=nil
+   else Sky.stepWreck(w,dt) end
+  end
+ end
  local role=s:GetAttribute('Role')
  local cube=s:GetAttribute('CubeDrone')==true
  local isRamiel=role=='Ramiel'
@@ -1799,7 +1825,8 @@ local function renderDrone(d,dt,now)
   if hr and slot and count then
    local phaseStep=(s:GetAttribute('PhaseSeed') or maxStep*200)/200
    local height=isNomad and heavyFlight.altitude or world:GetAttribute('FieldToolsEnabled')==false and Feel.quarryFollowHeight(role,now,phaseStep) or nil
-   goal=Feel.followGoal(hr.Position,slot,count,now,phaseStep,isRamiel,height)
+   -- (on a swing you are followed as you were a beat ago, Shops.Playthings.lead)
+   goal=Feel.followGoal(Shops.Playthings.lead(owner,hr.Position,slot),slot,count,now,phaseStep,isRamiel,height)
   end
  end
  -- Dropping in after you land (Server scene.crewCatchUp; owner, Dec 3,
@@ -1807,7 +1834,56 @@ local function renderDrone(d,dt,now)
  -- DROP.height in DROP.fall seconds, a metal thud, rock bits and a small
  -- camera beat where it hits, a quick shimmy (brushing off), then it follows.
  local dropAt=s:GetAttribute('DropAt') or 0
- if dropAt>0 then
+ local gliding=dropAt>0 and s:GetAttribute('DropGlide')==true
+ if not gliding and d.glider then d.glider.pose=nil end
+ if gliding then
+  -- On a paraglider (Shops 'glide1', SkyStation.GLIDE): it comes in from
+  -- high off to one side, weaving and swinging under its wing, and sets
+  -- down soft: a puff, a soft clunk, the wing sagging away, a little hop.
+  local Sky=Shops.SkyStation
+  local G=Sky.GLIDE
+  local to=s:GetAttribute('DropTo')
+  if typeof(to)~='Vector3' or to==Vector3.zero then to=logical end
+  local seed=s:GetAttribute('DropSeed') or 0
+  local T=now-dropAt
+  local at,u=Sky.glidePath(to,T,seed)
+  local ahead=Sky.glidePath(to,T+.12,seed)
+  local way=Vector3.new(ahead.X-at.X,0,ahead.Z-at.Z)
+  if not d.glider or d.glider.dropAt~=dropAt then
+   if d.glider then Sky.stowPara(d.glider) end
+   d.glider=Sky.paraglider(localFX,d.cubeLook and (d.cubeLook.accent or d.cubeLook.color) or Color3.fromRGB(110,215,255))
+   d.glider.dropAt=dropAt;d.glider.born=now
+  end
+  local g=d.glider
+  if u<1 then
+   local open=math.clamp((now-g.born)/.35,0,1)
+   open=1+2.2*(open-1)^3+1.2*(open-1)^2 -- (a little past open, then back: the wing fills)
+   local swing=G.swing*math.sin(T*2.3+seed*7)*(1-.5*math.max(u,0))
+   g.pose={at=at,way=way.Magnitude>.01 and way.Unit or (g.pose and g.pose.way) or Vector3.zAxis,swing=swing,open=open}
+  else
+   if d.dropSeen~=dropAt then
+    d.dropSeen=dropAt
+    if T<G.time+.6 then
+     local foot=to-Vector3.yAxis*1.4
+     soundscape:play('flag_settle',foot,{pitch=1.15,level=1})
+     soundscape:play('pack_land',foot,{pitch=1.3,level=.55})
+     if not CrystalImpactView.reducedMotion() then
+      pcall(function()
+       local dig=pickupView.dig
+       local color=dig and DigCubeView.rockColorAt(dig.views,foot-Vector3.yAxis) or Color3.fromRGB(150,140,130)
+       DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),5,.8)
+      end)
+     end
+    end
+    Sky.stowPara(g)
+   end
+   g.pose=nil
+   -- (a little hop as it lands)
+   local b=math.clamp((T-G.time)/.3,0,1)
+   at+=Vector3.yAxis*(.35*math.sin(math.pi*b))
+  end
+  d.pos=at;d.velocity=Vector3.zero;d.flightImpulseAt=impulseAt
+ elseif dropAt>0 then
   local DR=Shops.SkyStation.DROP
   local to=s:GetAttribute('DropTo')
   if typeof(to)~='Vector3' or to==Vector3.zero then to=logical end
@@ -2055,8 +2131,26 @@ local function renderDrone(d,dt,now)
  -- A drone on a geode's rope strains while the pull is on and is thrown back a
  -- little when it comes out (Presentation.GemNodes).
  if not napHeld and pickupView and pickupView.gemNodes then visiblePose=pickupView.gemNodes:dronePose(s,visiblePose) end
+ -- Dizzy after its owner gets off a swing (Shops.Playthings.dronePose).
+ if not napHeld then visiblePose=Shops.Playthings.dronePose(s,d,visiblePose,state,Presentation.Nap,soundscape) end
+ -- Antics (owner, Dec 8, Presentation.Nap.Antics): a rare bump with a drone
+ -- it touches, a sneeze now and then after digging, a hop copying your jump
+ -- from your fourth in a row. (Miners carry no cells: no sag.)
+ if not napHeld and Presentation.Nap.Antics then
+  local Antics=Presentation.Nap.Antics
+  local calmNow=not motionPaused and (state=='Follow' or state=='Return' or state=='Idle' or state=='Waiting' or state=='Travel')
+  local working=state=='Mine' or state=='SpecialMine'
+  if d.anticWorked and not working and calmNow then Antics.workEnded(d,'cube',now);d.anticWorked=nil end
+  if working then d.anticWorked=true end
+  visiblePose=Antics.pose(d,s:GetAttribute('Owner'),visiblePose,now,dt,soundscape,{calm=calmNow,fx=localFX,reduced=CrystalImpactView.reducedMotion() or state=='Destroyed' or state=='Reprinting'})
+ end
  if not napHeld then
   d.view:PivotTo(visiblePose)
+  -- (its paraglider over it, on its lines: the glide above)
+  local g=d.glider
+  if g and g.pose and not g.stowed then
+   Shops.SkyStation.posePara(g,CFrame.lookAt(visiblePose.Position,visiblePose.Position+g.pose.way),g.pose.swing,g.pose.open)
+  elseif g and not g.pose and not g.stowed then Shops.SkyStation.stowPara(g) end
   if d.cubeLook then Presentation.Nap.stepBody(d.cubeLook,state,dt) end
  end
  if d.cubeLook then
@@ -2330,6 +2424,7 @@ RunService:BindToRenderStep('MiningAwayWorldPresentation',Enum.RenderPriority.Ca
  -- line to the output saying why, so the cause can be read after a playtest.
  local checkVisibility=now>=(presentation.visibilityCheckAt or 0)
  if checkVisibility then presentation.visibilityCheckAt=now+1 end
+ if Presentation.Nap.Antics then Presentation.Nap.Antics.watchJumps(now) end
  for _,d in pairs(drones) do
   renderDrone(d,dt,now)
   -- A drone right at the camera hid the dig (recorded Play, Nov 24: as the
@@ -2536,6 +2631,17 @@ task.spawn(function()
    if not fine then warn('[Border] '..tostring(why)) end
   end)
  end
+ -- The rock folk: one floating rock in each zone that gives quests
+ -- (Presentation.Rocks, Shops.RockFolk), placed clear of the spires from
+ -- the same lists the server uses (not waiting for the spires' meshes).
+ if field then
+  task.spawn(function()
+   local dig=pickupView.digModule.DigCube
+   local fine,why=pcall(Presentation.Rocks.start,{dig=dig,spires=Presentation.Spires.Spires.sites(dig),player=player,parent=localFX,audio=soundscape,
+    send=function(action,payload) command:FireServer(action,payload) end})
+   if not fine then warn('[RockFolk] '..tostring(why)) end
+  end)
+ end
  local ok,err=pcall(Presentation.Spires.start,{dig=pickupView.digModule.DigCube,gems=RockFinish.Gems})
  if not ok then warn('[Spires] '..tostring(err)) end
 end)
@@ -2546,7 +2652,7 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
  local helpers=pickupView.helpers
  if helpers==nil then
   local ok,made=pcall(Presentation.Helpers.new,{net=command.Parent,parent=localFX,audio=soundscape,reduced=CrystalImpactView.reducedMotion,
-   drop=Shops.SkyStation.DROP,rockBits=function(foot)
+   drop=Shops.SkyStation.DROP,sky=Shops.SkyStation,rockBits=function(foot)
     local dig=pickupView.dig
     local color=dig and DigCubeView.rockColorAt(dig.views,foot-Vector3.yAxis) or Color3.fromRGB(150,140,130)
     DigCubeView.rockBits(foot+Vector3.yAxis*.3,color or Color3.fromRGB(150,140,130),22,1.9)
@@ -2554,6 +2660,7 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
    darkness=function() return Presentation.Weather.DARK or 0 end,hulls=Presentation.Nap.HULLS,feel=Feel,nap=Presentation.Nap,dig=pickupView.digModule,mesh=Shops.Flat.mesh,spectrum=Shops.Flat.spectrum,cells=TacticalHUD.BagCells,items=Shops.Items,status=SpecialDroneMotion.status.draw,gemNodes=function() return pickupView.gemNodes end})
   if not ok then warn('[Helpers] '..tostring(made)) end
   helpers=ok and made or false;pickupView.helpers=helpers
+  if helpers then Shops.SkyStation.holoSource=function(id) return helpers:hullOf(id) end end
  end
  if helpers then
   -- (nor a helper drone, while the Shield Shop's map holds your camera)
