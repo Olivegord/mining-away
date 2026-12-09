@@ -1,3 +1,18 @@
+## December 8 (title in the sky) — the menu camera in the sky, drones crossing it, no text box, everything bigger
+
+Of the fourth loading screen and title (paper, ink name, a glass card with PLAY over the orbit round the hub):
+
+"this looks too much like software. also the bacground should not be that. that is unsightly. just make the menu camera in teh sky and show the skybox! that is cheap and pretty. in the bg also have loaded drones flying across in the bg. because the skybox is so bright, you can remove the text container and make everything bigger"
+
+Then, while it was being tuned: "drones in bg are too far away. should be closer and overall less"; "also tilt camera so you cannot see the skybox bottom fade"; "also make the camera slowly rotate so the skybox moves"
+
+Read:
+
+- "The skybox" is the game's bright day sky, the one that showed round the old orbit, not the station's space sky higher up.
+- "Loaded drones": the game's own drone model, and about half of them hang a block of ore, so they read as loaded either way.
+- "So bright": with the day now turning every minute the title could fall at night, so the title holds noon.
+- "Too much like software": the paper page, the card and the small type are gone. The words stand on the sky in ink, big.
+
 ## December 8 (marble playthings, Roller bump, zone teleporters) — marble swing sets and a ball to kick out in the biomes; the Roller's bump throws you, not the camera; one teleporter pad per zone, bought in order
 
 "add some fun stuff throughout the map to reward exploring! you can add small swing sets made of marble, or a soccer ball that can be kicked for fun. these should fit the styel of the white broken things. moreover, they should be fun. kickign the sockerball should have a windup, a pause, and then screenshake, particles, etc. the swing set should have a fun animated like qunitic in out curve that is super slow"
