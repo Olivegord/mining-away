@@ -1,3 +1,18 @@
+## December 8 (playtest, second list) — a 400 bag with the test crew; rubble that stays and piles up; day and night again; a toolbar and a title screen in the game's look; a geode gives up its formula, not a crystal
+
+Sent while the comets, the bag bar, the sell station and the station glass were being done:
+
+"when you get all your droens back for testing, your backpack should be like 400"; "rocks shrinking SUCKS. they go away too fast and all at the same time. find a better solution where there is actually permanance. let rocks pile up and stuff"; "add the day night cycle back, make it like 10 minutes in the real game, but for now make it every 1 min."; "fix the loading screen and make it look better. the main menu is horrible and looks ai generated"; "make the toolbar ui fit the game"; "pulling something from a geode should not use the old crystal models -- that is a bug"
+
+Read:
+
+- "All your drones back for testing" is the testers' INTRO toggle leaving the intro (and RESET), which already hands back every layer; it now hands back the Storage Pod (a 400 bag) too.
+- Permanence: a pile of rubble lies until it is vacuumed. Only a large cap (160 piles of yours) retires the oldest, and then one piece at a time. Rubble at rest is solid to rubble falling on it, so it heaps.
+- Day and night: only the clock was asked for, so the weather stays calm. A day is 60 s while the owner tests it; 600 s is written down for the real game.
+- "Looks AI generated": a saturated full-screen colour, a giant outlined title dead in the middle, joke status lines with a percent, and a 3D button floating alone. Rebuilt in the game's own soft kit (Dec 7) and its cozy identity: paper, ink words in one left column, one of the grey drone cubes as the loader, a glass card with PLAY over the live world.
+- "Fit the game": the toolbar was still the Nov 26 dusk-mesh squares; it now uses the Dec 7 soft kit.
+- The old crystal: since Nov 29 a geode holds a formula, but what flew out of it was still the faceted gem you dig. What flies out is now that formula.
+
 ## December 8 (daily reward, menu columns) — a DAILY square; every menu square in a column at an edge
 
 After asking whether the game is ready for release and whether there is enough to buy (the answer listed no daily reward among the reasons to come back):
