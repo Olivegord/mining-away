@@ -1,6 +1,6 @@
 ## December 8 (playtest, second list) — a 400 bag with the test crew; rubble stays and piles up; day and night every 60 s; the toolbar and the title screen in the soft kit; a geode gives up its formula
 
-Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): the backpack at 400 when the test drones come back; "rocks shrinking SUCKS ... let rocks pile up"; day and night back, 10 minutes in the game but 1 minute for now; the loading screen and main menu "horrible and looks ai generated"; the toolbar to fit the game; a geode pull showing the old crystal model "is a bug". Branch `codex/playtest-dec8` (`57b0b95`, `c0a7b40`, `9c5f5fd`, `806cad3`), merged with main and installed at `a883dfa` (save version 1046; all seven Sources compile; canonical sha256 `70645427…`). Not published.
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): the backpack at 400 when the test drones come back; "rocks shrinking SUCKS ... let rocks pile up"; day and night back, 10 minutes in the game but 1 minute for now; the loading screen and main menu "horrible and looks ai generated"; the toolbar to fit the game; a geode pull showing the old crystal model "is a bug". Branch `codex/playtest-dec8` (`57b0b95`, `c0a7b40`, `9c5f5fd`, `806cad3`), merged with main and installed at `a883dfa` (save version 1046), then the title card narrowed on main and installed at `0b8b55e` (save version 1047; all seven Sources compile; canonical sha256 `4b660a96…`). Not published.
 
 - **Bag 400 with the test crew** (`scene.ALL_LAYERS`, `scene.unlockAllLayers`): leaving the intro with the testers' INTRO button, or RESET, now hands over the Storage Pod (`Shops.THINGS` `bag1`, 400) with every More Power.
 - **Geode prize** (`scene.itemSourceRoll`, `scene.geodeFly`; `GemNodeView` `prizeMake`, `stepFlight`; `ItemView` `V.formula`, `V.FLOAT`; the GemNodes ctx in `Client`): the formula is rolled when the geode flies, not when it breaks. What flies is that formula's own model from ItemView, tumbling and growing in the air. Once it has landed it floats, bobs and turns as the loose vial does, so the hand-over at the break does not jump. The faceted gem, its inner core and its mod effects are hidden or removed for the flight.
@@ -15,13 +15,14 @@ Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): the backpack at 400 when 
 - **Loading screen and title** (`BootScreen` build and step; the loading logic, the title orbit and the fly-in unchanged):
   - Loading: a still warm-paper cover (the paper mesh, faint dots at the right edge). "Drone / Revolution" sits in two lines of ink in a left column, not a giant outlined title in the middle.
   - Under it, a thin line fills as the real steps finish, and a grey drone cube with a mint light rolls along it. Plain step words ("Loading your save"), no joke lines or percent. Tips cover only what the game does now.
-  - Title: the paper lifts off the live world and a soft glass card comes up round the name, with PLAY (the kit's mint button) and "Press Enter" / "Tap to play" / "Press A" in grey. The card fades as one when the camera flies in.
+  - Title: the paper lifts off the live world and a soft glass card comes up round the name, with PLAY (the kit's mint button) and "Press Enter" / "Tap to play" / "Press A" in grey. The card fades as one when the camera flies in. It is only as wide as the name (`CARD_COL` 470), not the loading line.
+  - Seen in a quick muted Play: the title card over the daytime world, and a still copy of the screen set to mid-load. The narrower card (`0b8b55e`) was not looked at again. In that Play (Studio in the background, drawing few frames) the ground step finished about 22 s in, so the 25 s limit (`MAX_WAIT`) lifted the screen with the line part full. That timing is the same as before.
 - **Not verified** (the owner tests gameplay; no agent Play was run):
   - the geode prize flight and hand-over
   - the 60 s day at night
   - heaps of rubble, and the cost of the extra colliding pieces and `pileUnder` with many piles
   - the crew waiting at 40
-  - the toolbar and the new boot screen on screen, including at small windows
+  - the toolbar on screen, and the boot screen at night, at small windows and on phones
 
 ## December 8 (daily reward, menu columns) — a DAILY square and its seven-day row; every menu square in a column at an edge
 
