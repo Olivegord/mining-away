@@ -1,3 +1,28 @@
+## December 8 (playtest, second list) — a 400 bag with the test crew; rubble stays and piles up; day and night every 60 s; the toolbar and the title screen in the soft kit; a geode gives up its formula
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): the backpack at 400 when the test drones come back; "rocks shrinking SUCKS ... let rocks pile up"; day and night back, 10 minutes in the game but 1 minute for now; the loading screen and main menu "horrible and looks ai generated"; the toolbar to fit the game; a geode pull showing the old crystal model "is a bug". Branch `codex/playtest-dec8` (`57b0b95`, `c0a7b40`, `9c5f5fd`, `806cad3`), merged with main and installed at `a883dfa` (save version 1046; all seven Sources compile; canonical sha256 `70645427…`). Not published.
+
+- **Bag 400 with the test crew** (`scene.ALL_LAYERS`, `scene.unlockAllLayers`): leaving the intro with the testers' INTRO button, or RESET, now hands over the Storage Pod (`Shops.THINGS` `bag1`, 400) with every More Power.
+- **Geode prize** (`scene.itemSourceRoll`, `scene.geodeFly`; `GemNodeView` `prizeMake`, `stepFlight`; `ItemView` `V.formula`, `V.FLOAT`; the GemNodes ctx in `Client`): the formula is rolled when the geode flies, not when it breaks. What flies is that formula's own model from ItemView, tumbling and growing in the air. Once it has landed it floats, bobs and turns as the loose vial does, so the hand-over at the break does not jump. The faceted gem, its inner core and its mod effects are hidden or removed for the flight.
+- **Day and night** (`Weather.DAY_LENGTH` 60, `DAY_LENGTH_GAME` 600 for the real game, new `DAY_STILL`): the clock had been stopped by `CALM` (weather fronts off), which also froze the day. Now they are separate settings: the weather stays calm and the day turns. The blend between phases is scaled to the short day. Set `DAY_LENGTH` to `DAY_LENGTH_GAME` for release.
+- **Rubble stays and piles up** (`DigCube.RUBBLE_KEEP`, `RUBBLE_FOREVER`, `RUBBLE_PILES` 160, `RUBBLE_SPREAD`, `RUBBLE_WAIT` 40; `DigCubeView` `pieceLife`, `PILE_UP`, `solid`, `pileUnder`, `restOnRock`, `STRAY`, `KEEP_AWAY`; `Server` `scene.rubbleLying` and the cap):
+  - A pile lies until it is vacuumed.
+  - Past 160 piles of yours, the oldest retires, one piece at a time over 8 s (`retired`, `Life`), never all at once.
+  - Rubble at rest is solid to new rubble (collision group `DigRubble`), and a falling piece rests on the highest piece under it, so pieces heap.
+  - Loose pieces that no pile claims (they are claimed within 3.5 s and 20 studs, was 2 s and 14) wait 25 to 70 s before going. Each piece has its own time (they all went at 6 s) and shrinks over 2.4 s (was 1.1).
+  - The crew waits at 40 lying piles (was 30 of a 60 cap).
+- **Toolbar** (`CrewView`, `TILE_GLASS`, `TILE_LINE`): pale glass tiles with a hairline and rounded corners. The names are bold black, the key tiny and grey, and a small dot in the tool's colour (items show their count instead). The tool in hand fills with its colour. The divider is an ink hairline, and the tiles no longer rotate in.
+- **Loading screen and title** (`BootScreen` build and step; the loading logic, the title orbit and the fly-in unchanged):
+  - Loading: a still warm-paper cover (the paper mesh, faint dots at the right edge). "Drone / Revolution" sits in two lines of ink in a left column, not a giant outlined title in the middle.
+  - Under it, a thin line fills as the real steps finish, and a grey drone cube with a mint light rolls along it. Plain step words ("Loading your save"), no joke lines or percent. Tips cover only what the game does now.
+  - Title: the paper lifts off the live world and a soft glass card comes up round the name, with PLAY (the kit's mint button) and "Press Enter" / "Tap to play" / "Press A" in grey. The card fades as one when the camera flies in.
+- **Not verified** (the owner tests gameplay; no agent Play was run):
+  - the geode prize flight and hand-over
+  - the 60 s day at night
+  - heaps of rubble, and the cost of the extra colliding pieces and `pileUnder` with many piles
+  - the crew waiting at 40
+  - the toolbar and the new boot screen on screen, including at small windows
+
 ## December 8 (daily reward, menu columns) — a DAILY square and its seven-day row; every menu square in a column at an edge
 
 Owner, Dec 8 (quote in `docs/OWNER_REQUIREMENTS.md`): "ok there should be daily reward as a ui square. also make all ui squares vertical rows, not encrouching in". Branch `codex/daily-reward` (worktree `.claude/worktrees/daily-reward`), code in `19e73dc` and `ca60bb3`; installed in shared Edit at `17ca2fb` (save version 1045; all seven Sources compile) and carried by every install since (main `24b89ad`, Studio at `54a4658`). **Not published.**
