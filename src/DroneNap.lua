@@ -20,6 +20,8 @@ local Nap={}
 -- Each shell's body, tricks and voice (DroneMoods).
 local Moods=require('./DroneMoods')
 Nap.Moods=Moods
+-- Bumps, sneezes, copied jumps and the sag of a load (DroneAntics).
+Nap.Antics=require('./DroneAntics')
 
 -- A warm grey: the sky's cool fill tints a neutral grey blue.
 Nap.GREY=Color3.fromRGB(174,170,165)

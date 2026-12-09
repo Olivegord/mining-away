@@ -1576,6 +1576,7 @@ local function destroyDrone(d)
  presentation:destroyDrone(d)
  if d.glider then d.glider.model:Destroy();d.glider=nil end
  if d.wreck then d.wreck.model:Destroy();d.wreck=nil end
+ if Presentation.Nap.Antics then Presentation.Nap.Antics.clear(d) end
  presentation:destroyMiningBeam(d.beam);d.view:Destroy()
 end
 connect(world.DescendantRemoving,function(source)
@@ -2114,6 +2115,17 @@ local function renderDrone(d,dt,now)
  if not napHeld and pickupView and pickupView.gemNodes then visiblePose=pickupView.gemNodes:dronePose(s,visiblePose) end
  -- Dizzy after its owner gets off a swing (Shops.Playthings.dronePose).
  if not napHeld then visiblePose=Shops.Playthings.dronePose(s,d,visiblePose,state,Presentation.Nap,soundscape) end
+ -- Antics (owner, Dec 8, Presentation.Nap.Antics): a rare bump with a drone
+ -- it touches, a sneeze now and then after digging, a hop copying your jump
+ -- from your fourth in a row. (Miners carry no cells: no sag.)
+ if not napHeld and Presentation.Nap.Antics then
+  local Antics=Presentation.Nap.Antics
+  local calmNow=not motionPaused and (state=='Follow' or state=='Return' or state=='Idle' or state=='Waiting' or state=='Travel')
+  local working=state=='Mine' or state=='SpecialMine'
+  if d.anticWorked and not working and calmNow then Antics.workEnded(d,'cube',now);d.anticWorked=nil end
+  if working then d.anticWorked=true end
+  visiblePose=Antics.pose(d,s:GetAttribute('Owner'),visiblePose,now,dt,soundscape,{calm=calmNow,fx=localFX,reduced=CrystalImpactView.reducedMotion() or state=='Destroyed' or state=='Reprinting'})
+ end
  if not napHeld then
   d.view:PivotTo(visiblePose)
   -- (its paraglider over it, on its lines: the glide above)
@@ -2394,6 +2406,7 @@ RunService:BindToRenderStep('MiningAwayWorldPresentation',Enum.RenderPriority.Ca
  -- line to the output saying why, so the cause can be read after a playtest.
  local checkVisibility=now>=(presentation.visibilityCheckAt or 0)
  if checkVisibility then presentation.visibilityCheckAt=now+1 end
+ if Presentation.Nap.Antics then Presentation.Nap.Antics.watchJumps(now) end
  for _,d in pairs(drones) do
   renderDrone(d,dt,now)
   -- A drone right at the camera hid the dig (recorded Play, Nov 24: as the

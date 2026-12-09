@@ -447,6 +447,7 @@ function HV:build(conf: Configuration): any
 end
 function HV:drop(v: any)
  if v.glider then v.glider.model:Destroy();v.glider=nil end
+ if self.ctx.nap and self.ctx.nap.Antics then self.ctx.nap.Antics.clear(v) end
  if v.wreck then v.wreck.model:Destroy();v.wreck=nil end
  if v.rope then v.rope:destroy() end
  if v.line then v.line.rope:destroy() end
@@ -620,6 +621,22 @@ function HV:move(v: any,serverNow: number,dt: number)
  -- (In a geode pull, Helpers H:geodeStep: straining on its rope like the crew.)
  local gems=self.ctx.gemNodes and self.ctx.gemNodes()
  if gems then pose=gems:dronePose(conf,pose) end
+ -- Antics (owner, Dec 8, DroneAntics): a rare bump with a drone it touches;
+ -- the vacuum drone often sneezes after a pile; a hop copying your jump from
+ -- your fourth in a row; a whole cell under it pulls it down, heavy.
+ local Antics=Nap and Nap.Antics
+ if Antics then
+  if v.anticWas=='Suck' and state~='Suck' then Antics.workEnded(v,v.kind=='Vacuum' and 'vacuum' or 'cube',t0) end
+  v.anticWas=state
+  local load=0
+  if v.kind=='Seller' and (state=='Reel' or state=='Carry') then load=1
+  elseif v.kind=='Vacuum' and (state=='Follow' or state=='Approach' or state=='Hook') then
+   local owner=Players:GetPlayerByUserId(v.owner)
+   local capacity=owner and tonumber(owner:GetAttribute('BackpackCapacity')) or 0
+   if capacity>0 and capacity<1e8 and (conf:GetAttribute('Load') or 0)>=math.ceil(capacity/DRAWERS) then load=1 end
+  end
+  pose=Antics.pose(v,v.owner,pose,t0,dt,self.ctx.audio,{calm=CALM[state]==true and dropAt<=0 and not TIED[state],load=load,fx=self.fx,reduced=self:reduced()})
+ end
  v.body.CFrame=pose
  -- (its paraglider over it, on its lines: the glide above)
  local g=v.glider
