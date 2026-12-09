@@ -1,3 +1,15 @@
+## December 9 (Bee Swarm playtest bugs) — the Drone Bay fits a shell twice, the newest drone shows, greyed Buy, rock folk words in their glass and drones kept out of them, the Shield Shop sign and camera
+
+From an agent playthrough against Bee Swarm Simulator (owner, Dec 9: "play the game ... make sure it is on par with bee swarm simulator", then "Yes, fix the bugs"). Branch `codex/bee-swarm-playtest-bugs` (code `9d318a4`, `ec55d8b`). Installed in shared Edit at `081ff91` (save version 1079; all seven Sources compile), canonical `build/DRONE_GAME.rbxl` sha256 `e2405911…b6b02c`. **Not published.**
+
+- **Drone Bay** (`DroneBayView` `B:fitTarget`): a picked shell or gadget goes on the selected drone if it fits, otherwise on the first bare drone that takes it. After one fit, picking the next shell had said "TAKE ITS SHELL OFF FIRST"; with no bare drone it says NO BARE DRONE. The newest drone's square and its SHELL slot are drawn from the live drone (crew too) once it exists; before, they could stay blank.
+- **Notices**: a drone from the shell shop says "Give it a shell in the Drone Bay" when you have a spare shell, else "Now buy it a Mining Shell" (`scene.buyStock`). The notice under the bag bar is a glass tag measured to its words (`Flat.fitTag`, wraps at 380) and its holder grows, so a second line is no longer cut.
+- **Shops**: BUY greys when you can't afford it (`ShopView`); pressing it still shakes and says why.
+- **Rock folk**: the speech bubble is a glass tag measured in its real font (`Flat.fitTag`, wraps at 290, centred by a list layout); the engine's AutomaticSize had wrapped it at 139–159 px and words ran out of the glass. Drones and helpers keep out of a rock's body (`scene.clearOfFolk`, Helpers `ctx.clear`).
+- **Shield Shop**: its name hangs 8 studs over the core (was 4: at the table it sat behind the bag bar and across MASTER SHOP's name). Opening it hides your own character, so your hat no longer covers the map; closing it brings you back.
+- **Seen** in a muted agent look: the two fits in a row, the newest drone's square, the new ball notice, Pebble's bubble (text 254×44 inside 266×46 glass), the Shield Shop name from the table and from across the courtyard, the Shield Shop map without the character and the character back after closing.
+- **Not checked** (the owner tests gameplay): the greyed BUY on screen, drones flying round rock folk, a two-line notice, phones. Not addressed: no pointer to meteors.
+
 ## December 8 (plot decor, Deco Shop) — 19 big decorations for your plot, a pink greenhouse shop whose shelf rolls every five minutes, a build mode from the DECOR square
 
 Owner, Dec 8 (quote in `docs/OWNER_REQUIREMENTS.md`): fill player plots, potted plants, models big and imposing, "a rotating deco shop like grow a garden". Branch `codex/plot-decor`; installed `5509cef` in shared Edit (save version 1071), canonical `build/DRONE_GAME.rbxl` sha256 `da9dccde…9e3d`. Not published. Brainstorm and the list of what was built: `docs/PLOT_DECOR.md`.
