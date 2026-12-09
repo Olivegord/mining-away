@@ -53,9 +53,9 @@
 -- pretty. in the bg also have loaded drones flying across in the bg.
 -- because the skybox is so bright, you can remove the text container and
 -- make everything bigger"). No paper and no card: from the first frame the
--- camera is in the sky beside the station, looking out and up past its rim
--- at the station's skybox and turning slowly (skyView); a veil in the sky's
--- own blue covers only the moment before that sky is in. The game's drones
+-- camera is high in the open sky under the station, looking out and up at
+-- the game's day skybox and turning slowly (skyView); a veil in the sky's
+-- own blue covers only the moment before the world is there. The game's drones
 -- cross it at different depths, some hanging a block of ore (flockStep).
 -- The name, the loading line, PLAY and the words are bigger, in ink straight
 -- on the sky, in the same left column. WeatherView holds the day at noon
@@ -100,15 +100,18 @@ local SOFT=.3 -- their ink, a little lighter than the name's
 local VEIL=Color3.fromRGB(196,220,240) -- the sky's pale blue, before the sky is in
 local DRONE_GREY=Color3.fromRGB(150,152,160) -- the drones are plain grey cubes
 local MINT=Color3.fromRGB(110,226,190)
--- The sky camera: up over the station's floor, out from its middle (the
--- lift's beam behind it), tilted up past the rim, one turn in `turn`.
-local SKY_CAM={up=90,out=60,pitch=math.rad(18),turn=2*math.pi/300,yaw=.6}
+-- The sky camera: at world height `y`, under the station and below
+-- SkyStation.SPACE_LOW (so the sky is the game's bright day sky, not the
+-- space one), `out` studs from the spawn's middle (the station's rim above
+-- and behind it), tilted up `pitch` so the haze at the horizon is only the
+-- bottom edge; one turn in `turn` seconds.
+local SKY_CAM={y=420,out=180,pitch=math.rad(26),turn=2*math.pi/300,yaw=.6}
 -- The drones crossing it: at most `max` at once (`first` already on their
 -- way when the screen opens), a new one every `every` s, `near` to `far`
 -- studs off, `speed` studs/s, in `band` of the half-height above or below
 -- the middle; a share `cargo` hang an ore block (`ore` studs) on a `drop`
 -- stud cable.
-local FLOCK={max=7,first=3,every={1.1,2.4},near=40,far=200,speed={12,22},band={-.3,.75},cargo=.6,drop=1.9,ore={1.2,1.8}}
+local FLOCK={max=8,first=4,every={1.0,2.2},near=22,far=120,speed={9,17},band={-.2,.8},cargo=.6,drop=1.9,ore={1.2,1.8}}
 local ORE={Color3.fromRGB(226,104,96),Color3.fromRGB(104,168,232),Color3.fromRGB(240,196,88),Color3.fromRGB(132,206,150),
  Color3.fromRGB(184,140,226),Color3.fromRGB(176,170,160)}
 local CABLE=Color3.fromRGB(40,40,46)
@@ -342,26 +345,16 @@ local function ground(s,now,player,world,root)
 end
 
 -- The title's camera (owner, Dec 8: "just make the menu camera in the sky
--- and show the skybox! that is cheap and pretty"). Beside the station, over
--- its floor, looking out and up past its rim so only the sky shows, turning
--- slowly round. It stays above SkyStation.SPACE_HIGH, so the sky is the
--- station's own (SkyStation.space swaps it in by the camera's height).
+-- and show the skybox! that is cheap and pretty"). High in the open sky
+-- under the station, looking out and up so only the sky shows, turning
+-- slowly round (SKY_CAM).
 local function skyView(world,now,s)
- local center=orbitCenter(world)
+ local spawn=world and world:GetAttribute('StarterSpawn')
+ local center=typeof(spawn)=='Vector3' and Vector3.new(spawn.X,0,spawn.Z) or Vector3.zero
  local yaw=(now-s.at)*SKY_CAM.turn+SKY_CAM.yaw
  local d=Vector3.new(math.cos(yaw),0,math.sin(yaw))
- local at=center+d*SKY_CAM.out+Vector3.yAxis*SKY_CAM.up
+ local at=center+d*SKY_CAM.out+Vector3.yAxis*SKY_CAM.y
  return CFrame.lookAt(at,at+d*math.cos(SKY_CAM.pitch)+Vector3.yAxis*math.sin(SKY_CAM.pitch))
-end
--- The station's sky is in (or there is none to wait for).
-local function skyReady()
- local station=Shops and Shops.SkyStation
- local want=station and type(station.SKY)=='table' and station.SKY.up
- if not want then return true end
- for _,c in ipairs(game:GetService('Lighting'):GetChildren()) do
-  if c:IsA('Sky') and c.SkyboxUp==want then return true end
- end
- return false
 end
 
 -- Drones crossing the sky behind the words (owner, Dec 8: "in the bg also
@@ -563,13 +556,13 @@ local function step(dt)
    if skip then startPlay() end
   end
  end
- -- In the sky from the first frame; the veil goes once the station's sky
- -- is in (or after a few seconds whatever happens).
+ -- In the sky from the first frame; the veil goes once the world is there
+ -- to place the camera by (or after a few seconds whatever happens).
  if s.phase=='loading' and camera then
   if camera.CameraType~=Enum.CameraType.Scriptable then camera.CameraType=Enum.CameraType.Scriptable end
   camera.CFrame=skyView(world,now,s)
  end
- if not s.skyAt and ((world and skyReady()) or age>8) then s.skyAt=now end
+ if not s.skyAt and (world or age>8) then s.skyAt=now end
  ui.veil.BackgroundTransparency=s.skyAt and ease((now-s.skyAt)/.6) or 0
  if s.phase=='title' or s.phase=='flying' then
   local t=now-(s.titleAt or now)
