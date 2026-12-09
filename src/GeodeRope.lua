@@ -37,6 +37,10 @@ local BONE=Color3.new(1,1,1)
 local GO=Color3.fromRGB(64,226,120) -- Flat.VIVID.go
 local INK=Color3.fromRGB(34,24,44) -- Flat.INK
 local THROW=.32 -- seconds a rope takes to fly out to the geode
+-- A failed pull's tumble (GV:dronePose): seconds going over, lying on its
+-- back and flipping up; studs thrown back, its arc, how far it sinks on
+-- its back, the hop as it rights itself.
+local TUMBLE={over=.6,lie=1,up=.55,back=5,arc=2,sink=.6,hop=1.2}
 local LET_GO=.9 -- seconds a rope let go of hangs before it is gone
 local KEYS={[Enum.KeyCode.E]=true,[Enum.KeyCode.DPadUp]=true}
 -- Poses: radians each joint turns about its parent's x (forward is +: the
@@ -323,7 +327,36 @@ return function(GV,Nodes)
   if type(id)~='string' then return pose end
   local clock=os.clock()
   local rc=self.recoils[id]
-  if rc then
+  -- A pull that failed (owner, Dec 8: "tumbling is great"): the line gives
+  -- and the drone goes over backwards, lies on its back a moment, rocking,
+  -- then flips itself the right way up with a hop and floats back in.
+  if rc and rc.tumble then
+   local t=clock-rc.at
+   local T=TUMBLE
+   if t>T.over+T.lie+T.up then self.recoils[id]=nil
+   else
+    local back,h,ang
+    if t<T.over then
+     local u=t/T.over
+     back=T.back*(1-(1-u)^2);h=T.arc*math.sin(math.pi*u)-T.sink*u;ang=math.pi*u*u*(3-2*u)
+    elseif t<T.over+T.lie then
+     local u=(t-T.over)/T.lie
+     back=T.back;h=-T.sink;ang=math.pi+math.sin(u*math.pi*3)*.12*(1-u)
+     if not rc.landed then rc.landed=true;if self.ctx.audio then self.ctx.audio:play('flag_dirt',pose.Position,{level=.45,pitch=1.5}) end end
+    else
+     local u=(t-T.over-T.lie)/T.up
+     local e=u*u*(3-2*u)
+     back=T.back*(1-e);h=-T.sink*(1-e)+T.hop*math.sin(math.pi*u);ang=math.pi*(1+e)
+     if not rc.flipped then rc.flipped=true;if self.ctx.audio then self.ctx.audio:play('pack_step',pose.Position,{level=.35,pitch=1.6}) end end
+    end
+    local axis=Vector3.yAxis:Cross(rc.away)
+    if axis.Magnitude<.01 then axis=Vector3.xAxis end
+    local at=pose.Position+rc.away*back+Vector3.yAxis*h
+    pose=CFrame.new(at)*CFrame.fromAxisAngle(axis.Unit,ang)*pose.Rotation
+    return self:droneDodge(source,id,pose,clock)
+   end
+  end
+  if rc and not rc.tumble then
    local t=clock-rc.at
    if t>1.5 then self.recoils[id]=nil
    else
@@ -834,7 +867,7 @@ return function(GV,Nodes)
      for id,c in pairs(self.crew) do
       if c.rec==rec then
        local away=c.from and flat(c.from-(rec.frame and rec.frame.Position or part.Position)) or Vector3.zero
-       if away.Magnitude>.1 then self.recoils[id]={at=clock,away=away.Unit} end
+       if away.Magnitude>.1 then self.recoils[id]={at=clock,away=away.Unit,tumble=part:GetAttribute('Failed')==true} end
       end
      end
     end
