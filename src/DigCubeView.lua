@@ -6368,9 +6368,10 @@ function V.unitsUpTo(units: number,frac: number): number return math.ceil(units*
 -- units, as much as the bag has room for, go on top of the pieces you
 -- took (V.BAG.mine) and the next report names the streak ({n,units}) so
 -- the server allows them. The HUD's bar shows it (MA_VacBonus, this client
--- only: serial|units|tier): lit for V.BONUS_LIT, then filled by fire with
--- this sound.
-V.BONUS_LIT=.35 -- (TacticalHUD BONUS_LIT: the same)
+-- only: serial|units|tier): "+N" flies from over you into the bar and lands
+-- at V.BONUS_ARRIVE with this chime (Dec 8: the fire whoosh went with the
+-- fire).
+V.BONUS_ARRIVE=.8 -- (TacticalHUD BONUS_ARRIVE: the same)
 function Field:streakBonus(n: number,audio: any)
  local me=Players.LocalPlayer
  if not me then return end
@@ -6390,7 +6391,7 @@ function Field:streakBonus(n: number,audio: any)
  local tier=DigCube.vacTier(n)
  me:SetAttribute('MA_VacBonus',string.format('%d|%d|%d',V.BONUS_SERIAL,b,tier))
  if audio then
-  task.delay(V.BONUS_LIT,function() audio:play('streak_fire',nil,{level=.9+.1*tier,pitch=1.08-.04*tier}) end)
+  task.delay(V.BONUS_ARRIVE,function() audio:play('sale_gem',nil,{level=.5+.08*tier,pitch=.94+.06*tier}) end)
  end
 end
 V.BAG={mine=nil,changed=false,sendAt=0,heldAt=nil,pieces=0}

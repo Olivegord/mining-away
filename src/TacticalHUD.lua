@@ -44,6 +44,9 @@ end
 local MONO=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Medium)
 local MONO_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold) -- (Soft, Dec 7: Bold)
+-- (The bag's count keeps the old heavy face: owner, Dec 8, "make sure to get
+-- the old mining bar back!", the bar as it was before the soft kit.)
+local COUNT_FACE=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
 -- (Owner, Nov 25 later: "more abstract and overall larger", and "the
 -- backpack ui just doesnt fill up": with a 300-unit bag ten squares were 30
 -- units each. Twenty now, in two rows, each 5% of the bag.)
@@ -349,27 +352,25 @@ function HUD.new(refs: any)
  -- (No "Bag" word: owner, Nov 29 later.)
  -- What the bag would sell for now (marks included): the reason to go sell.
  self.worth=text(self.cargo,'Worth',0,0,140,24,20,V.white);self.worth.FontFace=HEAVY;tag(self,self.worth)
- refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=HEAVY
- refs.cargoText.TextStrokeTransparency=1;ink(refs.cargoText,3);refs.cargoText.TextSize=24
+ refs.cargoText.Parent=self.cargo;refs.cargoText.TextColor3=C.text;refs.cargoText.TextWrapped=false;refs.cargoText.FontFace=COUNT_FACE
+ -- (The old bar's count, Dec 8: white and heavy with a full ink outline,
+ -- straight on the bar; no glass tag, no thinned outline.)
+ refs.cargoText.TextStrokeTransparency=1
+ do local s=ink(refs.cargoText,3);s.Thickness=3;s.Transparency=0 end
+ refs.cargoText.TextSize=24
  refs.cargoText.TextXAlignment=Enum.TextXAlignment.Center;refs.cargoText.TextTruncate=Enum.TextTruncate.AtEnd
- tag(self,refs.cargoText)
  refs.cargoTrack.Visible=false
  self.cargoSlots={}
  self.bagCells=Cells.new()
  -- The bag's bar (BagCells): one see-through ink track, no outline, no
  -- lines; the rock in it one gradient fill; each chunk a line is moving
  -- its own block lifted out of the bar (made as lines tie on).
- -- (Soft, Dec 7: both are pills, like the owner's research bars, with a
- -- small gap where the rock meets the empty track and a tiny marker in it.)
- self.bagTrack=frame(self.cargo,'BagBar',V.ink);self.bagTrack.BackgroundTransparency=.45;round(self.bagTrack)
- self.bagFill=frame(self.cargo,'Filled',CELL_PLAIN);self.bagFill.ZIndex=self.bagTrack.ZIndex+1;round(self.bagFill)
- do
-  local m=frame(self.cargo,'Marker',V.ink);m.AnchorPoint=Vector2.new(.5,.5);m.Size=UDim2.fromOffset(2,48)
-  m.ZIndex=self.bagFill.ZIndex+2;m.Visible=false;round(m)
-  local tip=frame(m,'Tip',V.ink);tip.AnchorPoint=Vector2.new(.5,.5);tip.Position=UDim2.new(.5,0,0,0)
-  tip.Size=UDim2.fromOffset(5,5);tip.Rotation=45;tip.ZIndex=m.ZIndex
-  self.bagMarker=m
- end
+ -- (Dec 7 made both pills with a gap and a tiny marker where the rock met
+ -- the track. Owner, Dec 8: "get the old large backback bar back", then
+ -- "make sure to get the old mining bar back!": square again, the rock
+ -- running straight into the track, as on Dec 6.)
+ self.bagTrack=frame(self.cargo,'BagBar',V.ink);self.bagTrack.BackgroundTransparency=.45
+ self.bagFill=frame(self.cargo,'Filled',CELL_PLAIN);self.bagFill.ZIndex=self.bagTrack.ZIndex+1
  do
   local shade=Instance.new('UIGradient');shade.Rotation=90
   shade.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(196,190,214));shade.Parent=self.bagFill
@@ -844,21 +845,22 @@ local MARK_GAP=.6
 -- before it ended) glides there (GLIDE per second) instead of teleporting.
 local REVEAL=.3
 local GLIDE=16
--- The vacuum streak's bonus (owner, Dec 6: "you get a bonus in your bar.
--- this looks like a portion of the bar getting hihglighted, then fire
--- particles fill it up really fast with a fire sound and the colro of your
--- streak and thats that! fire particles are squares btw"). DigCubeView's
--- streakBonus names it on this client (MA_VacBonus serial|units|tier) and
--- adds its units to the bag's count; here the rock is held short of them
--- while the place they will take at its front edge lights up in the
--- streak's colour (BONUS_LIT: an outlined block opening from the left),
--- then a front of square flames runs across and fills it (BONUS_FILL, with
--- the fire sound, played by streakBonus at BONUS_LIT), and it cools to the
--- rock's colour as the rock takes it over (BONUS_COOL). Tier colours match
--- DigVacuum TIER_LOOK.
-local BONUS_LIT,BONUS_FILL,BONUS_COOL=.35,.34,.6
+-- The vacuum streak's bonus (owner, Dec 6: "you get a bonus in your bar";
+-- Dec 8: "make the bonus thingy from vacuuming much less and animate
+-- better"). The fire is gone: a lit, flickering, outlined block that 260
+-- square flames a second filled. DigCubeView's streakBonus names it on this
+-- client (MA_VacBonus serial|units|tier) and adds its units to the bag's
+-- count; here the rock is held short of them while "+N", in the streak's
+-- colour, pops up where the counter was over you (BONUS_RISE), sweeps up on
+-- a curve into the bar, shrinking, with a few squares trailing (BONUS_FLY),
+-- and lands at the rock's front edge: a small puff of squares, a chime
+-- (streakBonus), and its place pours in from the left in the streak's
+-- colour behind a white front (BONUS_FILL), then cools to the rock as the
+-- rock takes it (BONUS_COOL). Tier colours match DigVacuum TIER_LOOK.
+local BONUS_RISE,BONUS_FLY,BONUS_FILL,BONUS_COOL=.3,.5,.3,.5
+local BONUS_ARRIVE=BONUS_RISE+BONUS_FLY -- (DigCubeView V.BONUS_ARRIVE: the same)
 local BONUS_TIER={[0]=Color3.fromRGB(240,236,246),Color3.fromRGB(255,206,46),Color3.fromRGB(255,72,72),Color3.fromRGB(70,160,255),Color3.fromRGB(255,255,255)}
-local FIRE_SPARKS=70
+local FIRE_SPARKS=40
 local function easeOut(u: number): number u=math.clamp(u,0,1);return 1-(1-u)^3 end
 -- A chunk of the bag on the move: crawling diagonal lines over its rock,
 -- which fills it top down (in) or drains it (out). The same block draws
@@ -870,9 +872,7 @@ local function easeOut(u: number): number u=math.clamp(u,0,1);return 1-(1-u)^3 e
 local function makeChunk(parent: Instance,z: number,clip: boolean?): any
  local g=Instance.new(clip and 'Frame' or 'CanvasGroup');g.Name='Chunk';g.BackgroundTransparency=1;g.BorderSizePixel=0
  g.ClipsDescendants=true
- -- (Soft, Dec 7: the lifted block is rounded too; a CanvasGroup clips to its
- -- corner. Over a drone it stays a plain clipping frame.)
- if not clip then round(g,12) end
+ -- (Square, as the old bar's: Dec 8.)
  g.ZIndex=z;g.Parent=parent
  local fill=frame(g,'Rock',V.white);fill.ZIndex=z+1
  local grad=Instance.new('UIGradient');grad.Rotation=90;grad.Parent=fill
@@ -1109,10 +1109,23 @@ function HUD:animate(dt)
   if type(raw)=='string' and raw~=self.bonusRaw then
    self.bonusRaw=raw
    local _,n,tier=string.match(raw,'^(%d+)|(%d+)|(%d+)$')
-   if n and tonumber(n)>0 then table.insert(self.bonuses,{units=tonumber(n),tier=math.clamp(tonumber(tier) or 0,0,4),at=now}) end
+   if n and tonumber(n)>0 then
+    -- Where the counter stood: over your head on screen (DigVacuum's
+    -- drawCount places it 3.4 studs over your root, its count a little
+    -- above that), in viewport pixels.
+    local from=nil
+    local camera=workspace.CurrentCamera
+    local char=me.Character
+    local root=char and char:FindFirstChild('HumanoidRootPart')
+    if camera and root and root:IsA('BasePart') then
+     local v,on=camera:WorldToViewportPoint(root.Position+Vector3.yAxis*3.4)
+     if on and v.Z>0 then from=Vector2.new(v.X,v.Y-46) end
+    end
+    table.insert(self.bonuses,{units=tonumber(n),tier=math.clamp(tonumber(tier) or 0,0,4),at=now,from=from})
+   end
   end
   for _,b in ipairs(self.bonuses) do
-   if now-b.at<BONUS_LIT+BONUS_FILL then live=math.max(0,live-b.units)
+   if now-b.at<BONUS_ARRIVE+BONUS_FILL then live=math.max(0,live-b.units)
    elseif not b.released then
     b.released=true
     if self.bagRock and not reduced then self.bagRock.x+=b.units end
@@ -1234,7 +1247,7 @@ function HUD:animate(dt)
  -- a soft lip that comes and goes with the motion, never a flash).
  do
   local lip=self.bagLip
-  if not lip then lip=frame(self.cargo,'Lip',V.white);lip.ZIndex=self.bagFill.ZIndex+1;round(lip);self.bagLip=lip end
+  if not lip then lip=frame(self.cargo,'Lip',V.white);lip.ZIndex=self.bagFill.ZIndex+1;self.bagLip=lip end
   local glow=reduced and 0 or math.clamp((math.abs(rock.v)*per-10)/110,0,1)
   lip.Visible=not t.limitless and glow>.01 and e1-e0>=6
   lip.Position=UDim2.fromOffset(e1-3,Y);lip.Size=UDim2.fromOffset(3,barH);lip.BackgroundTransparency=1-.6*glow
@@ -1253,7 +1266,7 @@ function HUD:animate(dt)
   if reduced and k>0 then k=1 end
   local behind=self.bagBehind
   if not behind then
-   behind=frame(self.cargo,'BagBehind',V.ink);behind.ZIndex=self.bagTrack.ZIndex;round(behind);self.bagBehind=behind
+   behind=frame(self.cargo,'BagBehind',V.ink);behind.ZIndex=self.bagTrack.ZIndex;self.bagBehind=behind
   end
   local bx=R(taken*per)
   behind.Visible=not t.limitless and k>0 and e0>bx
@@ -1411,18 +1424,8 @@ function HUD:animate(dt)
  end
  -- The empty track, after everything in the bar.
  local frontX=R(math.max(cursor,x1))
- -- (Soft: a 3 px gap between the rock and the empty track, and the tiny
- -- marker standing in it, only while both are there.)
- local gap=(frontX>4 and frontX<barW-4) and 3 or 0
- self.bagTrack.Visible=not t.limitless and frontX+gap<barW
- self.bagTrack.Position=UDim2.fromOffset(frontX+gap,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX-gap),barH)
- do
-  local m=self.bagMarker
-  if m then
-   m.Visible=not t.limitless and gap>0
-   m.Position=UDim2.fromOffset(frontX+1,math.floor(Y+barH/2+.5))
-  end
- end
+ self.bagTrack.Visible=not t.limitless and frontX<barW
+ self.bagTrack.Position=UDim2.fromOffset(frontX,Y);self.bagTrack.Size=UDim2.fromOffset(math.max(0,barW-frontX),barH)
  -- The count (owner, Dec 6: "the number above the bar for how full it is
  -- should animate up or down (greyed out) and then when it is done the
  -- number bounces and turns white to signify the change state"). It rolls
@@ -1451,13 +1454,17 @@ function HUD:animate(dt)
  local shown=math.floor((busy and num.x or live)+.5)
  local text=t.limitless and comma(shown) or string.format('%d/%d',shown,t.capacity)
  if label.Text~=text then label.Text=text end
- label.TextColor3=(full and TI.gold or TI.ink):Lerp(COUNT_GREY,num.grey)
+ label.TextColor3=(full and V.luck or V.white):Lerp(COUNT_GREY,num.grey)
  local pop=label:FindFirstChild('Pop') :: UIScale?
  if not pop then local made=Instance.new('UIScale');made.Name='Pop';made.Parent=label;pop=made end
  ;(pop :: UIScale).Scale=math.max(.5,num.pop.x)
 end
--- The streak bonuses in the bar (BONUS_*): `front` is the rock's front edge
--- in pixels (held short of every bonus still burning in).
+-- The streak bonuses (BONUS_*): `front` is the rock's front edge in
+-- pixels (held short of every bonus not yet the rock's).
+local function backOut(u: number): number
+ u=math.clamp(u,0,1);local k=1.9
+ return 1+(k+1)*(u-1)^3+k*(u-1)^2
+end
 function HUD:stepBonus(now: number,dt: number,front: number,per: number,barW: number,barH: number,Y: number,rock: Color3,reduced: boolean,limitless: boolean?)
  local list=self.bonuses
  if not list then return end
@@ -1469,20 +1476,25 @@ function HUD:stepBonus(now: number,dt: number,front: number,per: number,barW: nu
    local f=frame(self.cargo,'Flame',V.white);f.AnchorPoint=Vector2.new(.5,.5);f.Visible=false;f.ZIndex=z+2
    sparks[k]={f=f,life=0}
   end
-  self.fireSparks=sparks;self.fireEmit=0
+  self.fireSparks=sparks
  end
- local function spark(x: number,y: number,color: Color3,up: number)
+ local function spark(x: number,y: number,color: Color3,vx: number,vy: number,size: number,life: number)
   for _,sp in ipairs(sparks) do
    if sp.life<=0 then
-    sp.life=.28+math.random()*.4;sp.age=0;sp.x=x;sp.y=y
-    sp.vx=(math.random()-.3)*60;sp.vy=-up*(.5+math.random())
-    sp.size=4+math.random()*7;sp.rot=math.random()*90;sp.spin=(math.random()-.5)*400
+    sp.life=life;sp.age=0;sp.x=x;sp.y=y;sp.vx=vx;sp.vy=vy
+    sp.size=size;sp.rot=math.random()*90;sp.spin=(math.random()-.5)*300
     sp.color=color;sp.f.BackgroundColor3=color
     return
    end
   end
  end
- -- Later bonuses stand after earlier ones still burning.
+ -- Screen (viewport) pixels to the bar's own: the HUD sits under the top
+ -- bar's inset, and the bar is drawn at its UIScale.
+ local scaleObj=self.topBar:FindFirstChild('CardScale')
+ local sc=(scaleObj and scaleObj:IsA('UIScale') and scaleObj.Scale>0) and scaleObj.Scale or 1
+ local inset=game:GetService('GuiService'):GetGuiInset()
+ local origin=self.cargo.AbsolutePosition+inset
+ -- Later bonuses stand after earlier ones still coming in.
  local cursor=front
  local done={}
  for i,b in ipairs(list) do
@@ -1493,50 +1505,79 @@ function HUD:stepBonus(now: number,dt: number,front: number,per: number,barW: nu
   if b.released then x0=b.x0 or (front-w) else x0=cursor;cursor+=w end
   b.x0=x0
   local color=BONUS_TIER[b.tier] or BONUS_TIER[1]
-  if not b.box then
-   local box=frame(self.cargo,'Bonus',color);box.ZIndex=z;box.ClipsDescendants=true;round(box,12)
-   local stroke=Instance.new('UIStroke');stroke.Name='Lit';stroke.Thickness=2.5;stroke.Color=color
-   stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.LineJoinMode=Enum.LineJoinMode.Round;stroke.Parent=box
-   local fire=frame(box,'Fire',color);fire.ZIndex=z+1;round(fire,12)
-   local grad=Instance.new('UIGradient');grad.Parent=fire
-   b.box,b.stroke,b.fire,b.grad=box,stroke,fire,grad
-  end
   local a=math.floor(math.clamp(x0,0,barW)+.5)
   local full=math.max(0,math.floor(math.clamp(x0+w,0,barW)+.5)-a)
-  local open=reduced and 1 or easeOut(age/(BONUS_LIT*.6))
-  b.box.Visible=not limitless and full>0
-  b.box.Position=UDim2.fromOffset(a,Y);b.box.Size=UDim2.fromOffset(math.max(1,math.floor(full*open+.5)),barH)
-  -- Lit: see-through in its colour, pulsing, outlined.
-  local pulse=.5+.5*math.sin(age*26)
-  local fill=math.clamp((age-BONUS_LIT)/BONUS_FILL,0,1)
-  local cool=math.clamp((age-BONUS_LIT-BONUS_FILL)/BONUS_COOL,0,1)
-  b.box.BackgroundTransparency=age<BONUS_LIT and .62-.18*pulse or 1
-  b.stroke.Transparency=smooth(cool)
-  b.stroke.Color=color:Lerp(V.white,age<BONUS_LIT and .35*pulse or 0)
-  -- Filled from the left by the flames' front; then cooling to the rock.
-  local fw=math.floor(full*(reduced and (fill>0 and 1 or 0) or fill*fill*(3-2*fill))+.5)
-  b.fire.Visible=fw>0
-  b.fire.Size=UDim2.fromOffset(fw,barH)
-  local hot=color:Lerp(V.white,.55)
-  b.grad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(rock,smooth(cool))),ColorSequenceKeypoint.new(.82,color:Lerp(rock,smooth(cool))),
-   ColorSequenceKeypoint.new(1,(fill<1 and hot or color):Lerp(rock,smooth(cool)))})
-  if not reduced and not limitless and fill>0 and fill<1 then
-   -- The front: a burst of square flames climbing off it.
-   self.fireEmit=(self.fireEmit or 0)+dt*260
-   while self.fireEmit>=1 do
-    self.fireEmit-=1
-    local c=math.random()<.3 and V.white or (math.random()<.5 and color or color:Lerp(Color3.fromRGB(255,170,40),.35))
-    spark(a+fw+(math.random()-.7)*10,Y+math.random()*barH,c,140)
-   end
-  elseif not reduced and not limitless and cool>0 and cool<.7 and math.random()<dt*30*(1-cool) then
-   -- Embers off the filled block as it cools.
-   spark(a+math.random()*full,Y+barH*.3,color,70)
+  if not b.box then
+   local box=frame(self.cargo,'Bonus',color);box.ZIndex=z;box.ClipsDescendants=true;box.Visible=false
+   local front_=frame(box,'Front',V.white);front_.ZIndex=z+1;front_.AnchorPoint=Vector2.new(1,0)
+   local chip=text(self.cargo,'BonusGain',0,0,140,40,30,color)
+   chip.FontFace=COUNT_FACE;chip.TextXAlignment=Enum.TextXAlignment.Center;chip.AnchorPoint=Vector2.new(.5,.5)
+   chip.Text='+'..tostring(b.units);chip.ZIndex=z+4;chip.TextStrokeTransparency=1
+   local stroke=ink(chip,3);stroke.Thickness=3;stroke.Transparency=0
+   local pop=Instance.new('UIScale');pop.Scale=0;pop.Parent=chip
+   b.box,b.front,b.chip,b.chipStroke,b.chipScale=box,front_,chip,stroke,pop
+   -- The chip's path in the bar's pixels: from over your head (or, with no
+   -- view of you, from under the bar) to the middle of the place it fills.
+   local tx,ty=a+full*.5,Y+barH*.5
+   local fx,fy
+   if b.from and not reduced then fx,fy=(b.from.X-origin.X)/sc,(b.from.Y-origin.Y)/sc
+   else fx,fy=tx,Y+barH+70 end
+   b.p0=Vector2.new(fx,fy);b.p2=Vector2.new(tx,ty)
   end
-  if age>=BONUS_LIT+BONUS_FILL+BONUS_COOL then table.insert(done,i) end
+  -- The chip: pops up and rises a little, then sweeps up on a curve (up
+  -- first, then over) into its place, shrinking and fading as it lands.
+  local chipOn=age<BONUS_ARRIVE+.05 and not limitless
+  b.chip.Visible=chipOn
+  if chipOn then
+   local p0,p2=b.p0,b.p2
+   p2=Vector2.new(a+full*.5,Y+barH*.5) -- (its place may slide while it flies)
+   local risen=p0-Vector2.new(0,28)
+   local pos,scale,fade
+   if age<BONUS_RISE then
+    local u=age/BONUS_RISE
+    pos=p0:Lerp(risen,easeOut(u));scale=reduced and 1 or backOut(u);fade=0
+   else
+    local u=math.clamp((age-BONUS_RISE)/BONUS_FLY,0,1)
+    local e=u<.5 and 4*u^3 or 1-(-2*u+2)^3/2
+    local ctrl=Vector2.new(risen.X,p2.Y+(risen.Y-p2.Y)*.12)
+    pos=risen:Lerp(ctrl,e):Lerp(ctrl:Lerp(p2,e),e)
+    scale=1-.45*e;fade=math.clamp((u-.8)/.2,0,1)
+    -- A few squares trailing it.
+    if not reduced and math.random()<dt*36 then
+     spark(pos.X+(math.random()-.5)*14,pos.Y+(math.random()-.5)*10,math.random()<.3 and V.white or color,
+      (math.random()-.5)*30,(math.random()-.5)*30,3+math.random()*3,.3+math.random()*.2)
+    end
+   end
+   b.chip.Position=UDim2.fromOffset(math.floor(pos.X+.5),math.floor(pos.Y+.5))
+   b.chipScale.Scale=math.max(0,scale)
+   b.chip.TextTransparency=fade;b.chipStroke.Transparency=fade
+  end
+  -- Landed: a small puff of squares off its place.
+  if age>=BONUS_ARRIVE and not b.landed then
+   b.landed=true
+   if not reduced and not limitless then
+    for k=1,10 do
+     spark(a+math.random()*math.max(4,full),Y+barH*(.3+.4*math.random()),k%3==0 and V.white or color,
+      (math.random()-.5)*90,-(50+math.random()*90),4+math.random()*5,.35+math.random()*.3)
+    end
+   end
+  end
+  -- Its place pours in from the left behind a white front, then cools.
+  local fill=math.clamp((age-BONUS_ARRIVE)/BONUS_FILL,0,1)
+  local cool=math.clamp((age-BONUS_ARRIVE-BONUS_FILL)/BONUS_COOL,0,1)
+  local fw=math.floor(full*(reduced and (fill>0 and 1 or 0) or easeOut(fill))+.5)
+  b.box.Visible=not limitless and fw>0
+  b.box.Position=UDim2.fromOffset(a,Y);b.box.Size=UDim2.fromOffset(math.max(1,fw),barH)
+  b.box.BackgroundColor3=color:Lerp(rock,smooth(cool))
+  b.box.BackgroundTransparency=smooth(math.clamp((cool-.6)/.4,0,1))
+  b.front.Visible=fill<1 and fw>0
+  b.front.Position=UDim2.new(1,0,0,0);b.front.Size=UDim2.fromOffset(math.min(4,fw),barH)
+  if age>=BONUS_ARRIVE+BONUS_FILL+BONUS_COOL then table.insert(done,i) end
  end
  for k=#done,1,-1 do
   local b=list[done[k]]
   if b.box then b.box:Destroy() end
+  if b.chip then b.chip:Destroy() end
   table.remove(list,done[k])
  end
  for _,sp in ipairs(sparks) do
@@ -1545,13 +1586,12 @@ function HUD:stepBonus(now: number,dt: number,front: number,per: number,barW: nu
    if sp.age>=sp.life then sp.life=0;sp.f.Visible=false
    else
     local u=sp.age/sp.life
-    sp.x+=sp.vx*dt;sp.y+=sp.vy*dt;sp.vx*=1-dt*3;sp.rot+=sp.spin*dt
+    sp.x+=sp.vx*dt;sp.y+=sp.vy*dt;sp.vx*=1-dt*3;sp.vy*=1-dt*2;sp.rot+=sp.spin*dt
     local size=math.max(1,math.floor(sp.size*(1-u)+.5))
     sp.f.Visible=true
     sp.f.Position=UDim2.fromOffset(math.floor(sp.x+.5),math.floor(sp.y+.5))
     sp.f.Size=UDim2.fromOffset(size,size);sp.f.Rotation=sp.rot
     sp.f.BackgroundTransparency=u*u
-    sp.f.BackgroundColor3=sp.color:Lerp(Color3.fromRGB(255,120,40),u*.35)
    end
   end
  end

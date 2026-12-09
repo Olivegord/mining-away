@@ -756,8 +756,13 @@ S.STOCK={
  -- your first drone". The Drone is the shell shop's first card again.)
  {id='Drone',gear='ball',grant='ball',title='Drone',blurb='A bare drone. It follows you until you give it a shell',price=10,starter=true,tier=1},
  {id='Mining',gear='mshell',grant='mining',title='Mining Shell',blurb='Put it on a drone: it digs the rock beside you',price=15,starter=true,tier=1},
- {id='Vacuum',gear='vacbot',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1},
- {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2},
+ -- (Owner, Dec 8: "make sure the shop is always stocked for the starter
+ -- stuff". `always`: on the shelf every round, as many as you may still own
+ -- (S.stockShelf); a new start opens these two right after the Mining Shell,
+ -- and a round without the Vacuum Shell stopped the whole row for ten
+ -- minutes. The rarer shells are still rolled.)
+ {id='Vacuum',gear='vacbot',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1,always=true},
+ {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2,always=true},
  {id='Charger',gear='charger',title='Charger Shell',blurb='Cables sleeping drones to charge',price=420,chance=.4,qty={1,2},tier=3},
  -- (Owner, Dec 8: "the research shell is just one thing you unlock later":
  -- the research station in the hub makes items first. The research shells
@@ -800,7 +805,9 @@ function S.stockRound(t) return math.floor((t or os.time())/S.STOCK_EVERY) end
 -- Seconds until the next restock at time t.
 function S.stockLeftIn(t) return S.STOCK_EVERY-(t%S.STOCK_EVERY) end
 -- The shelf of round `round`: {[id]=qty} (0: not in stock). Never empty:
--- a round that rolls nothing has one of the first line.
+-- a round that rolls nothing has one of the first line. An `always` line is
+-- rolled like the rest (so the others' rolls stay as they were) and then
+-- stocked in full: its Gear entry's max, so only what you own limits it.
 local shelfCache={}
 function S.stockShelf(round)
  local hit=shelfCache[round]
@@ -810,6 +817,7 @@ function S.stockShelf(round)
  for _,line in ipairs(S.STOCK) do
   local n=0
   if not line.starter and R:NextNumber()<line.chance then n=R:NextInteger(line.qty[1],line.qty[2]) end
+  if line.always then n=S.GEAR_BY_ID[line.gear].max end
   shelf[line.id]=n;any=any or n>0
  end
  if not any then shelf.Vacuum=1 end
