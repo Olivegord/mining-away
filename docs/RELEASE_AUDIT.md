@@ -46,7 +46,7 @@ Read from the code on `main` at `eb778a8`. Nothing here was play-tested. "Fixed"
 | Touch buttons | Several actions are keyboard only (Z/X, G/B, hotbar 1 to 8); the sound button sits at a fixed offset that may sit under Roblox's top bar; the Drone Bay ignores safe insets | Open, needs a phone |
 | Update handling | No soft shutdown: an update kicks everyone | Open |
 | Analytics | No funnel or error events, so launch problems are invisible | Open |
-| Reasons to come back | No badges, daily reward, codes, quests, global board | Open, owner's call (badges need IDs made on the game page) |
+| Reasons to come back | No badges, daily reward, codes, quests, global board | Daily orders since Dec 1; a 7-day **daily reward** since Dec 8 (`Shops.Daily`, the HUD's DAILY square). Badges, codes and a global board are still open (badges need IDs made on the game page) |
 | Game page | Icon, thumbnails, description, genre, max players, age questionnaire: none tracked | Owner |
 | Loading screen | Runs from the client bundle, not ReplicatedFirst, so Roblox's default screen shows first | Open |
 

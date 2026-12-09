@@ -580,7 +580,7 @@ local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),pa
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
 local function inspectingFleet() return fleetView and fleetView:isOpen() end
-local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) end
+local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) or (ShopView.daily~=nil and ShopView.daily:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) end
 Shops.Flat.promptsHidden=menusVisible -- (no key squares drawn over an open screen: Flat)
 local selectorView=SelectorView.new({world=world,player=player,parent=localFX,command=command,profile=function() return profile end,
  reducedMotion=CrystalImpactView.reducedMotion,
@@ -957,6 +957,19 @@ ShopView.areaShop=ShopView.areas({parent=player:WaitForChild('PlayerGui'),audio=
   if not profile or not profile.run or profile.pendingTransaction then return false end
   command:FireServer('UnlockArea',{txId=tx(),runId=profile.run.id,ore=ore});return true
  end})
+-- The daily reward (Presentation.Daily, Shops.Daily; owner, Dec 8): the
+-- HUD's DAILY square opens it. Kept on ShopView too (no new local).
+do
+ local ok,err=pcall(Presentation.Daily.new,{parent=player:WaitForChild('PlayerGui'),player=player,audio=soundscape,
+  profile=function() return profile end,
+  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
+  onVisibility=function() syncModalTouch() end,
+  send=function()
+   if not profile or not profile.run or profile.pendingTransaction then return false end
+   command:FireServer('ClaimDaily',{txId=tx(),runId=profile.run.id});return true
+  end})
+ if not ok then warn('[Daily] '..tostring(err)) else ShopView.daily=err end
+end
 -- The drone bay (Presentation.Bay, DroneBayView): your drones, their shells
 -- and gadgets, and the backpack. Kept on ShopView too (no new local).
 ShopView.bay=Presentation.Bay.new({parent=player:WaitForChild('PlayerGui'),hud=safeRoot,localFX=localFX,net=command.Parent,
@@ -1244,6 +1257,7 @@ do
   if ShopView.shop then ShopView.shop:update(p) end
   if ShopView.stockShop then ShopView.stockShop:update(p) end
   if ShopView.areaShop then ShopView.areaShop:update(p) end
+  if ShopView.daily then ShopView.daily:update(p) end
   if pickupView.sales then pickupView.sales:receiveProfile(p) end
   if changedRun then closeFleetInspection(false) end
   local access={p.run.id}
@@ -2413,6 +2427,8 @@ tacticalHUD.orders=ShopView.orders
 tacticalHUD.menuCalls={music=function() soundscape:pressSoundButton() end,
  musicOn=function() return not soundscape.allMuted and not soundscape.musicMuted end,
  bay=function() if not menusVisible() then ShopView.bay:openBay(nil,true) end end,
+ daily=function() if ShopView.daily and not menusVisible() then ShopView.daily:open() end end,
+ dailyReady=function() return ShopView.daily~=nil and ShopView.daily.ready() end,
  tutorial=function() command:FireServer('Tutorial') end,
  loadout=function() command:FireServer('DefaultLoadout') end,
  tester=function() return player:GetAttribute('MA_TestingEnabled')==true end}
@@ -2445,7 +2461,8 @@ do local okGhost,whyGhost=pcall(Presentation.RockGhost.start);if not okGhost the
 -- commands; mesh: the chip's gradient; flat: the vivid words and tiles of
 -- the pull and the ore's label, Nov 28).
 pickupView.gemNodes=Presentation.GemNodes.new({gems=RockFinish.Gems,dig=DigCubeView.DigCube,audio=soundscape,freeze=hitStop.freeze,beat=cameraBeat,
- effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX,net=command,mesh=Shops.Flat.mesh,flat=Shops.Flat,shops=Shops})
+ effects=RoleVisuals,reduced=CrystalImpactView.reducedMotion,primary=DigCubeView.primaryColor,parent=localFX,net=command,mesh=Shops.Flat.mesh,flat=Shops.Flat,shops=Shops,
+ formula=Presentation.Items.formula,formulaFloat=Presentation.Items.FLOAT})
 -- Artifacts (Presentation.Artifacts): the collectible pillars buried in the
 -- rock, risen and hovering once dug out, flying to whoever takes one.
 task.spawn(function()

@@ -11,6 +11,36 @@ Read:
 - Items found in the world (from rock and spilling from geodes) are rarer.
 - The hub has more buildings, so the shops (Shell, Basic, Advanced, Expert, Master) stand side by side in one row; the research station stands on its own with a large vial over it.
 - In the Shell Shop, a shell you have not unlocked (cores not reached, or for a new start the shell before it not bought) shows only a black silhouette of its drone, no words at all.
+## December 8 (playtest, second list) — a 400 bag with the test crew; rubble that stays and piles up; day and night again; a toolbar and a title screen in the game's look; a geode gives up its formula, not a crystal
+
+Sent while the comets, the bag bar, the sell station and the station glass were being done:
+
+"when you get all your droens back for testing, your backpack should be like 400"; "rocks shrinking SUCKS. they go away too fast and all at the same time. find a better solution where there is actually permanance. let rocks pile up and stuff"; "add the day night cycle back, make it like 10 minutes in the real game, but for now make it every 1 min."; "fix the loading screen and make it look better. the main menu is horrible and looks ai generated"; "make the toolbar ui fit the game"; "pulling something from a geode should not use the old crystal models -- that is a bug"
+
+Read:
+
+- "All your drones back for testing" is the testers' INTRO toggle leaving the intro (and RESET), which already hands back every layer; it now hands back the Storage Pod (a 400 bag) too.
+- Permanence: a pile of rubble lies until it is vacuumed. Only a large cap (160 piles of yours) retires the oldest, and then one piece at a time. Rubble at rest is solid to rubble falling on it, so it heaps.
+- Day and night: only the clock was asked for, so the weather stays calm. A day is 60 s while the owner tests it; 600 s is written down for the real game.
+- "Looks AI generated": a saturated full-screen colour, a giant outlined title dead in the middle, joke status lines with a percent, and a 3D button floating alone. Rebuilt in the game's own soft kit (Dec 7) and its cozy identity: paper, ink words in one left column, one of the grey drone cubes as the loader, a glass card with PLAY over the live world.
+- "Fit the game": the toolbar was still the Nov 26 dusk-mesh squares; it now uses the Dec 7 soft kit.
+- The old crystal: since Nov 29 a geode holds a formula, but what flew out of it was still the faceted gem you dig. What flies out is now that formula.
+
+## December 8 (daily reward, menu columns) — a DAILY square; every menu square in a column at an edge
+
+After asking whether the game is ready for release and whether there is enough to buy (the answer listed no daily reward among the reasons to come back):
+
+"ok there should be daily reward as a ui square. also make all ui squares vertical rows, not encrouching in"
+
+Read: "a ui square" is one of the HUD's menu squares (BAY, DRONES, MUSIC, ORDERS). DAILY joins the right column between MUSIC and ORDERS and opens a daily reward screen in the shops' look; it wears the green dot while today's reward waits. "Vertical rows, not encroaching in" is the menu squares standing in columns at the screen's edges: the two testers' squares (INTRO, RESET) had stood in a row leftward of MUSIC, out into the screen, and now stand in a column of their own at the right edge from the bottom up. The hotbar at the bottom is not one of these squares and is unchanged.
+
+The reward itself was not specified. Built: seven days in a row, one claim per UTC day, a missed day starts the row again (`Daily.KEEP_ON_MISS` turns that off); cash is a share of the next Drone's price so it keeps its worth, dust is the best open ground's, day 7 is a free Drone and cash.
+
+## December 8 (comets, bag bar, sell station, station glass) — rarer, slower and finer comets that colour the rock they hit; the large bag bar; a simple sell station; one glass floor
+
+"also comets should be rarer, and be more visible and probably fly much slower when they get close so you can see them and stuff. they should look better and Acutally change the color fo the cells they hit, not just the debris"; "get the old large backback bar back"; "model a new sell station in the simple style"; "fix the z fighting and flickering by joining all the glass bits in the main lobby thing, and also make the whole you drop through ,the inner area also glass". Then, while that was being built: "make sure to give the comet a long beam and particles and make its arc natural".
+
+Read: "comets" are all the meteor kinds (Meteors.KINDS). "Change the color of the cells" is the rock round the landing, every cell of it you can see, while it is meteor rock. "The old large backpack bar" is the bag bar at full size: since Dec 1 it shrank on any window under 1100 x 640 (a Studio play window with its panels open), which the Dec 1 request meant only for phones. "The simple style" is the carved shop buildings of Dec 6 (one hollowed solid in its colour, an ink foot, a pale counter). "The main lobby thing" is the sky station; "the whole you drop through" is the drop hatch in its middle. A "natural arc" is a fall that leaves the star flat and comes in steeper. Built in PROJECT_STATE.
 
 ## December 8 (More Power) — digging deeper is one upgrade per shop, called More Power, and looks unlike everything else on the shelf
 

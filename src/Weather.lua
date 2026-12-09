@@ -73,11 +73,18 @@ W.STRIKE={ARM=1.7,RADIUS=7,DAMAGE=34,INTERVAL={9,4.5},LEAD=1.1,SCATTER=5}
 -- CLOCK0. The lighting presets (FunFX.LIGHTS: 1 Pastel day, 2 Sunset,
 -- 3 Shadow day, 4 Night, 5 Dawn) are windows of that clock, each blending
 -- into the next over the last BLEND seconds of its window.
-W.DAY_LENGTH=450
+-- (Owner, Dec 8: "add the day night cycle back, make it like 10 minutes in
+-- the real game, but for now make it every 1 min": DAY_LENGTH is 60 while
+-- the owner tests it; DAY_LENGTH_GAME is the real game's, put it in its
+-- place when the test is over.)
+W.DAY_LENGTH=60
+W.DAY_LENGTH_GAME=600
 -- Calm (owner, Nov 26: "disable all weather events for now and just make it
--- day"): no fronts start, and the clock stands still at CALM_PHASE (11:00,
--- inside Pastel day). Set false to bring the weather and the day back.
+-- day"): no fronts start. Set false to bring the weather back.
 W.CALM=true
+-- The clock stands still at CALM_PHASE (11:00, inside Clear day) while
+-- DAY_STILL is set; since Dec 8 it runs again (the weather stays calm).
+W.DAY_STILL=false
 W.CALM_PHASE=(11-5)/24
 W.CLOCK0=5
 -- {light, from clock, to clock, blend hours (optional)}. (Owner, Nov 25:
@@ -93,7 +100,9 @@ W.DAY_ORDER={{5,5,7.5},{6,7.5,13.5},{3,13.5,16.5},{2,16.5,18.3,1},{4,18.3,29}}
 W.DAY={}
 do
  for _,entry in ipairs(W.DAY_ORDER) do
-  local blend=entry[4] and entry[4]/24 or W.BLEND/W.DAY_LENGTH
+  -- (BLEND was tuned on a 450 s day: a share of the day, so a shorter or
+  -- longer day blends the same way.)
+  local blend=entry[4] and entry[4]/24 or W.BLEND/450
   local at,to=(entry[2]-W.CLOCK0)/24,(entry[3]-W.CLOCK0)/24
   table.insert(W.DAY,{at=at,light=entry[1]})
   table.insert(W.DAY,{at=math.max(at,to-blend),light=entry[1]})
@@ -113,7 +122,7 @@ end
 W.smooth=smooth
 
 function W.phase(now: number,start: number,length: number): number
- if W.CALM then return W.CALM_PHASE end
+ if W.DAY_STILL then return W.CALM_PHASE end
  if length<=0 then return W.START_PHASE end
  return ((now-start)/length)%1
 end

@@ -103,6 +103,8 @@ local TOOLS={
 local GAP=22 -- px between the tools and the items, a line down its middle
 local NUMBER_KEYS={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six,Enum.KeyCode.Seven,Enum.KeyCode.Eight,Enum.KeyCode.Nine}
 local SLOT=80
+local TILE_GLASS=.12 -- a toolbar tile's glass (Dec 8, soft)
+local TILE_LINE=.78 -- and its hairline's transparency
 local THROW_RANGE=46 -- studs (the server allows DigCube.PLOT.throw)
 -- (Owner, Dec 3: "it highlights cells far away from you": the reach was 14
 -- studs, two cells off. A pickaxe reaches the cell you stand on and the ones
@@ -483,37 +485,54 @@ function View:buildTools()
  for i,tool in ipairs(TOOLS) do
   local holder=Instance.new('Frame');holder.Name='Slot_'..tool.id;holder.BackgroundTransparency=1
   holder.Size=UDim2.fromOffset(SLOT,SLOT);holder.Position=UDim2.fromOffset((i-1)*(SLOT+4),0);holder.Parent=bar
+  -- Soft (owner, Dec 8: "make the toolbar ui fit the game"; the Dec 7 kit,
+  -- Flat): a softly rounded block of pale glass with a faint hairline, its
+  -- word black and bold in the middle, its key tiny and grey in a corner
+  -- and a tiny dot of the tool's colour in the other. The tool in hand
+  -- fills with its own colour (Flat.vivid: the paper mesh in it) and loses
+  -- the line. (Was: dusk mesh squares with a bone band, Nov 26.)
+  local F=Shops and Shops.Flat
   local ring=Instance.new('TextButton');ring.Name='Button';ring.Text='';ring.AutoButtonColor=false
-  ring.Size=UDim2.fromOffset(SLOT,SLOT);ring.BackgroundColor3=INK;ring.BackgroundTransparency=0;ring.BorderSizePixel=0;ring.Parent=holder
+  ring.Size=UDim2.fromOffset(SLOT,SLOT);ring.BackgroundColor3=F and F.GLASS or BONE;ring.BackgroundTransparency=TILE_GLASS;ring.BorderSizePixel=0;ring.Parent=holder
   local scale=Instance.new('UIScale');scale.Parent=ring
-  local stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Parent=ring
-  -- (Owner, Nov 26: gradients everywhere, real mesh gradients.) The block is
-  -- dusk; the tool in hand turns to paper.
-  local flat=Shops and Shops.Flat
-  local mesh=flat and flat.mesh(ring,'dusk',{ZIndex=ring.ZIndex}) or nil
-  -- One word and its key, no pictogram. A tool in hand turns the block
-  -- bone, with a band of live grain along its foot.
-  local name=label(ring,tool.name:sub(1,1)..tool.name:sub(2):lower(),17);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.56);name.Size=UDim2.fromScale(.86,.24)
-  local key=label(ring,tool.hint,14,Color3.fromRGB(168,160,159));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(8,6);key.Size=UDim2.fromOffset(14,16)
-  -- (Owner, Nov 26: "VACUUM UI IS STILL BROKEN". The band was a 4 px strip
-  -- of live grain, which drew as a garbled line of noise hanging under the
-  -- block whenever the vacuum was out. Now a plain soot bar inside its foot.)
-  local band=Instance.new('Frame');band.Name='Band';band.BorderSizePixel=0;band.BackgroundColor3=INK
-  band.AnchorPoint=Vector2.new(0,1);band.Position=UDim2.new(0,8,1,-8);band.Size=UDim2.new(1,-16,0,4);band.Visible=false;band.Parent=ring
+  local stroke
+  if F then
+   F.round(ring,F.radiusFor(SLOT,SLOT))
+   stroke=F.hairline(ring,F.LINE,F.INK,TILE_LINE)
+  else stroke=Instance.new('UIStroke');stroke.Thickness=0;stroke.Transparency=1;stroke.Parent=ring end
+  local fill,mesh
+  if F then
+   fill=Instance.new('Frame');fill.Name='Fill';fill.BorderSizePixel=0;fill.Size=UDim2.fromScale(1,1);fill.BackgroundColor3=tool.color
+   fill.ZIndex=ring.ZIndex;fill.Visible=false;fill.Active=false;fill.Parent=ring
+   F.fillCorner(fill,ring)
+   mesh=F.vivid(fill,tool.color)
+  end
+  local word=F and F.INK or INK
+  local name=label(ring,tool.name:sub(1,1)..tool.name:sub(2):lower(),F and F.SIZE.chip or 17,word);name.Name='Name';name.AnchorPoint=Vector2.new(.5,.5);name.Position=UDim2.fromScale(.5,.54);name.Size=UDim2.fromScale(.84,.28)
+  if F then name.FontFace=F.HEAVY end
+  local key=label(ring,tool.hint,F and F.SIZE.tiny+2 or 14,F and F.MUTED or Color3.fromRGB(168,160,159));key.Name='Key';key.AnchorPoint=Vector2.new(0,0);key.Position=UDim2.fromOffset(10,8);key.Size=UDim2.fromOffset(14,14)
+  local dot=Instance.new('Frame');dot.Name='Dot';dot.BorderSizePixel=0;dot.BackgroundColor3=tool.color;dot.AnchorPoint=Vector2.new(1,0)
+  dot.Position=UDim2.new(1,-11,0,11);dot.Size=UDim2.fromOffset(8,8);dot.Parent=ring
+  local round=Instance.new('UICorner');round.CornerRadius=UDim.new(1,0);round.Parent=dot
   ring.Activated:Connect(function() self:equip(tool.id) end)
-  name.ZIndex=ring.ZIndex+2;key.ZIndex=ring.ZIndex+2;band.ZIndex=ring.ZIndex+2
+  name.ZIndex=ring.ZIndex+2;key.ZIndex=ring.ZIndex+2;dot.ZIndex=ring.ZIndex+2
   local count
   if tool.item then
-   -- How many you hold, in the corner opposite the key; lit in the item's colour.
-   count=label(ring,'0',18,tool.color);count.Name='Count';count.AnchorPoint=Vector2.new(1,0)
-   count.Position=UDim2.new(1,-8,0,4);count.Size=UDim2.fromOffset(32,20);count.TextXAlignment=Enum.TextXAlignment.Right
+   -- How many you hold, in the corner opposite the key, in a deeper shade
+   -- of the item's colour (it reads on the glass); no dot.
+   dot.Visible=false
+   count=label(ring,'0',18,tool.color:Lerp(Color3.new(0,0,0),.35));count.Name='Count';count.AnchorPoint=Vector2.new(1,0)
+   count.Position=UDim2.new(1,-9,0,6);count.Size=UDim2.fromOffset(32,20);count.TextXAlignment=Enum.TextXAlignment.Right
+   if F then count.FontFace=F.HEAVY end
    count.ZIndex=ring.ZIndex+2
   end
-  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,band=band,mesh=mesh,count=count}
+  slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,fill=fill,mesh=mesh,count=count,dot=dot,
+   word=word,onFill=F and F.onColor(tool.color) or INK,countColor=count and count.TextColor3}
  end
- -- The line between the tools and the items (GAP).
- local divider=Instance.new('Frame');divider.Name='Divider';divider.BorderSizePixel=0;divider.BackgroundColor3=BONE
- divider.AnchorPoint=Vector2.new(.5,.5);divider.Size=UDim2.fromOffset(3,SLOT-22);divider.Visible=false;divider.Parent=bar
+ -- The line between the tools and the items (GAP): a hairline.
+ local divider=Instance.new('Frame');divider.Name='Divider';divider.BorderSizePixel=0;divider.BackgroundColor3=Shops and Shops.Flat and Shops.Flat.INK or BONE
+ divider.AnchorPoint=Vector2.new(.5,.5);divider.Size=UDim2.fromOffset(2,SLOT-30);divider.Visible=false;divider.Parent=bar
+ do local r=Instance.new('UICorner');r.CornerRadius=UDim.new(1,0);r.Parent=divider end
  self.divider=divider
  local folder=Instance.new('Folder');folder.Name='DigPlot';folder.Parent=refs.localFX or workspace
  local dots={}
@@ -1181,7 +1200,7 @@ function View:stepPlot(now,root)
  end
  self.order=order
  self.divider.Visible=tools>0 and items>0
- self.divider.BackgroundTransparency=.3+.7*(1-barK)
+ self.divider.BackgroundTransparency=.7+.3*(1-barK)
  local full=math.max(SLOT,x-4)
  self.bar.Size=UDim2.fromOffset(full,SLOT+8)
  do
@@ -1202,13 +1221,17 @@ function View:stepPlot(now,root)
   local ks=show and expoOut((since-.07*(i-1))/.5) or 1-expoIn((since-.04*(#TOOLS-i))/.26)
   if tool.item and slot.shownAt then ks=math.min(ks,show and expoOut((clock-slot.shownAt)/.5) or ks) end
   if reducedUI then ks=show and 1 or 0 end
-  slot.ring.Rotation=30*(1-ks)
+  -- (Soft, Dec 8: they rise in and fade, no turn.)
+  slot.ring.Rotation=0
   -- (Squares slide to their new places as items come and go.)
   local gx=slot.x or math.max(0,n-1)*(SLOT+4)
   slot.xs=(slot.holder.Visible and slot.xs) and slot.xs+(gx-slot.xs)*math.min(1,dt*14) or gx
   slot.holder.Position=UDim2.fromOffset(math.floor(slot.xs+.5),math.floor(26*(1-ks)+.5))
-  slot.ring.BackgroundTransparency=1-ks
+  slot.ring.BackgroundTransparency=TILE_GLASS+(1-TILE_GLASS)*(1-ks)
+  if slot.fill then slot.fill.BackgroundTransparency=1-ks end
   if slot.mesh then slot.mesh.ImageTransparency=1-ks end
+  if slot.dot then slot.dot.BackgroundTransparency=1-ks end
+  slot.ks=ks
   slot.name.TextTransparency=1-ks
   slot.key.TextTransparency=1-ks
   if slot.count then slot.count.TextTransparency=1-ks end
@@ -1270,10 +1293,13 @@ function View:stepPlot(now,root)
     s.count.TextTransparency=s.name.TextTransparency
    end
    s.key.Visible=not touch
-   s.ring.BackgroundColor3=out and BONE or INK
-   if s.mesh then Shops.Flat.setMesh(s.mesh,out and 'paper' or 'dusk') end
-   s.name.TextColor3=out and INK or BONE
-   if s.band then s.band.Visible=out end
+   -- In hand: the tile fills with the tool's colour, its words in
+   -- whatever reads on it, no line, no dot.
+   if s.fill then s.fill.Visible=out end
+   s.name.TextColor3=out and s.onFill or s.word
+   if s.count then s.count.TextColor3=out and s.onFill or s.countColor end
+   if s.dot and not s.tool.item then s.dot.Visible=not out end
+   if s.stroke then s.stroke.Transparency=out and 1 or TILE_LINE+(1-TILE_LINE)*(1-(s.ks or 1)) end
    local pop=pulse(clock-(self.equipAt or -10),.22)
    s.scale.Scale=1+(out and .05*pop or 0)
    if s.tool.item then

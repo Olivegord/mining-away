@@ -1554,4 +1554,21 @@ FORMULAS.Orbital=function(self,v)
  return b
 end
 
+-- A formula on its own, for what flies out of a geode (GemNodeView; owner,
+-- Dec 8: "pulling something from a geode should not use the old crystal
+-- models -- that is a bug"): its model in `parent`, put at `cf` by
+-- place(cf, k, clock) (k: share of its loose size), gone with destroy().
+-- Loose, it floats FLOAT studs over the vial's spot, bobbing and turning
+-- like this (V:stepLoose), so the handover at the break does not jump.
+V.LOOSE_SCALE=LOOSE_SCALE
+V.FLOAT=FLOAT
+function V.formula(parent,kind,color)
+ local v={color=color,kind=kind}
+ v.bits=(FORMULAS[kind] or FORMULAS.Sticky)({fx=parent},v)
+ return {
+  place=function(cf,k,clock) V.place(nil,v,cf,(k or 1)*LOOSE_SCALE,clock) end,
+  destroy=function() for _,b in ipairs(v.bits) do b.part:Destroy() end end,
+ }
+end
+
 return V

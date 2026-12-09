@@ -598,7 +598,53 @@ BUILDINGS.Research=function(body)
  table.insert(parts,anchor)
  return parts
 end
+-- The sell station (owner, Dec 8: "model a new sell station in the simple
+-- style"; it was the red Blender kiosk): a coin box. A red box, hollow, a
+-- wide counter window at its front, and in a slot in its roof a big gold
+-- coin standing on edge, face to the hub, half sunk in, a pale ring on each
+-- face: you put rock in, money comes out, and it reads from across the
+-- field. Gold is cash (Flat.VIVID). On the ground it has a second window
+-- and counter at its back, the field side (`both`), where the back counter
+-- stands (Stands.groundSell).
+BUILDINGS.Sell=function(body,both)
+ local inside=lit(body,.55)
+ local gold=Color3.fromRGB(255,198,60)
+ local along=CFrame.Angles(0,math.pi/2,0) -- a cylinder's axis along Z: its face to the hub
+ local negates={
+  piece(BLOCK,Vector3.new(10.8,6.8,8.8),CFrame.new(0,4,0),inside),
+  piece(BLOCK,Vector3.new(9,3.6,3),CFrame.new(0,4.6,-4.6),inside),
+  piece(BLOCK,Vector3.new(8,2,1.6),CFrame.new(0,7.6,0),inside),
+ }
+ if both then negates[#negates+1]=piece(BLOCK,Vector3.new(9,3.6,3),CFrame.new(0,4.6,4.6),inside) end
+ local parts={
+  carve('Shell',{piece(BLOCK,Vector3.new(12,8,10),CFrame.new(0,4,0),body)},negates),
+  piece(BLOCK,Vector3.new(13,.6,11),CFrame.new(0,.3,0),BUILD_INK),
+  piece(BLOCK,Vector3.new(9.8,.5,2.2),CFrame.new(0,3,-4.6),lit(body,.8)),
+  piece(CYL,Vector3.new(1,7.4,7.4),CFrame.new(0,10.1,0)*along,gold),
+  piece(CYL,Vector3.new(1.08,5.2,5.2),CFrame.new(0,10.1,0)*along,lit(gold,.45)),
+  piece(CYL,Vector3.new(1.16,3.6,3.6),CFrame.new(0,10.1,0)*along,gold),
+ }
+ if both then parts[#parts+1]=piece(BLOCK,Vector3.new(9.8,.5,2.2),CFrame.new(0,3,4.6),lit(body,.8)) end
+ for _,p in ipairs(parts) do if p:IsA('BasePart') and p.Name~='Shell' then p.CanTouch=false end end
+ return parts
+end
 Stands.BUILDINGS=BUILDINGS
+-- Puts carved `parts` (made in local space) at `frame` as the model `name`,
+-- replacing one of that name.
+local function setUp(map,name,parts,frame)
+ local old=map:FindFirstChild(name);if old then old:Destroy() end
+ local model=Instance.new('Model');model.Name=name
+ for _,p in ipairs(parts) do p.CFrame=frame*p.CFrame;p.Parent=model end
+ model.WorldPivot=frame
+ model.Parent=map
+ return model
+end
+-- Builds shop `id`'s building on `slab`, facing the hub; nil if the carving fails.
+function Stands.building(map,id,slab,color)
+ local ok,parts=pcall(BUILDINGS[id],color)
+ if not ok then warn('[Shops] '..id..' building: '..tostring(parts));return nil end
+ return setUp(map,id..'Kiosk',parts,hubFrame(slab))
+end
 -- The Research Station (Items.lab; ResearchView): on its own slab, made here,
 -- in its bay (Stands.LAYOUT). Interaction 'Research' opens ResearchView. It
 -- opens with your first formula: until then each client greys it and turns
@@ -652,18 +698,6 @@ function Stands.researchStation(map)
  end)
  return station
 end
--- Builds shop `id`'s building on `slab`, facing the hub; nil if the carving fails.
-function Stands.building(map,id,slab,color)
- local old=map:FindFirstChild(id..'Kiosk');if old then old:Destroy() end
- local ok,parts=pcall(BUILDINGS[id],color)
- if not ok then warn('[Shops] '..id..' building: '..tostring(parts));return nil end
- local frame=hubFrame(slab)
- local model=Instance.new('Model');model.Name=id..'Kiosk'
- for _,p in ipairs(parts) do p.CFrame=frame*p.CFrame;p.Parent=model end
- model.WorldPivot=frame
- model.Parent=map
- return model
-end
 -- The station part (its prompt and attributes) turns invisible and stands at
 -- the building's front, at the counter.
 local function atCounter(station,building)
@@ -691,22 +725,27 @@ storeKiosks=function(map,stations)
  local building=slab and stations.Stock and Stands.building(map,'Stock',slab,STOCK_BLUE)
  if building then atCounter(stations.Stock,building) end
 end
--- Sell station: the red two-module kiosk (owner, Nov 27: "similar to the other one, but
--- also different"), its whole footprint centred on the Sell slab, the service bay facing
--- the hub; the Converter (the sell station part) stands in front of the bay's counter.
-local SELL_SCALE=1.8
+-- Sell station: the coin box (BUILDINGS.Sell; it was the red two-module
+-- Blender kiosk of Nov 27), centred on the Sell slab facing the hub; the
+-- Converter (the sell station part) stands at its counter. The smelter
+-- built on the same slab in Edit (tools/studio_station_models.lua,
+-- Map.StationModels.SellSmelter) goes in play, as the shops' stands do.
+local SELL_RED=Color3.fromRGB(214,48,40)
+local SELL_FRONT=5 -- the counter's distance in front of the middle
 function Stands.sellKiosk(map,converter)
- local kiosk=loadKiosk('SellKiosk',111229099027603,SELL_SCALE,{Red=Color3.fromRGB(214,48,40),Black=Color3.fromRGB(30,28,30),
-  Glass=Color3.fromRGB(52,62,70),Inside=Color3.fromRGB(92,58,46),Cream=Color3.fromRGB(240,232,214),SignFace=Color3.fromRGB(246,246,240)})
- if not kiosk then return end
- local box=kiosk:GetBoundingBox().Position
- local ground,slab=groundUnder(converter)
- local centre=slab and slab.Name:match('Slab$') and slab.Position or converter.Position
- local frame=CFrame.new(centre.X,ground,centre.Z)*converter.CFrame.Rotation
- kiosk:PivotTo(frame*CFrame.new(-box.X,0,-box.Z))
- kiosk.Parent=map
+ local ok,parts=pcall(BUILDINGS.Sell,SELL_RED,false)
+ if not ok then warn('[Sell] building: '..tostring(parts));return end
+ local models=map:FindFirstChild('StationModels')
+ local smelter=models and models:FindFirstChild('SellSmelter')
+ if smelter then smelter:Destroy() end
+ local slab=map:FindFirstChild('SellSlab',true)
+ if not (slab and slab:IsA('BasePart')) then local _,hit=groundUnder(converter);slab=hit and hit.Name:match('Slab$') and hit or nil end
+ local frame
+ if slab then frame=hubFrame(slab)
+ else frame=CFrame.new(converter.Position.X,(groundUnder(converter)),converter.Position.Z)*converter.CFrame.Rotation end
+ local kiosk=setUp(map,'SellKiosk',parts,frame)
  retire(map,converter,'Sell')
- converter.CFrame=kiosk:GetPivot()*CFrame.new(0,converter.Size.Y/2,-4.4*SELL_SCALE)
+ converter.CFrame=kiosk:GetPivot()*CFrame.new(0,converter.Size.Y/2,-SELL_FRONT)
  -- (Playtest, Dec 6: the sky counter's authored prompt still said "Sell
  -- cargo"; the ground one says "Sell ore". One sell, one name.)
  for _,d in ipairs(converter:GetDescendants()) do
@@ -714,10 +753,11 @@ function Stands.sellKiosk(map,converter)
  end
 end
 -- The ground sell station (owner, Dec 4: "add a sell station at the very middle of
--- the map where selling drones will go"): the red sell kiosk again, on the ground
--- beside the middle pad, its counter toward the pad. The counter part it returns is
--- there at once (the server's sell point: you, towed gems and the selling drones);
--- it is a plain red block with a sign until the model loads, or if it cannot.
+-- the map where selling drones will go"): the coin box again, on the ground
+-- beside the middle pad, its counter toward the pad and a second at its back.
+-- The counter part it returns is there at once (the server's sell point: you,
+-- towed gems and the selling drones); it is a plain red block with a sign
+-- until the box is carved, or if it cannot be.
 function Stands.groundSell(map,at,toward)
  local counter=Instance.new('Part');counter.Name='GroundSell';counter.Anchored=true;counter.CanTouch=false
  counter.Material=Enum.Material.SmoothPlastic;counter.Color=Color3.fromRGB(214,48,40);counter.Size=Vector3.new(8,4,5)
@@ -731,22 +771,19 @@ function Stands.groundSell(map,at,toward)
  local prompt=Instance.new('ProximityPrompt');prompt.ActionText='Sell ore';prompt.ObjectText='SELL';prompt.MaxActivationDistance=11;prompt.RequiresLineOfSight=false;prompt.Parent=counter
  counter.Parent=map
  task.spawn(function()
-  local kiosk=loadKiosk('GroundSellKiosk',111229099027603,SELL_SCALE,{Red=Color3.fromRGB(214,48,40),Black=Color3.fromRGB(30,28,30),
-   Glass=Color3.fromRGB(52,62,70),Inside=Color3.fromRGB(92,58,46),Cream=Color3.fromRGB(240,232,214),SignFace=Color3.fromRGB(246,246,240)})
-  if not kiosk or not counter.Parent then return end
-  local box=kiosk:GetBoundingBox().Position
-  kiosk:PivotTo(frame*CFrame.new(-box.X,0,-box.Z))
-  kiosk.Parent=map
+  local ok,parts=pcall(BUILDINGS.Sell,SELL_RED,true)
+  if not ok then warn('[GroundSell] building: '..tostring(parts));return end
+  if not counter.Parent then for _,p in ipairs(parts) do p:Destroy() end;return end
+  local kiosk=setUp(map,'GroundSellKiosk',parts,frame)
   retire(map,counter,'GroundSell')
-  counter.CFrame=kiosk:GetPivot()*CFrame.new(0,counter.Size.Y/2,-4.4*SELL_SCALE)
+  counter.CFrame=kiosk:GetPivot()*CFrame.new(0,counter.Size.Y/2,-SELL_FRONT)
   -- A second counter on its back, the field side: walking in from the field
   -- you met a wall, too far from the front counter's prompt (seen in play,
   -- Dec 7), and the intro arrow climbed over the roof to it. The server sells
   -- at either (scene.groundSellBack); TutorialView points at the nearer.
-  local _,size=kiosk:GetBoundingBox()
   local back=counter:Clone();back.Name='GroundSellBack'
   for _,c in ipairs(back:GetChildren()) do if not c:IsA('ProximityPrompt') then c:Destroy() end end
-  back.CFrame=frame*CFrame.Angles(0,math.pi,0)*CFrame.new(0,counter.Size.Y/2,-(size.Z/2+1.5))
+  back.CFrame=frame*CFrame.Angles(0,math.pi,0)*CFrame.new(0,counter.Size.Y/2,-SELL_FRONT)
   back.Parent=map
  end)
  return counter
