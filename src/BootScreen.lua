@@ -72,7 +72,8 @@ local STATUS={world='Joining the server',assets='Loading the art',character='Loa
 -- One left column (canvas px): the name, the line under it, the card round
 -- both on the title.
 local X0=176 -- the column's left edge
-local COL=680 -- its width: the name, the line, the card's inside
+local COL=680 -- its width: the name and the loading line
+local CARD_COL=470 -- the card's inside: the name ("Revolution" is ~450 wide) and PLAY with its key, no empty room (Dec 8 look)
 local BRAND_TOP=356 -- the name's first line
 local BRAND_SIZE=112 -- its words
 local LEAD=100 -- from the first line to the second
@@ -197,7 +198,7 @@ local function build(pg)
  -- PLAY, so both read over the world at noon or midnight. A CanvasGroup:
  -- it, its line and PLAY's whole stack fade as one.
  local menu=Instance.new('CanvasGroup');menu.Name='Menu';menu.Position=UDim2.fromOffset(X0-PAD,BRAND_TOP-PAD)
- menu.Size=UDim2.fromOffset(COL+PAD*2,PLAY_Y+PLAY_H+PAD-(BRAND_TOP-PAD));menu.BackgroundTransparency=1;menu.GroupTransparency=1
+ menu.Size=UDim2.fromOffset(CARD_COL+PAD*2,PLAY_Y+PLAY_H+PAD-(BRAND_TOP-PAD));menu.BackgroundTransparency=1;menu.GroupTransparency=1
  menu.ZIndex=2;menu.Visible=false;menu.Parent=canvas
  local menuScale=Instance.new('UIScale');menuScale.Parent=menu
  local card=Instance.new('Frame');card.Name='Card';card.Size=UDim2.fromScale(1,1);card.BorderSizePixel=0
@@ -251,7 +252,7 @@ local function build(pg)
  end
  button.Name='Play'
  local press=Instance.new('UIScale');press.Parent=button
- local hint=text(menu,'Hint',BOLD,22,muted,{Position=UDim2.fromOffset(PAD+PLAY_W+28,PLAY_Y-(BRAND_TOP-PAD)),Size=UDim2.fromOffset(300,PLAY_H),
+ local hint=text(menu,'Hint',BOLD,22,muted,{Position=UDim2.fromOffset(PAD+PLAY_W+28,PLAY_Y-(BRAND_TOP-PAD)),Size=UDim2.fromOffset(CARD_COL-PLAY_W-28,PLAY_H),
   TextXAlignment=Enum.TextXAlignment.Left})
  gui.Parent=pg
  return {gui=gui,cover=cover,coverParts=coverParts,dots=dots,fit=fit,brand=brand,brandScale=brandScale,brandParts=brandParts,
