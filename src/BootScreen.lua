@@ -113,7 +113,7 @@ local SKY_CAM={y=420,out=180,pitch=math.rad(45),turn=2*math.pi/120,yaw=.6} -- (t
 -- studs off, `speed` studs/s, in `band` of the half-height above or below
 -- the middle; a share `cargo` hang an ore block (`ore` studs) on a `drop`
 -- stud cable.
-local FLOCK={max=3,first=2,every={4,7},near=10,far=26,speed={5,9},band={-.15,.7},cargo=.6,drop=1.9,ore={1.2,1.8}}
+local FLOCK={max=3,first=2,every={3,5},near=10,far=26,speed={5,9},band={-.15,.7},cargo=.6,drop=1.9,ore={1.2,1.8}}
 local ORE={Color3.fromRGB(226,104,96),Color3.fromRGB(104,168,232),Color3.fromRGB(240,196,88),Color3.fromRGB(132,206,150),
  Color3.fromRGB(184,140,226),Color3.fromRGB(176,170,160)}
 local CABLE=Color3.fromRGB(40,40,46)
@@ -415,7 +415,7 @@ local function launch(f,camera,now,warm)
  local speed=FLOCK.speed[1]+(FLOCK.speed[2]-FLOCK.speed[1])*rng:NextNumber()
  local dur=(b-a).Magnitude/speed
  table.insert(f.list,{model=model,cargo=cargo,below=below,a=a,b=b,dir=(b-a).Unit,dur=dur,
-  t0=warm and now-dur*(.15+.6*rng:NextNumber()) or now,ph=rng:NextNumber()*6.28})
+  t0=warm and now-dur*(.3+.3*rng:NextNumber()) or now,ph=rng:NextNumber()*6.28})
 end
 local function flockGone(r)
  r.model:Destroy()
