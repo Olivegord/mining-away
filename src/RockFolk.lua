@@ -46,10 +46,24 @@
 --   depth   be able to dig this many layers (a level)
 local R={}
 
-R.REACH=16 -- studs: how near you stand to talk (the server allows a little more)
-R.HOVER=7.5 -- studs: the middle of a rock over the ground
-R.SIZE=3.2 -- studs: a rock's radius
-R.PERCH=6 -- studs: half the square of rock under each one that is never dug
+R.REACH=20 -- studs from its middle: how near you stand to talk (the server allows a little more)
+R.LIFT=2.4 -- studs: the gap under a rock's bottom as it floats
+R.PERCH=9 -- studs: half the square of rock under each one that is never dug
+-- Each rock's body (owner, Dec 8: "make them bigger, and different
+-- shapes ... proportionally small [eyes] in a huge fat body"): its radius
+-- in studs, its stretch across (w), up (h) and front to back (d), how
+-- many sides it has, and its outline (RockFolkView.PROFILES).
+R.SHAPES={
+ pebble={size=5,w=1.32,h=.86,d=1.16,sides=8,profile='loaf'}, -- a fat round cushion
+ burl={size=5.3,w=1.12,h=1.04,d=1.08,sides=6,profile='block'}, -- a six-sided stump
+ garnet={size=5,w=1.2,h=1.06,d=1.12,sides=7,profile='egg'}, -- heavy at the bottom
+ brine={size=5.2,w=1.3,h=.9,d=1.22,sides=5,profile='block'}, -- a squat salt chunk
+ dusk={size=5,w=1.04,h=1.22,d=1.02,sides=8,profile='pear'}, -- tall, a round belly
+ glint={size=5.4,w=1.28,h=.94,d=1.14,sides=9,profile='lump'}, -- a wide lump of star rock
+}
+-- How tall rock `rock` stands over its middle, and where its middle floats.
+function R.top(rock: any): number local s=R.SHAPES[rock.id];return s.size*s.h*1.08 end
+function R.hover(rock: any): number return R.top(rock)+R.LIFT end
 R.CLEAR=150 -- studs: no rock nearer the middle of the map (the landing)
 R.SALT=8122026
 -- The thanks share of a line quest's cash: of your next Drone's price
@@ -447,7 +461,7 @@ function R.sites(D: any,spires: {any}?): {any}
     end
     if inside and clearOf(x,z) then
      local d=math.max(1,math.sqrt(x*x+z*z))
-     table.insert(out,{rock=rock,x=x,z=z,y=D.GROUND+R.HOVER,face={-x/d,-z/d},biome=reg.k,
+     table.insert(out,{rock=rock,x=x,z=z,y=D.GROUND+R.hover(rock),face={-x/d,-z/d},biome=reg.k,
       perch={x-R.PERCH,z-R.PERCH,x+R.PERCH,z+R.PERCH}})
      placed=true
      break
