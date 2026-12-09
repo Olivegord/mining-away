@@ -21,7 +21,9 @@ local PALE=Color3.fromRGB(246,242,236)
 local WHITE=Color3.new(1,1,1)
 local GOLD=Flat.VIVID.cash
 local GO=Flat.VIVID.go
-local DRONE=Color3.fromRGB(150,158,178) -- (slate, as the Common shells: a grey cube)
+-- (Day 7 is the prize: the Epic shells' purple, Shops.STOCK_TIERS, not
+-- the grey of a Common one; first look, Dec 8.)
+local DRONE=Color3.fromRGB(184,110,255)
 local CW,CH,GAP,R=128,188,12,18
 local BAR_H,LINE_H,BUTTON_H=72,34,72
 local WIDE=CW*2+GAP -- day 7
@@ -221,7 +223,10 @@ function V.new(o: any)
   if o.audio then o.audio:play('sale_credit',nil,{level=.55}) end
   local words=kind=='dust' and ('+'..amount..' '..Shops.dustName(tonumber(ore)))
    or ((gotDrone=='1' and 'A FREE DRONE  ' or '')..'+'..Flat.money(tonumber(cash)))
-  local pop=Flat.new('Frame',popGui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.3,0),Size=UDim2.fromOffset(700,120),ZIndex=40})
+  -- (Over the bar while the screen is open: at a third of the way down it
+  -- sat on the cards. First look, Dec 8.)
+  local y=gui.Enabled and .1 or .3
+  local pop=Flat.new('Frame',popGui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,y,0),Size=UDim2.fromOffset(700,120),ZIndex=40})
   local name=Flat.label(pop,'DAY '..day,50,WHITE,{Size=UDim2.new(1,0,0,60),ZIndex=41})
   Flat.shine(name,GOLD)
   local pay=Flat.label(pop,words,30,tint(kind,tonumber(ore)),{Size=UDim2.new(1,0,0,36),Position=UDim2.fromOffset(0,64),ZIndex=41})
@@ -229,7 +234,7 @@ function V.new(o: any)
   Flat.tween(grow,.22,{Scale=1},Enum.EasingStyle.Back,Enum.EasingDirection.Out)
   task.delay(1.6,function()
    if not pop.Parent then return end
-   Flat.tween(pop,.5,{Position=UDim2.new(.5,0,.24,0)})
+   Flat.tween(pop,.5,{Position=UDim2.new(.5,0,y-.06,0)})
    for _,t in ipairs({name,pay}) do
     Flat.tween(t,.5,{TextTransparency=1})
     local stroke=t:FindFirstChildOfClass('UIStroke');if stroke then Flat.tween(stroke,.5,{Transparency=1}) end

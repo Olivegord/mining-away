@@ -443,7 +443,7 @@ function HUD.new(refs: any)
   -- column of their own at the right edge, from the bottom up, clear of the
   -- right column and the orders under it.)
   local menuT=frame(refs.root,'MenuTest',V.ink);menuT.BackgroundTransparency=1
-  menuT.AnchorPoint=Vector2.new(1,1);menuT.Position=UDim2.new(1,-16,1,-16);menuT.Size=UDim2.fromOffset(72,152)
+  menuT.AnchorPoint=Vector2.new(1,1);menuT.Position=UDim2.new(1,-16,1,-40);menuT.Size=UDim2.fromOffset(72,152)
   self.menuTScale=F.new('UIScale',menuT,{})
   self.menu=menu;self.menuR=menuR;self.menuT=menuT;self.menuButtons={};self.menuBy={}
   local function add(key: string,word: string,mesh: string,right: boolean,draw: (Frame,Color3)->any)
@@ -1981,7 +1981,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   -- jump button on a touch screen).
   self.menuT.Visible=nT>0 and not hidden and Players.LocalPlayer:GetAttribute('MA_TitleUp')~=true
   self.menuT.Size=UDim2.fromOffset(72,math.max(0,nT*80-8))
-  self.menuT.Position=UDim2.new(1,-16,1,UIS.TouchEnabled and -200 or -16)
+  self.menuT.Position=UDim2.new(1,-16,1,UIS.TouchEnabled and -200 or -40)
   self.menuTScale.Scale=self.uiScale or 1
   local mh=n*80-8
   self.menu.Visible=not hidden
