@@ -128,7 +128,7 @@ do
  if not ok then warn('[Roller] '..tostring(err)) end
  -- The sky station (Dec 3): freefall and a parachute; space up top; your pad lights as it lifts you.
  if DigCubeView.DigCube.HUB_GROUND_R<=0 then
-  ok,err=pcall(Shops.SkyStation.fall,DigCubeView.DigCube,player)
+  ok,err=pcall(Shops.SkyStation.fall,DigCubeView.DigCube,player,soundscape)
   if not ok then warn('[SkyStation] '..tostring(err)) end
   ok,err=pcall(Shops.SkyStation.space,DigCubeView.DigCube,player,Presentation.Fun)
   if not ok then warn('[SkyStation] '..tostring(err)) end

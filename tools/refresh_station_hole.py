@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Mirror tools/studio_station_hole.lua into the canonical native file.
+
+Owner, Dec 8, on a picture of the lobby floor: "notice all these black lines. that is z fighting.
+combine all these glass piecies with a join"; then "make the floor drop ring smaller. the circle is
+too big". Appends ServerStorage.StationHoleArchive, moves exactly two roots into it
+(Map.SkyStation.MainRing.GlassFloor and .HoleLip) and appends their replacements (copy_GlassFloor:
+the glass floor one cut disc with no seams; copy_HoleLip: the hole r 8, its lit edge, lip and
+collar one cut cylinder each). Every other instance, property and Source is kept byte-identical.
+Dry run by default; --write replaces build/DRONE_GAME.rbxl after the checks.
+
+    python3 tools/refresh_station_hole.py <export-dir> --baseline-sha256 <sha> [--write]
+
+<export-dir> holds archive.b64, moves.b64, copy_GlassFloor.b64 and copy_HoleLip.b64, read from
+shared.StationHole.snapshot in shared Edit (tools/studio_snapshot_export.py StationHole).
+"""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from build import CANONICAL_OUTPUT, script_inventory
+from refresh_native_scenery import Native, read_section, write_parents, write_snapshot
+from refresh_sky_station import CLASSES
+from refresh_toy_world import MAP, append
+
+ARCHIVE = "ServerStorage.StationHoleArchive"
+RING = MAP + ".SkyStation.MainRing"
+RING_COPIES = {"GlassFloor": "Model", "HoleLip": "Model"}
+MOVES = {RING + "." + k: v for k, v in RING_COPIES.items()}
+
+
+def merge(data, directory):
+    original = Native(data)
+    moves = json.loads(read_section(directory, "moves"))
+    assert sorted(m["path"] for m in moves) == sorted(MOVES), "Archive plan differs from the allowlist"
+    children = {}
+    for ref, parent in original.parents.items():
+        children.setdefault(parent, []).append(ref)
+
+    def count(ref):
+        return sum(1 + count(child) for child in children.get(ref, []))
+
+    moved = []
+    for m in moves:
+        assert m["to"] == ARCHIVE and m["class"] == MOVES[m["path"]], m
+        candidates = [ref for ref in original.paths.get(m["path"], []) if original.instances[ref][1] == m["class"]]
+        assert len(candidates) == 1, f"Could not identify {m['path']}"
+        assert count(candidates[0]) == m["descendants"], f"Unreconciled descendants under {m['path']}"
+        moved.append(candidates[0])
+
+    result, _ = append(data, directory, "archive", "ServerStorage", "StationHoleArchive", {"Folder"})
+    native = Native(result)
+    target = native.one(ARCHIVE)
+    relocated = dict.fromkeys(moved, target)
+    result = write_parents(native, {**native.parents, **relocated})
+    added = {}
+    for name in RING_COPIES:
+        result, added[name] = append(result, directory, "copy_" + name, RING, name, CLASSES)
+    final = Native(result)
+
+    assert original.instances.items() <= final.instances.items()
+    assert all(final.props[key] == value for key, value in original.props.items())
+    assert all(final.parents[ref] == relocated.get(ref, p) for ref, p in original.parents.items())
+    assert script_inventory(original.chunks) == script_inventory(final.chunks)
+    for path in MOVES:
+        final.one(path)
+        final.one(ARCHIVE + "." + path.rsplit(".", 1)[1])
+    return final.data, {
+        "archived_roots": len(moved),
+        "new_instances": added,
+        "preserved_sources": len(script_inventory(final.chunks)),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("export_dir", type=Path)
+    parser.add_argument("--baseline-sha256", required=True)
+    parser.add_argument("--write", action="store_true")
+    args = parser.parse_args()
+    data = CANONICAL_OUTPUT.read_bytes()
+    assert sha256(data).hexdigest() == args.baseline_sha256, "Canonical file changed"
+    result, stats = merge(data, args.export_dir)
+    if args.write:
+        write_snapshot(data, result)
+    print(json.dumps({**stats, "wrote": args.write, "sha256": sha256(result).hexdigest()}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -239,11 +239,23 @@ end
 -- edge, the same glass as the floor round it (MainRing.GlassFloor, one part
 -- since tools/studio_station_glass.lua): one part, so no seams to shimmer
 -- (it was a dark floor in twenty pieces, a glass plug and a lit rim a hair
--- under its top). The press prompt sits on it, `r`+1.5 from its middle.
--- Pressing it opens the glass for you alone (S.fall: your own copy stops
--- colliding for `open` seconds, a step in first) and you fall through.
--- Map.DropHatch.
-S.HATCH={r=8,thick=1,edge=.4,open=2.5}
+-- under its top). Since Dec 8 ("make the floor drop ring smaller. the
+-- circle is too big") the hole is r 8, not 21 (D.STATION.hole; the lip, its
+-- lit edge and the collar under it shrank with it, tools/
+-- studio_station_hole.lua). The press prompt sits on it and reaches `reach`
+-- past the hole, so you can press it from the lip. Pressing it opens the
+-- glass for you alone (S.fall: a step in to `step` inside the edge, your own
+-- copy hidden and not colliding for `open` seconds) and the disc falls away
+-- under you (S.HATCH_FALL) and you fall after it. Map.DropHatch.
+S.HATCH={reach=4,step=2,thick=1,edge=.4,open=2.5}
+-- The hatch falls (owner, Dec 8: "animate it disspearing when you drop. just
+-- have it fall down, thats funny"): your own copy of the disc drops out from
+-- under you, faster than you fall (`accel`, studs/s^2; freefall is 300), so
+-- you watch it go; it tips over and tumbles end over end (`spin`, rad/s once
+-- it is going; `tip` s to get there) and drifts a little to one side
+-- (`drift`, studs/s), gone into the white after `life` s. A low glass clunk
+-- as it lets go, a whoosh as it goes.
+S.HATCH_FALL={accel=430,spin=11,tip=.35,drift=6,life=2}
 S.HATCH_GLASS={color=Color3.fromRGB(196,222,242),transparency=.5,reflectance=.08}
 function S.mountHatch(D,map)
  local old=map:FindFirstChild('DropHatch')
@@ -256,7 +268,7 @@ function S.mountHatch(D,map)
  glass.Shape=Enum.PartType.Cylinder;glass.Transparency=G.transparency;glass.Reflectance=G.reflectance
  glass.CanCollide=true;glass.CastShadow=false;glass:SetAttribute('NoStuds',true)
  local prompt=Instance.new('ProximityPrompt');prompt.Name='DropHatch';prompt.ActionText='Drop';prompt.ObjectText='Hatch'
- prompt.HoldDuration=0;prompt.MaxActivationDistance=H.r+1.5;prompt.RequiresLineOfSight=false
+ prompt.HoldDuration=0;prompt.MaxActivationDistance=D.STATION.hole+H.reach;prompt.RequiresLineOfSight=false
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.Parent=glass
  m.PrimaryPart=glass
  m.Parent=map
@@ -411,7 +423,7 @@ local function canopyModel(hr)
  return m,weld,hip
 end
 
-function S.fall(D,player)
+function S.fall(D,player,audio)
  local camera=workspace.CurrentCamera
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
  local state='none'
@@ -436,19 +448,54 @@ function S.fall(D,player)
    if white.at==mark then white.ready=true end
   end)
  end
- -- The hatch (S.mountHatch): your press opens the glass for you alone.
+ -- The hatch (S.mountHatch): your press opens the glass for you alone, and
+ -- the disc falls away under you (S.HATCH_FALL): a copy of it tumbling down,
+ -- the real one hidden until it shuts, then fading back in.
+ local function cue(name,o) if audio then pcall(function() audio:play(name,nil,o) end) end end
+ local function dropHatch(glass)
+  local F=S.HATCH_FALL
+  local copy=glass:Clone()
+  copy:ClearAllChildren() -- (no prompt on the falling one)
+  copy.Anchored=true;copy.CanCollide=false;copy.CanQuery=false;copy.CanTouch=false
+  copy.Parent=camera
+  glass.LocalTransparencyModifier=1
+  local start=glass.CFrame
+  local a=math.random()*math.pi*2
+  local axis=Vector3.new(math.cos(a),0,math.sin(a)) -- it tips over this line
+  local drift=Vector3.new(-axis.Z,0,axis.X)*F.drift
+  local t0=os.clock()
+  local conn
+  conn=RunService.RenderStepped:Connect(function()
+   local t=os.clock()-t0
+   if t>F.life or not copy.Parent then conn:Disconnect();copy:Destroy();return end
+   -- (the turn starts slow, one edge dropping first, then spins up to `spin`)
+   local turn=F.spin*t*t/(t+F.tip)
+   copy.CFrame=CFrame.new(start.Position+drift*t-Vector3.new(0,.5*F.accel*t*t,0))*CFrame.fromAxisAngle(axis,turn)*start.Rotation
+  end)
+  cue('glass_crack',{level=.55,pitch=.55})
+  task.delay(.12,function() cue('jav_whoosh',{level=.5,pitch=.7}) end)
+ end
  game:GetService('ProximityPromptService').PromptTriggered:Connect(function(prompt,who)
   if prompt.Name~='DropHatch' or who~=player then return end
   local glass=prompt.Parent
   local ch=player.Character
   local hr=ch and ch:FindFirstChild('HumanoidRootPart') :: BasePart?
   if not (glass and glass:IsA('BasePart') and hr) then return end
-  -- (standing on its edge: a step in, so the floor round it does not catch you)
+  -- (standing on its edge or the lip: a step in, so the floor round it does not catch you)
   local flat=Vector3.new(hr.Position.X-glass.Position.X,0,hr.Position.Z-glass.Position.Z)
-  local inside=S.HATCH.r-2
+  local inside=D.STATION.hole-S.HATCH.step
   if flat.Magnitude>inside then hr.CFrame+=flat.Unit*(inside-flat.Magnitude) end
   glass.CanCollide=false;prompt.Enabled=false
-  task.delay(S.HATCH.open,function() glass.CanCollide=true;prompt.Enabled=true end)
+  dropHatch(glass)
+  task.delay(S.HATCH.open,function()
+   glass.CanCollide=true;prompt.Enabled=true
+   local t0=os.clock()
+   while os.clock()-t0<.4 and glass.Parent do
+    glass.LocalTransparencyModifier=1-(os.clock()-t0)/.4
+    RunService.Heartbeat:Wait()
+   end
+   glass.LocalTransparencyModifier=0
+  end)
   if not white.at then startWhite(hr.Position) end
  end)
  local function stow()
