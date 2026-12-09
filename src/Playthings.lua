@@ -52,18 +52,42 @@ P.SWING={HALF=4.4,MAX=math.rad(58),IDLE=math.rad(4),RAMP=9,DECAY=10,LEN=11.8,POS
 P.LAUNCH={TANGENT=1.2,FWD=46,UP=34,UP_TOP=34}
 -- The ball: D across; home within HOME studs or it is put back (also after
 -- IDLE seconds unkicked more than DRIFT from home); PROMPT the E reach.
-P.BALL={D=3.2,DENSITY=.32,FRICTION=.45,ELASTIC=.5,HOME=320,IDLE=75,DRIFT=60,PROMPT=8,REACH=26}
+-- GRAVITY: it falls this many times as hard as anything else (owner, Dec 8:
+-- "the soccer ball should arc upwards with exxegeratted gravity"; a
+-- VectorForce on it, so whoever simulates it pulls it down the same).
+P.BALL={D=3.2,DENSITY=.32,FRICTION=.45,ELASTIC=.5,HOME=320,IDLE=75,DRIFT=60,PROMPT=8,REACH=26,GRAVITY=2.5}
 -- The kick, seconds: WIND (leg back, eased out), HOLD (the pause at the
 -- top), STRIKE (eased in), STOP (the stop at contact), FOLLOW (through and
--- back). SPEED/LIFT the ball's flight (studs/s), SPIN its roll. SHAKE the
+-- back). SPEED (along the ground) and LIFT (up) the ball's flight, studs/s:
+-- steep, so with GRAVITY it goes up about 13 studs and comes down hard
+-- about 27 on, just short of the goal (DIST 30), and bounces on. SPIN its roll. SHAKE the
 -- camera shake (studs, decaying over SHAKE_FOR), FOV_IN the draw in and
 -- FOV_OUT the punch (degrees). MAX is the most the server takes.
-P.KICK={WIND=.38,HOLD=.14,STRIKE=.07,STOP=.06,FOLLOW=.36,SPEED=74,LIFT=26,SPIN=1,SHAKE=.5,SHAKE_FOR=.5,FOV_IN=-5,FOV_OUT=9,MAX=120,COOLDOWN=.5}
+P.KICK={WIND=.38,HOLD=.14,STRIKE=.07,STOP=.06,FOLLOW=.36,SPEED=58,LIFT=115,SPIN=1,SHAKE=.5,SHAKE_FOR=.5,FOV_IN=-5,FOV_OUT=9,MAX=160,COOLDOWN=.5}
 -- The goal: DIST studs from the ball's home, W wide, H high; RESET seconds
 -- after a goal the ball is home again.
 P.GOAL={DIST=30,W=12,H=6.5,POST=1.3,RESET=3}
 P.SOUND={THUMP='9118598279',EARTH='9113806729',WHOOSH='12222200',CHIME='9125869138'}
 local DUST='rbxasset://textures/particles/smoke_main.dds'
+-- Your drones on a swing (owner, Dec 8: "your drones should swing with you
+-- but delayed, so they like try to catch up, and when you get off, they all
+-- get dizzy"). Drawn on every client, for every rider's drones.
+-- FOLLOW: while you ride, each drone following you steers for where you
+-- were FIRST + STEP x (its formation slot - 1) seconds ago (at most MAX), so
+-- they string out along your arc a beat behind and chase you (their own
+-- inertia, Feel.inertialApproach, does the overshoot). Client.lua asks
+-- P.lead for that point.
+-- DIZZY: when you get off, each drone of yours that is following you circles
+-- a little (CIRCLE studs, RATE rad/s), tilts (TILT rad), droops (DROOP
+-- studs) and spins round, slowing from SPIN rad/s to a stop on a whole turn,
+-- for FOR seconds, and gives a wobbly beep (DroneNap SONGS.dizzy). Less of it
+-- all if you were hardly swinging (at least LEAST). Client.lua asks
+-- P.dronePose.
+P.FOLLOW={FIRST=.35,STEP=.22,MAX=1.4,KEEP=2.5}
+P.DIZZY={FOR=4,LEAST=.45,CIRCLE=1.1,RATE=5.5,TILT=.5,DROOP=.7,SPIN=9,SING=.9}
+P.riding={} -- [userId] = the swing they are on (client, kept by P.client)
+P.trail={}  -- [userId] = where they have been while riding: {t, p}
+P.dizzy={}  -- [userId] = {at, len, k}: they just got off
 
 ------------------------------------------------------------------ the curve
 -- Quintic in and out, 0..1.
@@ -98,6 +122,58 @@ end
 function P.angle(swing,t)
  local a=P.amp(swing:GetAttribute('Rider'),swing:GetAttribute('Since'),swing:GetAttribute('From'),t)
  return a*P.wave(t+(swing:GetAttribute('Phase') or 0))
+end
+
+------------------------------------------------------------------ drones
+-- Where a drone following `owner` should steer from: you as you were a beat
+-- ago while you ride a swing (later for a later slot), else `pos` (P.FOLLOW).
+function P.lead(owner,pos,slot)
+ local id=owner and owner.UserId
+ if not id or not P.riding[id] then return pos end
+ local F=P.FOLLOW
+ local now=os.clock()
+ local list=P.trail[id]
+ if not list then list={};P.trail[id]=list end
+ local last=list[#list]
+ if not last or now-last.t>=1/60 then table.insert(list,{t=now,p=pos}) end
+ while #list>2 and now-list[2].t>F.KEEP do table.remove(list,1) end
+ local want=now-math.min(F.MAX,F.FIRST+F.STEP*math.max(0,(tonumber(slot) or 1)-1))
+ if list[1].t>=want then return list[1].p end
+ for i=#list,2,-1 do
+  local a,b=list[i-1],list[i]
+  if a.t<=want then return a.p:Lerp(b.p,b.t>a.t and math.clamp((want-a.t)/(b.t-a.t),0,1) or 1) end
+ end
+ return pos
+end
+-- A drone's drawn pose, dizzy if its owner just got off a swing (P.DIZZY).
+-- d: the client's drone record (kept: its phase, whether it has beeped);
+-- nap: DroneNap (its Moods.play sings the dizzy beep).
+local DIZZY_STATES={Follow=true,Idle=true,Return=true}
+function P.dronePose(source,d,pose,state,nap,audio)
+ local z=P.dizzy[source:GetAttribute('Owner') or 0]
+ if not z or not DIZZY_STATES[state] then return pose end
+ local e=os.clock()-z.at
+ if e<0 or e>=z.len then return pose end
+ local D=P.DIZZY
+ if d and not d.dizzyPh then
+  local key=tostring(source:GetAttribute('DroneId') or source.Name)
+  local h=0;for i=1,#key do h=(h*31+string.byte(key,i))%1000003 end
+  d.dizzyPh=(h%997)/997
+ end
+ local ph=(d and d.dizzyPh or .5)
+ local u=e/z.len
+ local k=z.k*(1-u*u)*math.min(1,e/.2)
+ local a=ph*6.283+D.RATE*e
+ local off=Vector3.new(math.cos(a)*D.CIRCLE,.35*math.sin(2*a)-D.DROOP,math.sin(a)*D.CIRCLE)*k
+ -- (a whole number of turns, so it stops facing the way it was)
+ local turns=math.max(1,math.floor(D.SPIN*z.k*z.len/2/6.283+.5))
+ local spin=turns*6.283*(1-(1-u)^2)*(ph<.5 and 1 or -1)
+ local tilt=CFrame.Angles(math.sin(3.1*e+ph*9)*D.TILT*k,0,math.cos(2.6*e+ph*5)*D.TILT*k)
+ if nap and nap.Moods and nap.Moods.play and d and d.dizzySung~=z.at and e>=ph*D.SING then
+  d.dizzySung=z.at
+  pcall(nap.Moods.play,audio,'dizzy',pose.Position,source,d)
+ end
+ return (pose+off)*CFrame.Angles(0,spin,0)*tilt
 end
 
 ------------------------------------------------------------------ places
@@ -238,6 +314,11 @@ function P.buildBall(parent,at,yaw,R,name)
   patch.Shape=Enum.PartType.Cylinder;patch.Anchored=false;patch.Massless=true;quiet(patch)
   local w=Instance.new('WeldConstraint');w.Part0=ball;w.Part1=patch;w.Parent=patch
  end
+ -- (the extra pull down: P.BALL.GRAVITY)
+ local weight=Instance.new('Attachment');weight.Name='Weight';weight.Parent=ball
+ local pull=Instance.new('VectorForce');pull.Name='Heavy';pull.Attachment0=weight;pull.RelativeTo=Enum.ActuatorRelativeTo.World
+ pull.ApplyAtCenterOfMass=true
+ pull.Force=Vector3.new(0,-ball:GetMass()*workspace.Gravity*(B.GRAVITY-1),0);pull.Parent=ball
  local prompt=Instance.new('ProximityPrompt');prompt.Name='Kick';prompt.ActionText='Kick';prompt.ObjectText=''
  prompt.HoldDuration=0;prompt.MaxActivationDistance=B.PROMPT;prompt.RequiresLineOfSight=false;prompt.KeyboardKeyCode=Enum.KeyCode.E
  prompt.Parent=ball
@@ -503,6 +584,7 @@ function P.client(player,opts)
 
  ------------------------------------------------ swings
  local swingViews=setmetatable({},{__mode='k'})
+ local lastRider=setmetatable({},{__mode='k'})
  local function viewOf(sm)
   local v=swingViews[sm]
   if v then return v end
@@ -522,10 +604,25 @@ function P.client(player,opts)
   if not (f and camera) then return end
   local t=workspace:GetServerTimeNow()
   local eye=camera.CFrame.Position
+  local clock=os.clock()
+  table.clear(P.riding)
+  for id,z in pairs(P.dizzy) do if clock-z.at>z.len then P.dizzy[id]=nil end end
   for _,set in ipairs(f:GetChildren()) do
    if set:GetAttribute('Plaything')~='Swing' then continue end
    for _,sm in ipairs(set:GetChildren()) do
     if not sm:IsA('Model') then continue end
+    -- who is on it; whoever just got off is dizzy (their drones are)
+    local rider=sm:GetAttribute('Rider') or 0
+    if rider~=0 then P.riding[rider]=sm end
+    local was=lastRider[sm]
+    if was and was~=0 and was~=rider then
+     local S=P.SWING
+     local high=math.clamp(((sm:GetAttribute('From') or S.IDLE)-S.IDLE)/(S.MAX-S.IDLE),0,1)
+     local k=P.DIZZY.LEAST+(1-P.DIZZY.LEAST)*high
+     P.dizzy[was]={at=clock,len=P.DIZZY.FOR*k,k=k}
+     P.trail[was]=nil
+    end
+    lastRider[sm]=rider
     local v=viewOf(sm)
     if not v or (v.hang.Position-eye).Magnitude>P.SWING.NEAR then continue end
     local turn=v.hang*CFrame.Angles(P.angle(sm,t),0,0)
@@ -744,6 +841,15 @@ function P.client(player,opts)
     seen[m]=s
    end
    s.trail.Enabled=ball.AssemblyLinearVelocity.Magnitude>22
+   -- a hard landing (it falls heavy, P.BALL.GRAVITY): a puff and a soft thump
+   local vy=ball.AssemblyLinearVelocity.Y
+   if (s.vy or 0)<-45 and vy>-8 and os.clock()-(s.landed or 0)>.2 then
+    s.landed=os.clock()
+    local k=math.clamp(-(s.vy or 0)/140,.3,1)
+    dustRing(ball.Position-Vector3.new(0,P.BALL.D*.45,0),math.floor(6+8*k),8+8*k)
+    sound(P.SOUND.EARTH,ball.Position,.25+.3*k,1.3)
+   end
+   s.vy=vy
    local kickAt=m:GetAttribute('KickAt')
    if kickAt~=s.kick then
     s.kick=kickAt

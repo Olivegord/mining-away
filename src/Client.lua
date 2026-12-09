@@ -1807,7 +1807,8 @@ local function renderDrone(d,dt,now)
   if hr and slot and count then
    local phaseStep=(s:GetAttribute('PhaseSeed') or maxStep*200)/200
    local height=isNomad and heavyFlight.altitude or world:GetAttribute('FieldToolsEnabled')==false and Feel.quarryFollowHeight(role,now,phaseStep) or nil
-   goal=Feel.followGoal(hr.Position,slot,count,now,phaseStep,isRamiel,height)
+   -- (on a swing you are followed as you were a beat ago, Shops.Playthings.lead)
+   goal=Feel.followGoal(Shops.Playthings.lead(owner,hr.Position,slot),slot,count,now,phaseStep,isRamiel,height)
   end
  end
  -- Dropping in after you land (Server scene.crewCatchUp; owner, Dec 3,
@@ -2112,6 +2113,8 @@ local function renderDrone(d,dt,now)
  -- A drone on a geode's rope strains while the pull is on and is thrown back a
  -- little when it comes out (Presentation.GemNodes).
  if not napHeld and pickupView and pickupView.gemNodes then visiblePose=pickupView.gemNodes:dronePose(s,visiblePose) end
+ -- Dizzy after its owner gets off a swing (Shops.Playthings.dronePose).
+ if not napHeld then visiblePose=Shops.Playthings.dronePose(s,d,visiblePose,state,Presentation.Nap,soundscape) end
  -- Antics (owner, Dec 8, Presentation.Nap.Antics): a rare bump with a drone
  -- it touches, a sneeze now and then after digging, a hop copying your jump
  -- from your fourth in a row. (Miners carry no cells: no sag.)
@@ -2606,6 +2609,17 @@ task.spawn(function()
    if not fine then warn('[Border] '..tostring(why)) end
    fine,why=pcall(Presentation.Border.refresh)
    if not fine then warn('[Border] '..tostring(why)) end
+  end)
+ end
+ -- The rock folk: one floating rock in each zone that gives quests
+ -- (Presentation.Rocks, Shops.RockFolk), placed clear of the spires from
+ -- the same lists the server uses (not waiting for the spires' meshes).
+ if field then
+  task.spawn(function()
+   local dig=pickupView.digModule.DigCube
+   local fine,why=pcall(Presentation.Rocks.start,{dig=dig,spires=Presentation.Spires.Spires.sites(dig),player=player,parent=localFX,audio=soundscape,
+    send=function(action,payload) command:FireServer(action,payload) end})
+   if not fine then warn('[RockFolk] '..tostring(why)) end
   end)
  end
  local ok,err=pcall(Presentation.Spires.start,{dig=pickupView.digModule.DigCube,gems=RockFinish.Gems})

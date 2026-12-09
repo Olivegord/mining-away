@@ -345,10 +345,7 @@ function S.step(D,ctx,players,dt)
     local reach=E.r+10
     near=math.abs(pos.Y-D.GROUND)<12 and dx*dx+dz*dz<reach*reach
     -- (Dec 8: a zone's pad lifts only whoever bought its teleporter.)
-    if near and site[3] and ctx.padOpen and not ctx.padOpen(p,site[3]) then
-     near=false
-     if ctx.padShut then ctx.padShut(p,site[3]) end
-    end
+    if near and site[3] and ctx.padOpen and not ctx.padOpen(p,site[3]) then near=false end
    end
    if near and hr then
     -- Held where you stand through the glow (S.liftFx draws it for everyone),
@@ -1676,30 +1673,34 @@ local function chargeRing(folder,disc)
  return segs
 end
 -- A zone's pad you have not bought (Dec 8; its model's `Ore` over your
--- MA_Pads): dark. No beam, no star, the ball grey and unlit, its prompt off,
--- and a small glass sign over it naming its teleporter and the shop that
--- sells it (opts.flat, opts.shops). Bought, the ball swells once as it lights.
-S.PAD_SHUT={lamp=Color3.fromRGB(118,120,126),lit=Color3.fromRGB(214,255,232),sign=140}
-local function padSign(m,flat,shops)
+-- MA_Pads): dark. No beam, no star, no ball, no light, its prompt off, and
+-- a lock over the post where the ball was (owner, Dec 8: "for the
+-- teleporter just show a locked sign, and not light on. nothing that says
+-- that": no words, no name, no shop). The lock is drawn in the soft kit's
+-- ink on a small glass tag (Flat.TAG_GLASS): a round shackle over a body
+-- with a keyhole. Bought, the ball comes back and swells once as it lights.
+S.PAD_SHUT={lit=Color3.fromRGB(214,255,232),cap=Color3.fromRGB(92,96,104),sign=140,
+ ink=Color3.fromRGB(30,29,34),glass=Color3.fromRGB(250,249,247),alpha=.42}
+local function padSign(m)
  local post=m:FindFirstChild('Post')
- local ore=m:GetAttribute('Ore')
- if not (post and flat and shops) then return nil end
- local title,store=(m:GetAttribute('Zone') or '')..' Teleporter',nil
- for _,e in ipairs(shops.GIVERS and shops.GIVERS.pads or {}) do
-  if e.give==ore then title=e.title;local st=shops.STORE_BY_ID[e.store];store=st and st.title end
+ if not post then return nil end
+ local L=S.PAD_SHUT
+ local bb=Instance.new('BillboardGui');bb.Name='ShutSign';bb.Size=UDim2.fromOffset(46,54)
+ bb.StudsOffsetWorldSpace=Vector3.new(0,post.Size.Y*.5+1.2+(m:GetAttribute('Lamp') or 1.7)*.5,0)
+ bb.LightInfluence=0;bb.MaxDistance=L.sign;bb.ResetOnSpawn=false;bb.Adornee=post
+ local function frame(parent,name,size,pos,color,alpha,radius,z)
+  local f=Instance.new('Frame');f.Name=name;f.Size=size;f.Position=pos;f.AnchorPoint=Vector2.new(.5,0)
+  f.BackgroundColor3=color or L.ink;f.BackgroundTransparency=alpha or 0;f.BorderSizePixel=0;f.ZIndex=z or 1
+  if radius then local c=Instance.new('UICorner');c.CornerRadius=radius;c.Parent=f end
+  f.Parent=parent
+  return f
  end
- local bb=Instance.new('BillboardGui');bb.Name='ShutSign';bb.Size=UDim2.fromOffset(320,70)
- bb.StudsOffsetWorldSpace=Vector3.new(0,post.Size.Y*.5+(m:GetAttribute('Lamp') or 1.3)+4.6,0)
- bb.LightInfluence=0;bb.MaxDistance=S.PAD_SHUT.sign;bb.ResetOnSpawn=false;bb.Adornee=post
- local list=Instance.new('Frame');list.BackgroundTransparency=1;list.Size=UDim2.fromScale(1,1);list.Parent=bb
- local lay=Instance.new('UIListLayout');lay.FillDirection=Enum.FillDirection.Vertical;lay.HorizontalAlignment=Enum.HorizontalAlignment.Center
- lay.VerticalAlignment=Enum.VerticalAlignment.Bottom;lay.Padding=UDim.new(0,4);lay.SortOrder=Enum.SortOrder.LayoutOrder;lay.Parent=list
- local one=flat.label(list,title,22,nil,{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.new(),LayoutOrder=1})
- flat.tag(one)
- if store then
-  local two=flat.label(list,store,15,nil,{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.new(),LayoutOrder=2})
-  flat.tag(two,{color=Color3.fromRGB(96,92,100)})
- end
+ local tag=frame(bb,'Glass',UDim2.fromScale(1,1),UDim2.fromScale(.5,0),L.glass,L.alpha,UDim.new(0,7),1)
+ local shackle=frame(tag,'Shackle',UDim2.fromOffset(18,22),UDim2.fromOffset(23,6),L.ink,1,UDim.new(.5,0),2)
+ local stroke=Instance.new('UIStroke');stroke.Color=L.ink;stroke.Thickness=4;stroke.LineJoinMode=Enum.LineJoinMode.Round;stroke.Parent=shackle
+ local body=frame(tag,'Body',UDim2.fromOffset(28,21),UDim2.fromOffset(23,24),L.ink,0,UDim.new(0,5),3)
+ frame(body,'Hole',UDim2.fromOffset(6,6),UDim2.fromOffset(14,5),L.glass,0,UDim.new(.5,0),4)
+ frame(body,'Slot',UDim2.fromOffset(3,7),UDim2.fromOffset(14,9),L.glass,0,UDim.new(0,1),4)
  bb.Parent=post
  return bb
 end
@@ -1739,17 +1740,18 @@ function S.padGlow(map,player,audio,opts)
     if shutWas[m]~=shut then
      local lampPart=m:FindFirstChild('Lamp')
      if lampPart then
-      lampPart.Color=shut and S.PAD_SHUT.lamp or S.PAD_SHUT.lit
-      lampPart.Material=shut and Enum.Material.SmoothPlastic or Enum.Material.Neon
+      -- (shut: the ball is gone; the lock stands where it was)
+      lampPart.LocalTransparencyModifier=shut and 1 or 0
+      lampPart.Color=S.PAD_SHUT.lit;lampPart.Material=Enum.Material.Neon
       local light=lampPart:FindFirstChildOfClass('PointLight');if light then light.Enabled=not shut end
       local halo=lampPart:FindFirstChild('Halo');if halo then halo.Enabled=not shut end
      end
-     local cap=m:FindFirstChild('PostCap');if cap then cap.Color=shut and S.PAD_SHUT.lamp or MINT;cap.Material=shut and Enum.Material.SmoothPlastic or Enum.Material.Neon end
+     local cap=m:FindFirstChild('PostCap');if cap then cap.Color=shut and S.PAD_SHUT.cap or MINT;cap.Material=shut and Enum.Material.SmoothPlastic or Enum.Material.Neon end
      local disc=m:FindFirstChild('Disc')
      local prompt=disc and disc:FindFirstChild('LiftPad')
      if prompt then prompt.Enabled=not shut end
      local sign=m:FindFirstChild('ShutSign',true)
-     if shut and not sign then pcall(padSign,m,opts.flat,opts.shops)
+     if shut and not sign then pcall(padSign,m)
      elseif sign then sign.Enabled=shut end
      -- (just bought: the ball swells once as it lights)
      if shutWas[m]==true and not shut then charge[m]=1 end

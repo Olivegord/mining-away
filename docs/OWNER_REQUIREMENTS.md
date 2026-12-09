@@ -1,3 +1,24 @@
+## December 8 (locked pads, ball arc, dizzy drones) — a pad you have not bought shows only a lock; the kicked ball lobs with heavy gravity; your drones swing along late and get dizzy
+
+On pictures of the marble playthings and a locked Amber pad (it had "Amber Teleporter / Basic Shop" over it): "for the teleporter just show a locked sign, and not light on. nothing that says that. the soccer ball should arc upwards with exxegeratted gravity"
+
+"also your drones should swing with you but delayed, so they like try to catch up, and when you get off, they all get dizzy"
+
+Read:
+- "A locked sign" is a lock symbol, not words. "Not light on": the pad's ball, its light, halo and lit cap are all off; the ball is hidden and the lock stands where it was. "Nothing that says that": no teleporter name, no shop name, and no notice when you stand on it.
+- "Arc upwards with exaggerated gravity": the ball is kicked steeply and falls much harder than anything else, so it pops up high and drops fast.
+- "Your drones should swing with you but delayed": the drones following you trace your swing a beat behind, each a little later than the one before, chasing you. "When you get off, they all get dizzy": the drones following you wobble, tilt, droop and spin down for a few seconds, with a woozy beep. They are plain grey cubes whose personality is behaviour (Nov 26), so there are no cartoon stars.
+
+## December 8 (rock folk) — a floating rock in each zone that gives quests like Bee Swarm's bears; each in its zone's rock with contrasting eyes; the Diamond one is the star rock
+
+"so beeswarm simulator has bears that give you quests. in addition to the daily quests there should be rock mpcs, on per zone that spawn and have a quest progression similar to beeswarm that requires different fields and stuff. they should look like the image (minus the antana) where they are floating rocks with eyes" (with a picture: a fat faceted stone with pale plates, an overhanging lid, a dark starry hollow down its front, two round glowing eyes, two antennae, an ink outline). Then, while it was being built: "and also make them based off of the rock design of that area with contrasting eyes. for the diamond zone. replace the rainbow sort of diamond with the star rocks already in that area".
+
+Read:
+- "Rock npcs, one per zone": one quest-giving rock in each zone of the ground (DigCube biomes): the meadow, Amber, Ruby, Quartz, Violet and Diamond (the placeholder Rock rim and the Far Lands have none). Beside the Foreman's line and the daily orders, not instead of them.
+- "A quest progression similar to beeswarm that requires different fields": what makes Bee Swarm's bears work, not their names: you walk to the giver and talk to get one quest at a time; counts start when you take it; tasks name other fields (here grounds), deeper layers and geodes; you walk back to that giver to turn it in; a line that grows harder and ends in a big reward (here a free Drone); endless smaller repeatables afterwards; a giver in a zone you have not opened waits there in sight.
+- "The rock design of that area": the zone's own ground colours and material (wood for Amber, salt for Quartz), its deep tone in the hollow, grass over dirt for the meadow. "Contrasting eyes": each rock's eyes in a colour that stands against its own rock.
+- "For the diamond zone, replace the rainbow sort of diamond with the star rocks": read as the Diamond zone's rock folk being made like the black star rocks of that zone (the StarSpires landmark and its tetrapods), not the glassy Diamond. (Not read as removing the Diamond crystal towers from that zone.)
+
 ## December 8 (funny moments) — the teleport float, drone paragliders, dying flings you apart and drops your drones
 
 "lets make the game more funny in a few ways: 1. change teh teleporter animation. after you are done charging up, the player begins to float upwards and also spin on random axes slowly gain speed. as they float up at a constant rate and spin faster, random body parts do the glow animation and teleport up. at the top can be the same 2. there should be an upgrade that is paragliders for drones. self explanatory but still pretty funny 3. when you die it should not fade to black. isntead hte body parts should sort of be launced, and your dones should also fall to the ground to signify you need to reprint (this is a bug where they dont actually go awaay any other ideas that are not punchline jokes but just funny?"
