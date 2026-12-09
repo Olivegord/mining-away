@@ -23,7 +23,7 @@
 --    pyramid points), not the glassy Diamond;
 --  * eyes in a colour that stands against both (RockFolk.ROCKS eye), Neon,
 --    with a small light of their colour.
--- It floats over its perch (RockFolk.HOVER), bobs, tips a little, turns to
+-- It floats over its perch (RockFolk.hover), bobs, tips a little, turns to
 -- look at you when you come near, and blinks. Over it: a gold "!" when it
 -- has a quest for you, a green one when yours is done (Bee Swarm's bears
 -- do the same). Talk (E): it hops, says its line in a bubble over itself,
@@ -55,14 +55,19 @@ local STAR={slab=Color3.fromRGB(24,28,44),slab2=Color3.fromRGB(16,18,30),mid=Col
 
 ------------------------------------------------------------------ shape
 -- The body in unit space (-Z is its front): a top point, five rings of
--- eight (each turned half a step from the last, so the facets are
--- triangles), a point at the bottom. Rings: {y, radius, half-step turn}.
--- (First look, Dec 8: rings of .52/.94/1.06/.88/.44 and a long point
--- under it read as a cut gem. Now a flat-topped lid, a full middle and a
--- round bowl to a short point: a stone.)
-local RINGS={{.86,.58,.5},{.52,.98,0},{.1,1.04,.5},{-.38,1,0},{-.76,.68,.5}}
-local TOP,BOTTOM=Vector3.new(0,1,0),Vector3.new(0,-1.04,0)
-local N=8
+-- `sides` points (each turned half a step from the last, so the facets
+-- are triangles), a point at the bottom, then stretched by the rock's
+-- shape (RockFolk.SHAPES). An outline is its rings {y, radius} and its
+-- top and bottom points.
+-- (First look, Dec 8: a long point under it read as a cut gem; then
+-- "make them bigger, and different shapes": a fat body each, its own.)
+V.PROFILES={
+ lump={rings={{.86,.58},{.52,.98},{.1,1.04},{-.38,1},{-.76,.68}},top=1,bottom=-1.04},
+ loaf={rings={{.8,.72},{.5,1},{.06,1.06},{-.42,1.02},{-.8,.64}},top=.9,bottom=-.98},
+ egg={rings={{.82,.44},{.5,.84},{.06,1.02},{-.42,1.06},{-.8,.72}},top=1.04,bottom=-1},
+ block={rings={{.9,.84},{.62,1},{.1,1.02},{-.46,1},{-.86,.82}},top=.96,bottom=-.98},
+ pear={rings={{.86,.42},{.58,.72},{.12,.96},{-.38,1.06},{-.78,.76}},top=1.06,bottom=-1},
+}
 -- The dark hollow down its front, by band (1 the top fan, 2..5 between
 -- rings, 6 the bottom fan): the widest angle (radians) either side of the
 -- front a face's outward normal may turn and still be hollow, so it is a
@@ -78,18 +83,23 @@ local function rand(seed: number)
   return u
  end
 end
-local function body(R: (number?,number?) -> number): ({{Vector3}},{any})
+local function body(R: (number?,number?) -> number,shape: any): ({{Vector3}},{any})
+ local profile=V.PROFILES[shape.profile] or V.PROFILES.lump
+ local N=shape.sides
+ local stretch=Vector3.new(shape.w,shape.h,shape.d)
+ local TOP,BOTTOM=Vector3.new(0,profile.top,0)*stretch,Vector3.new(0,profile.bottom,0)*stretch
  local rings={}
- for k,ring in ipairs(RINGS) do
+ for k,ring in ipairs(profile.rings) do
   local list={}
+  local half=k%2==1 and .5 or 0
   for i=0,N-1 do
-   local th=(i+ring[3]+R(-.12,.12))*math.pi*2/N
+   local th=(i+half+R(-.1,.1))*math.pi*2/N
    local s,c=math.sin(th),math.cos(th)
-   local r=ring[2]*(1+R(-.09,.09))
-   local y=ring[1]+R(-.05,.05)
-   if k==3 and math.abs(s)>.8 then r*=1.12 end -- the ledge at its middle, out to the sides
-   if k==2 and c>.6 then r*=1.12;y-=.08 end -- the lid overhangs the hollow
-   table.insert(list,Vector3.new(s*r,y,-c*r))
+   local r=ring[2]*(1+R(-.07,.07))
+   local y=ring[1]+R(-.04,.04)
+   if k==3 and math.abs(s)>.8 then r*=1.08 end -- the ledge at its middle, out to the sides
+   if k==2 and c>.6 then r*=1.1;y-=.08 end -- the lid overhangs the hollow
+   table.insert(list,Vector3.new(s*r,y,-c*r)*stretch)
   end
   rings[k]=list
  end
@@ -103,7 +113,7 @@ local function body(R: (number?,number?) -> number): ({{Vector3}},{any})
   local A,B=rings[k],rings[k+1]
   for i=1,N do
    local j=i%N+1
-   if RINGS[k][3]>RINGS[k+1][3] then
+   if k%2==1 then
     -- A_i sits between B_i and B_{i+1}
     add(A[i],B[i],B[j],k+1);add(A[i],B[j],A[j],k+1)
    else
@@ -234,7 +244,8 @@ end
 -- One rock as a Model round an anchored root at `cf`; S is its radius.
 function V.build(site: any,D: any,cf: CFrame): (Model,any)
  local rock=site.rock
- local S=RF.SIZE
+ local shape=RF.SHAPES[rock.id]
+ local S=shape.size
  local look=V.look(rock,D)
  local R=rand(RF.SALT+rock.index*104729)
  local model=Instance.new('Model');model.Name='Rock'..rock.name
@@ -243,7 +254,7 @@ function V.build(site: any,D: any,cf: CFrame): (Model,any)
  root.Anchored=true;root.CanCollide=false;root.CanQuery=false;root.CanTouch=false;root.Transparency=1
  root.Size=Vector3.one;root.CFrame=cf;root.Parent=model
  model.PrimaryPart=root
- local _,faces=body(R)
+ local _,faces=body(R,shape)
  local dark={}
  for _,f in ipairs(faces) do
   local a,b,c,band=f[1],f[2],f[3],f[4]
@@ -259,7 +270,7 @@ function V.build(site: any,D: any,cf: CFrame): (Model,any)
    table.insert(dark,{a,b,c,n})
   else
    material=look.material
-   if look.grass and mid.Y>.52 then
+   if look.grass and mid.Y>.52*shape.h then
     color=n.Y>.5 and look.grass[1] or look.grass[2]
     material=Enum.Material.SmoothPlastic
    else
@@ -281,31 +292,42 @@ function V.build(site: any,D: any,cf: CFrame): (Model,any)
   s.Size=Vector3.one*R(.06,.13)*S/3;s.CFrame=cf*CFrame.new(p*S)*CFrame.Angles(R(0,3),R(0,3),R(0,3))
   weld(s,root);s.Parent=model
  end
- -- The eyes: two ovals set into the hollow, half out.
+ -- The eyes, as in the reference: two small upright ovals very close
+ -- together just under the lid, on a fat body. Each stands flat to the
+ -- front, a little proud of every facet round it, so no facet edge cuts
+ -- across one (the first ones were sunk half into the hollow and a facet
+ -- slanted through them: they looked cross).
  local eyes={}
- for k,x in ipairs({-.19,.19}) do
-  local o=Vector3.new(x,.24,-3)
-  local best=nil
-  for _,f in ipairs(dark) do
-   local d=hit(o,Vector3.zAxis,f[1],f[2],f[3])
-   if d and (not best or d<best) then best=d end
+ local EW,EH,GAP=.15,.21,.06 -- across and up (of a radius), and the gap between them
+ local ey=.2*shape.h
+ for k,side in ipairs({-1,1}) do
+  local x=side*(GAP/2+EW/2)
+  local front=nil
+  for _,dx in ipairs({-EW/2,0,EW/2}) do
+   for _,dy in ipairs({-EH/2,0,EH/2}) do
+    local o=Vector3.new(x+dx,ey+dy,-4)
+    for _,f in ipairs(faces) do
+     local d=hit(o,Vector3.zAxis,f[1],f[2],f[3])
+     if d and (not front or d<front) then front=d end
+    end
+   end
   end
-  local at=best and (o+Vector3.zAxis*best) or Vector3.new(x,.24,-.9)
+  local z=front and (-4+front) or -.9
   local eye=Instance.new('Part');eye.Name='Eye'
   bare(eye);eye.CastShadow=false;eye.Material=Enum.Material.Neon;eye.Color=look.eye
-  eye.Size=Vector3.new(.25,.31,.22)*S
-  eye.CFrame=cf*CFrame.new(at*S)
+  eye.Size=Vector3.new(EW,EH,.1)*S
+  eye.CFrame=cf*CFrame.new(Vector3.new(x,ey,z-.02)*S)
   local mesh=Instance.new('SpecialMesh');mesh.MeshType=Enum.MeshType.Sphere;mesh.Parent=eye
   if k==1 then
-   local light=Instance.new('PointLight');light.Color=look.eye;light.Range=9;light.Brightness=1.1;light.Shadows=false;light.Parent=eye
+   local light=Instance.new('PointLight');light.Color=look.eye;light.Range=10;light.Brightness=1;light.Shadows=false;light.Parent=eye
   end
   weld(eye,root);eye.Parent=model
   eyes[k]=mesh
  end
  -- Glint: two little stars nestled on it, as in its zone's rock.
  if look.stars then
-  star(model,root,cf*(Vector3.new(-.78,.62,-.18)*S),.36*S,CFrame.Angles(.4,.9,.2))
-  star(model,root,cf*(Vector3.new(.86,-.5,.12)*S),.26*S,CFrame.Angles(1.1,.3,.7))
+  star(model,root,cf*(Vector3.new(-.78*shape.w,.62*shape.h,-.18)*S),.3*S,CFrame.Angles(.4,.9,.2))
+  star(model,root,cf*(Vector3.new(.86*shape.w,-.5*shape.h,.12)*S),.22*S,CFrame.Angles(1.1,.3,.7))
  end
  return model,{root=root,eyes=eyes,look=look}
 end
@@ -444,14 +466,14 @@ function V.start(o: any)
   prompt.Triggered:Connect(function() talk(r) end)
   r.prompt=prompt
   -- The "!" (gold: a quest for you; green: yours is done).
-  local mark=Flat.new('BillboardGui',root,{Name='Mark',Size=UDim2.fromOffset(44,44),StudsOffset=Vector3.new(0,RF.SIZE*1.25+1.6,0),
+  local mark=Flat.new('BillboardGui',root,{Name='Mark',Size=UDim2.fromOffset(44,44),StudsOffset=Vector3.new(0,RF.top(site.rock)+1.8,0),
    AlwaysOnTop=false,LightInfluence=0,MaxDistance=V.MARK_FAR,Enabled=false,ResetOnSpawn=false})
   local chip=Flat.new('TextLabel',mark,{Name='Chip',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(38,38),
    BackgroundColor3=GOLD,Text='!',TextSize=30,FontFace=Flat.HEAVY,TextColor3=V.INK,TextXAlignment=Enum.TextXAlignment.Center})
   Flat.round(chip,'pill');Flat.hairline(chip,2,V.INK,.1)
   r.mark,r.markChip=mark,chip
   -- Its words, typed out on a glass tag over it.
-  local bubble=Flat.new('BillboardGui',root,{Name='Bubble',Size=UDim2.fromOffset(320,140),StudsOffset=Vector3.new(0,RF.SIZE*1.25+3.6,0),
+  local bubble=Flat.new('BillboardGui',root,{Name='Bubble',Size=UDim2.fromOffset(320,140),StudsOffset=Vector3.new(0,RF.top(site.rock)+3.8,0),
    AlwaysOnTop=false,LightInfluence=0,MaxDistance=V.BUBBLE_FAR,Enabled=false,ResetOnSpawn=false})
   local words=Flat.label(bubble,'',22,V.INK,{Name='Words',AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,0),Size=UDim2.new(0,300,1,0),
    TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Bottom})
