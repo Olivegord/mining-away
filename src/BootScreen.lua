@@ -30,6 +30,23 @@
 -- white inked words at the foot. The steps, the wait for a quiet world,
 -- the title and the fly-in are as they were.
 --
+-- Fourth look (owner, Dec 8: "fix the loading screen and make it look
+-- better. the main menu is horrible and looks ai generated"). What read as
+-- generated: a saturated full-screen colour, a giant outlined title dead in
+-- the middle, joke status lines and a percent, a 3D button floating alone.
+-- Now it is the game's own soft kit and its cozy identity, laid out in one
+-- left column like a printed page:
+-- 1. Loading: a warm paper cover (the paper mesh, still), the name in two
+--    calm lines of ink, a thin line under it that fills as the real steps
+--    finish, and one of your grey drone cubes (with its little mint light)
+--    rolling along it to the end. Plain words for the step, a tip at the
+--    foot, faint dots at the right edge. Nothing else moves.
+-- 2. Title: the paper lifts off the live world (the camera circling the
+--    hub as before); the name stays where it was, and a soft glass card
+--    comes up behind it with PLAY (the mint main button of the shops and
+--    the bay) and the key to press. It reads at any hour of the day.
+-- 3. Play: the card and the name fade as the camera flies in, as before.
+--
 -- While it holds the screen it sets the LocalPlayer attribute MA_TitleUp
 -- (WeatherView waits with its announcement). MA_SkipTitle on the
 -- LocalPlayer, or SkipTitle on the MiningAway folder, starts play as soon as
@@ -49,28 +66,36 @@ local HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeigh
 local BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 local INK=Color3.fromRGB(24,22,30)
 local WHITE=Color3.new(1,1,1)
-local SKY=Color3.fromRGB(76,182,255)
-local GO=Color3.fromRGB(64,226,120)
-local GOLD=Color3.fromRGB(255,204,51)
 local STEPS={'world','assets','character','profile','ground','ready'}
-local STATUS={world='Finding the hub',assets='Polishing crystals',character='Waking your drones',profile='Reading your save',ground='Laying the ground',ready='Charging up'}
--- The column everything lines up in, and the bar in it.
-local X0,COL=392,1136
-local BAR_Y,BAR_H,EDGE=60,72,6 -- the bar under the status words; its ink edge
-local LOADER_Y,PLAY_Y=640,672
-local BRAND_Y=396 -- the name's middle while loading; it rises on the title
+-- (Plain words, Dec 8: what it is doing, not a joke.)
+local STATUS={world='Joining the server',assets='Loading the art',character='Loading your character',profile='Loading your save',ground='Building the ground',ready='Starting up'}
+-- One left column (canvas px): the name, the line under it, the card round
+-- both on the title.
+local X0=176 -- the column's left edge
+local COL=680 -- its width: the name, the line, the card's inside
+local BRAND_TOP=356 -- the name's first line
+local BRAND_SIZE=112 -- its words
+local LEAD=100 -- from the first line to the second
+local LINE_Y=BRAND_TOP+LEAD+BRAND_SIZE+64 -- the loading line
+local CUBE=30 -- the drone cube rolling along it
+local PAD=56 -- the card round the column
+local PLAY_Y=BRAND_TOP+LEAD+BRAND_SIZE+56 -- PLAY's top
+local PLAY_W,PLAY_H=272,84
+local PAPER=Color3.fromRGB(244,241,236)
+local DRONE_GREY=Color3.fromRGB(150,152,160) -- the drones are plain grey cubes
+local MINT=Color3.fromRGB(110,226,190)
 local QUIET=40 -- new parts in half a second that still count as a quiet world
 local MAX_WAIT=25 -- seconds: lift anyway, whatever is still missing
+-- (Dec 8: only what is true in the game now; the weather is calm.)
 local TIPS={
- 'Weather fronts mark the ore you gather in them. Marked ore sells for more.',
- 'Tow gems home on your tether (E) and drop them at the counter.',
- 'A rock storm can knock you over outside the shelter, but its ore pays the most.',
  'Press M to mute everything.',
- 'Deeper rock is worth more.',
- 'Your drones dig where you point them. You do the collecting.',
+ 'Deeper rock is worth more. More Power in the shops digs another layer.',
+ 'Your drones break the rock. Your vacuum collects it.',
+ 'Rubble stays where it falls until you vacuum it up.',
  'Drones nap when their battery runs out, then wake and get back to work.',
- 'The ground is a map: dig the red for Ruby, the blue for Quartz. Deeper colour is tougher rock and pays more.',
- 'The green rope brings a cell of rock into your pack; the red one pulls one out to sell. Walk away from a grabber to yank it faster.',
+ 'Deeper colour in the ground is tougher rock, and it pays more.',
+ 'Rope a geode and pull it out for a formula and a burst of dust.',
+ 'A full bag sells at the counter.',
 }
 -- Screen guis the title hides while it holds the screen.
 local HIDE={MiningAwayHUD=true,WeatherHUD=true,TouchGui=true}
@@ -93,32 +118,6 @@ local function text(parent,name,font,size,color,props)
  else t.TextSize=size end
  t.Parent=parent
  return t
-end
-local function onMesh(flat,mesh,fallback) return flat and flat.ON_MESH[mesh] or fallback end
--- Words with an ink outline and a drop under them, drawn as ink copies of
--- the word round it and below it. (A UIStroke is in screen pixels, so it
--- would not scale with this canvas, and it does not fade with its text:
--- the Dec 6 PLAY that stood there in outline.) ink, drop: canvas px.
--- Returns every label, the face last; `say` sets them all.
-local function inked(parent,name,font,size,color,props,ink,drop)
- -- (Soft, Dec 7: a thinner edge and no drop under the words.)
- ink=math.max(1.5,ink*.6);drop=0
- local labels={}
- local z=(parent:IsA('GuiObject') and parent.ZIndex or 1)+2
- local function copy(n,c,dx,dy,zi)
-  local t=text(parent,n,font,size,c,props)
-  t.Position=t.Position+UDim2.fromOffset(dx,dy);t.ZIndex=zi
-  table.insert(labels,t)
- end
- local around=size>=60 and 16 or 8
- for i=1,around do
-  local a=(i-1)/around*math.pi*2
-  local dx,dy=math.cos(a)*ink,math.sin(a)*ink
-  copy(name..'Ink',INK,dx,dy,z)
-  if (drop or 0)>0 and dy>-ink*.5 then copy(name..'Drop',INK,dx,dy+drop,z) end
- end
- copy(name,color,0,0,z+1)
- return labels
 end
 local function say(labels,words)
  if labels.said==words then return end
@@ -143,11 +142,6 @@ local function fade(objects,a)
  end
 end
 
--- PLAY's depth stack and its words' drops, on or off together.
-local function depthShown(ui,on)
- if ui.depth then ui.depth.Visible=on end
- for _,d in ipairs(ui.drops or {}) do d.Visible=on end
-end
 
 -- The first gameplay view for a character at `position` facing `lookAt`:
 -- high and steep, so the hub and the field sit below it. Built the way
@@ -179,98 +173,90 @@ end
 
 local function build(pg)
  local flat=Shops and Shops.Flat
+ local ink=flat and flat.INK or INK
+ local muted=flat and flat.MUTED or Color3.fromRGB(140,136,131)
  local gui=Instance.new('ScreenGui');gui.Name='MiningAwayBoot';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false
  gui.DisplayOrder=60;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
- -- One sky blue over everything while loading, nothing moving: the paper
- -- mesh in that colour, the halftone dots in from both edges, and a shade
- -- toward its foot. (The dots are sized to the screen in `step`.)
+ -- The paper over everything while loading, still: the paper mesh in a
+ -- warm off-white, faint halftone dots in from the right edge.
  local cover=Instance.new('Frame');cover.Name='Cover';cover.Size=UDim2.fromScale(1,1);cover.BorderSizePixel=0
- cover.BackgroundColor3=SKY;cover.ClipsDescendants=true;cover.Parent=gui
+ cover.BackgroundColor3=PAPER;cover.ClipsDescendants=true;cover.Parent=gui
  local coverParts={cover}
  local dots={}
  if flat then
-  table.insert(coverParts,flat.vivid(cover,SKY,true))
-  for k,side in ipairs({0,1}) do
-   local d=Instance.new('ImageLabel');d.Name='Halftone';d.BackgroundTransparency=1;d.Image=flat.PATTERN.halftone;d.ScaleType=Enum.ScaleType.Tile
-   d.AnchorPoint=Vector2.new(side,0);d.Position=UDim2.fromScale(side,0);d.Size=UDim2.new(.24,0,1,0);d.TileSize=UDim2.fromOffset(360,360)
-   d.Rotation=k==2 and 180 or 0;d.ImageColor3=SKY:Lerp(WHITE,.6);d.ImageTransparency=.4;d.Active=false;d.Parent=cover
-   REST[d]=.4;table.insert(dots,d);table.insert(coverParts,d)
-  end
- end
- do
-  local shade=Instance.new('Frame');shade.Name='Shade';shade.Size=UDim2.fromScale(1,1);shade.BorderSizePixel=0;shade.BackgroundColor3=Color3.new(0,0,0)
-  shade.Active=false;shade.Parent=cover
-  local g=Instance.new('UIGradient');g.Rotation=90;g.Transparency=NumberSequence.new(1,.72);g.Parent=shade
-  table.insert(coverParts,shade)
+  table.insert(coverParts,flat.vivid(cover,PAPER,true))
+  local d=Instance.new('ImageLabel');d.Name='Halftone';d.BackgroundTransparency=1;d.Image=flat.PATTERN.halftone;d.ScaleType=Enum.ScaleType.Tile
+  d.AnchorPoint=Vector2.new(1,0);d.Position=UDim2.fromScale(1,0);d.Size=UDim2.new(.24,0,1,0);d.TileSize=UDim2.fromOffset(360,360)
+  d.Rotation=180;d.ImageColor3=PAPER:Lerp(ink,.18);d.ImageTransparency=.82;d.Active=false;d.Parent=cover
+  REST[d]=.82;table.insert(dots,d);table.insert(coverParts,d)
  end
  local canvas=Instance.new('Frame');canvas.Name='Canvas';canvas.AnchorPoint=Vector2.new(.5,.5);canvas.Position=UDim2.fromScale(.5,.5)
  canvas.Size=UDim2.fromOffset(W,H);canvas.BackgroundTransparency=1;canvas.ZIndex=2;canvas.Parent=gui
  local fit=Instance.new('UIScale');fit.Parent=canvas
- -- The name, large, as words: DRONE white and REVOLUTION gold under it,
- -- each with its ink outline and a drop. No box behind them.
- local brand=Instance.new('Frame');brand.Name='Brand';brand.AnchorPoint=Vector2.new(.5,.5);brand.Position=UDim2.fromOffset(W/2,BRAND_Y)
- brand.Size=UDim2.fromOffset(COL,380);brand.BackgroundTransparency=1;brand.ZIndex=2;brand.Parent=canvas
+ -- The card (title only): soft glass with a hairline round the name and
+ -- PLAY, so both read over the world at noon or midnight. A CanvasGroup:
+ -- it, its line and PLAY's whole stack fade as one.
+ local menu=Instance.new('CanvasGroup');menu.Name='Menu';menu.Position=UDim2.fromOffset(X0-PAD,BRAND_TOP-PAD)
+ menu.Size=UDim2.fromOffset(COL+PAD*2,PLAY_Y+PLAY_H+PAD-(BRAND_TOP-PAD));menu.BackgroundTransparency=1;menu.GroupTransparency=1
+ menu.ZIndex=2;menu.Visible=false;menu.Parent=canvas
+ local menuScale=Instance.new('UIScale');menuScale.Parent=menu
+ local card=Instance.new('Frame');card.Name='Card';card.Size=UDim2.fromScale(1,1);card.BorderSizePixel=0
+ card.BackgroundColor3=flat and flat.GLASS or BONE;card.BackgroundTransparency=.14;card.ZIndex=2;card.Parent=menu
+ if flat then flat.round(card,32);flat.hairline(card,flat.LINE,ink,.8) end
+ -- The name: two calm lines of ink, left in the column. No outline, no box.
+ local brand=Instance.new('Frame');brand.Name='Brand';brand.Position=UDim2.fromOffset(X0,BRAND_TOP)
+ brand.Size=UDim2.fromOffset(COL,LEAD+BRAND_SIZE);brand.BackgroundTransparency=1;brand.ZIndex=4;brand.Parent=canvas
  local brandScale=Instance.new('UIScale');brandScale.Parent=brand
  local brandParts={}
- for _,t in ipairs(inked(brand,'Drone',HEAVY,248,WHITE,{Text='DRONE',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(COL/2,136),Size=UDim2.fromOffset(COL,264)},12,16)) do
+ for i,word in ipairs({'Drone','Revolution'}) do
+  local t=text(brand,word,HEAVY,BRAND_SIZE,ink,{Text=word,Position=UDim2.fromOffset(0,(i-1)*LEAD),Size=UDim2.fromOffset(COL,BRAND_SIZE),
+   TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center})
   table.insert(brandParts,t)
  end
- for _,t in ipairs(inked(brand,'Revolution',HEAVY,100,GOLD,{Text='REVOLUTION',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(COL/2,312),Size=UDim2.fromOffset(COL,112)},7,9)) do
-  table.insert(brandParts,t)
- end
- -- The loader: the step's words and a percent over one chunky bar. The bar
- -- is an ink edge round a dark bed, and a green fill that grows across it
- -- under the depth stack (its dots show at the ends as it gets there). A
- -- CanvasGroup, so the whole bar fades as one.
- local loader=Instance.new('Frame');loader.Name='Loader';loader.Position=UDim2.fromOffset(X0,LOADER_Y);loader.Size=UDim2.fromOffset(COL,BAR_Y+BAR_H)
- loader.BackgroundTransparency=1;loader.ZIndex=2;loader.Parent=canvas
+ -- The loader: a thin line that fills with ink as the steps finish, a grey
+ -- drone cube rolling along it, and the step in plain grey words under it.
+ local loader=Instance.new('Frame');loader.Name='Loader';loader.Position=UDim2.fromOffset(X0,LINE_Y)
+ loader.Size=UDim2.fromOffset(COL,80);loader.BackgroundTransparency=1;loader.ZIndex=3;loader.Parent=canvas
  local loading={}
- local status=inked(loader,'Status',HEAVY,40,WHITE,{Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(COL-200,48),TextXAlignment=Enum.TextXAlignment.Left},4,5)
- local percent=inked(loader,'Percent',HEAVY,40,WHITE,{Position=UDim2.fromOffset(COL-200,0),Size=UDim2.fromOffset(200,48),TextXAlignment=Enum.TextXAlignment.Right},4,5)
- local bar=Instance.new('CanvasGroup');bar.Name='Bar';bar.Position=UDim2.fromOffset(0,BAR_Y);bar.Size=UDim2.fromOffset(COL,BAR_H)
- bar.BackgroundColor3=INK;bar.BorderSizePixel=0;bar.ZIndex=3;bar.Parent=loader
- -- (Soft, Dec 7: a pill, its bed a pill, and the fill a pill whose end is
- -- round too: a CanvasGroup clips to its own corner.)
  local function pill(o) local c=Instance.new('UICorner');c.Name='Round';c.CornerRadius=UDim.new(1,0);c.Parent=o end
- pill(bar)
- local bed=Instance.new('Frame');bed.Name='Bed';bed.Position=UDim2.fromOffset(EDGE,EDGE);bed.Size=UDim2.fromOffset(COL-EDGE*2,BAR_H-EDGE*2)
- bed.BackgroundColor3=SKY:Lerp(INK,.72);bed.BorderSizePixel=0;bed.ZIndex=3;bed.Parent=bar
- pill(bed)
- local fill=Instance.new('CanvasGroup');fill.Name='Fill';fill.Size=UDim2.fromOffset(0,BAR_H-EDGE*2);fill.BackgroundTransparency=1;fill.BorderSizePixel=0
- fill.ZIndex=4;fill.Parent=bed
+ local track=Instance.new('Frame');track.Name='Track';track.Position=UDim2.fromOffset(0,CUBE+6);track.Size=UDim2.fromOffset(COL,4)
+ track.BackgroundColor3=ink;track.BackgroundTransparency=.86;track.BorderSizePixel=0;track.ZIndex=3;track.Parent=loader
+ pill(track);REST[track]=.86
+ local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromOffset(0,4);fill.BackgroundColor3=ink;fill.BorderSizePixel=0
+ fill.ZIndex=4;fill.Parent=track
  pill(fill)
- do
-  local face=Instance.new('Frame');face.Name='Face';face.Size=UDim2.fromOffset(COL-EDGE*2,BAR_H-EDGE*2);face.BackgroundColor3=GO;face.BorderSizePixel=0
-  face.ZIndex=4;face.Parent=fill
-  if flat then flat.vivid(face,GO,true);flat.depth(face,{color=GO,tile=150,dots=.4}) end
+ local cube=Instance.new('Frame');cube.Name='Drone';cube.AnchorPoint=Vector2.new(.5,.5);cube.Size=UDim2.fromOffset(CUBE,CUBE)
+ cube.BackgroundColor3=DRONE_GREY;cube.BorderSizePixel=0;cube.ZIndex=5;cube.Parent=loader
+ do local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,7);c.Parent=cube end
+ local light=Instance.new('Frame');light.Name='Light';light.AnchorPoint=Vector2.new(.5,.5);light.Position=UDim2.fromScale(.7,.32)
+ light.Size=UDim2.fromOffset(7,7);light.BackgroundColor3=MINT;light.BorderSizePixel=0;light.ZIndex=6;light.Parent=cube
+ pill(light)
+ local status=text(loader,'Status',BOLD,22,muted,{Position=UDim2.fromOffset(0,CUBE+24),Size=UDim2.fromOffset(COL,30),TextXAlignment=Enum.TextXAlignment.Left})
+ for _,o in ipairs({track,fill,cube,light,status}) do table.insert(loading,o) end
+ local tipHold=Instance.new('Frame');tipHold.Name='Tip';tipHold.AnchorPoint=Vector2.new(0,1);tipHold.Position=UDim2.fromOffset(X0,H-88)
+ tipHold.Size=UDim2.fromOffset(900,64);tipHold.BackgroundTransparency=1;tipHold.ZIndex=2;tipHold.Parent=canvas
+ local tip=text(tipHold,'Words',BOLD,22,muted,{Size=UDim2.fromOffset(900,64),TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom})
+ table.insert(loading,tip)
+ -- PLAY: the kit's main button (Flat.button: a mint mesh pill wearing the
+ -- soft depth stack), and the key to press beside it in grey.
+ local button,playLabel
+ local playAt=UDim2.fromOffset(PAD,PLAY_Y-(BRAND_TOP-PAD))
+ if flat then
+  local b=flat.button(menu,{text='Play',size=UDim2.fromOffset(PLAY_W,PLAY_H),pos=playAt,mesh='mint',textColor=flat.ON_MESH.mint,textSize=34,font=HEAVY,radius='pill'})
+  button=b.root;playLabel=b.label
+ else
+  button=Instance.new('TextButton');button.Size=UDim2.fromOffset(PLAY_W,PLAY_H);button.Position=playAt;button.BackgroundColor3=MINT
+  button.AutoButtonColor=false;button.Text='';button.Parent=menu
+  playLabel=text(button,'Word',HEAVY,34,INK,{Text='Play'})
  end
- table.insert(loading,bar)
- for _,t in ipairs(status) do table.insert(loading,t) end
- for _,t in ipairs(percent) do table.insert(loading,t) end
- local tipHold=Instance.new('Frame');tipHold.Name='Tip';tipHold.AnchorPoint=Vector2.new(.5,1);tipHold.Position=UDim2.fromOffset(W/2,H-64)
- tipHold.Size=UDim2.fromOffset(COL,88);tipHold.BackgroundTransparency=1;tipHold.ZIndex=2;tipHold.Parent=canvas
- local tip=inked(tipHold,'Words',BOLD,30,WHITE,{Size=UDim2.fromOffset(COL,88),TextWrapped=true,RichText=true,TextYAlignment=Enum.TextYAlignment.Bottom},3,0)
- for _,t in ipairs(tip) do table.insert(loading,t) end
- -- PLAY: a mint mesh rectangle, the key to press under the word.
- local button=Instance.new('TextButton');button.Name='Play';button.AnchorPoint=Vector2.new(.5,.5);button.Position=UDim2.fromOffset(W/2,PLAY_Y)
- button.Size=UDim2.fromOffset(352,128);button.BackgroundColor3=flat and flat.MESH_BASE.mint or BONE;button.BorderSizePixel=0
- button.AutoButtonColor=false;button.Text='';button.Visible=false;button.ZIndex=4;button.Parent=canvas
+ button.Name='Play'
  local press=Instance.new('UIScale');press.Parent=button
- local buttonMesh=flat and flat.mesh(button,'mint',{ZIndex=button.ZIndex}) or nil
- local playLabel=text(button,'Word',HEAVY,72,onMesh(flat,'mint',SOOT),{Text='PLAY',Position=UDim2.fromOffset(0,12),Size=UDim2.new(1,0,0,80)})
- local hint=text(button,'Hint',BOLD,24,onMesh(flat,'mint',SOOT),{Position=UDim2.new(0,0,1,-44),Size=UDim2.new(1,0,0,32)})
- -- (Dec 4: PLAY is the main thing, so it wears the depth stack and 3D words.
- -- They cannot fade with the rest, so they show once PLAY has come in and go
- -- as it leaves: `depthShown`.)
- local depth,drops=nil,{}
- if flat and flat.depth then
-  depth=flat.depth(button,{color=flat.MESH_BASE.mint})
-  for _,l in ipairs({playLabel,hint}) do local d=flat.depthText(l);if d then table.insert(drops,d) end end
- end
+ local hint=text(menu,'Hint',BOLD,22,muted,{Position=UDim2.fromOffset(PAD+PLAY_W+28,PLAY_Y-(BRAND_TOP-PAD)),Size=UDim2.fromOffset(300,PLAY_H),
+  TextXAlignment=Enum.TextXAlignment.Left})
  gui.Parent=pg
  return {gui=gui,cover=cover,coverParts=coverParts,dots=dots,fit=fit,brand=brand,brandScale=brandScale,brandParts=brandParts,
-  loader=loader,fill=fill,loading=loading,status=status,percent=percent,tip=tip,tipHold=tipHold,button=button,press=press,hint=hint,
-  play=list(button,buttonMesh,playLabel,hint),depth=depth,drops=drops}
+  loader=loader,fill=fill,cube=cube,loading=loading,status=status,tip=tip,tipHold=tipHold,menu=menu,menuScale=menuScale,
+  button=button,press=press,hint=hint,playLabel=playLabel}
 end
 
 -- Hide (true) or restore (false) the game's own screens while the title is up.
@@ -417,11 +403,17 @@ local function step(dt)
   local target=done/#STEPS
   s.shown+=(target-s.shown)*math.min(1,dt*5)+dt*.02
   s.shown=math.min(s.shown,target<1 and target+.05 or 1)
-  ui.fill.Size=UDim2.fromOffset(math.floor((COL-EDGE*2)*s.shown+.5),BAR_H-EDGE*2)
-  say(ui.status,pending and STATUS[pending] or 'Ready')
-  say(ui.percent,math.floor(s.shown*100+.5)..'%')
+  ui.fill.Size=UDim2.fromOffset(math.floor(COL*s.shown+.5),4)
+  -- The drone cube rolls along the line to where it has filled: a quarter
+  -- turn for every side it rolls over, its middle riding up on a corner.
+  local x=math.clamp(COL*s.shown,CUBE*.5,COL-CUBE*.5)
+  local turn=(x-CUBE*.5)/CUBE*90
+  local a=math.rad(turn%90)
+  ui.cube.Position=UDim2.fromOffset(x,CUBE+6-CUBE*.5*(math.cos(a)+math.sin(a)))
+  ui.cube.Rotation=turn
+  ui.status.Text=pending and STATUS[pending] or 'Ready'
   -- (The name settles in over the first half second.)
-  if age<.6 then ui.brandScale.Scale=.94+.06*ease(age/.5) end
+  if age<.6 then ui.brandScale.Scale=.97+.03*ease(age/.5) end
   -- Every step done (or MAX_WAIT, whatever is still missing) and at least
   -- a beat on screen: lift the screen.
   if (done==#STEPS and age>1.1 and s.shown>.97) or age>MAX_WAIT then
@@ -437,21 +429,19 @@ local function step(dt)
   fade(ui.coverParts,lift)
   fade(ui.loading,lift)
   ui.loader.Visible=lift<1;ui.tipHold.Visible=lift<1
-  -- The name rises and settles a little smaller over the live world.
-  ui.brand.Position=UDim2.fromOffset(W/2,BRAND_Y-80*lift);ui.brandScale.Scale=1-.16*lift
+  -- (The name stays where it was: the card comes up round it.)
   if s.phase=='title' then
    if player:GetAttribute('MA_SkipTitle')==true then startPlay() end
    local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
    local gamepad=UIS:GetLastInputType().Name:match('^Gamepad')~=nil
-   ui.button.Visible=true
-   local pop=ease((t-.45)/.5)
-   fade(ui.play,1-pop)
-   depthShown(ui,pop>.98)
-   ui.hint.TextTransparency=1-pop*.7
-   -- Hover lifts it a little; it breathes with the music.
-   ui.button.Position=UDim2.fromOffset(W/2,PLAY_Y-(s.hover and 4 or 0))
-   ui.press.Scale=(.9+.1*pop)*(1+.012*math.sin(now*2.4)*pop)
-   ui.hint.Text=touch and 'TAP' or gamepad and 'PRESS A' or 'ENTER'
+   ui.menu.Visible=true
+   local pop=ease((t-.3)/.6)
+   ui.menu.GroupTransparency=1-pop
+   ui.menu.Position=UDim2.fromOffset(X0-PAD,BRAND_TOP-PAD+math.floor(14*(1-pop)+.5))
+   -- Pointed at, PLAY lifts a little.
+   ui.button.Position=UDim2.fromOffset(PAD,PLAY_Y-(BRAND_TOP-PAD)-(s.hover and 3 or 0))
+   ui.press.Scale=.96+.04*pop
+   ui.hint.Text=touch and 'Tap to play' or gamepad and 'Press A' or 'Press Enter'
   end
   -- The camera circles the hub, slowly, high enough to see the field.
   if camera then
@@ -482,19 +472,15 @@ local function step(dt)
      camera.CFrame=from:Lerp(goal,k)
      if k>=1 then s.landAt=now;handOff(camera,player,character and character:FindFirstChildOfClass('Humanoid')) end
     end
-    -- The name and PLAY go as the camera leaves; PLAY stays pressed down.
-    local out=ease((now-s.flyAt)/.6)
-    ui.brand.Position=UDim2.fromOffset(W/2,BRAND_Y-80-48*out);ui.brandScale.Scale=.84+.08*out
-    fade(ui.brandParts,out);fade(ui.play,out)
-    depthShown(ui,false)
-    ui.button.Position=UDim2.fromOffset(W/2,PLAY_Y+6)
+    -- The name and the card go as the camera leaves; PLAY stays pressed.
     -- (Owner, Dec 6: "the drone revolution start button stays there; it
-    -- should go away after you click". The words' ink outlines (UIStroke)
-    -- do not fade with their text, so PLAY and the key stood there in
-    -- outline through the whole fly-in. The button is pressed for a beat
-    -- and gone; the name is gone with its fade.)
-    if now-s.flyAt>.12 then ui.button.Visible=false end
-    if out>=1 then ui.brand.Visible=false end
+    -- should go away after you click": the card is a CanvasGroup, so PLAY,
+    -- its stack and the line round the card fade out together.)
+    local out=ease((now-s.flyAt)/.6)
+    fade(ui.brandParts,out)
+    ui.menu.GroupTransparency=math.max(ui.menu.GroupTransparency,out)
+    ui.press.Scale=.95
+    if out>=1 then ui.brand.Visible=false;ui.menu.Visible=false end
     -- (and whatever the camera does, the screen never outstays the flight)
     if now-s.flyAt>3 and not s.landAt then release();return end
    end
@@ -503,7 +489,7 @@ local function step(dt)
  -- A new tip every few seconds while it is up.
  if now>=(s.tipAt or 0) then
   s.tipAt=now+5.5;s.tip=(s.tip or math.random(#TIPS))%#TIPS+1
-  say(ui.tip,'<b>TIP</b>   '..TIPS[s.tip])
+  ui.tip.Text=TIPS[s.tip]
  end
 end
 
