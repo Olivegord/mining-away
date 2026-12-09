@@ -6734,7 +6734,7 @@ function Field:stepBiome(root: BasePart?,now: number)
  if id~=self.biomeSeen then self.biomeSeen=id;self.biomeSince=now end
  local player=Players.LocalPlayer
  if now-self.biomeSince>=.5 and player:GetAttribute('MA_BiomeId')~=id then
-  player:SetAttribute('MA_Biome',name);player:SetAttribute('MA_BiomeTier',tier);player:SetAttribute('MA_BiomeColor',color)
+  player:SetAttribute('MA_Biome',DigCube.biomeLabel(name));player:SetAttribute('MA_BiomeTier',tier);player:SetAttribute('MA_BiomeColor',color)
   player:SetAttribute('MA_BiomeId',id)
  end
 end

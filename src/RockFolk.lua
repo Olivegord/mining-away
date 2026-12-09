@@ -84,7 +84,7 @@ R.ROCKS={
   line={
    {title='Hello Up There',say='Oh! A digger. The grass here is soft. Break a little for me?',
     tasks={t('dig',10,'Meadow'),t('rock',60,'Meadow')},reward={share=.25}},
-   {title='Next Door',say='Amber ground starts past the grass. Bring me a bit of both.',
+   {title='Next Door',say='Copperleaf ground starts past the grass. Bring me a bit of both.',
     tasks={t('dig',20,'Meadow'),t('dig',20,'Amber')},reward={share=.3,item='Sticky',count=1}},
    {title='Something Round',say='Round stones sleep in the rock. Wake one up for me.',
     tasks={t('geode',1),t('rock',150,'Meadow')},reward={share=.4}},
@@ -97,7 +97,7 @@ R.ROCKS={
   thanks='Good work. Smells like fresh sawdust.',nudge='Not yet? The wood will wait.',
   next={'Meadow','Ruby'},favourGround='Amber',favourItem='Sticky',
   line={
-   {title='Splinters',say='Mind the splinters. Amber ground is half wood, like me.',
+   {title='Splinters',say='Mind the splinters. Copperleaf ground is half wood, like me.',
     tasks={t('dig',30,'Amber'),t('rock',200,'Amber')},reward={share=.25,dust=40}},
    {title='Growth Rings',say='Every layer is a year. Go and read the second one.',
     tasks={t('dig',30,'Amber',2),t('dig',20,'Meadow')},reward={share=.3,item='Sticky',count=2}},
@@ -193,8 +193,10 @@ function R.nice(n: number): number
 end
 
 -- What a task says.
+-- What a player reads for a ground key (DigCube.BIOMES label; owner, Dec 8).
+local GROUND_LABEL={Meadow='Slate Moss',Amber='Copperleaf',Ruby='Cindrite',Quartz='Quartzite',Violet='Prismium',Diamond='Starsteel',Rock='Moonglass'}
 function R.text(task: any): string
- local g=task.ground
+ local g=task.ground and (GROUND_LABEL[task.ground] or task.ground)
  if task.kind=='dig' then
   if g and task.layer then return 'Break '..g..' rock on layer '..task.layer end
   if task.layer then return 'Break rock on layer '..task.layer end

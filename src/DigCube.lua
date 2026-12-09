@@ -324,17 +324,27 @@ D.BIOME_DEEP={
  {60,36,130}, -- Violet: indigo
  {88,94,112}, -- Stone: cool slate
  {40,48,120}, -- Diamond: deep crystal (midnight until Dec 3)
- {70,64,60}, -- Rock: dark basalt
+ {44,58,112}, -- Rock (Moonglass): night blue (dark basalt until Dec 8)
 }
 D.BIOME_DEPTH=.72 -- how far the bottom layer runs to its deep tone
 D.BIOME_STRATA=.18 -- share of the pastel ramp kept in every layer
+-- name: the key code matches on (RockFolk grounds, colour blends); label:
+-- what a player reads (owner, Dec 8: "the first zone can be slate moss,
+-- amber zone can be copperleaf, blue is quartzite, red can be cindrite,
+-- purple is prismium, diamond / star rocks can be starsteel and the current
+-- placeholder area with nothing can be moonglass and be like blueish").
 D.BIOMES={
- {name='Ruby',ore=2},{name='Amber',ore=1,ground='wood'},{name='Meadow',grass=true},{name='Meadow',grass=true},{name='Quartz',ore=3,ground='salt'},{name='Violet',ore=4},
+ {name='Ruby',label='Cindrite',ore=2},{name='Amber',label='Copperleaf',ore=1,ground='wood'},{name='Meadow',label='Slate Moss',grass=true},{name='Meadow',label='Slate Moss',grass=true},{name='Quartz',label='Quartzite',ore=3,ground='salt'},{name='Violet',label='Prismium',ore=4},
  {name='Stone'}, -- 7: the hub ground only (HUB_K)
- {name='Diamond',ore=5,reflect=.08,ground='glass'}, -- 8: the far rim on one side (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
- {name='Rock',placeholder=true}, -- 9: the far rim opposite Diamond, a placeholder (owner, Dec 3)
+ {name='Diamond',label='Starsteel',ore=5,reflect=.08,ground='glass'}, -- 8: the far rim on one side (owner, Nov 27: a Diamond area; "make the entire diamond area ground a little reflective"; Dec 3: glass, below)
+ {name='Rock',label='Moonglass',reflect=.04,placeholder=true}, -- 9: the far rim opposite Diamond, still no ore of its own (owner, Dec 3); Moonglass and blueish since Dec 8
  {name='Far Lands',far=true,placeholder=true}, -- 10: everything past the map's circle (owner, Dec 4): nothing there
 }
+-- What a player reads for biome key `name` ('Ruby' -> 'Cindrite').
+function D.biomeLabel(name: string): string
+ for _,b in ipairs(D.BIOMES) do if b.name==name then return b.label or b.name end end
+ return name
+end
 -- Ground kinds (owner, Dec 3): a biome's `ground` says what its rock is
 -- made of, top to bottom: how it looks (material, see-through share, shine)
 -- and which sounds its hits and breaks make (Soundscape GROUND_SOUNDS).
@@ -451,7 +461,7 @@ D.BIOME_COLORS={
  {{184,148,246},{144,102,230},{106,64,196}},
  {{174,176,178},{150,152,156},{124,126,130}},
  {{214,236,242},{180,218,232},{140,190,214}}, -- Diamond: clear near-white crystal (night slate until Dec 3: too dark to read as glass; not blue, so it never reads as the Quartz salt)
- {{168,156,146},{140,130,122},{112,104,98}}, -- Rock: warm grey-brown (placeholder)
+ {{184,198,232},{152,170,214},{120,140,192}}, -- Rock (Moonglass): pale moon blue, greyer and softer than the Quartzite blue (warm grey-brown until Dec 8)
  {{206,194,174},{206,194,174},{206,194,174}}, -- Far Lands: pale dust, one tone
 }
 D.BIOME_SEEDS=nil :: {{number}}? -- {x, z, kind, tier, r, g, b} per seed, row by row from -x,-z
