@@ -11928,7 +11928,8 @@ function scene.zoneStep(_dt: number)
   -- Orders: a new day's three, the levels, and what the client draws.
   for _,q in pairs(profiles) do if q~=p and not q.leaving then scene.friendsWith(p,q) end end
   local Orders=Shops.Orders
-  if Orders.roll(profile,math.floor(os.time()/86400),rings) then p.dirty=true;p.ordersDirty=true end
+  -- (The day's pay and money goals follow your next Drone's price: Orders.DAILY_PAY.)
+  if Orders.roll(profile,math.floor(os.time()/86400),rings,Shops.Daily.base(profile)) then p.dirty=true;p.ordersDirty=true end
   scene.orderTick(p,'drones',count);scene.orderTick(p,'depth',depth)
   if p.ordersDirty or not p.ordersSent then
    p.ordersDirty=false;p.ordersSent=true

@@ -85,7 +85,7 @@ function V.new(o: any)
    end
    if done then
     local reward=def.reward or {}
-    local text='CLAIM $'..tostring(reward.cash or 0)
+    local text='CLAIM '..Flat.money(reward.cash or 0)
     local key=entry.key
     local claim=Flat.button(body,{size=UDim2.fromOffset(V.BAR,48),pos=UDim2.fromOffset(V.WIDTH-V.BAR,y),color=GO,mesh='mint',
      text=text,textSize=22,textColor=Flat.C.coal,onClick=function(self)

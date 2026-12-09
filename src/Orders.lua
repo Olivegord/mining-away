@@ -53,14 +53,18 @@ O.STORY={
   reward={cash=6000,item='Tesla',count=1}},
  {title='The Bottom',say='Fifteen drones open the Expert Shop. Its More Power digs to the bottom.',
   tasks={{kind='depth',n=4,text='Buy More Power'},{kind='dig',n=60,layer=4,text='Break rock on layer 4'}},
-  reward={cash=10000}},
+  reward={cash=40000}},
  {title='Purple Ground',say='Twenty drones shield Violet.',
   tasks={{kind='drones',n=20,text='Have 20 drones'},{kind='dig',n=80,ring=4,text='Break rock in Violet ground'}},
-  reward={cash=30000,item='Gravity',count=1}},
+  reward={cash=600000,item='Gravity',count=1}},
  {title='Night Ground',say='Twenty-five drones open the Master Shop. Thirty shield Diamond.',
   tasks={{kind='drones',n=30,text='Have 30 drones'},{kind='dig',n=100,ring=5,text='Break rock in Diamond ground'},{kind='geode',n=10,text='Pull geodes'}},
-  reward={cash=120000,item='Orbital',count=1}},
+  reward={cash=100000000,item='Orbital',count=1}},
 }
+-- (Dec 8, the progression audit: the last three paid $10,000, $30,000 and
+-- $120,000 where the next Drone costs about $67,000, $1.3M and $450M, so
+-- turning them in could not be felt. Each now pays a fair part of the Drone
+-- you are saving for, as the early ones do.)
 O.DAILY_COUNT=3
 
 local function rng(seed: number)
@@ -73,23 +77,41 @@ local function rng(seed: number)
 end
 local function round(n: number,to: number): number return math.max(to,math.floor(n/to+.5)*to) end
 
--- The day's three orders for one player. tier: the rings they had open (1..5).
-function O.daily(day: number,uid: number,tier: number): {any}
+-- A round, readable amount: two figures ($18,740 is $19,000).
+local function nice(n: number): number
+ if n<100 then return math.floor(n/5+.5)*5 end
+ local m=10^(math.floor(math.log10(n))-1)
+ return math.floor(n/m+.5)*m
+end
+-- What a daily order pays and asks, as shares of `base`, the price of your
+-- next Drone when the day started (O.roll). (Dec 8, the progression audit:
+-- pay and money goals grew only with the rings, $250 to $64,000, while a
+-- Drone runs from $10 to $450M: with Diamond open, three orders paid less
+-- than a second of digging and Pay Day asked for $12,500. The ring amounts
+-- are still the least, so the early game is as it was.)
+O.DAILY_PAY=.05   -- one order's cash (x .8 to 1.2)
+O.DAILY_EARN=.04  -- Pay Day's money to earn
+O.DAILY_SHIFT=.02 -- Long Shift's
+-- The day's three orders for one player. tier: the rings they had open
+-- (1..5); base: their next Drone's price that day (0: the ring amounts).
+function O.daily(day: number,uid: number,tier: number,base: number?): {any}
  tier=math.clamp(math.floor(tier or 1),1,#O.RINGS)
+ local drone=(type(base)=='number' and base==base and base>0) and math.min(base,1e12) or 0
  local roll=rng(day*7919+(math.abs(uid)%100003)*31+17)
  local ring=math.clamp(1+math.floor(roll()*tier),1,tier)
  local pool={
   {title=O.RINGS[ring]..' Haul',tasks={{kind='dig',n=round(40+30*tier,10),ring=ring,text='Break rock in '..O.RINGS[ring]..' ground'}}},
   {title='Full Bags',tasks={{kind='rock',n=round(900*tier,100),text='Vacuum rock'}}},
-  {title='Pay Day',tasks={{kind='sell',n=round(500*tier*tier,100),text='Earn money'}}},
+  {title='Pay Day',tasks={{kind='sell',n=math.max(round(500*tier*tier,100),nice(drone*O.DAILY_EARN)),text='Earn money'}}},
   {title='Rock Hound',tasks={{kind='geode',n=2+tier,text='Pull geodes'}}},
   {title='Fireworks',tasks={{kind='item',n=3,text='Use items'}}},
-  {title='Long Shift',tasks={{kind='dig',n=round(80+50*tier,10),text='Break rock'},{kind='sell',n=round(300*tier*tier,100),text='Earn money'}}},
+  {title='Long Shift',tasks={{kind='dig',n=round(80+50*tier,10),text='Break rock'},{kind='sell',n=math.max(round(300*tier*tier,100),nice(drone*O.DAILY_SHIFT)),text='Earn money'}}},
  }
  local out={}
  for i=1,O.DAILY_COUNT do
   local def=table.remove(pool,1+math.floor(roll()*#pool))
-  def.reward={cash=round(250*4^(tier-1)*(.8+.4*roll()),50)} -- grows with the rings' pay (DigCube.RING_PAY)
+  local luck=.8+.4*roll()
+  def.reward={cash=math.max(round(250*4^(tier-1)*luck,50),nice(drone*O.DAILY_PAY*luck))} -- the rings' pay (DigCube.RING_PAY) at the least
   if i==O.DAILY_COUNT then def.reward.item=({'Sticky','Sticky','Quake','Tesla','Gravity'})[tier];def.reward.count=1 end
   def.daily=true
   out[i]=def
@@ -101,7 +123,7 @@ local function numbers(list: any,n: number): {number}
  local out={}
  for i=1,n do
   local v=type(list)=='table' and list[i]
-  out[i]=(type(v)=='number' and v==v and v>=0) and math.min(v,1e9) or 0
+  out[i]=(type(v)=='number' and v==v and v>=0) and math.min(v,1e12) or 0
  end
  return out
 end
@@ -117,15 +139,18 @@ function O.state(profile: any): any
  if type(o.day)~='number' or o.day~=o.day then o.day=0 end
  if type(o.tier)~='number' or o.tier~=o.tier then o.tier=1 end
  o.tier=math.clamp(math.floor(o.tier),1,#O.RINGS)
+ if type(o.base)~='number' or o.base~=o.base or o.base<0 then o.base=0 end
+ o.base=math.min(o.base,1e12)
  if type(o.daily)~='table' then o.daily={} end
  return o
 end
 -- A new day: three new daily orders (their counts start over).
-function O.roll(profile: any,day: number,tier: number): boolean
+function O.roll(profile: any,day: number,tier: number,base: number?): boolean
  local o=O.state(profile)
  if o.day==day and #o.daily==O.DAILY_COUNT then return false end
  o.day=day;o.tier=math.clamp(math.floor(tier or 1),1,#O.RINGS);o.daily={}
- for i,def in ipairs(O.daily(day,profile.userId or 0,o.tier)) do o.daily[i]={prog=numbers(nil,#def.tasks),claimed=false} end
+ o.base=(type(base)=='number' and base==base and base>0) and math.min(math.floor(base),1e12) or 0
+ for i,def in ipairs(O.daily(day,profile.userId or 0,o.tier,o.base)) do o.daily[i]={prog=numbers(nil,#def.tasks),claimed=false} end
  return true
 end
 -- Every order in the log: {key, def, prog, claimed}. Works on the saved
@@ -135,7 +160,7 @@ function O.list(o: any,uid: number): {any}
  local def=O.STORY[o.story]
  if def then table.insert(out,{key='story',def=def,prog=numbers(o.prog,#def.tasks),claimed=false}) end
  if type(o.daily)=='table' and #o.daily>0 then
-  for i,d in ipairs(O.daily(o.day or 0,uid,o.tier or 1)) do
+  for i,d in ipairs(O.daily(o.day or 0,uid,o.tier or 1,o.base)) do
    local saved=o.daily[i]
    if type(saved)=='table' then table.insert(out,{key='d'..i,def=d,prog=numbers(saved.prog,#d.tasks),claimed=saved.claimed==true}) end
   end
@@ -167,7 +192,7 @@ function O.tick(profile: any,kind: string,amount: number,ctx: any?): boolean
  local story=O.STORY[o.story]
  if story then apply(story,o.prog) end
  if #o.daily>0 then
-  for i,def in ipairs(O.daily(o.day,profile.userId or 0,o.tier)) do
+  for i,def in ipairs(O.daily(o.day,profile.userId or 0,o.tier,o.base)) do
    local saved=o.daily[i]
    if type(saved)=='table' and saved.claimed~=true then
     saved.prog=numbers(saved.prog,#def.tasks)
@@ -201,6 +226,6 @@ function O.public(profile: any): any
  local o=O.state(profile)
  local daily={}
  for i,d in ipairs(o.daily) do daily[i]={prog=d.prog,claimed=d.claimed==true} end
- return {story=o.story,prog=o.prog,day=o.day,tier=o.tier,daily=daily}
+ return {story=o.story,prog=o.prog,day=o.day,tier=o.tier,base=o.base,daily=daily}
 end
 return O

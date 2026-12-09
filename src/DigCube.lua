@@ -1615,11 +1615,22 @@ D.PLOT={only=true,size=48,gemWait=150,cooldown=.6,centerOut=2.5,throw=48} -- cen
 -- With no doubled blows a cell takes at most 4.)
 D.SHOVEL={reach=10,drop=14,cooldown=.3,pickup=8,hits=2,maxHits=4,forget=8,stick=0,
  combo={window=.8,step=0,max=0}}
+-- Blows on top of that by the ore ground the cell is in (Amber .. Diamond;
+-- meadow and hub rock none). (Dec 8, the pickaxe audit: a cell took 2 to 4
+-- blows everywhere, so a pickaxe's power meant nothing past 4x and three of
+-- the ten, the Copper, Cobalt and Prism Picks, broke no cell in fewer blows
+-- than the pick before them. The Foreman already says farther ground "is
+-- harder and pays better": now it is, by this much, and Shops.PICKS' powers
+-- step with it, so every pickaxe breaks its own ground in fewer blows.
+-- Amber ground is as it was. All zeros puts every ground back to 2 to 4.)
+D.RING_HITS={0,1,2,4,6}
 function D.shovelHits(cube: any,id: number): number
  local c=cube.cells[id]
  -- Deep-coloured ground takes up to 2 more blows (D.groundTough).
  local tough=D.GROUND_GRADIENT and math.floor(D.groundTough(c.cx+(cube.offsetX or 0),c.cz+(cube.offsetZ or 0))*2+.5) or 0
- return math.min(D.SHOVEL.maxHits,D.SHOVEL.hits+math.floor((c.layer-1)/2)+tough)
+ -- (Dec 8, the pickaxe audit: farther ground takes more blows, D.RING_HITS.)
+ local ring=D.RING_HITS[D.GROUND_GRADIENT and D.groundOre(c.cx+(cube.offsetX or 0),c.cz+(cube.offsetZ or 0)) or 0] or 0
+ return math.min(D.SHOVEL.maxHits,D.SHOVEL.hits+math.floor((c.layer-1)/2)+tough)+ring
 end
 -- The cell holding a cube-local point: the layer whose slab the point is in
 -- (a little slack at its faces), else nil.
