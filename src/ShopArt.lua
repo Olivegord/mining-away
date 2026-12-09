@@ -766,6 +766,20 @@ MAKE.Glider=function(m,c)
  lean(m,rot(0,0,-10))
 end
 
+-- The zones' teleporters (Shops tele1..5): the pad itself, small. A grey
+-- disc on a dark base with a lit ring of the zone's colour, a short steel
+-- post at its edge, the ball of light floating over the post, and a thin
+-- beam of the zone's colour going up from it.
+MAKE.Teleporter=function(m,c,e)
+ post(m,4.6,.36,at(0,-1.5,0),DARK)
+ post(m,4,.24,at(0,-1.3,0),tint(c,.15),NEON)
+ post(m,3.4,.3,at(0,-1.16,0),C(150,152,156))
+ box(m,.55,1.7,.55,at(1.95,-.5,0),STEEL_D)
+ box(m,.7,.14,.7,at(1.95,.38,0),tint(c,.2),NEON)
+ ball(m,.78,at(1.95,1.05,0),tint(c,.55),NEON)
+ local beam=post(m,.16,3.2,at(1.95,2.95,0),tint(c,.4),NEON);beam.Transparency=.35
+end
+
 ------------------------------------------------------------------ out
 function A.model(e)
  local m=Instance.new('Model')
@@ -776,7 +790,7 @@ function A.model(e)
 end
 -- Where the camera stands (radians round the thing from its front, toward
 -- its right) and how high (the rise over the run).
-local ANGLE={Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scanner=.7,Tether=.9,Beacons=.5,Filter=.5,Chamber=.45,Rack=.4,Glider=.45}
+local ANGLE={Teleporter=.5,Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scanner=.7,Tether=.9,Beacons=.5,Filter=.5,Chamber=.45,Rack=.4,Glider=.45}
 local TILT={Rotors=.3,Tether=.34,Boots=.42,Vacuum=.34,Scanner=.36}
 function A.angle(e) return ANGLE[e.slot or ''] or .5 end
 function A.tilt(e) return TILT[e.slot or ''] or .3 end

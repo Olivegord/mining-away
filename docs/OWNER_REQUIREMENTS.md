@@ -1,3 +1,33 @@
+## December 8 (title in the sky) — the menu camera in the sky, drones crossing it, no text box, everything bigger
+
+Of the fourth loading screen and title (paper, ink name, a glass card with PLAY over the orbit round the hub):
+
+"this looks too much like software. also the bacground should not be that. that is unsightly. just make the menu camera in teh sky and show the skybox! that is cheap and pretty. in the bg also have loaded drones flying across in the bg. because the skybox is so bright, you can remove the text container and make everything bigger"
+
+Then, while it was being tuned: "drones in bg are too far away. should be closer and overall less"; "also tilt camera so you cannot see the skybox bottom fade"; "also make the camera slowly rotate so the skybox moves"
+
+Read:
+
+- "The skybox" is the game's bright day sky, the one that showed round the old orbit, not the station's space sky higher up.
+- "Loaded drones": the game's own drone model, and about half of them hang a block of ore, so they read as loaded either way.
+- "So bright": with the day now turning every minute the title could fall at night, so the title holds noon.
+- "Too much like software": the paper page, the card and the small type are gone. The words stand on the sky in ink, big.
+
+## December 8 (marble playthings, Roller bump, zone teleporters) — marble swing sets and a ball to kick out in the biomes; the Roller's bump throws you, not the camera; one teleporter pad per zone, bought in order
+
+"add some fun stuff throughout the map to reward exploring! you can add small swing sets made of marble, or a soccer ball that can be kicked for fun. these should fit the styel of the white broken things. moreover, they should be fun. kickign the sockerball should have a windup, a pause, and then screenshake, particles, etc. the swing set should have a fun animated like qunitic in out curve that is super slow"
+
+"moreover the ball you ride should NOT bump the camaera, or have a sound. it should bump the player higher, but the camera is on the ball"
+
+"also make sure that you unlcok the teleport stations in the shop for each zone one by one. more upgradse"
+
+Read:
+- "The white broken things" are the Dec 6 landmarks: one paper white, SmoothPlastic, chunky, tilted, chipped, every foot running on under the ground. The playthings are small ruins in that stone, found out in the biomes (not at the hub), the same spots on every visit to a server.
+- The swing's "quintic in out curve that is super slow" is the swing's motion itself: each swing from one side to the other is a quintic in-and-out over several seconds, so it hangs at the top and falls through the bottom. It is drawn, not simulated.
+- The kick's "windup, a pause, and then screenshake, particles" is a sequence you watch: you turn to the ball and draw your leg back, hold, strike, a short stop at contact, then the ball flies with a shake, stone chips, dust and a thump.
+- "The ball you ride" is the Roller. Going over a rock it no longer jolts the ball or the camera and makes no thud; the rider is thrown up off it and lands back on it, and the camera stays on the ball. "Have a sound" was read as the bump's sound; the Roller's rolling sound (asked for earlier) is kept.
+- "Teleport stations" are the extraction pads that lift you back to the sky station. "For each zone one by one": one pad per ore zone, each its own shop upgrade, bought in zone order (Amber, Ruby, Quartz, Violet, Diamond). The middle pad stays free.
+
 ## December 8 (station floor, drop hole) — no lines in the glass floor; a smaller drop hole; the hatch falls away when you drop
 
 On a picture of the sky station's glass floor at dusk, many fine dark lines running out from the middle: "notice all these black lines. that is z fighting. combine all these glass piecies with a join". Then: "also make the floor drop ring smaller. the circle is too big, and animate it disspearing when you drop. just have it fall down, thats funny"

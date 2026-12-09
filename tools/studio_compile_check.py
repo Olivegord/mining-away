@@ -11,8 +11,10 @@ with its line. Nothing in the place is changed and nothing runs; the staged
 text is dropped afterwards. Works in Edit and in Play (it uses Edit).
 """
 import json
+import os
 import pathlib
 import sys
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -36,7 +38,10 @@ def main():
     studio = apply.Studio()
     try:
         studio.select_game()
-        job = 'compile-check'
+        # (Its own key: chats checking at the same moment used to share
+        # 'compile-check' and mix each other's pieces, Dec 8: false syntax
+        # errors at random lines, or a Source missing or 0 bytes.)
+        job = f'compile-check-{os.getpid()}-{time.time_ns()}'
         for path, entry in payload['sources'].items():
             apply.stage(studio, job, path, entry['source'])
         key = json.dumps(job)

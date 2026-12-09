@@ -317,7 +317,8 @@ local DOES={Pickaxe='Break rock in fewer hits',Vacuum='Sucks up loose rock',Filt
  Boots='Walk faster',['Drill bits']='Your drones dig faster',Rotors='Your drones fly faster',Scanner='Every sale pays more',
  Tether='Tether gems from further away',Beacons='Your drones dig a wider patch',['Dig tool']='Deeper rock pays more',
  Javelin='Throw it and your drones start first',Chamber='The research station works more formulas at once',
- Rack='The research station holds more before you take them',Glider='Your drones glide down to you on little wings'}
+ Rack='The research station holds more before you take them',
+ Teleporter='Hold its pad in the zone to fly back up to the station',Glider='Your drones glide down to you on little wings'}
 local SHAPES={one='Breaks one cell',cross='Breaks a cross of 5',ring='Breaks a ring of 9',wide='Breaks two rings'}
 local function num(n)
  if math.abs(n-math.floor(n))<1e-6 then return Flat.money(n):gsub('^%$','') end
@@ -356,6 +357,7 @@ local function lines(p,e)
  elseif e.slot=='Filter' then stat(have,e.give,'+%s%% dust','%')
  elseif e.slot=='Chamber' then stat(have,e.give,'%s formulas at once')
  elseif e.slot=='Rack' then stat(have,e.give,'Holds %s made')
+ elseif e.slot=='Teleporter' then table.insert(out,{text='Opens the '..(e.title:gsub(' Teleporter',''))..' pad'})
  elseif e.slot=='Javelin' then table.insert(out,{text='Throws '..num(e.value(1))..' studs'})
  elseif e.slot=='Glider' then table.insert(out,{text='Drones glide in after a drop'});table.insert(out,{text='No crash, up at once',small=true})
  else table.insert(out,{text=e.blurb or ''}) end
