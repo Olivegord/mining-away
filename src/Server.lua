@@ -190,6 +190,16 @@ end
 function scene.orderTick(p,kind,amount,ctx)
  if not p or p.leaving or not p.session or not p.session.data then return end
  if Shops.Orders.tick(p.session.data,kind,amount,ctx) then p.dirty=true;p.ordersDirty=true end
+ -- (The rock folk's quests count the same things: Shops.RockFolk.)
+ if Shops.RockFolk.tick(p.session.data,kind,amount,ctx) then p.dirty=true;p.rocksDirty=true end
+end
+-- The name of the ground at world x, z (DigCube.BIOMES: Meadow, Amber,
+-- Ruby, Quartz, Violet, Diamond, ...), for the rock folk's ground tasks.
+function scene.groundName(x,z)
+ local D=Config.DigCube
+ if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return nil end
+ local kind=D.BIOMES[D.biomeAt(x,z)[3]]
+ return kind and kind.name or nil
 end
 function scene.orderClaim(p,payload)
  if type(payload)~='table' or type(payload.key)~='string' or #payload.key>8 or p.leaving or p.busy then return end
@@ -4123,6 +4133,10 @@ do
  -- stands on its own pillar as pits open round it. Kept apart from
  -- `blocked`: standing beside one is still being on the field.
  F.spires=Config.OreSpires.rects(DigCube)
+ -- The rock folk float over a small square that is never dug (their
+ -- perch, Shops.RockFolk), so as pits open round one you can still walk
+ -- up to it and talk.
+ for _,site in ipairs(Shops.RockFolk.sites(DigCube,Config.OreSpires.sites(DigCube))) do table.insert(F.spires,site.perch) end
 end
 function scene.digPinned(i,j)
  for _,p in ipairs(FIELD.PINNED) do if p[1]==i and p[2]==j then return true end end
@@ -6975,7 +6989,7 @@ function scene.itemSource(p,part,node)
  local rng=Random.new((node.seed or 0)+math.floor(now*1000)%100000+7)
  local kind=scene.itemSourceRoll(part,node)
  local item=kind and Items.ITEMS[kind]
- scene.orderTick(p,'geode',1)
+ scene.orderTick(p,'geode',1,{ground=scene.groundName(part.Position.X,part.Position.Z)})
  if not item then return false end
  -- Items spill out of it too (owner, Nov 30: "they shouild have a chance to
  -- be found naturally and in geodes"), rolled the same way, room allowing.
@@ -7872,7 +7886,7 @@ function scene.digBreak(job,d,p)
  local _,lx,lz=DigCube.chunkArea(cube,rest)
  local _,floor=DigCube.contact(cube,rest)
  local center=dig.origin+Vector3.new(lx,floor+1,lz)
- if cells[1] and cube.cells[cells[1]] then scene.orderTick(p,'dig',#cells,{layer=cube.cells[cells[1]].layer,ring=(DigCube.groundOre(center.X,center.Z))}) end
+ if cells[1] and cube.cells[cells[1]] then scene.orderTick(p,'dig',#cells,{layer=cube.cells[cells[1]].layer,ring=(DigCube.groundOre(center.X,center.Z)),ground=scene.groundName(center.X,center.Z)}) end
  if style.rockCarry==false and style.noRock then
   -- (A Nebula's or Comet's crater, DigCube MeteorHold: its rock hangs in
   -- the air first; scene.meteorFall makes the rubble when it comes down.)
@@ -8693,7 +8707,7 @@ function scene.digDustCredit(p,dust,limit)
  local accepted=Pro.addCargo(data(p),cargo,math.min(dust.units,limit or dust.units),scene.bagCapacity(p))
  if accepted>0 then
   dust.units-=accepted;p.dirty=true;p.publishDirty=true
-  scene.orderTick(p,'rock',accepted)
+  scene.orderTick(p,'rock',accepted,{ground=dust.position and scene.groundName(dust.position.X,dust.position.Z) or nil})
   p.collectSerial=(p.collectSerial or 0)+1
   p.collectTotal=(p.collectTotal or 0)+accepted
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
@@ -8877,7 +8891,7 @@ function scene.digDustAdd(p,dust,units)
  local accepted=Pro.addCargo(data(p),cargo,units,scene.bagCapacity(p))
  if accepted>0 then
   p.dirty=true;p.publishDirty=true
-  scene.orderTick(p,'rock',accepted)
+  scene.orderTick(p,'rock',accepted,{ground=dust.position and scene.groundName(dust.position.X,dust.position.Z) or nil})
   p.collectSerial=(p.collectSerial or 0)+1
   p.collectTotal=(p.collectTotal or 0)+accepted
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
@@ -9163,6 +9177,7 @@ function scene.meteorTake(m,p)
  local uid=p.player.UserId
  m.taken[uid]=true
  if Shops.addMeteorite(data(p),k.rock,1)<=0 then return end
+ scene.orderTick(p,'meteor',1)
  p.dirty=true;p.publishDirty=true
  local list={}
  for id in pairs(m.taken) do table.insert(list,tostring(id)) end
@@ -10484,6 +10499,55 @@ function scene.buyStock(p,payload)
   p.publishDirty=true
  end)
 end
+-- The rock folk (Shops.RockFolk; owner, Dec 8: rock npcs, one per zone,
+-- with quests like Bee Swarm's bears). Talking to one (E at the rock,
+-- action RockTalk) gives its next quest, or turns in the one it gave you
+-- and gives the next at once. You must be at the rock: the walk back is
+-- the point. Its zone must be shielded (Shops.areas). The reply is the
+-- attribute MA_RockTalk; a turn-in also pops like an order (MA_OrderDone).
+function scene.rockTalk(p,payload)
+ if type(payload)~='table' or type(payload.id)~='string' or #payload.id>16 or p.leaving or p.busy then return end
+ if scene.introStep(p) then return end
+ if (p.rockTalkAt or 0)>now then return end
+ local RF=Shops.RockFolk
+ local site=RF.site(Config.DigCube,Config.OreSpires.sites(Config.DigCube),payload.id)
+ local hr=characterRoot(p)
+ if not site or not hr then return end
+ local pos=hr.Position
+ if (pos.X-site.x)^2+(pos.Z-site.z)^2>(RF.REACH+8)^2 or math.abs(pos.Y-site.y)>40 then return end
+ p.rockTalkAt=now+.5
+ local profile=data(p)
+ local levels={drones=p.droneCount or 0,depth=Shops.gearValue(profile,'depth')}
+ local said,pay=RF.talk(profile,payload.id,Shops.areas(profile),Shops.Daily.base(profile),p.player.UserId,levels)
+ if not said then return end
+ local cash,drone=0,false
+ if pay then
+  cash=math.max(0,math.floor(pay.cash or 0))
+  if pay.drone then
+   scene.itemBodies(p) -- (the new body joins the bay's bodies, as day 7's)
+   drone=Shops.Items.addBall(profile)
+   -- (A full bay: its worth in cash instead, as the daily reward does.)
+   if not drone then cash+=Shops.Daily.base(profile) end
+  end
+  local run=profile.run
+  run.wallet.Quartz=math.min(2^50,run.wallet.Quartz+cash);run.credits=run.wallet.Quartz
+  if pay.ore and pay.dust then Shops.addDust(profile,pay.ore,pay.dust) end
+  if pay.item and scene.itemGive then for _=1,pay.count or 1 do scene.itemGive(p,pay.item,'order') end end
+  if drone then
+   if scene.helpers then scene.helpers:sync(p) end
+   refreshStats(p)
+  end
+  p.publishDirty=true
+ end
+ p.dirty=true;p.rocksDirty=true
+ scene.rockSerial=(scene.rockSerial or 0)+1
+ p.player:SetAttribute('MA_RockTalk',Http:JSONEncode({id=payload.id,event=said.event,say=said.say,title=said.title,serial=scene.rockSerial,
+  cash=pay and cash or nil,drone=drone or nil,item=pay and pay.item or nil,count=pay and pay.count or nil,ore=pay and pay.ore or nil,dust=pay and pay.dust or nil}))
+ if pay then
+  scene.orderSerial=(scene.orderSerial or 0)+1
+  p.player:SetAttribute('MA_OrderDone',tostring(pay.title)..'|'..cash..'|'..scene.orderSerial)
+ end
+end
 -- The daily reward (Shops.Daily; owner, Dec 8): today's day of the row,
 -- claimed from the HUD's DAILY square anywhere, once a day. Saved through
 -- transact like a purchase, so a claim is never lost or paid twice.
@@ -11054,6 +11118,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.buyGear(p,payload)
  elseif action=='ClaimOrder' then
   scene.orderClaim(p,payload)
+ elseif action=='RockTalk' then
+  scene.rockTalk(p,payload)
  elseif action=='BuyStock' then
   scene.buyStock(p,payload)
  elseif action=='UnlockArea' then
@@ -11934,6 +12000,14 @@ function scene.zoneStep(_dt: number)
   if p.ordersDirty or not p.ordersSent then
    p.ordersDirty=false;p.ordersSent=true
    p.player:SetAttribute('MA_Orders',Http:JSONEncode(Orders.public(profile)))
+  end
+  -- The rock folk's quests (Shops.RockFolk), and what their thanks are
+  -- worth now (the card shows a new quest's pay before you take it).
+  local rockBase=Shops.Daily.base(profile)
+  if p.rocksDirty or not p.rocksSent or p.rockBase~=rockBase then
+   p.rocksDirty=false;p.rocksSent=true;p.rockBase=rockBase
+   p.player:SetAttribute('MA_RockBase',rockBase)
+   p.player:SetAttribute('MA_Rocks',Http:JSONEncode(Shops.RockFolk.public(profile)))
   end
   local hr=characterRoot(p)
   if hr then

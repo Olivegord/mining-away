@@ -1,3 +1,13 @@
+## December 8 (rock folk) — a floating rock in each zone that gives quests like Bee Swarm's bears; each in its zone's rock with contrasting eyes; the Diamond one is the star rock
+
+"so beeswarm simulator has bears that give you quests. in addition to the daily quests there should be rock mpcs, on per zone that spawn and have a quest progression similar to beeswarm that requires different fields and stuff. they should look like the image (minus the antana) where they are floating rocks with eyes" (with a picture: a fat faceted stone with pale plates, an overhanging lid, a dark starry hollow down its front, two round glowing eyes, two antennae, an ink outline). Then, while it was being built: "and also make them based off of the rock design of that area with contrasting eyes. for the diamond zone. replace the rainbow sort of diamond with the star rocks already in that area".
+
+Read:
+- "Rock npcs, one per zone": one quest-giving rock in each zone of the ground (DigCube biomes): the meadow, Amber, Ruby, Quartz, Violet and Diamond (the placeholder Rock rim and the Far Lands have none). Beside the Foreman's line and the daily orders, not instead of them.
+- "A quest progression similar to beeswarm that requires different fields": what makes Bee Swarm's bears work, not their names: you walk to the giver and talk to get one quest at a time; counts start when you take it; tasks name other fields (here grounds), deeper layers and geodes; you walk back to that giver to turn it in; a line that grows harder and ends in a big reward (here a free Drone); endless smaller repeatables afterwards; a giver in a zone you have not opened waits there in sight.
+- "The rock design of that area": the zone's own ground colours and material (wood for Amber, salt for Quartz), its deep tone in the hollow, grass over dirt for the meadow. "Contrasting eyes": each rock's eyes in a colour that stands against its own rock.
+- "For the diamond zone, replace the rainbow sort of diamond with the star rocks": read as the Diamond zone's rock folk being made like the black star rocks of that zone (the StarSpires landmark and its tetrapods), not the glassy Diamond. (Not read as removing the Diamond crystal towers from that zone.)
+
 ## December 8 (station floor, drop hole) — no lines in the glass floor; a smaller drop hole; the hatch falls away when you drop
 
 On a picture of the sky station's glass floor at dusk, many fine dark lines running out from the middle: "notice all these black lines. that is z fighting. combine all these glass piecies with a join". Then: "also make the floor drop ring smaller. the circle is too big, and animate it disspearing when you drop. just have it fall down, thats funny"
