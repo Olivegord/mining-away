@@ -219,7 +219,11 @@ S.GEAR={
  -- have been given a Mining Shell and fly.)
  -- (Dec 6, the progression rework: 1.8 a drone, was 1.9, so the 25th and
  -- 30th drones cost what the Master Shop's things do: see S.STORES.)
- {id='ball',tab='Vacuum',hidden=true,title='Drone',blurb='A bare drone',stat='Drones',unit='',icon='drill',color={174,170,165},max=32,cost=10,growth=1.8,value=function(l) return l end,show=function() return false end},
+ {id='ball',tab='Vacuum',hidden=true,title='Drone',blurb='A bare drone',stat='Drones',unit='',icon='drill',color={174,170,165},max=32,cost=10,growth=1.8,soft=24,softGrowth=1.5,value=function(l) return l end,show=function() return false end},
+ -- (Owner, Dec 8: "Yes, soften it". After the 25th Drone each costs 1.5
+ -- times the last, not 1.8: the 26th to the 30th, the cores Diamond ground
+ -- takes, were $538M together at the Master Shop's income, about five times
+ -- the wait of any gate before; now about $265M. The first 25 are as they were.)
  {id='mshell',tab='Vacuum',hidden=true,title='Mining Shell',blurb='Digs the rock beside you',stat='Shells',unit='',icon='drill',color={86,190,255},max=60,cost=15,growth=1.6,value=function(l) return l end,show=function() return false end},
  {id='miner',tab='Vacuum',hidden=true,title='Mining Drone',blurb='A drone that digs beside you',stat='Drones',unit='',icon='drill',color={86,190,255},max=4,cost=10,growth=6,value=function(l) return l end,show=function(p) return p and p.newStart==true end},
  -- Owner, Dec 1: "there should be an upgrade that makes it so you can dig to
@@ -303,7 +307,7 @@ S.GEAR={
 --    15    Expert Shop                             $37,000
 --    20    Violet ground                           $710,000
 --    25    Master Shop                             $13M
---    30    Diamond ground                          $250M
+--    30    Diamond ground                          $100M (Dec 8: was $250M; 1.5 a Drone past the 25th)
 -- (The grounds: DigCube.RING_DRONES. Before: Advanced and Ruby both at 10,
 -- Quartz 16, Expert and Violet 24, Master and Diamond 32, so the Advanced
 -- Shop's $1,700 Duffel sat behind about $7,000 of drones.) A shop you
@@ -659,7 +663,13 @@ function S.shelf(store,p)
  return out
 end
 function S.gearLevel(p,id) local g=p and p.gear;local n=type(g)=='table' and g[id];return type(n)=='number' and n or 0 end
-function S.gearPrice(entry,level) return math.floor(entry.cost*entry.growth^(level or 0)/5+.5)*5 end
+-- (`soft`: past that many bought, each costs `softGrowth` times the last
+-- instead of `growth`: the Drone, below.)
+function S.gearPrice(entry,level)
+ level=level or 0
+ local steep=entry.soft and math.min(level,entry.soft) or level
+ return math.floor(entry.cost*entry.growth^steep*(entry.softGrowth or 1)^(level-steep)/5+.5)*5
+end
 function S.gearValue(p,id)
  local e=S.GEAR_BY_ID[id];local v=e.value(math.min(e.max,S.gearLevel(p,id)))
  for _,t in ipairs(S.GIVERS[id] or {}) do if S.gearLevel(p,t.id)>=1 and t.gives[id]>v then v=t.gives[id] end end
