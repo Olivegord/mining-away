@@ -103,15 +103,17 @@ local MINT=Color3.fromRGB(110,226,190)
 -- The sky camera: at world height `y`, under the station and below
 -- SkyStation.SPACE_LOW (so the sky is the game's bright day sky, not the
 -- space one), `out` studs from the spawn's middle (the station's rim above
--- and behind it), tilted up `pitch` so the skybox's flat horizon is just
--- under the bottom edge (half the 70° view); one turn in `turn` seconds.
-local SKY_CAM={y=420,out=180,pitch=math.rad(36),turn=2*math.pi/300,yaw=.6}
+-- and behind it), tilted up `pitch` so the skybox's flat horizon and the
+-- fade above it stay under the bottom edge (owner, Dec 8: "tilt camera so
+-- you cannot see the skybox bottom fade"; the view is 70° tall, so the
+-- bottom edge is 10° up); one turn in `turn` seconds.
+local SKY_CAM={y=420,out=180,pitch=math.rad(45),turn=2*math.pi/300,yaw=.6}
 -- The drones crossing it: at most `max` at once (`first` already on their
 -- way when the screen opens), a new one every `every` s, `near` to `far`
 -- studs off, `speed` studs/s, in `band` of the half-height above or below
 -- the middle; a share `cargo` hang an ore block (`ore` studs) on a `drop`
 -- stud cable.
-local FLOCK={max=8,first=4,every={1.0,2.2},near=16,far=100,speed={9,17},band={-.2,.8},cargo=.6,drop=1.9,ore={1.2,1.8}}
+local FLOCK={max=3,first=2,every={4,7},near=10,far=26,speed={5,9},band={-.15,.7},cargo=.6,drop=1.9,ore={1.2,1.8}}
 local ORE={Color3.fromRGB(226,104,96),Color3.fromRGB(104,168,232),Color3.fromRGB(240,196,88),Color3.fromRGB(132,206,150),
  Color3.fromRGB(184,140,226),Color3.fromRGB(176,170,160)}
 local CABLE=Color3.fromRGB(40,40,46)
