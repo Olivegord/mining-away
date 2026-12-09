@@ -763,6 +763,13 @@ local STOMP_REACH=5 -- studs (flat) the landing throws pieces out
 -- see-through and comes back when it no longer hides you; the pieces past
 -- you, where the vacuum points, stay solid. V.SEE_RUBBLE=false turns it off.
 V.SEE_RUBBLE=false -- (owner, Nov 25: "remove the visibility thing where rocks become see through")
+-- Down in a pit it is back (owner, Dec 9, of the release playtest's "in a
+-- pit full of rubble only your hat shows": "Yes, in pits"): while you stand
+-- PIT_SEE or more of the pit's depth share down (stepLamp: 0 on the ground,
+-- 1 about twelve studs down), rubble between the camera and you goes
+-- see-through. On the ground it stays solid.
+V.SEE_IN_PIT=true
+V.PIT_SEE=.15
 local SEE_CLEAR=.9 -- how see-through such a piece is (several overlap)
 local SEE_LINE=4 -- studs from the line from the camera to you
 local SEE_EASE=.14 -- seconds to fade out or back
@@ -1686,7 +1693,7 @@ function V:seeThrough(f: any,dt: number): number
  local target=0
  local eye,me=self.seeEye,self.seeMe
  local p=f.pos
- if V.SEE_RUBBLE and eye and me and p and not f.pull then
+ if (V.SEE_RUBBLE or (V.SEE_IN_PIT and self.inPit)) and eye and me and p and not f.pull then
   local seg=me-eye
   local len2=seg:Dot(seg)
   if len2>1 then
@@ -5315,12 +5322,14 @@ function V:stepLamp(dt: number)
  local character=Players.LocalPlayer and Players.LocalPlayer.Character
  local root=character and character:FindFirstChild('HumanoidRootPart')
  local depth=0
+ self.inPit=false
  if root and root:IsA('BasePart') then
   local l=root.Position-self.origin
   local W=self.cube.width
   if l.X>=-2 and l.X<=W+2 and l.Z>=-2 and l.Z<=W+2 then
    -- 0 on the ground beside the pit, 1 about twelve studs down and below.
    depth=math.clamp((self.cube.height+1-l.Y)/12,0,1)
+   self.inPit=depth>=V.PIT_SEE
    -- The layer under your feet and its ore, for the HUD's Depth row
    -- (owner, Nov 22: the loop was not fun; going deeper is where the
    -- money is, so say how deep you are and what is down there).
