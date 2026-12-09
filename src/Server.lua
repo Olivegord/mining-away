@@ -220,6 +220,8 @@ local function publish(p)
  p.player:SetAttribute('MA_VacReach',Shops.gearValue(copy,'reach'))
  p.player:SetAttribute('MA_VacCone',Shops.gearValue(copy,'mouth'))
  p.player:SetAttribute('MA_RopeReach',Shops.gearValue(copy,'rope'))
+ -- (The research station opens with your first formula: TutorialView.)
+ p.player:SetAttribute('MA_LabOpen',Shops.Items.labOpen(copy))
  local magnetBonus=Ca.magnetBonus(copy)*Workshop.ORE_REACH_SCALE
  p.magnetRange=OreDrops.MAGNET_RANGE+magnetBonus;p.cargoReach=OreDrops.CARGO_REACH+magnetBonus
  p.fieldCharge=Workshop.effect(copy,'fieldCharge')
@@ -1231,6 +1233,12 @@ do
    end)
   end
  else warn('[Merge Machine] '..tostring(station)) end
+end
+-- The Research Station (owner, Dec 8; Items.lab, ResearchView): its own
+-- building in the hub with a large vial over it (ShopStands.researchStation).
+do
+ local ok,station=pcall(ShopStands.researchStation,scene.map)
+ if ok and station then scene.labStation=station else warn('[Research Station] '..tostring(station)) end
 end
 if scene.converter then task.spawn(ShopStands.sellKiosk,scene.map,scene.converter) end
 -- The Roller (owner, Dec 6: "this will replace the hoverboard"; Shops.RollerMount):
@@ -7077,9 +7085,82 @@ function scene.itemTakeSource(p,kind)
  p.player:SetAttribute('MA_SourceGot',kind..'|'..scene.itemSerial)
  local item=Items.ITEMS[kind]
  local have=Items.sources(profile,kind)
- notice(p,first and (item.source..'! A research drone will copy it into a '..item.name)
+ -- (Dec 8: the first opens the research station in the hub.)
+ notice(p,first and (item.source..'! The research station in the hub is open: drag it in to make '..item.name..'s')
   or (item.source..' #'..have))
  return true
+end
+-- The research station (Items.lab; owner, Dec 8). Its chambers and rack
+-- come from the shops (Shops 'chamber' and 'rack'); its timers are the
+-- server's clock, so it caught up on whatever it made while you were away
+-- the first time it runs for you (scene.labStep).
+function scene.labSize(p)
+ local profile=data(p)
+ return Shops.gearValue(profile,'chamber'),Shops.gearValue(profile,'rack')
+end
+-- Runs p's station up to now. Each item made pulses its vial on the screen
+-- (MA_LabMade 'kind|serial|count') and, when you are not at the station, says so.
+function scene.labRun(p)
+ local Items=Shops.Items
+ local profile=data(p)
+ if not Items.labOpen(profile) then return end
+ local chambers,rack=scene.labSize(p)
+ local made=Items.labTick(profile,now,chambers,rack)
+ if #made==0 then return end
+ p.dirty=true;p.publishDirty=true
+ scene.itemSerial+=1
+ p.player:SetAttribute('MA_LabMade',made[#made]..'|'..scene.itemSerial..'|'..#made)
+ local item=Items.ITEMS[made[#made]]
+ if item and not atStation(p,scene.labStation,24) then
+  local lab=Items.lab(profile,chambers)
+  notice(p,(#made>1 and (#made..' items ready at the research station') or (item.name..' ready at the research station'))
+   ..(#lab.out>=rack and ' · rack full' or ''))
+ end
+end
+function scene.labStep()
+ if now<(scene.labNext or 0) then return end
+ scene.labNext=now+1
+ for _,p in pairs(profiles) do
+  if p.session and not p.leaving then
+   local ok,err=pcall(scene.labRun,p)
+   if not ok then warn('[Research] '..tostring(err)) end
+  end
+ end
+end
+-- A drag at the station (Lab {op, from, to, kind}; Items.labMove), or
+-- taking from the rack (op 'take', at: a rack index or nil for all).
+function scene.labCommand(p,payload)
+ local Items=Shops.Items
+ if type(payload)~='table' or not healthy(p) then return end
+ local profile=data(p)
+ if not Items.labOpen(profile) then notice(p,'The research station opens with your first formula. Pull a geode');return end
+ if not atStation(p,scene.labStation,24) then notice(p,'Visit the research station.');return end
+ scene.labRun(p)
+ local chambers=scene.labSize(p)
+ local op=payload.op
+ local function index(v) return type(v)=='number' and v==v and v%1==0 and v>=1 and v<=Items.RACK_MAX and v or nil end
+ if op=='take' then
+  local owner=p.player.UserId
+  local taken=Items.labTake(profile,payload.at~=nil and index(payload.at) or nil,function(k) return scene.itemComing(owner,k) end)
+  if #taken==0 then
+   notice(p,'No room in your toolbar for that')
+  else
+   for _,k in ipairs(taken) do
+    scene.itemSerial+=1
+    p.player:SetAttribute('MA_ItemGot',k..'|'..scene.itemSerial..'|research')
+   end
+   -- (The chambers that were holding at done start again.)
+   scene.labRun(p)
+  end
+  p.dirty=true;p.publishDirty=true
+  return
+ end
+ if op~='put' and op~='move' and op~='out' then return end
+ local kind=type(payload.kind)=='string' and Items.ITEMS[payload.kind] and payload.kind or nil
+ if Items.labMove(profile,op,index(payload.from),index(payload.to),kind,now,chambers,scene.itemGear(p)) then
+  p.dirty=true
+ end
+ p.publishDirty=true
 end
 function scene.itemStep()
  local Items=Shops.Items
@@ -10912,6 +10993,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.itemUse(p,payload)
  elseif action=='BayMove' then
   scene.itemBayMove(p,payload)
+ elseif action=='Lab' then
+  scene.labCommand(p,payload)
  elseif action=='PlaceConsumable' then
   if consumableService then consumableService:command(p,payload) end
  elseif action=='EquipFieldTool' or action=='UseFieldTool' then
@@ -11846,6 +11929,7 @@ RunService.Heartbeat:Connect(function(dt: number)
  scene.zoneStep(math.min(dt,.1))
  scene.helpers:step(math.min(dt,.1))
  scene.itemStep()
+ scene.labStep()
  scene.meteorStep()
  scene.stepClusterShots()
  discoveries:Step()

@@ -106,6 +106,56 @@ local function hubFrame(slab)
  local at=Vector3.new(slab.Position.X,top,slab.Position.Z)
  return CFrame.lookAt(at,Vector3.new(0,top,0))
 end
+-- The hub's ring (owner, Dec 8: "this means that the hub has a lot of
+-- buildings. but all the shops next to eachother"). The deck is cut by eight
+-- walkways, one every 45 degrees (the plot gates at 45, 135, -45, -135),
+-- so the slabs stand in the eight bays between them, at r 85. Until then
+-- every slab sat in a bay of its own and the shops were spread round the
+-- whole ring. Now the five shops stand in a row, two to a bay (16 degrees
+-- apart, about 24 studs), the Shell Shop first: Shell and Basic, Advanced
+-- and Expert, then Master. The Drone Bay and the Merge Machine share the
+-- next bay; Sell, the Research Station and the Shield Shop stand alone,
+-- each in its own bay, and the bay by the mineral lineup (-157.5) is left
+-- clear. The authored slabs keep their names and move here at the start
+-- (Stands.arrange); the Shield Shop, the Merge Machine and the Research
+-- Station make their own. Degrees, from +X toward +Z.
+Stands.LAYOUT={Sell=-22.5,Research=-67.5,Areas=-112.5,Bay=14.5,Merge=30.5,Stock=59.5,Basic=75.5,Advanced=104.5,Expert=120.5,Master=149.5}
+-- The second of each pair floats its name higher, so two names never sit
+-- side by side at one height (seen in play, Dec 7: MERGE MACHINE over DRONE BAY).
+Stands.LIFT={Merge=3.5,Basic=3.5,Expert=3.5}
+function Stands.lift(id) return Stands.LIFT[id] or 0 end
+local SLAB_OF={Basic='VacuumSlab',Advanced='CrewSlab',Expert='PackSlab',Master='PrestigeSlab',Bay='PrinterSlab',Stock='StockSlab'}
+local STAND_OF={VacuumSlab='QuartzWorkshop',CrewSlab='StarShop',PackSlab='PackCounter',PrestigeSlab='PrestigePortal',PrinterSlab='DronePrinter'}
+local PART_OF={VacuumSlab='QuartzShop',CrewSlab='RubyShop'}
+-- Turns a part or model about the hub's middle so it stands at `deg`.
+local function swing(thing,from,to)
+ local turn=CFrame.Angles(0,-(to-from),0)
+ if thing:IsA('Model') then thing:PivotTo(turn*thing:GetPivot())
+ elseif thing:IsA('BasePart') then thing.CFrame=turn*thing.CFrame end
+end
+function Stands.arrange(map)
+ if map:GetAttribute('HubArranged') then return end
+ for id,name in pairs(SLAB_OF) do
+  local slab=map:FindFirstChild(name,true)
+  local want=Stands.LAYOUT[id]
+  if slab and slab:IsA('BasePart') and want then
+   local p=slab.Position
+   local from=math.atan2(p.Z,p.X)
+   local to=math.rad(want)
+   if math.abs(from-to)>1e-3 then
+    swing(slab,from,to)
+    -- (What stood on it goes with it: its old hand-built stand and the
+    -- station part it had; the server's quiet anchors stay where they are.)
+    local models=map:FindFirstChild('StationModels')
+    local stand=models and STAND_OF[name] and models:FindFirstChild(STAND_OF[name])
+    if stand then swing(stand,from,to) end
+    local station=PART_OF[name] and map:FindFirstChild(PART_OF[name])
+    if station and station:IsA('BasePart') then swing(station,from,to) end
+   end
+  end
+ end
+ map:SetAttribute('HubArranged',true)
+end
 -- A building's name over it, as the tier shops wear theirs (blind playtest,
 -- Dec 5: the shell shop and the drone bay were the two the intro sends you
 -- to and the only two with no name on them; the bay was a bare block).
@@ -140,7 +190,7 @@ function Stands.stockStation(map)
  prompt.ActionText='Shop';prompt.ObjectText='Shell Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=12
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
  prompt.Parent=station
- nameBoard(station,'SHELL SHOP',13,STOCK_BLUE:Lerp(Color3.new(1,1,1),.15))
+ nameBoard(station,'SHELL SHOP',13+Stands.lift('Stock'),STOCK_BLUE:Lerp(Color3.new(1,1,1),.15))
  station.Parent=map
  return station
 end
@@ -156,7 +206,7 @@ end
 -- 'Areas' opens ShopView.areas. The station part's attributes say where
 -- the hologram goes (HoloY: its top over the part's middle; HoloDepth:
 -- how far down it runs; HoloSize: studs across).
-local AREA_ANGLE,AREA_R=math.rad(112.5),85
+local AREA_ANGLE,AREA_R=math.rad(-112.5),85 -- (Dec 8: Stands.LAYOUT; was 112.5)
 local CORE_INK=Color3.fromRGB(24,22,28)
 Stands.AREA_TABLE={height=3.2,map=10}
 function Stands.areaStation(map)
@@ -232,7 +282,7 @@ end
 -- scene.mergeAt); nothing opens. The cores sink in and the new one swells
 -- (Stands.mergePulse). The returned station is the unseen block round it;
 -- its `presses[level]` are the parts that carry the prompts.
-local MERGE_ANGLE,MERGE_R=math.rad(126),85
+local MERGE_ANGLE,MERGE_R=math.rad(30.5),85 -- (Dec 8: beside the Drone Bay, Stands.LAYOUT; was 126)
 function Stands.mergeStation(map,cores,mergeAt)
  for _,name in ipairs({'MergeMachine','MergeSlab'}) do local old=map:FindFirstChild(name);if old then old:Destroy() end end
  local like=map:FindFirstChild('StockSlab',true)
@@ -290,7 +340,7 @@ function Stands.mergeStation(map,cores,mergeAt)
  end
  -- Its name floats over it, as the shops' do, and what opens it.
  local board=Instance.new('BillboardGui')
- board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,7.6,0)
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,7.6+Stands.lift('Merge'),0)
  board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false
  local function line(text,at,h)
   local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,at);t.Size=UDim2.fromScale(1,h)
@@ -358,7 +408,7 @@ function Stands.storeStation(map,st,existing)
  -- Its name floats over the kiosk (no box: Builder Sans heavy, ink outline,
  -- in its colour; Master's in gold), and under it the drones it needs.
  local board=station:FindFirstChild('StoreTitle') or Instance.new('BillboardGui')
- board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,13,0)
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,13+Stands.lift(st.id),0)
  board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false;board.Parent=station
  for _,c in ipairs(board:GetChildren()) do c:Destroy() end
  local ink=Color3.fromRGB(26,24,30)
@@ -493,7 +543,115 @@ BUILDINGS.Bay=function(body)
   piece(CYL,Vector3.new(.64,5.2,5.2),CFrame.new(0,8.3,0)*UPRIGHT,BUILD_INK),
  }
 end
+-- The Research Station (owner, Dec 8: "make sure this research stand has a
+-- large vial over it"): a low lab, a box hollow with a wide window over its
+-- counter, and standing on its roof in a dark collar the vial, taller than
+-- the lab: a glass tube six studs across, two thirds full of lit research
+-- green with a few bubbles held in it, a dark cap, three dark struts from
+-- the collar up its sides. It is seen from across the deck and stands for
+-- what the station does. Nothing on it moves (one shared world).
+local VIAL_GLASS=Color3.fromRGB(214,240,232)
+BUILDINGS.Research=function(body)
+ local inside=lit(body,.55)
+ local liquid=lit(body,.12)
+ local parts={
+  carve('Shell',{piece(BLOCK,Vector3.new(12.5,7,10),CFrame.new(0,3.5,0),body)},{
+   piece(BLOCK,Vector3.new(11.3,5.8,8.8),CFrame.new(0,3.5,0),inside),
+   piece(BLOCK,Vector3.new(9.5,3.6,3),CFrame.new(0,4.3,-4.6),inside),
+  }),
+  piece(BLOCK,Vector3.new(13.4,.7,11),CFrame.new(0,7.3,-.2),BUILD_INK),
+  piece(BLOCK,Vector3.new(10.2,.5,2.2),CFrame.new(0,2.5,-4.6),lit(body,.8)),
+  -- The collar the vial stands in.
+  piece(CYL,Vector3.new(1.6,8.4,8.4),CFrame.new(0,8.4,.4)*UPRIGHT,BUILD_INK),
+  piece(CYL,Vector3.new(.3,7.4,7.4),CFrame.new(0,9.3,.4)*UPRIGHT,lit(body,.5)),
+ }
+ local base,tall=9.2,13
+ local glass=piece(CYL,Vector3.new(tall,6,6),CFrame.new(0,base+tall/2,.4)*UPRIGHT,VIAL_GLASS)
+ glass.Name='VialGlass';glass.Material=Enum.Material.Glass;glass.Transparency=.55;glass.CastShadow=false
+ table.insert(parts,glass)
+ local fill=tall*.68
+ local juice=piece(CYL,Vector3.new(fill,5.2,5.2),CFrame.new(0,base+.2+fill/2,.4)*UPRIGHT,liquid)
+ juice.Name='VialLiquid';juice.Material=Enum.Material.Neon;juice.Transparency=.08;juice.CastShadow=false
+ table.insert(parts,juice)
+ local light=Instance.new('PointLight');light.Color=body;light.Brightness=1.4;light.Range=26;light.Shadows=false;light.Parent=juice
+ -- The meniscus, a paler disc on the top of the liquid, and a few bubbles.
+ local top=piece(CYL,Vector3.new(.12,5.3,5.3),CFrame.new(0,base+.2+fill,.4)*UPRIGHT,lit(body,.55))
+ top.Material=Enum.Material.Neon;top.CastShadow=false;table.insert(parts,top)
+ for i,b in ipairs({{-1.3,3.2,-1.1,.9},{1.1,5.6,.6,.7},{-.4,7.4,1.4,.55},{1.5,1.8,-.8,.6},{.2,4.4,-1.9,.45}}) do
+  local bubble=piece(BALL,Vector3.one*b[4],CFrame.new(b[1],base+b[2],.4+b[3]),lit(body,.7))
+  bubble.Name='Bubble'..i;bubble.Material=Enum.Material.Neon;bubble.CastShadow=false
+  table.insert(parts,bubble)
+ end
+ -- The cap: a dark band and a stopper.
+ table.insert(parts,piece(CYL,Vector3.new(1.2,6.7,6.7),CFrame.new(0,base+tall+.4,.4)*UPRIGHT,BUILD_INK))
+ table.insert(parts,piece(CYL,Vector3.new(1.1,3.2,3.2),CFrame.new(0,base+tall+1.5,.4)*UPRIGHT,lit(body,.35)))
+ -- Three struts from the collar up the glass.
+ for k=0,2 do
+  local a=k*math.pi*2/3+math.pi/2
+  local x,z=math.cos(a)*3.35,math.sin(a)*3.35+.4
+  table.insert(parts,piece(BLOCK,Vector3.new(.45,tall-1,.45),CFrame.new(x,base+(tall-1)/2,z),BUILD_INK))
+ end
+ for _,q in ipairs(parts) do q.CanCollide=q.Name=='Shell' or q.Name=='Part';q.CanQuery=q.CanCollide end
+ -- (Where its name hangs: over the stopper, square to the building.)
+ local anchor=piece(BLOCK,Vector3.one*.2,CFrame.new(0,base+tall+2,.4),body)
+ anchor.Name='VialTop';anchor.Transparency=1;anchor.CanCollide=false;anchor.CanQuery=false;anchor.CastShadow=false
+ table.insert(parts,anchor)
+ return parts
+end
 Stands.BUILDINGS=BUILDINGS
+-- The Research Station (Items.lab; ResearchView): on its own slab, made here,
+-- in its bay (Stands.LAYOUT). Interaction 'Research' opens ResearchView. It
+-- opens with your first formula: until then each client greys it and turns
+-- its prompt off (TutorialView, MA_LabOpen) with FIND A FORMULA under its name.
+Stands.RESEARCH_GREEN=Color3.fromRGB(96,200,120)
+function Stands.researchStation(map)
+ for _,name in ipairs({'ResearchSlab','ResearchStation','ResearchKiosk'}) do local old=map:FindFirstChild(name);if old then old:Destroy() end end
+ local like=map:FindFirstChild('StockSlab',true)
+ local slab=Instance.new('Part');slab.Name='ResearchSlab';slab.Anchored=true;slab.CanTouch=false
+ slab.TopSurface=Enum.SurfaceType.Smooth;slab.BottomSurface=Enum.SurfaceType.Smooth
+ slab.Size=like and like.Size or Vector3.new(14,.14,14)
+ slab.Color=like and like.Color or Color3.fromRGB(222,213,194);slab.Material=like and like.Material or Enum.Material.SmoothPlastic
+ local y=like and like.Position.Y or 4.1
+ local a=math.rad(Stands.LAYOUT.Research)
+ slab.CFrame=CFrame.lookAt(Vector3.new(math.cos(a)*85,y,math.sin(a)*85),Vector3.new(0,y,0))
+ slab.Parent=map
+ local top=slab.Position.Y+slab.Size.Y/2
+ local station=Instance.new('Part');station.Name='ResearchStation';station.Anchored=true;station.CanCollide=true;station.CanTouch=false
+ station.Material=Enum.Material.SmoothPlastic;station.Color=Stands.RESEARCH_GREEN;station.Size=Vector3.new(6,3,4)
+ station.TopSurface=Enum.SurfaceType.Smooth;station.BottomSurface=Enum.SurfaceType.Smooth
+ station.CFrame=CFrame.lookAt(Vector3.new(slab.Position.X,top+1.5,slab.Position.Z),Vector3.new(0,top+1.5,0))
+ station:SetAttribute('Interaction','Research')
+ local prompt=Instance.new('ProximityPrompt')
+ prompt.ActionText='Open';prompt.ObjectText='Research Station';prompt.HoldDuration=0;prompt.MaxActivationDistance=13
+ prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
+ prompt.Parent=station
+ -- Its name over the vial's cap, and what opens it (shown while it is shut).
+ local board=Instance.new('BillboardGui')
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,25.5,0)
+ board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=180;board.ResetOnSpawn=false
+ local ink=Color3.fromRGB(26,24,30)
+ local function line(text,at,h,color,name)
+  local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,at);t.Size=UDim2.fromScale(1,h)
+  t.Text=text;t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
+  t.TextColor3=color;t.TextStrokeTransparency=1;t.Parent=board
+  local stroke=Instance.new('UIStroke');stroke.Color=ink;stroke.Thickness=3;stroke.Parent=t
+ end
+ line('RESEARCH',0,.64,Stands.RESEARCH_GREEN:Lerp(Color3.new(1,1,1),.2),'Name')
+ line('FIND A FORMULA',.66,.34,Color3.new(1,1,1),'Gate')
+ board.Parent=station
+ station.Parent=map
+ task.spawn(function()
+  local building=Stands.building(map,'Research',slab,Stands.RESEARCH_GREEN)
+  if building and station.Parent then
+   station.Transparency=1;station.CanCollide=false;station.CastShadow=false
+   station.CFrame=building:GetPivot()*CFrame.new(0,station.Size.Y/2,-5)
+   -- (The board hangs over the vial's stopper; it stays the station's child.)
+   local cap=building:FindFirstChild('VialTop')
+   if cap then board.Adornee=cap;board.StudsOffsetWorldSpace=Vector3.new(0,3.2,0) end
+  end
+ end)
+ return station
+end
 -- Builds shop `id`'s building on `slab`, facing the hub; nil if the carving fails.
 function Stands.building(map,id,slab,color)
  local old=map:FindFirstChild(id..'Kiosk');if old then old:Destroy() end
@@ -630,7 +788,7 @@ local function bayBlock(map,printer)
  prompt.ActionText='Open';prompt.ObjectText='Drone Bay';prompt.HoldDuration=0;prompt.MaxActivationDistance=14
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
  prompt.Parent=bay
- nameBoard(bay,'DRONE BAY',bay.Size.Y/2+3,BAY_GREEN:Lerp(Color3.new(1,1,1),.15))
+ nameBoard(bay,'DRONE BAY',bay.Size.Y/2+3+Stands.lift('Bay'),BAY_GREEN:Lerp(Color3.new(1,1,1),.15))
  bay.Parent=map
  -- Its building (BUILDINGS.Bay); the block turns invisible at its door. If
  -- the carving fails the block stays, as before.
@@ -676,6 +834,8 @@ function Stands.mount(map,home,template)
  local packBillboard=template:FindFirstChildOfClass('BillboardGui')
  if packBillboard then packBillboard:Destroy() end
  if map.Parent and map.Parent:GetAttribute('DronerevolutionMapVersion') then
+  local ok,err=pcall(Stands.arrange,map)
+  if not ok then warn('[Hub] arrange: '..tostring(err)) end
   for _,key in ipairs(Shops.ORDER) do
    -- Only the Quartz Workshop and the Star Shop are live; the 'later' stands may be archived.
    local station=map:FindFirstChild(key..'Shop')

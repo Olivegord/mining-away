@@ -709,6 +709,40 @@ MAKE.Filter=function(m,c)
  post(m,.8,.5,at(0,2,0),STEEL_D)
 end
 
+-- The research station's upgrades (Shops lab1..4, rack1..4). A chamber set:
+-- one glass tube a chamber (two to five) on a dark plinth, each with a lit
+-- core of the thing's colour and steel caps. A rack: a dark frame with a lit
+-- shelf a row and small lit vials standing on it, more rows up the line.
+local STEP={lab1=2,lab2=3,lab3=4,lab4=5,rack1=1,rack2=2,rack3=3,rack4=4}
+MAKE.Chamber=function(m,c,e)
+ local n=STEP[e.id] or 2
+ local gap=1.05
+ local w=gap*(n-1)+1.2
+ box(m,w,.5,1.4,at(0,-1.55,0),DARK)
+ box(m,w-.3,.12,1.1,at(0,-1.24,0),tint(c,.2),NEON)
+ for i=1,n do
+  local x=(i-(n+1)/2)*gap
+  post(m,.92,2.5,at(x,0,0),GLASS,Enum.Material.Glass).Transparency=.35
+  post(m,.5,1.7*(.55+.45*((i%2==0) and .7 or 1)),at(x,-.35,0),tint(c,.1),NEON)
+  post(m,1.04,.32,at(x,1.3,0),STEEL);post(m,1.04,.32,at(x,-1.18,0),STEEL_D)
+ end
+end
+MAKE.Rack=function(m,c,e)
+ local rows=STEP[e.id] or 1
+ local h=.95*rows+.5
+ for s=-1,1,2 do box(m,.28,h,1,at(s*1.45,h/2-1.4,0),DARK) end
+ box(m,3.2,.24,1.1,at(0,-1.4,0),DARK)
+ for r=1,rows do
+  local y=-1.4+.95*r
+  box(m,2.62,.1,.9,at(0,y-.62,0),tint(c,.15),NEON)
+  for i=-1,1 do
+   post(m,.42,.62,at(i*.82,y-.28,0),GLASS,Enum.Material.Glass).Transparency=.3
+   post(m,.28,.42,at(i*.82,y-.34,0),tint(c,(r+i)%2==0 and .05 or .35),NEON)
+  end
+ end
+ box(m,3.2,.24,1.1,at(0,h-1.4,0),DARK)
+end
+
 ------------------------------------------------------------------ out
 function A.model(e)
  local m=Instance.new('Model')
@@ -719,7 +753,7 @@ function A.model(e)
 end
 -- Where the camera stands (radians round the thing from its front, toward
 -- its right) and how high (the rise over the run).
-local ANGLE={Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scanner=.7,Tether=.9,Beacons=.5,Filter=.5}
+local ANGLE={Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scanner=.7,Tether=.9,Beacons=.5,Filter=.5,Chamber=.45,Rack=.4}
 local TILT={Rotors=.3,Tether=.34,Boots=.42,Vacuum=.34,Scanner=.36}
 function A.angle(e) return ANGLE[e.slot or ''] or .5 end
 function A.tilt(e) return TILT[e.slot or ''] or .3 end

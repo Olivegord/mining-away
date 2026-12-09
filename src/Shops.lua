@@ -232,6 +232,10 @@ S.GEAR={
  {id='mouth',hidden=true,tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
  -- (The Filters' stat, S.THINGS sieve1..4: extra dust, percent; nothing on the ladder.)
  {id='sieve',hidden=true,tab='Vacuum',title='Filter',blurb='More dust',stat='Dust',unit='%',icon='suction',color={255,150,90},max=0,cost=1,growth=1,value=function(l) return 0 end},
+ -- (The research station's, S.THINGS lab1..4 and rack1..4: its chambers and
+ -- its rack, Items.LAB_CHAMBERS and LAB_RACK to start.)
+ {id='chamber',hidden=true,tab='Vacuum',title='Research Chamber',blurb='Research more formulas at once',stat='Chambers',unit='',icon='rotors',color={120,220,90},max=0,cost=1,growth=1,value=function(l) return 1 end},
+ {id='rack',hidden=true,tab='Vacuum',title='Research Rack',blurb='The station holds more',stat='Rack',unit='',icon='rotors',color={96,220,255},max=0,cost=1,growth=1,value=function(l) return 2 end},
  {id='rope',hidden=true,tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
  -- The endless ladder (owner, Dec 3: "work on endless ladder";
  -- docs/FINAL_LOOP.md 4.1). Bee Swarm's money never runs out of things to
@@ -322,7 +326,7 @@ S.STORE_BY_ID={};for i,st in ipairs(S.STORES) do st.index=i;S.STORE_BY_ID[st.id]
 -- timy". So the things are tech: a Vacuum Cell, Magnetic Boots, a Pocket
 -- Scanner, a Tether Reel, Survey Beacons. Ids and numbers are as they were;
 -- the slots Scale, Lasso and Stakes are Scanner, Tether and Beacons.)
-S.SLOTS={'Pickaxe','Dig tool','Vacuum','Filter','Backpack','Boots','Drill bits','Rotors','Scanner','Tether','Beacons','Javelin'}
+S.SLOTS={'Pickaxe','Dig tool','Vacuum','Filter','Backpack','Boots','Drill bits','Rotors','Scanner','Tether','Beacons','Chamber','Rack','Javelin'}
 S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 -- Pickaxes: power multiplies every blow (fewer blows a cell); shape is what
 -- else a breaking blow takes with it (Server scene.pickShape: 'one', a
@@ -423,6 +427,19 @@ S.THINGS={
  thing('dig1','Basic','Dig tool','More Power',150,'depth',{depth=2},{255,150,60},'drill','Depth',' layers','Another layer: dig 2 down'),
  thing('dig2','Advanced','Dig tool','More Power',2400,'depth',{depth=3},{226,120,60},'drill','Depth',' layers','Another layer: dig 3 down'),
  thing('dig3','Expert','Dig tool','More Power',100000,'depth',{depth=4},{200,90,60},'drill','Depth',' layers','Another layer: dig all 4'),
+ -- The research station (owner, Dec 8: "this introduces some upgrades: make
+ -- space for how many research items in the machine, and how many it can
+ -- hold in the output"; Items.lab). Chambers: formulas worked at once.
+ -- Racks: items it holds made before you take them. On the shelves once the
+ -- station is open (your first formula).
+ thing('lab1','Basic','Chamber','Twin Chamber',1200,'chamber',{chamber=2},{120,220,90},'rotors','Chambers','','Research 2 formulas at once'),
+ thing('lab2','Advanced','Chamber','Tri Chamber',20000,'chamber',{chamber=3},{96,220,255},'rotors','Chambers','','Research 3 formulas at once'),
+ thing('lab3','Expert','Chamber','Quad Chamber',1500000,'chamber',{chamber=4},{214,96,255},'rotors','Chambers','','Research 4 formulas at once'),
+ thing('lab4','Master','Chamber','Penta Chamber',40000000,'chamber',{chamber=5},{255,96,72},'rotors','Chambers','','Research 5 formulas at once'),
+ thing('rack1','Basic','Rack','Holding Rack',700,'rack',{rack=4},{96,220,255},'rotors','Rack','','The station holds 4 made'),
+ thing('rack2','Advanced','Rack','Stasis Rack',8000,'rack',{rack=6},{120,220,90},'rotors','Rack','','The station holds 6 made'),
+ thing('rack3','Expert','Rack','Cryo Rack',700000,'rack',{rack=9},{150,230,255},'rotors','Rack','','The station holds 9 made'),
+ thing('rack4','Master','Rack','Vault Rack',25000000,'rack',{rack=12},{255,230,90},'rotors','Rack','','The station holds 12 made'),
 }
 local SHAPE_WORD={one='one cell',cross='a cross',ring='a ring',wide='two rings'}
 S.LINES={pick={},boots={}}
@@ -442,6 +459,7 @@ end
 S.GIVERS={}
 for _,e in ipairs(S.THINGS) do
  once(e);e.give=e.gives[e.main];e.value=function(l) return e.give end
+ if e.main=='chamber' or e.main=='rack' then e.show=function(p) return S.Items~=nil and S.Items.labOpen(p) end end
  for stat in pairs(e.gives) do S.GIVERS[stat]=S.GIVERS[stat] or {};table.insert(S.GIVERS[stat],e) end
  table.insert(S.GEAR,e)
 end
@@ -481,14 +499,15 @@ S.DUST={
 S.DUST_COST={
  -- Advanced
  pick4={{2,500}},pick5={{3,1000},{6,150}},boots4={{1,400}},bag4={{1,300}},bits4={{2,600},{6,120}},scale4={{3,500}},
- sieve2={{6,200}},
+ sieve2={{6,200}},lab2={{2,400}},
  -- Expert
  pick6={{4,1500},{6,300}},pick7={{3,2000},{7,200}},boots5={{2,1000},{6,250}},bits6={{2,2000},{7,150}},bag6={{1,1200},{6,250}},
- scale6={{3,1500},{4,500}},vac3={{4,800},{6,300}},sieve3={{4,800},{7,300}},
+ scale6={{3,1500},{4,500}},vac3={{4,800},{6,300}},sieve3={{4,800},{7,300}},lab3={{3,1200},{6,300}},rack3={{4,600},{6,200}},
  -- Master
  pick8={{5,2500},{7,400},{6,600}},pick9={{5,5000},{8,300},{4,2000}},pick10={{5,10000},{8,800},{7,800},rock=3},
  boots6={{4,3000},{8,200},{6,500}},bits8={{4,5000},{7,600},{6,800},rock=2},bag8={{3,4000},{6,1000},{7,300}},
  scale8={{2,5000},{8,400},{6,600},rock=1},vac4={{5,2000},{7,500},{6,800}},sieve4={{5,2000},{8,500},{7,400},rock=3},
+ lab4={{5,3000},{7,500},{6,800}},rack4={{5,1500},{8,300},{6,500}},
 }
 for id,d in pairs(S.DUST_COST) do
  local e=S.GEAR_BY_ID[id]
@@ -597,6 +616,8 @@ function S.nextGate(cores,rings,ores,areas)
  local need,name=nil,nil
  local function offer(n,what) if n>cores and (not need or n<need) then need,name=n,what end end
  offer(S.Items.MERGE_AT,'the Merge Machine')
+ -- (A shell not yet open is a black shape at the Shell Shop: its name kept.)
+ for _,line in ipairs(S.STOCK) do if line.opens then offer(line.opens,'a new shell') end end
  for _,st in ipairs(S.STORES) do offer(st.drones,'the '..st.title) end
  for ore,n in ipairs(rings or {}) do
   if ore>(areas or 1) and ores and ores[ore] then offer(n,ores[ore].name..' ground') end
@@ -738,13 +759,16 @@ S.STOCK={
  {id='Vacuum',gear='vacbot',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1},
  {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2},
  {id='Charger',gear='charger',title='Charger Shell',blurb='Cables sleeping drones to charge',price=420,chance=.4,qty={1,2},tier=3},
- {id='Research',gear='research',title='Research Shell',blurb='Copies a formula into items',price=500,chance=.25,qty={1,1},tier=4},
- {id='Cradle',cores=2,gear='cradle',title='Cradle Shell',blurb='Carries cells to the counter twice as fast',price=1200,chance=.6,qty={1,2},tier=2},
+ -- (Owner, Dec 8: "the research shell is just one thing you unlock later":
+ -- the research station in the hub makes items first. The research shells
+ -- open at `opens` cores; the lines after them no longer wait on them.)
+ {id='Research',gear='research',opens=12,title='Research Shell',blurb='Copies a formula into items',price=500,chance=.25,qty={1,1},tier=4},
+ {id='Cradle',cores=2,gear='cradle',after='Charger',title='Cradle Shell',blurb='Carries cells to the counter twice as fast',price=1200,chance=.6,qty={1,2},tier=2},
  {id='Visor',cores=2,gear='visor',title='Visor Shell',blurb='Vacuums rock twice as fast',price=1800,chance=.4,qty={1,2},tier=3},
- {id='Split',cores=2,gear='split',title='Split Shell',blurb='Copies a formula twice as fast',price=4000,chance=.12,qty={1,1},tier=5},
- {id='Shard',cores=4,gear='shard',title='Shard Shell',blurb='Vacuums rock four times as fast',price=12000,chance=.06,qty={1,1},tier=6},
+ {id='Split',cores=2,gear='split',opens=12,title='Split Shell',blurb='Copies a formula twice as fast',price=4000,chance=.12,qty={1,1},tier=5},
+ {id='Shard',cores=4,gear='shard',after='Visor',title='Shard Shell',blurb='Vacuums rock four times as fast',price=12000,chance=.06,qty={1,1},tier=6},
  -- (after: the shell whose first purchase opens it, instead of the line above.)
- {id='Roller',cores=2,gear='roller',after='Research',title='Roller Shell',blurb='A big ball drone you ride. It rolls after you',price=2500,chance=.5,qty={1,1},tier=3},
+ {id='Roller',cores=2,gear='roller',after='Charger',title='Roller Shell',blurb='A big ball drone you ride. It rolls after you',price=2500,chance=.5,qty={1,1},tier=3},
 }
 S.STOCK_TIERS={{name='Common',color={255,255,255}},{name='Uncommon',color={96,232,110}},{name='Rare',color={76,182,255}},{name='Epic',color={184,110,255}},
  {name='Legendary',color={255,196,56}},{name='Mythic',color={255,92,196}}}
@@ -804,7 +828,10 @@ function S.stockShown(p,line)
  -- Dec 4 night; before, the starter line was a new start's only.)
  -- (Dec 6: a shell that needs a merged core is not shown until you can
  -- merge, or own one already.)
- if (line.cores or 1)>1 then return S.mergeOpen(p) or S.gearLevel(p,line.gear)>0 end
+ -- (Dec 8: a line with `opens` waits for that many cores, or one owned.)
+ if S.gearLevel(p,line.gear)>0 then return true end
+ if line.opens and S.cores(p)<line.opens then return false end
+ if (line.cores or 1)>1 then return S.mergeOpen(p) end
  return true
 end
 -- A line's price for p (the Mining Shell climbs with each one bought).

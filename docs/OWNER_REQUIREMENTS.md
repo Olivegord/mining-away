@@ -1,3 +1,17 @@
+## December 8 (research station) — research is a hub building you drag formulas into; research shells come later; items are rarer; the shops stand together; locked shells are black shapes
+
+"lets overhaul research. so the research shell is just one thing you unlock later  the main use of research is after you find your first thing that cna be used for research, you unlock the research station in the hub. this has slots in a ui you open and you can drag in the researhc thing. on like a 5 min timer it generates that thing for you and then you cna take it and it goes into you inventory. this introduces some upgrades: make space for how many research items in the machine, and how many it can hold in the output   additionally make finding single use items in the world rarer   this means that the hub has a lot of buildings. but all the shops next to eachother and make sure this research stand has a large vial over it"
+
+Then: "also for shells, make it so that shells you have not unlcoked in the shell shop only show a completely black silloueete of the drone shape and not text. so suspense without knowing what it is"
+
+Read:
+- The research station is a building in the hub. It is shut (grey, no prompt, FIND A FORMULA under its name) until your first formula, then opens for good. Its screen has chambers (slots): drag a formula in and it makes one of its item about every five minutes (a Sticky Bomb 5 min, the rarer items up to 12), onto an output rack; take them from the rack into the toolbar. A full rack stops the chambers until you take something. It keeps working while you are away.
+- Two upgrades sold in the shops once the station is open: more chambers (formulas worked at once) and a bigger rack (items held before you take them). One step of each per shop.
+- The research shell stays a shell, just a later one (it opens at 12 drone cores, as does the Split Shell).
+- Items found in the world (from rock and spilling from geodes) are rarer.
+- The hub has more buildings, so the shops (Shell, Basic, Advanced, Expert, Master) stand side by side in one row; the research station stands on its own with a large vial over it.
+- In the Shell Shop, a shell you have not unlocked (cores not reached, or for a new start the shell before it not bought) shows only a black silhouette of its drone, no words at all.
+
 ## December 8 (More Power) — digging deeper is one upgrade per shop, called More Power, and looks unlike everything else on the shelf
 
 Asked how players unlock digging deeper: "i feel like that is an important upgrade that should be visually unique in the shop, but still in the shop". Shown that it was three dig tools (Plasma Spade and Shaft Drill in the Basic Shop, Core Borer in the Advanced) drawn like every other thing:

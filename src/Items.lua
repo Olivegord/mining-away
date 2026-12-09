@@ -19,6 +19,13 @@
 --     bomb every RESEARCH seconds. You get one free research shell; more are
 --     bought (Shops.GEAR 'research'). A shell works only with a formula in it.
 --
+-- The research station (owner, Dec 8: "the research shell is just one thing
+-- you unlock later. the main use of research is after you find your first
+-- thing that cna be used for research, you unlock the research station in
+-- the hub. this has slots in a ui you open and you can drag in the researhc
+-- thing. on like a 5 min timer it generates that thing for you and then you
+-- cna take it"): I.lab below. Research shells are a later shell.
+--
 -- Pure and shared: the profile's `items` (optional; older saves have none
 -- until their first find), the rolls and the limits.
 local I={}
@@ -44,12 +51,13 @@ I.ORDER={'Sticky','Quake','Tesla','Gravity','Ramiel','Orbital'}
 -- server's breaks and the client's drawing, so they land together.
 --   stack     most you can carry
 --   research  seconds a research drone takes to copy one
+--   lab       seconds the research station takes to make one (I.lab)
 --   rock      weight among items when a break knocks one loose
 --   geode     weight among sources (and bonus items) a geode gives
 --   fuse      landing -> the moment it goes off
 I.ITEMS={
  Sticky={name='Sticky Bomb',short='Sticky',source='Sticky Formula',color={120,220,90},shape='crater',
-  stack=5,research=30,rock=60,geode=30,
+  stack=5,research=30,lab=300,rock=60,geode=30,
   radius=7.5, -- studs round where it sticks: the crater's reach
   depth=2,    -- layers it can blow through at its middle (one at its edge)
   fuse=1.6,   -- seconds from sticking to the bang
@@ -67,21 +75,21 @@ I.ITEMS={
  -- Three pumps, quicker each time, then the slam: a ring of dust runs out
  -- at `speed` studs/s and every top cell it passes jumps and breaks.
  Quake={name='Quake Stake',short='Quake',source='Quake Blueprint',color={255,140,56},shape='ring',
-  stack=4,research=45,rock=18,geode=22,
+  stack=4,research=45,lab=360,rock=18,geode=22,
   radius=20,depth=1,fuse=1.25,speed=26,least=4,reach=16,vial={.7,1.15,.7},
   blast={flash={255,236,200},goo={255,160,80},chunks=22,splats=0,push=40,smoke=14,sparks=30}},
  -- Winds up `fuse`, then jumps `hops` times, `gap` apart, each to rock
  -- open to the air up to `hop` studs on; each strike breaks what is within
  -- `splash` studs of it (cells are about 10 studs across). Never the same rock twice.
  Tesla={name='Tesla Coil',short='Tesla',source='Coil Schematic',color={96,220,255},shape='chain',
-  stack=4,research=45,rock=12,geode=20,
+  stack=4,research=45,lab=360,rock=12,geode=20,
   radius=18,fuse=.95,hops=10,hop=18,gap=.13,splash=7,least=1,reach=18,vial={.8,.95,.8},
   blast={flash={230,250,255},goo={120,230,255},chunks=8,splats=0,push=30,smoke=4,sparks=60}},
  -- Opens `fuse` after landing and pulls for `pull`: rubble and loose
  -- drops round it spiral in, and the ground goes from the edge to the
  -- middle, `depth` layers at the heart. Then it pops.
  Gravity={name='Gravity Well',short='Gravity',source='Singularity Seed',color={214,96,255},shape='well',
-  stack=3,research=60,rock=6,geode=14,
+  stack=3,research=60,lab=480,rock=6,geode=14,
   radius=10,depth=3,fuse=.45,pull=2.2,draw=30,least=4,reach=14,vial={.95,.95,.95},
   blast={flash={250,225,255},goo={200,110,255},chunks=18,splats=0,push=58,smoke=8,sparks=50}},
  -- Not thrown: it lifts off your hand to hover `lift` studs over you,
@@ -89,14 +97,14 @@ I.ITEMS={
  -- beam runs out at `speed` studs/s to `length`, cutting a trench `width`
  -- studs either side of it, `depth` layers down its middle, for `beam`.
  Ramiel={name='Ramiel Laser',short='Ramiel',source='Ramiel Core',color={70,140,255},beamColor={255,35,72},shape='line',use='aim',
-  stack=2,research=90,rock=2.5,geode=8,
+  stack=2,research=90,lab=600,rock=2.5,geode=8,
   radius=5,width=5,length=64,depth=2,lift=7,rise=.55,fuse=2.3,beam=1.4,speed=62,least=4,reach=20,vial={.9,1.2,.9},
   blast={flash={255,220,235},goo={255,60,100},chunks=10,splats=0,push=36,smoke=6,sparks=40}},
  -- A beacon you throw. It lands and calls: a thin red sight down from the
  -- sky and a ring closing on it for `fuse`, then the beam for `burn`,
  -- drilling `depth` layers (the whole dig) `radius` studs across.
  Orbital={name='Orbital Laser',short='Orbital',source='Orbital Key Codes',color={255,96,72},shape='column',
-  stack=2,research=120,rock=1.5,geode=6,
+  stack=2,research=120,lab=720,rock=1.5,geode=6,
   radius=7,depth=4,fuse=2.1,burn=1.9,least=6,reach=14,vial={.6,1.3,.6},
   blast={flash={255,240,250},goo={255,84,217},chunks=24,splats=0,push=52,smoke=12,sparks=60}},
 }
@@ -107,16 +115,19 @@ I.PICKUP=6         -- studs: walk this close to a dropped item to take it
 I.LOOSE_LIFE=40    -- seconds before a dropped item flies to you on its own
 -- Drop chances per break: your own pickaxe finds them more often than the
 -- crew does. A dry streak guarantees one (DRY breaks of your own).
-I.CHANCE_PICK=.07
-I.CHANCE_CREW=.015
-I.DRY=18
+-- (Owner, Dec 8: "make finding single use items in the world rarer": the
+-- research station makes them now. Were .07, .015 and 18; a geode's bonus
+-- item .5.)
+I.CHANCE_PICK=.035
+I.CHANCE_CREW=.006
+I.DRY=45
 I.FIRST=4          -- the very first one comes by your fourth pickaxe break
 -- A geode's luck (its pull's stars) flattens the odds toward the rare
 -- sources: each weight is raised to 1/(1+GEODE_LUCK*stars).
 I.GEODE_LUCK=.35
 -- Items that spill out of a geode beside its source: one at BONUS (+
 -- BONUS_STAR a star), a second at SECOND with three stars or more.
-I.BONUS=.5;I.BONUS_STAR=.1;I.SECOND=.35
+I.BONUS=.3;I.BONUS_STAR=.08;I.SECOND=.25
 
 function I.stack(kind)
  local item=I.ITEMS[kind]
@@ -191,6 +202,27 @@ function I.validate(s)
    if body.gadget~=nil then
     if not I.ITEMS[body.gadget] or I.job(body.shell)~='Research' then return false,'Invalid gadget' end
     used[body.gadget]=(used[body.gadget] or 0)+1
+   end
+  end
+ end
+ if s.lab~=nil then
+  local lab=s.lab
+  if type(lab)~='table' then return false,'Invalid research station' end
+  if lab.slots~=nil then
+   if type(lab.slots)~='table' or #lab.slots>I.LAB_MAX then return false,'Invalid research chambers' end
+   for i,slot in pairs(lab.slots) do
+    if type(i)~='number' or i<1 or i>#lab.slots or i%1~=0 or type(slot)~='table' then return false,'Invalid research chamber' end
+    if slot.k~=nil then
+     if not I.ITEMS[slot.k] then return false,'Invalid research chamber' end
+     used[slot.k]=(used[slot.k] or 0)+1
+    end
+    if slot.t~=nil and (type(slot.t)~='number' or slot.t~=slot.t) then return false,'Invalid research timer' end
+   end
+  end
+  if lab.out~=nil then
+   if type(lab.out)~='table' or #lab.out>I.RACK_MAX then return false,'Invalid research rack' end
+   for i,k in pairs(lab.out) do
+    if type(i)~='number' or i<1 or i>#lab.out or i%1~=0 or not I.ITEMS[k] then return false,'Invalid research rack item' end
    end
   end
  end
@@ -487,10 +519,15 @@ function I.gadgetOf(profile,index,gear)
  local body=I.bodies(profile,gear)[index]
  return body and I.job(body.shell)=='Research' and body.gadget or nil
 end
--- Formulas of `kind` in the backpack (held, in no body).
+-- Formulas of `kind` in the backpack (held, in no body and in no chamber
+-- of the research station).
 function I.free(profile,kind,gear)
  local n=I.sources(profile,kind)
  for _,body in ipairs(I.bodies(profile,gear)) do if body.gadget==kind then n-=1 end end
+ local lab=type(profile.items)=='table' and profile.items.lab
+ if type(lab)=='table' and type(lab.slots)=='table' then
+  for _,slot in ipairs(lab.slots) do if type(slot)=='table' and slot.k==kind then n-=1 end end
+ end
  return math.max(0,n)
 end
 -- The bay's drag. what: 'gadget' or 'shell'; from/to: 'B<i>' (a helper
@@ -601,6 +638,128 @@ function I.merge(profile,level,gear)
  table.remove(bodies,b)
  bodies[a]={core=level+1}
  return true,a
+end
+-- The research station (owner, Dec 8; ShopStands.researchStation, the
+-- ResearchView screen). It opens in the hub with your first formula
+-- (I.labOpen). Its chambers each hold one formula, dragged in from the
+-- backpack; a chamber with a formula makes one of its item every
+-- ITEMS[kind].lab seconds (five minutes for a Sticky Bomb) and puts it on
+-- the rack, which holds so many. A full rack stops the chambers, each
+-- holding at done until there is room. Take them off the rack into the
+-- toolbar (room allowing). Two upgrades in the shops (Shops 'chamber' and
+-- 'rack'): more chambers and a bigger rack. Times are the server's clock
+-- (workspace:GetServerTimeNow, seconds since 1970), so the station keeps
+-- working while you are away.
+--   items.lab = {slots={{k=kind,t=start}|{} ...}, out={kind ...}}
+I.LAB_CHAMBERS=1 -- chambers to start (Shops 'chamber': up to LAB_MAX)
+I.LAB_RACK=2     -- rack to start (Shops 'rack': up to RACK_MAX)
+I.LAB_MAX=5
+I.RACK_MAX=12
+function I.labTime(kind)
+ local item=kind and I.ITEMS[kind]
+ return item and item.lab or 300
+end
+-- Open once any formula has been found (formulas are never spent).
+function I.labOpen(profile)
+ return type(profile)=='table' and I.totalSources(profile)>0
+end
+-- The station's state, laid out for `chambers` (made on first use).
+function I.lab(profile,chambers)
+ local s=I.state(profile)
+ local lab=type(s.lab)=='table' and s.lab or {}
+ s.lab=lab
+ lab.slots=type(lab.slots)=='table' and lab.slots or {}
+ lab.out=type(lab.out)=='table' and lab.out or {}
+ chambers=math.clamp(math.floor(tonumber(chambers) or I.LAB_CHAMBERS),1,I.LAB_MAX)
+ while #lab.slots<chambers do table.insert(lab.slots,{}) end
+ return lab
+end
+-- How far chamber `slot` is (0..1) at `now`, and seconds left.
+function I.labProgress(slot,now)
+ if type(slot)~='table' or not slot.k or not I.ITEMS[slot.k] then return 0,0 end
+ local need=I.labTime(slot.k)
+ local t=tonumber(slot.t) or now
+ local done=math.clamp((now-t)/need,0,1)
+ return done,math.max(0,need-(now-t))
+end
+-- Runs the station up to `now`: each chamber makes its item whenever its
+-- time is up, the soonest first, while the rack has room. Returns the
+-- kinds made (in order).
+function I.labTick(profile,now,chambers,rack)
+ local lab=I.lab(profile,chambers)
+ rack=math.clamp(math.floor(tonumber(rack) or I.LAB_RACK),1,I.RACK_MAX)
+ local made={}
+ for _,slot in ipairs(lab.slots) do
+  if slot.k and I.ITEMS[slot.k] then
+   slot.t=math.min(tonumber(slot.t) or now,now)
+  else slot.k=nil;slot.t=nil end
+ end
+ while #lab.out<rack do
+  local best,bestAt
+  for _,slot in ipairs(lab.slots) do
+   if slot.k then
+    local at=slot.t+I.labTime(slot.k)
+    if at<=now and (not bestAt or at<bestAt) then best,bestAt=slot,at end
+   end
+  end
+  if not best then break end
+  table.insert(lab.out,best.k);table.insert(made,best.k)
+  best.t=bestAt
+ end
+ -- (A full rack: each chamber holds at done.)
+ if #lab.out>=rack then
+  for _,slot in ipairs(lab.slots) do
+   if slot.k then slot.t=math.max(slot.t,now-I.labTime(slot.k)) end
+  end
+ end
+ return made
+end
+-- A drag at the station. op 'put': formula `kind` from the backpack into
+-- chamber `to` (what was there goes back to the backpack); 'move': chamber
+-- `from` and chamber `to` swap, timers and all; 'out': chamber `from`'s
+-- formula back to the backpack. True if it changed.
+function I.labMove(profile,op,from,to,kind,now,chambers,gear)
+ local lab=I.lab(profile,chambers)
+ local count=math.min(#lab.slots,math.clamp(math.floor(tonumber(chambers) or I.LAB_CHAMBERS),1,I.LAB_MAX))
+ local function slot(i) return type(i)=='number' and i%1==0 and i>=1 and i<=count and lab.slots[i] or nil end
+ if op=='put' then
+  local b=slot(to)
+  if not b or not I.ITEMS[kind] or b.k==kind then return false end
+  if I.free(profile,kind,gear)<1 then return false end
+  b.k=kind;b.t=now
+  return true
+ elseif op=='move' then
+  local a,b=slot(from),slot(to)
+  if not a or not b or a==b or not a.k then return false end
+  a.k,b.k=b.k,a.k
+  a.t,b.t=b.t,a.t
+  return true
+ elseif op=='out' then
+  local a=slot(from)
+  if not a or not a.k then return false end
+  a.k=nil;a.t=nil
+  return true
+ end
+ return false
+end
+-- Off the rack into the toolbar: the item at `index`, or all that fit
+-- (index nil). `coming(kind)`: how many are already on their way. Returns
+-- the kinds taken.
+function I.labTake(profile,index,coming)
+ local s=I.state(profile)
+ local lab=type(s.lab)=='table' and s.lab
+ local taken={}
+ if not lab or type(lab.out)~='table' then return taken end
+ local function on(k) return type(coming)=='function' and coming(k) or 0 end
+ local i=1
+ while i<=#lab.out do
+  local k=lab.out[i]
+  if (index==nil or index==i) and I.room(profile,k,on(k)) and I.add(profile,k) then
+   table.remove(lab.out,i);table.insert(taken,k)
+   if index~=nil then break end
+  else i+=1 end
+ end
+ return taken
 end
 -- A few things to try the bay with (Studio only: Server scene.itemKit):
 -- bombs, formulas and two spare shells; the second kit (Nov 30) one or two

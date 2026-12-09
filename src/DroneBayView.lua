@@ -1280,5 +1280,5 @@ function B:stageColor(color)
   ColorSequenceKeypoint.new(1,color:Lerp(INK,.25))})
 end
 -- (The Stock Shop shows the same shells: ShopView.stock.)
-B.shellModel=shell;B.viewport=viewport;B.show=show;B.turn=turn;B.rim=rim
+B.shellModel=shell;B.viewport=viewport;B.show=show;B.turn=turn;B.rim=rim;B.vial=vial
 return B

@@ -170,7 +170,7 @@ do
  local ok,err=pcall(Presentation.Tutorial.new,{player=player,world=world,localFX=localFX,
   -- (and the shell shop and the bay: its words showed between their cards)
   shopOpen=function() return (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen())
-   or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) end})
+   or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) end})
  if not ok then warn('[Tutorial] '..tostring(err)) end
 end
 -- The order log (Shops.Orders, Presentation.Orders): the Foreman's line and the day's three.
@@ -580,7 +580,7 @@ local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),pa
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
 local function inspectingFleet() return fleetView and fleetView:isOpen() end
-local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) end
+local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) end
 Shops.Flat.promptsHidden=menusVisible -- (no key squares drawn over an open screen: Flat)
 local selectorView=SelectorView.new({world=world,player=player,parent=localFX,command=command,profile=function() return profile end,
  reducedMotion=CrystalImpactView.reducedMotion,
@@ -967,6 +967,11 @@ ShopView.bay=Presentation.Bay.new({parent=player:WaitForChild('PlayerGui'),hud=s
   if not profile or not profile.run or profile.pendingTransaction then return false end
   command:FireServer('BuyStock',{txId=tx(),runId=profile.run.id,shellId=id,round=Shops.stockRound(workspace:GetServerTimeNow())});return true
  end})
+-- The research station's screen (Presentation.Lab, ResearchView; owner, Dec 8).
+ShopView.lab=Presentation.Lab.new({parent=player:WaitForChild('PlayerGui'),items=Shops.Items,shops=Shops,flat=Shops.Flat,bay=Presentation.Bay,
+ audio=soundscape,profile=function() return profile end,onVisibility=function() syncModalTouch() end,
+ notify=function(message) notice.Text=message;noticeUntil=os.clock()+3 end,
+ send=function(action,payload) command:FireServer(action,payload);return true end})
 openStars=function()
  if not profile then return end
  local allowed,reason=availability('BuyStarUpgrade')
@@ -2518,6 +2523,7 @@ RunService:BindToRenderStep('MiningAwaySelling',Enum.RenderPriority.Camera.Value
   if not ok and not helpers.warned then helpers.warned=true;warn('[Helpers] '..tostring(err)) end
  end
  do local ok,err=pcall(ShopView.bay.update,ShopView.bay);if not ok and not ShopView.bay.warned then ShopView.bay.warned=true;warn('[Bay] '..tostring(err)) end end
+ if ShopView.lab then local ok,err=pcall(ShopView.lab.update,ShopView.lab);if not ok and not ShopView.lab.warned then ShopView.lab.warned=true;warn('[Research] '..tostring(err)) end end
  -- The item loop's loose items and thrown bombs (Presentation.Items, ItemView).
  local items=pickupView.items
  if items==nil then
@@ -2550,6 +2556,7 @@ local function stationAction(station)
  if type(kind)=='string' and kind:sub(1,5)=='Store' then
   return function() ShopView.shop:open(kind:sub(6)) end
  elseif kind=='Bay' then return function() ShopView.bay:openBay(station) end
+ elseif kind=='Research' then return function() ShopView.lab:openLab(station) end
  elseif kind=='Stock' then return function() ShopView.stockShop:open() end
  elseif kind=='Areas' then return function() ShopView.areaShop:open() end
  elseif kind=='Printer' then return function() logisticsView:toggle() end,'Drone yard','Manage your permanent fleet and transport','Browse'

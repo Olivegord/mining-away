@@ -41,7 +41,9 @@ local function share(stars)
 end
 local s0,s4=share(0),share(4)
 check(s4>s0*1.4,'stars lean rare '..s0..' '..s4)
-check(I.geodeBonus(.99,.99,0)==0 and I.geodeBonus(0,0,3)==2 and I.geodeBonus(.55,.99,1)==1,'geode bonus')
+check(I.geodeBonus(.99,.99,0)==0 and I.geodeBonus(0,0,3)==2 and I.geodeBonus(.35,.99,1)==1 and I.geodeBonus(.45,.99,1)==0,'geode bonus')
+-- (Dec 8: items are rarer in the world; the research station makes them.)
+check(I.CHANCE_PICK<=.035 and I.CHANCE_CREW<=.006 and I.DRY>=45,'rarer from rock')
 -- Stacks: full stops the roll for that kind only.
 local q=profile();I.state(q).found=1
 for _=1,I.stack('Orbital') do I.state(q).counts.Orbital+=1 end
@@ -100,6 +102,51 @@ do
  s.bodies[1].core=9;check(not I.validate(s),'a core out of range is invalid')
  check(I.job('Shard')=='Vacuum' and I.job('Split')=='Research' and I.job(nil)=='Bare','jobs')
  for k,def in pairs(I.SHELL) do check(I.CORES[I.shellCore(k)].worth>=def.cores,'core for '..k) end
+end
+-- The research station (Dec 8): opens with a formula; chambers hold
+-- formulas, each makes its item every ITEMS[kind].lab seconds onto the
+-- rack; a full rack holds them at done; taking fills the toolbar.
+do
+ local r=profile()
+ check(not I.labOpen(r),'station shut with no formula')
+ I.grantSource(r,'Sticky');I.grantSource(r,'Quake')
+ check(I.labOpen(r),'station open with a formula')
+ local g={}
+ check(I.labTime('Sticky')==300 and I.labTime('Orbital')>I.labTime('Sticky'),'five minutes a sticky, rarer slower')
+ local t0=1000
+ check(I.labMove(r,'put',nil,1,'Sticky',t0,1,g),'put a formula in')
+ check(I.free(r,'Sticky',g)==0 and I.free(r,'Quake',g)==1,'a formula in a chamber is not free')
+ check(not I.labMove(r,'put',nil,1,'Sticky',t0,1,g),'no second sticky formula')
+ check(not I.labMove(r,'put',nil,2,'Quake',t0,1,g),'only the chambers you own')
+ check(#I.labTick(r,t0+299,1,2)==0,'not yet')
+ local made=I.labTick(r,t0+300,1,2)
+ check(#made==1 and made[1]=='Sticky','one at five minutes')
+ -- Away for an hour with a rack of 2: two made, then it holds at done.
+ made=I.labTick(r,t0+3900,1,2)
+ check(#made==1 and #I.lab(r,1).out==2,'rack full at 2, got '..#made)
+ local done=I.labProgress(I.lab(r,1).slots[1],t0+3900)
+ check(done==1,'holds at done when full')
+ check(I.validate(r.items),'lab state valid')
+ -- Take: into the toolbar, the stack allowing.
+ local took=I.labTake(r,nil)
+ check(#took==2 and I.count(r,'Sticky')==2 and #I.lab(r,1).out==0,'take all')
+ made=I.labTick(r,t0+3901,1,2)
+ check(#made==1,'a held chamber makes at once when there is room')
+ -- Two chambers: the soonest first; swap keeps timers; out frees the formula.
+ check(I.labMove(r,'put',nil,2,'Quake',t0+3901,2,g),'second chamber')
+ check(I.labMove(r,'move',1,2,nil,t0+3902,2,g) and I.lab(r,2).slots[1].k=='Quake' and I.lab(r,2).slots[2].k=='Sticky','swap')
+ check(I.labMove(r,'out',1,nil,nil,t0+3903,2,g) and I.free(r,'Quake',g)==1,'out to the backpack')
+ -- A full toolbar leaves it on the rack.
+ for _=1,I.stack('Sticky') do I.add(r,'Sticky') end
+ I.lab(r,2).out={'Sticky'}
+ check(#I.labTake(r,1)==0 and #I.lab(r,2).out==1,'no room: stays on the rack')
+ -- Invalid saves.
+ local bad=table.clone(r.items);bad.lab={slots={{k='Nope'}},out={}}
+ check(not I.validate(bad),'unknown formula in a chamber')
+ bad.lab={slots={{k='Orbital'}},out={}}
+ check(not I.validate(bad),'a chamber needs a formula you hold')
+ bad.lab={slots={},out={'Sticky','Sticky','Sticky','Sticky','Sticky','Sticky','Sticky','Sticky','Sticky','Sticky','Sticky','Sticky','Sticky'}}
+ check(not I.validate(bad),'rack over its most')
 end
 if #fails==0 then return 'PASS items ('..#I.ORDER..' items)' end
 return 'FAIL\n'..table.concat(fails,'\n')

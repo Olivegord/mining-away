@@ -60,6 +60,9 @@ T.BUILDINGS={
  {interaction='StoreExpert',kiosk='ExpertKiosk',opens=99,store='Expert'},
  {interaction='StoreMaster',kiosk='MasterKiosk',opens=99,store='Master'},
  {interaction='Areas',opens=99},
+ -- (`lab`: the research station, shut until your first formula: MA_LabOpen,
+ -- with FIND A FORMULA under its name; owner, Dec 8.)
+ {interaction='Research',kiosk='ResearchKiosk',opens=99,lab=true},
 }
 T.GREY=Color3.fromRGB(150,150,154)
 T.GLOW=Color3.fromRGB(255,206,96)
@@ -244,7 +247,7 @@ function T.new(o: any)
   -- only the first found was shut: every station of this kind, by its prompt.)
   for _,d in ipairs(promptsOf(b.interaction)) do if d.Parent then d.Enabled=not on end end
   -- (A shop's sign: the cores it needs show only while it is shut.)
-  local gate=b.store and st and st:FindFirstChild('StoreTitle') and st.StoreTitle:FindFirstChild('Gate')
+  local gate=(b.store or b.lab) and st and st:FindFirstChild('StoreTitle') and st.StoreTitle:FindFirstChild('Gate')
   if gate then gate.Visible=on end
   -- (A kiosk that loads later is caught by the next sweep.)
   shut[b.interaction]=on and #parts>0 or nil
@@ -259,6 +262,7 @@ function T.new(o: any)
    -- (Cores not published yet: leave a shop as it is.)
    local cores=player:GetAttribute('MA_Drones')
    if b.store and type(cores)=='number' and not Shops.storeOpen(b.store,cores) then closed=true end
+   if b.lab and player:GetAttribute('MA_LabOpen')~=true then closed=true end
    if closed then setShut(b,true) elseif shut[b.interaction]~=nil or closed==false then setShut(b,false) end
   end
   -- (Playtest, Dec 6: the Merge Machine's presses took E beside the bay all
@@ -281,6 +285,7 @@ function T.new(o: any)
  end
  player:GetAttributeChangedSignal('MA_Tutorial'):Connect(sweep)
  player:GetAttributeChangedSignal('MA_Drones'):Connect(function() pcall(sweep) end)
+ player:GetAttributeChangedSignal('MA_LabOpen'):Connect(function() pcall(sweep) end)
  task.spawn(function() while folder.Parent do pcall(sweep);task.wait(1.5) end end)
  local function setArrow(on: boolean)
   for _,c in ipairs(chevrons) do c.model.Parent=on and folder or nil end

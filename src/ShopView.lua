@@ -316,7 +316,8 @@ end
 local DOES={Pickaxe='Break rock in fewer hits',Vacuum='Sucks up loose rock',Filter='More dust from geodes and meteor rock',Backpack='Carry more before you sell',
  Boots='Walk faster',['Drill bits']='Your drones dig faster',Rotors='Your drones fly faster',Scanner='Every sale pays more',
  Tether='Tether gems from further away',Beacons='Your drones dig a wider patch',['Dig tool']='Deeper rock pays more',
- Javelin='Throw it and your drones start first'}
+ Javelin='Throw it and your drones start first',Chamber='The research station works more formulas at once',
+ Rack='The research station holds more before you take them'}
 local SHAPES={one='Breaks one cell',cross='Breaks a cross of 5',ring='Breaks a ring of 9',wide='Breaks two rings'}
 local function num(n)
  if math.abs(n-math.floor(n))<1e-6 then return Flat.money(n):gsub('^%$','') end
@@ -353,6 +354,8 @@ local function lines(p,e)
  elseif e.slot=='Beacons' then stat(have,e.give,'Patch %s studs wide')
  elseif e.slot=='Dig tool' then stat(have,e.give,'Digs %s layers down')
  elseif e.slot=='Filter' then stat(have,e.give,'+%s%% dust','%')
+ elseif e.slot=='Chamber' then stat(have,e.give,'%s formulas at once')
+ elseif e.slot=='Rack' then stat(have,e.give,'Holds %s made')
  elseif e.slot=='Javelin' then table.insert(out,{text='Throws '..num(e.value(1))..' studs'})
  else table.insert(out,{text=e.blurb or ''}) end
  return out
@@ -913,13 +916,13 @@ function V.stock(o)
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  -- (Dec 3, the intro: the Mining Shell is a new start's only card.)
-  local p=o.profile()
+  -- (Owner, Dec 8: every shell is on the shelf; one you have not opened is
+  -- a black shape, paint. Before, a shell that needed merged cores was off
+  -- the shelf until you could merge.)
   local list={}
   for _,row in ipairs(self.rows) do
-   local on=Shops.stockShown(p or {},row.line)
-   row.cell.Visible=on
-   if on then table.insert(list,row) end
+   row.cell.Visible=true
+   table.insert(list,row)
   end
   local n=math.max(1,#list)
   -- (Dec 6: nine shells: past five they are two rows.)
@@ -970,7 +973,7 @@ function V.stock(o)
   Flat.round(cell,CARD_R)
   local face=Flat.mesh(cell,'paper');cell.BackgroundColor3=PALE
   local grad=fnew('UIGradient',face,{Rotation=90,Color=fall(color)})
-  local row={line=line,cell=cell,face=face,grad=grad,color=color,spin=0,seed=i*1.7,on=true}
+  local row={line=line,cell=cell,face=face,grad=grad,color=color,spin=0,seed=i*1.7,on=true,halftones={}}
   -- (Owner, Dec 6: "the thing holding the item viewport should have a
   -- border, more of the patterned dot effects": an ink border round the
   -- card, and the halftone in from both sides behind the shell, fading out
@@ -980,6 +983,7 @@ function V.stock(o)
     TileSize=UDim2.fromOffset(130,130),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.fromOffset(CW/2,STAGE+72),
     Rotation=k==2 and 180 or 0,ImageColor3=color:Lerp(WHITE,.6),ImageTransparency=.45,ZIndex=4,Active=false})
    Flat.round(dots,CARD_R)
+   table.insert(row.halftones,dots)
    fnew('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
   end
   do
@@ -998,6 +1002,7 @@ function V.stock(o)
    local R=Random.new(i*977+13)
    local fx=fnew('CanvasGroup',cell,{Name='Life',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4,Active=false})
    Flat.round(fx,CARD_R)
+   row.life=fx
    local hub=fnew('Frame',fx,{Name='Beams',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(CW/2,36+STAGE/2),Size=UDim2.fromOffset(2,2)})
    local beams=2+line.tier
    local angle=R:NextNumber(0,180)
@@ -1053,8 +1058,8 @@ function V.stock(o)
   -- What this round left you.
   row.left=plain(cell,'',30,INK,{Name='Stock',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
    Position=UDim2.new(1,-PAD,0,8),Size=UDim2.fromOffset(96,34),ZIndex=9})
-  plain(cell,(line.title:gsub(' Shell$','')),32,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+28),Size=UDim2.new(1,-PAD*2,0,36),ZIndex=8}) -- (bigger: owner, Dec 6)
-  plain(cell,line.blurb,15,INK,{Name='Blurb',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+68),Size=UDim2.new(1,-PAD*2,0,34),
+  row.title=plain(cell,(line.title:gsub(' Shell$','')),32,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+28),Size=UDim2.new(1,-PAD*2,0,36),ZIndex=8}) -- (bigger: owner, Dec 6)
+  row.blurb=plain(cell,line.blurb,15,INK,{Name='Blurb',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+68),Size=UDim2.new(1,-PAD*2,0,34),
    TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=8})
   -- The price (owner, Dec 6: "remove the border on the price text and just
   -- make it bigger and have a gradient"): no block, large words that run
@@ -1131,8 +1136,9 @@ function V.stock(o)
   for _,row in ipairs(self.rows) do
    if not row.view.model or (done and not row.modelled) then
     Bay.show(row.view,Bay.shellModel(row.line.id));row.modelled=done
-    -- (Owner, Dec 6: "give all the models a black outline too".)
-    Bay.rim(row.view,OUTLINE_INK,0)
+    -- (Owner, Dec 6: "give all the models a black outline too". A shell
+    -- not yet open is a black shape with none: paint.)
+    Bay.rim(row.view,(not row.hidden) and OUTLINE_INK or nil,0)
    end
   end
  end
@@ -1145,11 +1151,42 @@ function V.stock(o)
  end
  local RED=Color3.fromRGB(255,138,138)
  local OFF=Color3.fromRGB(96,96,110)
+ -- A shell you have not opened (owner, Dec 8: "shells you have not unlcoked
+ -- in the shell shop only show a completely black silloueete of the drone
+ -- shape and not text. so suspense without knowing what it is"): one that
+ -- waits on cores (Shops.stockShown) or, for a new start, on the shell
+ -- before it (Shops.stockLocked). Its card is plain grey, no rarity, no
+ -- light; the shell is drawn all black (the viewport's image tinted black)
+ -- with no rim; no name, words, cores, stock or price. When it opens the
+ -- card flashes and everything comes back.
+ local SHADOW=Color3.fromRGB(176,174,182)
+ local function hide(row,hidden)
+  if row.hidden==hidden then return end
+  local was=row.hidden
+  row.hidden=hidden
+  local color=hidden and SHADOW or row.color
+  row.grad.Color=fall(color)
+  for _,dots in ipairs(row.halftones) do dots.ImageColor3=color:Lerp(WHITE,.6);dots.Visible=not hidden end
+  if row.life then row.life.Visible=not hidden end
+  row.title.Visible=not hidden;row.blurb.Visible=not hidden
+  if row.view then
+   row.view.vp.ImageColor3=hidden and Color3.new(0,0,0) or WHITE
+   Bay.rim(row.view,(not hidden) and OUTLINE_INK or nil,0)
+  end
+  if was==true and not hidden and gui.Enabled then flash(row);if o.audio then o.audio:play('sale_gem',nil,{level=.45}) end end
+ end
  function self:paint(p)
   local round=Shops.stockRound(now())
   local merging=Shops.mergeOpen(p)
   for _,row in ipairs(self.rows) do
    local line=row.line
+   local hidden=not Shops.stockShown(p,line) or Shops.stockLocked(p,line.id)
+   hide(row,hidden)
+   if hidden then
+    row.cores.root.Visible=false;row.left.Text='';row.buy.root.Visible=false;row.why.Visible=false
+    if row.dimmed~=false then row.dimmed=false;tween(row.dim,.3,{BackgroundTransparency=1}) end
+    continue
+   end
    local left,why=Shops.stockLeft(p,round,line.id)
    local on=left>0
    local price=Shops.stockPrice(p,line)
@@ -1176,11 +1213,10 @@ function V.stock(o)
    row.why.Visible=not on and not gone
    row.why.Text=(on or gone) and '' or whyText
    -- (Nothing for you this round: the card goes grey, the shell faint.)
-   if row.on~=on then
-    row.on=on
+   if row.dimmed~=not on then
+    row.dimmed=not on
     -- (Dimmed, not grey: its rarity's colour is still there.)
     tween(row.dim,.3,{BackgroundTransparency=on and 1 or .5})
-    if row.view then Bay.rim(row.view,OUTLINE_INK,0) end
    end
   end
  end
