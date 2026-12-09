@@ -1,3 +1,31 @@
+## December 7 (playtest fixes) — meteors show, Shell Shop opens clean, wake on your plot; the intro and hub smoothed
+
+Owner, Dec 7: "play the game and find issues", then "alright fix like everything". An agent played a fresh intro and past it in a muted Play, then fixed what it found. Branch `codex/playtest-fixes`, installed at `3734d98` (save version 1040; all seven Sources compile; canonical sha256 `cbf0cbe8…`). **Not published.**
+
+- **Bugs**
+  - **Meteors landed invisible** (5 of 6): the client lands a meteor at `StrikeAt`, but the server sets `Expires`/`RockUntil` a moment later, and the client read them as 0, so the meteorite, shards and marker were made and destroyed in one frame. `MV:until_` treats a missing time as not yet known.
+  - **Shell Shop threw on every open** for a newer player: its opening animation read the place of the hidden merged-core shells. It now animates only the cards on the shelf.
+  - **After dying you woke at the hub**: `CharacterAdded` comes before the engine puts the body on the SpawnLocation, which undid the move to your plot. The wake is set again once the body is in the world.
+- **Gameplay**
+  - **Geode rope**: the chip says "Climb out" when you stand in a hole or at its lip (server attribute `Slack`), "Back up" on open ground.
+  - **Printer after an early death**: with no drone left and too little money for one, the cheapest prints for all you have ("Printing one for all you had"). Otherwise dying costs as before.
+  - **The intro no longer points at the locked Basic Shop**: deep cells say "Too deep for now. Dig the top layer." and sale notices skip shops the intro keeps shut.
+  - **Intro step 1 ends at two of the bag's five cells** (40 of 100; `scene.TUTORIAL_FILL`, `TutorialView T.FILL`), as in the owner's Nov 27 brief ("once you fill your two cell backpack"). The Dec 3 rewrite had made it the whole bag, about 60 cells by hand. Step 2 says "Time to sell"; step 1's sub line reads "Fill your bag to 40 · n%". To go back, set the fill to 1.
+  - **The crew waits while 30 piles of your rock lie unvacuumed** (`DigCube.RUBBLE_WAIT`, half the 60-pile cap; `scene.rubbleLying`), then goes back to work as soon as some are taken. The play log showed 1,270 pieces sinking away against 18 vacuumed. Rock is still vacuum-only (owner, Nov 24) and pile lifetimes are unchanged (owner, Dec 6).
+- **Hub**
+  - **Ground sell kiosk**: a second counter on its back, the field side (`GroundSellBack`, the server sells at either), and the intro arrow points at the nearer one. It had led over the roof.
+  - **Merge Machine** moved from 144° to 126°, beside the Shield Shop (the other core-gated place): at 144 its name sat on DRONE BAY's at the same height. (112.5° looked free in Edit, but the Shield Shop is built there in play.)
+  - **Drone Bay** has a building of its own, `BUILDINGS.Bay`: a carved green hangar with a door to the floor and a landing pad on its roof, in the shops' kit. The old block is the invisible counter at its door, and the intro greys the hangar (`BayKiosk`).
+  - **Bay card**: after a Mining Shell goes on, the card follows the new miner (it had stood empty).
+  - **The intro line** fades as it leaves (a CanvasGroup) instead of flying up through the bag bar.
+  - **CrystalAudio** preloads a Sound, not a bare id (the "Asset type does not match" warning).
+- **Left as they are**
+  - **Prestige** is unreachable in play: the hub quiets its station (owner, Nov 29). Only profile fields still compute it.
+  - **The 4-starter fleet with 1 flying** is the Dec 3 design (starters come one Mining Shell at a time).
+  - **The 6/100 at the start** came from the test INTRO button, which restarts the intro but keeps your bag and money. A real new profile starts empty.
+- **Seen**: in muted Play, data and screenshots confirm the hangar (4 parts, door and pad), the back counter at z −40.7 (just behind the kiosk's back face at −39, with its Sell prompt), and the Merge Machine at 126° clear of DRONE BAY's sign (`hub_check`, three captures). Play ended (it closed during the last capture) and Studio is in Edit.
+- **Not verified** (the owner tests gameplay): meteors staying visible, the Shell Shop opening clean, waking on the plot, the printer fallback, the crew's wait, the 40-unit intro step, the bay card and the intro line's fade.
+
 ## December 7 (soft UI) — rounded, hairlines, pill meters, no halos; important things big, decoration tiny
 
 Owner, Dec 7 (quotes in `docs/OWNER_REQUIREMENTS.md`): five reference images ("here is the vibe of the ui i am going for ... minimal, good vibes, adn still roblox"), then after the kit board "the bg shadow is very ugly" and "make sure that any important elements are all large ... tiny decorative elements ... tiny". Branch `codex/soft-ui`, installed at `bf6c7c7` (save version 1034; all seven Sources compile; canonical sha256 `2e3dedbc…`). **Not published.** The square rule in `AGENTS.md` is replaced by the soft one.
