@@ -1,3 +1,13 @@
+## December 8 (More Power) — digging deeper is one upgrade per shop, called More Power, drawn apart on the shelf
+
+Owner, Dec 8: asked how digging deeper unlocks, "i feel like that is an important upgrade that should be visually unique in the shop, but still in the shop"; then "these should be like one per shop. not 2 in the first shop! just call it more power (and say another layer)". On `main`, `2de6eaa`; installed in shared Edit (save version 1041, `69e7e8a`; all seven Sources compile; canonical sha256 `7090dc09…`). **Not published.**
+
+- **One per shop** (`Shops.THINGS` `dig1`–`dig3`, ids kept for saves): all named More Power. Basic opens layer 2 ($150), Advanced layer 3 ($2,400, was the Basic Shop's $600 Shaft Drill), Expert the bottom ($100,000, was the Advanced Shop's $2,400 Core Borer). The dig is 4 layers, so the Master Shop has none. Cash only. Leaving the intro still gives all three.
+- **Drawn apart on the shelf** (`ShopView` `strata`): its counter tile is twice as wide, the model then a small cut-away of the four layers in DigCube's ramp colours (the layers you can dig solid, the one it opens with an ink rim, the ones below faint, on a pale plate with a hairline). The stage shows the same cut-away down its right side with tiny layer numbers, the model beside it; ANOTHER LAYER sits over the name and "Deeper rock pays more" under it; the stat line stays "Digs N layers down +1". Buying it pops the new layer into place. It keeps its place on the counter, right after the pickaxes.
+- **Words**: the Foreman's three depth orders say "Buy More Power" and name the shop (The Bottom: "Fifteen drones open the Expert Shop. Its More Power digs to the bottom."; Purple Ground now just "Twenty drones shield Violet."). No tasks were added or moved, so saved order progress is untouched. The "Too deep" notice names the shop whose More Power is next (`Shops.depthNext`).
+- **Pacing change to watch**: the bottom layer now waits for 15 drone cores and $100,000, where it was 5 cores and $2,400, and layer 3 costs $2,400 at 5 cores instead of $600 at the start. Deeper rock pays more, so mid-game income comes later than before.
+- **Not verified** (the owner tests gameplay): how the wide tile and the stage cut-away look in the real shop, the pop on purchase, and the new pacing.
+
 ## December 7 (playtest fixes) — meteors show, Shell Shop opens clean, wake on your plot; the intro and hub smoothed
 
 Owner, Dec 7: "play the game and find issues", then "alright fix like everything". An agent played a fresh intro and past it in a muted Play, then fixed what it found. Branch `codex/playtest-fixes`, installed at `3734d98` (save version 1040; all seven Sources compile; canonical sha256 `cbf0cbe8…`). **Not published.**
