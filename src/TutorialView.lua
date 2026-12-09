@@ -231,15 +231,28 @@ function T.new(o: any)
   local parts,st=partsOf(b)
   for _,part in ipairs(parts) do
    local keep=part:GetAttribute('IntroColor')
+   -- (A carved body, a union, shows its pieces' own colours and ignores
+   -- Color: it wears its Color while shut, so it greys too. Seen in a muted
+   -- look, Dec 8: the shut Research, Advanced and Expert stayed in colour.)
+   local union=part:IsA('UnionOperation')
    if on then
-    if typeof(keep)~='Color3' then part:SetAttribute('IntroColor',part.Color);keep=part.Color end
+    if typeof(keep)~='Color3' then
+     part:SetAttribute('IntroColor',part.Color);keep=part.Color
+     if union and not part.UsePartColor then part:SetAttribute('IntroUnion',true);part.UsePartColor=true end
+    end
     part.Color=grey(keep)
    elseif typeof(keep)=='Color3' then
     part:SetAttribute('IntroColor',nil)
     -- (Opening: the colour comes back from the bottom up, a little at a time.)
     local delay=math.clamp((part.Position.Y-(st and st.Position.Y or part.Position.Y)+6)*.05,0,.8)
     task.delay(delay,function()
-     game:GetService('TweenService'):Create(part,TweenInfo.new(1.1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Color=keep}):Play()
+     local tween=game:GetService('TweenService'):Create(part,TweenInfo.new(1.1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Color=keep})
+     if part:GetAttribute('IntroUnion') then
+      tween.Completed:Connect(function()
+       if part:GetAttribute('IntroColor')==nil then part:SetAttribute('IntroUnion',nil);part.UsePartColor=false end
+      end)
+     end
+     tween:Play()
     end)
    end
   end

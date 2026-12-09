@@ -571,7 +571,9 @@ BUILDINGS.Research=function(body)
  table.insert(parts,glass)
  local fill=tall*.68
  local juice=piece(CYL,Vector3.new(fill,5.2,5.2),CFrame.new(0,base+.2+fill/2,.4)*UPRIGHT,liquid)
- juice.Name='VialLiquid';juice.Material=Enum.Material.Neon;juice.Transparency=.08;juice.CastShadow=false
+ -- (Solid: Roblox draws no see-through part behind Glass, so at .08 the
+ -- liquid vanished inside the vial; seen in a muted look, Dec 8.)
+ juice.Name='VialLiquid';juice.Material=Enum.Material.Neon;juice.Transparency=0;juice.CastShadow=false
  table.insert(parts,juice)
  local light=Instance.new('PointLight');light.Color=body;light.Brightness=1.4;light.Range=26;light.Shadows=false;light.Parent=juice
  -- The meniscus, a paler disc on the top of the liquid, and a few bubbles.
