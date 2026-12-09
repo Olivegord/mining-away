@@ -404,14 +404,16 @@ local function launch(f,camera,now,warm)
   cargo={ore=ore,cable=cable,k=k,spin=rng:NextNumber()*math.pi}
  end
  -- Across the view at a depth, at a height in it, left to right or back.
- local cf=camera.CFrame
+ -- In the camera's frame (a, b and dir), so they always cross the view:
+ -- the camera circles the station 9 studs/s, and drones this near were
+ -- left behind in a second when they flew in the world's.
  local view=camera.ViewportSize
  local z=FLOCK.near+(FLOCK.far-FLOCK.near)*rng:NextNumber()^.8
  local tanV=math.tan(math.rad(camera.FieldOfView)/2)
  local half=z*tanV*(view.Y>0 and view.X/view.Y or 16/9)+12
  local y=z*tanV*(FLOCK.band[1]+(FLOCK.band[2]-FLOCK.band[1])*rng:NextNumber())
  local side=rng:NextNumber()<.5 and -1 or 1
- local a,b=cf*Vector3.new(-half*side,y,-z),cf*Vector3.new(half*side,y,-z)
+ local a,b=Vector3.new(-half*side,y,-z),Vector3.new(half*side,y,-z)
  local speed=FLOCK.speed[1]+(FLOCK.speed[2]-FLOCK.speed[1])*rng:NextNumber()
  local dur=(b-a).Magnitude/speed
  table.insert(f.list,{model=model,cargo=cargo,below=below,a=a,b=b,dir=(b-a).Unit,dur=dur,
@@ -440,12 +442,14 @@ local function flockStep(s,camera,now)
   local u=(now-r.t0)/r.dur
   if u>=1 then flockGone(r);table.remove(f.list,i)
   else
-   local pos=r.a:Lerp(r.b,u)+Vector3.yAxis*math.sin(now*1.7+r.ph)*.4
-   r.model:PivotTo(CFrame.lookAt(pos,pos+r.dir)*CFrame.Angles(-.08,0,math.sin(now*1.3+r.ph)*.06))
+   local cam=camera.CFrame
+   local pos=cam*r.a:Lerp(r.b,u)+Vector3.yAxis*math.sin(now*1.7+r.ph)*.4
+   local dir=cam:VectorToWorldSpace(r.dir)
+   r.model:PivotTo(CFrame.lookAt(pos,pos+dir)*CFrame.Angles(-.08,0,math.sin(now*1.3+r.ph)*.06))
    local c=r.cargo
    if c then
     -- The block swings on its cable, trailing a little behind.
-    local swing=CFrame.fromAxisAngle(r.dir:Cross(Vector3.yAxis),math.sin(now*2.2+r.ph)*.14-.1)
+    local swing=CFrame.fromAxisAngle(dir:Cross(Vector3.yAxis),math.sin(now*2.2+r.ph)*.14-.1)
     local hang=CFrame.new(pos-Vector3.yAxis*r.below)*swing
     c.cable.CFrame=hang*CFrame.new(0,-FLOCK.drop/2,0)
     c.ore.CFrame=hang*CFrame.new(0,-FLOCK.drop-c.k/2,0)*CFrame.Angles(0,c.spin,0)

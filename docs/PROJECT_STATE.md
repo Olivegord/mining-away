@@ -1,3 +1,86 @@
+## December 8 (funny moments) — the teleport float, drone paragliders, dying flings you apart and drops your drones
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`). The asks:
+- The teleporter: after the charge, you float and tumble while your parts glow and zip up one by one.
+- A paraglider upgrade for drones.
+- Death: no fade to black. The body is launched apart, and the drones fall as a sign they need reprinting. The automation drones "dont actually go awaay".
+
+Branch `codex/funny-moments` (code `b8e5388`, merged with main at `e4c3f8a`). Installed in shared Edit at `e4c3f8a` (`fbeec37`, save version 1063; all seven Sources compile; canonical sha256 `de0cdf0a…`). **Not published.**
+
+- **Float** (`SkyStation` `S.LIFT.glow` 1.1 -> 2.8, `S.FLOAT`, `S.liftFx`). Drawn for everyone by each client:
+  - The body rises 3.2 studs/s, up to speed in .35 s.
+  - It tumbles about two random axes, from .5 to 13 rad/s by the end.
+  - This works through the root Motor6D's `C0`, so the root part stays on the pad and the server's hold is unchanged. Your own camera follows with `Humanoid.CameraOffset`.
+  - From .4 s, the parts catch in a shuffled order. Each flickers for about .55 s, then zips up the column with a streak, a swelling pip and a `vac_tink` note rising from pitch .9 to 2.1. The part and its decals hide.
+  - At 2.8 s the rest go, and the old bang, motes and cues play at the floated height.
+  - The station arrival is unchanged. Main's zone-pad gate (`padOpen`, `padShut`) and `padGlow`'s `S.LIFT.glow+.2` window work with the longer glow.
+- **Paragliders** (`Shops` `glide1`, Basic Shop, slot `Glider`, 750, one level, `gear glider`; `ShopArt` `MAKE.Glider`; `ShopView` lines).
+  - When `scene.hasGliders`, the server's `crewCatchUp` (after a drop or a lift) gives each miner `dropIn.glide`. `Helpers` `H:catchUp` does the same for the automation drones.
+  - They publish `DropGlide`, `DropSeed` and `DropWake` (from `Sky.dropFall`: 3.4 s, not the drop's fall).
+  - The path is `S.glidePath` (`S.GLIDE`). It is shared by the server, `Client` and `HelperView`: from 58 up and 30 out, weaving 8 to the side, easing in.
+  - The wing is `S.paraglider`: seven lit panels in an arch on beam lines, tinted per drone kind for helpers. On landing it plays `flag_settle` and `pack_land` with a few bits and a hop, then `S.stowPara` folds it away. Without the upgrade the old slam drop is unchanged.
+- **Death** (`S.vitals`, `S.deathFx`):
+  - The black fade is gone. `vitals` only turns the core health bar on.
+  - On a change of a player's `MA_DiedAt`, each client copies that body's visible parts into `Launched_<name>`. The copy is a model with a Humanoid and the clothes, so the shirt and pants stay on. The originals are hidden.
+  - The parts fly (`S.LAUNCH`: up 30–50, out 9–22, spin 5–14, gravity 105, bounce .4), with a smoke puff, `breaker_fracture`, `jav_whoosh` and a `scrap_tap` clatter on bounces.
+  - Your camera's subject is the head copy. The copies fade once the new character comes, and the camera goes back to it.
+- **Drones fall as wrecks** (`S.wreck`, `S.stepWreck`, `S.clearWreck`, `S.WRECK`):
+  - A dead drone leaves a darkened copy (neon to SmoothPlastic) that drops with `laser_stop`, lands with `metal_land` and settles crooked in a puff.
+  - It stays until its print starts (`Reprinting`, or `ReprintAt` 1.5 s old), then lifts off in mint.
+  - Miners: `Client` `renderDrone`. `Presentation` `_droneDeath` skips its shatter for a wrecked drone, so combat deaths fall too.
+  - Helpers: `HelperView` `stepDead`.
+- **The bug, automation drones never dying**:
+  - `Server` `playerDied` now also runs `scene.helpers:kill`. That drops what the helper held, ends its transfer, returns its cell, clears its fields and sets `h.dead` and state `Dead`.
+  - A dead helper is skipped by `catchUp` and the swarm. `H:deadStep` brings it back at `ctx.printSpot` once printed.
+  - The printer kiosk now lists miners and then helpers (`printList`, `printId`, `printTier`: helper power 1/2/4 maps to tier 1/2/3; price at least the miner share). It rebuilds on an id signature.
+  - The notice reads "Your drones are down. Pay at the printer kiosk on your plot to print them."
+- **Checks**: all seven Sources compile in Studio Edit (`tools/studio_compile_check.py`). There is no local Luau runtime here, so the specs did not run; the code was reviewed by hand. The merge with main conflicted only in `Shops`, `ShopView` and `ShopArt` (main's zone teleporters); both sides were kept.
+- **Not seen in Play by an agent** (the owner tests gameplay):
+  - The float's look and timing, and whether 13 rad/s reads as funny or too much.
+  - The glide path and the wing at real camera distances.
+  - The launch physics and camera.
+  - Wrecks for miners and helpers, and the helper rows at the kiosk.
+- **Known gap**: changing a dead helper's shell makes it come back alive without printing.
+
+## December 8 (title in the sky) — the loading screen and title are the camera in the sky, drones with ore crossing it, big words with no box
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): the fourth look read as "too much like software" and its background was "unsightly". They asked for the menu camera in the sky showing the skybox, loaded drones flying across, no text container, everything bigger. Then: drones closer and fewer, the skybox's bottom fade out of view, and the camera slowly turning. Branch `codex/playtest-dec8`, last installed at `3514882` (save version 1062; all seven Sources compile; canonical sha256 `6102c7ff…`). Not published.
+
+- **Sky camera** (`BootScreen` `SKY_CAM`, `skyView`): from the first frame, not only on the title.
+  - World height 420, below `SkyStation.SPACE_LOW`, so the sky is the game's day skybox and not the space one.
+  - 180 studs out from the spawn's middle, under the station, so its rim is behind and above the view.
+  - Tilted up 45°: the 70° view's bottom edge is 10° above the horizon, so the skybox's flat horizon and its fade are out of sight.
+  - One turn in 120 s, so the clouds visibly drift.
+  - A veil in the sky's blue (`VEIL`) covers only the moment before the world folder exists.
+  - The fly-in starts from this view, as before.
+- **Drones** (`FLOCK`, `launch`, `flockStep`, `flockClear`):
+  - Copies of `ReplicatedStorage.DroneMeshes.Laser` (grey cubes if that model failed), as local parts under the camera.
+  - Three at most: two already crossing when the screen opens, then one every 3 to 5 s, 10 to 26 studs off, 5 to 9 studs/s, both ways.
+  - About 60% hang a block of ore on a cable that swings and trails a little.
+  - They fly in the camera's frame, because the circling camera (about 9 studs/s) left world-placed drones behind.
+  - Destroyed when the screen goes.
+- **Words**:
+  - No paper, card or dots.
+  - In one left column: the name at 176 px in ink, the loading line (6 px) with its rolling drone cube (44 px), then PLAY (400 x 124, the mint kit button, 52 px).
+  - The step, the tip and the key at 30 px in ink at .3.
+- **Noon on the title** (`WeatherView` `V:titlePhase`, `TITLE_CLOCK` 12, `TITLE_CATCHUP` 2.5): while the LocalPlayer's `MA_TitleUp` is set the day stands at noon. When it clears, the clock runs forward to the real hour over 2.5 s, during the fly-in.
+- **Compile check** (`tools/studio_compile_check.py`): it staged under one shared key (`compile-check`), so two chats checking at once mixed pieces. That gave false syntax errors at random lines, or a Source missing or 0 bytes; one showed up here while the real Sources compiled. Each run now stages under its own key. The installed client and server scripts were also compiled straight from Studio (`loadstring` of their Source): both pass.
+- **Seen in quick muted Plays**: the title with drones and ore, and a still copy of the screen set to mid-load, at the final tilt. Two thin lines that cross the sky are the plot pads' light beams; they were left as they are.
+- **Not seen**: the fly-in from the new height, the veil at a real slow join, small windows and phones, and the night-to-noon catch-up after Play.
+
+## December 8 (marble playthings, Roller bump, zone teleporters) — swing sets and a ball to kick out in the biomes; the Roller's bump throws you, not the camera; one teleporter pad per zone, bought in order
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): "add some fun stuff throughout the map to reward exploring! ... small swing sets made of marble, or a soccer ball that can be kicked"; "the ball you ride should NOT bump the camaera, or have a sound"; "unlcok the teleport stations in the shop for each zone one by one". Code `361fe71` on `codex/marble-toys`, merged as `3a4946c`; installed in shared Edit (save version 1061; all seven Sources compile; canonical sha256 `f33284b7…`). **Not published.**
+
+- **Playthings** (`src/Playthings.lua`, new; bound as `Shops.Playthings` because the client bundle is at its local limit): six marble swing sets and six marble balls with broken goals, in `Map.Playthings` (Atomic models). They are placed from the world seed (`P.sites`) 190 to 1030 studs out, 170 apart, at least 40 from pads, landmarks and ore spires, so a server keeps the same spots. They are built in the landmarks' paper white, chipped and tilted, every foot running on 24 studs under the ground. The server starts them after the ore spires are known.
+  - **Swing set**: two drum posts, a lintel snapped short at one end with its piece in the grass, and two stone seats on dark chains. E sits you. Empty, a seat sways 4°. With a rider it works up to 58° over 9 s; empty again, it settles back over 10 s. Each side to side is a quintic in-and-out over 4.4 s (`P.wave`), drawn on every client from the server's clock and two attributes, so everyone sees the same swing. Jump to let go: you are flung the way it was going, higher and farther the farther forward it was (`P.LAUNCH`), with a puff of dust where you land.
+  - **Ball**: E beside it kicks. You turn to it (toward where you look, if that is near the ball), and draw your leg back with the view drawing in (0.38 s). It holds at the top (0.14 s), strikes (0.07 s), and the camera stops for 0.06 s at contact. Then the ball flies at 74 studs/s with a lift and a spin, and you get a camera shake, a FOV punch, stone chips, a dust ring, a quick white pop and a thump (`P.KICK`). Other players see the chips and dust when anyone kicks. Into the goal: chips, a three-note chime and a small shake for the kicker; the ball comes home after 3 s. A ball that strays 320 studs, falls into a pit, or lies more than 60 studs from home for 75 s is put back. Its own spot is never dug (added to the spires' undug rects).
+- **Roller bump** (`RollerMount`): going over a rock no longer jolts the ball's physics or the camera and plays no thud. Each client throws the rider up off the ball instead (`R.RIDE`: 17 to 22 studs/s by rock size and speed, its own gravity, a tip forward in the air, a squash on landing). The ball and camera roll on as before. **The rolling sound is kept** (asked for on Dec 6); "or have a sound" was read as the bump's sound.
+- **Zone teleporters**: the old ten fixed pads (two rings) are gone. `DigCube.placePads` puts one pad in each ore zone, from the seed (checked over 200 seeds: every zone always gets its pad, inside its zone). The middle pad stays free. Each zone's pad is a shop upgrade (`Shops.THINGS` tele1 to tele5, Teleporter slot), shown only once the one before is owned: Amber $600 (Basic Shop), Ruby $5,000 and Quartz $30,000 (Advanced), Violet $900,000 (Expert), Diamond $30M (Master). Quartz, Violet and Diamond also take ore dust (`DUST_COST`). A locked pad is grey with no light and a sign naming its upgrade and shop; standing on it says where to buy it. The tutorial's nearest-pad pointer skips locked pads. **Existing players lose the ten free pads**: only the middle pad is open until they buy one. The testers' all-upgrades list does not include teleporters, so the unlocks can be seen.
+- **Checked**: compile of all seven Sources; in Studio's Luau (read-only), over 200 world seeds: 6 pads each time, every zone pad inside its own ore zone, 12 playthings each time (6 of each) at least 170 studs apart, none within 20 of a pad or landmark; both models built off-world without error (seat 2.4 studs off the ground; the swing reaches 58° by 8.8 s).
+- **Not verified** (the owner tests gameplay): how the swing feels, the jump-off fling (the Humanoid's air control may soften it), the kick's timing and shake, the ball's bounce on dug ground, the Roller's throw, the shop rows and the locked-pad signs.
+- Tooling note: during this work `tools/studio_compile_check.py` twice printed `ok` with `(0 bytes)` for one big Source (chats checking at the same time mixed their pieces). `45a7fe9`, from another chat, fixes this by keying each check apart. Reruns gave full sizes.
+
 ## December 8 (station floor, drop hole) — the glass floor one seamless disc; the drop hole r 8; the hatch falls away under you
 
 Owner, Dec 8 (quote in `docs/OWNER_REQUIREMENTS.md`), on a picture of the floor at dusk: "notice all these black lines. that is z fighting. combine all these glass piecies with a join"; then "also make the floor drop ring smaller. the circle is too big, and animate it disspearing when you drop. just have it fall down, thats funny". Code `3aeced5`, map mirror `a718138`; installed in shared Edit (save version 1054, `02a4c9d`; all seven Sources compile; canonical sha256 `ee810e22…`). Main at `9fa586e`. **Not published.**

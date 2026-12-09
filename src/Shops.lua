@@ -240,6 +240,11 @@ S.GEAR={
  -- its rack, Items.LAB_CHAMBERS and LAB_RACK to start.)
  {id='chamber',hidden=true,tab='Vacuum',title='Research Chamber',blurb='Research more formulas at once',stat='Chambers',unit='',icon='rotors',color={120,220,90},max=0,cost=1,growth=1,value=function(l) return 1 end},
  {id='rack',hidden=true,tab='Vacuum',title='Research Rack',blurb='The station holds more',stat='Rack',unit='',icon='rotors',color={96,220,255},max=0,cost=1,growth=1,value=function(l) return 2 end},
+ -- (The zones' teleporters, S.THINGS tele1..5: how many zones' pads, in
+ -- zone order, lift you. 0 to start: only the middle pad.)
+ {id='pads',hidden=true,tab='Vacuum',title='Teleporters',blurb='Zone pads that lift you',stat='Teleporters',unit='',icon='rotors',color={120,232,164},max=0,cost=1,growth=1,value=function(l) return 0 end},
+ -- (Paragliders' stat, S.THINGS glide1: 1 once your drones glide in after you.)
+ {id='glider',hidden=true,tab='Crew',title='Paragliders',blurb='Drones glide in after you',stat='Gliders',unit='',icon='rotors',color={110,215,255},max=0,cost=1,growth=1,value=function(l) return 0 end},
  {id='rope',hidden=true,tab='Vacuum',title='Long Rope',blurb='Lasso gems from further away',stat='Lasso',unit=' studs',icon='rope',color={232,170,92},max=4,cost=110,growth=2.4,value=function(l) return 16+5*l end},
  -- The endless ladder (owner, Dec 3: "work on endless ladder";
  -- docs/FINAL_LOOP.md 4.1). Bee Swarm's money never runs out of things to
@@ -330,7 +335,7 @@ S.STORE_BY_ID={};for i,st in ipairs(S.STORES) do st.index=i;S.STORE_BY_ID[st.id]
 -- timy". So the things are tech: a Vacuum Cell, Magnetic Boots, a Pocket
 -- Scanner, a Tether Reel, Survey Beacons. Ids and numbers are as they were;
 -- the slots Scale, Lasso and Stakes are Scanner, Tether and Beacons.)
-S.SLOTS={'Pickaxe','Dig tool','Vacuum','Filter','Backpack','Boots','Drill bits','Rotors','Scanner','Tether','Beacons','Chamber','Rack','Javelin'}
+S.SLOTS={'Pickaxe','Dig tool','Teleporter','Vacuum','Filter','Backpack','Boots','Drill bits','Rotors','Glider','Scanner','Tether','Beacons','Chamber','Rack','Javelin'}
 S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 -- Pickaxes: power multiplies every blow (fewer blows a cell); shape is what
 -- else a breaking blow takes with it (Server scene.pickShape: 'one', a
@@ -408,6 +413,12 @@ S.THINGS={
  thing('rot2','Advanced','Rotors','Fast Rotors',3000,'rotors',{rotors=160},{255,150,60},'rotors','Speed','%','Drones fly at 160%'),
  thing('rot3','Expert','Rotors','Jet Rotors',500000,'rotors',{rotors=190},{255,96,132},'rotors','Speed','%','Drones fly at 190%'),
  thing('rot4','Master','Rotors','Comet Rotors',20000000,'rotors',{rotors=220},{190,150,255},'rotors','Speed','%','Drones fly at 220%'),
+ -- Paragliders (owner, Dec 8: "there should be an upgrade that is
+ -- paragliders for drones. self explanatory but still pretty funny"): after
+ -- you drop from the station your drones glide in on little wings and are
+ -- up again at once, instead of slamming down and lying there a moment
+ -- (SkyStation.GLIDE; Server scene.hasGliders).
+ thing('glide1','Basic','Glider','Paragliders',750,'glider',{glider=1},{110,215,255},'rotors','Gliders','','Your drones glide in after you'),
  -- Scales: every sale pays more (was Appraiser).
  thing('scale1','Basic','Scanner','Pocket Scanner',400,'appraise',{appraise=20},{255,214,120},'coin','Sale bonus','%','Sales pay +20%'),
  thing('scale2','Basic','Scanner','Ore Scanner',2500,'appraise',{appraise=50},{214,170,76},'coin','Sale bonus','%','Sales pay +50%'),
@@ -452,6 +463,17 @@ S.THINGS={
  thing('rack2','Advanced','Rack','Stasis Rack',8000,'rack',{rack=6},{120,220,90},'rotors','Rack','','The station holds 6 made'),
  thing('rack3','Expert','Rack','Cryo Rack',700000,'rack',{rack=9},{150,230,255},'rotors','Rack','','The station holds 9 made'),
  thing('rack4','Master','Rack','Vault Rack',25000000,'rack',{rack=12},{255,230,90},'rotors','Rack','','The station holds 12 made'),
+ -- The zones' teleporters (owner, Dec 8: "make sure that you unlock the
+ -- teleport stations in the shop for each zone one by one. more upgrades").
+ -- Each opens one zone's pad (DigCube.EXTRACT, placed in the heart of that
+ -- zone) so it lifts you back up to the station; the middle pad is always
+ -- open. One by one: each is on the shelf only once you own the one before
+ -- it (below). Coloured as their zone's ore.
+ thing('tele1','Basic','Teleporter','Amber Teleporter',600,'pads',{pads=1},{255,153,20},'rotors','Teleporters','','Opens the Amber pad'),
+ thing('tele2','Advanced','Teleporter','Ruby Teleporter',5000,'pads',{pads=2},{226,62,78},'rotors','Teleporters','','Opens the Ruby pad'),
+ thing('tele3','Advanced','Teleporter','Quartz Teleporter',30000,'pads',{pads=3},{97,177,224},'rotors','Teleporters','','Opens the Quartz pad'),
+ thing('tele4','Expert','Teleporter','Violet Teleporter',900000,'pads',{pads=4},{152,98,222},'rotors','Teleporters','','Opens the Violet pad'),
+ thing('tele5','Master','Teleporter','Diamond Teleporter',30000000,'pads',{pads=5},{236,226,246},'rotors','Teleporters','','Opens the Diamond pad'),
 }
 local SHAPE_WORD={one='one cell',cross='a cross',ring='a ring',wide='two rings'}
 S.LINES={pick={},boots={}}
@@ -472,6 +494,8 @@ S.GIVERS={}
 for _,e in ipairs(S.THINGS) do
  once(e);e.give=e.gives[e.main];e.value=function(l) return e.give end
  if e.main=='chamber' or e.main=='rack' then e.show=function(p) return S.Items~=nil and S.Items.labOpen(p) end end
+ -- (A teleporter shows once the zone before it is yours: one by one.)
+ if e.main=='pads' then e.show=function(p) return S.gearValue(p,'pads')>=e.give-1 end end
  for stat in pairs(e.gives) do S.GIVERS[stat]=S.GIVERS[stat] or {};table.insert(S.GIVERS[stat],e) end
  table.insert(S.GEAR,e)
 end
@@ -511,15 +535,16 @@ S.DUST={
 S.DUST_COST={
  -- Advanced
  pick4={{2,500}},pick5={{3,1000},{6,150}},boots4={{1,400}},bag4={{1,300}},bits4={{2,600},{6,120}},scale4={{3,500}},
- sieve2={{6,200}},lab2={{2,400}},
+ sieve2={{6,200}},lab2={{2,400}},tele3={{2,300}},
  -- Expert
  pick6={{4,1500},{6,300}},pick7={{3,2000},{7,200}},boots5={{2,1000},{6,250}},bits6={{2,2000},{7,150}},bag6={{1,1200},{6,250}},
  scale6={{3,1500},{4,500}},vac3={{4,800},{6,300}},sieve3={{4,800},{7,300}},lab3={{3,1200},{6,300}},rack3={{4,600},{6,200}},
+ tele4={{3,900},{6,200}},
  -- Master
  pick8={{5,2500},{7,400},{6,600}},pick9={{5,5000},{8,300},{4,2000}},pick10={{5,10000},{8,800},{7,800},rock=3},
  boots6={{4,3000},{8,200},{6,500}},bits8={{4,5000},{7,600},{6,800},rock=2},bag8={{3,4000},{6,1000},{7,300}},
  scale8={{2,5000},{8,400},{6,600},rock=1},vac4={{5,2000},{7,500},{6,800}},sieve4={{5,2000},{8,500},{7,400},rock=3},
- lab4={{5,3000},{7,500},{6,800}},rack4={{5,1500},{8,300},{6,500}},
+ lab4={{5,3000},{7,500},{6,800}},rack4={{5,1500},{8,300},{6,500}},tele5={{4,2500},{7,400},{6,600}},
 }
 for id,d in pairs(S.DUST_COST) do
  local e=S.GEAR_BY_ID[id]
@@ -675,6 +700,8 @@ function S.gearValue(p,id)
  for _,t in ipairs(S.GIVERS[id] or {}) do if S.gearLevel(p,t.id)>=1 and t.gives[id]>v then v=t.gives[id] end end
  return v
 end
+-- How many zones' teleport pads lift you (S.THINGS tele1..5; 0: the middle pad only).
+function S.padsOpen(p) return S.gearValue(p,'pads') end
 -- The next More Power (S.THINGS dig1..dig3) for someone: the first that
 -- digs deeper than they can now (nil once they reach the bottom).
 function S.depthNext(p)

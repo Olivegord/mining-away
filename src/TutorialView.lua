@@ -381,9 +381,13 @@ function T.new(o: any)
    if groundSell then target=groundSell.Position
    elseif target and dig and dig.HUB_GROUND_R<=0 and dig.inSky(target.Y) and not dig.inSky(hr.Position.Y) then
     local best,bestD=nil,math.huge
+    local owned=tonumber(player:GetAttribute('MA_Pads')) or 0
     for _,e in ipairs(dig.EXTRACT.sites) do
-     local d=(Vector3.new(e[1],0,e[2])-Vector3.new(hr.Position.X,0,hr.Position.Z)).Magnitude
-     if d<bestD then best,bestD=e,d end
+     -- (Dec 8: only a pad that lifts you: the middle one, or a zone's you bought.)
+     if not e[3] or e[3]<=owned then
+      local d=(Vector3.new(e[1],0,e[2])-Vector3.new(hr.Position.X,0,hr.Position.Z)).Magnitude
+      if d<bestD then best,bestD=e,d end
+     end
     end
     target=best and Vector3.new(best[1],dig.GROUND,best[2]) or nil
     travel='up'

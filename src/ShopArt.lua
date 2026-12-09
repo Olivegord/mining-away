@@ -743,6 +743,43 @@ MAKE.Rack=function(m,c,e)
  box(m,3.2,.24,1.1,at(0,h-1.4,0),DARK)
 end
 
+-- Paragliders (glide1): a little wing over a grey cube drone on its lines.
+-- Seven panels in an arch, the thing's colour and white, a lit leading edge
+-- in front; the drone a plain grey cube with a lit eye.
+MAKE.Glider=function(m,c)
+ local N,R=7,3.3
+ local w=R*math.rad(16)*1.06
+ local top=2.2
+ local hip=V(0,-.95,0)
+ for i=1,N do
+  local k=i-(N+1)/2
+  local a=math.rad(k*16)
+  local cf=at(math.sin(a)*R,top+math.cos(a)*R-R,0)*CFrame.Angles(0,0,-a)
+  box(m,w,.2,2,cf,i%2==0 and WHITE or c)
+  box(m,w,.24,.24,cf*at(0,0,1),tint(c,.55),NEON)
+  if i==1 or i==N or i==(N+1)/2 then
+   for _,z in ipairs({-.75,.75}) do link(m,(cf*at(0,-.1,z)).Position,hip,.05,STEEL_D) end
+  end
+ end
+ box(m,1.3,1.3,1.3,at(0,-1.6,0),C(176,178,184))
+ box(m,.7,.22,.08,at(0,-1.48,.66),tint(c,.5),NEON)
+ lean(m,rot(0,0,-10))
+end
+
+-- The zones' teleporters (Shops tele1..5): the pad itself, small. A grey
+-- disc on a dark base with a lit ring of the zone's colour, a short steel
+-- post at its edge, the ball of light floating over the post, and a thin
+-- beam of the zone's colour going up from it.
+MAKE.Teleporter=function(m,c,e)
+ post(m,4.6,.36,at(0,-1.5,0),DARK)
+ post(m,4,.24,at(0,-1.3,0),tint(c,.15),NEON)
+ post(m,3.4,.3,at(0,-1.16,0),C(150,152,156))
+ box(m,.55,1.7,.55,at(1.95,-.5,0),STEEL_D)
+ box(m,.7,.14,.7,at(1.95,.38,0),tint(c,.2),NEON)
+ ball(m,.78,at(1.95,1.05,0),tint(c,.55),NEON)
+ local beam=post(m,.16,3.2,at(1.95,2.95,0),tint(c,.4),NEON);beam.Transparency=.35
+end
+
 ------------------------------------------------------------------ out
 function A.model(e)
  local m=Instance.new('Model')
@@ -753,7 +790,7 @@ function A.model(e)
 end
 -- Where the camera stands (radians round the thing from its front, toward
 -- its right) and how high (the rise over the run).
-local ANGLE={Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scanner=.7,Tether=.9,Beacons=.5,Filter=.5,Chamber=.45,Rack=.4}
+local ANGLE={Teleporter=.5,Pickaxe=.3,Javelin=.3,['Dig tool']=.35,Vacuum=.95,Backpack=.6,Boots=.85,['Drill bits']=.45,Rotors=.4,Scanner=.7,Tether=.9,Beacons=.5,Filter=.5,Chamber=.45,Rack=.4,Glider=.45}
 local TILT={Rotors=.3,Tether=.34,Boots=.42,Vacuum=.34,Scanner=.36}
 function A.angle(e) return ANGLE[e.slot or ''] or .5 end
 function A.tilt(e) return TILT[e.slot or ''] or .3 end
