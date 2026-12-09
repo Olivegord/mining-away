@@ -6,7 +6,7 @@
 -- when you mine again, the rocks drop something (the first time they dont)
 -- which are items. then the inventory button appears with a long
 -- animation"). The server owns the step (Server scene.tutorialTick, the
--- LocalPlayer attribute MA_Tutorial): 1 dig until the bag is full, 2 sell,
+-- LocalPlayer attribute MA_Tutorial): 1 dig until the bag is 2/5 full, 2 sell,
 -- 3 buy the first shell, 4 put it on at the drone bay, 5 dig again; nil when
 -- there is no intro or it is done. (Before Dec 3: the Nov 27 join tutorial.)
 --
@@ -26,6 +26,7 @@ T.NEAR=18             -- studs from the target: the arrow goes, you are there
 T.LIFT=1.2            -- studs over the ground
 T.COLOR=Color3.fromRGB(255,206,96)
 T.CELLS=2             -- Server scene.TUTORIAL_CELLS (of the bag's five)
+T.FILL=T.CELLS/5      -- step 1 ends with the bag this full (Server scene.TUTORIAL_FILL)
 -- (Owner, Dec 6: "start text stays there". A line is said, not kept: it
 -- shows for LINE_HOLD seconds after its words change, then slides up and
 -- away. The arrow and the glow stay for as long as the step does.)
@@ -35,7 +36,7 @@ T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
 T.TRAVEL={down={'Press E on the glass hatch','In the middle of the station'},up={'Hold E at the teleport pad','It lifts you back to the station'}}
 T.STEPS={
  {text='Dig and vacuum the rock',sub='Fill your bag',target='field'},
- {text='Your bag is full',sub='Press E at the sell station',target='Sell'},
+ {text='Time to sell',sub='Press E at the sell station',target='Sell'},
  -- (Dec 6: the drone is the shell shop's first card; the bay only fits it.)
  {text='Buy your first drone',sub='At the shell shop',target='Stock'},
  {text='Buy it a Mining Shell',sub='In the same shop',target='Stock'},
@@ -52,7 +53,7 @@ T.STEPS={
 -- under its name, until your cores reach it; then its colour climbs back.
 T.BUILDINGS={
  {interaction='Sell',kiosk='SellKiosk',opens=2},
- {interaction='Bay',opens=5},
+ {interaction='Bay',kiosk='BayKiosk',opens=5},
  {interaction='Stock',kiosk='StockKiosk',opens=3},
  {interaction='StoreBasic',kiosk='BasicKiosk',opens=99},
  {interaction='StoreAdvanced',kiosk='AdvancedKiosk',opens=99,store='Advanced'},
@@ -106,7 +107,9 @@ function T.new(o: any)
  gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Enabled=false;gui.Parent=player:WaitForChild('PlayerGui')
  -- (Dec 3: words float on the world, no box: Flat.label.) The step's line,
  -- big and lit gold, and under it what to do, smaller.
- local box=Instance.new('Frame');box.Name='Line';box.BackgroundTransparency=1;box.AnchorPoint=Vector2.new(.5,0)
+ -- (A CanvasGroup, so it fades as one: it used to leave by flying up through
+ -- the bag bar at the top. Seen in play, Dec 7.)
+ local box=Instance.new('CanvasGroup');box.Name='Line';box.BackgroundTransparency=1;box.AnchorPoint=Vector2.new(.5,0)
  box.Position=UDim2.new(.5,0,0,150);box.Size=UDim2.fromOffset(600,76);box.Parent=gui
  local label=Flat.label(box,'',32,Color3.new(1,1,1),{Size=UDim2.new(1,0,0,42)})
  -- (Owner, Dec 7 later: on small see-through glass tags, dark words, no
@@ -311,7 +314,8 @@ function T.new(o: any)
   if step==1 then
    local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
    local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
-   sub.Text=cap>0 and string.format('Fill your bag · %d%%',math.floor(math.min(1,units/cap)*100)) or info.sub
+   local goal=math.ceil(cap*T.FILL)
+   sub.Text=cap>0 and string.format('Fill your bag to %d · %d%%',goal,math.floor(math.min(1,units/goal)*100)) or info.sub
   end
  end
  player:GetAttributeChangedSignal('MA_Tutorial'):Connect(refresh)
@@ -334,8 +338,9 @@ function T.new(o: any)
   if not want and not spent then saidAt=math.max(saidAt,os.clock()-1) end
   local gone=math.clamp((os.clock()-saidAt-T.LINE_HOLD)/.45,0,1)
   if gone>=1 then spent=true end
-  if gone>0 then box.Position=UDim2.new(.5,0,0,150-260*gone*gone);wasGone=true
-  elseif wasGone then wasGone=false;box.Position=UDim2.new(.5,0,0,150) end
+  -- (It rises a little and fades: it never reaches the bars over it.)
+  if gone>0 then box.Position=UDim2.new(.5,0,0,150-24*gone);box.GroupTransparency=gone;wasGone=true
+  elseif wasGone then wasGone=false;box.Position=UDim2.new(.5,0,0,150);box.GroupTransparency=0 end
   if gone>=1 then want=false end
   if gui.Enabled~=want then gui.Enabled=want end
   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
@@ -351,6 +356,10 @@ function T.new(o: any)
    -- ground sell station stood beside you. On the ground, selling is there.)
    local groundSell=info.target=='Sell' and dig and not dig.inSky(hr.Position.Y)
     and find('groundSell',function() local g=world:FindFirstChild('GroundSell',true);return g and g:IsA('BasePart') and g or nil end)
+   -- (Its back counter, on the field side, when that is nearer: the arrow
+   -- climbed over the roof to the front one. Dec 7.)
+   local back=groundSell and find('groundSellBack',function() local g=world:FindFirstChild('GroundSellBack',true);return g and g:IsA('BasePart') and g or nil end)
+   if back and (back.Position-hr.Position).Magnitude<(groundSell.Position-hr.Position).Magnitude then groundSell=back end
    if groundSell then target=groundSell.Position
    elseif target and dig and dig.HUB_GROUND_R<=0 and dig.inSky(target.Y) and not dig.inSky(hr.Position.Y) then
     local best,bestD=nil,math.huge

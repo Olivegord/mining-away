@@ -3640,6 +3640,11 @@ end
 -- the first Mining Drone there, 5 done. MA_Tutorial carries it to
 -- TutorialView, which draws the beam arrow and the line of text.
 scene.TUTORIAL_CELLS=2
+-- (Step 1 ends at two of the five cells, 40 of a 100 bag, as the owner first
+-- put it: the Dec 3 rewrite made it the whole bag, about 60 cells dug by hand
+-- before anything else happens, and the dig line stood through all of it.
+-- Seen in play, Dec 7. TutorialView T.FILL.)
+scene.TUTORIAL_FILL=scene.TUTORIAL_CELLS/5
 -- Off for everyone since Nov 27 (Pro.TUTORIAL; owner: "disable the tutorial
 -- and give back drones. add ui button to enter tutorial to test"): a new
 -- start's drones fly and nothing is shown. With testing on, the Tutorial
@@ -3767,7 +3772,7 @@ function scene.tutorialTick(p)
  -- in hand); 3 → 4 with the first Mining Shell bought (it lies in the bay's
  -- backpack, its drone bare); 4 → 5 once it is on; 5 → done when the first
  -- item from rock is picked up (TacticalHUD then brings in the inventory).
- if step==1 and Pro.cargoUnits(profile)>=scene.bagCapacity(p) then step=2;p.tutorialSold=nil end
+ if step==1 and Pro.cargoUnits(profile)>=math.ceil(scene.bagCapacity(p)*scene.TUTORIAL_FILL) then step=2;p.tutorialSold=nil end
  if step==2 and p.tutorialSold then step=3 end
  -- (Dec 4 night: 3 buy a drone (a ball follows you), 4 buy it a Mining
  -- Shell, 5 put it on at the drone bay, 6 dig again. The bay step is over
@@ -5580,11 +5585,23 @@ end
 -- proportion to its total weight, the same draw as one big cube, so a crew
 -- at a chunk border digs on both sides. The winning chunk renders its rock
 -- if this is its first job.
+-- Piles of p's rock lying, not yet vacuumed (counted at most twice a second).
+function scene.rubbleLying(p)
+ if now<(p.lyingAt or 0) then return p.lyingN or 0 end
+ local n=0
+ for _,dust in ipairs(scene.digField and scene.digField.dust or {}) do
+  if dust.p==p and (dust.units or 0)>0 and dust.expires>now+DigCube.RUBBLE_SHRINK+.5 then n+=1 end
+ end
+ p.lyingAt=now+.5;p.lyingN=n
+ return n
+end
 function scene.digPick(d,p)
  local F=scene.digField
  local style=DigCube.style(d.role)
  local hr=characterRoot(p)
  if not hr then return nil end
+ -- (Enough of your rock lying unvacuumed: the crew waits. DigCube.RUBBLE_WAIT.)
+ if scene.rubbleLying(p)>=DigCube.RUBBLE_WAIT then return nil end
  -- Drones only cut near their player: a tapped spot steers the crater only
  -- when it is within reach, so walking is how you move the dig.
  local point=hr.Position
@@ -6238,7 +6255,7 @@ function scene.geodeUnrope(node,snap)
  if rope.p and rope.p.geode==node.id then rope.p.geode=nil end
  local part=node.part
  if part.Parent then
-  part:SetAttribute('RopedBy',0);part:SetAttribute('Taut',false);part:SetAttribute('Pulling',false)
+  part:SetAttribute('RopedBy',0);part:SetAttribute('Taut',false);part:SetAttribute('Pulling',false);part:SetAttribute('Slack',nil)
   if snap then part:SetAttribute('SnapAt',now) end
  end
 end
@@ -6400,10 +6417,17 @@ function scene.geodeRopeStep(node,dt)
  if offset.Magnitude>R.MAX and not rope.game then scene.geodeUnrope(node,true);return end
  if now>=rope.checkAt then
   rope.checkAt=now+.15
-  local taut=Vector3.new(offset.X,0,offset.Z).Magnitude>=R.MIN+node.r and scene.geodeClear(hr.Position)
+  local far=Vector3.new(offset.X,0,offset.Z).Magnitude>=R.MIN+node.r
+  local clear=scene.geodeClear(hr.Position)
+  local taut=far and clear
   -- (Once the pull is on, the line stays taut.)
   if rope.game then taut=true end
   if taut~=rope.taut then rope.taut=taut;part:SetAttribute('Taut',taut) end
+  -- Why it is slack, for the chip's word: in a hole (or at its lip) backing
+  -- up does nothing, you have to climb out onto open ground (seen in play,
+  -- Dec 7: "Back up" in the pit you dug the geode out of).
+  local slack=(not taut) and ((not clear) and 'hole' or 'near') or nil
+  if part:GetAttribute('Slack')~=slack then part:SetAttribute('Slack',slack) end
  end
  -- The charge is done: it flies.
  if rope.flyAt then
@@ -8162,7 +8186,7 @@ function scene.digShovel(p,payload)
  if (cube.fixed and cube.fixed[id]) or (cube.sealed and cube.sealed[id]) or dig.geodes[id] then return end
  -- Deep Dig (Shops.GEAR 'depth'): no deeper than you have bought.
  if cube.cells[id].layer>Shops.gearValue(data(p),'depth') then
-  if now-(p.depthToldAt or -10)>4 then p.depthToldAt=now;notice(p,'Too deep. Buy a dig tool at the Basic Shop.') end
+  if now-(p.depthToldAt or -10)>4 then p.depthToldAt=now;notice(p,scene.introStep(p) and 'Too deep for now. Dig the top layer.' or 'Too deep. Buy a dig tool at the Basic Shop.') end
   return
  end
  -- Only rock you can reach from where you stand (not the floor of a deep pit).
@@ -9730,7 +9754,9 @@ function scene.saleMilestoneNotice(p,saleQuartz)
   -- (Named by the cheapest open shop that sells it; a thing already beaten
   -- by what you hold is not news.)
   local st=Shops.gearShown(e,profile) and Shops.storeOf(e)
-  local open=st and Shops.storeOpen(st.id,p.droneCount or 0)
+  -- (Not while the intro keeps the stores shut: TutorialView greys them, and
+  -- "Vacuum Cell ready at the Basic Shop" sent you to a locked door, Dec 7.)
+  local open=st and Shops.storeOpen(st.id,p.droneCount or 0) and scene.introOpen(p,'gear')
   local cost=open and level<Shops.gearMax(e,st.id) and not (e.once and e.give<=Shops.current(profile,e)) and Shops.gearPrice(e,level)
   if cost and balance>=cost and balance-saleQuartz<cost then return e.title..' ready at the '..st.title end
  end
@@ -9822,6 +9848,12 @@ local function serviceDeliveries(p: any)
   end
  end
 end
+-- The ground sell kiosk's back counter, on the field side (ShopStands.groundSell).
+function scene.groundSellBack()
+ local g=scene.groundSell
+ local back=g and g.Parent and g.Parent:FindFirstChild('GroundSellBack')
+ return back and back:IsA('BasePart') and back or nil
+end
 local function sellBackpack(p: any,automatic: boolean?)
  -- (The intro: the sell station opens once the bag is full.)
  if not scene.introOpen(p,'sell') then return end
@@ -9833,7 +9865,7 @@ local function sellBackpack(p: any,automatic: boolean?)
  if not automatic then
   local origin=characterRoot(p).Position
   local nearest=math.huge
-  for _,entry in ipairs({{scene.converter or scene.packStation,18},{scene.packStation,20},{shopStations.Quartz,20},{scene.groundSell,20}}) do
+  for _,entry in ipairs({{scene.converter or scene.packStation,18},{scene.packStation,20},{shopStations.Quartz,20},{scene.groundSell,20},{scene.groundSellBack(),20}}) do
    local station,radius=entry[1],entry[2]
    if not station then continue end
    local distance=(station.Position-origin).Magnitude
@@ -9900,7 +9932,7 @@ function scene.towGems(p,payload)
  end
  if #towed==0 or activeAssault(p) then return end
  local target,nearest
- for _,entry in ipairs({{scene.converter or scene.packStation,18},{scene.packStation,20},{shopStations.Quartz,20},{scene.groundSell,20}}) do
+ for _,entry in ipairs({{scene.converter or scene.packStation,18},{scene.packStation,20},{shopStations.Quartz,20},{scene.groundSell,20},{scene.groundSellBack(),20}}) do
   local station,radius=entry[1],entry[2]
   if station then
    local distance=(station.Position-hr.Position).Magnitude
@@ -11274,6 +11306,21 @@ addPlayer=function(pl)
   local wake=p.wakeOnPlot and scene.plotWake(p) or nil
   p.wakeOnPlot=nil
   ch:PivotTo(wake or CFrame.lookAt(spawnAt,Vector3.new(firstField.X,spawnAt.Y,firstField.Z)))
+  -- (CharacterAdded comes before the engine puts the body in the world on
+  -- the SpawnLocation, which undid the move above: after dying you woke at
+  -- the hub, far from your plot and its printers. Seen in play, Dec 7. So
+  -- the wake is set again once the body stands in the world.)
+  if wake then
+   task.spawn(function()
+    local t0=os.clock()
+    while not ch:IsDescendantOf(workspace) and os.clock()-t0<5 do RunService.Heartbeat:Wait() end
+    RunService.Heartbeat:Wait()
+    if pl.Character~=ch or not ch:IsDescendantOf(workspace) then return end
+    ch:PivotTo(wake)
+    local root=ch:FindFirstChild('HumanoidRootPart')
+    if root then root.AssemblyLinearVelocity=Vector3.zero end
+   end)
+  end
   if inStudio and scene.fieldTools and not p.previewToolsGranted then
    p.previewToolsGranted=true;scene.fieldTools:previewLoadout(p)
   end
@@ -11464,16 +11511,27 @@ function scene.printPay(p)
    local cost=d.printCost or 0
    if have>=cost then have-=cost;table.insert(ids,d.id) end
   end
+  -- With no drone left at all and not enough for even one, the cheapest
+  -- prints for everything you have: dying still costs (owner, Dec 3), but it
+  -- never strands you with a hand tool (seen in play, Dec 7: died early with
+  -- $6 against a $30 print).
+  local short=false
+  if #ids==0 and #list==#(p.drones or {}) then
+   local pick
+   for _,d in ipairs(list) do if not pick or (d.printCost or 0)<(pick.printCost or 0) then pick=d end end
+   if pick then ids={pick.id};have=0;short=true end
+  end
   if #ids==0 then return nil,'Not enough money to print a drone' end
   copy.run.wallet.Quartz=have
-  return {ids=ids}
+  return {ids=ids,short=short}
  end,function(result)
   local n=0
   for _,id in ipairs(result.ids or {}) do
    local d=drones[id]
    if d and scene.printWaiting(d) then d.readyAt=now+scene.PRINT.time[scene.printTier(d)];n+=1 end
   end
-  if n<#list then notice(p,'Printing '..n..' of '..#list..'. Come back with more money for the rest.') end
+  if result.short then notice(p,'Printing one for all you had. Mine to print the rest.')
+  elseif n<#list then notice(p,'Printing '..n..' of '..#list..'. Come back with more money for the rest.') end
   p.printShown=nil;p.publishDirty=true
  end)
 end

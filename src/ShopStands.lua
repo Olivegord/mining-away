@@ -219,9 +219,10 @@ end
 -- The Merge Machine (owner, Dec 6: "you unlock the merge machine after you
 -- get like 4 drones. and it lets you merge drone cores into a different
 -- colored core"; then, of a MERGE sheet in the drone bay: "merge machine
--- should not be a panel. it is a machine dude"). It stands on the deck
--- beside the Drone Bay (144 degrees, r 85: between the bay's spoke and the
--- gate at 135), on a slab like the others, made here. One press a recipe,
+-- should not be a panel. it is a machine dude"). It stands on the deck on
+-- the spoke next to the Drone Bay's (112.5 degrees, r 85: the deck's one
+-- free spoke; at 144, 20 studs from the bay, its name sat over DRONE BAY,
+-- seen in play Dec 7), on a slab like the others, made here. One press a recipe,
 -- side by side on a dark base: two cores of the colour that goes in sit in
 -- the press's top, a dark stack rises between them and the core that comes
 -- out floats over it, all drawn as the cores are everywhere (balls outlined
@@ -229,7 +230,7 @@ end
 -- scene.mergeAt); nothing opens. The cores sink in and the new one swells
 -- (Stands.mergePulse). The returned station is the unseen block round it;
 -- its `presses[level]` are the parts that carry the prompts.
-local MERGE_ANGLE,MERGE_R=math.rad(144),85
+local MERGE_ANGLE,MERGE_R=math.rad(112.5),85
 function Stands.mergeStation(map,cores,mergeAt)
  for _,name in ipairs({'MergeMachine','MergeSlab'}) do local old=map:FindFirstChild(name);if old then old:Destroy() end end
  local like=map:FindFirstChild('StockSlab',true)
@@ -475,6 +476,21 @@ BUILDINGS.Stock=function(body)
   piece(CYL,Vector3.new(.5,10.4,10.4),CFrame.new(0,3.3,0)*UPRIGHT,lit(body,.8)),
  }
 end
+-- The Drone Bay (Dec 7: it was "a green block for now"): a hangar, a box
+-- hollow with a door to the floor at its front, and a landing pad on its
+-- roof, an ink disc ringed pale, for the drones it fits.
+BUILDINGS.Bay=function(body)
+ local inside=lit(body,.55)
+ return {
+  carve('Shell',{piece(BLOCK,Vector3.new(13,8,10),CFrame.new(0,4,0),body)},{
+   piece(BLOCK,Vector3.new(11.8,6.8,8.8),CFrame.new(0,4,0),inside),
+   piece(BLOCK,Vector3.new(9,6.2,3),CFrame.new(0,3.1,-4.6),inside),
+  }),
+  piece(CYL,Vector3.new(.6,9,9),CFrame.new(0,8.3,0)*UPRIGHT,BUILD_INK),
+  piece(CYL,Vector3.new(.62,6.6,6.6),CFrame.new(0,8.3,0)*UPRIGHT,lit(body,.8)),
+  piece(CYL,Vector3.new(.64,5.2,5.2),CFrame.new(0,8.3,0)*UPRIGHT,BUILD_INK),
+ }
+end
 Stands.BUILDINGS=BUILDINGS
 -- Builds shop `id`'s building on `slab`, facing the hub; nil if the carving fails.
 function Stands.building(map,id,slab,color)
@@ -563,6 +579,15 @@ function Stands.groundSell(map,at,toward)
   kiosk.Parent=map
   retire(map,counter,'GroundSell')
   counter.CFrame=kiosk:GetPivot()*CFrame.new(0,counter.Size.Y/2,-4.4*SELL_SCALE)
+  -- A second counter on its back, the field side: walking in from the field
+  -- you met a wall, too far from the front counter's prompt (seen in play,
+  -- Dec 7), and the intro arrow climbed over the roof to it. The server sells
+  -- at either (scene.groundSellBack); TutorialView points at the nearer.
+  local _,size=kiosk:GetBoundingBox()
+  local back=counter:Clone();back.Name='GroundSellBack'
+  for _,c in ipairs(back:GetChildren()) do if not c:IsA('ProximityPrompt') then c:Destroy() end end
+  back.CFrame=frame*CFrame.Angles(0,math.pi,0)*CFrame.new(0,counter.Size.Y/2,-(size.Z/2+1.5))
+  back.Parent=map
  end)
  return counter
 end
@@ -605,6 +630,10 @@ local function bayBlock(map,printer)
  prompt.Parent=bay
  nameBoard(bay,'DRONE BAY',bay.Size.Y/2+3,BAY_GREEN:Lerp(Color3.new(1,1,1),.15))
  bay.Parent=map
+ -- Its building (BUILDINGS.Bay); the block turns invisible at its door. If
+ -- the carving fails the block stays, as before.
+ local building=slab and Stands.building(map,'Bay',slab,BAY_GREEN)
+ if building then atCounter(bay,building) end
  return bay
 end
 Stands.BAY_GREEN=BAY_GREEN

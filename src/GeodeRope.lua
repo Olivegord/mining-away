@@ -790,7 +790,11 @@ return function(GV,Nodes)
   local at=rec.frame and rec.frame.Position or rec.part.Position
   self.chipAnchor.Position=at+Vector3.yAxis*(rec.r*Nodes.SHELL.UP+1.6)
   local word='Rope'
-  if state.kind=='back' then word='Back up' end
+  if state.kind=='back' then
+   -- (In the hole you dug it out of, backing up does nothing: the line goes
+   -- taut only on open ground a few studs from any hole. Server Slack.)
+   word=rec.part:GetAttribute('Slack')=='hole' and 'Climb out' or 'Back up'
+  end
   if self.chipWord.Text~=word then self.chipWord.Text=word end
   local keyed=state.kind~='back'
   if self.chipKey.Visible~=keyed then

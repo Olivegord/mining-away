@@ -186,6 +186,15 @@ function MV:remove(f)
  for _,c in ipairs(rec.chunks) do if not c.adopted then for _,q in ipairs(c.parts) do q.part:Destroy() end end end
  rec.holder:Destroy()
 end
+-- How long a landed meteor's meteorite (Expires) or rock (RockUntil) lasts.
+-- The server sets both at its impact, a moment after StrikeAt, and this
+-- client lands it by the clock at StrikeAt: until they arrive it is fresh,
+-- not over (seen Dec 7: most meteorites, their shards and their markers were
+-- made and destroyed in the same frame, so only the scorch showed).
+function MV:until_(rec,name)
+ local v=rec.f:GetAttribute(name)
+ return type(v)=='number' and v or math.huge
+end
 function MV:mine(rec)
  local taken=rec.f:GetAttribute('TakenBy')
  return type(taken)=='string' and string.find(taken,','..tostring(self.player.UserId)..',',1,true)~=nil
@@ -389,7 +398,7 @@ function MV:land(rec,age,cam,now)
  rec.rest=at
  if not late then self:impact(rec,at,cam) end
  if not self:mine(rec) then self:meteorite(rec) end
- local rockUntil=rec.f:GetAttribute('RockUntil') or 0
+ local rockUntil=self:until_(rec,'RockUntil')
  if workspace:GetServerTimeNow()<rockUntil then self:shardsMake(rec) end
  if rec.k.effect~='crater' and not rec.f:GetAttribute('FallAt') then self:raise(rec) end
  self:markerMake(rec)
@@ -588,7 +597,7 @@ function MV:shardsMake(rec)
  end
 end
 function MV:shardsStep(rec,t,now)
- local gone=t>=(rec.f:GetAttribute('RockUntil') or 0)
+ local gone=t>=self:until_(rec,'RockUntil')
  local field=self.ctx.field
  for i=#rec.shards,1,-1 do
   local s=rec.shards[i]
@@ -876,7 +885,7 @@ function MV:after(rec,t,now,dt,cam)
   local y=self:ground(rec.target)
   if y and math.abs(y-rec.rest.Y)>.05 then rec.rest=Vector3.new(rec.target.X,y,rec.target.Z);self:placeMeteorite(rec) end
  end
- local expires=f:GetAttribute('Expires') or 0
+ local expires=self:until_(rec,'Expires')
  local taken=self:mine(rec)
  if rec.model and (t>=expires or (taken and not rec.flying)) then
   if taken and t<expires then self:flyIn(rec) else rec.model:Destroy();rec.model=nil end
@@ -978,7 +987,7 @@ function MV:markerStep(rec,t,now,cam,taken)
  local m=rec.mark
  if not m then return end
  local S=self.ctx.sky;local P=S.PAD_STAR;local K=MV.MARK
- if taken or t>=(rec.f:GetAttribute('Expires') or 0) then
+ if taken or t>=self:until_(rec,'Expires') then
   m.base:Destroy();rec.mark=nil
   return
  end

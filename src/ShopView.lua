@@ -1119,8 +1119,16 @@ function V.stock(o)
   if not was then
    veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.3});Flat.blur(true,.35)
    -- (The cards come up one after another.)
-   for k,row in ipairs(self.rows) do
-    row.cell.Position=row.base+UDim2.fromOffset(0,32+k*8);tween(row.cell,.3+k*.05,{Position=row.base})
+   -- (Only the cards on the shelf: a hidden one, such as a merged-core shell
+   -- before you can merge, has no place yet, and reading it threw here on
+   -- every open, skipping the click, the gamepad's first card and the touch
+   -- controls stepping aside. Seen in play, Dec 7.)
+   local k=0
+   for _,row in ipairs(self.rows) do
+    if row.cell.Visible and row.base then
+     k+=1
+     row.cell.Position=row.base+UDim2.fromOffset(0,32+k*8);tween(row.cell,.3+k*.05,{Position=row.base})
+    end
    end
    if o.audio then o.audio:play('click') end
    if UIS.GamepadEnabled and self.rows[1] then GS.SelectedObject=self.rows[1].buy.root end

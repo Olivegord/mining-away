@@ -699,6 +699,7 @@ function B:drop(t,target)
  if t.from~=nil and t.from==to then return true end
  local Items=self.ctx.items
  if not Items.move(p,t.what,t.from,to,t.kind,self:gear(p),self:fleetSet(p)) then return false end
+ if t.what=='shell' and t.kind=='Mining' and to~=nil then self.awaitMiner=os.clock() end
  self.ctx.send('BayMove',{what=t.what,from=t.from,to=to,kind=t.kind})
  if not target.bag and target.button then self:pop(target.button,1.05) end
  self:play('parcel_latch',{level=.5,pitch=1.15})
@@ -999,6 +1000,19 @@ function B:refresh()
  for key,c in pairs(self.cells) do
   if not seen[key] then c.button:Destroy();self.cells[key]=nil end
  end
+ -- (A Mining Shell put on turns the body into a miner, a square of its own
+ -- that comes with the server's word: the card followed the body that left
+ -- and stood empty. Seen in play, Dec 7. It goes to the new miner, and
+ -- until then to the first drone.)
+ local crew={}
+ for _,d in ipairs(list) do if d.crew then crew[d.ref]=true end end
+ if self.crewSeen and self.awaitMiner and os.clock()-self.awaitMiner<8 then
+  for _,d in ipairs(list) do
+   if d.crew and not self.crewSeen[d.ref] then self.selected=d.ref;self.awaitMiner=nil;self.shownBig=nil;break end
+  end
+ end
+ self.crewSeen=crew
+ if self.selected and not self.info and not self:selectedCell() and list[1] then self.selected=list[1].ref;self.shownBig=nil end
  -- (The server's count, MA_Drones: what the Shield Shop goes by.)
  local cores=game:GetService('Players').LocalPlayer:GetAttribute('MA_Drones')
  if type(cores)~='number' then cores=#list end

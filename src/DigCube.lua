@@ -135,6 +135,12 @@ D.RUBBLE_PILE_MIN=14 -- the shortest a pile lies
 D.RUBBLE_SHRINK=4.5 -- seconds a piece takes to settle into the ground at the end of its life
 D.RUBBLE_SHRINK_BY=.45 -- how much of its size a piece loses as it settles in (the rest sinks)
 D.RUBBLE_PILES=60 -- piles one player can have lying
+-- (Seen in play, Dec 7: 1,270 pieces of rock sank away against 18 vacuumed,
+-- most of it cut by a miner while nobody vacuumed. Rock goes into the bag
+-- only by a vacuum, yours or a vacuum drone's (owner, Nov 24), so with this
+-- many piles of yours lying the crew follows you instead of cutting more,
+-- and goes back to work as soon as some are taken: Server scene.digPick.)
+D.RUBBLE_WAIT=30 -- (half the RUBBLE_PILES cap)
 -- How far through settling in a piece is: 0 at rest, 1 gone (eased in and out).
 function D.rubbleSettle(age: number,life: number?): number
  local l=life or D.RUBBLE_LIFE

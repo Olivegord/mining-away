@@ -11,7 +11,10 @@ local CRACK = 'rbxassetid://9119050085'
 function CrystalAudio.new(parent: Instance, soundGroup: SoundGroup?)
  local folder = Instance.new('Folder')
  folder.Name = 'CrystalAudio'; folder.Parent = parent
- task.spawn(function() pcall(function() ContentProvider:PreloadAsync({CRACK}) end) end)
+ -- (A Sound, not the bare id: a string is preloaded as some other kind of
+ -- asset and warned "Asset type does not match requested type". Dec 7.)
+ local probe = Instance.new('Sound'); probe.SoundId = CRACK
+ task.spawn(function() pcall(function() ContentProvider:PreloadAsync({probe}) end); probe:Destroy() end)
  return setmetatable({folder=folder,soundGroup=soundGroup,voices=0,closed=false,random=Random.new()},CrystalAudio)
 end
 
