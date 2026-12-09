@@ -190,6 +190,24 @@ function V:groundY(position)
  return hit and hit.Position.Y or self:home().Y
 end
 
+-- The title holds a bright noon (owner, Dec 8: the title is the camera in
+-- the sky, "because the skybox is so bright, you can remove the text
+-- container"; with the day turning every minute it could be night). While
+-- the LocalPlayer's MA_TitleUp is set the day stands at TITLE_CLOCK; after
+-- it the clock runs on to the real hour over TITLE_CATCHUP seconds, as you
+-- fly in.
+V.TITLE_CLOCK=12
+V.TITLE_CATCHUP=2.5
+function V:titlePhase(phase)
+ local held=((V.TITLE_CLOCK-Weather.CLOCK0)/24)%1
+ if self.player and self.player:GetAttribute('MA_TitleUp')==true then self.titleHeld=true;self.titleLeft=nil;return held end
+ if not self.titleHeld then return phase end
+ self.titleLeft=self.titleLeft or os.clock()
+ local u=(os.clock()-self.titleLeft)/V.TITLE_CATCHUP
+ if u>=1 then self.titleHeld=nil;self.titleLeft=nil;return phase end
+ u=u*u*(3-2*u)
+ return (held+((phase-held)%1)*u)%1
+end
 -- The day's light now: the two presets around this phase, blended, or the
 -- preset the lamp holds. Also which preset is "current" for the sky.
 function V:dayValues(now)
@@ -198,6 +216,7 @@ function V:dayValues(now)
  if lock then return fun.lightValues(fun.LIGHTS[lock]),fun.LIGHTS[lock].name,lock end
  local start=workspace:GetAttribute('MA_DayStart');local length=workspace:GetAttribute('MA_DayLength')
  local phase=(type(start)=='number' and type(length)=='number') and Weather.phase(now,start,length) or Weather.START_PHASE
+ phase=self:titlePhase(phase)
  local a,b,t,clock=Weather.dayAt(phase)
  local va=fun.lightValues(fun.LIGHTS[a],clock)
  local current=t<.5 and a or b
@@ -846,6 +865,7 @@ function V:stepNature(now,kind,L)
  if not at then return end
  local start=workspace:GetAttribute('MA_DayStart');local length=workspace:GetAttribute('MA_DayLength')
  local phase=(type(start)=='number' and type(length)=='number') and Weather.phase(now,start,length) or Weather.START_PHASE
+ phase=self:titlePhase(phase)
  local clock=Weather.clockAt(phase)
  local busy=(kind and kind~='aurora') and L or 0
  local boost=self.player and self.player:GetAttribute('MA_OnBench')==true and 1.4 or 1
