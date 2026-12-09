@@ -1,3 +1,11 @@
+## December 8 (More Power) — digging deeper is one upgrade per shop, called More Power, and looks unlike everything else on the shelf
+
+Asked how players unlock digging deeper: "i feel like that is an important upgrade that should be visually unique in the shop, but still in the shop". Shown that it was three dig tools (Plasma Spade and Shaft Drill in the Basic Shop, Core Borer in the Advanced) drawn like every other thing:
+
+"these should be like one per shop. not 2 in the first shop! just call it more power (and say another layer)"
+
+Read: one More Power in each shop, each opening one more layer: Basic the 2nd, Advanced the 3rd, Expert the bottom (the dig is 4 layers, so the Master Shop has none). Its words say another layer. It stays on the counter in its usual place, but it is the one thing that shows the ground: a wide tile and a cut-away of the layers on the tile and on the stage.
+
 ## December 7 (soft UI) — the reference vibe: rounded, hairlines, pill meters, no halos; important things big, decoration tiny
 
 With five reference images (a pale panel with neon glows, blurred blobs and line art; a globe ringed by glassy arc sliders; outlined rounded isometric cards with small outlined label chips on leader lines; a gradient slab; "User Research" gradient pill bars split by a marker with a small triangle, big thin numbers with a grey %, a green chip):

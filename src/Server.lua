@@ -3656,8 +3656,8 @@ function scene.tutorialActive(p)
 end
 -- (Owner, Dec 6: "exiting the tutorial and getting all drones back should
 -- unlock 4 dig layers".) Leaving the intro (the Tutorial button again, or
--- RESET) gives every dig tool, so you dig all four layers (the Core Borer's
--- depth 4; the two below owned too, so the shop does not sell them).
+-- RESET) gives every More Power, so you dig all four layers (the Expert
+-- Shop's depth 4; the two below owned too, so no shop sells them).
 scene.ALL_LAYERS={'dig1','dig2','dig3'}
 function scene.unlockAllLayers(profile)
  profile.gear=type(profile.gear)=='table' and profile.gear or {}
@@ -8186,7 +8186,13 @@ function scene.digShovel(p,payload)
  if (cube.fixed and cube.fixed[id]) or (cube.sealed and cube.sealed[id]) or dig.geodes[id] then return end
  -- Deep Dig (Shops.GEAR 'depth'): no deeper than you have bought.
  if cube.cells[id].layer>Shops.gearValue(data(p),'depth') then
-  if now-(p.depthToldAt or -10)>4 then p.depthToldAt=now;notice(p,scene.introStep(p) and 'Too deep for now. Dig the top layer.' or 'Too deep. Buy a dig tool at the Basic Shop.') end
+  -- (Names the shop whose More Power is next: Shops.depthNext.)
+  if now-(p.depthToldAt or -10)>4 then
+   p.depthToldAt=now
+   local nextPower=Shops.depthNext(data(p))
+   local st=nextPower and Shops.STORE_BY_ID[nextPower.store]
+   notice(p,scene.introStep(p) and 'Too deep for now. Dig the top layer.' or st and ('Too deep. More Power at the '..st.title..' digs another layer.') or 'Too deep.')
+  end
   return
  end
  -- Only rock you can reach from where you stand (not the floor of a deep pit).

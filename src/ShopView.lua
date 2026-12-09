@@ -222,6 +222,79 @@ local function chip(parent,size,color,rock,z)
  return holder,sq,ink
 end
 V.chip=chip
+-- More Power (Shops.THINGS dig1..dig3; owner, Dec 8: one per shop, "just
+-- call it more power (and say another layer)"; Dec 8 before: "an important
+-- upgrade that should be visually unique in the shop, but still in the
+-- shop"). It is the one thing on a shelf that shows the ground itself: a
+-- cut-away of the dig's layers, top to bottom, in their own colours
+-- (DigCube's ramp at full strength, so they read on a coloured card). The
+-- layers you can dig are solid, the one this opens has an ink rim, the
+-- ones below are faint. On a pale plate with a hairline, nothing glowing.
+local RAMP={{238,208,142},{242,170,92},{228,122,86},{216,106,130},{180,110,192},{122,126,216},{88,162,216},{80,184,168}}
+local function layerColors(dig)
+ local n=dig and dig.LAYERS or 4
+ local hues=dig and dig.LAYER_HUES or RAMP
+ local span=math.max(2,math.min(#hues,dig and dig.LAYER_SPAN or #RAMP))
+ local out={}
+ for L=1,n do
+  local f=1+((L-1)/math.max(1,n-1))*(span-1)
+  local i=math.min(span-1,math.floor(f));local t=f-i
+  local a,b=hues[i],hues[i+1]
+  out[L]=Color3.fromRGB(a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t)
+ end
+ return out
+end
+-- o: {size (px), position, anchor, z, pad, gap, numbers (tiny layer numbers),
+-- dig (DigCube, for the colours)}. Returns {root, paint(have, give, owned), pop(L)}.
+local function strata(parent,o)
+ local Flat=Shops.Flat
+ local colors=layerColors(o.dig)
+ local n=#colors
+ local w,h=o.size.X,o.size.Y
+ local pad,gap=o.pad or 6,o.gap or 4
+ local root=Instance.new('Frame');root.Name='Layers';root.BorderSizePixel=0;root.ZIndex=o.z
+ root.Size=UDim2.fromOffset(w,h);root.Position=o.position or UDim2.new();root.AnchorPoint=o.anchor or Vector2.zero
+ root.BackgroundColor3=Color3.fromRGB(246,242,236)
+ Flat.round(root,math.max(6,math.floor(math.min(w,h)*.18)));Flat.hairline(root,o.line or 2)
+ local bh=(h-pad*2-gap*(n-1))/n
+ local bands={}
+ for L=1,n do
+  local b=Instance.new('Frame');b.Name='Layer'..L;b.BorderSizePixel=0;b.ZIndex=o.z+1
+  b.Position=UDim2.fromOffset(pad,pad+(L-1)*(bh+gap));b.Size=UDim2.fromOffset(w-pad*2,bh)
+  b.BackgroundColor3=colors[L]
+  Flat.round(b,math.max(3,math.floor(math.min(bh,w)*.32)))
+  local rim=Flat.hairline(b,1,Flat.INK,.55)
+  local s=Instance.new('UIScale');s.Parent=b
+  local num
+  if o.numbers then
+   num=Flat.text(b,tostring(L),Flat.SIZE.tiny+3,Flat.INK,{Name='Number',ZIndex=o.z+2,Size=UDim2.fromScale(1,1),
+    TextXAlignment=Enum.TextXAlignment.Center,FontFace=Flat.SANS_BOLD})
+  end
+  b.Parent=root
+  bands[L]={frame=b,rim=rim,scale=s,num=num}
+ end
+ local self={root=root}
+ -- have: the layers you can dig now; give: what this thing digs to;
+ -- owned: it is yours (nothing to point at).
+ function self.paint(have,give,owned)
+  for L,band in ipairs(bands) do
+   local open=L<=have or (owned and L<=give)
+   local new=not owned and L>have and L<=give
+   band.frame.BackgroundTransparency=(open or new) and 0 or .68
+   band.rim.Thickness=new and (o.rim or 3) or 1
+   band.rim.Transparency=new and 0 or (open and .55 or .8)
+   if band.num then band.num.TextTransparency=(open or new) and .25 or .7 end
+  end
+ end
+ function self.pop(L)
+  local band=bands[L];if not band then return end
+  band.scale.Scale=1.35
+  game:GetService('TweenService'):Create(band.scale,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+ end
+ root.Parent=parent
+ return self
+end
+V.strata=strata
 
 ------------------------------------------------------------------ the things
 -- Each thing as a little model of what it is (ShopArt: a pod, a tank with
@@ -242,7 +315,7 @@ end
 -- What each kind of thing does, in a few plain words.
 local DOES={Pickaxe='Break rock in fewer hits',Vacuum='Sucks up loose rock',Filter='More dust from geodes and meteor rock',Backpack='Carry more before you sell',
  Boots='Walk faster',['Drill bits']='Your drones dig faster',Rotors='Your drones fly faster',Scanner='Every sale pays more',
- Tether='Tether gems from further away',Beacons='Your drones dig a wider patch',['Dig tool']='Dig deeper down',
+ Tether='Tether gems from further away',Beacons='Your drones dig a wider patch',['Dig tool']='Deeper rock pays more',
  Javelin='Throw it and your drones start first'}
 local SHAPES={one='Breaks one cell',cross='Breaks a cross of 5',ring='Breaks a ring of 9',wide='Breaks two rings'}
 local function num(n)
@@ -354,6 +427,12 @@ function V.gear(o)
  Flat.round(flash,STAGE_R)
  local count=words(stage,'',22,{Name='Count',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,1),
   Position=UDim2.new(.5,0,1,-22),Size=UDim2.fromOffset(200,26),TextColor3=INK,TextTransparency=.35,ZIndex=9})
+ -- More Power's cut-away of the layers, down the stage's right side
+ -- (strata); the thing stands to its left.
+ local GAUGE_W=72
+ local stageLayers=strata(stage,{size=Vector2.new(GAUGE_W,SH-120),anchor=Vector2.new(1,.5),position=UDim2.new(1,-22,.5,-6),z=8,pad=8,gap=7,numbers=true,dig=o.dig})
+ stageLayers.root.Visible=false
+ local function isPower(e) return e and e.slot=='Dig tool' end
  -- The arrows either side of the stage.
  local function arrow(dir)
   local b=Flat.button(panel,{size=UDim2.fromOffset(56,112),color=FC.soot,mesh='dusk',depth=true,pattern=false,onClick=function() self:step(dir) end})
@@ -450,6 +529,7 @@ function V.gear(o)
    row.dim.BackgroundTransparency=(st=='worse' or (st=='own')) and .55 or 1
    local price=Shops.gearPrice(row.entry,Shops.gearLevel(p,row.entry.id))
    row.price.Text=(st=='use' and 'IN USE') or (st=='own' and 'OWNED') or Flat.money(price)
+   if row.layers then row.layers.paint(Shops.gearValue(p,'depth'),row.entry.give,st=='use' or st=='own') end
    -- (Its recipe too, a square of each dust's colour, while it is still
    -- to buy: solid once you have enough of it.)
    if row.dust then
@@ -472,7 +552,9 @@ function V.gear(o)
   stage.BackgroundColor3=color
   -- (Its border, side and dots take the card's colour.)
   if self.stageColor~=color then self.stageColor=color;Flat.depth(stage,{color=color,tile=190,dots=.5,radius=STAGE_R,line=2}) end
-  kind.Text=string.upper(e.slot or '')
+  kind.Text=isPower(e) and 'ANOTHER LAYER' or string.upper(e.slot or '')
+  stageLayers.root.Visible=isPower(e)
+  if isPower(e) then stageLayers.paint(Shops.gearValue(p,'depth'),e.give,st=='use' or st=='own') end
   name.Text=e.title
   does.Text=DOES[e.slot or ''] or (e.blurb or '')
   stamp.Text=(st=='use' and 'IN USE') or (st=='own' and 'OWNED') or ''
@@ -530,11 +612,20 @@ function V.gear(o)
     note.Text='Takes the dust shown, and the money'
    end
   end
-  if view and self.shown~=e.id then self.shown=e.id;stand(Bay,view,e) end
+  if view and self.shown~=e.id then
+   self.shown=e.id
+   -- (More Power stands left of its cut-away.)
+   local vw=isPower(e) and SW-56-GAUGE_W-8 or SW-56
+   view.holder.Size=UDim2.fromOffset(vw,SH-84);view.aspect=vw/(SH-84)
+   stand(Bay,view,e)
+  end
   if celebrate then self:celebrate() end
  end
  function self:celebrate()
   flash.BackgroundTransparency=.1;tween(flash,.7,{BackgroundTransparency=1})
+  -- (More Power: the layer it opened drops into place.)
+  local row=current()
+  if row and isPower(row.entry) then stageLayers.pop(row.entry.give) end
   stamp.TextSize=60;tween(stamp,.35,{TextSize=30},Enum.EasingStyle.Back)
   if o.audio then o.audio:play('sale_gem',nil,{level=.55});task.delay(.1,function() o.audio:play('sale_credit',nil,{level=.55}) end) end
  end
@@ -548,7 +639,7 @@ function V.gear(o)
   -- Keep the picked tile in sight.
   local row=self.rows[i]
   local x=counter.CanvasPosition.X
-  if row.x<x+8 then x=row.x-24 elseif row.x+TILE>x+W-8 then x=row.x+TILE-W+24 end
+  if row.x<x+8 then x=row.x-24 elseif row.x+row.w>x+W-8 then x=row.x+row.w-W+24 end
   tween(counter,.25,{CanvasPosition=Vector2.new(math.max(0,x),0)})
   if not quiet and o.audio then o.audio:play('click') end
  end
@@ -580,13 +671,17 @@ function V.gear(o)
   self:paint(p,false)
  end
  local function buildTile(e,i,x)
-  local tile=fnew('TextButton',counter,{Name=e.id,Text='',AutoButtonColor=false,Position=UDim2.fromOffset(x,10),Size=UDim2.fromOffset(TILE,TILE),
+  -- (More Power is twice as wide: the thing, then its cut-away of the layers.)
+  local wide=isPower(e)
+  local TW=wide and TILE*2+8 or TILE
+  local tile=fnew('TextButton',counter,{Name=e.id,Text='',AutoButtonColor=false,Position=UDim2.fromOffset(x,10),Size=UDim2.fromOffset(TW,TILE),
    BackgroundColor3=rgb(e.color or {200,200,200}),ZIndex=5,Selectable=true})
   Flat.round(tile,18)
   Flat.vivid(tile,rgb(e.color or {200,200,200}),true)
-  local row={entry=e,tile=tile,x=x}
+  local row={entry=e,tile=tile,x=x,w=TW}
   row.view=Bay and Bay.viewport(tile,6,{Name='Thing',Position=UDim2.fromOffset(6,2),Size=UDim2.fromOffset(TILE-12,TILE-26)}) or nil
   if row.view then row.view.aspect=(TILE-12)/(TILE-26);stand(Bay,row.view,e) end
+  if wide then row.layers=strata(tile,{size=Vector2.new(TW-TILE-6,TILE-30),position=UDim2.fromOffset(TILE-2,8),z=8,pad=5,gap=3,line=1.5,rim=2,dig=o.dig}) end
   row.price=words(tile,'',18,{Name='Price',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
    Position=UDim2.new(0,0,1,-2),Size=UDim2.new(1,0,0,20),ZIndex=8})
   row.dim=fnew('Frame',tile,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=9,Active=false})
@@ -636,8 +731,9 @@ function V.gear(o)
    local slot=e.slot or ''
    if lastSlot and slot~=lastSlot then x+=16 end
    lastSlot=slot
-   table.insert(self.rows,buildTile(e,#self.rows+1,x))
-   x+=TILE+8
+   local row=buildTile(e,#self.rows+1,x)
+   table.insert(self.rows,row)
+   x+=row.w+8
   end
   counter.CanvasSize=UDim2.fromOffset(x+4,0)
   layout()

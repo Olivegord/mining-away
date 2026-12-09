@@ -914,7 +914,7 @@ end
 -- The Gear Shop (ShopView.gear) is its own screen above the HUD; kept on
 -- ShopView so it costs no new local (the client bundle is at Luau's limit).
 ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=soundscape,
- bay=Presentation.Bay,
+ bay=Presentation.Bay,dig=DigCubeView.DigCube,
  profile=function() return profile end,
  root=function() return player.Character and player.Character:FindFirstChild('HumanoidRootPart') end,
  -- The shop's station part (Shops.STORES; the Basic and Advanced ones are the old Quartz and Crew stands).

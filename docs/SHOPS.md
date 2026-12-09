@@ -50,7 +50,7 @@ Each shelf (`Shops.shelf`) is sorted like Bee Swarm's: by slot, then price. The 
 | Scanner (sale bonus) | Pocket Scanner +20%, Ore Scanner +50% | Laser Gauge +90%, Assay Kit +130% | Spectrometer +180%, Assay Lab +230% | Prism Scanner +300%, Star Appraiser +400% |
 | Tether (gem rope) | Tether Reel 21 | Mag Tether 26 | Grapple Line 31 | Star Tether 36 |
 | Beacons (crew patch) | Survey Beacons 56 | Holo Flags 72 | Wide Claim 88 | Grand Claim 96 |
-| Dig tool (depth) | Plasma Spade 2, Shaft Drill 3 | Core Borer 4 | | |
+| More Power (depth; slot `Dig tool`) | 2 layers, $150 | 3 layers, $2,400 | all 4, $100,000 | |
 | Javelin | | Javelin Pickaxe | | |
 
 Shells (vacuum, seller, charger, research) stay at the Stock Shop.
@@ -60,6 +60,7 @@ Shells (vacuum, seller, charger, research) stay at the Stock Shop.
 - A thing is one purchase (`Gear` level 1). In a slot the best owned is used (`Shops.current`, `lineBest`, `gearValue`), whatever order they were bought in. The shelf says "Power 2x → 3x", IN USE, OWNED, or faint "yours is better".
 - The server sells only what that shop sells, only at that shop's station, and only if your drones have opened it (`Shops.buyGear` `store`, `drones`; `scene.buyGear`).
 - No gear shop sells a drone (owner, Dec 6: "no buying drones in these shops"). The `crew` ladder is hidden (`hidden=true`; saved levels still count); a drone is bought at the Shell Shop (`ball`, growth 1.8).
+- **More Power** (owner, Dec 8: "these should be like one per shop. not 2 in the first shop! just call it more power (and say another layer)"): digging deeper is one thing per shop, all named More Power (ids `dig1`–`dig3` kept). The dig is 4 layers, so the Master Shop has none. It is the one thing on a shelf drawn apart: a tile twice as wide with a small cut-away of the four layers in their own colours (the ones you can dig solid, the one it opens with an ink rim, the ones below faint), and on the stage the same cut-away down the right side, ANOTHER LAYER over the name, "Deeper rock pays more". Buying it drops the new layer into place (`ShopView` `strata`). The "Too deep" notice names the shop whose More Power is next (`Shops.depthNext`).
 - Every thing's model is in `src/ShopArt.lua` (`Art.model(e)`, by slot and id), shown standing still (`Art.angle`, `Art.tilt`): no viewport turns.
 - **Saves**: the old ladders (Sharp Drills, Appraiser, Big Backpack, Long Nozzle, Wide Mouth, Long Rope, Fast Rotors, Big Plots, Deep Dig) are off the shelves but their saved levels still count: each stat is the better of the saved ladder level and the best thing owned. Pickaxe and boots ids (`pick1`–`pick10`, `boots1`–`boots6`) are unchanged.
 

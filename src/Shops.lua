@@ -314,7 +314,8 @@ S.STORES={
 S.STORE_BY_ID={};for i,st in ipairs(S.STORES) do st.index=i;S.STORE_BY_ID[st.id]=st end
 -- What a slot is called on the shelf, in shelf order.
 -- (Blind playtest, Dec 5: the second order says "Buy a Trench Spade" and it was the
--- last cell of the Basic Shop, below the fold: dig tools sit right after the pickaxes.)
+-- last cell of the Basic Shop, below the fold: dig tools, now More Power, sit right
+-- after the pickaxes.)
 -- (Owner, Dec 6: "the upgrades and models are futuristic! dont do model
 -- vacuums. do like vacuum cell ... or like magnetic boots"; "the scale and
 -- lassos make no sense, along with magnifiying glass. like why are they old
@@ -410,10 +411,18 @@ S.THINGS={
  thing('stakes2','Advanced','Beacons','Holo Flags',4000,'plot',{plot=72},{226,75,112},'plot','Plot',' studs','Crew patch 72 studs'),
  thing('stakes3','Expert','Beacons','Wide Claim',600000,'plot',{plot=88},{89,150,234},'plot','Plot',' studs','Crew patch 88 studs'),
  thing('stakes4','Master','Beacons','Grand Claim',30000000,'plot',{plot=96},{255,230,90},'plot','Plot',' studs','Crew patch 96 studs'),
- -- Dig tools: dig one layer deeper (was Deep Dig).
- thing('dig1','Basic','Dig tool','Plasma Spade',150,'depth',{depth=2},{255,150,60},'drill','Depth',' layers','Dig 2 layers down'),
- thing('dig2','Basic','Dig tool','Shaft Drill',600,'depth',{depth=3},{226,120,60},'drill','Depth',' layers','Dig 3 layers down'),
- thing('dig3','Advanced','Dig tool','Core Borer',2400,'depth',{depth=4},{200,90,60},'drill','Depth',' layers','Dig all 4 layers'),
+ -- More Power: another layer down (was Deep Dig, then the Plasma Spade,
+ -- Shaft Drill and Core Borer). (Owner, Dec 8: "these should be like one
+ -- per shop. not 2 in the first shop! just call it more power (and say
+ -- another layer)".) One in each shop that has a layer left to open: the
+ -- dig is 4 layers (DigCube.LAYERS), so Basic opens the 2nd, Advanced the
+ -- 3rd, Expert the bottom, and the Master Shop has none. Ids are kept
+ -- (saves hold them; scene.ALL_LAYERS gives all three leaving the intro).
+ -- The shelf draws them apart from everything else (ShopView: a wide tile
+ -- and a cut-away of the layers).
+ thing('dig1','Basic','Dig tool','More Power',150,'depth',{depth=2},{255,150,60},'drill','Depth',' layers','Another layer: dig 2 down'),
+ thing('dig2','Advanced','Dig tool','More Power',2400,'depth',{depth=3},{226,120,60},'drill','Depth',' layers','Another layer: dig 3 down'),
+ thing('dig3','Expert','Dig tool','More Power',100000,'depth',{depth=4},{200,90,60},'drill','Depth',' layers','Another layer: dig all 4'),
 }
 local SHAPE_WORD={one='one cell',cross='a cross',ring='a ring',wide='two rings'}
 S.LINES={pick={},boots={}}
@@ -626,6 +635,13 @@ function S.gearValue(p,id)
  local e=S.GEAR_BY_ID[id];local v=e.value(math.min(e.max,S.gearLevel(p,id)))
  for _,t in ipairs(S.GIVERS[id] or {}) do if S.gearLevel(p,t.id)>=1 and t.gives[id]>v then v=t.gives[id] end end
  return v
+end
+-- The next More Power (S.THINGS dig1..dig3) for someone: the first that
+-- digs deeper than they can now (nil once they reach the bottom).
+function S.depthNext(p)
+ local have=S.gearValue(p,'depth')
+ for _,e in ipairs(S.GIVERS.depth or {}) do if e.give>have then return e end end
+ return nil
 end
 function S.validateGear(g)
  if g==nil then return true end
