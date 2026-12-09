@@ -5,6 +5,28 @@ local RS=game:GetService('ReplicatedStorage')
 local RunService=game:GetService('RunService')
 local Http=game:GetService('HttpService')
 local Debris=game:GetService('Debris')
+-- Soft shutdown, the holding side (release audit, Dec 1: "an update kicks everyone").
+-- When the game is updated, BindToClose (at the end of this script) sends everyone to
+-- one reserved server instead of kicking them. That server is this script too: it loads
+-- no profile (the old server is still saving and unlocking them) and sends everyone back
+-- to a public server of the new version after a short wait. The game reserves servers for
+-- nothing else, and a player's paid private server has an owner, so this test is enough.
+do
+ if game.PrivateServerId~='' and game.PrivateServerOwnerId==0 and not RunService:IsStudio() then
+  local Teleport=game:GetService('TeleportService')
+  local function back(pl)
+   task.wait(4) -- (lets the old server finish saving before the new one asks for the save)
+   for attempt=1,5 do
+    if pl.Parent~=Players then return end
+    if pcall(Teleport.TeleportAsync,Teleport,game.PlaceId,{pl}) then return end
+    task.wait(2*attempt)
+   end
+  end
+  Players.PlayerAdded:Connect(function(pl) task.spawn(back,pl) end)
+  for _,pl in ipairs(Players:GetPlayers()) do task.spawn(back,pl) end
+  return
+ end
+end
 local RoleConfig: any,RoleEffects: any,DiscoveryService: any=DroneConfig,DroneRoleEffects,MiningDiscoveries
 local C: any,R: any=Config,Rules
 local Pro: any,Ca: any=Profile,Cards
@@ -12598,6 +12620,16 @@ do
  end
 end
 game:BindToClose(function()
+ -- Soft shutdown, the sending side: on an update everyone waits a moment in one reserved
+ -- server (the holding side at the top of this script) and comes back to the new version,
+ -- instead of being kicked. Leaving through the teleport saves them as any leave does.
+ if not inStudio and #Players:GetPlayers()>0 then
+  pcall(function()
+   local Teleport=game:GetService('TeleportService')
+   local options=Instance.new('TeleportOptions');options.ShouldReserveServer=true
+   Teleport:TeleportAsync(game.PlaceId,Players:GetPlayers(),options)
+  end)
+ end
  local pending=0
  for _,p in pairs(profiles) do pending=pending+1;task.spawn(function() removePlayer(p.player);pending=pending-1 end) end
  local deadline=os.clock()+25;while pending>0 and os.clock()<deadline do task.wait(.1) end

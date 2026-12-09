@@ -1,3 +1,12 @@
+## December 9 (release check, monetization) — fix what blocks release, find spots for game passes
+
+"is this game ready for release?", then "if not, fix things, and find spots for gamepasses / monetization"
+
+Read:
+
+- Release: fix what stands between the game and players, as code can; list what only the owner can do (the game page, publishing).
+- Monetization: find the spots first (`docs/MONETIZATION.md`). Nothing is sold until the owner picks the passes and creates them on the Creator Dashboard. The rules so far said no Robux purchasing and no paid random packs; this request opens the question, and paid random packs stay out until the owner says otherwise.
+
 ## December 8 (plot decor, Deco Shop) — fill the plots with big decorations, potted plants first, and a rotating deco shop like Grow a Garden's
 
 "brainstorm ideas for what to fill player plots with. get some decorations like potted plants. your main issue with modeling is makign things TOO small and not imposing enough. dont make this mistake for models for deco. also add a rotating deco shop like grow a garden"
