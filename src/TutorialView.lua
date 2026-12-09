@@ -63,6 +63,7 @@ T.BUILDINGS={
  -- (`lab`: the research station, shut until your first formula: MA_LabOpen,
  -- with FIND A FORMULA under its name; owner, Dec 8.)
  {interaction='Research',kiosk='ResearchKiosk',opens=99,lab=true},
+ {interaction='Decor',kiosk='DecorKiosk',opens=99},
 }
 T.GREY=Color3.fromRGB(150,150,154)
 T.GLOW=Color3.fromRGB(255,206,96)

@@ -119,10 +119,10 @@ end
 -- clear. The authored slabs keep their names and move here at the start
 -- (Stands.arrange); the Shield Shop, the Merge Machine and the Research
 -- Station make their own. Degrees, from +X toward +Z.
-Stands.LAYOUT={Sell=-22.5,Research=-67.5,Areas=-112.5,Bay=14.5,Merge=30.5,Stock=59.5,Basic=75.5,Advanced=104.5,Expert=120.5,Master=149.5}
+Stands.LAYOUT={Sell=-22.5,Research=-67.5,Areas=-112.5,Bay=14.5,Merge=30.5,Stock=59.5,Basic=75.5,Advanced=104.5,Expert=120.5,Master=149.5,Decor=165.5}
 -- The second of each pair floats its name higher, so two names never sit
 -- side by side at one height (seen in play, Dec 7: MERGE MACHINE over DRONE BAY).
-Stands.LIFT={Merge=3.5,Basic=3.5,Expert=3.5}
+Stands.LIFT={Merge=3.5,Basic=3.5,Expert=3.5,Decor=3.5}
 function Stands.lift(id) return Stands.LIFT[id] or 0 end
 local SLAB_OF={Basic='VacuumSlab',Advanced='CrewSlab',Expert='PackSlab',Master='PrestigeSlab',Bay='PrinterSlab',Stock='StockSlab'}
 local STAND_OF={VacuumSlab='QuartzWorkshop',CrewSlab='StarShop',PackSlab='PackCounter',PrestigeSlab='PrestigePortal',PrinterSlab='DronePrinter'}
@@ -630,6 +630,60 @@ BUILDINGS.Sell=function(body,both)
  for _,p in ipairs(parts) do if p:IsA('BasePart') and p.Name~='Shell' then p.CanTouch=false end end
  return parts
 end
+-- The Deco Shop (owner, Dec 8: "add a rotating deco shop like grow a
+-- garden"): a pink greenhouse, a box hollow with a wide window over its
+-- counter, a glass gable roof, flower boxes under the window, and growing up
+-- through the roof a blossom tree whose canopy stands twice the house's
+-- height: what it sells, seen from across the deck.
+BUILDINGS.Decor=function(body)
+ local inside=lit(body,.55)
+ local bark=Color3.fromRGB(124,88,62)
+ local glass=Color3.fromRGB(214,240,232)
+ local parts={
+  carve('Shell',{piece(BLOCK,Vector3.new(13,7,10),CFrame.new(0,3.5,0),body)},{
+   piece(BLOCK,Vector3.new(11.8,5.8,8.8),CFrame.new(0,3.5,0),inside),
+   piece(BLOCK,Vector3.new(10,3.6,3),CFrame.new(0,4.3,-4.6),inside),
+  }),
+  piece(BLOCK,Vector3.new(13.8,.6,10.8),CFrame.new(0,7.3,0),BUILD_INK),
+  piece(BLOCK,Vector3.new(10.6,.5,2.2),CFrame.new(0,2.5,-4.6),lit(body,.8)),
+ }
+ -- The glass roof: two slopes meeting on a dark ridge along the front.
+ for _,s in ipairs({-1,1}) do
+  local w=wedge(Vector3.new(13.4,4,5.2),CFrame.new(0,9.6,s*2.6)*CFrame.Angles(0,s<0 and 0 or math.pi,0),glass)
+  w.Material=Enum.Material.Glass;w.Transparency=.45;w.CastShadow=false
+  table.insert(parts,w)
+ end
+ table.insert(parts,piece(BLOCK,Vector3.new(13.8,.5,.5),CFrame.new(0,11.7,0),BUILD_INK))
+ for _,x in ipairs({-6.6,0,6.6}) do
+  table.insert(parts,wedge(Vector3.new(.4,4,5.2),CFrame.new(x,9.6,-2.6),BUILD_INK))
+  table.insert(parts,wedge(Vector3.new(.4,4,5.2),CFrame.new(x,9.6,2.6)*CFrame.Angles(0,math.pi,0),BUILD_INK))
+ end
+ -- The tree, through the roof behind the ridge.
+ table.insert(parts,piece(CYL,Vector3.new(14,2.2,2.2),CFrame.new(1.5,12,2)*UPRIGHT,bark))
+ table.insert(parts,piece(CYL,Vector3.new(6,1.3,1.3),CFrame.new(-1,17,2.6)*CFrame.Angles(0,0,math.rad(-38))*UPRIGHT,bark))
+ table.insert(parts,piece(CYL,Vector3.new(6,1.3,1.3),CFrame.new(4.2,17.4,1.6)*CFrame.Angles(0,0,math.rad(34))*UPRIGHT,bark))
+ local pinks={Color3.fromRGB(255,186,210),Color3.fromRGB(250,160,192),Color3.fromRGB(255,210,226),Color3.fromRGB(240,140,180)}
+ for i,b in ipairs({{1.5,22,2,11},{-3.8,20,2.6,8},{6.6,20.4,1.4,8},{-.6,24.6,3.4,7},{3.6,24,.4,7},{1.2,19,-1.4,7}}) do
+  local ball=piece(BALL,Vector3.one*b[4],CFrame.new(b[1],b[2],b[3]),pinks[i%#pinks+1])
+  ball.CastShadow=false
+  table.insert(parts,ball)
+ end
+ -- Flower boxes under the window, each side of the counter.
+ local flowers={Color3.fromRGB(255,246,240),Color3.fromRGB(255,214,90),Color3.fromRGB(190,150,255),Color3.fromRGB(255,150,190)}
+ for _,x in ipairs({-4.4,4.4}) do
+  table.insert(parts,piece(BLOCK,Vector3.new(3.6,1.4,1.6),CFrame.new(x,1.2,-5.8),bark))
+  table.insert(parts,piece(BLOCK,Vector3.new(3.4,.8,1.4),CFrame.new(x,2.1,-5.8),Color3.fromRGB(76,164,94)))
+  for k=0,2 do table.insert(parts,piece(BALL,Vector3.one*.9,CFrame.new(x-1.1+k*1.1,2.7,-5.8),flowers[(k+(x>0 and 2 or 0))%#flowers+1])) end
+ end
+ -- (Where its name hangs: over the canopy.)
+ local top=piece(BLOCK,Vector3.one*.2,CFrame.new(1.5,29,2),body)
+ top.Name='CanopyTop';top.Transparency=1;top.CastShadow=false
+ table.insert(parts,top)
+ for _,q in ipairs(parts) do
+  if q:IsA('BasePart') then q.CanTouch=false;q.CanCollide=q.Name=='Shell';q.CanQuery=q.CanCollide end
+ end
+ return parts
+end
 Stands.BUILDINGS=BUILDINGS
 -- Puts carved `parts` (made in local space) at `frame` as the model `name`,
 -- replacing one of that name.
@@ -705,6 +759,43 @@ end
 local function atCounter(station,building)
  station.Transparency=1;station.CanCollide=false;station.CastShadow=false
  station.CFrame=building:GetPivot()*CFrame.new(0,station.Size.Y/2,-5)
+end
+-- The Deco Shop (Shops.Decor, DecorView): on its own slab, made here, in
+-- the bay it shares with the Prestige portal (Stands.LAYOUT.Decor).
+-- Interaction 'Decor' opens its shelf, which rolls again every five minutes.
+Stands.DECOR_PINK=Color3.fromRGB(246,140,178)
+function Stands.decorStation(map)
+ for _,name in ipairs({'DecorSlab','DecorStation','DecorKiosk'}) do local old=map:FindFirstChild(name);if old then old:Destroy() end end
+ local like=map:FindFirstChild('StockSlab',true)
+ local slab=Instance.new('Part');slab.Name='DecorSlab';slab.Anchored=true;slab.CanTouch=false
+ slab.TopSurface=Enum.SurfaceType.Smooth;slab.BottomSurface=Enum.SurfaceType.Smooth
+ slab.Size=like and like.Size or Vector3.new(14,.14,14)
+ slab.Color=like and like.Color or Color3.fromRGB(222,213,194);slab.Material=like and like.Material or Enum.Material.SmoothPlastic
+ local y=like and like.Position.Y or 4.1
+ local a=math.rad(Stands.LAYOUT.Decor)
+ slab.CFrame=CFrame.lookAt(Vector3.new(math.cos(a)*85,y,math.sin(a)*85),Vector3.new(0,y,0))
+ slab.Parent=map
+ local top=slab.Position.Y+slab.Size.Y/2
+ local station=Instance.new('Part');station.Name='DecorStation';station.Anchored=true;station.CanCollide=true;station.CanTouch=false
+ station.Material=Enum.Material.SmoothPlastic;station.Color=Stands.DECOR_PINK;station.Size=Vector3.new(6,3,4)
+ station.TopSurface=Enum.SurfaceType.Smooth;station.BottomSurface=Enum.SurfaceType.Smooth
+ station.CFrame=CFrame.lookAt(Vector3.new(slab.Position.X,top+1.5,slab.Position.Z),Vector3.new(0,top+1.5,0))
+ station:SetAttribute('Interaction','Decor')
+ local prompt=Instance.new('ProximityPrompt')
+ prompt.ActionText='Open';prompt.ObjectText='Deco Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=13
+ prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.GamepadKeyCode=Enum.KeyCode.ButtonX;prompt.RequiresLineOfSight=false;prompt.Enabled=true
+ prompt.Parent=station
+ local board=nameBoard(station,'DECO SHOP',12+Stands.lift('Decor'),Stands.DECOR_PINK:Lerp(Color3.new(1,1,1),.25))
+ station.Parent=map
+ task.spawn(function()
+  local building=Stands.building(map,'Decor',slab,Stands.DECOR_PINK)
+  if building and station.Parent then
+   atCounter(station,building)
+   local canopy=building:FindFirstChild('CanopyTop')
+   if canopy then board.Adornee=canopy;board.StudsOffsetWorldSpace=Vector3.new(0,1.5+Stands.lift('Decor'),0) end
+  end
+ end)
+ return station
 end
 storeKiosks=function(map,stations)
  for _,st in ipairs(Shops.STORES) do

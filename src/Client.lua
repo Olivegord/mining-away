@@ -583,7 +583,7 @@ local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),pa
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
 local function inspectingFleet() return fleetView and fleetView:isOpen() end
-local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) or (ShopView.daily~=nil and ShopView.daily:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) end
+local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) or (ShopView.daily~=nil and ShopView.daily:isOpen()) or (ShopView.decor~=nil and ShopView.decor:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) end
 Shops.Flat.promptsHidden=menusVisible -- (no key squares drawn over an open screen: Flat)
 local selectorView=SelectorView.new({world=world,player=player,parent=localFX,command=command,profile=function() return profile end,
  reducedMotion=CrystalImpactView.reducedMotion,
@@ -973,6 +973,23 @@ do
   end})
  if not ok then warn('[Daily] '..tostring(err)) else ShopView.daily=err end
 end
+-- The Deco Shop and building on your plot (Presentation.DecorShop,
+-- Shops.Decor; owner, Dec 8). Kept on ShopView too (no new local).
+do
+ local ok,err=pcall(Presentation.DecorShop.new,{parent=player:WaitForChild('PlayerGui'),player=player,audio=soundscape,
+  bay=Presentation.Bay,world=world,
+  profile=function() return profile end,
+  root=function() return player.Character and player.Character:FindFirstChild('HumanoidRootPart') end,
+  station=function() return world.Map:FindFirstChild('DecorStation') end,
+  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
+  onVisibility=function() syncModalTouch() end,
+  buy=function(id,round)
+   if not profile or not profile.run or profile.pendingTransaction then return false end
+   command:FireServer('BuyDecor',{txId=tx(),runId=profile.run.id,id=id,round=round});return true
+  end,
+  fire=function(action,payload) command:FireServer(action,payload) end})
+ if not ok then warn('[Decor] '..tostring(err)) else ShopView.decor=err end
+end
 -- The drone bay (Presentation.Bay, DroneBayView): your drones, their shells
 -- and gadgets, and the backpack. Kept on ShopView too (no new local).
 ShopView.bay=Presentation.Bay.new({parent=player:WaitForChild('PlayerGui'),hud=safeRoot,localFX=localFX,net=command.Parent,
@@ -1261,6 +1278,7 @@ do
   if ShopView.stockShop then ShopView.stockShop:update(p) end
   if ShopView.areaShop then ShopView.areaShop:update(p) end
   if ShopView.daily then ShopView.daily:update(p) end
+  if ShopView.decor then ShopView.decor:update(p) end
   if pickupView.sales then pickupView.sales:receiveProfile(p) end
   if changedRun then closeFleetInspection(false) end
   local access={p.run.id}
@@ -2431,6 +2449,8 @@ tacticalHUD.menuCalls={music=function() soundscape:pressSoundButton() end,
  musicOn=function() return not soundscape.allMuted and not soundscape.musicMuted end,
  bay=function() if not menusVisible() then ShopView.bay:openBay(nil,true) end end,
  daily=function() if ShopView.daily and not menusVisible() then ShopView.daily:open() end end,
+ decor=function() if ShopView.decor and (ShopView.decor.building or not menusVisible()) then ShopView.decor:toggleBuilding() end end,
+ decorOn=function() return ShopView.decor~=nil and ShopView.decor.building==true end,
  dailyReady=function() return ShopView.daily~=nil and ShopView.daily.ready() end,
  tutorial=function() command:FireServer('Tutorial') end,
  loadout=function() command:FireServer('DefaultLoadout') end,
@@ -2578,6 +2598,7 @@ local function stationAction(station)
  elseif kind=='Bay' then return function() ShopView.bay:openBay(station) end
  elseif kind=='Research' then return function() ShopView.lab:openLab(station) end
  elseif kind=='Stock' then return function() ShopView.stockShop:open() end
+ elseif kind=='Decor' then return function() if ShopView.decor then ShopView.decor:open() end end
  elseif kind=='Areas' then return function() ShopView.areaShop:open() end
  elseif kind=='Printer' then return function() logisticsView:toggle() end,'Drone yard','Manage your permanent fleet and transport','Browse'
  elseif kind=='Prestige' then return openPrestige,'Prestige','Keep your drones · gain permanent mining power','Review'

@@ -1242,6 +1242,12 @@ do
  local ok,station=pcall(ShopStands.researchStation,scene.map)
  if ok and station then scene.labStation=station else warn('[Research Station] '..tostring(station)) end
 end
+-- The Deco Shop (owner, Dec 8; Shops.Decor, DecorView): a pink greenhouse
+-- in the hub with a blossom tree through its roof (ShopStands.decorStation).
+do
+ local ok,station=pcall(ShopStands.decorStation,scene.map)
+ if ok and station then scene.decorStation=station else warn('[Deco Shop] '..tostring(station)) end
+end
 if scene.converter then task.spawn(ShopStands.sellKiosk,scene.map,scene.converter) end
 -- The Roller (owner, Dec 6: "this will replace the hoverboard"; Shops.RollerMount):
 -- a body wearing a Roller shell gives you a big ball to ride that rolls
@@ -3763,7 +3769,7 @@ function scene.introStep(p)
  if type(step)~='number' or step>=Pro.TUTORIAL_DONE then return nil end
  return step
 end
-scene.INTRO_OPENS={sell=2,stock=3,bay=5,items=6} -- (Dec 6: the drone and its shell are both bought at the shell shop, steps 3 and 4; the bay opens to put it on, step 5)
+scene.INTRO_OPENS={sell=2,stock=3,bay=5,items=6,decor=99} -- (Dec 6: the drone and its shell are both bought at the shell shop, steps 3 and 4; the bay opens to put it on, step 5)
 function scene.introOpen(p,what)
  local step=scene.introStep(p)
  if not step then return true end
@@ -4822,7 +4828,7 @@ function scene.claimPlot(p)
    scene.plotSign(plot)
    p.plot=plot
    p.player:SetAttribute('MA_Plot',plot:GetAttribute('PlotIndex'))
-   p.displaySig=nil
+   p.displaySig=nil;p.decorSig=nil;p.printSlots=nil
    return plot
   end
  end
@@ -4835,9 +4841,10 @@ function scene.releasePlot(p)
   scene.plotSign(plot)
   Config.PlotDisplays.clear(plot)
   local printers=plot:FindFirstChild('Printers');if printers then printers:Destroy() end
+  local decor=plot:FindFirstChild('Decor');if decor then decor:Destroy() end
   p.printerCount=nil
  end
- p.displaySig=nil
+ p.displaySig=nil;p.decorSig=nil;p.printSlots=nil
  if p.player.Parent then p.player:SetAttribute('MA_Plot',nil) end
 end
 -- Plot displays (owner, Dec 3: "in plots there should be like displays that
@@ -10505,6 +10512,103 @@ function scene.buyStock(p,payload)
   p.publishDirty=true
  end)
 end
+-- The Deco Shop (Shops.Decor; owner, Dec 8: "add a rotating deco shop like
+-- grow a garden"): one thing off this round's shelf, into your decor box.
+function scene.buyDecor(p,payload)
+ if not validPayload(payload) or payload.runId~=data(p).run.id then return end
+ local item=type(payload.id)=='string' and Shops.Decor.BY_ID[payload.id]
+ if not item then return end
+ if not scene.introOpen(p,'decor') then notice(p,'Not yet');return end
+ if not atStation(p,scene.decorStation,20) then notice(p,'Visit the Deco Shop.');return end
+ local round=Shops.Decor.round(os.time())
+ transact(p,'decor:'..payload.txId,function(copy)
+  local ok,result=Shops.Decor.buy(copy,payload.id,round,payload.round,payload.txId,payload.runId)
+  if ok then return result end;return nil,result
+ end,function(result)
+  notice(p,result.name..' is in your decor box. Place it on your plot')
+  p.player:SetAttribute('MA_DecorBought',result.id..':'..os.clock())
+  refreshStats(p)
+  p.publishDirty=true
+ end)
+end
+-- Standing a thing from your box on your plot, or picking one up (the
+-- client's build mode, DecorView). Only on your own plot, while you are on
+-- or by it; saved with the profile.
+function scene.decorReady(p,payload)
+ if type(payload)~='table' or p.leaving or p.busy or not p.session then return false end
+ local plot=p.plot
+ if not plot or not plot.Parent or plot:GetAttribute('Owner')~=p.player.UserId then notice(p,'You need a plot');return false end
+ local now=os.clock()
+ if p.decorAt and now-p.decorAt<.15 then return false end
+ p.decorAt=now
+ local c=Config.PlotDisplays.frame(plot)
+ local hr=characterRoot(p)
+ if not (c and hr) or Vector3.new(hr.Position.X-c.X,0,hr.Position.Z-c.Z).Magnitude>90 then notice(p,'Go to your plot');return false end
+ return true
+end
+function scene.placeDecor(p,payload)
+ if not scene.decorReady(p,payload) then return end
+ local ok,why=Shops.Decor.place(data(p),payload.id,tonumber(payload.x),tonumber(payload.z),tonumber(payload.yaw))
+ if not ok then notice(p,why);return end
+ p.dirty=true;p.publishDirty=true
+ scene.decorStep(p)
+end
+function scene.pickDecor(p,payload)
+ if not scene.decorReady(p,payload) then return end
+ local ok,why=Shops.Decor.pick(data(p),tonumber(payload.k))
+ if not ok then notice(p,why);return end
+ p.dirty=true;p.publishDirty=true
+ scene.decorStep(p)
+end
+-- What stands on your plot (Shops.Decor.build): a Decor folder on it, each
+-- thing a model named by its key, rebuilt only when it moves or changes.
+function scene.decorStep(p)
+ local plot=p.plot
+ if not plot or not plot.Parent or plot:GetAttribute('Owner')~=p.player.UserId or not p.session then return end
+ local s=Shops.Decor.state(data(p))
+ local sig=Shops.Decor.signature(s.placed)
+ local folder=plot:FindFirstChild('Decor')
+ if p.decorSig==sig and folder then return end
+ p.decorSig=sig;p.printSlots=nil
+ local frame=Shops.Decor.frame(plot)
+ if not frame then return end
+ if not folder then folder=Instance.new('Folder');folder.Name='Decor';folder.Parent=plot end
+ folder:SetAttribute('Owner',p.player.UserId);folder:SetAttribute('Floor',scene.plotFloor())
+ local want={}
+ for _,e in ipairs(s.placed) do
+  local name=tostring(e.k)
+  local line=e.id..':'..e.x..':'..e.z..':'..e.yaw
+  want[name]=true
+  local m=folder:FindFirstChild(name)
+  if m and m:GetAttribute('Line')~=line then m:Destroy();m=nil end
+  if not m then
+   local ok,built=pcall(Shops.Decor.build,e.id)
+   if ok and built then
+    built.Name=name
+    built:SetAttribute('Line',line);built:SetAttribute('DecorKey',e.k)
+    built:PivotTo(Shops.Decor.cframe(frame,scene.plotFloor(),e.x,e.z,e.yaw))
+    built.Parent=folder
+   elseif not ok then warn('[Decor] '..tostring(built)) end
+  end
+ end
+ for _,m in ipairs(folder:GetChildren()) do if not want[m.Name] then m:Destroy() end end
+end
+-- The shelf rolls again every five minutes; a Legendary or Mythic on it is
+-- told to everyone (Grow a Garden's shout for a rare seed in stock).
+task.spawn(function()
+ local seen=Shops.Decor.round(os.time())
+ while true do
+  task.wait(1)
+  local round=Shops.Decor.round(os.time())
+  if round~=seen then
+   seen=round
+   local best=Shops.Decor.highlight(round)
+   if best and best.tier>=5 then
+    for _,q in pairs(profiles) do notice(q,'The Deco Shop has a '..best.name..'!') end
+   end
+  end
+ end
+end)
 -- The daily reward (Shops.Daily; owner, Dec 8): today's day of the row,
 -- claimed from the HUD's DAILY square anywhere, once a day. Saved through
 -- transact like a purchase, so a claim is never lost or paid twice.
@@ -11077,6 +11181,12 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.orderClaim(p,payload)
  elseif action=='BuyStock' then
   scene.buyStock(p,payload)
+ elseif action=='BuyDecor' then
+  scene.buyDecor(p,payload)
+ elseif action=='PlaceDecor' then
+  scene.placeDecor(p,payload)
+ elseif action=='PickDecor' then
+  scene.pickDecor(p,payload)
  elseif action=='UnlockArea' then
   scene.unlockArea(p,payload)
  elseif action=='ClaimDaily' then
@@ -11701,10 +11811,14 @@ function scene.plotFloor()
 end
 function scene.plotWake(p)
  local plot=p.plot
- local c,out=nil,nil
- if plot and plot.Parent then c,out=Config.PlotDisplays.frame(plot) end
+ local c,out,right=nil,nil,nil
+ if plot and plot.Parent then c,out,right=Config.PlotDisplays.frame(plot) end
  if not c then return nil end
- local at=Vector3.new(c.X,scene.plotFloor()+4,c.Z)
+ -- (Not inside something you stood there: the nearest clear spot. Plot-local
+ -- x runs along -right; Shops.Decor.frame.)
+ local x,z=Shops.Decor.freeSpot(Shops.Decor.placedOf(data(p)))
+ local at=c+out*z-right*x
+ at=Vector3.new(at.X,scene.plotFloor()+4,at.Z)
  return CFrame.lookAt(at,at-out)
 end
 function scene.printSpot(p,d)
@@ -11714,16 +11828,28 @@ function scene.printSpot(p,d)
  local index=table.find(p.drones or {},d) or d.slot or 1
  if not c then return (scene.spawnPosition or home)+Vector3.new((index-1)%6*4-10,4,10+math.floor((index-1)/6)*4) end
  local P=scene.PRINT
- local row=math.floor((index-1)/P.row)
- local col=(index-1)%P.row
- local at=c+out*(Config.PlotDisplays.HALF-8-row*P.gap)+right*(-29+col*P.gap)
+ -- (Rows of seven from the far edge, as they always stood, but round
+ -- whatever stands on the plot: Shops.Decor.printerSlots.)
+ local count=#(p.drones or {})
+ local sig=(p.decorSig or '')..'#'..count
+ if not p.printSlots or p.printSlots.sig~=sig then
+  p.printSlots={sig=sig,list=Shops.Decor.printerSlots(Shops.Decor.placedOf(data(p)),math.max(count,index))}
+ end
+ local slot=p.printSlots.list[index]
+ if not slot then
+  local row=math.floor((index-1)/P.row)
+  local col=(index-1)%P.row
+  slot=Vector2.new(29-col*P.gap,Config.PlotDisplays.HALF-8-row*P.gap)
+ end
+ local at=c+out*slot.Y-right*slot.X
  return Vector3.new(at.X,scene.plotFloor()+P.hover,at.Z)
 end
 function scene.printersStep(p)
  local plot=p.plot
  if not plot or not plot.Parent or plot:GetAttribute('Owner')~=p.player.UserId then return end
  local count=#(p.drones or {})
- if p.printerCount==count and plot:FindFirstChild('Printers') then scene.printerLabels(p);return end
+ if p.printerCount==count and p.printerDecor==p.decorSig and plot:FindFirstChild('Printers') then scene.printerLabels(p);return end
+ p.printerDecor=p.decorSig
  if count==0 then local gone=plot:FindFirstChild('Printers');if gone then gone:Destroy() end;p.printerCount=0;return end
  local old=plot:FindFirstChild('Printers');if old then old:Destroy() end
  local c,out=Config.PlotDisplays.frame(plot)
@@ -11946,6 +12072,7 @@ function scene.zoneStep(_dt: number)
    end
   else p.areaTellAt=nil end
   scene.plotDisplayStep(p)
+  scene.decorStep(p)
   scene.printersStep(p)
   local depth=Shops.gearValue(profile,'depth')
   if p.digDepth~=depth then p.digDepth=depth;p.player:SetAttribute('MA_DigDepth',depth) end

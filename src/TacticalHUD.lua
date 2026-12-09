@@ -471,6 +471,16 @@ function HUD.new(refs: any)
    for i=0,3 do F.round(F.block(art,tone,{Position=UDim2.fromOffset(2+(i%2)*14,(i//2)*13),Size=UDim2.fromOffset(10,10)}),3) end
    return nil
   end)
+  -- Decor (owner, Dec 8; Shops.Decor): building on your plot, with what
+  -- you bought at the Deco Shop. A potted plant: a pot and three leaves.
+  add('decor','DECOR','mint',false,function(art,tone)
+   F.round(F.block(art,tone,{Position=UDim2.fromOffset(7,14),Size=UDim2.fromOffset(14,10)}),3)
+   F.round(F.block(art,tone,{Position=UDim2.fromOffset(5,12),Size=UDim2.fromOffset(18,3)}),'pill')
+   F.round(F.block(art,tone,{Position=UDim2.fromOffset(12,1),Size=UDim2.fromOffset(4,11)}),'pill')
+   F.round(F.block(art,tone,{Position=UDim2.fromOffset(4,3),Size=UDim2.fromOffset(9,5),Rotation=30}),'pill')
+   F.round(F.block(art,tone,{Position=UDim2.fromOffset(15,3),Size=UDim2.fromOffset(9,5),Rotation=-30}),'pill')
+   return nil
+  end)
   add('drones','DRONES','aurora',false,function(art,tone)
    local cube=F.block(art,tone,{Position=UDim2.fromOffset(6,10),Size=UDim2.fromOffset(16,13)});F.round(cube,4)
    F.block(cube,Color3.fromRGB(40,200,104),{Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(8,2)})
@@ -2001,7 +2011,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   if intro then self.introSeen=true
   elseif self.introSeen then self.introSeen=nil;self.revealing=true;task.spawn(function() self:revealBay() end) end
   for _,e in ipairs(self.menuButtons) do
-   local gated=e.key=='bay' or e.key=='drones' or e.key=='orders' or e.key=='daily'
+   local gated=e.key=='bay' or e.key=='drones' or e.key=='orders' or e.key=='daily' or e.key=='decor'
    local on=((e.key~='tutorial' and e.key~='loadout') or tester) and not (gated and intro) and not (self.revealing and gated and e.key~='bay')
    e.button.root.Visible=on
    -- (Playtest, Dec 4: the two testers' buttons pushed ORDERS and its list
@@ -2017,6 +2027,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.menuBy.orders.mark.Visible=self.ordersOpen==true
   self.menuBy.drones.mark.Visible=not self.dronesFolded
   self.menuBy.daily.dot.Visible=calls~=nil and calls.dailyReady~=nil and calls.dailyReady()==true
+  self.menuBy.decor.mark.Visible=calls~=nil and calls.decorOn~=nil and calls.decorOn()==true
   -- The testers' column: at the right edge, from the bottom up (above the
   -- jump button on a touch screen).
   self.menuT.Visible=nT>0 and not hidden and Players.LocalPlayer:GetAttribute('MA_TitleUp')~=true
