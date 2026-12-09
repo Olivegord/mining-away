@@ -485,9 +485,59 @@ function D.inSky(y: number): boolean return y>D.GROUND+D.SKY_OVER end
 -- one under the hole, a ring in the green, a ring out in the ores; the same
 -- spots on every server. Stand on one for `hold` seconds to be lifted.
 -- (hold 3 -> 1.5, owner Dec 4 later: "rework the charging for teleporting"; SkyStation.padGlow draws it)
+-- (Owner, Dec 8: "make sure that you unlock the teleport stations in the shop
+-- for each zone one by one. more upgrades". The ten pads on two fixed rings
+-- (340 and 770 out) are gone: none stood in Ruby or Quartz, and any could be
+-- used from the start. Now the middle pad, always open, and one pad in the
+-- heart of each ore zone, placed from the world seed when the biomes are
+-- made (D.placePads, from useBiomes): site {x, z, ore}. Each is bought at a
+-- shop in zone order (Shops THINGS tele1..tele5, MA_Pads) and only lifts
+-- whoever owns it (SkyStation.step; the others see it dark).)
 D.EXTRACT={r=9,hold=1.5,clear=16,sites={{0,0}}}
-for i=0,4 do local a=math.rad(18+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*340,math.sin(a)*340}) end
-for i=0,4 do local a=math.rad(54+i*72);table.insert(D.EXTRACT.sites,{math.cos(a)*770,math.sin(a)*770}) end
+-- A zone's pad: in the zone's cell whose distance from the hub is the
+-- median of the zone's cells (its heart, not its doorstep), PULL studs from
+-- that cell's seed toward the hub (the seed itself keeps the zone's ore
+-- spires), with FIT studs round it all the zone's ground, inside the map.
+D.PADS={PULL=44,FIT=26,EDGE=90}
+function D.placePads()
+ local sites={{0,0}}
+ local seeds=D.BIOME_SEEDS
+ if seeds then
+  for ore=1,#D.ORES do
+   local kind
+   for k,b in ipairs(D.BIOMES) do if b.ore==ore then kind=k;break end end
+   local cells={}
+   for k,s in ipairs(seeds) do
+    if s[3]==kind and k~=D.HUB_K then table.insert(cells,{k=k,d=math.sqrt(s[1]*s[1]+s[2]*s[2])}) end
+   end
+   table.sort(cells,function(a,b) return a.d<b.d end)
+   local target=#cells>0 and cells[math.max(1,math.floor((#cells+1)/2))].d or 0
+   table.sort(cells,function(a,b)
+    local da,db=math.abs(a.d-target),math.abs(b.d-target)
+    if da~=db then return da<db end
+    return a.k<b.k
+   end)
+   local placed=false
+   for _,c in ipairs(cells) do
+    local s=seeds[c.k]
+    local d=math.max(1,c.d)
+    for _,pull in ipairs({D.PADS.PULL,D.PADS.PULL*.5,D.PADS.PULL*1.5,0}) do
+     local x,z=s[1]-s[1]/d*pull,s[2]-s[2]/d*pull
+     local _,at=D.biomeAt(x,z)
+     local ok=math.sqrt(x*x+z*z)<D.MAP_R-D.PADS.EDGE and seeds[at][3]==kind
+     for i=0,7 do
+      if not ok then break end
+      local a=i*math.pi/4
+      ok=D.biomeAt(x+math.cos(a)*D.PADS.FIT,z+math.sin(a)*D.PADS.FIT)[3]==kind
+     end
+     if ok then table.insert(sites,{x,z,ore});placed=true;break end
+    end
+    if placed then break end
+   end
+  end
+ end
+ D.EXTRACT.sites=sites
+end
 -- The ground sell station (owner, Dec 4: "add a sell station at the very middle
 -- of the map where selling drones will go"): beside the middle pad, where you
 -- land. Its ground is never dug (Server F.blocked).
@@ -849,6 +899,7 @@ function D.useBiomes(seed: number)
   D.HUB_K=#out
  end
  D.BIOME_SEEDS=out;D.biomeSeed=seed;D.biomePolys={}
+ D.placePads()
 end
 -- Keep the side of the line nx*x+nz*z=c where the value is <= c.
 function D.clipHalf(poly: {{number}},nx: number,nz: number,c: number): {{number}}

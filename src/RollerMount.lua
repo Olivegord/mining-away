@@ -63,6 +63,17 @@ R.HUB={AFTER=45,NEAR=3}
 -- (by the rock's size and the speed, none below MIN), falling at G: about a
 -- stud up, a sixth of a second off the ground.
 R.BUMP={MIN=5,CELL=5,CHANCE=.18,HIT=1.6,SIZE={.55,1},HOP={18,25},G=290}
+-- (Owner, Dec 8: "the ball you ride should NOT bump the camaera, or have a
+-- sound. it should bump the player higher, but the camera is on the ball".
+-- The ball no longer hops on a rock, so the camera, which rides over the
+-- ball (Eye), stays level, and the bump makes no thud. The rider is thrown
+-- instead: every client sees the ball pass a rock (the same rocks
+-- everywhere, R.rockIn) and throws the seat up HOP studs/s (by the rock's
+-- size and the speed), falling at G, about one and a half to two and a half
+-- studs up; it lands into the spring (LAND of its fall speed) and the legs
+-- flop (FLOP rad/s on the way up and on landing). PITCH tips the rider back
+-- a little per stud/s of the throw.)
+R.RIDE={HOP={17,22},G=95,LAND=.35,FLOP=1.1,PITCH=.012}
 -- The seat: its spring (Hz, damping ratio; KICK: how much of a change in
 -- the ball's climb it takes; LOW/HIGH travel) and its hinge round the ball
 -- (degrees of slide per degree of the turn's pull, at most MAX; W, ZETA).
@@ -175,14 +186,7 @@ function R.apply(m,state,dt,rng)
  local climb=math.clamp((want-pos.Y)*14+state.hopV,-120,120)
  m.push.VectorVelocity=forward*state.speed+Vector3.new(0,climb,0)
  m.hold.CFrame=CFrame.Angles(0,state.yaw,0)
- -- Over a rock: a jolt up.
- local key,size=rockUnder(pos)
- if key and key~=state.rock and math.abs(state.speed)>R.BUMP.MIN and state.hopY<=0 then
-  rng=rng or Random.new()
-  state.hopV=rng:NextNumber(R.BUMP.HOP[1],R.BUMP.HOP[2])*size*math.clamp(math.abs(state.speed)/R.TOP_SPEED,.45,1)
-  state.hopY=1e-3
- end
- state.rock=key
+ -- (Over a rock the ball no longer jolts: the rider is thrown, R.RIDE, on every client.)
 end
 
 ------------------------------------------------------------------ server
@@ -585,7 +589,7 @@ function R.client(player,opts)
    local v=views[model]
    if not v then
     local look=body.CFrame.LookVector
-    v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,yaw=math.atan2(-look.X,-look.Z),travel=0,hitAt=0}
+    v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,yaw=math.atan2(-look.X,-look.Z),travel=0,hitAt=0,hy=0,hv=0}
     local ok,fx=pcall(makeFx,body)
     if ok then v.fx=fx;tint(fx,Color3.fromRGB(120,116,110)) else warn('[Roller] '..tostring(fx)) end
     views[model]=v
@@ -635,7 +639,25 @@ function R.client(player,opts)
     -- (the seat's middle is .25 over the shell's top: hips bottom to SURFACE-INSET)
     sink=-R.INSET-.25-v.sit
    else v.sit=nil end
-   m.joint.Transform=CFrame.Angles(0,0,-v.lean)*CFrame.new(0,v.y+sink,0)
+   -- The rider's throw (R.RIDE): over a new rock at speed, the seat is
+   -- thrown up and falls back into the spring; the ball stays down.
+   local key,rockSize=rockUnder(body.Position)
+   local thrown=false
+   if key and key~=v.rock and speed>R.BUMP.MIN and v.hy<=0 then
+    v.hv=rng:NextNumber(R.RIDE.HOP[1],R.RIDE.HOP[2])*(.6+.4*rockSize)*math.clamp(speed/R.TOP_SPEED,.5,1)
+    v.hy=1e-3;thrown=true
+    v.flopV+=R.RIDE.FLOP*(.5+.5*rockSize)
+   end
+   v.rock=key
+   if v.hy>0 or v.hv>0 then
+    v.hv-=R.RIDE.G*dt;v.hy+=v.hv*dt
+    if v.hy<=0 then
+     -- down into the spring, and the legs flop again
+     v.yv+=v.hv*R.RIDE.LAND;v.flopV+=R.RIDE.FLOP*.6*math.clamp(-v.hv/R.RIDE.HOP[2],0,1)
+     v.hy=0;v.hv=0
+    end
+   end
+   m.joint.Transform=CFrame.Angles(0,0,-v.lean)*CFrame.new(0,v.y+v.hy+sink,0)*CFrame.Angles(-v.hv*R.RIDE.PITCH,0,0)
    -- The rider: legs straight out round the ball; every jolt (leaving
    -- the ground, landing) kicks the leg hinge up and it flops back.
    local humanoid=m.seat.Occupant
@@ -668,12 +690,13 @@ function R.client(player,opts)
     fx.volume+=(want-fx.volume)*math.min(1,dt*10)
     fx.roll.Volume=fx.volume
     fx.roll.PlaybackSpeed=R.SOUND.PITCH[1]+(R.SOUND.PITCH[2]-R.SOUND.PITCH[1])*k
-    if jolt>R.FX.HIT.JOLT and vel.Y>4 and os.clock()-v.hitAt>R.FX.HIT.GAP then
+    -- (The rock that throws the rider bursts dust and grit and throws rocks
+    -- out, silently: owner, Dec 8, no sound on the bump. `thud` is kept.)
+    if thrown and os.clock()-v.hitAt>R.FX.HIT.GAP then
      v.hitAt=os.clock()
-     local size=math.clamp(vel.Y/R.BUMP.HOP[2],.3,1)
+     local size=math.clamp(v.hv/R.RIDE.HOP[2],.3,1)
      for _,d in ipairs(fx.dust) do d:Emit(math.floor(R.FX.HIT.DUST*size)) end
      for _,g in ipairs(fx.grit) do g:Emit(math.floor(R.FX.HIT.GRIT*size)) end
-     pcall(thud,body,size)
      local hit=ray(body.Position,{model,rocks},R.RADIUS+4)
      if hit and speed>.5 then
       local dir=flat/speed

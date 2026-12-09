@@ -136,6 +136,9 @@ function S.mount(D,map)
   local main=i==1
   local K=main and S.PAD_MAIN or S.PAD_LATER
   m:SetAttribute('Main',main);m:SetAttribute('Star',K.star);m:SetAttribute('Lamp',K.lamp);m:SetAttribute('Hold',E.hold or 0)
+  -- (Dec 8: a zone's pad, bought at the shops in zone order. `Ore` is the
+  -- zone (DigCube.ORES); S.padGlow darkens it for whoever has not bought it.)
+  if site[3] then m:SetAttribute('Ore',site[3]);m:SetAttribute('Zone',D.ORES[site[3]] and D.ORES[site[3]].name or '') end
   local disc=part(m,'Disc',Vector3.new(.44,E.r*2,E.r*2),CFrame.new(x,top+.2,z)*CFrame.Angles(0,0,math.pi/2),PAD)
   disc.Shape=Enum.PartType.Cylinder;disc.CanCollide=true
   -- (Owner, Dec 6: "make the teleporters use a prompt you hold for, and not
@@ -305,6 +308,11 @@ function S.step(D,ctx,players,dt)
     local dx,dz=pos.X-site[1],pos.Z-site[2]
     local reach=E.r+10
     near=math.abs(pos.Y-D.GROUND)<12 and dx*dx+dz*dz<reach*reach
+    -- (Dec 8: a zone's pad lifts only whoever bought its teleporter.)
+    if near and site[3] and ctx.padOpen and not ctx.padOpen(p,site[3]) then
+     near=false
+     if ctx.padShut then ctx.padShut(p,site[3]) end
+    end
    end
    if near and hr then
     -- Held where you stand through the glow (S.liftFx draws it for everyone),
@@ -1269,7 +1277,36 @@ local function chargeRing(folder,disc)
  end
  return segs
 end
-function S.padGlow(map,player,audio)
+-- A zone's pad you have not bought (Dec 8; its model's `Ore` over your
+-- MA_Pads): dark. No beam, no star, the ball grey and unlit, its prompt off,
+-- and a small glass sign over it naming its teleporter and the shop that
+-- sells it (opts.flat, opts.shops). Bought, the ball swells once as it lights.
+S.PAD_SHUT={lamp=Color3.fromRGB(118,120,126),lit=Color3.fromRGB(214,255,232),sign=140}
+local function padSign(m,flat,shops)
+ local post=m:FindFirstChild('Post')
+ local ore=m:GetAttribute('Ore')
+ if not (post and flat and shops) then return nil end
+ local title,store=(m:GetAttribute('Zone') or '')..' Teleporter',nil
+ for _,e in ipairs(shops.GIVERS and shops.GIVERS.pads or {}) do
+  if e.give==ore then title=e.title;local st=shops.STORE_BY_ID[e.store];store=st and st.title end
+ end
+ local bb=Instance.new('BillboardGui');bb.Name='ShutSign';bb.Size=UDim2.fromOffset(320,70)
+ bb.StudsOffsetWorldSpace=Vector3.new(0,post.Size.Y*.5+(m:GetAttribute('Lamp') or 1.3)+4.6,0)
+ bb.LightInfluence=0;bb.MaxDistance=S.PAD_SHUT.sign;bb.ResetOnSpawn=false;bb.Adornee=post
+ local list=Instance.new('Frame');list.BackgroundTransparency=1;list.Size=UDim2.fromScale(1,1);list.Parent=bb
+ local lay=Instance.new('UIListLayout');lay.FillDirection=Enum.FillDirection.Vertical;lay.HorizontalAlignment=Enum.HorizontalAlignment.Center
+ lay.VerticalAlignment=Enum.VerticalAlignment.Bottom;lay.Padding=UDim.new(0,4);lay.SortOrder=Enum.SortOrder.LayoutOrder;lay.Parent=list
+ local one=flat.label(list,title,22,nil,{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.new(),LayoutOrder=1})
+ flat.tag(one)
+ if store then
+  local two=flat.label(list,store,15,nil,{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.new(),LayoutOrder=2})
+  flat.tag(two,{color=Color3.fromRGB(96,92,100)})
+ end
+ bb.Parent=post
+ return bb
+end
+function S.padGlow(map,player,audio,opts)
+ opts=opts or {}
  local NEAR,FAR=60,150
  local P=S.PAD_STAR
  local shown={}
@@ -1277,6 +1314,7 @@ function S.padGlow(map,player,audio)
  local fill={} -- per pad: your own charge, 0..1
  local rings={}
  local lit={}
+ local shutWas={}
  local holding,hooked={},setmetatable({},{__mode='k'})
  local ringFolder=Instance.new('Folder');ringFolder.Name='PadChargeRings';ringFolder.Parent=workspace
  RunService.RenderStepped:Connect(function(dt)
@@ -1289,12 +1327,37 @@ function S.padGlow(map,player,audio)
   lifting=type(lifting)=='number' and workspace:GetServerTimeNow()-lifting<S.LIFT.glow+.2
   local right=camera.CFrame.RightVector
   local now=os.clock()
+  local owned=tonumber(player:GetAttribute('MA_Pads')) or 0
   for n,m in ipairs(pads:GetChildren()) do
    local base=m:FindFirstChild('BeamBase')
    if base then
     local d=(camera.CFrame.Position-base.Position).Magnitude
     local k=math.clamp((d-NEAR)/(FAR-NEAR),0,1)
     k=k*k*(3-2*k)
+    -- (Dec 8: shut until you buy its zone's teleporter.)
+    local ore=m:GetAttribute('Ore')
+    local shut=type(ore)=='number' and ore>owned
+    if shut then k=0 end
+    if shutWas[m]~=shut then
+     local lampPart=m:FindFirstChild('Lamp')
+     if lampPart then
+      lampPart.Color=shut and S.PAD_SHUT.lamp or S.PAD_SHUT.lit
+      lampPart.Material=shut and Enum.Material.SmoothPlastic or Enum.Material.Neon
+      local light=lampPart:FindFirstChildOfClass('PointLight');if light then light.Enabled=not shut end
+      local halo=lampPart:FindFirstChild('Halo');if halo then halo.Enabled=not shut end
+     end
+     local cap=m:FindFirstChild('PostCap');if cap then cap.Color=shut and S.PAD_SHUT.lamp or MINT;cap.Material=shut and Enum.Material.SmoothPlastic or Enum.Material.Neon end
+     local disc=m:FindFirstChild('Disc')
+     local prompt=disc and disc:FindFirstChild('LiftPad')
+     if prompt then prompt.Enabled=not shut end
+     local sign=m:FindFirstChild('ShutSign',true)
+     if shut and not sign then pcall(padSign,m,opts.flat,opts.shops)
+     elseif sign then sign.Enabled=shut end
+     -- (just bought: the ball swells once as it lights)
+     if shutWas[m]==true and not shut then charge[m]=1 end
+     shutWas[m]=shut
+     shown[m]=-1
+    end
     local changed=math.abs((shown[m] or -1)-k)>.01
     if changed then shown[m]=k end
     -- two slow waves that never line up, more of it the farther you are
