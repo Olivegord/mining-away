@@ -1,3 +1,17 @@
+## December 8 (funny moments) — the teleport float, drone paragliders, dying flings you apart and drops your drones
+
+"lets make the game more funny in a few ways: 1. change teh teleporter animation. after you are done charging up, the player begins to float upwards and also spin on random axes slowly gain speed. as they float up at a constant rate and spin faster, random body parts do the glow animation and teleport up. at the top can be the same 2. there should be an upgrade that is paragliders for drones. self explanatory but still pretty funny 3. when you die it should not fade to black. isntead hte body parts should sort of be launced, and your dones should also fall to the ground to signify you need to reprint (this is a bug where they dont actually go awaay any other ideas that are not punchline jokes but just funny?"
+
+Read:
+
+- "Done charging up" is the end of the hold on a pad's prompt. What comes after it, the old 1.1 s glow, is now the float, 2.8 s.
+- "Float upwards at a constant rate": you rise at one steady speed, reached almost at once. "Spin on random axes, slowly gain speed": you tumble about two axes picked at random for each lift, slow at first and much faster by the end.
+- "Random body parts do the glow animation and teleport up": while you float, your parts catch one at a time in a random order, each glowing briefly before it zips up the column alone, each with a note a little higher than the last. The last part goes as the float ends. "At the top can be the same": the arrival at the station is unchanged.
+- "Paragliders for drones": an upgrade at the Basic Shop. Whenever your crew catches up with you (after a drop from the station or a lift up to it), each drone, the automation drones too, comes down on a small wing along a weaving path instead of dropping in. On landing the wing folds away. "Paragliders" is the owner's own word and is kept. The wing is an arch of lit panels, in keeping with future tech.
+- "Not fade to black": the dark fade on death is gone. "Body parts launched": everyone sees the body fly apart, bounce and settle until that player wakes on their plot. Your own camera rides your head.
+- "Drones fall to the ground to signify you need to reprint": your drones die with you. Each drops where it was as a dark wreck and stays there until you print it again at the kiosk on your plot. "A bug where they don't actually go away": the automation drones never died and kept following you. Now they die too, each with its own row and price at the kiosk.
+- "Any other ideas that are not punchline jokes but just funny?" was answered in chat. Nothing was built from it.
+
 ## December 8 (title in the sky) — the menu camera in the sky, drones crossing it, no text box, everything bigger
 
 Of the fourth loading screen and title (paper, ink name, a glass card with PLAY over the orbit round the hub):

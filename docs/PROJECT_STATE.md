@@ -1,3 +1,47 @@
+## December 8 (funny moments) — the teleport float, drone paragliders, dying flings you apart and drops your drones
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`). The asks:
+- The teleporter: after the charge, you float and tumble while your parts glow and zip up one by one.
+- A paraglider upgrade for drones.
+- Death: no fade to black. The body is launched apart, and the drones fall as a sign they need reprinting. The automation drones "dont actually go awaay".
+
+Branch `codex/funny-moments` (code `b8e5388`, merged with main at `e4c3f8a`). Installed in shared Edit at `e4c3f8a` (`fbeec37`, save version 1063; all seven Sources compile; canonical sha256 `de0cdf0a…`). **Not published.**
+
+- **Float** (`SkyStation` `S.LIFT.glow` 1.1 -> 2.8, `S.FLOAT`, `S.liftFx`). Drawn for everyone by each client:
+  - The body rises 3.2 studs/s, up to speed in .35 s.
+  - It tumbles about two random axes, from .5 to 13 rad/s by the end.
+  - This works through the root Motor6D's `C0`, so the root part stays on the pad and the server's hold is unchanged. Your own camera follows with `Humanoid.CameraOffset`.
+  - From .4 s, the parts catch in a shuffled order. Each flickers for about .55 s, then zips up the column with a streak, a swelling pip and a `vac_tink` note rising from pitch .9 to 2.1. The part and its decals hide.
+  - At 2.8 s the rest go, and the old bang, motes and cues play at the floated height.
+  - The station arrival is unchanged. Main's zone-pad gate (`padOpen`, `padShut`) and `padGlow`'s `S.LIFT.glow+.2` window work with the longer glow.
+- **Paragliders** (`Shops` `glide1`, Basic Shop, slot `Glider`, 750, one level, `gear glider`; `ShopArt` `MAKE.Glider`; `ShopView` lines).
+  - When `scene.hasGliders`, the server's `crewCatchUp` (after a drop or a lift) gives each miner `dropIn.glide`. `Helpers` `H:catchUp` does the same for the automation drones.
+  - They publish `DropGlide`, `DropSeed` and `DropWake` (from `Sky.dropFall`: 3.4 s, not the drop's fall).
+  - The path is `S.glidePath` (`S.GLIDE`). It is shared by the server, `Client` and `HelperView`: from 58 up and 30 out, weaving 8 to the side, easing in.
+  - The wing is `S.paraglider`: seven lit panels in an arch on beam lines, tinted per drone kind for helpers. On landing it plays `flag_settle` and `pack_land` with a few bits and a hop, then `S.stowPara` folds it away. Without the upgrade the old slam drop is unchanged.
+- **Death** (`S.vitals`, `S.deathFx`):
+  - The black fade is gone. `vitals` only turns the core health bar on.
+  - On a change of a player's `MA_DiedAt`, each client copies that body's visible parts into `Launched_<name>`. The copy is a model with a Humanoid and the clothes, so the shirt and pants stay on. The originals are hidden.
+  - The parts fly (`S.LAUNCH`: up 30–50, out 9–22, spin 5–14, gravity 105, bounce .4), with a smoke puff, `breaker_fracture`, `jav_whoosh` and a `scrap_tap` clatter on bounces.
+  - Your camera's subject is the head copy. The copies fade once the new character comes, and the camera goes back to it.
+- **Drones fall as wrecks** (`S.wreck`, `S.stepWreck`, `S.clearWreck`, `S.WRECK`):
+  - A dead drone leaves a darkened copy (neon to SmoothPlastic) that drops with `laser_stop`, lands with `metal_land` and settles crooked in a puff.
+  - It stays until its print starts (`Reprinting`, or `ReprintAt` 1.5 s old), then lifts off in mint.
+  - Miners: `Client` `renderDrone`. `Presentation` `_droneDeath` skips its shatter for a wrecked drone, so combat deaths fall too.
+  - Helpers: `HelperView` `stepDead`.
+- **The bug, automation drones never dying**:
+  - `Server` `playerDied` now also runs `scene.helpers:kill`. That drops what the helper held, ends its transfer, returns its cell, clears its fields and sets `h.dead` and state `Dead`.
+  - A dead helper is skipped by `catchUp` and the swarm. `H:deadStep` brings it back at `ctx.printSpot` once printed.
+  - The printer kiosk now lists miners and then helpers (`printList`, `printId`, `printTier`: helper power 1/2/4 maps to tier 1/2/3; price at least the miner share). It rebuilds on an id signature.
+  - The notice reads "Your drones are down. Pay at the printer kiosk on your plot to print them."
+- **Checks**: all seven Sources compile in Studio Edit (`tools/studio_compile_check.py`). There is no local Luau runtime here, so the specs did not run; the code was reviewed by hand. The merge with main conflicted only in `Shops`, `ShopView` and `ShopArt` (main's zone teleporters); both sides were kept.
+- **Not seen in Play by an agent** (the owner tests gameplay):
+  - The float's look and timing, and whether 13 rad/s reads as funny or too much.
+  - The glide path and the wing at real camera distances.
+  - The launch physics and camera.
+  - Wrecks for miners and helpers, and the helper rows at the kiosk.
+- **Known gap**: changing a dead helper's shell makes it come back alive without printing.
+
 ## December 8 (title in the sky) — the loading screen and title are the camera in the sky, drones with ore crossing it, big words with no box
 
 Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): the fourth look read as "too much like software" and its background was "unsightly". They asked for the menu camera in the sky showing the skybox, loaded drones flying across, no text container, everything bigger. Then: drones closer and fewer, the skybox's bottom fade out of view, and the camera slowly turning. Branch `codex/playtest-dec8`, last installed at `3514882` (save version 1062; all seven Sources compile; canonical sha256 `6102c7ff…`). Not published.
