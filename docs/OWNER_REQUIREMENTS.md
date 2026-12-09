@@ -1,3 +1,11 @@
+## December 8 (plot decor, Deco Shop) — fill the plots with big decorations, potted plants first, and a rotating deco shop like Grow a Garden's
+
+"brainstorm ideas for what to fill player plots with. get some decorations like potted plants. your main issue with modeling is makign things TOO small and not imposing enough. dont make this mistake for models for deco. also add a rotating deco shop like grow a garden"
+
+- Decorations are big: taller than a player (5 studs) at the smallest, potted plants 10–19, trees 25–30, the biggest near 40. Never small trinkets.
+- The Deco Shop's stock rotates on a timer, as Grow a Garden's shops do; rare things are seldom in. (This is the "refreshing cosmetic part shop" of Dec 1.)
+- Players place, turn and move what they buy on their own plot; it is saved.
+
 ## December 8 (lobby courtyard) — the sky station hub is "very very confusing" and wastes space
 
 "work on reorginizng the lobby area. it is very confusing. very very confusing and does not make good use of space"
