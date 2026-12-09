@@ -15,7 +15,7 @@
 -- will come down (Sky: the unit direction up that line, low over the
 -- horizon and off to one side of that player, so it crosses their sky) and
 -- flickers there for GLINT seconds; then it flies down that line for FALL
--- seconds, starting from rest and arriving ARRIVE times its mean speed, and
+-- seconds, starting from rest, fast far off and slow near the ground (SPEED), and
 -- lands at an angle (owner, Dec 7: "there is no time for a player to chase
 -- a meteor down! make it so that while they keep they far in the sky
 -- effect, once they get close enough they streak across teh sky, not
@@ -48,14 +48,13 @@ M.KINDS={
  {id='Comet',name='Comet',dust=8,rock=3,color={80,210,255},hot={226,250,255},deep={16,60,120},weight=8,effect='float',perUnit=5,units=44},
 }
 M.BY_ID={};for i,k in ipairs(M.KINDS) do k.index=i;M.BY_ID[k.id]=k end
-M.EVERY={90,170} -- seconds between meteors on a server
+-- (Owner, Dec 8: "comets should be rarer": about half as often. They were 90 to 170.)
+M.EVERY={210,360} -- seconds between meteors on a server
 M.FIRST={40,80} -- seconds to the first one once someone is out in the field
 M.NEAR={70,150} -- studs from the player it is aimed at (a run to get there)
 M.LEAD=1.6 -- seconds of warning before the star shows (its chunks are built meanwhile)
 M.GLINT=2.4 -- seconds the star flickers in place before it starts to move
-M.FALL=7.0 -- seconds it flies, from the star to the ground
 M.SKY=2000 -- studs up its line the star is (drawn near: MeteorView), the length of its flight
-M.ARRIVE=1.3 -- its speed at the ground, times its mean speed (it starts from rest)
 M.TILT={2.2,4.0} -- studs sideways per stud down: it comes in 24 to 14 degrees above the horizon
 M.CRATER=7 -- studs: the crater (two layers at its heart, one at its rim)
 M.ROCK=17 -- studs: the meteor rock round it
@@ -98,11 +97,40 @@ function M.skyDir(rx,rz,tilt)
  local d=Vector3.new(rx*tilt,1,rz*tilt)
  return d.Unit
 end
--- How far along its flight it is at u (0..1 of FALL): from rest, arriving
--- at ARRIVE times its mean speed (a cubic: s(0)=0, s'(0)=0, s(1)=1).
+-- Its speed (owner, Dec 8: "be more visible and probably fly much slower
+-- when they get close so you can see them"). Set by how far it still has
+-- to go: from rest it speeds up over SPEED.ramp seconds to SPEED.cruise
+-- studs a second; over the last SPEED.near studs it slows to SPEED.land, so
+-- the part of the streak near you is slow enough to watch and follow; in
+-- the last SPEED.dive studs it drops at SPEED.dive_speed into the slam.
+-- (Dec 7 to Dec 8 it went faster and faster all the way, 7 seconds in all,
+-- about 370 studs a second at the ground.) FALL is how long that takes and
+-- flown(u) how far along it is at u of FALL: worked out once here from the
+-- same numbers on the server and every client.
+M.SPEED={ramp=1.4,cruise=320,near=520,land=38,dive=30,dive_speed=140}
+local FLOWN={}
+local FLOWN_DT=1/120
+do
+ local S=M.SPEED
+ local function smooth(t) t=math.clamp(t,0,1);return t*t*(3-2*t) end
+ local t,d=0,0
+ FLOWN[1]=0
+ while d<M.SKY do
+  local left=M.SKY-d
+  local v=math.min(math.max(2,S.cruise*smooth(t/S.ramp)),S.land+(S.cruise-S.land)*smooth(left/S.near))
+  if left<S.dive then v=math.max(v,S.land+(S.dive_speed-S.land)*(1-left/S.dive)) end
+  d+=v*FLOWN_DT;t+=FLOWN_DT
+  FLOWN[#FLOWN+1]=math.min(1,d/M.SKY)
+ end
+ M.FALL=t -- seconds it flies, from the star to the ground (about 10)
+end
+-- How far along its flight it is at u (0..1 of FALL).
 function M.flown(u)
  u=math.clamp(u,0,1)
- local v=M.ARRIVE
- return (3-v)*u*u+(v-2)*u*u*u
+ local f=u*(#FLOWN-1)
+ local i=math.floor(f)
+ if i>=#FLOWN-1 then return 1 end
+ local a=FLOWN[i+1]
+ return a+(FLOWN[i+2]-a)*(f-i)
 end
 return M

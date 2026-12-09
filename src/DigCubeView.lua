@@ -5459,6 +5459,90 @@ function V:stepFrost(now: number)
  end
 end
 
+-- Meteor rock, coloured (owner, Dec 8: "Acutally change the color fo the
+-- cells they hit, not just the debris"). While a landed meteor's rock lasts
+-- (Meteors.ROCK studs round it, until RockUntil), every cell of it open on
+-- top wears a coat: its whole prism, a hair outside the rock, in the rock's
+-- own colour drawn METEOR_COAT toward the meteor's, so its top and its
+-- walls change colour. A fresh one comes on at the meteor's hot colour and
+-- cools to the tint over METEOR_COOL. A cell that breaks loses its coat at
+-- once, and the cell under it, now open, takes one at the next look; when
+-- the rock ends they all fade. Field:meteorRock (MeteorView, every half
+-- second) says which cells; Field:meteorRockStep (every frame) cools and
+-- fades. The tops stand a step higher cell to cell (METEOR_COAT_STEP), so
+-- where two coats overlap at a shared edge they never z-fight; the lowest
+-- is METEOR_COAT_LIFT over the cell, clear of the biome skin (.03 over it).
+-- A coat whose cube was rebuilt goes too.
+V.METEOR_COAT=.55
+V.METEOR_COAT_LIFT=.1
+V.METEOR_COAT_STEP=.004
+V.METEOR_COOL=1.2
+function V:meteorCoat(key: string,center: Vector3,radius: number,color: Color3,hot: Color3?,alive: boolean,now: number)
+ local coats=self.meteorCoats
+ if not coats then coats={};self.meteorCoats=coats end
+ local cube=self.cube;local o=self.origin
+ local want={}
+ if alive and cube and o then
+  local r2=radius*radius
+  for id,c in ipairs(cube.cells) do
+   if not cube.removed[id] and c.poly and #c.poly>=3 then
+    local dx,dz=o.X+c.cx-center.X,o.Z+c.cz-center.Z
+    if dx*dx+dz*dz<=r2 then
+     local open=c.layer==1
+     if not open then for _,a in ipairs(DigCube.above(cube,id)) do if cube.removed[a] then open=true;break end end end
+     if open then want[id]=true end
+    end
+   end
+  end
+ end
+ for id,coat in pairs(coats) do
+  if coat.key==key and not coat.fadeAt and (coat.cube~=cube or not want[id]) then coat.fadeAt=now;coat.fade=alive and .15 or 1.5 end
+ end
+ for id in pairs(want) do
+  local old=coats[id]
+  if not old or old.fadeAt then
+   if old then old.model:Destroy() end
+   local c=cube.cells[id]
+   local base=DigCube.layerColor(cube,c.layer,c.cx,c.cz)
+   local tint=Color3.fromRGB(base[1],base[2],base[3]):Lerp(color,V.METEOR_COAT)
+   local model=Instance.new('Model');model.Name='MeteorCoat'
+   local parts={}
+   local top=c.y1+V.METEOR_COAT_LIFT+V.METEOR_COAT_STEP*(id%6)
+   for _,w in ipairs(DigCube.polyWedges(DigCube.grown(c.poly,.03),c.y0,top)) do
+    local part=fxPart(model,'MeteorCoat',hot or tint,'WedgePart')
+    part.Material=ROCK;part.MaterialVariant=ROCK_VARIANT
+    part.Size=Vector3.new(w.size[1],w.size[2],w.size[3])
+    part.CFrame=CFrame.fromMatrix(o+Vector3.new(w.pos[1],w.pos[2],w.pos[3]),Vector3.new(w.right[1],w.right[2],w.right[3]),
+     Vector3.new(w.up[1],w.up[2],w.up[3]),Vector3.new(w.back[1],w.back[2],w.back[3]))
+    table.insert(parts,part)
+   end
+   model.Parent=self.fx
+   coats[id]={key=key,cube=cube,model=model,parts=parts,tint=tint,hot=hot,born=now}
+  end
+ end
+end
+-- Cools fresh coats, takes a broken cell's at once, fades the rest out.
+-- True while any are left.
+function V:meteorCoatStep(now: number): boolean
+ local coats=self.meteorCoats
+ if not coats or next(coats)==nil then return false end
+ local cube=self.cube
+ for id,coat in pairs(coats) do
+  if not coat.fadeAt and (coat.cube~=cube or (cube and cube.removed[id])) then coat.fadeAt=now;coat.fade=.15 end
+  if coat.fadeAt then
+   local u=(now-coat.fadeAt)/coat.fade
+   if u>=1 or not coat.model.Parent then coat.model:Destroy();coats[id]=nil
+   else for _,part in ipairs(coat.parts) do part.Transparency=u end end
+  elseif coat.hot then
+   local u=math.clamp((now-coat.born)/V.METEOR_COOL,0,1)
+   local col=coat.hot:Lerp(coat.tint,u*u*(3-2*u))
+   for _,part in ipairs(coat.parts) do part.Color=col end
+   if u>=1 then coat.hot=nil end
+  end
+ end
+ return next(coats)~=nil
+end
+
 function V:update()
  local now=os.clock()
  self:stepSparkles(now)
@@ -6552,6 +6636,26 @@ end
 -- The biome you stand in, for the HUD's biome title (TacticalHUD.stepBiome):
 -- a new one counts once you have been in it half a second, so walking
 -- along a border does not flicker.
+-- A meteor's rock, coloured (V:meteorCoat): `key` the meteor, `center` and
+-- `radius` its rock, `hot` the colour fresh coats start at (nil: none),
+-- `alive` false to fade them all. MeteorView calls it every half second.
+function Field:meteorRock(key: string,center: Vector3,radius: number,color: Color3,hot: Color3?,alive: boolean)
+ local now=os.clock()
+ for _,view in pairs(self.views) do
+  local cube=view.cube;local o=view.origin
+  if cube and o then
+   local w=cube.width
+   local near=center.X+radius>=o.X and center.X-radius<=o.X+w and center.Z+radius>=o.Z and center.Z-radius<=o.Z+w
+   if near or view.meteorCoats then view:meteorCoat(key,center,radius,color,hot,alive and near,now) end
+  end
+ end
+end
+-- Every frame (MeteorView): true while any coat is left.
+function Field:meteorRockStep(): boolean
+ local now=os.clock();local any=false
+ for _,view in pairs(self.views) do if view.meteorCoats and view:meteorCoatStep(now) then any=true end end
+ return any
+end
 function Field:stepBiome(root: BasePart?,now: number)
  if not DigCube.GROUND_GRADIENT or not root or now<(self.biomeCheck or 0) then return end
  self.biomeCheck=now+.2

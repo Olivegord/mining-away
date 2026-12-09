@@ -1835,7 +1835,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- bar smaller still on a phone, so both clear the touch controls.
  local fit=math.min(w/1100,view.Y/640)
  self.uiScale=CARD_SCALE*math.clamp(fit,.8,1)
- self.barScale=CARD_SCALE*math.clamp(fit,.62,1)
+ -- (Owner, Dec 8: "get the old large backback bar back". The fit shrank the
+ -- bar on any window under 1100 x 640, as small as .62, and a Studio play
+ -- window with its panels open always is one. Now the bar is full size on
+ -- every screen with a keyboard and only a touch screen, a phone, fits it.)
+ local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
+ self.barScale=CARD_SCALE*(touch and math.clamp(fit,.62,1) or 1)
  -- On a short screen (a phone on its side) the drone list starts folded to
  -- its arrow, so the card stays above the thumbstick; the arrow opens it.
  -- (Owner, Dec 3: the side lists are "too obsstructive and TOO much": it
