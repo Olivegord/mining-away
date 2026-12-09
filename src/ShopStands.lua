@@ -96,63 +96,148 @@ local function gearKiosk(map,station)
  return kiosk
 end
 -- The Stock Shop (owner, Nov 29; Shops.STOCK): shells, restocked every ten
--- minutes. It stands on Map.StockShop's StockSlab, in the hub's free gap
--- (67.5 degrees, between the Crew stand and the benches), and is a
--- sky-blue drum (Stands.building). Until it is carved (or if it cannot be)
--- the station is a plain blue block. Interaction 'Stock' opens ShopView.stock.
+-- minutes. It stands on Map.StockShop's StockSlab, first in the hub's shop
+-- row (Stands.PLACE), and is a sky-blue drum (Stands.building). Until it is
+-- carved (or if it cannot be) the station is a plain blue block.
+-- Interaction 'Stock' opens ShopView.stock.
 local STOCK_BLUE=Color3.fromRGB(70,160,240)
+-- Where a building on `slab` stands and the way it faces: the slab's top
+-- middle, its front (local -Z) along the slab's own look. Stands.arrange
+-- lays every slab facing the way its building should; a slab with no level
+-- look faces the hub's middle, as every slab did before Dec 8.
 local function hubFrame(slab)
  local top=slab.Position.Y+slab.Size.Y/2
  local at=Vector3.new(slab.Position.X,top,slab.Position.Z)
- return CFrame.lookAt(at,Vector3.new(0,top,0))
+ local look=slab.CFrame.LookVector*Vector3.new(1,0,1)
+ if look.Magnitude<.5 then return CFrame.lookAt(at,Vector3.new(0,top,0)) end
+ return CFrame.lookAt(at,at+look.Unit)
 end
--- The hub's ring (owner, Dec 8: "this means that the hub has a lot of
--- buildings. but all the shops next to eachother"). The deck is cut by eight
--- walkways, one every 45 degrees (the plot gates at 45, 135, -45, -135),
--- so the slabs stand in the eight bays between them, at r 85. Until then
--- every slab sat in a bay of its own and the shops were spread round the
--- whole ring. Now the five shops stand in a row, two to a bay (16 degrees
--- apart, about 24 studs), the Shell Shop first: Shell and Basic, Advanced
--- and Expert, then Master. The Drone Bay and the Merge Machine share the
--- next bay; Sell, the Research Station and the Shield Shop stand alone,
--- each in its own bay, and the bay by the mineral lineup (-157.5) is left
--- clear. The authored slabs keep their names and move here at the start
--- (Stands.arrange); the Shield Shop, the Merge Machine and the Research
--- Station make their own. Degrees, from +X toward +Z.
-Stands.LAYOUT={Sell=-22.5,Research=-67.5,Areas=-112.5,Bay=14.5,Merge=30.5,Stock=59.5,Basic=75.5,Advanced=104.5,Expert=120.5,Master=149.5}
--- The second of each pair floats its name higher, so two names never sit
--- side by side at one height (seen in play, Dec 7: MERGE MACHINE over DRONE BAY).
-Stands.LIFT={Merge=3.5,Basic=3.5,Expert=3.5}
+-- The hub's courtyard (owner, Dec 8: "work on reorginizng the lobby area. it
+-- is very confusing. very very confusing and does not make good use of
+-- space"). Until then each building stood alone at r 85, spread round the
+-- whole ring between the eight plot gates: small, far from where you
+-- arrive, the hub the same whichever way you turned, and the glass middle
+-- empty. Now they stand close round the drop hatch in a U, open toward the
+-- spawn and where a lift sets you down (SkyStation S.ARRIVE), so one look
+-- takes in all of it, left to right in the order you use it:
+--   left wing   Sell, the Drone Bay, the Merge Machine (fronts toward +X)
+--   back row    Shell, Basic, Advanced, Expert, Master (fronts toward +Z, at you)
+--   right wing  the Shield Shop, the Research Station (fronts toward -X)
+-- Each group stands on one pale terrace on the glass (Stands.terraces).
+-- The gaps are the ways out to the plot gates: the U's back corners to the
+-- diagonal gates, between the wings' buildings to the side ones, the open
+-- side to the rest. {x, z, face x, face z}: the slab's middle and the way
+-- its front faces. The authored slabs keep their names and move here at the
+-- start (Stands.arrange); the Shield Shop, the Merge Machine and the
+-- Research Station make their own.
+Stands.PLACE={
+ Sell={-50,22,1,0},Bay={-50,3,1,0},Merge={-50,-15,1,0},
+ Stock={-44,-40,0,1},Basic={-22,-40,0,1},Advanced={0,-40,0,1},Expert={22,-40,0,1},Master={44,-40,0,1},
+ Areas={50,-10,-1,0},Research={50,16,-1,0},
+}
+-- The groups, each on one terrace, and its slabs' footprints {across, deep}.
+Stands.ROWS={{'Sell','Bay','Merge'},{'Stock','Basic','Advanced','Expert','Master'},{'Areas','Research'}}
+Stands.SLAB_SIZE={default={14,14},Merge={14,8}}
+-- Studs a terrace reaches past its slabs: in front (where you stand at the
+-- counters), behind, at the ends; how thick it is (its edge a small step).
+Stands.TERRACE={front=4,back=2,side=2,thick=.6}
+-- The spawn faces into the courtyard (it faced out, at the old shop pairs).
+Stands.SPAWN_LOOK=Vector3.new(0,0,-1)
+-- A building's frame in the courtyard, `y` its slab's height.
+function Stands.frame(id,y)
+ local p=Stands.PLACE[id]
+ local at=Vector3.new(p[1],y,p[2])
+ return CFrame.lookAt(at,at+Vector3.new(p[3],0,p[4]))
+end
+-- How much higher a building's name floats than the others'. (Until Dec 8
+-- the second of each pair floated 3.5 higher, so two names never met at one
+-- height; in the courtyard they stand 18 to 22 apart, all at one height.)
+Stands.LIFT={}
 function Stands.lift(id) return Stands.LIFT[id] or 0 end
-local SLAB_OF={Basic='VacuumSlab',Advanced='CrewSlab',Expert='PackSlab',Master='PrestigeSlab',Bay='PrinterSlab',Stock='StockSlab'}
-local STAND_OF={VacuumSlab='QuartzWorkshop',CrewSlab='StarShop',PackSlab='PackCounter',PrestigeSlab='PrestigePortal',PrinterSlab='DronePrinter'}
+local SLAB_OF={Sell='SellSlab',Basic='VacuumSlab',Advanced='CrewSlab',Expert='PackSlab',Master='PrestigeSlab',Bay='PrinterSlab',Stock='StockSlab'}
+local STAND_OF={SellSlab='SellSmelter',VacuumSlab='QuartzWorkshop',CrewSlab='StarShop',PackSlab='PackCounter',PrestigeSlab='PrestigePortal',PrinterSlab='DronePrinter'}
 local PART_OF={VacuumSlab='QuartzShop',CrewSlab='RubyShop'}
--- Turns a part or model about the hub's middle so it stands at `deg`.
-local function swing(thing,from,to)
- local turn=CFrame.Angles(0,-(to-from),0)
- if thing:IsA('Model') then thing:PivotTo(turn*thing:GetPivot())
- elseif thing:IsA('BasePart') then thing.CFrame=turn*thing.CFrame end
+-- Moves a part or model by `delta` (a world transform).
+local function carry(thing,delta)
+ if thing:IsA('Model') then thing:PivotTo(delta*thing:GetPivot())
+ elseif thing:IsA('BasePart') then thing.CFrame=delta*thing.CFrame end
+end
+-- One pale terrace under each group (Stands.ROWS), so a row reads as one row
+-- and its buildings stand on a floor, not on loose tiles over the glass. Its
+-- top is the slabs' top (`y`); the slabs go unseen over it (Stands.underTerrace).
+function Stands.terraces(map,y,color,material)
+ local old=map:FindFirstChild('HubTerraces');if old then old:Destroy() end
+ local folder=Instance.new('Folder');folder.Name='HubTerraces'
+ local T=Stands.TERRACE
+ for i,row in ipairs(Stands.ROWS) do
+  local first=Stands.PLACE[row[1]]
+  local face=Vector3.new(first[3],0,first[4]).Unit
+  local across=Vector3.new(-face.Z,0,face.X) -- the slabs' RightVector
+  local a0,a1,f0,f1=math.huge,-math.huge,math.huge,-math.huge
+  for _,id in ipairs(row) do
+   local p=Stands.PLACE[id];local s=Stands.SLAB_SIZE[id] or Stands.SLAB_SIZE.default
+   local c=Vector3.new(p[1],0,p[2])
+   local a,f=c:Dot(across),c:Dot(face)
+   a0=math.min(a0,a-s[1]/2);a1=math.max(a1,a+s[1]/2)
+   f0=math.min(f0,f-s[2]/2);f1=math.max(f1,f+s[2]/2)
+  end
+  a0-=T.side;a1+=T.side;f0-=T.back;f1+=T.front
+  local mid=across*(a0+a1)/2+face*(f0+f1)/2
+  local at=Vector3.new(mid.X,y-T.thick/2,mid.Z)
+  local part=Instance.new('Part');part.Name='Terrace'..i;part.Anchored=true;part.CanTouch=false;part.CastShadow=false
+  part.TopSurface=Enum.SurfaceType.Smooth;part.BottomSurface=Enum.SurfaceType.Smooth
+  part.Material=material;part.Color=color
+  part.Size=Vector3.new(a1-a0,T.thick,f1-f0)
+  part.CFrame=CFrame.lookAt(at,at+face)
+  part.Parent=folder
+ end
+ folder.Parent=map
+ return folder
+end
+-- A slab over a terrace goes unseen (its top is the terrace's: two faces at
+-- one height would flicker).
+function Stands.underTerrace(map,slab)
+ if map:FindFirstChild('HubTerraces') then slab.Transparency=1 end
 end
 function Stands.arrange(map)
  if map:GetAttribute('HubArranged') then return end
+ local models=map:FindFirstChild('StationModels')
+ local like
  for id,name in pairs(SLAB_OF) do
   local slab=map:FindFirstChild(name,true)
-  local want=Stands.LAYOUT[id]
-  if slab and slab:IsA('BasePart') and want then
-   local p=slab.Position
-   local from=math.atan2(p.Z,p.X)
-   local to=math.rad(want)
-   if math.abs(from-to)>1e-3 then
-    swing(slab,from,to)
-    -- (What stood on it goes with it: its old hand-built stand and the
-    -- station part it had; the server's quiet anchors stay where they are.)
-    local models=map:FindFirstChild('StationModels')
-    local stand=models and STAND_OF[name] and models:FindFirstChild(STAND_OF[name])
-    if stand then swing(stand,from,to) end
-    local station=PART_OF[name] and map:FindFirstChild(PART_OF[name])
-    if station and station:IsA('BasePart') then swing(station,from,to) end
+  if slab and slab:IsA('BasePart') and Stands.PLACE[id] then
+   like=like or slab
+   local to=Stands.frame(id,slab.Position.Y)
+   local delta=to*slab.CFrame:Inverse()
+   slab.CFrame=to
+   -- (What stood on it goes with it: its old hand-built stand and the
+   -- station part it had; the server's quiet anchors stay where they are.)
+   local stand=models and STAND_OF[name] and models:FindFirstChild(STAND_OF[name])
+   if stand then carry(stand,delta) end
+   local station=PART_OF[name] and map:FindFirstChild(PART_OF[name])
+   if station and station:IsA('BasePart') then carry(station,delta) end
+   -- (The sell counter is the workspace's Converter, not the map's;
+   -- Stands.sellKiosk sets it at the counter once the building stands.)
+   if name=='SellSlab' then
+    local converter=workspace:FindFirstChild('Converter')
+    if converter and converter:IsA('BasePart') then carry(converter,delta) end
    end
   end
+ end
+ if like then
+  local ok,err=pcall(Stands.terraces,map,like.Position.Y+like.Size.Y/2,like.Color,like.Material)
+  if ok then
+   for _,name in pairs(SLAB_OF) do
+    local slab=map:FindFirstChild(name,true)
+    if slab and slab:IsA('BasePart') then Stands.underTerrace(map,slab) end
+   end
+  else warn('[Hub] terraces: '..tostring(err)) end
+ end
+ -- (Only the station's spawn, the one by the hatch.)
+ local spawn=workspace:FindFirstChildWhichIsA('SpawnLocation',true)
+ if spawn and Vector2.new(spawn.Position.X,spawn.Position.Z).Magnitude<60 then
+  local p=spawn.Position
+  spawn.CFrame=CFrame.lookAt(p,p+Stands.SPAWN_LOOK)
  end
  map:SetAttribute('HubArranged',true)
 end
@@ -174,8 +259,7 @@ end
 function Stands.stockStation(map)
  local slab=map:FindFirstChild('StockSlab',true)
  local a=math.rad(67.5)
- local centre=slab and slab.Position or Vector3.new(math.cos(a)*40,4,math.sin(a)*40)
- local top=slab and slab.Position.Y+slab.Size.Y/2 or 4
+ local frame=slab and hubFrame(slab) or CFrame.lookAt(Vector3.new(math.cos(a)*40,4,math.sin(a)*40),Vector3.new(0,4,0))
  -- (Map.StockShop is the authored Folder holding StockSlab, so the station
  -- is its own part, StockStation: reusing anything named StockShop took the
  -- Folder, and setting Anchored on it stopped the server's start.)
@@ -184,7 +268,7 @@ function Stands.stockStation(map)
  station.Name='StockStation';station.Anchored=true;station.CanCollide=true;station.CanTouch=false;station.CastShadow=true
  station.Material=Enum.Material.SmoothPlastic;station.Color=STOCK_BLUE;station.Size=Vector3.new(6,3,4)
  station.TopSurface=Enum.SurfaceType.Smooth;station.BottomSurface=Enum.SurfaceType.Smooth
- station.CFrame=CFrame.lookAt(Vector3.new(centre.X,top+1.5,centre.Z),Vector3.new(0,top+1.5,0))
+ station.CFrame=frame*CFrame.new(0,1.5,0)
  station:SetAttribute('Interaction','Stock')
  local prompt=station:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
  prompt.ActionText='Shop';prompt.ObjectText='Shell Shop';prompt.HoldDuration=0;prompt.MaxActivationDistance=12
@@ -197,16 +281,15 @@ end
 -- The Shield Shop (owner, Dec 3; Shops.unlockArea): where drone cores
 -- extend your shield over the next ore area. It is a war table (owner:
 -- "how about like a war table thing where it is a hologram"), since made
--- of the map alone (below), on the station's one free spoke (112.5 degrees, r 85, across the
--- walkway from the Stock Shop), on a slab like the others (made here; the
--- authored map has none on that spoke). Each client floats its own small
+-- of the map alone (below), in the courtyard's right wing (Stands.PLACE),
+-- on a slab like the others (made here; the authored map has none for it).
+-- Each client floats its own small
 -- copy of the ground over it (ShopView.areas: what is locked differs by
 -- player). Over the table hangs a drone core, a white sphere outlined in
 -- black as the cores are drawn everywhere, lighting it. Interaction
 -- 'Areas' opens ShopView.areas. The station part's attributes say where
 -- the hologram goes (HoloY: its top over the part's middle; HoloDepth:
 -- how far down it runs; HoloSize: studs across).
-local AREA_ANGLE,AREA_R=math.rad(-112.5),85 -- (Dec 8: Stands.LAYOUT; was 112.5)
 local CORE_INK=Color3.fromRGB(24,22,28)
 Stands.AREA_TABLE={height=3.2,map=10}
 function Stands.areaStation(map)
@@ -219,8 +302,9 @@ function Stands.areaStation(map)
   slab.Size=like and like.Size or Vector3.new(14,.1,14)
   slab.Color=like and like.Color or Color3.fromRGB(222,213,194);slab.Material=like and like.Material or Enum.Material.SmoothPlastic
   local y=like and like.Position.Y or 4.1
-  slab.CFrame=CFrame.lookAt(Vector3.new(math.cos(AREA_ANGLE)*AREA_R,y,math.sin(AREA_ANGLE)*AREA_R),Vector3.new(0,y,0))
+  slab.CFrame=Stands.frame('Areas',y)
   slab.Parent=map
+  Stands.underTerrace(map,slab)
  end
  local top=slab.Position.Y+slab.Size.Y/2
  local at=Vector3.new(slab.Position.X,top+T.height/2,slab.Position.Z)
@@ -269,12 +353,10 @@ end
 -- The Merge Machine (owner, Dec 6: "you unlock the merge machine after you
 -- get like 4 drones. and it lets you merge drone cores into a different
 -- colored core"; then, of a MERGE sheet in the drone bay: "merge machine
--- should not be a panel. it is a machine dude"). It stands on the deck
--- beside the Shield Shop, the other place drone cores open (126 degrees,
--- r 85: between the Shield Shop's spoke at 112.5 and the plot gate at 135;
--- at 144, 20 studs from the Drone Bay, its name sat over DRONE BAY at the
--- same height, seen in play Dec 7; the Shield Shop's floats 7 studs
--- higher), on a slab like the others, made here. One press a recipe,
+-- should not be a panel. it is a machine dude"). It stands beside the
+-- Drone Bay at the back of the courtyard's left wing (Stands.PLACE; its
+-- name floats lower than the bay's, so the two never meet), on a slab like
+-- the others, made here. One press a recipe,
 -- side by side on a dark base: two cores of the colour that goes in sit in
 -- the press's top, a dark stack rises between them and the core that comes
 -- out floats over it, all drawn as the cores are everywhere (balls outlined
@@ -282,17 +364,18 @@ end
 -- scene.mergeAt); nothing opens. The cores sink in and the new one swells
 -- (Stands.mergePulse). The returned station is the unseen block round it;
 -- its `presses[level]` are the parts that carry the prompts.
-local MERGE_ANGLE,MERGE_R=math.rad(30.5),85 -- (Dec 8: beside the Drone Bay, Stands.LAYOUT; was 126)
 function Stands.mergeStation(map,cores,mergeAt)
  for _,name in ipairs({'MergeMachine','MergeSlab'}) do local old=map:FindFirstChild(name);if old then old:Destroy() end end
  local like=map:FindFirstChild('StockSlab',true)
  local slab=Instance.new('Part');slab.Name='MergeSlab';slab.Anchored=true;slab.CanTouch=false
  slab.TopSurface=Enum.SurfaceType.Smooth;slab.BottomSurface=Enum.SurfaceType.Smooth
- slab.Size=Vector3.new(14,like and like.Size.Y or .1,8)
+ local size=Stands.SLAB_SIZE.Merge
+ slab.Size=Vector3.new(size[1],like and like.Size.Y or .1,size[2])
  slab.Color=like and like.Color or Color3.fromRGB(222,213,194);slab.Material=like and like.Material or Enum.Material.SmoothPlastic
  local y=like and like.Position.Y or 4.1
- local frame=CFrame.lookAt(Vector3.new(math.cos(MERGE_ANGLE)*MERGE_R,y,math.sin(MERGE_ANGLE)*MERGE_R),Vector3.new(0,y,0))
+ local frame=Stands.frame('Merge',y)
  slab.CFrame=frame;slab.Parent=map
+ Stands.underTerrace(map,slab)
  local top=slab.Size.Y/2
  local model=Instance.new('Model');model.Name='MergeMachine'
  local INK=Color3.fromRGB(38,40,48)
@@ -393,8 +476,7 @@ function Stands.storeStation(map,st,existing)
  local station=existing or map:FindFirstChild('Store'..st.id) or Instance.new('Part')
  if not existing then
   station.Name='Store'..st.id;station.Size=Vector3.new(6,3,4)
-  local top=slab.Position.Y+slab.Size.Y/2
-  station.CFrame=CFrame.lookAt(Vector3.new(slab.Position.X,top+1.5,slab.Position.Z),Vector3.new(0,top+1.5,0))
+  station.CFrame=hubFrame(slab)*CFrame.new(0,1.5,0)
   station.Parent=map
  end
  station.Anchored=true;station.CanCollide=true;station.CanTouch=false;station.CastShadow=true;station.Transparency=0
@@ -648,7 +730,8 @@ function Stands.building(map,id,slab,color)
  return setUp(map,id..'Kiosk',parts,hubFrame(slab))
 end
 -- The Research Station (Items.lab; ResearchView): on its own slab, made here,
--- in its bay (Stands.LAYOUT). Interaction 'Research' opens ResearchView. It
+-- nearest the way in on the courtyard's right wing (Stands.PLACE), its vial
+-- a landmark over the whole hub. Interaction 'Research' opens ResearchView. It
 -- opens with your first formula: until then each client greys it and turns
 -- its prompt off (TutorialView, MA_LabOpen) with FIND A FORMULA under its name.
 Stands.RESEARCH_GREEN=Color3.fromRGB(96,200,120)
@@ -660,14 +743,13 @@ function Stands.researchStation(map)
  slab.Size=like and like.Size or Vector3.new(14,.14,14)
  slab.Color=like and like.Color or Color3.fromRGB(222,213,194);slab.Material=like and like.Material or Enum.Material.SmoothPlastic
  local y=like and like.Position.Y or 4.1
- local a=math.rad(Stands.LAYOUT.Research)
- slab.CFrame=CFrame.lookAt(Vector3.new(math.cos(a)*85,y,math.sin(a)*85),Vector3.new(0,y,0))
+ slab.CFrame=Stands.frame('Research',y)
  slab.Parent=map
- local top=slab.Position.Y+slab.Size.Y/2
+ Stands.underTerrace(map,slab)
  local station=Instance.new('Part');station.Name='ResearchStation';station.Anchored=true;station.CanCollide=true;station.CanTouch=false
  station.Material=Enum.Material.SmoothPlastic;station.Color=Stands.RESEARCH_GREEN;station.Size=Vector3.new(6,3,4)
  station.TopSurface=Enum.SurfaceType.Smooth;station.BottomSurface=Enum.SurfaceType.Smooth
- station.CFrame=CFrame.lookAt(Vector3.new(slab.Position.X,top+1.5,slab.Position.Z),Vector3.new(0,top+1.5,0))
+ station.CFrame=hubFrame(slab)*CFrame.new(0,1.5,0)
  station:SetAttribute('Interaction','Research')
  local prompt=Instance.new('ProximityPrompt')
  prompt.ActionText='Open';prompt.ObjectText='Research Station';prompt.HoldDuration=0;prompt.MaxActivationDistance=13
@@ -820,8 +902,9 @@ local function bayBlock(map,printer)
  bay.Name='DroneBay';bay.Anchored=true;bay.CanCollide=true;bay.CanTouch=false;bay.CastShadow=true
  bay.Material=Enum.Material.SmoothPlastic;bay.Color=BAY_GREEN;bay.Size=Vector3.new(12,9,8)
  bay.TopSurface=Enum.SurfaceType.Smooth;bay.BottomSurface=Enum.SurfaceType.Smooth
- -- Long side toward the plaza.
- bay.CFrame=CFrame.lookAt(Vector3.new(centre.X,ground+bay.Size.Y/2,centre.Z),Vector3.new(0,ground+bay.Size.Y/2,0))
+ -- Long side toward the courtyard.
+ bay.CFrame=slab and hubFrame(slab)*CFrame.new(0,bay.Size.Y/2,0)
+  or CFrame.lookAt(Vector3.new(centre.X,ground+bay.Size.Y/2,centre.Z),Vector3.new(0,ground+bay.Size.Y/2,0))
  bay:SetAttribute('Interaction','Bay')
  local prompt=bay:FindFirstChildOfClass('ProximityPrompt') or Instance.new('ProximityPrompt')
  prompt.ActionText='Open';prompt.ObjectText='Drone Bay';prompt.HoldDuration=0;prompt.MaxActivationDistance=14

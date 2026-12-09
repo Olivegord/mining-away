@@ -314,12 +314,21 @@ function S.mountHatch(D,map)
  return m
 end
 
--- Where a lift sets you down: on the deck by the hole, facing out.
+-- Where a lift sets you down: on the glass by the hole, facing in. (Until
+-- Dec 8 anywhere round the hole, facing out. Since the hub became a
+-- courtyard round the hatch, open toward the spawn (ShopStands Stands.PLACE),
+-- you land on that open side, by the spawn, facing the shop row, so every
+-- arrival shows the whole hub the same way.) `angle`: the open side's
+-- middle (degrees from +X toward +Z); `spread` either way of it; `look`:
+-- the point you face (the shop row's middle).
+S.ARRIVE={angle=90,spread=35,look=Vector3.new(0,0,-40)}
 function S.arrival(D,R)
- local a=R and R:NextNumber(0,math.pi*2) or math.random()*math.pi*2
+ local A=S.ARRIVE
+ local u=R and R:NextNumber(-1,1) or math.random()*2-1
+ local a=math.rad(A.angle+A.spread*u)
  local r=D.STATION.arrive
  local at=Vector3.new(math.cos(a)*r,D.STATION.y+3,math.sin(a)*r)
- return CFrame.lookAt(at,at+Vector3.new(math.cos(a),0,math.sin(a)))
+ return CFrame.lookAt(at,Vector3.new(A.look.X,at.Y,A.look.Z))
 end
 
 -- Server, every zone tick: lift each player who finished a pad's hold
