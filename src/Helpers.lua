@@ -191,6 +191,56 @@ function H:retire(h: any)
  h.conf:Destroy()
 end
 
+-- Dying (owner, Dec 8: "your dones should also fall to the ground to
+-- signify you need to reprint (this is a bug where they dont actually go
+-- away"). Only the miners died with you before; these kept following. Now
+-- every automation drone dies too: it lets go of what it held (rock in a
+-- mini vacuum goes into your bag, a cell on its way to the counter back
+-- into your pack), drops where it is (HelperView draws its wreck) and
+-- waits, State 'Dead', until it is paid for at your printer kiosk with the
+-- crew (Server scene.printPay sets dead.readyAt). Then it is printed on its
+-- own printer (ctx.printSpot) and flies to you from there. cost(h): its print price.
+function H:kill(p: any,cost: (any)->number): number
+ local rec=self.players[p]
+ if not rec then return 0 end
+ local now=self.ctx.now()
+ local n=0
+ for _,h in ipairs(rec.list) do
+  if not h.dead then
+   self:releasePile(h)
+   if h.xfer~='' then self:endXfer(h,'cancel') end
+   if h.sleeper then h.sleeper.napBoost=nil;h.sleeper.chargerKey=nil;h.sleeper=nil end
+   if h.kind=='Vacuum' and h.load>0 then
+    for _,slot in ipairs(h.hopper) do self.ctx.stowCargo(h.p,slot.key,slot.units) end
+   end
+   h.hopper={};h.load=0
+   if h.cell and self.ctx.returnCell then self.ctx.returnCell(p,h) end
+   h.cell=nil;h.station=nil;h.target=nil;h.dropIn=nil;h.nap=nil;h.charge=0;h.sleeperId=nil
+   h.geode=nil;h.geodeRope='';h.geodeWait=''
+   h.dead={at=now,readyAt=math.huge,cost=cost(h)}
+   h.state='Dead';h.phaseAt=now;h.vel=Vector3.zero;h.steer=Vector3.zero;h.goal=h.pos
+   n+=1
+  end
+ end
+ return n
+end
+-- Your automation drones, in order (their printers follow the miners').
+function H:list(p: any): {any}
+ local rec=self.players[p]
+ return rec and rec.list or {}
+end
+-- Dead: still where it fell; printed (dead.readyAt) it starts again from
+-- its printer, charged.
+function H:deadStep(h: any,now: number)
+ local q=h.dead
+ h.vel=Vector3.zero;h.steer=Vector3.zero;h.goal=h.pos
+ if now<q.readyAt then h.state='Dead';return end
+ h.dead=nil
+ local at=self.ctx.printSpot and self.ctx.printSpot(h.p,h)
+ if at then h.pos=at;h.goal=at end
+ h.battery=1;h.state='Follow';h.phaseAt=now;h.lookAt=0
+end
+
 function H:remove(p: any)
  local rec=self.players[p]
  if not rec then return end
@@ -723,9 +773,11 @@ end
 function H:swarmRecords(into: {any}): {any}
  for _,rec in pairs(self.players) do
   for _,h in ipairs(rec.list) do
-   local r=h.swarm
-   r.pos=h.pos;r.velocity=h.vel
-   table.insert(into,r)
+   if not h.dead then
+    local r=h.swarm
+    r.pos=h.pos;r.velocity=h.vel
+    table.insert(into,r)
+   end
   end
  end
  return into
@@ -828,7 +880,8 @@ function H:step(dt: number)
    h.rank=rank
    local pullIndex
    if self:canPull(h) then pulling+=1;pullIndex=pulling end
-   if self:dropStep(h,now) then
+   if h.dead then self:deadStep(h,now)
+   elseif self:dropStep(h,now) then
    elseif self:napStep(h,root,now,dt) then
    elseif pullIndex and self:geodeStep(h,pullIndex,now,dt) then
    elseif h.kind=='Vacuum' then self:stepVacuum(h,root,now,dt)
@@ -840,7 +893,7 @@ function H:step(dt: number)
     if root then self:fly(h,self:followPoint(h,root,H.RESEARCH,now),dt,1,false,true) end
    else self:stepCharger(h,root,now,dt) end
    -- Never left far behind (a respawn, a lift, a fall): H:catchUp.
-   if root and not h.station then self:catchUp(h,root,now,p) end
+   if root and not h.station and not h.dead then self:catchUp(h,root,now,p) end
    if publish then self:publish(h,now) end
   end
  end
@@ -872,8 +925,15 @@ function H:catchUp(h: any,root: BasePart,now: number,p: any)
   end
   local hit=ctx.groundBelow and ctx.groundBelow(Vector3.new(x,pos.Y+12,z))
   local to=Vector3.new(x,(hit and hit.Y or pos.Y-3)+1.5,z)
-  h.dropIn={at=at,to=to,rest=rest}
-  h.pos=to+Vector3.yAxis*ctx.drop.height;h.vel=Vector3.zero;h.steer=Vector3.zero
+  -- (Paragliders, Shops 'glide1': it glides in on its wing, SkyStation.GLIDE.)
+  if ctx.sky and ctx.gliding and ctx.gliding(p) then
+   h.dropIn={at=at,to=to,rest=ctx.sky.GLIDE.rest,glide=true,seed=math.random()*100}
+   h.pos=ctx.sky.glidePath(to,now-at,h.dropIn.seed)
+  else
+   h.dropIn={at=at,to=to,rest=rest}
+   h.pos=to+Vector3.yAxis*ctx.drop.height
+  end
+  h.vel=Vector3.zero;h.steer=Vector3.zero
  else
   return
  end
@@ -891,9 +951,16 @@ function H:dropStep(h: any,now: number): boolean
  if not q then return false end
  local DR=self.ctx.drop
  if not DR then h.dropIn=nil;return false end
- local u=math.clamp((now-q.at)/DR.fall,0,1)
- h.pos=q.to+Vector3.yAxis*(DR.height*(1-u*u));h.vel=Vector3.zero;h.steer=Vector3.zero;h.goal=h.pos
- if now<q.at+DR.fall+(q.rest or 1) then return true end
+ local fall=DR.fall
+ if q.glide and self.ctx.sky then
+  fall=self.ctx.sky.GLIDE.time
+  h.pos=self.ctx.sky.glidePath(q.to,now-q.at,q.seed)
+ else
+  local u=math.clamp((now-q.at)/DR.fall,0,1)
+  h.pos=q.to+Vector3.yAxis*(DR.height*(1-u*u))
+ end
+ h.vel=Vector3.zero;h.steer=Vector3.zero;h.goal=h.pos
+ if now<q.at+fall+(q.rest or 1) then return true end
  h.dropIn=nil
  return false
 end
@@ -916,7 +983,10 @@ function H:publish(h: any,now: number)
   GeodeRope=h.geodeRope or '',GeodeWait=h.geodeWait or '',
   Source=h.source or '',Research=math.floor((h.research or 0)*50+.5)/50,Drops=h.drops or 0,
   DropAt=h.dropIn and h.dropIn.at or 0,DropTo=h.dropIn and h.dropIn.to or Vector3.zero,
-  DropWake=h.dropIn and h.dropIn.at+(self.ctx.drop and self.ctx.drop.fall or 0)+(h.dropIn.rest or 1) or 0}
+  DropWake=h.dropIn and h.dropIn.at+(h.dropIn.glide and self.ctx.sky and self.ctx.sky.GLIDE.time or self.ctx.drop and self.ctx.drop.fall or 0)+(h.dropIn.rest or 1) or 0,
+  DropGlide=h.dropIn~=nil and h.dropIn.glide==true,DropSeed=h.dropIn and h.dropIn.seed or 0,
+  -- (dead: when it is paid for and prints, 0 while it waits; H:kill)
+  PrintAt=h.dead and h.dead.readyAt<math.huge and h.dead.readyAt or 0}
  local published=h.published
  for k,v in pairs(values) do
   -- (Position and velocity always go out: they carry the time stamp.)

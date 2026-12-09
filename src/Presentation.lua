@@ -786,6 +786,9 @@ function P:registerDrone(drone,now)
  self:renderDrone(drone,0,now)
 end
 function P:_droneDeath(drone,record,now)
+ -- (A drone that died with its player drops as a wreck instead: Client,
+ -- SkyStation.wreck. No shatter, flash or beat for each of the crew.)
+ if drone.wrecked then return end
  local origin=record.pose.Position;local floor=self:_floor(origin,drone.source)
  self:cameraBeat('DroneDeath',origin,now)
  self:_pulse(origin,ICE,3.1,now,.18)

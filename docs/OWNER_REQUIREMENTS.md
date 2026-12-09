@@ -1,3 +1,42 @@
+## December 8 (rock folk) — a floating rock in each zone that gives quests like Bee Swarm's bears; each in its zone's rock with contrasting eyes; the Diamond one is the star rock
+
+"so beeswarm simulator has bears that give you quests. in addition to the daily quests there should be rock mpcs, on per zone that spawn and have a quest progression similar to beeswarm that requires different fields and stuff. they should look like the image (minus the antana) where they are floating rocks with eyes" (with a picture: a fat faceted stone with pale plates, an overhanging lid, a dark starry hollow down its front, two round glowing eyes, two antennae, an ink outline). Then, while it was being built: "and also make them based off of the rock design of that area with contrasting eyes. for the diamond zone. replace the rainbow sort of diamond with the star rocks already in that area".
+
+Read:
+- "Rock npcs, one per zone": one quest-giving rock in each zone of the ground (DigCube biomes): the meadow, Amber, Ruby, Quartz, Violet and Diamond (the placeholder Rock rim and the Far Lands have none). Beside the Foreman's line and the daily orders, not instead of them.
+- "A quest progression similar to beeswarm that requires different fields": what makes Bee Swarm's bears work, not their names: you walk to the giver and talk to get one quest at a time; counts start when you take it; tasks name other fields (here grounds), deeper layers and geodes; you walk back to that giver to turn it in; a line that grows harder and ends in a big reward (here a free Drone); endless smaller repeatables afterwards; a giver in a zone you have not opened waits there in sight.
+- "The rock design of that area": the zone's own ground colours and material (wood for Amber, salt for Quartz), its deep tone in the hollow, grass over dirt for the meadow. "Contrasting eyes": each rock's eyes in a colour that stands against its own rock.
+- "For the diamond zone, replace the rainbow sort of diamond with the star rocks": read as the Diamond zone's rock folk being made like the black star rocks of that zone (the StarSpires landmark and its tetrapods), not the glassy Diamond. (Not read as removing the Diamond crystal towers from that zone.)
+
+## December 8 (funny moments) — the teleport float, drone paragliders, dying flings you apart and drops your drones
+
+"lets make the game more funny in a few ways: 1. change teh teleporter animation. after you are done charging up, the player begins to float upwards and also spin on random axes slowly gain speed. as they float up at a constant rate and spin faster, random body parts do the glow animation and teleport up. at the top can be the same 2. there should be an upgrade that is paragliders for drones. self explanatory but still pretty funny 3. when you die it should not fade to black. isntead hte body parts should sort of be launced, and your dones should also fall to the ground to signify you need to reprint (this is a bug where they dont actually go awaay any other ideas that are not punchline jokes but just funny?"
+
+Read:
+
+- "Done charging up" is the end of the hold on a pad's prompt. What comes after it, the old 1.1 s glow, is now the float, 2.8 s.
+- "Float upwards at a constant rate": you rise at one steady speed, reached almost at once. "Spin on random axes, slowly gain speed": you tumble about two axes picked at random for each lift, slow at first and much faster by the end.
+- "Random body parts do the glow animation and teleport up": while you float, your parts catch one at a time in a random order, each glowing briefly before it zips up the column alone, each with a note a little higher than the last. The last part goes as the float ends. "At the top can be the same": the arrival at the station is unchanged.
+- "Paragliders for drones": an upgrade at the Basic Shop. Whenever your crew catches up with you (after a drop from the station or a lift up to it), each drone, the automation drones too, comes down on a small wing along a weaving path instead of dropping in. On landing the wing folds away. "Paragliders" is the owner's own word and is kept. The wing is an arch of lit panels, in keeping with future tech.
+- "Not fade to black": the dark fade on death is gone. "Body parts launched": everyone sees the body fly apart, bounce and settle until that player wakes on their plot. Your own camera rides your head.
+- "Drones fall to the ground to signify you need to reprint": your drones die with you. Each drops where it was as a dark wreck and stays there until you print it again at the kiosk on your plot. "A bug where they don't actually go away": the automation drones never died and kept following you. Now they die too, each with its own row and price at the kiosk.
+- "Any other ideas that are not punchline jokes but just funny?" was answered in chat. Nothing was built from it.
+
+## December 8 (title in the sky) — the menu camera in the sky, drones crossing it, no text box, everything bigger
+
+Of the fourth loading screen and title (paper, ink name, a glass card with PLAY over the orbit round the hub):
+
+"this looks too much like software. also the bacground should not be that. that is unsightly. just make the menu camera in teh sky and show the skybox! that is cheap and pretty. in the bg also have loaded drones flying across in the bg. because the skybox is so bright, you can remove the text container and make everything bigger"
+
+Then, while it was being tuned: "drones in bg are too far away. should be closer and overall less"; "also tilt camera so you cannot see the skybox bottom fade"; "also make the camera slowly rotate so the skybox moves"
+
+Read:
+
+- "The skybox" is the game's bright day sky, the one that showed round the old orbit, not the station's space sky higher up.
+- "Loaded drones": the game's own drone model, and about half of them hang a block of ore, so they read as loaded either way.
+- "So bright": with the day now turning every minute the title could fall at night, so the title holds noon.
+- "Too much like software": the paper page, the card and the small type are gone. The words stand on the sky in ink, big.
+
 ## December 8 (marble playthings, Roller bump, zone teleporters) — marble swing sets and a ball to kick out in the biomes; the Roller's bump throws you, not the camera; one teleporter pad per zone, bought in order
 
 "add some fun stuff throughout the map to reward exploring! you can add small swing sets made of marble, or a soccer ball that can be kicked for fun. these should fit the styel of the white broken things. moreover, they should be fun. kickign the sockerball should have a windup, a pause, and then screenshake, particles, etc. the swing set should have a fun animated like qunitic in out curve that is super slow"

@@ -190,6 +190,16 @@ end
 function scene.orderTick(p,kind,amount,ctx)
  if not p or p.leaving or not p.session or not p.session.data then return end
  if Shops.Orders.tick(p.session.data,kind,amount,ctx) then p.dirty=true;p.ordersDirty=true end
+ -- (The rock folk's quests count the same things: Shops.RockFolk.)
+ if Shops.RockFolk.tick(p.session.data,kind,amount,ctx) then p.dirty=true;p.rocksDirty=true end
+end
+-- The name of the ground at world x, z (DigCube.BIOMES: Meadow, Amber,
+-- Ruby, Quartz, Violet, Diamond, ...), for the rock folk's ground tasks.
+function scene.groundName(x,z)
+ local D=Config.DigCube
+ if not D.GROUND_GRADIENT or not D.BIOME_SEEDS then return nil end
+ local kind=D.BIOMES[D.biomeAt(x,z)[3]]
+ return kind and kind.name or nil
 end
 function scene.orderClaim(p,payload)
  if type(payload)~='table' or type(payload.key)~='string' or #payload.key>8 or p.leaving or p.busy then return end
@@ -4128,6 +4138,10 @@ do
  -- stands on its own pillar as pits open round it. Kept apart from
  -- `blocked`: standing beside one is still being on the field.
  F.spires=Config.OreSpires.rects(DigCube)
+ -- The rock folk float over a small square that is never dug (their
+ -- perch, Shops.RockFolk), so as pits open round one you can still walk
+ -- up to it and talk.
+ for _,site in ipairs(Shops.RockFolk.sites(DigCube,Config.OreSpires.sites(DigCube))) do table.insert(F.spires,site.perch) end
  -- Marble playthings out in the biomes (owner, Dec 8; Shops.Playthings):
  -- swing sets and a ball to kick at a broken goal, clear of the spires.
  if scene.map then
@@ -6996,7 +7010,7 @@ function scene.itemSource(p,part,node)
  local rng=Random.new((node.seed or 0)+math.floor(now*1000)%100000+7)
  local kind=scene.itemSourceRoll(part,node)
  local item=kind and Items.ITEMS[kind]
- scene.orderTick(p,'geode',1)
+ scene.orderTick(p,'geode',1,{ground=scene.groundName(part.Position.X,part.Position.Z)})
  if not item then return false end
  -- Items spill out of it too (owner, Nov 30: "they shouild have a chance to
  -- be found naturally and in geodes"), rolled the same way, room allowing.
@@ -7893,7 +7907,7 @@ function scene.digBreak(job,d,p)
  local _,lx,lz=DigCube.chunkArea(cube,rest)
  local _,floor=DigCube.contact(cube,rest)
  local center=dig.origin+Vector3.new(lx,floor+1,lz)
- if cells[1] and cube.cells[cells[1]] then scene.orderTick(p,'dig',#cells,{layer=cube.cells[cells[1]].layer,ring=(DigCube.groundOre(center.X,center.Z))}) end
+ if cells[1] and cube.cells[cells[1]] then scene.orderTick(p,'dig',#cells,{layer=cube.cells[cells[1]].layer,ring=(DigCube.groundOre(center.X,center.Z)),ground=scene.groundName(center.X,center.Z)}) end
  if style.rockCarry==false and style.noRock then
   -- (A Nebula's or Comet's crater, DigCube MeteorHold: its rock hangs in
   -- the air first; scene.meteorFall makes the rubble when it comes down.)
@@ -8714,7 +8728,7 @@ function scene.digDustCredit(p,dust,limit)
  local accepted=Pro.addCargo(data(p),cargo,math.min(dust.units,limit or dust.units),scene.bagCapacity(p))
  if accepted>0 then
   dust.units-=accepted;p.dirty=true;p.publishDirty=true
-  scene.orderTick(p,'rock',accepted)
+  scene.orderTick(p,'rock',accepted,{ground=dust.position and scene.groundName(dust.position.X,dust.position.Z) or nil})
   p.collectSerial=(p.collectSerial or 0)+1
   p.collectTotal=(p.collectTotal or 0)+accepted
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
@@ -8898,7 +8912,7 @@ function scene.digDustAdd(p,dust,units)
  local accepted=Pro.addCargo(data(p),cargo,units,scene.bagCapacity(p))
  if accepted>0 then
   p.dirty=true;p.publishDirty=true
-  scene.orderTick(p,'rock',accepted)
+  scene.orderTick(p,'rock',accepted,{ground=dust.position and scene.groundName(dust.position.X,dust.position.Z) or nil})
   p.collectSerial=(p.collectSerial or 0)+1
   p.collectTotal=(p.collectTotal or 0)+accepted
   p.player:SetAttribute('CollectedOreTotal',p.collectTotal)
@@ -9184,6 +9198,7 @@ function scene.meteorTake(m,p)
  local uid=p.player.UserId
  m.taken[uid]=true
  if Shops.addMeteorite(data(p),k.rock,1)<=0 then return end
+ scene.orderTick(p,'meteor',1)
  p.dirty=true;p.publishDirty=true
  local list={}
  for id in pairs(m.taken) do table.insert(list,tostring(id)) end
@@ -9364,12 +9379,17 @@ local function droneStep(d: any,dt: number)
  -- in DROP.fall seconds, DROP.rest on the ground, then back to following.
  -- (The client draws the fall itself from DropAt / DropTo.)
  if d.dropIn then
-  local q=d.dropIn;local DR=Shops.SkyStation.DROP
+  local q=d.dropIn;local Sky=Shops.SkyStation;local DR=Sky.DROP
   if d.digJob then scene.digDrop(d) end
   d.mining=false;d.velocity=Vector3.zero;d.state='Follow'
-  local u=math.clamp((now-q.at)/DR.fall,0,1)
-  d.pos=q.to+Vector3.yAxis*(DR.height*(1-u*u));d.goal=d.pos;d.intentGoal=d.pos
-  if now<q.at+DR.fall+q.rest then return end
+  -- (on a paraglider, Sky.GLIDE: in along its glide, not straight down)
+  if q.glide then d.pos=Sky.glidePath(q.to,now-q.at,q.seed)
+  else
+   local u=math.clamp((now-q.at)/DR.fall,0,1)
+   d.pos=q.to+Vector3.yAxis*(DR.height*(1-u*u))
+  end
+  d.goal=d.pos;d.intentGoal=d.pos
+  if now<q.at+Sky.dropFall(q)+q.rest then return end
   d.dropIn=nil
  end
  -- Freeze the job during a yielding save; no damage or profile mutation occurs.
@@ -9692,7 +9712,7 @@ local function snapshotDrone(d)
   CanMine=DroneRoles.isWorker(d.role),AutomationMineEnabled=DroneRoles.isWorker(d.role) and (d.stats.plotAuto or 0)>0,AutomationHaulEnabled=d.role=='Courier',WorkRole=DroneRoles.job(d.role),ImpactSerial=d.impactSerial or 0,
   MineBreakSerial=d.mineBreakSerial,MineBreakAt=breakContact and breakContact.at or 0,MineBreakUntil=breakContact and breakContact.untilTime or 0,
   MineBreakPrimaryId=breakContact and breakContact.primaryId or '',MineBreakSecondaryId=breakContact and breakContact.secondaryId or '',MineBreakBeamSince=breakContact and breakContact.beamSince or 0,
-  ReprintAt=(d.hp<=0 and d.readyAt<math.huge) and d.readyAt or 0,DropAt=d.dropIn and d.dropIn.at or 0,DropTo=d.dropIn and d.dropIn.to or Vector3.zero,DropWake=d.dropIn and d.dropIn.at+Shops.SkyStation.DROP.fall+d.dropIn.rest or 0,SnapshotAt=now,ShotSerial=d.shotSerial,ShotAt=d.lastShotAt,LastCritAt=d.lastCritAt,Shield=d.shield,
+  ReprintAt=(d.hp<=0 and d.readyAt<math.huge) and d.readyAt or 0,DropAt=d.dropIn and d.dropIn.at or 0,DropTo=d.dropIn and d.dropIn.to or Vector3.zero,DropWake=d.dropIn and d.dropIn.at+Shops.SkyStation.dropFall(d.dropIn)+d.dropIn.rest or 0,DropGlide=d.dropIn~=nil and d.dropIn.glide==true,DropSeed=d.dropIn and d.dropIn.seed or 0,SnapshotAt=now,ShotSerial=d.shotSerial,ShotAt=d.lastShotAt,LastCritAt=d.lastCritAt,Shield=d.shield,
   ForkTargetPosition=d.forkTarget or d.pos,ForkTargetId=(d.forkUntil or 0)>now and (d.forkTargetId or '') or '',ForkUntil=d.forkUntil or 0,
   ChainTargetPosition=d.chainTarget or d.pos,ChainTargetId=(d.chainUntil or 0)>now and (d.chainTargetId or '') or '',ChainUntil=d.chainUntil or 0,
   GeodeMultiplier=d.stats.geodeMultiplier,FinisherMultiplier=d.stats.finisherMultiplier,SalvageFraction=d.stats.salvageFraction,ChainRange=d.stats.splashRange}
@@ -10505,6 +10525,55 @@ function scene.buyStock(p,payload)
   p.publishDirty=true
  end)
 end
+-- The rock folk (Shops.RockFolk; owner, Dec 8: rock npcs, one per zone,
+-- with quests like Bee Swarm's bears). Talking to one (E at the rock,
+-- action RockTalk) gives its next quest, or turns in the one it gave you
+-- and gives the next at once. You must be at the rock: the walk back is
+-- the point. Its zone must be shielded (Shops.areas). The reply is the
+-- attribute MA_RockTalk; a turn-in also pops like an order (MA_OrderDone).
+function scene.rockTalk(p,payload)
+ if type(payload)~='table' or type(payload.id)~='string' or #payload.id>16 or p.leaving or p.busy then return end
+ if scene.introStep(p) then return end
+ if (p.rockTalkAt or 0)>now then return end
+ local RF=Shops.RockFolk
+ local site=RF.site(Config.DigCube,Config.OreSpires.sites(Config.DigCube),payload.id)
+ local hr=characterRoot(p)
+ if not site or not hr then return end
+ local pos=hr.Position
+ if (pos.X-site.x)^2+(pos.Z-site.z)^2>(RF.REACH+8)^2 or math.abs(pos.Y-site.y)>40 then return end
+ p.rockTalkAt=now+.5
+ local profile=data(p)
+ local levels={drones=p.droneCount or 0,depth=Shops.gearValue(profile,'depth')}
+ local said,pay=RF.talk(profile,payload.id,Shops.areas(profile),Shops.Daily.base(profile),p.player.UserId,levels)
+ if not said then return end
+ local cash,drone=0,false
+ if pay then
+  cash=math.max(0,math.floor(pay.cash or 0))
+  if pay.drone then
+   scene.itemBodies(p) -- (the new body joins the bay's bodies, as day 7's)
+   drone=Shops.Items.addBall(profile)
+   -- (A full bay: its worth in cash instead, as the daily reward does.)
+   if not drone then cash+=Shops.Daily.base(profile) end
+  end
+  local run=profile.run
+  run.wallet.Quartz=math.min(2^50,run.wallet.Quartz+cash);run.credits=run.wallet.Quartz
+  if pay.ore and pay.dust then Shops.addDust(profile,pay.ore,pay.dust) end
+  if pay.item and scene.itemGive then for _=1,pay.count or 1 do scene.itemGive(p,pay.item,'order') end end
+  if drone then
+   if scene.helpers then scene.helpers:sync(p) end
+   refreshStats(p)
+  end
+  p.publishDirty=true
+ end
+ p.dirty=true;p.rocksDirty=true
+ scene.rockSerial=(scene.rockSerial or 0)+1
+ p.player:SetAttribute('MA_RockTalk',Http:JSONEncode({id=payload.id,event=said.event,say=said.say,title=said.title,serial=scene.rockSerial,
+  cash=pay and cash or nil,drone=drone or nil,item=pay and pay.item or nil,count=pay and pay.count or nil,ore=pay and pay.ore or nil,dust=pay and pay.dust or nil}))
+ if pay then
+  scene.orderSerial=(scene.orderSerial or 0)+1
+  p.player:SetAttribute('MA_OrderDone',tostring(pay.title)..'|'..cash..'|'..scene.orderSerial)
+ end
+end
 -- The daily reward (Shops.Daily; owner, Dec 8): today's day of the row,
 -- claimed from the HUD's DAILY square anywhere, once a day. Saved through
 -- transact like a purchase, so a claim is never lost or paid twice.
@@ -11075,6 +11144,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.buyGear(p,payload)
  elseif action=='ClaimOrder' then
   scene.orderClaim(p,payload)
+ elseif action=='RockTalk' then
+  scene.rockTalk(p,payload)
  elseif action=='BuyStock' then
   scene.buyStock(p,payload)
  elseif action=='UnlockArea' then
@@ -11527,7 +11598,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  -- crew's nap (a quiet spot just off your plot, else beside you).
  feel=Feel,nap=scene.NAP,
  -- (far from you they catch up the crew's way: Helpers catchUp)
- drop=Shops.SkyStation.DROP,catchUp=Shops.SkyStation.CATCH_UP,
+ drop=Shops.SkyStation.DROP,catchUp=Shops.SkyStation.CATCH_UP,sky=Shops.SkyStation,gliding=function(p) return scene.hasGliders(p) end,
  dropPlan=function(p,pos) p.dropBatch=p.dropBatch or {};return Shops.SkyStation.dropPlan(p.dropBatch,pos,now) end,inSky=function(y) return Config.DigCube.inSky(y) end,
  swarm=function(pos,id,weight,flock) return Feel.swarmOffset(pos,id,swarmGrid,weight,flock) end,
  groundBelow=function(at)
@@ -11561,6 +11632,10 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  takeDust=function(p,dust,pack) local units,key,color,packed=scene.helperTakeDust(p,dust,pack);if units>0 then p.dirty=true end;return units,key,color,packed end,
  -- (Into the bag whatever its room: a leaving player's hopper and cubes.)
  stowCargo=function(p,key,units) if Pro.addCargo(data(p),key,units,1e9)>0 then p.dirty=true;p.publishDirty=true end end,
+ -- (A seller that dies carrying a cell: the cell goes back into your pack, Helpers H:kill.)
+ returnCell=function(p,h) if Pro.returnDelivery(data(p),Workshop.emptierId(data(p).run.id,h.index)) then p.dirty=true;p.publishDirty=true end end,
+ -- (Where a printed helper starts again: its printer, after the miners'.)
+ printSpot=function(p,h) return scene.printSpot(p,h) end,
  notice=function(p,message) notice(p,message) end,
  addCargo=function(p,key,units)
   local accepted=Pro.addCargo(data(p),key,units,scene.bagCapacity(p))
@@ -11646,10 +11721,38 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
 scene.PRINT={gap=8,row=7,hover=3.6,time={12,25,40,60},cost={30,120,500,2000},share=.005}
 scene.PRINT_TIER={}
 for _,e in ipairs(DroneCatalog.PrestigeRewards or {}) do scene.PRINT_TIER[e.kind]=e.tier end
+-- (Dec 8: the automation drones die and print too, Helpers H:kill. A
+-- printable is a miner `d` or a helper `h`: scene.printHelper tells which.
+-- A helper's tier is its shell's power: 1, 2 or 4 -> 1, 2, 3.)
+function scene.printHelper(d) return d.conf~=nil and d.kind~=nil end
+function scene.printId(d) return scene.printHelper(d) and d.key or d.id end
 function scene.printTier(d)
+ if scene.printHelper(d) then return d.power and d.power>=4 and 3 or d.power and d.power>=2 and 2 or 1 end
  return math.clamp(scene.PRINT_TIER[d.owned and d.owned.type or ''] or scene.PRINT_TIER[d.role or ''] or 1,1,4)
 end
-function scene.printWaiting(d) return d.hp<=0 and d.readyAt==math.huge end
+function scene.printWaiting(d)
+ if scene.printHelper(d) then return d.dead~=nil and d.dead.readyAt==math.huge end
+ return d.hp<=0 and d.readyAt==math.huge
+end
+-- Printing now (paid, not done): when it will be ready.
+function scene.printingUntil(d)
+ if scene.printHelper(d) then return d.dead and d.dead.readyAt<math.huge and d.dead.readyAt>now and d.dead.readyAt or nil end
+ return d.hp<=0 and d.readyAt>now and d.readyAt<math.huge and d.readyAt or nil
+end
+function scene.printCostOf(d) if scene.printHelper(d) then return d.dead and d.dead.cost or 0 end;return d.printCost or 0 end
+-- Everything your printers print, in printer order: your miners, then your
+-- automation drones.
+function scene.printList(p)
+ local list=table.clone(p.drones or {})
+ if scene.helpers then for _,h in ipairs(scene.helpers:list(p)) do table.insert(list,h) end end
+ return list
+end
+function scene.printIndex(p,d)
+ if scene.printHelper(d) then
+  return #(p.drones or {})+(scene.helpers and table.find(scene.helpers:list(p),d) or 1)
+ end
+ return table.find(p.drones or {},d) or d.slot or 1
+end
 function scene.moneyText(n)
  n=math.floor(n+.5)
  if n>=1e9 then return string.format('$%.1fB',n/1e9) elseif n>=1e6 then return string.format('$%.1fM',n/1e6)
@@ -11659,7 +11762,8 @@ end
 function scene.printPay(p)
  if p.leaving or p.busy or not healthy(p) then return end
  local list={}
- for _,d in ipairs(p.drones or {}) do if scene.printWaiting(d) then table.insert(list,d) end end
+ local all=scene.printList(p)
+ for _,d in ipairs(all) do if scene.printWaiting(d) then table.insert(list,d) end end
  if #list==0 then return end
  p.printSerial=(p.printSerial or 0)+1
  transact(p,'print:'..p.printSerial..':'..math.floor(now),function(copy)
@@ -11667,27 +11771,33 @@ function scene.printPay(p)
   local have=copy.run.wallet.Quartz or 0
   local ids={}
   for _,d in ipairs(list) do
-   local cost=d.printCost or 0
-   if have>=cost then have-=cost;table.insert(ids,d.id) end
+   local cost=scene.printCostOf(d)
+   if have>=cost then have-=cost;table.insert(ids,scene.printId(d)) end
   end
   -- With no drone left at all and not enough for even one, the cheapest
   -- prints for everything you have: dying still costs (owner, Dec 3), but it
   -- never strands you with a hand tool (seen in play, Dec 7: died early with
   -- $6 against a $30 print).
   local short=false
-  if #ids==0 and #list==#(p.drones or {}) then
+  if #ids==0 and #list==#all then
    local pick
-   for _,d in ipairs(list) do if not pick or (d.printCost or 0)<(pick.printCost or 0) then pick=d end end
-   if pick then ids={pick.id};have=0;short=true end
+   for _,d in ipairs(list) do if not pick or scene.printCostOf(d)<scene.printCostOf(pick) then pick=d end end
+   if pick then ids={scene.printId(pick)};have=0;short=true end
   end
   if #ids==0 then return nil,'Not enough money to print a drone' end
   copy.run.wallet.Quartz=have
   return {ids=ids,short=short}
  end,function(result)
   local n=0
+  local byId={}
+  for _,d in ipairs(scene.printList(p)) do byId[scene.printId(d)]=d end
   for _,id in ipairs(result.ids or {}) do
-   local d=drones[id]
-   if d and scene.printWaiting(d) then d.readyAt=now+scene.PRINT.time[scene.printTier(d)];n+=1 end
+   local d=byId[id]
+   if d and scene.printWaiting(d) then
+    local ready=now+scene.PRINT.time[scene.printTier(d)]
+    if scene.printHelper(d) then d.dead.readyAt=ready else d.readyAt=ready end
+    n+=1
+   end
   end
   if result.short then notice(p,'Printing one for all you had. Mine to print the rest.')
   elseif n<#list then notice(p,'Printing '..n..' of '..#list..'. Come back with more money for the rest.') end
@@ -11711,7 +11821,7 @@ function scene.printSpot(p,d)
  local plot=p.plot
  local c,out,right=nil,nil,nil
  if plot and plot.Parent then c,out,right=Config.PlotDisplays.frame(plot) end
- local index=table.find(p.drones or {},d) or d.slot or 1
+ local index=scene.printIndex(p,d)
  if not c then return (scene.spawnPosition or home)+Vector3.new((index-1)%6*4-10,4,10+math.floor((index-1)/6)*4) end
  local P=scene.PRINT
  local row=math.floor((index-1)/P.row)
@@ -11722,9 +11832,12 @@ end
 function scene.printersStep(p)
  local plot=p.plot
  if not plot or not plot.Parent or plot:GetAttribute('Owner')~=p.player.UserId then return end
- local count=#(p.drones or {})
+ local list=scene.printList(p)
+ local ids={}
+ for i,d in ipairs(list) do ids[i]=tostring(scene.printId(d)) end
+ local count=table.concat(ids,'|') -- (rebuilt when the drones it prints change, not only their number)
  if p.printerCount==count and plot:FindFirstChild('Printers') then scene.printerLabels(p);return end
- if count==0 then local gone=plot:FindFirstChild('Printers');if gone then gone:Destroy() end;p.printerCount=0;return end
+ if #list==0 then local gone=plot:FindFirstChild('Printers');if gone then gone:Destroy() end;p.printerCount=count;return end
  local old=plot:FindFirstChild('Printers');if old then old:Destroy() end
  local c,out=Config.PlotDisplays.frame(plot)
  if not c then return end
@@ -11738,7 +11851,7 @@ function scene.printersStep(p)
   return b
  end
  local floor=scene.plotFloor()
- for _,d in ipairs(p.drones) do
+ for _,d in ipairs(list) do
   local s=scene.printSpot(p,d)
   local base=CFrame.lookAt(Vector3.new(s.X,floor,s.Z),Vector3.new(s.X,floor,s.Z)-out)
   -- (No two faces share a plane: each piece stands on or butts the next.)
@@ -11760,7 +11873,7 @@ function scene.printersStep(p)
   label.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy);label.TextScaled=true;label.Text=''
   label.TextColor3=MINT;label.Parent=board
   local stroke=Instance.new('UIStroke');stroke.Thickness=2.5;stroke.Color=Color3.fromRGB(24,22,30);stroke.Parent=label
-  head:SetAttribute('DroneId',d.id)
+  head:SetAttribute('DroneId',scene.printId(d))
  end
  -- The kiosk at the head of the row: a console you pay at (E).
  do
@@ -11787,7 +11900,7 @@ function scene.printerLabels(p)
  if not model then return end
  local GOLD,MINT=Color3.fromRGB(255,196,56),Color3.fromRGB(120,232,164)
  local byId={}
- for _,d in ipairs(p.drones or {}) do byId[d.id]=d end
+ for _,d in ipairs(scene.printList(p)) do byId[scene.printId(d)]=d end
  local owed,waiting=0,0
  local shown=p.printShown or {};p.printShown=shown
  for _,head in ipairs(model:GetChildren()) do
@@ -11795,11 +11908,12 @@ function scene.printerLabels(p)
   local board=head:FindFirstChild('Timer')
   if board then
    local text,color='',MINT
+   local until_=d and scene.printingUntil(d)
    if d and scene.printWaiting(d) then
-    text=scene.moneyText(d.printCost or 0);color=GOLD
-    owed+=d.printCost or 0;waiting+=1
-   elseif d and d.hp<=0 and d.readyAt>now then
-    local left=math.ceil(d.readyAt-now)
+    text=scene.moneyText(scene.printCostOf(d));color=GOLD
+    owed+=scene.printCostOf(d);waiting+=1
+   elseif until_ then
+    local left=math.ceil(until_-now)
     text=string.format('%d:%02d',math.floor(left/60),left%60)
    end
    if shown[head]~=text then
@@ -11841,8 +11955,12 @@ function scene.playerDied(p)
    n+=1
   end
  end
+ -- (Dec 8: the automation drones too; they kept following you before.)
+ if scene.helpers then
+  n+=scene.helpers:kill(p,function(h) return math.max(P.cost[scene.printTier(h)],share) end)
+ end
  p.printShown=nil
- if n>0 then notice(p,'Your drones are gone. Pay at the printer kiosk on your plot to print them.') end
+ if n>0 then notice(p,'Your drones are down. Pay at the printer kiosk on your plot to print them.') end
 end
 -- The crew after a trip (it replaced SkyStation.catchUp). Owner, Dec 3,
 -- later: "when falling down, your drones dont fall at first. then once you
@@ -11853,9 +11971,14 @@ end
 -- coming down it waits where it is; once you stand on the ground each one
 -- is given a spot 5 to 13 studs round you and dropped onto it, one after
 -- another (d.dropIn, droneStep).
+-- (Owner, Dec 8: paragliders for drones. Bought once at the Basic Shop,
+-- Shops 'glide1': the crew and the automation drones glide in after you
+-- instead of slamming down, SkyStation.GLIDE.)
+function scene.hasGliders(p) return Shops.gearValue(data(p),'glider')>=1 end
 function scene.crewCatchUp(p,hr)
  local D=Config.DigCube
  local Sky=Shops.SkyStation
+ local glide=scene.hasGliders(p)
  local pos=hr.Position
  local low=not D.inSky(pos.Y)
  local landed=low and math.abs(hr.AssemblyLinearVelocity.Y)<4
@@ -11878,8 +12001,15 @@ function scene.crewCatchUp(p,hr)
     local x,z,at,rest=Sky.dropPlan(p.dropBatch,pos,now)
     local hit=workspace:Raycast(Vector3.new(x,pos.Y+12,z),Vector3.new(0,-60,0),params)
     local to=Vector3.new(x,(hit and hit.Position.Y or pos.Y-3)+1.5,z)
-    d.dropIn={at=at,to=to,rest=rest}
-    d.pos=to+Vector3.yAxis*Sky.DROP.height;d.goal=d.pos;d.velocity=Vector3.zero;d.flightSteering=Vector3.zero;d.descentOrigin=nil
+    -- (Paragliders, Shops 'glide1': it glides in and is up again at once.)
+    if glide then
+     d.dropIn={at=at,to=to,rest=Sky.GLIDE.rest,glide=true,seed=math.random()*100}
+     d.pos=Sky.glidePath(to,now-at,d.dropIn.seed)
+    else
+     d.dropIn={at=at,to=to,rest=rest}
+     d.pos=to+Vector3.yAxis*Sky.DROP.height
+    end
+    d.goal=d.pos;d.velocity=Vector3.zero;d.flightSteering=Vector3.zero;d.descentOrigin=nil
     n+=1
    end
   end
@@ -11957,6 +12087,14 @@ function scene.zoneStep(_dt: number)
   if p.ordersDirty or not p.ordersSent then
    p.ordersDirty=false;p.ordersSent=true
    p.player:SetAttribute('MA_Orders',Http:JSONEncode(Orders.public(profile)))
+  end
+  -- The rock folk's quests (Shops.RockFolk), and what their thanks are
+  -- worth now (the card shows a new quest's pay before you take it).
+  local rockBase=Shops.Daily.base(profile)
+  if p.rocksDirty or not p.rocksSent or p.rockBase~=rockBase then
+   p.rocksDirty=false;p.rocksSent=true;p.rockBase=rockBase
+   p.player:SetAttribute('MA_RockBase',rockBase)
+   p.player:SetAttribute('MA_Rocks',Http:JSONEncode(Shops.RockFolk.public(profile)))
   end
   local hr=characterRoot(p)
   if hr then
