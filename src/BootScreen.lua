@@ -107,7 +107,7 @@ local MINT=Color3.fromRGB(110,226,190)
 -- fade above it stay under the bottom edge (owner, Dec 8: "tilt camera so
 -- you cannot see the skybox bottom fade"; the view is 70° tall, so the
 -- bottom edge is 10° up); one turn in `turn` seconds.
-local SKY_CAM={y=420,out=180,pitch=math.rad(45),turn=2*math.pi/300,yaw=.6}
+local SKY_CAM={y=420,out=180,pitch=math.rad(45),turn=2*math.pi/120,yaw=.6} -- (turn: owner, Dec 8, "make the camera slowly rotate so the skybox moves"; 300 s was too slow to see)
 -- The drones crossing it: at most `max` at once (`first` already on their
 -- way when the screen opens), a new one every `every` s, `near` to `far`
 -- studs off, `speed` studs/s, in `band` of the half-height above or below
