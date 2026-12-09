@@ -1,3 +1,12 @@
+## December 9 (release check) — soft shutdown on update; monetization spots mapped, nothing sold
+
+Owner, Dec 9: "is this game ready for release?", then "if not, fix things, and find spots for gamepasses / monetization". Commit `8f3eaf3`, installed in shared Edit (save version 1084), canonical sha256 `95f5dd10…b4e6`. **Not published.**
+
+- **Soft shutdown** (`Server.lua`: `BindToClose` and a block at the top): on an update, everyone is teleported to one reserved server (`TeleportOptions.ShouldReserveServer`) instead of being kicked. Leaving that way saves them as any leave does. The holding server (`PrivateServerId` set, no `PrivateServerOwnerId`, not Studio) loads no profile and sends each player back to a public server after 4 s, up to five tries. Off in Studio. Compiled; not tested live (it only happens on a real update).
+- **Monetization**: spots for seven passes and five products in `docs/MONETIZATION.md`, with where each is offered and the code it hangs on. Nothing built: the owner picks, creates them on the Creator Dashboard and gives the ids. Paid random packs stay out.
+- **Asset errors**: about 45 sound and image ids (265536430, 533181749, 258468929 and others) fail with "not authorized" in Studio's output. None is in `src/` or in `build/DRONE_GAME.rbxl`, so they come from outside the game (Studio or a plugin). The game's own sounds are not among them.
+- **Still open for release**: the owner's own items in `docs/RELEASE_AUDIT.md` §3 (game page: icon, thumbnails, description, max players 8, the age questionnaire), `DigCube.LAYERS=4` (the test depth; Deep Dig is built round it), every sale being its own DataStore write, music on/off not saved, no badges or codes, and publishing itself.
+
 ## December 9 (release fixes) — a 10-minute day, one name per zone, the intro's drone line, signs that step aside, an empty first bag
 
 From the release playtest (owner: "Yes, fix them"). Commit `fff02a1`, installed in shared Edit (save version 1082, `77e9c65`), not published.
