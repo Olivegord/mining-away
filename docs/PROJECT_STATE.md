@@ -1,3 +1,29 @@
+## December 8 (title in the sky) — the loading screen and title are the camera in the sky, drones with ore crossing it, big words with no box
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): the fourth look read as "too much like software" and its background was "unsightly". They asked for the menu camera in the sky showing the skybox, loaded drones flying across, no text container, everything bigger. Then: drones closer and fewer, the skybox's bottom fade out of view, and the camera slowly turning. Branch `codex/playtest-dec8`, last installed at `3514882` (save version 1062; all seven Sources compile; canonical sha256 `6102c7ff…`). Not published.
+
+- **Sky camera** (`BootScreen` `SKY_CAM`, `skyView`): from the first frame, not only on the title.
+  - World height 420, below `SkyStation.SPACE_LOW`, so the sky is the game's day skybox and not the space one.
+  - 180 studs out from the spawn's middle, under the station, so its rim is behind and above the view.
+  - Tilted up 45°: the 70° view's bottom edge is 10° above the horizon, so the skybox's flat horizon and its fade are out of sight.
+  - One turn in 120 s, so the clouds visibly drift.
+  - A veil in the sky's blue (`VEIL`) covers only the moment before the world folder exists.
+  - The fly-in starts from this view, as before.
+- **Drones** (`FLOCK`, `launch`, `flockStep`, `flockClear`):
+  - Copies of `ReplicatedStorage.DroneMeshes.Laser` (grey cubes if that model failed), as local parts under the camera.
+  - Three at most: two already crossing when the screen opens, then one every 3 to 5 s, 10 to 26 studs off, 5 to 9 studs/s, both ways.
+  - About 60% hang a block of ore on a cable that swings and trails a little.
+  - They fly in the camera's frame, because the circling camera (about 9 studs/s) left world-placed drones behind.
+  - Destroyed when the screen goes.
+- **Words**:
+  - No paper, card or dots.
+  - In one left column: the name at 176 px in ink, the loading line (6 px) with its rolling drone cube (44 px), then PLAY (400 x 124, the mint kit button, 52 px).
+  - The step, the tip and the key at 30 px in ink at .3.
+- **Noon on the title** (`WeatherView` `V:titlePhase`, `TITLE_CLOCK` 12, `TITLE_CATCHUP` 2.5): while the LocalPlayer's `MA_TitleUp` is set the day stands at noon. When it clears, the clock runs forward to the real hour over 2.5 s, during the fly-in.
+- **Compile check** (`tools/studio_compile_check.py`): it staged under one shared key (`compile-check`), so two chats checking at once mixed pieces. That gave false syntax errors at random lines, or a Source missing or 0 bytes; one showed up here while the real Sources compiled. Each run now stages under its own key. The installed client and server scripts were also compiled straight from Studio (`loadstring` of their Source): both pass.
+- **Seen in quick muted Plays**: the title with drones and ore, and a still copy of the screen set to mid-load, at the final tilt. Two thin lines that cross the sky are the plot pads' light beams; they were left as they are.
+- **Not seen**: the fly-in from the new height, the veil at a real slow join, small windows and phones, and the night-to-noon catch-up after Play.
+
 ## December 8 (marble playthings, Roller bump, zone teleporters) — swing sets and a ball to kick out in the biomes; the Roller's bump throws you, not the camera; one teleporter pad per zone, bought in order
 
 Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): "add some fun stuff throughout the map to reward exploring! ... small swing sets made of marble, or a soccer ball that can be kicked"; "the ball you ride should NOT bump the camaera, or have a sound"; "unlcok the teleport stations in the shop for each zone one by one". Code `361fe71` on `codex/marble-toys`, merged as `3a4946c`; installed in shared Edit (save version 1061; all seven Sources compile; canonical sha256 `f33284b7…`). **Not published.**
