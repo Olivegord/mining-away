@@ -579,6 +579,12 @@ local notice=label(toast,UDim2.fromOffset(14,6),UDim2.new(1,-28,1,-12),'',13,pal
 toast.BackgroundTransparency=1
 for _,c in ipairs(toast:GetChildren()) do if c~=notice then c:Destroy() end end
 notice.FontFace=U.flat.HEAVY;notice.TextSize=20;notice.TextColor3=Color3.new(1,1,1);U.flat.outline(notice,2)
+-- (Playtest, Dec 9: the white words ran into the shop names behind them.
+-- On a glass tag that hugs them, as words on the world are since Dec 7.)
+notice.AnchorPoint=Vector2.new(.5,0);notice.Position=UDim2.new(.5,0,0,6);notice.Size=UDim2.fromOffset(0,0)
+notice.AutomaticSize=Enum.AutomaticSize.XY;notice.TextWrapped=true
+U.flat.tag(notice)
+U.flat.new('UISizeConstraint',notice,{MaxSize=Vector2.new(392,math.huge)})
 -- Grow with the text: a two-line notice lost its second line in the fixed 50 px.
 notice:GetPropertyChangedSignal('TextBounds'):Connect(function()
  toast.Size=UDim2.fromOffset(420,math.max(50,math.ceil(notice.TextBounds.Y)+16))

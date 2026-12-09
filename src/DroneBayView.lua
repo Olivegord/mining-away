@@ -484,7 +484,7 @@ function B:droneModel(d)
   end
  end
  local model=src and copyParts(src)
- if model then return model end
+ if model then return model,true end -- (true: a copy of the one in the world)
  if not d.shell then return core(d.core) end
  return shell(d.shell)
 end
@@ -574,7 +574,8 @@ function B:cell(d,i)
   c={d=d,button=b,view=v,name=name,mark=mark,ring=ring,badge=badge,badgeLine=badgeLine,bar=bar,scale=scale,dots=dots,dim=dim,color=color}
   self:hookDrag(b,function() return self:cellPick(c) end)
   self.cells[d.key]=c
-  show(v,self:droneModel(d))
+  local model,live=self:droneModel(d)
+  show(v,model);c.live=live
   rim(v,F.INK,0)
   -- (They come up one after another as the bay opens.)
   scale.Scale=.85
@@ -735,16 +736,34 @@ function B:isInfo(what,kind,from)
  local t=self.info
  return t~=nil and t.what==what and t.kind==kind and t.from==from
 end
+-- Which drone the button puts backpack thing t on: the picked one if it
+-- fits, else the first that has none yet (a bare body for a shell, an empty
+-- research drone for a formula). (Playtest, Dec 9: after one fit the pick
+-- moves to the new miner, so picking the shell again said "TAKE ITS SHELL
+-- OFF FIRST" with bare drones still waiting.)
+function B:fitTarget(t)
+ local c=self:selectedCell()
+ if not t or t.from then return c end
+ if c and fits(t,c.d) then return c end
+ local best
+ for _,o in pairs(self.cells) do
+  local empty=t.what=='shell' and not o.d.shell or t.what=='gadget' and not o.d.gadget
+  if empty and fits(t,o.d) and (not best or o.button.LayoutOrder<best.button.LayoutOrder) then best=o end
+ end
+ return best or c
+end
 -- The button: take the shown thing off its drone, or put it on this one.
 function B:doAct()
  local t=self.info
- local c=self:selectedCell()
+ local c=self:fitTarget(t)
  if not t or not c or self.viewOnly then return end
  local ok
  if t.from then ok=self:drop(t,{bag=true,button=self.rows[t.what].divider})
  elseif fits(t,c.d) then
-  local slot=t.what=='shell' and self.shellSlot or self.gadgetSlot
-  ok=self:drop(t,{ref=c.d.ref,button=slot.button})
+  -- (The square it lands on pops; the side slots are hidden while a
+  -- backpack thing fills the panel.)
+  self.selected=c.d.ref
+  ok=self:drop(t,{ref=c.d.ref,button=c.button})
  end
  if not ok then self:refuse(self.act.root) end
  self:paintInfo()
@@ -799,8 +818,8 @@ function B:paintInfo()
  local F=self.F
  local Items=self.ctx.items
  self:checkInfo()
- local c=self:selectedCell()
  local t=self.info
+ local c=self:fitTarget(t)
  local words,label,can='',nil,false
  if t then
   if t.what=='shell' then
@@ -810,7 +829,7 @@ function B:paintInfo()
    elseif fits(t,c.d) then label,can='PUT ON '..droneName(c.d)..' DRONE',true -- (Dec 4 late: "this drone" did not say which)
    elseif c.d.helper and t.kind=='Mining' then label='FITS A WHITE CORE'
    elseif c.d.helper then label='NEEDS A '..string.upper(ITEMS.CORES[ITEMS.shellCore(t.kind)].name)..' CORE'
-   else label='TAKE ITS SHELL OFF FIRST' end
+   else label='NO BARE DRONE' end -- (fitTarget found none without a shell)
   else
    local item=Items.ITEMS[t.kind]
    words=item and string.format('A research drone copies it into a %s every %ds: %s.',item.name,math.floor(item.research),SHAPE[item.shape] or 'breaks ground') or ''
@@ -1032,11 +1051,17 @@ function B:refresh()
   self.count.Position=UDim2.fromOffset(CORES_X+w+12,0)
   self.count.Size=UDim2.new(1,-(CORES_X+w+28),1,-10)
  end
- -- (A drone that came back with a new shell: its copy once it has a body.)
+ -- (A drone that came back with a new shell: its copy once it has a body.
+ -- A new miner too, once its view is in the world: playtest, Dec 9, the
+ -- newest miner's square stood empty.)
  for _,c in pairs(self.cells) do
-  if c.d.helper and c.d.conf and not c.live then
-   local fx=self.ctx.localFX;local f=fx and fx:FindFirstChild('HelperDrones')
-   if f and f:FindFirstChild('Helper_'..c.d.conf.Name) then c.live=true;show(c.view,self:droneModel(c.d)) end
+  if not c.live then
+   local fx=self.ctx.localFX
+   local src
+   if c.d.helper and c.d.conf then
+    local f=fx and fx:FindFirstChild('HelperDrones');src=f and f:FindFirstChild('Helper_'..c.d.conf.Name)
+   elseif c.d.crew then src=fx and fx:FindFirstChild('View_'..tostring(c.d.id)) end
+   if src then c.live=true;show(c.view,self:droneModel(c.d)) end
   end
  end
  self:checkInfo()

@@ -311,6 +311,7 @@ end
 -- miners' cruise; `fixed` (studs/s) replaces it, with no steering (towed).
 function H:fly(h: any,goal: Vector3,dt: number,pace: number?,work: boolean?,escort: boolean?,fixed: number?)
  local F=self.ctx.feel
+ if self.ctx.clear and not fixed then goal=self.ctx.clear(goal) end
  local gap=(goal-h.pos).Magnitude
  local step=fixed and fixed/60 or F.droneCruiseStep(h.traits,gap)*(pace or 1)
  local response=escort and .34+.56*(h.traits.rate-.68)/.64 or 1
@@ -321,6 +322,8 @@ function H:fly(h: any,goal: Vector3,dt: number,pace: number?,work: boolean?,esco
  desired=Vector3.new(desired.X,0,desired.Z)
  h.steer=weight==0 and Vector3.zero or F.smoothSwarm(h.steer,desired,dt)
  h.pos,h.vel=F.inertialApproach(h.pos,goal,h.vel,step,dt,work==true,nil,response,H.MASS,h.steer)
+ -- (Not into a rock folk: Server scene.clearOfFolk. Not when towed.)
+ if self.ctx.clear and not fixed then h.pos=self.ctx.clear(h.pos) end
  h.goal=goal;h.step=step;h.response=response;h.work=work==true
 end
 

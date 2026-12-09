@@ -595,7 +595,9 @@ function V.gear(o)
   else
    if self.pending[e.id] then setB(buyB,'···',true,'mint')
    elseif armed then setB(buyB,'SURE? '..Flat.money(price),true,'gold')
-   else setB(buyB,'BUY  '..Flat.money(price),true,'mint') end
+   -- (Playtest, Dec 9: it stayed green with the dust missing. Grey until
+   -- you can buy it; a press still says why, and the note under it.)
+   else setB(buyB,'BUY  '..Flat.money(price),n>=1,'mint') end
    note.TextColor3=SOFT
    if n<1 and balance()<price then note.Text='Need '..Flat.money(price-balance())..' more'
    elseif why then
@@ -1737,6 +1739,20 @@ function V.areas(o)
    tween(cam,.6,{CFrame=CFrame.lookAt(look+out*(self.across*.62)+Vector3.new(0,self.across*1.15,0),look)})
   elseif self.camWas then
    cam.CameraType=self.camWas;self.camWas=nil
+  end
+  -- You step out of the picture while it is over the map (playtest, Dec 9:
+  -- your own hat covered a corner of it), and back on closing.
+  local me=game:GetService('Players').LocalPlayer.Character
+  if on and me then
+   self.hiddenMe=self.hiddenMe or {}
+   for _,part in ipairs(me:GetDescendants()) do
+    if (part:IsA('BasePart') or part:IsA('Decal')) and self.hiddenMe[part]==nil then
+     self.hiddenMe[part]=part.LocalTransparencyModifier;part.LocalTransparencyModifier=1
+    end
+   end
+  elseif not on and self.hiddenMe then
+   for part,was in pairs(self.hiddenMe) do if part.Parent then part.LocalTransparencyModifier=was end end
+   self.hiddenMe=nil
   end
  end
  function self:isOpen() return gui.Enabled end

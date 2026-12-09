@@ -328,7 +328,10 @@ function Stands.areaStation(map)
  prompt.Parent=station
  -- Its name floats over it, as the shops' do, and what it takes.
  local board=Instance.new('BillboardGui')
- board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,4,0)
+ -- (Playtest, Dec 9: 4 studs up, at the table it sat at the top of the
+ -- screen behind the bag bar, its DRONE CORES across the MASTER SHOP name
+ -- beyond. Up with the shops' names, under the core over the table.)
+ board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,10,0)
  board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false
  local function line(text,y,h)
   local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,y);t.Size=UDim2.fromScale(1,h)

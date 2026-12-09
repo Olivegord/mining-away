@@ -3000,7 +3000,29 @@ local function travelSpeed(d)
  end
  return speed
 end
+-- The rock folk (Shops.RockFolk) are solid to drones (playtest, Dec 9: a
+-- miner hovered inside Garnet while its owner talked to it). A point inside
+-- one is put back on its edge; Helpers fly the same way (ctx.clear).
+function scene.clearOfFolk(at)
+ local D=Config.DigCube
+ if scene.folkFor~=D.biomeSeed or not scene.folk then
+  scene.folkFor=D.biomeSeed;scene.folk={}
+  local RF=Shops.RockFolk
+  local ok,sites=pcall(function() return RF.sites(D,Config.OreSpires.sites(D)) end)
+  for _,s in ipairs(ok and type(sites)=='table' and sites or {}) do
+   local shape=RF.SHAPES[s.rock.id]
+   if shape then table.insert(scene.folk,{c=Vector3.new(s.x,s.y,s.z),r=shape.size*math.max(shape.w,shape.h,shape.d)+2}) end
+  end
+ end
+ for _,f in ipairs(scene.folk) do
+  local off=at-f.c
+  local m=off.Magnitude
+  if m<f.r then return f.c+(m>.01 and off/m or Vector3.yAxis)*f.r end
+ end
+ return at
+end
 local function move(d,goal,dt)
+ goal=scene.clearOfFolk(goal)
  d.intentGoal=goal
  local formation=d.state=='Follow' or d.state=='HoldSelector' or d.state=='Waiting'
  if formation or not scene.runStart or scene.flatFields then d.descentOrigin=nil
@@ -3038,6 +3060,7 @@ local function move(d,goal,dt)
  end
  d.flightResponse=response;d.flightWork=work;d.flightSpeed=speed
  d.pos,d.velocity=Feel.inertialApproach(d.pos,goal,d.velocity,speed,dt,work,nil,response,d.flightMass,d.flightSteering)
+ d.pos=scene.clearOfFolk(d.pos) -- (it slides round one in its way)
  local yaw=Feel.flightYaw(d.pos,goal,d.velocity,d.yaw)
  d.yaw=Feel.approachYaw(d.yaw,yaw,dt*(flight and flight.turn or 1))
  -- Fixed-rate logical motion; snapshotDrone publishes its physical proxy.
@@ -10578,7 +10601,13 @@ function scene.buyStock(p,payload)
   -- lies in the bay's backpack until you put it on one. Shops.STOCK.)
   scene.tutorialTick(p)
   if scene.helpers then scene.helpers:sync(p) end
-  if result.gear=='ball' then notice(p,'A drone! Now buy it a Mining Shell')
+  -- (Playtest, Dec 9: with 14 drones and three spare shells it still said
+  -- buy one. A spare shell sends you to the bay instead.)
+  if result.gear=='ball' then
+   local loose=Shops.Items.looseShells(data(p),scene.itemGear(p),scene.itemFleet(p))
+   local spare=false
+   for _,n in pairs(loose) do if n>0 then spare=true end end
+   notice(p,spare and 'A drone! Give it a shell in the Drone Bay' or 'A drone! Now buy it a Mining Shell')
   elseif scene.introStep(p)==nil then notice(p,result.title..' is in your drone bay') end
   refreshStats(p)
   p.player:SetAttribute('MA_GearBought',result.gear..':'..result.level)
@@ -11767,6 +11796,7 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  drop=Shops.SkyStation.DROP,catchUp=Shops.SkyStation.CATCH_UP,sky=Shops.SkyStation,gliding=function(p) return scene.hasGliders(p) end,
  dropPlan=function(p,pos) p.dropBatch=p.dropBatch or {};return Shops.SkyStation.dropPlan(p.dropBatch,pos,now) end,inSky=function(y) return Config.DigCube.inSky(y) end,
  swarm=function(pos,id,weight,flock) return Feel.swarmOffset(pos,id,swarmGrid,weight,flock) end,
+ clear=scene.clearOfFolk, -- (no flying into the rock folk)
  groundBelow=function(at)
   local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
   local skip={droneFolder}
