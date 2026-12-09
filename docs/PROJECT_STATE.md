@@ -1,3 +1,22 @@
+## December 8 (locked pads, ball arc, dizzy drones) — a locked pad shows only a lock; the kicked ball lobs and falls heavy; drones swing along late and get dizzy
+
+Owner, Dec 8, on pictures of the playthings (quotes in `docs/OWNER_REQUIREMENTS.md`; pictures and a kick clip in `docs/review/media/dec8-playthings/`, untracked): "for the teleporter just show a locked sign, and not light on. nothing that says that. the soccer ball should arc upwards with exxegeratted gravity"; "your drones should swing with you but delayed ... when you get off, they all get dizzy". Code `b6a9f2d` on `codex/marble-toys`, merged as `5d529e1`; installed in shared Edit (save version 1065; all seven Sources compile; canonical sha256 `c4b5cc71…`). **Not published.**
+
+- **Locked pad** (`SkyStation` `padSign`, `padGlow`): the ball is hidden (LocalTransparencyModifier), its light and halo are off, the cap is plain grey, and the beam and star are off as before. A small ink padlock on a glass tag (46 x 54 px; a round shackle, a body, a keyhole) floats where the ball was, out to 140 studs. No words. The server no longer sends "Buy the … at the …" when you stand on a locked pad.
+- **The ball** (`Playthings`): a `VectorForce` pulls it down 1.5 times its weight more (`P.BALL.GRAVITY` 2.5x). The kick is steep (`P.KICK` SPEED 58 along the ground, LIFT 115 up; MAX 160): about 13 studs up, down about 27 studs on, near the goal, then bouncing. A hard landing gives a dust puff and a soft thump.
+- **Drones on the swing** (`Playthings.lead`, `Playthings.dronePose`; two calls in `Client.lua`, the dizzy tune in `DroneNap.SONGS.dizzy`):
+  - **While you ride**: each drone following you steers for where you were 0.35 s ago, plus 0.22 s per slot after the first (at most 1.4 s), so they trail your arc and chase you with their usual inertia.
+  - **When you get off**: each of your following drones circles a little, tilts, droops and spins, slowing to a stop on a whole turn so it ends facing the way it was. It gives a woozy six-note beep. This lasts 4 s after a full swing, less after a small one.
+  - **Who sees it**: every client draws it, for every rider's drones.
+- **Checked** in Studio's Luau, read-only:
+  - The ball's extra force (1,616 on a 5.49 mass at gravity 196.2).
+  - The follow lag (slot 1 0.35 s, slot 3 0.79 s).
+  - The dizzy pose: it starts and ends on the drone's own pose and facing, and leaves a mining drone alone.
+  - The lock sign builds.
+  - Over 200 seeds with the rock folk's perches counted as the server counts them: no plaything within 49 studs of a rock and no pad within 44.
+  - This check caught a bug before install: a new local named `at` hid the ball's ground point.
+- **Not verified** (the owner tests gameplay): how the lob and its bounce feel, whether the trailing drones read as swinging along, and how the dizzy wobble looks.
+
 ## December 8 (rock folk) — a floating rock in each zone gives quests like Bee Swarm's bears; each in its zone's rock with contrasting eyes; Glint is the Diamond zone's star rock
 
 Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): rock npcs, one per zone, with a Bee Swarm-like quest progression across fields, drawn like the supplied picture (a floating faceted stone with eyes, no antennae); then "based off of the rock design of that area with contrasting eyes", and for Diamond "the star rocks already in that area" instead of the rainbow diamond. Branch `codex/rock-folk` (`1a55c69`, merged with main at `b643bca`); installed in shared Edit (save version 1064, `5f3cdf5`; all seven Sources compile and match; canonical sha256 `a4242f13…`). **Not published.**
