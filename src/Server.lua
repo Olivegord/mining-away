@@ -1264,11 +1264,14 @@ if scene.converter then task.spawn(ShopStands.sellKiosk,scene.map,scene.converte
 -- after you (scene.helpers' `rollers`). While you are up on the sky station
 -- it waits on the ground by the middle extraction pad, and comes to you when
 -- you land. And ("also spawn it in the hub ... like at the bottom") the hub
--- has one for anyone, parked there where the bike was.
+-- has one parked where the bike was: a showpiece since Dec 8 (owner: "make
+-- sure that it is a shell you buy"); its E points at the Shell Shop.
 scene.skyHub=Config.DigCube.HUB_GROUND_R<=0
 do local ok,res=pcall(Shops.RollerMount.serve,{parent=scene.map,
  park=scene.skyHub and Vector3.new(-14,Config.DigCube.GROUND+2,10) or (scene.spawnPosition or home),
- inSky=function(y) return Config.DigCube.inSky(y) end})
+ inSky=function(y) return Config.DigCube.inSky(y) end,
+ -- (The hub's ball is a showpiece: its E points you at the shell.)
+ hubAsk=function(player) local p=profiles[player.UserId];if p then notice(p,'Buy a Roller Shell at the Shell Shop to ride one') end end})
  if ok then scene.rollers=res else warn('[Roller] '..tostring(res)) end
 end
 -- The extraction pads (Shops.SkyStation): the way back up to the station.

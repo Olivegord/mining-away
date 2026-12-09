@@ -49,9 +49,12 @@ R.DRAG=.9
 R.TURN=1.6          -- rad/s at low speed, wider at speed
 R.FOLLOW={NEAR=R.RADIUS+10,SPEED=26,GAIN=2,ACCEL=30,TELEPORT=240,SIDE=R.RADIUS+6}
 -- The hub's own Roller (owner, Dec 6: "also spawn it in the hub ... like at
--- the bottom"): one for anyone, parked on the ground under the sky station
--- where the bike was. Left empty AFTER seconds it rolls home (straight back
--- in place if it is farther than FOLLOW.TELEPORT), stopping within NEAR.
+-- the bottom"), parked on the ground under the sky station where the bike
+-- was. (Owner, Dec 8: "while the ball can stay in the world, make sure that
+-- it is a shell you buy": it is a showpiece now. Nobody rides it; its E
+-- says where the shell is sold, ctx.hubAsk.) Moved off its place, AFTER
+-- seconds it rolls home (straight back in place if it is farther than
+-- FOLLOW.TELEPORT), stopping within NEAR.
 R.HUB={AFTER=45,NEAR=3}
 -- A bump: the ball rolls over a rock in the ground and jolts (owner, Dec 6:
 -- "the jumping is weird. its like actual jumping. instead it should be like
@@ -73,7 +76,13 @@ R.BUMP={MIN=5,CELL=5,CHANCE=.18,HIT=1.6,SIZE={.55,1},HOP={18,25},G=290}
 -- studs up; it lands into the spring (LAND of its fall speed) and the legs
 -- flop (FLOP rad/s on the way up and on landing). PITCH tips the rider back
 -- a little per stud/s of the throw.)
-R.RIDE={HOP={17,22},G=95,LAND=.35,FLOP=1.1,PITCH=.012}
+-- (Owner, Dec 8: "the jump on riding the ball is janky, it looks bad". The
+-- tip followed the throw's speed outright, so it snapped back as the
+-- rider left the ball and flat again on landing; now it eases (TIP: a spring,
+-- rad/s, damping) toward that, and the ball's climb is smoothed (SMOOTH,
+-- per second) before its jolts reach the seat and legs, so the ground's
+-- every little step and the network's jitter no longer shake the rider.)
+R.RIDE={HOP={17,22},G=95,LAND=.35,FLOP=1.1,PITCH=.012,TIP={W=14,ZETA=.75},SMOOTH=12}
 -- The seat: its spring (Hz, damping ratio; KICK: how much of a change in
 -- the ball's climb it takes; LOW/HIGH travel) and its hinge round the ball
 -- (degrees of slide per degree of the turn's pull, at most MAX; W, ZETA).
@@ -279,13 +288,13 @@ function R.serve(ctx)
   local ground=groundBelow(at+Vector3.new(0,40,0),ignoreList(model)) or at.Y
   return Vector3.new(at.X,ground+R.RADIUS,at.Z)
  end
- -- Riders: `only` (a player) or, for the hub's, anyone.
+ -- Riders: `only` (a player); none for the hub's (only false).
  local function ride(m,only)
   pcall(function() m.body:SetNetworkOwner(nil) end)
   m.seat:GetPropertyChangedSignal('Occupant'):Connect(function()
    local humanoid=m.seat.Occupant
    local rider=humanoid and Players:GetPlayerFromCharacter(humanoid.Parent)
-   if humanoid and (not rider or (only and rider~=only)) then
+   if humanoid and (not rider or only==false or (only and rider~=only)) then
     -- (Yours only.)
     local w=m.seat:FindFirstChild('SeatWeld');if w then w:Destroy() end
     humanoid.Sit=false
@@ -296,6 +305,7 @@ function R.serve(ctx)
    if not rider then m.state=R.newState(m.body);m.emptySince=os.clock() end
   end)
   m.prompt.Triggered:Connect(function(who)
+   if only==false then if ctx.hubAsk then ctx.hubAsk(who) end;return end
    if (only and who~=only) or m.seat.Occupant then return end
    local humanoid=who.Character and who.Character:FindFirstChildOfClass('Humanoid')
    if humanoid and humanoid.Health>0 and not humanoid.SeatPart then m.seat:Sit(humanoid) end
@@ -322,7 +332,8 @@ function R.serve(ctx)
   dress(hub)
   hub.state=R.newState(hub.body)
   hub.emptySince=os.clock()
-  ride(hub,nil)
+  hub.prompt.ActionText='Roller Shell';hub.prompt.ObjectText='Shell Shop'
+  ride(hub,false)
   self.hub=hub
  end
  -- Empty, it rolls after you (on the ground; it waits while you are up in the sky).
@@ -589,7 +600,7 @@ function R.client(player,opts)
    local v=views[model]
    if not v then
     local look=body.CFrame.LookVector
-    v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,yaw=math.atan2(-look.X,-look.Z),travel=0,hitAt=0,hy=0,hv=0}
+    v={spin=CFrame.identity,y=0,yv=0,lean=0,leanV=0,flop=0,flopV=0,lastVy=0,vy=0,tip=0,tipV=0,yaw=math.atan2(-look.X,-look.Z),travel=0,hitAt=0,hy=0,hv=0}
     local ok,fx=pcall(makeFx,body)
     if ok then v.fx=fx;tint(fx,Color3.fromRGB(120,116,110)) else warn('[Roller] '..tostring(fx)) end
     views[model]=v
@@ -616,8 +627,9 @@ function R.client(player,opts)
    -- The seat's spring: a change in the ball's climb throws it (it sinks
    -- as the ball leaps, and pops up as it lands).
    local w=2*math.pi*R.SPRING.HZ
-   local jolt=vel.Y-v.lastVy
-   v.yv-=jolt*R.SPRING.KICK;v.lastVy=vel.Y
+   v.vy+=(vel.Y-v.vy)*math.min(1,dt*R.RIDE.SMOOTH)
+   local jolt=v.vy-v.lastVy
+   v.yv-=jolt*R.SPRING.KICK;v.lastVy=v.vy
    v.y,v.yv=spring(v.y,v.yv,0,w,R.SPRING.ZETA,dt)
    if v.y<R.SPRING.LOW then v.y=R.SPRING.LOW;v.yv=math.max(v.yv,0) elseif v.y>R.SPRING.HIGH then v.y=R.SPRING.HIGH;v.yv=math.min(v.yv,0) end
    -- The hinge round the ball: a turn's pull slides the seat out of it.
@@ -657,7 +669,8 @@ function R.client(player,opts)
      v.hy=0;v.hv=0
     end
    end
-   m.joint.Transform=CFrame.Angles(0,0,-v.lean)*CFrame.new(0,v.y+v.hy+sink,0)*CFrame.Angles(-v.hv*R.RIDE.PITCH,0,0)
+   v.tip,v.tipV=spring(v.tip,v.tipV,-v.hv*R.RIDE.PITCH,R.RIDE.TIP.W,R.RIDE.TIP.ZETA,dt)
+   m.joint.Transform=CFrame.Angles(0,0,-v.lean)*CFrame.new(0,v.y+v.hy+sink,0)*CFrame.Angles(v.tip,0,0)
    -- The rider: legs straight out round the ball; every jolt (leaving
    -- the ground, landing) kicks the leg hinge up and it flops back.
    local humanoid=m.seat.Occupant

@@ -423,22 +423,27 @@ local function flockGone(r)
  r.model:Destroy()
  if r.cargo then r.cargo.ore:Destroy();r.cargo.cable:Destroy() end
 end
-local function flockStep(s,camera,now)
+-- (Owner, Dec 8: "the drones from the intro should go away when you play":
+-- once PLAY is pressed, `leave`, no more come and those up race off the
+-- way they were going, out of view in half a second, then are cleared.)
+local function flockStep(s,camera,now,dt,leave)
  local f=s.flock
+ if leave and not f then return end
  if not f then
   local folder=Instance.new('Folder');folder.Name='BootDrones';folder.Parent=camera
   f={folder=folder,list={},rng=Random.new(),nextAt=0};s.flock=f
  end
- if not f.warm and droneTemplate()~=nil then
+ if not leave and not f.warm and droneTemplate()~=nil then
   f.warm=true
   for _=1,FLOCK.first do launch(f,camera,now,true) end
  end
- if f.warm and now>=f.nextAt and #f.list<FLOCK.max then
+ if not leave and f.warm and now>=f.nextAt and #f.list<FLOCK.max then
   f.nextAt=now+FLOCK.every[1]+(FLOCK.every[2]-FLOCK.every[1])*f.rng:NextNumber()
   launch(f,camera,now,false)
  end
  for i=#f.list,1,-1 do
   local r=f.list[i]
+  if leave then r.t0-=dt*24 end -- (25 times their pace: gone in half a second)
   local u=(now-r.t0)/r.dur
   if u>=1 then flockGone(r);table.remove(f.list,i)
   else
@@ -456,6 +461,7 @@ local function flockStep(s,camera,now)
    end
   end
  end
+ if leave and #f.list==0 then f.folder:Destroy();s.flock=nil end
 end
 local function flockClear(s)
  local f=s and s.flock
@@ -631,7 +637,7 @@ local function step(dt)
    end
   end
  end
- if camera then flockStep(s,camera,now) end
+ if camera then flockStep(s,camera,now,dt,s.phase~='title' and s.phase~='loading') end
  -- A new tip every few seconds while it is up.
  if now>=(s.tipAt or 0) then
   s.tipAt=now+5.5;s.tip=(s.tip or math.random(#TIPS))%#TIPS+1
