@@ -1,3 +1,19 @@
+## December 8 (lobby courtyard) — the hub's buildings stand as one U round the hatch, on three terraces, facing where you spawn
+
+Owner, Dec 8 (quote in `docs/OWNER_REQUIREMENTS.md`): the lobby is "very very confusing and does not make good use of space". Branch `codex/lobby-courtyard`; installed `916a77f` in shared Edit (save version 1069), canonical `build/DRONE_GAME.rbxl` sha256 `d3dd33a5…62b`. Not published. Stills in `docs/review/media/dec8-lobby/` (before/after top, oblique, spawn view, each wing, the plan).
+
+- **Before**: ten buildings evenly round the ring at r 85, between eight like plot gates; the glass middle empty; spawn faced +Z, away from the hatch.
+- **Layout** (`ShopStands` `Stands.PLACE`, x, z and facing per building; `Stands.ROWS`; `Stands.frame`): a U on the glass round the hatch, open to +Z.
+  - Left wing, facing +X, at x −50: Sell (z 22), Drone Bay (3), Merge Machine (−15, an 8-deep slab).
+  - Back row, facing +Z towards the spawn, at z −40: Shell Stock, Basic, Advanced, Expert, Master (x −44 to 44, 22 apart).
+  - Right wing, facing −X, at x 50: Zone Shield (z −10), Research (16).
+- **Terraces** (`Stands.terraces`, `Map.HubTerraces`, `Stands.TERRACE`): one pale plate per row, top level with the slabs, 4 studs in front, 2 behind and at the sides. The single slabs go see-through once their terrace stands (`Stands.underTerrace`).
+- **Moved at server start** (`Stands.arrange`): each slab to its frame, carrying its stand, station part and (for Sell) `workspace.Converter` with it (`carry`). The Edit map still shows the authored slabs at their old places.
+- **Facing**: the spawn near the middle turns to face −Z (`Stands.SPAWN_LOOK`); the lift arrival (`SkyStation` `S.ARRIVE`) lands you at r 30 on the open +Z side within ±35° and turns you to look into the courtyard.
+- **Names**: DRONE BAY's floats 4.5 higher (`Stands.LIFT`) so it no longer runs into MERGE MACHINE's. Sell keeps no name (Nov 29).
+- **Seen** in a muted agent look after the install: every building at its planned place, the spawn and player facing −Z, the arrival view showing the whole U, names apart, no `[Hub]` errors.
+- **Not checked** (the owner tests gameplay): walking the courtyard and through the gaps to each plot gate, phones, the tutorial arrows that point at the buildings, and the outer deck ring, which is now empty.
+
 ## December 8 (drone antics) — rare bumps, sneezes, hops copying a held jump, a tumble on a failed pull, a sag under a load
 
 Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): of the "funny, not punchline" ideas, they want rare bumps (especially against other players' swarms), sneezes (especially the vacuum drone), drones copying a held jump from about the fourth jump, a tumble, and a heavy-load sag. Branch `codex/funny-moments` (code `0c513bd`). Installed in shared Edit at `4f4049e` (save version 1068; all seven Sources compile; only the client Source changed; canonical sha256 `064d2eb7…`). **Not published.**

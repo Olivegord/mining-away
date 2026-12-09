@@ -1,3 +1,14 @@
+## December 8 (lobby courtyard) — the sky station hub is "very very confusing" and wastes space
+
+"work on reorginizng the lobby area. it is very confusing. very very confusing and does not make good use of space"
+
+Read:
+
+- "The lobby area": the sky station hub at y 700, where you spawn and where the lift brings you back. An earlier note calls it "the main lobby thing".
+- "Very confusing": ten small buildings stood evenly round the whole ring at r 85, in between eight identical plot gates. Every way you turned looked the same, nothing was grouped, and you spawned facing away from the hatch.
+- "Does not make good use of space": the big glass middle stood empty while everything sat far out at the wall.
+- So the hub becomes one courtyard round the hatch, open towards where you spawn and arrive. Things that belong together stand together on a shared pale terrace: selling and drones on the left, the shops in one row at the back, the zone shield and research on the right. The gaps between the groups lead to the plot gates. The Sell kiosk keeps no name over it (owner, Nov 29: "remove the giant billboard gui sell").
+
 ## December 8 (drone antics) — rare bumps, sneezes, hops copying a held jump, a tumble on a failed pull, a sag under a load
 
 Of the "funny, not punchline" ideas offered after the funny-moments work:
