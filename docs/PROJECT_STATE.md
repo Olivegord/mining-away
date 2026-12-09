@@ -10,7 +10,7 @@ From the release playtest (owner: "Yes, fix them"). Commit `fff02a1`, installed 
 - **A new bag starts empty** (`Server` newProfile): the old run's `Workshop.starterCargo` six pieces showed as 6/100 before the intro said to mine. The Dec 7 note that blamed the INTRO button was wrong.
 - **Decor hint**: no longer says "Esc when done". Esc always opens Roblox's menu too, which then takes the next keys; DONE ends building, and Esc still does.
 - **Seen in a muted look**: a fresh profile at 0/100; MERGE MACHINE's name faded with you beside it. Step 1's line under the drone was not seen: the step ends while the drone is still coming down from off screen. Night and the zone names were not looked at after the change.
-- **Left for the owner**: in a pit full of rubble only your hat shows. Rubble is not see-through since Nov 25 ("remove the visibility thing where rocks become see through"), and the camera's Zoom pulls in only for rock.
+- **Rubble in pits** (`DigCubeView` `V.SEE_IN_PIT`, `V.PIT_SEE` .15; commit `8b9fabf`, save version 1083): in a pit full of rubble only your hat showed. Owner: "Yes, in pits". From about two studs down, rubble on the line from the camera to you fades see-through; on the ground it stays solid (Nov 25). Not seen in Play.
 
 ## December 9 (Bee Swarm playtest bugs) — the Drone Bay fits a shell twice, the newest drone shows, greyed Buy, rock folk words in their glass and drones kept out of them, the Shield Shop sign and camera
 
