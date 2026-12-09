@@ -985,7 +985,19 @@ function S.liftFx(D,localPlayer,opts)
     low=math.min(low,e.y);high=math.max(high,e.y)
     table.insert(parts,e)
    elseif x:IsA('Decal') then table.insert(decals,{decal=x,transparency=x.Transparency})
-   elseif x:IsA('Motor6D') then table.insert(joints,{joint=x,c0=x.C0,part=x.Part1,root=x.Part0==hr}) end
+   elseif x:IsA('Motor6D') then table.insert(joints,{joint=x,c0=x.C0,part=x.Part1,root=x.Part0==hr})
+   -- (Owner, Dec 8: "teleport player spin animatin does not work". Current
+   -- avatar rigs join their parts with AnimationConstraints, not Motor6Ds,
+   -- so no joint was found and the float never lifted or turned you; as
+   -- RollerMount's legs. Its frame on the parent side is Attachment0's.)
+   elseif x:IsA('AnimationConstraint') and x.Attachment0 and x.Attachment1 then
+    table.insert(joints,{joint=x,att=x.Attachment0,c0=x.Attachment0.CFrame,part=x.Attachment1.Parent,root=x.Attachment0.Parent==hr})
+   end
+  end
+  -- A joint's frame on its parent's side (C0, or Attachment0's CFrame).
+  local function setJoint(j,cf)
+   if not j.joint.Parent then return end
+   if j.att then if j.att.Parent then j.att.CFrame=cf end else j.joint.C0=cf end
   end
   local byPart={}
   for _,e in ipairs(parts) do
@@ -1074,8 +1086,8 @@ function S.liftFx(D,localPlayer,opts)
      -- parts snap sideways and hold there a moment (most frames still)
      local step=math.floor(t*16)
      local seed=e and e.seed or 0
-     if a<=0 or hash(step,seed+3)<.45 then j.joint.C0=base
-     else j.joint.C0=base*CFrame.new((hash(step,seed+5)-.5)*a*2.2,(hash(step,seed+7)-.5)*a*.3,(hash(step,seed+9)-.5)*a*2.2) end
+     if a<=0 or hash(step,seed+3)<.45 then setJoint(j,base)
+     else setJoint(j,base*CFrame.new((hash(step,seed+5)-.5)*a*2.2,(hash(step,seed+7)-.5)*a*.3,(hash(step,seed+9)-.5)*a*2.2)) end
     end
    end
   end
@@ -1100,7 +1112,7 @@ function S.liftFx(D,localPlayer,opts)
   local conn
   local function done()
    if conn then conn:Disconnect();conn=nil end
-   for _,j in ipairs(joints) do if j.joint.Parent then j.joint.C0=j.c0 end end
+   for _,j in ipairs(joints) do setJoint(j,j.c0) end
    for _,e in ipairs(parts) do unpaint(e);hide(e,false) end
    faces(true)
    for _,d in ipairs(drones) do for _,e in ipairs(d.parts) do unpaint(e) end end
@@ -1165,7 +1177,7 @@ function S.liftFx(D,localPlayer,opts)
      zipped=true
      for _,e in ipairs(parts) do if not e.gone then zip(e) end end
      faces(false)
-     for _,j in ipairs(joints) do if j.joint.Parent then j.joint.C0=j.c0 end end
+     for _,j in ipairs(joints) do setJoint(j,j.c0) end
      local top=groundAt+Vector3.yAxis*h
      for _,dr in ipairs(drones) do
       if dr.at then streak(dr.at,Vector3.new(2.8,2.8,2.8),dr.neon,false) end

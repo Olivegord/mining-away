@@ -78,10 +78,15 @@ local LADDER=16
 -- (pixels), and how much of them burn white-hot.
 local TIER_LOOK={
  [0]={color=Color3.fromRGB(240,236,246),rate=0,speed=0,size=0,hot=0},
- {color=Color3.fromRGB(255,206,46),rate=7,speed=34,size=5,hot=.15},
- {color=Color3.fromRGB(255,72,72),rate=14,speed=46,size=6,hot=.25},
- {color=Color3.fromRGB(70,160,255),rate=24,speed=60,size=7,hot=.35},
- {color=Color3.fromRGB(255,255,255),rate=40,speed=74,size=8,hot=1},
+ -- (Owner, Dec 8: "add more tiers too": seven, DigCube.VAC_TIERS; still
+ -- yellow first, then red, blue, and white at the very top.)
+ {color=Color3.fromRGB(255,206,46),rate=6,speed=32,size=5,hot=.1},
+ {color=Color3.fromRGB(255,140,40),rate=9,speed=38,size=5,hot=.15},
+ {color=Color3.fromRGB(255,72,72),rate=13,speed=44,size=6,hot=.2},
+ {color=Color3.fromRGB(255,92,196),rate=17,speed=50,size=6,hot=.25},
+ {color=Color3.fromRGB(184,110,255),rate=22,speed=58,size=7,hot=.3},
+ {color=Color3.fromRGB(70,160,255),rate=30,speed=66,size=7,hot=.4},
+ {color=Color3.fromRGB(255,255,255),rate=42,speed=76,size=8,hot=1},
 }
 local INK=Color3.fromRGB(34,24,44)
 local BOARD_W,BOARD_H=170,130 -- the counter's screen frame (pixels): room for sparks over it
@@ -261,15 +266,27 @@ function Vac:rig(player: Player): any
  -- the reach, specks and clouds pulled in; and the gem's sparkles.
  local cone=player==Players.LocalPlayer and newCone(model) or nil
  r={model=model,parts=parts,hole=hole,flare=flare,glow=glow,cone=cone,glowColor=MOUTH,weight=0,shown=false,hum={},whine={}}
- if player==Players.LocalPlayer then
-  -- The streak counter over you: the count, its bar, its sparks. A screen
-  -- GUI placed over your head each frame (owner, Dec 6: "why use a world
-  -- billboard and not screengui over teh player"; the billboard never
-  -- showed): always on top, one size on screen.
+ -- (The streak counter is the vacuum's own, Vac:counter, not this rig's.)
+ self.rigs[player]=r
+ return r
+end
+-- The streak counter over you: the count, its bar, its sparks. A screen
+-- GUI placed over your head each frame (owner, Dec 6: "why use a world
+-- billboard and not screengui over teh player"; the billboard never
+-- showed): always on top, one size on screen. (Owner, Dec 8: "the ui for
+-- the combo while sucking goes away when you put away your vacuum": it was
+-- built on the tool's model and went with it. Now it is the vacuum's own,
+-- made once and drawn every frame (Vac:step) until the streak's bar runs
+-- out, tool out or not.)
+function Vac:counter(): any
+ if self.count and self.count.screen.Parent then return self.count end
+ local player=Players.LocalPlayer
+ local gui=player and player:FindFirstChildOfClass('PlayerGui')
+ if not gui then return nil end
+ do
   local screen=Instance.new('ScreenGui');screen.Name='VacuumStreak';screen.ResetOnSpawn=false;screen.IgnoreGuiInset=true
   screen.DisplayOrder=6;screen.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
-  screen.Parent=player:FindFirstChildOfClass('PlayerGui')
-  model.Destroying:Connect(function() screen:Destroy() end)
+  screen.Parent=gui
   local board=Instance.new('Frame');board.Name='VacuumCount';board.BackgroundTransparency=1;board.AnchorPoint=Vector2.new(.5,1)
   board.Size=UDim2.fromOffset(BOARD_W,BOARD_H);board.Visible=false;board.Parent=screen
   local holder=Instance.new('Frame');holder.Name='Count';holder.BackgroundTransparency=1;holder.AnchorPoint=Vector2.new(.5,.5)
@@ -290,10 +307,9 @@ function Vac:rig(player: Player): any
    local sq=Instance.new('Frame');sq.Name='Spark';sq.BorderSizePixel=0;sq.AnchorPoint=Vector2.new(.5,.5);sq.Visible=false;sq.ZIndex=2;sq.Parent=board
    sparks[k]={f=sq,life=0}
   end
-  r.count={screen=screen,board=board,holder=holder,text=text,stroke=stroke,track=track,fill=fill,scale=scale,sparks=sparks,emit=0,shown=0}
+  self.count={screen=screen,board=board,holder=holder,text=text,stroke=stroke,track=track,fill=fill,scale=scale,sparks=sparks,emit=0,shown=0}
  end
- self.rigs[player]=r
- return r
+ return self.count
 end
 
 local function torsoRoot(player: Player): BasePart?
@@ -388,7 +404,8 @@ function Vac:gulp(color: Color3?,big: boolean?)
  if r then
   r.kick=math.max(r.kick or 0,big and 1.6 or .7);r.twist=(math.random()<.5 and -1 or 1)*(big and 1 or .4)
   if color then r.glowColor=color;r.glowAt=now end
-  if r.count then r.count.punch=math.max(r.count.punch or 0,big and 1.4 or 1) end
+  local c=self:counter()
+  if c then c.punch=math.max(c.punch or 0,big and 1.4 or 1) end
  end
  -- The climbing tink: a semitone up a piece, LADDER of them, then low again.
  if audio and self.mouth and now-self.tinkAt>=.06 then
@@ -398,7 +415,7 @@ function Vac:gulp(color: Color3?,big: boolean?)
  end
  -- A new tier: a deep knock, and the counter jumps in its new colour.
  if tierUp then
-  if r and r.count then r.count.punch=2.2;r.count.flash=now end
+  if self.count then self.count.punch=2.2;self.count.flash=now end
   if audio and self.mouth then audio:play('rubble_in',self.mouth,{level=1.4,pitch=.72});audio:play('gravel_clink',self.mouth,{level=1,pitch=.85}) end
   if self.ctx.beat and self.mouth then self.ctx.beat('Pop',self.mouth,workspace:GetServerTimeNow(),.6) end
   self:rumble(.7)
@@ -508,6 +525,13 @@ function Vac:step(now: number)
    if not proot or not flat then continue end
    self:draw(r,player,proot,flat,now,reduced,local_)
   end
+ end
+ -- The streak counter: drawn while a streak runs or fades, the tool out or not.
+ local c=self.count
+ if self.streak>0 or (c and (c.shown>0 or c.live==true)) then
+  c=self:counter()
+  local mroot=me and torsoRoot(me)
+  if c and mroot then self:drawCount(c,true,1,now,reduced,mroot) elseif c then c.board.Visible=false end
  end
  for player,r in pairs(self.rigs) do
   if not player.Parent then
@@ -634,7 +658,6 @@ function Vac:draw(r: any,player: Player,root: BasePart,flat: Vector3,now: number
  r.glow.Size=Vector3.new(.5*TOOL,(.84+.08*heat)*pop,(.84+.08*heat)*pop)
  r.glow.Color=(choke and CHOKE or MOUTH):Lerp(r.glowColor or MOUTH,choke and 0 or .35+.65*heat)
  r.glow.Transparency=w>.02 and .55-.5*math.max(heat,choke and .5 or 0) or 1
- if r.count then self:drawCount(r.count,mine,w,now,reduced,root) end
  local mouth=axis:PointToWorldSpace(Vector3.new(MOUTH_X*pop,0,0))
  if mine then self.mouth=mouth end
  -- The mouth: a dark hole, and a rim that flares as a piece goes in.

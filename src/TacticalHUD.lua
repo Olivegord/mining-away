@@ -869,7 +869,8 @@ local GLIDE=16
 -- rock takes it (BONUS_COOL). Tier colours match DigVacuum TIER_LOOK.
 local BONUS_RISE,BONUS_FLY,BONUS_FILL,BONUS_COOL=.3,.5,.3,.5
 local BONUS_ARRIVE=BONUS_RISE+BONUS_FLY -- (DigCubeView V.BONUS_ARRIVE: the same)
-local BONUS_TIER={[0]=Color3.fromRGB(240,236,246),Color3.fromRGB(255,206,46),Color3.fromRGB(255,72,72),Color3.fromRGB(70,160,255),Color3.fromRGB(255,255,255)}
+local BONUS_TIER={[0]=Color3.fromRGB(240,236,246),Color3.fromRGB(255,206,46),Color3.fromRGB(255,140,40),Color3.fromRGB(255,72,72),
+ Color3.fromRGB(255,92,196),Color3.fromRGB(184,110,255),Color3.fromRGB(70,160,255),Color3.fromRGB(255,255,255)} -- (seven tiers since Dec 8)
 local FIRE_SPARKS=40
 local function easeOut(u: number): number u=math.clamp(u,0,1);return 1-(1-u)^3 end
 -- A chunk of the bag on the move: crawling diagonal lines over its rock,
@@ -1131,7 +1132,7 @@ function HUD:animate(dt)
      local v,on=camera:WorldToViewportPoint(root.Position+Vector3.yAxis*3.4)
      if on and v.Z>0 then from=Vector2.new(v.X,v.Y-46) end
     end
-    table.insert(self.bonuses,{units=tonumber(n),tier=math.clamp(tonumber(tier) or 0,0,4),at=now,from=from})
+    table.insert(self.bonuses,{units=tonumber(n),tier=math.clamp(tonumber(tier) or 0,0,#BONUS_TIER),at=now,from=from})
    end
   end
   for _,b in ipairs(self.bonuses) do

@@ -188,13 +188,18 @@ end
 -- red, blue, white) sets the counter's colour and particles and the share
 -- of the streak paid again into the bag when it ends (VAC_BONUS, by tier
 -- from 0). Shared: the client shows it, the server bounds what it pays.
-D.VAC_KEEP=2.5
-D.VAC_TIERS={10,40,100,200}
+-- (Owner, Dec 8: "bonus timer should by like 3x faster decay and also it
+-- should take a LOT more sucking ot get to the higher tiers. add mroe tiers
+-- too". The bar ran 2.5 s; the tiers were 10, 40, 100, 200.)
+D.VAC_KEEP=.85
+D.VAC_TIERS={25,100,250,500,1000,2000,4000}
 -- (Dec 6: .1/.2/.3/.5, raised by an agent to .3/.5/.75/1 so it could be
 -- seen in the bar. Owner, Dec 8: "make the bonus thingy from vacuuming much
 -- less": a tenth to a quarter. A 16x streak gives 1, 40x 6, 100x 20, 200x
 -- 50; the "+N" flying into the bar is what makes even 1 readable.)
-D.VAC_BONUS={0,.1,.15,.2,.25}
+-- (Seven tiers since Dec 8: still a tenth to a quarter, in finer steps, so
+-- a 100x streak gives 12, 500x 80, 4000x 1000.)
+D.VAC_BONUS={0,.1,.12,.14,.16,.19,.22,.25}
 function D.vacTier(n: number): number
  local tier=0
  for i,at in ipairs(D.VAC_TIERS) do if n>=at then tier=i end end
