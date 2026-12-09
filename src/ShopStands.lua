@@ -219,10 +219,12 @@ end
 -- The Merge Machine (owner, Dec 6: "you unlock the merge machine after you
 -- get like 4 drones. and it lets you merge drone cores into a different
 -- colored core"; then, of a MERGE sheet in the drone bay: "merge machine
--- should not be a panel. it is a machine dude"). It stands on the deck on
--- the spoke next to the Drone Bay's (112.5 degrees, r 85: the deck's one
--- free spoke; at 144, 20 studs from the bay, its name sat over DRONE BAY,
--- seen in play Dec 7), on a slab like the others, made here. One press a recipe,
+-- should not be a panel. it is a machine dude"). It stands on the deck
+-- beside the Shield Shop, the other place drone cores open (126 degrees,
+-- r 85: between the Shield Shop's spoke at 112.5 and the plot gate at 135;
+-- at 144, 20 studs from the Drone Bay, its name sat over DRONE BAY at the
+-- same height, seen in play Dec 7; the Shield Shop's floats 7 studs
+-- higher), on a slab like the others, made here. One press a recipe,
 -- side by side on a dark base: two cores of the colour that goes in sit in
 -- the press's top, a dark stack rises between them and the core that comes
 -- out floats over it, all drawn as the cores are everywhere (balls outlined
@@ -230,7 +232,7 @@ end
 -- scene.mergeAt); nothing opens. The cores sink in and the new one swells
 -- (Stands.mergePulse). The returned station is the unseen block round it;
 -- its `presses[level]` are the parts that carry the prompts.
-local MERGE_ANGLE,MERGE_R=math.rad(112.5),85
+local MERGE_ANGLE,MERGE_R=math.rad(126),85
 function Stands.mergeStation(map,cores,mergeAt)
  for _,name in ipairs({'MergeMachine','MergeSlab'}) do local old=map:FindFirstChild(name);if old then old:Destroy() end end
  local like=map:FindFirstChild('StockSlab',true)
