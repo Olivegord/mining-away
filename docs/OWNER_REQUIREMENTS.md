@@ -1,3 +1,17 @@
+## December 8 (drone antics) — rare bumps, sneezes, hops copying a held jump, a tumble on a failed pull, a sag under a load
+
+Of the "funny, not punchline" ideas offered after the funny-moments work:
+
+"i like the bump. make it rare though. especially when in contact with other people's drone swarms. sneezing idea is great! especially for vacuum drone. i like it. jumping ideas is great! just trigger it after the player holds jump. so drones dont jump until like after 4 jumps tumbling is great heavy ore sag is also good"
+
+Read:
+
+- "The bump ... rare ... especially when in contact with other people's drone swarms": two touching drones only now and then knock apart and wobble back. Inside your own crew it is very rare. Where your swarm brushes another player's it is about ten times likelier, though still occasional.
+- "Sneezing ... especially for vacuum drone": the vacuum drone often sneezes a little after it finishes sucking up a pile. It sneezes out of its iris, downwards, and bounces itself up. Other drones only sneeze once in a while after digging, forwards, and are thrown back.
+- "Trigger it after the player holds jump ... after like 4 jumps": jumps count in a row while they come close together, as holding jump makes them. From the fourth on, your drones copy each jump, in a ripple out from you. A drone at work does not join in.
+- "Tumbling": a drone on a geode rope whose pull fails goes over backwards, lies on its back a moment, then flips upright with a hop. A good pull keeps the old small throw back.
+- "Heavy ore sag": the miners carry nothing, so this is the automation drones with a whole cell under them: the vacuum drone bringing a full cell, the seller drone carrying one to the counter. They hang lower and bob slow and heavy. Their speed is the server's and is unchanged.
+
 ## December 8 (locked pads, ball arc, dizzy drones) — a pad you have not bought shows only a lock; the kicked ball lobs with heavy gravity; your drones swing along late and get dizzy
 
 On pictures of the marble playthings and a locked Amber pad (it had "Amber Teleporter / Basic Shop" over it): "for the teleporter just show a locked sign, and not light on. nothing that says that. the soccer ball should arc upwards with exxegeratted gravity"

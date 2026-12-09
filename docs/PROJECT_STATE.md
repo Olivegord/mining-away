@@ -1,3 +1,23 @@
+## December 8 (drone antics) — rare bumps, sneezes, hops copying a held jump, a tumble on a failed pull, a sag under a load
+
+Owner, Dec 8 (quotes in `docs/OWNER_REQUIREMENTS.md`): of the "funny, not punchline" ideas, they want rare bumps (especially against other players' swarms), sneezes (especially the vacuum drone), drones copying a held jump from about the fourth jump, a tumble, and a heavy-load sag. Branch `codex/funny-moments` (code `0c513bd`). Installed in shared Edit at `4f4049e` (save version 1068; all seven Sources compile; only the client Source changed; canonical sha256 `064d2eb7…`). **Not published.**
+
+- **`src/DroneAntics.lua`** (new; embedded in `DroneNap` by `tools/build.py`, reached as `Presentation.Nap.Antics`). It runs client only, on its own `os.clock`, on top of each drone's drawn pose. It never moves a drone where the server has it.
+  - **Bump** (`A.BUMP`): two drones within 3.3 studs bump with a chance per second while touching: .012 in the same crew, .12 across owners. Each is knocked 8 studs/s apart and lifted, with a `wood_knock`. Both cool down for 10 s. The wobble settles on a low-damped spring (`A.SPRING`). Each observer rolls its own dice.
+  - **Sneeze** (`A.SNEEZE`, `A.workEnded`):
+    - Chance: .45 after a vacuum drone's `Suck` ends; .035 after a miner's `Mine` or `SpecialMine`.
+    - Timing: it starts .5–1.6 s later and waits while the drone is busy.
+    - Wind-up: 1.15 s, tipping back with two breaths in (`vac_tink`).
+    - Sneeze: a dust puff, `flag_swish` and `salt_pour`. The vacuum drone sneezes down and bounces up; a miner sneezes forward and is thrown back.
+  - **Hop** (`A.HOP`, `A.watchJumps` once a frame in `Client`): jumps are read from each character root's climb (vy rising past 16), so this works for every player.
+    - Jumps up to 1.35 s apart count in a row. From the fourth on, each of that player's calm drones hops 1.8 high for .5 s.
+    - The delay is .1 s plus .045 s per stud from where the player jumped (at most .9 s), so the hops ripple outwards. The owner's own drones land with a soft `pack_step`.
+  - **Sag** (`A.SAG`): automation drones with a whole cell hang .95 lower on a spring and bob slowly. That is the vacuum drone's full cell in Follow, Approach or Hook, and the seller's Reel or Carry. Speed is unchanged (server).
+  - Reduced motion, Destroyed and Reprinting skip the antics. `Client` drone teardown and `HelperView` `HV:drop` call `A.clear`.
+- **Tumble** (`GeodeRope` `TUMBLE`, `GV:dronePose`): a recoil now carries `tumble` when the geode's `Failed` is set. The drone goes over backwards (.6 s, 5 studs back, an arc), lies on its back rocking (1 s, `flag_dirt`), then flips upright with a hop (.55 s, `pack_step`). Good pulls keep the old recoil. Automation drones on a rope get it too, through the same `dronePose`.
+- **Merge**: main's swing dizziness (`Playthings.dronePose`) conflicted at the same place in `Client` `renderDrone`. Both were kept: the dizziness first, then the antics.
+- **Not seen in Play by an agent** (the owner tests gameplay): every chance and timing above is a first guess. Bumps across swarms need two players. The sneeze puff's direction on the vacuum drone, the hop ripple and the tumble's look were not checked.
+
 ## December 8 (locked pads, ball arc, dizzy drones) — a locked pad shows only a lock; the kicked ball lobs and falls heavy; drones swing along late and get dizzy
 
 Owner, Dec 8, on pictures of the playthings (quotes in `docs/OWNER_REQUIREMENTS.md`; pictures and a kick clip in `docs/review/media/dec8-playthings/`, untracked): "for the teleporter just show a locked sign, and not light on. nothing that says that. the soccer ball should arc upwards with exxegeratted gravity"; "your drones should swing with you but delayed ... when you get off, they all get dizzy". Code `b6a9f2d` on `codex/marble-toys`, merged as `5d529e1`; installed in shared Edit (save version 1065; all seven Sources compile; canonical sha256 `c4b5cc71…`). **Not published.**
