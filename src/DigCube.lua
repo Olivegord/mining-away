@@ -345,6 +345,14 @@ D.BIOMES={
  {name='Rock',label='Moonglass',reflect=.04,placeholder=true}, -- 9: the far rim opposite Diamond, still no ore of its own (owner, Dec 3); Moonglass and blueish since Dec 8
  {name='Far Lands',far=true,placeholder=true}, -- 10: everything past the map's circle (owner, Dec 4): nothing there
 }
+-- An ore area's ground, as a player reads it: D.ORES[2].ground is 'Cindrite'.
+-- (Release playtest, Dec 9: the Shield Shop, its notices and the teleporters
+-- said Ruby while the ground's sign and the quests said Cindrite: two names
+-- for one zone. A zone is named by its ground; the gem, its pick and its
+-- dust keep the ore's name.)
+for _,b in ipairs(D.BIOMES) do
+ if b.ore and b.label and D.ORES[b.ore] and not D.ORES[b.ore].ground then D.ORES[b.ore].ground=b.label end
+end
 -- What a player reads for biome key `name` ('Ruby' -> 'Cindrite').
 function D.biomeLabel(name: string): string
  for _,b in ipairs(D.BIOMES) do if b.name==name then return b.label or b.name end end

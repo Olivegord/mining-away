@@ -172,7 +172,9 @@ local store=Persistence.new(adapter,{
  owner=instanceId,now=os.time,wait=task.wait,leaseSeconds=180,maxAttempts=3,
  newProfile=function(uid)
   local profile=Pro.new(uid,seed:NextInteger(1,2147483000),scene.runStart and RoleConfig or nil,scene.flatFields)
-  if scene.runStart then profile.run.cargo=Workshop.starterCargo(profile.seed) end
+  -- (Release playtest, Dec 9: a new bag starts empty. The old run's six
+  -- starter pieces, Workshop.starterCargo, showed as 6/100 before the intro
+  -- said to mine.)
   return profile
  end,
  migrate=function(data,uid) return Pro.migrate(data,uid) end,validate=Pro.validate,
@@ -10799,7 +10801,7 @@ function scene.unlockArea(p,payload)
  end,function(result)
   local ore=D.ORES[result.ore]
   p.rings=Shops.areas(data(p));p.player:SetAttribute('MA_Rings',p.rings)
-  notice(p,(ore and ore.name or 'New')..' ground is shielded!')
+  notice(p,(ore and (ore.ground or ore.name) or 'New')..' ground is shielded!')
   p.publishDirty=true
  end)
 end
@@ -12292,7 +12294,7 @@ function scene.zoneStep(_dt: number)
     p.areaTellAt=p.areaTellAt or now+6
     if now>=p.areaTellAt then
      p.areaTold,p.areaTellAt=nextOre,nil
-     notice(p,count..' drone cores · shield '..DigCube.ORES[nextOre].name..' at the Shield Shop')
+     notice(p,count..' drone cores · shield '..(DigCube.ORES[nextOre].ground or DigCube.ORES[nextOre].name)..' at the Shield Shop')
     end
    end
   else p.areaTellAt=nil end

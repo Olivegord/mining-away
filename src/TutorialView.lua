@@ -43,6 +43,18 @@ T.TRAVEL={down={'Press E on the glass hatch','In the middle of the station'},up=
 -- `target`: a station's Interaction, 'field', 'balance' (the HUD's money) or
 -- 'none'; `beat`: the step ends once it has been on screen BEAT seconds.
 T.BEAT=5
+-- (Release playtest, Dec 9: "This is your drone" sat on top of the drone as
+-- it came down over you. On that step the line rides BESIDE px under the
+-- drone itself, kept MARGIN px inside the screen.)
+T.BESIDE=48
+T.MARGIN=24
+-- A building's floating name (its StoreTitle board) fades out as you come
+-- to it, gone within NAME_NEAR studs (flat) and back by NAME_FAR; at its
+-- counter the prompt names it. (Release playtest, Dec 9: at the Shell
+-- Shop's counter its name sat at the top of the screen behind the bag bar,
+-- and beside the Drone Bay its name ran into MERGE MACHINE's.)
+T.NAME_NEAR=14
+T.NAME_FAR=22
 T.STEPS={
  {text='This is your drone',sub='You can buy it shells',target='none',beat='drone'},
  {text='Your balance: $0',sub='To make money, mine and sell rock',target='balance',beat='balance'},
@@ -341,6 +353,36 @@ function T.new(o: any)
  end
  local step=nil
  local clock=0
+ -- Where the drone is on screen, on the intro's first step: the line goes
+ -- under it (T.BESIDE), so the words never cover what they name.
+ local droneModel: Model?=nil
+ local droneLookAt=0
+ local droneAt: Vector2?=nil
+ local function besideDrone(): Vector2?
+  local cam=workspace.CurrentCamera
+  if not cam then return nil end
+  local t=os.clock()
+  if (not droneModel or not droneModel.Parent) and t-droneLookAt>.5 then
+   droneLookAt=t;droneModel=nil
+   local folder=o.localFX and o.localFX:FindFirstChild('HelperDrones')
+   if folder then
+    for _,m in ipairs(folder:GetChildren()) do
+     if m:IsA('Model') and m:GetAttribute('Owner')==player.UserId then droneModel=m;break end
+    end
+   end
+  end
+  local hull=droneModel and droneModel:FindFirstChild('Hull')
+  local body=hull and hull:IsA('Model') and hull.PrimaryPart
+  if not body then droneAt=nil;return nil end
+  local at,onScreen=cam:WorldToScreenPoint(body.Position)
+  if not onScreen then droneAt=nil;return nil end
+  local size=gui.AbsoluteSize
+  local half=box.AbsoluteSize.X*.5
+  local want=Vector2.new(math.clamp(at.X,half+T.MARGIN,math.max(half+T.MARGIN,size.X-half-T.MARGIN)),
+   math.clamp(at.Y+T.BESIDE,T.MARGIN,math.max(T.MARGIN,size.Y-box.AbsoluteSize.Y-T.MARGIN)))
+  droneAt=droneAt and droneAt:Lerp(want,.25) or want
+  return droneAt
+ end
  -- The beats (scene.introBeat): 'arrive' once the title is gone at step 1,
  -- then each beat step's own when it has been up T.BEAT seconds, sent again
  -- now and then until the server moves on.
@@ -364,8 +406,11 @@ function T.new(o: any)
   if label.Text~=info.text then
    label.Text=info.text;sub.Text=info.sub or ''
    -- (A new step drops in from a little above.)
-   box.Position=UDim2.new(.5,0,0,132)
-   game:GetService('TweenService'):Create(box,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,0,150)}):Play()
+   -- (not the drone's step: that line goes where the drone is)
+   if step~=1 then
+    box.Position=UDim2.new(.5,0,0,132)
+    game:GetService('TweenService'):Create(box,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,0,150)}):Play()
+   end
   end
   if step==2 then
    -- (the balance as it is: a tester starting the intro over may hold some)
@@ -420,8 +465,11 @@ function T.new(o: any)
   local gone=math.clamp((os.clock()-saidAt-T.LINE_HOLD)/.45,0,1)
   if gone>=1 then spent=true end
   -- (It rises a little and fades: it never reaches the bars over it.)
-  if gone>0 then box.Position=UDim2.new(.5,0,0,150-24*gone);box.GroupTransparency=gone;wasGone=true
-  elseif wasGone then wasGone=false;box.Position=UDim2.new(.5,0,0,150);box.GroupTransparency=0 end
+  local beside=step==1 and besideDrone() or nil
+  if step~=1 then droneAt=nil end
+  if beside then box.Position=UDim2.fromOffset(beside.X,beside.Y-24*gone);box.GroupTransparency=gone;wasGone=gone>0
+  elseif gone>0 then box.Position=UDim2.new(.5,0,0,150-24*gone);box.GroupTransparency=gone;wasGone=true
+  elseif wasGone or step==1 then wasGone=false;box.Position=UDim2.new(.5,0,0,150);box.GroupTransparency=0 end
   if gone>=1 then want=false end
   if gui.Enabled~=want then gui.Enabled=want end
   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
@@ -476,7 +524,13 @@ function T.new(o: any)
   local shopOpen=o.shopOpen and o.shopOpen()
   local near=target and hr and Vector3.new(target.X-hr.Position.X,0,target.Z-hr.Position.Z).Magnitude or 0
   -- (Not under the title either: the loading screen lifts onto a still world.)
-  if not target or not hr or shopOpen or near<T.NEAR or player:GetAttribute('MA_TitleUp')==true then setArrow(false);return end
+  if not target or not hr or shopOpen or near<T.NEAR or player:GetAttribute('MA_TitleUp')==true then
+   -- (Release playtest, Dec 9: at the sell counter the camera sat inside the
+   -- glowing kiosk and its gold fill washed out the screen. Once you are
+   -- there only its outline stays.)
+   highlight.FillTransparency=math.min(1,highlight.FillTransparency+dt*3)
+   setArrow(false);return
+  end
   setArrow(true)
   clock+=dt
   highlight.FillTransparency=.55+.3*math.sin(clock*3.2)
@@ -498,6 +552,51 @@ function T.new(o: any)
   -- the big one over the target, pointing down, bobbing and turning
   local bob=math.sin(clock*3)*.8
   placeChevron(marker,CFrame.new(to+Vector3.new(0,7+bob,0))*CFrame.Angles(0,clock*1.5,0)*CFrame.Angles(math.rad(-90),0,0),.05)
+ end)
+ -- The names that step aside (T.NAME_NEAR): every StoreTitle board on the
+ -- map, each label's and outline's own transparency kept to fade from.
+ local boards={}
+ local function addBoard(d: Instance)
+  if d:IsA('BillboardGui') and d.Name=='StoreTitle' and not boards[d] then boards[d]={looks={},fade=0} end
+ end
+ -- (Read as it starts to fade, while it is all there: a shop's gate line
+ -- and the Merge Machine's count are added after the board.)
+ local function looksOf(board: Instance): {any}
+  local looks={}
+  for _,x in ipairs(board:GetDescendants()) do
+   if x:IsA('TextLabel') then table.insert(looks,{x,'TextTransparency',x.TextTransparency})
+   elseif x:IsA('UIStroke') then table.insert(looks,{x,'Transparency',x.Transparency}) end
+  end
+  return looks
+ end
+ task.spawn(function()
+  local map=world and (world:FindFirstChild('Map') or world:WaitForChild('Map',30))
+  if not map then return end
+  map.DescendantAdded:Connect(function(d)
+   if d:IsA('BillboardGui') and d.Name=='StoreTitle' then addBoard(d) end
+  end)
+  for _,d in ipairs(map:GetDescendants()) do addBoard(d) end
+ end)
+ RunService.RenderStepped:Connect(function(dt)
+  local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+  for board,rec in pairs(boards) do
+   if not board.Parent then boards[board]=nil;continue end
+   local at=board.Adornee or board.Parent
+   local want=0
+   if hr and at and at:IsA('BasePart') then
+    local d=Vector3.new(at.Position.X-hr.Position.X,0,at.Position.Z-hr.Position.Z).Magnitude
+    want=1-math.clamp((d-T.NAME_NEAR)/(T.NAME_FAR-T.NAME_NEAR),0,1)
+   end
+   if math.abs(want-rec.fade)>.01 then
+    if rec.fade==0 then rec.looks=looksOf(board) end
+    rec.fade+=(want-rec.fade)*math.min(1,dt*8)
+    if math.abs(want-rec.fade)<.01 then rec.fade=want end
+    for _,look in ipairs(rec.looks) do
+     local x,key,base=look[1],look[2],look[3]
+     if x.Parent then x[key]=base+(1-base)*rec.fade end
+    end
+   end
+  end
  end)
  return {refresh=refresh,gui=gui,folder=folder}
 end

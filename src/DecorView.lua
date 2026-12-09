@@ -452,7 +452,10 @@ function V.new(o: any)
    if ghost then ghost:PivotTo(CFrame.new(0,-1e4,0)) end
   end
   local touch=UIS.TouchEnabled and not UIS.MouseEnabled
-  hint.Text=self.selected and (touch and 'Tap your plot, then PLACE' or 'Click to place  ·  R to turn  ·  Esc when done')
+  -- (Release playtest, Dec 9: not "Esc when done". Esc always opens
+  -- Roblox's own menu as well, which then takes the next keys; the tray's
+  -- DONE button ends building. Esc still does too.)
+  hint.Text=self.selected and (touch and 'Tap your plot, then PLACE' or 'Click to place  ·  R to turn')
    or (touch and 'Pick from your box, or tap a thing to pick it up' or 'Pick from your box, or click a thing to pick it up')
  end)
  UIS.InputBegan:Connect(function(input,processed)

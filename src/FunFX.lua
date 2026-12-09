@@ -604,7 +604,11 @@ Fun.LIGHTS={
 -- tint, a small lift, more contrast and colour, thinner darker air. The
 -- base's lamps (CozyLamp) and the moon carry it. Dawn starts there and warms
 -- into the day without the old over-exposed haze.
-table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.72,ambient=.62,outdoor=.66,haze=.6,density=.7,diffuse=.45,clock=.5,shadow=.32,exposure=.2,saturation=-.02,contrast=.12,
+-- (Release playtest, Dec 9: night read as very dark navy, and on a 10
+-- minute day it is four and a half minutes of each. A little more fill
+-- (ambient .62 -> .72, outdoor .66 -> .76) and lift (+.2 -> +.28 EV); still
+-- a deep blue night, not the old wash.)
+table.insert(Fun.LIGHTS,{name='Night',lamp=rgb(150,170,255),sun=.72,ambient=.72,outdoor=.76,haze=.6,density=.7,diffuse=.45,clock=.5,shadow=.32,exposure=.28,saturation=-.02,contrast=.12,
  airColor=rgb(64,78,124),airDecay=rgb(24,30,64),glare=0,sunTint=rgb(176,194,255),ambientTint=rgb(196,210,255),outdoorTint=rgb(178,198,255),tint=rgb(214,224,255),bottomTint=rgb(18,26,62),offset=.4})
 -- Nov 26 rework: pastel dawn. A rose-gold sun in soft morning mist, a
 -- peach horizon fading to lavender, lilac shadows, no over-exposed haze.

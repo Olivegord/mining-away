@@ -469,11 +469,11 @@ S.THINGS={
  -- zone) so it lifts you back up to the station; the middle pad is always
  -- open. One by one: each is on the shelf only once you own the one before
  -- it (below). Coloured as their zone's ore.
- thing('tele1','Basic','Teleporter','Amber Teleporter',600,'pads',{pads=1},{255,153,20},'rotors','Teleporters','','Opens the Amber pad'),
- thing('tele2','Advanced','Teleporter','Ruby Teleporter',5000,'pads',{pads=2},{226,62,78},'rotors','Teleporters','','Opens the Ruby pad'),
- thing('tele3','Advanced','Teleporter','Quartz Teleporter',30000,'pads',{pads=3},{97,177,224},'rotors','Teleporters','','Opens the Quartz pad'),
- thing('tele4','Expert','Teleporter','Violet Teleporter',900000,'pads',{pads=4},{152,98,222},'rotors','Teleporters','','Opens the Violet pad'),
- thing('tele5','Master','Teleporter','Diamond Teleporter',30000000,'pads',{pads=5},{236,226,246},'rotors','Teleporters','','Opens the Diamond pad'),
+ thing('tele1','Basic','Teleporter','Copperleaf Teleporter',600,'pads',{pads=1},{255,153,20},'rotors','Teleporters','','Opens the Copperleaf pad'),
+ thing('tele2','Advanced','Teleporter','Cindrite Teleporter',5000,'pads',{pads=2},{226,62,78},'rotors','Teleporters','','Opens the Cindrite pad'),
+ thing('tele3','Advanced','Teleporter','Quartzite Teleporter',30000,'pads',{pads=3},{97,177,224},'rotors','Teleporters','','Opens the Quartzite pad'),
+ thing('tele4','Expert','Teleporter','Prismium Teleporter',900000,'pads',{pads=4},{152,98,222},'rotors','Teleporters','','Opens the Prismium pad'),
+ thing('tele5','Master','Teleporter','Starsteel Teleporter',30000000,'pads',{pads=5},{236,226,246},'rotors','Teleporters','','Opens the Starsteel pad'),
 }
 local SHAPE_WORD={one='one cell',cross='a cross',ring='a ring',wide='two rings'}
 S.LINES={pick={},boots={}}
@@ -657,7 +657,7 @@ function S.nextGate(cores,rings,ores,areas)
  for _,line in ipairs(S.STOCK) do if line.opens then offer(line.opens,'a new shell') end end
  for _,st in ipairs(S.STORES) do offer(st.drones,'the '..st.title) end
  for ore,n in ipairs(rings or {}) do
-  if ore>(areas or 1) and ores and ores[ore] then offer(n,ores[ore].name..' ground') end
+  if ore>(areas or 1) and ores and ores[ore] then offer(n,(ores[ore].ground or ores[ore].name)..' ground') end
  end
  return need,name
 end

@@ -76,9 +76,10 @@ W.STRIKE={ARM=1.7,RADIUS=7,DAMAGE=34,INTERVAL={9,4.5},LEAD=1.1,SCATTER=5}
 -- (Owner, Dec 8: "add the day night cycle back, make it like 10 minutes in
 -- the real game, but for now make it every 1 min": DAY_LENGTH is 60 while
 -- the owner tests it; DAY_LENGTH_GAME is the real game's, put it in its
--- place when the test is over.)
-W.DAY_LENGTH=60
+-- place when the test is over. Owner, Dec 9: the release fixes, so the real
+-- game's 10 minutes. Set DAY_LENGTH to 60 again for a quick look at a day.)
 W.DAY_LENGTH_GAME=600
+W.DAY_LENGTH=W.DAY_LENGTH_GAME
 -- Calm (owner, Nov 26: "disable all weather events for now and just make it
 -- day"): no fronts start. Set false to bring the weather back.
 W.CALM=true

@@ -1617,7 +1617,7 @@ function V.areas(o)
   row.swatch=fnew('Frame',side,{Name=info.name,Position=UDim2.fromOffset(2,y+8),Size=UDim2.fromOffset(24,24),BackgroundColor3=SHUT,ZIndex=4})
   Flat.outline(row.swatch,2)
   Flat.round(row.swatch,'pill')
-  row.name=plain(side,string.upper(info.name),30,INK,{Position=UDim2.fromOffset(40,y),Size=UDim2.new(1,-40,0,40),ZIndex=4})
+  row.name=plain(side,string.upper(info.ground or info.name),30,INK,{Position=UDim2.fromOffset(40,y),Size=UDim2.new(1,-40,0,40),ZIndex=4})
   self.rows[ore]=row
  end
  local function near()
@@ -1665,7 +1665,7 @@ function V.areas(o)
   if not self.pending then
    -- (Playtest, Dec 6: "NOT ENOUGH CORES" gave no target. How many more.)
    local short=math.max(1,(need or 0)-have)
-   act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].name)) or ('NEED '..short..' MORE '..(short==1 and 'CORE' or 'CORES')))
+   act.set(not nextOre and 'EVERY AREA IS OPEN' or can and ('UNLOCK '..string.upper(D.ORES[nextOre].ground or D.ORES[nextOre].name)) or ('NEED '..short..' MORE '..(short==1 and 'CORE' or 'CORES')))
   end
   act.set(nil,DEEP,can and Flat.ON_MESH.mint or (nextOre and RED or WHITE),can)
   act.root.BackgroundTransparency=can and 0 or .2
@@ -1693,7 +1693,7 @@ function V.areas(o)
    end
   end
   if not gui.Enabled then return end
-  word.Text=string.upper(info.name);word.TextColor3=WHITE;Flat.shine(word,color:Lerp(WHITE,.15))
+  word.Text=string.upper(info.ground or info.name);word.TextColor3=WHITE;Flat.shine(word,color:Lerp(WHITE,.15))
   for _,t in ipairs({word,wordSub}) do t.TextTransparency=0;t.Ink.Transparency=0 end
   wordScale.Scale=.55;tween(wordScale,.55,{Scale=1},Enum.EasingStyle.Back)
   self.wordSerial=(self.wordSerial or 0)+1
