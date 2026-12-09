@@ -1,3 +1,9 @@
+## December 8 (comets, bag bar, sell station, station glass) — rarer, slower and finer comets that colour the rock they hit; the large bag bar; a simple sell station; one glass floor
+
+"also comets should be rarer, and be more visible and probably fly much slower when they get close so you can see them and stuff. they should look better and Acutally change the color fo the cells they hit, not just the debris"; "get the old large backback bar back"; "model a new sell station in the simple style"; "fix the z fighting and flickering by joining all the glass bits in the main lobby thing, and also make the whole you drop through ,the inner area also glass". Then, while that was being built: "make sure to give the comet a long beam and particles and make its arc natural".
+
+Read: "comets" are all the meteor kinds (Meteors.KINDS). "Change the color of the cells" is the rock round the landing, every cell of it you can see, while it is meteor rock. "The old large backpack bar" is the bag bar at full size: since Dec 1 it shrank on any window under 1100 x 640 (a Studio play window with its panels open), which the Dec 1 request meant only for phones. "The simple style" is the carved shop buildings of Dec 6 (one hollowed solid in its colour, an ink foot, a pale counter). "The main lobby thing" is the sky station; "the whole you drop through" is the drop hatch in its middle. A "natural arc" is a fall that leaves the star flat and comes in steeper. Built in PROJECT_STATE.
+
 ## December 8 (More Power) — digging deeper is one upgrade per shop, called More Power, and looks unlike everything else on the shelf
 
 Asked how players unlock digging deeper: "i feel like that is an important upgrade that should be visually unique in the shop, but still in the shop". Shown that it was three dig tools (Plasma Spade and Shaft Drill in the Basic Shop, Core Borer in the Advanced) drawn like every other thing:
