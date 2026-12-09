@@ -11897,12 +11897,8 @@ function scene.zoneStep(_dt: number)
  -- Extraction pads: stand on one to be lifted to the sky station.
  if scene.skyHub then
   Shops.SkyStation.step(DigCube,{root=characterRoot,grounded=function(p) local step=scene.introStep(p);return step==1 or step==2 end,
-   padOpen=function(p,ore) return Shops.padsOpen(data(p))>=ore end,
-   padShut=function(p,ore)
-    for _,e in ipairs(Shops.GIVERS.pads or {}) do
-     if e.give==ore then notice(p,'Buy the '..e.title..' at the '..Shops.STORE_BY_ID[e.store].title);return end
-    end
-   end,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.');local hr=characterRoot(p);if hr then scene.crewCatchUp(p,hr) end end},profiles,Z.every)
+   -- (a pad you have not bought only shows its lock: nothing is said, owner Dec 8)
+   padOpen=function(p,ore) return Shops.padsOpen(data(p))>=ore end,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.');local hr=characterRoot(p);if hr then scene.crewCatchUp(p,hr) end end},profiles,Z.every)
  end
  for _,p in pairs(profiles) do
   -- Drone count opens the ore rings (DigCube.RING_DRONES); the depth you

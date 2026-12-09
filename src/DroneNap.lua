@@ -46,18 +46,19 @@ Nap.SONGS={
  snore={{.56,0,.4},{.5,.3,.3}},                -- a murmur in its sleep
  chirp={{1.5,0,.7},{2,.05,.8},{1.78,.11,.6},{2.24,.16,.75}}, -- a happy trill
  shake={{1.26,0,.45},{1.5,.07,.5},{1.26,.14,.45},{1.5,.21,.4}}, -- brrrt, shaking off the nap
+ dizzy={{1.5,0,.55},{1.26,.12,.5},{1.41,.24,.45},{1.12,.37,.45},{1.26,.5,.4},{.94,.66,.35}}, -- woozy, off the swing (Playthings)
 }
 -- Beeps are a chance, not a rule (owner, Nov 29: "have it only have a chance
 -- of happening so its not just constant beeps"): each moment has its odds,
 -- the song itself never changes. The rare, big moments are likelier than the
 -- busy ones a drone does every few seconds.
-Nap.CHANCE={work=.35,done=.35,drowsy=.6,sleep=.7,wake=.6,dig=.18,dug=.14,snore=.06,chirp=1,shake=.8}
+Nap.CHANCE={work=.35,done=.35,drowsy=.6,sleep=.7,wake=.6,dig=.18,dug=.14,snore=.06,chirp=1,shake=.8,dizzy=.8}
 -- One drone stays quiet for a while after it beeps, and the whole fleet
 -- never beeps on top of itself.
 Nap.QUIET={drone=5,fleet=.45}
 -- (A chirp or a shake is already a rare little act: the drone's own gap
 -- doesn't hold it back, so a shake right after the wake-up beep still sounds.)
-Nap.FREE={chirp=true,shake=true}
+Nap.FREE={chirp=true,shake=true,dizzy=true}
 for k,v in pairs(Moods.SONGS) do Nap.SONGS[k]=v end
 for k,v in pairs(Moods.CHANCE) do Nap.CHANCE[k]=v end
 for k in pairs(Moods.FREE) do Nap.FREE[k]=true end
