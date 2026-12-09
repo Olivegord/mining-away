@@ -333,17 +333,25 @@ S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 -- 'cross' of four, a 'ring' of eight, 'wide' two rings); every `every`th
 -- cell you break bursts: the rock within `burst` studs goes with it.
 -- (Ids pick1..pick10 and boots1..boots6 are kept: saves hold them.)
+-- (Dec 8, the pickaxe audit: powers were 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8
+-- against rock that took 2 to 4 blows anywhere. A Copper Pick still took two
+-- blows to the soft rock a new player digs, and nothing past 4x was felt.
+-- Rock now takes more blows the farther its ground, DigCube.RING_HITS, and
+-- each power is set against the ground you are in when you can buy it:
+-- Copper one-shots soft Amber rock; a pick bought for its ground breaks
+-- that ground's plain rock in one or two blows and the next ground's in
+-- two or three; the Star Pick one-shots everything.)
 S.PICKS={
- {title='Copper Pick',store='Basic',price=250,power=1.5,shape='one',color={214,128,76}},
- {title='Iron Pick',store='Basic',price=1500,power=2,shape='cross',color={168,176,188}},
- {title='Amber Pick',store='Basic',price=8000,power=2.5,shape='cross',every=12,burst=9,color={255,170,60}},
- {title='Ruby Pick',store='Advanced',price=40000,power=3,shape='ring',every=10,burst=10,color={226,75,112}},
- {title='Cobalt Pick',store='Advanced',price=200000,power=3.5,shape='ring',every=10,burst=12,color={89,150,234}},
- {title='Violet Pick',store='Expert',price=1000000,power=4,shape='ring',every=8,burst=13,color={166,115,217}},
- {title='Emerald Pick',store='Expert',price=5000000,power=5,shape='wide',every=8,burst=14,color={70,184,139}},
- {title='Diamond Pick',store='Master',price=25000000,power=6,shape='wide',every=6,burst=15,color={150,230,255}},
- {title='Prism Pick',store='Master',price=125000000,power=7,shape='wide',every=6,burst=17,color={255,120,220}},
- {title='Star Pick',store='Master',price=600000000,power=8,shape='wide',every=4,burst=19,color={255,230,90}},
+ {title='Copper Pick',store='Basic',price=250,power=2,shape='one',color={214,128,76}},
+ {title='Iron Pick',store='Basic',price=1500,power=2.5,shape='cross',color={168,176,188}},
+ {title='Amber Pick',store='Basic',price=8000,power=3,shape='cross',every=12,burst=9,color={255,170,60}},
+ {title='Ruby Pick',store='Advanced',price=40000,power=4,shape='ring',every=10,burst=10,color={226,75,112}},
+ {title='Cobalt Pick',store='Advanced',price=200000,power=5,shape='ring',every=10,burst=12,color={89,150,234}},
+ {title='Violet Pick',store='Expert',price=1000000,power=6,shape='ring',every=8,burst=13,color={166,115,217}},
+ {title='Emerald Pick',store='Expert',price=5000000,power=8,shape='wide',every=8,burst=14,color={70,184,139}},
+ {title='Diamond Pick',store='Master',price=25000000,power=9,shape='wide',every=6,burst=15,color={150,230,255}},
+ {title='Prism Pick',store='Master',price=125000000,power=10,shape='wide',every=6,burst=17,color={255,120,220}},
+ {title='Star Pick',store='Master',price=600000000,power=12,shape='wide',every=4,burst=19,color={255,230,90}},
 }
 -- Boots: walk faster (studs a second on top of 16).
 S.BOOTS={
