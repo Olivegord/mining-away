@@ -1,3 +1,13 @@
+## December 8 (daily reward, menu columns) — a DAILY square; every menu square in a column at an edge
+
+After asking whether the game is ready for release and whether there is enough to buy (the answer listed no daily reward among the reasons to come back):
+
+"ok there should be daily reward as a ui square. also make all ui squares vertical rows, not encrouching in"
+
+Read: "a ui square" is one of the HUD's menu squares (BAY, DRONES, MUSIC, ORDERS). DAILY joins the right column between MUSIC and ORDERS and opens a daily reward screen in the shops' look; it wears the green dot while today's reward waits. "Vertical rows, not encroaching in" is the menu squares standing in columns at the screen's edges: the two testers' squares (INTRO, RESET) had stood in a row leftward of MUSIC, out into the screen, and now stand in a column of their own at the right edge from the bottom up. The hotbar at the bottom is not one of these squares and is unchanged.
+
+The reward itself was not specified. Built: seven days in a row, one claim per UTC day, a missed day starts the row again (`Daily.KEEP_ON_MISS` turns that off); cash is a share of the next Drone's price so it keeps its worth, dust is the best open ground's, day 7 is a free Drone and cash.
+
 ## December 8 (comets, bag bar, sell station, station glass) — rarer, slower and finer comets that colour the rock they hit; the large bag bar; a simple sell station; one glass floor
 
 "also comets should be rarer, and be more visible and probably fly much slower when they get close so you can see them and stuff. they should look better and Acutally change the color fo the cells they hit, not just the debris"; "get the old large backback bar back"; "model a new sell station in the simple style"; "fix the z fighting and flickering by joining all the glass bits in the main lobby thing, and also make the whole you drop through ,the inner area also glass". Then, while that was being built: "make sure to give the comet a long beam and particles and make its arc natural".
