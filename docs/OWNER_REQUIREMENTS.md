@@ -1,3 +1,12 @@
+## December 8 (station floor, drop hole) — no lines in the glass floor; a smaller drop hole; the hatch falls away when you drop
+
+On a picture of the sky station's glass floor at dusk, many fine dark lines running out from the middle: "notice all these black lines. that is z fighting. combine all these glass piecies with a join". Then: "also make the floor drop ring smaller. the circle is too big, and animate it disspearing when you drop. just have it fall down, thats funny"
+
+Read:
+- "These black lines" are the fine radial streaks in the glass, not the 16 broad ribs under it (they are the station's frame and stay). The glass had already been joined into one union earlier that day, but a union of the old 144 blocks and wedges, and its mesh kept every seam: hiding the glass in Edit took the lines away, hiding everything under it did not. So "combine with a join" is now a floor cut from one disc, with no seams in it at all.
+- "The floor drop ring" is the hole in the middle you drop through, with its metal lip and lit edge. "Smaller": r 8, not 21 (the size first asked for on Dec 6). The lip, its lit edge and the collar under it keep their widths and shrank with the hole; the glass floor runs in to it.
+- "Animate it disappearing ... have it fall down": the glass hatch over the hole drops out from under you when you press Drop, tumbling, faster than you fall, so you watch it go before the white. It is your own copy (the hatch opens only for you); everyone else's hatch stays shut.
+
 ## December 8 (bag bar, vacuum bonus, starter stock) — the old square bag bar; a much smaller streak bonus that flies in; the starter shells always on the shelf
 
 "make sure to get the old mining bar back! and make the bonus thingy from vacuuming much less and animate better. also make sure the shop is always stocked for the starter stuff"
