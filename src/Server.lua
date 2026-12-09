@@ -222,6 +222,8 @@ local function publish(p)
  p.player:SetAttribute('MA_RopeReach',Shops.gearValue(copy,'rope'))
  -- (The research station opens with your first formula: TutorialView.)
  p.player:SetAttribute('MA_LabOpen',Shops.Items.labOpen(copy))
+ -- (The zones' teleport pads you bought, in zone order: SkyStation.padGlow darkens the rest.)
+ p.player:SetAttribute('MA_Pads',Shops.padsOpen(copy))
  local magnetBonus=Ca.magnetBonus(copy)*Workshop.ORE_REACH_SCALE
  p.magnetRange=OreDrops.MAGNET_RANGE+magnetBonus;p.cargoReach=OreDrops.CARGO_REACH+magnetBonus
  p.fieldCharge=Workshop.effect(copy,'fieldCharge')
@@ -4015,6 +4017,9 @@ do
  folder:SetAttribute('WorldSeed',worldSeed);folder:SetAttribute('ChunkSize',DigCube.WIDTH)
  -- This server's biomes (every server its own; clients make the same from WorldSeed).
  DigCube.useBiomes(worldSeed)
+ -- (Dec 8: the zones' teleport pads stand in the biomes just made, DigCube.placePads:
+ -- build the pads again now that they have their places.)
+ if scene.skyHub then local ok,err=pcall(Shops.SkyStation.mount,DigCube,scene.map);if not ok then warn('[SkyStation] '..tostring(err)) end end
  folder:SetAttribute('FieldX0',FIELD.X0);folder:SetAttribute('FieldZ0',FIELD.Z0)
  folder.Parent=root
  local template=Instance.new('Part');template.Name='DigGem';template.Size=Vector3.new(1,1,1)
@@ -4123,6 +4128,22 @@ do
  -- stands on its own pillar as pits open round it. Kept apart from
  -- `blocked`: standing beside one is still being on the field.
  F.spires=Config.OreSpires.rects(DigCube)
+ -- Marble playthings out in the biomes (owner, Dec 8; Shops.Playthings):
+ -- swing sets and a ball to kick at a broken goal, clear of the spires.
+ if scene.map then
+  local spires=F.spires
+  local ok,made=pcall(Shops.Playthings.serve,{parent=scene.map,D=DigCube,avoid=function(x,z)
+   for _,r in ipairs(spires) do
+    if x>r[1]-Shops.Playthings.CLEAR and x<r[3]+Shops.Playthings.CLEAR and z>r[2]-Shops.Playthings.CLEAR and z<r[4]+Shops.Playthings.CLEAR then return true end
+   end
+   return false
+  end})
+  if not ok then warn('[Playthings] '..tostring(made))
+  else
+   -- (A ball's spot is never dug, like a spire's: one sent home never drops into a pit.)
+   for _,h in ipairs(made.homes) do table.insert(spires,{h[1]-3,h[2]-3,h[1]+3,h[2]+3}) end
+  end
+ end
 end
 function scene.digPinned(i,j)
  for _,p in ipairs(FIELD.PINNED) do if p[1]==i and p[2]==j then return true end end
@@ -11875,7 +11896,13 @@ function scene.zoneStep(_dt: number)
  Z.at=now+Z.every
  -- Extraction pads: stand on one to be lifted to the sky station.
  if scene.skyHub then
-  Shops.SkyStation.step(DigCube,{root=characterRoot,grounded=function(p) local step=scene.introStep(p);return step==1 or step==2 end,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.');local hr=characterRoot(p);if hr then scene.crewCatchUp(p,hr) end end},profiles,Z.every)
+  Shops.SkyStation.step(DigCube,{root=characterRoot,grounded=function(p) local step=scene.introStep(p);return step==1 or step==2 end,
+   padOpen=function(p,ore) return Shops.padsOpen(data(p))>=ore end,
+   padShut=function(p,ore)
+    for _,e in ipairs(Shops.GIVERS.pads or {}) do
+     if e.give==ore then notice(p,'Buy the '..e.title..' at the '..Shops.STORE_BY_ID[e.store].title);return end
+    end
+   end,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.');local hr=characterRoot(p);if hr then scene.crewCatchUp(p,hr) end end},profiles,Z.every)
  end
  for _,p in pairs(profiles) do
   -- Drone count opens the ore rings (DigCube.RING_DRONES); the depth you
