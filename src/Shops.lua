@@ -799,14 +799,18 @@ S.STOCK={
  -- (Dec 6: the bay's button went ("remove that buy drone thing? thatas just
  -- the shop") and nothing sold a drone: a new start's intro stopped at "Buy
  -- your first drone". The Drone is the shell shop's first card again.)
- {id='Drone',gear='ball',grant='ball',title='Drone',blurb='A bare drone. It follows you until you give it a shell',price=10,starter=true,tier=1},
+ -- (Owner, Dec 8: "make the mining shell the first thing. you simply start
+ -- out with a drone": a new start has its drone (Server scene.introDrone),
+ -- so the Mining Shell is the first card and the first buy; more Drones
+ -- come after it.)
  {id='Mining',gear='mshell',grant='mining',title='Mining Shell',blurb='Put it on a drone: it digs the rock beside you',price=15,starter=true,tier=1},
+ {id='Drone',gear='ball',grant='ball',title='Drone',blurb='A bare drone. It follows you until you give it a shell',price=10,starter=true,tier=1},
  -- (Owner, Dec 8: "make sure the shop is always stocked for the starter
  -- stuff". `always`: on the shelf every round, as many as you may still own
  -- (S.stockShelf); a new start opens these two right after the Mining Shell,
  -- and a round without the Vacuum Shell stopped the whole row for ten
  -- minutes. The rarer shells are still rolled.)
- {id='Vacuum',gear='vacbot',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1,always=true},
+ {id='Vacuum',gear='vacbot',after='Mining',title='Vacuum Shell',blurb='Vacuums rock into your bag',price=300,chance=.85,qty={1,3},tier=1,always=true},
  {id='Seller',gear='seller',title='Seller Shell',blurb='Carries full cells to the counter',price=240,chance=.7,qty={1,2},tier=2,always=true},
  {id='Charger',gear='charger',title='Charger Shell',blurb='Cables sleeping drones to charge',price=420,chance=.4,qty={1,2},tier=3},
  -- (Owner, Dec 8: "the research shell is just one thing you unlock later":
@@ -894,15 +898,17 @@ function S.stockPrice(p,line)
 end
 -- A new start meets the shells one at a time: a line is locked until you
 -- own one of the line before it.
+-- The line a new start must own one of first (`after`, or the one above).
+function S.stockBefore(id)
+ for i,line in ipairs(S.STOCK) do
+  if line.id==id then return line.after and S.STOCK_BY_ID[line.after] or S.STOCK[i-1] end
+ end
+ return nil
+end
 function S.stockLocked(p,id)
  if not (p and p.newStart==true) then return false end
- for i,line in ipairs(S.STOCK) do
-  if line.id==id then
-   local before=line.after and S.STOCK_BY_ID[line.after] or S.STOCK[i-1]
-   return before~=nil and S.gearLevel(p,before.gear)<1
-  end
- end
- return false
+ local before=S.stockBefore(id)
+ return before~=nil and S.gearLevel(p,before.gear)<1
 end
 -- What profile p can still buy of line `id` this round, and why not.
 function S.stockLeft(p,round,id)

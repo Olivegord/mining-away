@@ -2165,7 +2165,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   if (guidance=='Walk out to dig' or guidance=='Dig with the pickaxe' or guidance=='Face rock to vacuum it') and type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number' then guidance=nil end
  end
  -- (And the full bag: the intro's own line says it, with where to go.)
- if guidance=='Bag full  ·  sell' and Players.LocalPlayer:GetAttribute('MA_Tutorial')==2 then guidance=nil end
+ if guidance=='Bag full  ·  sell' and Players.LocalPlayer:GetAttribute('MA_Tutorial')==4 then guidance=nil end
  -- Prestige ready and nothing else to say, off the field: say so (blind
  -- playtest: the bar read "Next drone · Ready" with no word of where to go;
  -- the hint above only runs in the old crystal run).

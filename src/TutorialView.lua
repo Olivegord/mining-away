@@ -34,16 +34,23 @@ T.LINE_HOLD=7
 T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
 -- The way there, when it is on the other level (the station is 700 studs up).
 T.TRAVEL={down={'Press E on the glass hatch','In the middle of the station'},up={'Hold E at the teleport pad','It lifts you back to the station'}}
+-- (Owner, Dec 8: "you simply start out with a drone in the tutorial. so you
+-- spawn in, and then your drone flies in from overhead and it says like
+-- this is your drone. you can buy it shells. then it directs you to your
+-- balance: 0! then it says, to make money, mine and sell rock. go down to
+-- the planet to mine rock ... goes back up, buy your first shell. equip
+-- here, go back down." Server scene.tutorialTick, scene.introBeat.)
+-- `target`: a station's Interaction, 'field', 'balance' (the HUD's money) or
+-- 'none'; `beat`: the step ends once it has been on screen BEAT seconds.
+T.BEAT=5
 T.STEPS={
- {text='Dig and vacuum the rock',sub='Fill your bag',target='field'},
+ {text='This is your drone',sub='You can buy it shells',target='none',beat='drone'},
+ {text='Your balance: $0',sub='To make money, mine and sell rock',target='balance',beat='balance'},
+ {text='Go down to the planet',sub='Mine rock to fill your bag',target='field'},
  {text='Time to sell',sub='Press E at the sell station',target='Sell'},
- -- (Dec 6: the drone is the shell shop's first card; the bay only fits it.)
- {text='Buy your first drone',sub='At the shell shop',target='Stock'},
- {text='Buy it a Mining Shell',sub='In the same shop',target='Stock'},
- {text='Put the shell on your drone',sub='At the drone bay',target='Bay'},
- -- (Blind playtest, Dec 5: "Something is in the rock" named nothing to do;
- -- the item lay there unnoticed through a whole round of digging.)
- {text='Dig with the pickaxe',sub='It knocks an item loose · walk over it',target='field'},
+ {text='Buy your first shell',sub='A Mining Shell, at the shell shop',target='Stock'},
+ {text='Equip it here',sub='Put the Mining Shell on your drone',target='Bay'},
+ {text='Go back down',sub='Your drone mines beside you now',target='field'},
 }
 -- The buildings, by their station's Interaction, and the step that opens
 -- each (99: when the intro is done). `kiosk`: its model, greyed with it.
@@ -52,9 +59,9 @@ T.STEPS={
 -- drones"): shut the same way, grey with its prompt off and "NEEDS n CORES"
 -- under its name, until your cores reach it; then its colour climbs back.
 T.BUILDINGS={
- {interaction='Sell',kiosk='SellKiosk',opens=2},
- {interaction='Bay',kiosk='BayKiosk',opens=5},
- {interaction='Stock',kiosk='StockKiosk',opens=3},
+ {interaction='Sell',kiosk='SellKiosk',opens=4},
+ {interaction='Bay',kiosk='BayKiosk',opens=6},
+ {interaction='Stock',kiosk='StockKiosk',opens=5},
  {interaction='StoreBasic',kiosk='BasicKiosk',opens=99},
  {interaction='StoreAdvanced',kiosk='AdvancedKiosk',opens=99,store='Advanced'},
  {interaction='StoreExpert',kiosk='ExpertKiosk',opens=99,store='Expert'},
@@ -307,8 +314,38 @@ function T.new(o: any)
   beam.Enabled=on
  end
 
+ -- Your money (the profile's wallet), for the balance step's words.
+ local function balance(): number?
+  local raw=player:GetAttribute('MA_Profile')
+  if type(raw)~='string' or raw=='' then return nil end
+  local ok,p=pcall(function() return game:GetService('HttpService'):JSONDecode(raw) end)
+  local w=ok and type(p)=='table' and p.run and p.run.wallet
+  return w and tonumber(w.Quartz) or nil
+ end
+ -- The balance step's pointer: a gold chevron beside the HUD's money,
+ -- nudging at it (a screen of its own, over the HUD).
+ local pointGui=Instance.new('ScreenGui');pointGui.Name='TutorialPointer';pointGui.ResetOnSpawn=false;pointGui.DisplayOrder=13
+ pointGui.Enabled=false;pointGui.Parent=player:WaitForChild('PlayerGui')
+ local pointer=Instance.new('Frame');pointer.Name='Pointer';pointer.BackgroundTransparency=1;pointer.AnchorPoint=Vector2.new(0,.5)
+ pointer.Size=UDim2.fromOffset(26,32);pointer.Parent=pointGui
+ for i,rot in ipairs({-40,40}) do
+  local bar=Instance.new('Frame');bar.BorderSizePixel=0;bar.BackgroundColor3=T.COLOR;bar.AnchorPoint=Vector2.new(.5,.5)
+  bar.Size=UDim2.fromOffset(22,7);bar.Rotation=rot;bar.Position=UDim2.new(.5,0,.5,(i==1 and -1 or 1)*7);bar.Parent=pointer
+  Instance.new('UICorner',bar).CornerRadius=UDim.new(1,0)
+ end
+ local function moneyLabel(): GuiObject?
+  local hud=player.PlayerGui:FindFirstChild('MiningAwayHUD')
+  local row=hud and hud:FindFirstChild('Wallet_Money',true)
+  local value=row and row:FindFirstChild('Balance')
+  return value and value:IsA('TextLabel') and value or nil
+ end
  local step=nil
  local clock=0
+ -- The beats (scene.introBeat): 'arrive' once the title is gone at step 1,
+ -- then each beat step's own when it has been up T.BEAT seconds, sent again
+ -- now and then until the server moves on.
+ local arrived=false
+ local beatStep,beatAt,beatSentAt=nil,0,0
  local shownTravel: string?=nil
  local shownStep: any=nil
  local saidAt=os.clock()
@@ -330,7 +367,12 @@ function T.new(o: any)
    box.Position=UDim2.new(.5,0,0,132)
    game:GetService('TweenService'):Create(box,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,0,150)}):Play()
   end
-  if step==1 then
+  if step==2 then
+   -- (the balance as it is: a tester starting the intro over may hold some)
+   local money=balance()
+   if money then label.Text='Your balance: '..Flat.money(money) end
+  end
+  if step==3 then
    local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
    local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
    local goal=math.ceil(cap*T.FILL)
@@ -338,12 +380,32 @@ function T.new(o: any)
   end
  end
  player:GetAttributeChangedSignal('MA_Tutorial'):Connect(refresh)
- player:GetAttributeChangedSignal('BackpackUnits'):Connect(function() if step==1 then refresh() end end)
+ player:GetAttributeChangedSignal('BackpackUnits'):Connect(function() if step==3 then refresh() end end)
  player:GetAttributeChangedSignal('MA_TitleUp'):Connect(refresh)
  refresh()
 
  RunService.RenderStepped:Connect(function(dt)
   local info=type(step)=='number' and T.STEPS[step]
+  local titleUp=player:GetAttribute('MA_TitleUp')==true
+  if step~=1 then arrived=false end
+  if step==1 and not titleUp and not arrived then
+   arrived=true
+   if o.send then o.send('IntroBeat',{beat='arrive'}) end
+  end
+  if info and info.beat and not titleUp then
+   if beatStep~=step then beatStep=step;beatAt=os.clock() end
+   local t=os.clock()
+   if t-beatAt>=T.BEAT and t-beatSentAt>=1.5 and o.send then beatSentAt=t;o.send('IntroBeat',{beat=info.beat}) end
+  elseif not (info and info.beat) then beatStep=nil end
+  -- The balance pointer, beside the money while that step is up.
+  local money=info and info.target=='balance' and not titleUp and moneyLabel()
+  if money and money.AbsoluteSize.X>0 then
+   local hud=money:FindFirstAncestorOfClass('ScreenGui')
+   pointGui.IgnoreGuiInset=hud~=nil and hud.IgnoreGuiInset or false
+   local x=money.AbsolutePosition.X+math.min(money.TextBounds.X,money.AbsoluteSize.X)+18+math.abs(math.sin(os.clock()*5))*10
+   pointer.Position=UDim2.fromOffset(math.floor(x),math.floor(money.AbsolutePosition.Y+money.AbsoluteSize.Y/2))
+   pointGui.Enabled=true
+  elseif pointGui.Enabled then pointGui.Enabled=false end
   -- (Not over an open shop: its line lay across the Shield Shop's map.)
   -- (Blind playtest, Dec 5: the sale's number, its count and the next step's
   -- line landed on each other. The line waits for the sale: SaleView.)
@@ -366,7 +428,8 @@ function T.new(o: any)
   local target: Vector3?=nil
   local travel: string?=nil
   if info and hr then
-   if info.target~='field' then target=stationSpot(info.target)
+   if info.target=='none' or info.target=='balance' then target=nil
+   elseif info.target~='field' then target=stationSpot(info.target)
    -- (out on the field already: no arrow; it comes back if you walk home)
    elseif player:GetAttribute('MA_Digging')~=true then target=fieldSpot() end
    -- On the ground with the station's stands to reach: the nearest pad up.

@@ -157,7 +157,7 @@ function H:spawn(p: any,shell: string,index: number): any
  local kind=def and def.job or shell
  local power=def and def.power or 1
  local root=self.ctx.root(p)
- local at=root and root.Position+Vector3.new(0,6,0) or self.ctx.home()+Vector3.new(0,8,0)
+ local at=(self.ctx.spawnAt and self.ctx.spawnAt(p,shell,index)) or (root and root.Position+Vector3.new(0,6,0)) or self.ctx.home()+Vector3.new(0,8,0)
  local key=tostring(p.player.UserId)..':'..kind..':'..index
  local conf=Instance.new('Configuration');conf.Name=key
  conf:SetAttribute('Owner',p.player.UserId);conf:SetAttribute('Kind',kind);conf:SetAttribute('Index',index)

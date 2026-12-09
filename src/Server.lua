@@ -3713,6 +3713,7 @@ function scene.tutorialToggle(p)
   profile.newStart=true;profile.tutorial=1
   if type(profile.gear)=='table' then profile.gear.miner=nil;profile.gear.ball=nil;profile.gear.mshell=nil end
   p.tutorialDug=nil;p.tutorialSold=nil;p.tutorialDropped=nil;p.tutorialGot=nil
+  p.introArrived=nil;p.introBalanceAt=nil
  end
  p.dirty=true;p.publishDirty=true
  p.player:SetAttribute('MA_TutorialTest',p.tutorialTest or nil)
@@ -3782,12 +3783,52 @@ function scene.introStep(p)
  if type(step)~='number' or step>=Pro.TUTORIAL_DONE then return nil end
  return step
 end
-scene.INTRO_OPENS={sell=2,stock=3,bay=5,items=6,decor=99} -- (Dec 6: the drone and its shell are both bought at the shell shop, steps 3 and 4; the bay opens to put it on, step 5)
+-- (Owner, Dec 8: "you simply start out with a drone in the tutorial": 1 your
+-- drone flies in, 2 your balance, 3 down to the planet to mine, 4 sell, 5
+-- back up for the Mining Shell, 6 put it on at the bay, 7 back down. Items
+-- from rock wait for the end.)
+scene.INTRO_OPENS={sell=4,stock=5,bay=6,items=8,decor=99}
 function scene.introOpen(p,what)
  local step=scene.introStep(p)
  if not step then return true end
  local at=scene.INTRO_OPENS[what]
  return at~=nil and step>=at
+end
+-- The drone a new start begins with (owner, Dec 8: "you spawn in, and then
+-- your drone flies in from overhead and it says like this is your drone").
+-- A bare body and the Drone's Gear level; `fly`: it comes down from high
+-- over you (Helpers ctx.spawnAt) rather than popping in at your shoulder.
+function scene.introDrone(p,fly)
+ local profile=data(p)
+ if Shops.gearLevel(profile,'ball')>=1 or Shops.gearLevel(profile,'miner')>=1 then return end
+ scene.itemBodies(p)
+ -- (A tester starting the intro over keeps the bodies they had: no more.)
+ if p.tutorialTest~=true and not Shops.Items.addBall(profile) then return end
+ profile.gear=type(profile.gear)=='table' and profile.gear or {}
+ profile.gear.ball=1
+ p.introFlyIn=fly or nil
+ p.dirty=true;p.publishDirty=true
+ if scene.helpers then scene.helpers:sync(p) end
+end
+-- The intro's first two steps end when this screen has shown them
+-- (TutorialView, action IntroBeat): 'arrive' once the title has gone (the
+-- drone comes then, so it is seen), 'drone' after its line, 'balance' after
+-- the balance's. A beat early or out of turn does nothing.
+scene.INTRO_BEAT=3
+function scene.introBeat(p,payload)
+ local beat=type(payload)=='table' and payload.beat
+ local step=scene.introStep(p)
+ local profile=data(p)
+ local t=os.clock()
+ if beat=='arrive' and step==1 and not p.introArrived then
+  p.introArrived=t
+  scene.introDrone(p,true)
+ elseif beat=='drone' and step==1 and p.introArrived and t-p.introArrived>=scene.INTRO_BEAT then
+  profile.tutorial=2;p.introBalanceAt=t;p.dirty=true;p.publishDirty=true
+ elseif beat=='balance' and step==2 and t-(p.introBalanceAt or 0)>=scene.INTRO_BEAT then
+  profile.tutorial=3;p.dirty=true;p.publishDirty=true
+ end
+ scene.tutorialTick(p)
 end
 function scene.tutorialTick(p)
  local profile=data(p)
@@ -3804,18 +3845,23 @@ function scene.tutorialTick(p)
  -- in hand); 3 → 4 with the first Mining Shell bought (it lies in the bay's
  -- backpack, its drone bare); 4 → 5 once it is on; 5 → done when the first
  -- item from rock is picked up (TacticalHUD then brings in the inventory).
- if step==1 and Pro.cargoUnits(profile)>=math.ceil(scene.bagCapacity(p)*scene.TUTORIAL_FILL) then step=2;p.tutorialSold=nil end
- if step==2 and p.tutorialSold then step=3 end
- -- (Dec 4 night: 3 buy a drone (a ball follows you), 4 buy it a Mining
- -- Shell, 5 put it on at the drone bay, 6 dig again. The bay step is over
- -- as soon as a miner of yours flies, however the shell got onto it: it
- -- used to wait for one named drone and could hold the intro there.)
+ -- (Dec 8: 1 and 2 end with the screen's beats, scene.introBeat. Past them
+ -- you always have your drone: a save from before, or a beat that never
+ -- came, gets it now without the fly-in.)
  local flying=Shops.gearLevel(profile,'miner')
+ if step>=3 and Shops.gearLevel(profile,'ball')<1 and flying<1 then scene.introDrone(p,false) end
+ if step==3 and Pro.cargoUnits(profile)>=math.ceil(scene.bagCapacity(p)*scene.TUTORIAL_FILL) then step=4;p.tutorialSold=nil end
+ if step==4 and p.tutorialSold then step=5 end
+ -- 5 buy the Mining Shell, 6 put it on at the drone bay, 7 back down to
+ -- the planet. The bay step is over as soon as a miner of yours flies,
+ -- however the shell got onto it.
  local items=type(profile.items)=='table' and profile.items or {}
- if step==3 and (Shops.gearLevel(profile,'ball')>=1 or flying>=1) then step=4 end
- if step==4 and (Shops.gearLevel(profile,'mshell')>=1 or (tonumber(items.mining) or 0)>=1 or flying>=1) then step=5 end
- if step==5 and #scene.runtimeFleet(p)>0 then step=6;p.tutorialDropped=nil;p.tutorialGot=nil end
- if step==6 and p.tutorialGot then step=Pro.TUTORIAL_DONE end
+ if step==5 and (Shops.gearLevel(profile,'mshell')>=1 or (tonumber(items.mining) or 0)>=1 or flying>=1) then step=6 end
+ if step==6 and #scene.runtimeFleet(p)>0 then step=7 end
+ if step==7 then
+  local hr=characterRoot(p)
+  if hr and not Config.DigCube.inSky(hr.Position.Y) then step=Pro.TUTORIAL_DONE end
+ end
  if step~=start then
   profile.tutorial=step;p.dirty=true;p.publishDirty=true
   -- (Done: the crew's helpers come out of the ground, the HUD opens up.)
@@ -6638,7 +6684,6 @@ end
 function scene.itemGive(p,kind,how)
  local Items=Shops.Items
  if not p or not p.session or not Items.add(data(p),kind) then return false end
- if how=='drop' and scene.introStep(p)==6 then p.tutorialGot=true;scene.tutorialTick(p) end
  p.dirty=true;p.publishDirty=true
  scene.itemSerial+=1
  p.player:SetAttribute('MA_ItemGot',kind..'|'..scene.itemSerial..'|'..(how or 'drop'))
@@ -11261,6 +11306,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.rockTalk(p,payload)
  elseif action=='BuyStock' then
   scene.buyStock(p,payload)
+ elseif action=='IntroBeat' then
+  scene.introBeat(p,payload)
  elseif action=='BuyDecor' then
   scene.buyDecor(p,payload)
  elseif action=='PlaceDecor' then
@@ -11730,6 +11777,16 @@ scene.helpers=Config.Helpers.new({net=net,profiles=profiles,
  end,
  napSpot=function(h) return scene.napSpot({pos=h.pos,slot=#(h.p.drones or {})+(h.rank or h.index)},h.p,characterRoot(h.p)) end,
  root=characterRoot,healthy=healthy,
+ -- (The intro's drone comes down from high over you and ahead: scene.introDrone.)
+ spawnAt=function(p)
+  if not p.introFlyIn then return nil end
+  p.introFlyIn=nil
+  local hr=characterRoot(p)
+  if not hr then return nil end
+  local look=hr.CFrame.LookVector
+  local flat=Vector3.new(look.X,0,look.Z);flat=flat.Magnitude>.01 and flat.Unit or Vector3.zAxis
+  return hr.Position+flat*36+Vector3.new(0,48,0)
+ end,
  ready=function(p) return p.characterReady==true and p.drones~=nil and p.session~=nil and p.session.data~=nil end,
  gearLevel=function(p,id) return Shops.gearLevel(data(p),id) end,
  -- Research drones (the item loop, Items): formulas held, which one shell
@@ -12164,7 +12221,7 @@ function scene.zoneStep(_dt: number)
  Z.at=now+Z.every
  -- Extraction pads: stand on one to be lifted to the sky station.
  if scene.skyHub then
-  Shops.SkyStation.step(DigCube,{root=characterRoot,grounded=function(p) local step=scene.introStep(p);return step==1 or step==2 end,
+  Shops.SkyStation.step(DigCube,{root=characterRoot,grounded=function(p) local step=scene.introStep(p);return step==3 or step==4 end,
    -- (a pad you have not bought only shows its lock: nothing is said, owner Dec 8)
    padOpen=function(p,ore) return Shops.padsOpen(data(p))>=ore end,onLift=function(p) p.zoneSafe=nil;notice(p,'Back on the station.');local hr=characterRoot(p);if hr then scene.crewCatchUp(p,hr) end end},profiles,Z.every)
  end

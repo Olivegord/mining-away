@@ -975,7 +975,11 @@ function V.stock(o)
   if not near() then say('Walk back to the shop');shake(row.buy.root);return end
   local round=Shops.stockRound(now())
   local left,why=Shops.stockLeft(p,round,line.id)
-  if left<1 then shake(row.buy.root);say(why=='Locked' and (line.id=='Mining' and 'Buy a drone first' or 'Buy the shell before it first') or why or 'Sold out');return end
+  if left<1 then
+   shake(row.buy.root)
+   local before=why=='Locked' and Shops.stockBefore(line.id)
+   say(before and ('Buy a '..before.title..' first') or why or 'Sold out');return
+  end
   local price=Shops.stockPrice(p,line)
   if balance()<price then
    shake(row.buy.root);shake(wallet)
@@ -1238,9 +1242,8 @@ function V.stock(o)
    -- why. A locked shell opens once you own the one before it: say which.)
    local whyText=string.upper(why or 'No stock')
    if locked then
-    for i,l in ipairs(Shops.STOCK) do
-     if l.id==line.id and Shops.STOCK[i-1] then whyText='BUY '..string.upper((Shops.STOCK[i-1].title:gsub(' Shell$','')))..' FIRST' end
-    end
+    local before=Shops.stockBefore(line.id)
+    if before then whyText='BUY '..string.upper((before.title:gsub(' Shell$','')))..' FIRST' end
    end
    if not self.pending[line.id] then row.buy.set(on and Flat.money(price) or '') end
    row.buy.root.Visible=on

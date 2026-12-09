@@ -166,7 +166,7 @@ end
 -- Shell, 5 put it on at the drone bay, 6 dig again (now rocks drop items),
 -- 7 done (the inventory button comes in). Server scene.tutorialTick,
 -- TutorialView.
-P.TUTORIAL_DONE=7 -- (6 until Dec 4 night: a drone and its shell are bought apart, one step more)
+P.TUTORIAL_DONE=8 -- (6 until Dec 4 night; 7 until Dec 8, when you start with your drone and meet it and your balance first)
 -- (Nov 27 it was turned off: "disable the tutorial and give back drones";
 -- Dec 3 it is the intro for every new player. With testing on, the HELP
 -- button starts it over for you: Server scene.tutorialToggle.)

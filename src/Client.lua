@@ -174,6 +174,7 @@ end
 -- The join tutorial's beam arrow and line of text (Server scene.tutorialTick).
 do
  local ok,err=pcall(Presentation.Tutorial.new,{player=player,world=world,localFX=localFX,
+  send=function(action,payload) command:FireServer(action,payload) end,
   -- (and the shell shop and the bay: its words showed between their cards)
   shopOpen=function() return (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen())
    or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) end})
