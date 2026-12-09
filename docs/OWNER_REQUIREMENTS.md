@@ -1,3 +1,14 @@
+## December 8 (locked pads, ball arc, dizzy drones) — a pad you have not bought shows only a lock; the kicked ball lobs with heavy gravity; your drones swing along late and get dizzy
+
+On pictures of the marble playthings and a locked Amber pad (it had "Amber Teleporter / Basic Shop" over it): "for the teleporter just show a locked sign, and not light on. nothing that says that. the soccer ball should arc upwards with exxegeratted gravity"
+
+"also your drones should swing with you but delayed, so they like try to catch up, and when you get off, they all get dizzy"
+
+Read:
+- "A locked sign" is a lock symbol, not words. "Not light on": the pad's ball, its light, halo and lit cap are all off; the ball is hidden and the lock stands where it was. "Nothing that says that": no teleporter name, no shop name, and no notice when you stand on it.
+- "Arc upwards with exaggerated gravity": the ball is kicked steeply and falls much harder than anything else, so it pops up high and drops fast.
+- "Your drones should swing with you but delayed": the drones following you trace your swing a beat behind, each a little later than the one before, chasing you. "When you get off, they all get dizzy": the drones following you wobble, tilt, droop and spin down for a few seconds, with a woozy beep. They are plain grey cubes whose personality is behaviour (Nov 26), so there are no cartoon stars.
+
 ## December 8 (rock folk) — a floating rock in each zone that gives quests like Bee Swarm's bears; each in its zone's rock with contrasting eyes; the Diamond one is the star rock
 
 "so beeswarm simulator has bears that give you quests. in addition to the daily quests there should be rock mpcs, on per zone that spawn and have a quest progression similar to beeswarm that requires different fields and stuff. they should look like the image (minus the antana) where they are floating rocks with eyes" (with a picture: a fat faceted stone with pale plates, an overhanging lid, a dark starry hollow down its front, two round glowing eyes, two antennae, an ink outline). Then, while it was being built: "and also make them based off of the rock design of that area with contrasting eyes. for the diamond zone. replace the rainbow sort of diamond with the star rocks already in that area".

@@ -1806,7 +1806,8 @@ local function renderDrone(d,dt,now)
   if hr and slot and count then
    local phaseStep=(s:GetAttribute('PhaseSeed') or maxStep*200)/200
    local height=isNomad and heavyFlight.altitude or world:GetAttribute('FieldToolsEnabled')==false and Feel.quarryFollowHeight(role,now,phaseStep) or nil
-   goal=Feel.followGoal(hr.Position,slot,count,now,phaseStep,isRamiel,height)
+   -- (on a swing you are followed as you were a beat ago, Shops.Playthings.lead)
+   goal=Feel.followGoal(Shops.Playthings.lead(owner,hr.Position,slot),slot,count,now,phaseStep,isRamiel,height)
   end
  end
  -- Dropping in after you land (Server scene.crewCatchUp; owner, Dec 3,
@@ -2111,6 +2112,8 @@ local function renderDrone(d,dt,now)
  -- A drone on a geode's rope strains while the pull is on and is thrown back a
  -- little when it comes out (Presentation.GemNodes).
  if not napHeld and pickupView and pickupView.gemNodes then visiblePose=pickupView.gemNodes:dronePose(s,visiblePose) end
+ -- Dizzy after its owner gets off a swing (Shops.Playthings.dronePose).
+ if not napHeld then visiblePose=Shops.Playthings.dronePose(s,d,visiblePose,state,Presentation.Nap,soundscape) end
  if not napHeld then
   d.view:PivotTo(visiblePose)
   -- (its paraglider over it, on its lines: the glide above)
