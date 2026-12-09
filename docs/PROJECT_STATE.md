@@ -1,3 +1,17 @@
+## December 9 (release fixes) — a 10-minute day, one name per zone, the intro's drone line, signs that step aside, an empty first bag
+
+From the release playtest (owner: "Yes, fix them"). Commit `fff02a1`, installed in shared Edit (save version 1082, `77e9c65`), not published.
+
+- **Day** (`Weather.DAY_LENGTH`): back to the real game's 600 s. Set it to 60 again for a quick look at a day.
+- **Night** (`FunFX.LIGHTS` Night): a little more fill (ambient .72, outdoor .76) and +.28 EV. Still a deep blue.
+- **One name per zone** (`DigCube.ORES[i].ground`, from `DigCube.BIOMES` labels): the Shield Shop rows, its UNLOCK button and unlock word, its notices, the next-unlock line and the teleporters say Copperleaf, Cindrite, Quartzite, Prismium, Starsteel. The gem, its pick and its dust keep the ore's name (Ruby Pick, Ruby Dust).
+- **Intro** (`TutorialView`): "This is your drone" rides `T.BESIDE` px under the drone on screen. Once you reach the building you were sent to, the gold glow's fill fades and only its outline stays (at the sell counter the camera sat inside the glowing kiosk).
+- **Building names** (`TutorialView`, every `StoreTitle` board): a name fades as you come to its building, gone within `T.NAME_NEAR` 14 studs and back by `T.NAME_FAR` 22. At the counter it sat behind the bag bar, and beside the Drone Bay it ran into MERGE MACHINE.
+- **A new bag starts empty** (`Server` newProfile): the old run's `Workshop.starterCargo` six pieces showed as 6/100 before the intro said to mine. The Dec 7 note that blamed the INTRO button was wrong.
+- **Decor hint**: no longer says "Esc when done". Esc always opens Roblox's menu too, which then takes the next keys; DONE ends building, and Esc still does.
+- **Seen in a muted look**: a fresh profile at 0/100; MERGE MACHINE's name faded with you beside it. Step 1's line under the drone was not seen: the step ends while the drone is still coming down from off screen. Night and the zone names were not looked at after the change.
+- **Left for the owner**: in a pit full of rubble only your hat shows. Rubble is not see-through since Nov 25 ("remove the visibility thing where rocks become see through"), and the camera's Zoom pulls in only for rock.
+
 ## December 9 (Bee Swarm playtest bugs) — the Drone Bay fits a shell twice, the newest drone shows, greyed Buy, rock folk words in their glass and drones kept out of them, the Shield Shop sign and camera
 
 From an agent playthrough against Bee Swarm Simulator (owner, Dec 9: "play the game ... make sure it is on par with bee swarm simulator", then "Yes, fix the bugs"). Branch `codex/bee-swarm-playtest-bugs` (code `9d318a4`, `ec55d8b`). Installed in shared Edit at `081ff91` (save version 1079; all seven Sources compile), canonical `build/DRONE_GAME.rbxl` sha256 `e2405911…b6b02c`. **Not published.**
