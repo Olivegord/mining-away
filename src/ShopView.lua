@@ -942,22 +942,53 @@ function V.stock(o)
    row.cell.Position=row.base
   end
  end
+ -- (Owner, Dec 8: "cant buy first drone ... no message. i just click and
+ -- nothing happens". A press that is turned away says why here, on the
+ -- shop's own line under its bar (the HUD's notice sits under the shop),
+ -- and in the Output ([Shell Shop]); a press that errors says so too.)
+ local said=plain(panel,'',20,Color3.fromRGB(200,40,60),{Name='Said',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Right,
+  AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-2,0,BAR_H+6),Size=UDim2.new(1,0,0,26),ZIndex=3})
+ local saidSerial=0
+ local function say(text)
+  print('[Shell Shop] '..text)
+  said.Text=text;saidSerial+=1
+  local mine=saidSerial
+  task.delay(3,function() if saidSerial==mine then said.Text='' end end)
+  o.notify(text)
+ end
+ -- (The server's word on a press, MA_Notice, under the open shop too.)
+ do
+  local me=game:GetService('Players').LocalPlayer
+  if me then me:GetAttributeChangedSignal('MA_Notice'):Connect(function()
+   local text=me:GetAttribute('MA_Notice')
+   if gui.Enabled and type(text)=='string' and text~='' then
+    said.Text=text;saidSerial+=1
+    local mine=saidSerial
+    task.delay(3,function() if saidSerial==mine then said.Text='' end end)
+   end
+  end) end
+ end
  local function buy(row)
-  local p=o.profile();if not p then return end
+  local p=o.profile();if not p then say('Your save has not loaded yet');return end
   local line=row.line
-  if self.pending[line.id] then return end
-  if not near() then o.notify('Walk back to the shop');shake(row.buy.root);return end
+  if self.pending[line.id] then say('Buying…');return end
+  if not near() then say('Walk back to the shop');shake(row.buy.root);return end
   local round=Shops.stockRound(now())
   local left,why=Shops.stockLeft(p,round,line.id)
-  if left<1 then shake(row.buy.root);o.notify(why=='Locked' and (line.id=='Mining' and 'Buy a drone first' or 'Buy the shell before it first') or why or 'Sold out');return end
+  if left<1 then shake(row.buy.root);say(why=='Locked' and (line.id=='Mining' and 'Buy a drone first' or 'Buy the shell before it first') or why or 'Sold out');return end
   local price=Shops.stockPrice(p,line)
   if balance()<price then
    shake(row.buy.root);shake(wallet)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
-   o.notify('Need '..Flat.money(price-balance())..' more');return
+   say('Need '..Flat.money(price-balance())..' more');return
   end
   -- (Owner, Dec 6: "should be confirm prompt after".)
+  print('[Shell Shop] asking to buy '..line.id..' for '..price)
   self:ask(row,price)
+ end
+ local function press(row)
+  local ok,err=pcall(buy,row)
+  if not ok then warn('[Shell Shop] '..tostring(err));say('Could not buy: '..tostring(err):sub(1,60)) end
  end
  -- A card's fall of colour: its rarity light at the top, itself, then dark.
  local function fall(color)
@@ -1075,7 +1106,7 @@ function V.stock(o)
    label.TextColor3=WHITE
    local grad=fnew('UIGradient',label,{Rotation=90})
    fnew('UIScale',b,{})
-   b.Activated:Connect(function() buy(row) end)
+   b.Activated:Connect(function() press(row) end)
    -- (Owner, Dec 6: "money should not be red": one look whatever you hold;
    -- pressing a price you cannot pay shakes it and says how much more.)
    grad.Color=ColorSequence.new(INK,color:Lerp(Color3.new(0,0,0),.55))
@@ -1116,7 +1147,8 @@ function V.stock(o)
   local line=row.line
   if self.pending[line.id] then return end
   if not near() then o.notify('Walk back to the shop');return end
-  if o.send(line.id,Shops.stockRound(now())) then self.pending[line.id]=os.clock();row.buy.set('···') end
+  if o.send(line.id,Shops.stockRound(now())) then self.pending[line.id]=os.clock();row.buy.set('···');print('[Shell Shop] sent '..line.id)
+  else o.notify('Still saving, try again') end
  end})
  askYes.root.Name='Yes';askYes.root.Position=UDim2.fromOffset(148,136);askYes.root.ZIndex=32;askYes.label.ZIndex=34
  askYes.set('BUY',DEEP,Flat.ON_MESH.mint,true)

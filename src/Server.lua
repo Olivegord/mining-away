@@ -10512,15 +10512,20 @@ function scene.buyGear(p,payload)
 end
 -- The Stock Shop (Shops.STOCK): one shell off this round's shelf.
 function scene.buyStock(p,payload)
- if not validPayload(payload) or payload.runId~=data(p).run.id or activeAssault(p) then return end
+ -- (Owner, Dec 8: "cant buy first drone ... nothing happens": a refusal
+ -- here said nothing. Each says why now, and the Output has it.)
+ local function refuse(why) print('[Shell Shop] '..p.player.Name..' refused: '..why);notice(p,why) end
+ if not validPayload(payload) or payload.runId~=data(p).run.id then refuse('Shop out of date, try again');return end
+ if activeAssault(p) then refuse('Not while your drones are fighting');return end
  -- (Dec 6: the Drone and every shell are bought at the shell shop.)
  local line=type(payload.shellId)=='string' and Shops.STOCK_BY_ID[payload.shellId]
- if not line then return end
- if not scene.introOpen(p,'stock') then return end
- if not atStation(p,shopStations.Stock,20) then notice(p,'Visit the Shell Shop.');return end
+ if not line then refuse('Unknown shell');return end
+ if not scene.introOpen(p,'stock') then refuse('Not yet');return end
+ if not atStation(p,shopStations.Stock,20) then refuse('Visit the Shell Shop.');return end
  scene.itemBodies(p) -- (the bay's bodies are laid out before a drone is added to them)
  local round=Shops.stockRound(os.time())
- transact(p,'stock:'..payload.txId,function(copy)
+ print('[Shell Shop] '..p.player.Name..' buying '..line.id)
+ local started=transact(p,'stock:'..payload.txId,function(copy)
   local ok,result=Shops.buyStock(copy,payload.shellId,round,payload.round,payload.txId,payload.runId)
   if ok then return result end;return nil,result
  end,function(result)
@@ -10534,6 +10539,7 @@ function scene.buyStock(p,payload)
   p.player:SetAttribute('MA_GearBought',result.gear..':'..result.level)
   p.publishDirty=true
  end)
+ if not started then refuse('Still saving, try again') end
 end
 -- The Deco Shop (Shops.Decor; owner, Dec 8: "add a rotating deco shop like
 -- grow a garden"): one thing off this round's shelf, into your decor box.
