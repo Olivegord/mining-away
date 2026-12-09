@@ -47,6 +47,21 @@
 --    the bay) and the key to press. It reads at any hour of the day.
 -- 3. Play: the card and the name fade as the camera flies in, as before.
 --
+-- Fifth look (owner, Dec 8, of the fourth: "this looks too much like
+-- software. also the bacground should not be that. that is unsightly. just
+-- make the menu camera in teh sky and show the skybox! that is cheap and
+-- pretty. in the bg also have loaded drones flying across in the bg.
+-- because the skybox is so bright, you can remove the text container and
+-- make everything bigger"). No paper and no card: from the first frame the
+-- camera is high in the open sky under the station, looking out and up at
+-- the game's day skybox and turning slowly (skyView); a veil in the sky's
+-- own blue covers only the moment before the world is there. The game's drones
+-- cross it at different depths, some hanging a block of ore (flockStep).
+-- The name, the loading line, PLAY and the words are bigger, in ink straight
+-- on the sky, in the same left column. WeatherView holds the day at noon
+-- while the title is up (V.TITLE_CLOCK), so the sky is bright at any hour,
+-- and runs on to the real hour as you fly in.
+--
 -- While it holds the screen it sets the LocalPlayer attribute MA_TitleUp
 -- (WeatherView waits with its announcement). MA_SkipTitle on the
 -- LocalPlayer, or SkipTitle on the MiningAway folder, starts play as soon as
@@ -69,22 +84,39 @@ local WHITE=Color3.new(1,1,1)
 local STEPS={'world','assets','character','profile','ground','ready'}
 -- (Plain words, Dec 8: what it is doing, not a joke.)
 local STATUS={world='Joining the server',assets='Loading the art',character='Loading your character',profile='Loading your save',ground='Building the ground',ready='Starting up'}
--- One left column (canvas px): the name, the line under it, the card round
--- both on the title.
-local X0=176 -- the column's left edge
-local COL=680 -- its width: the name and the loading line
-local CARD_COL=470 -- the card's inside: the name ("Revolution" is ~450 wide) and PLAY with its key, no empty room (Dec 8 look)
-local BRAND_TOP=356 -- the name's first line
-local BRAND_SIZE=112 -- its words
-local LEAD=100 -- from the first line to the second
-local LINE_Y=BRAND_TOP+LEAD+BRAND_SIZE+64 -- the loading line
-local CUBE=30 -- the drone cube rolling along it
-local PAD=56 -- the card round the column
-local PLAY_Y=BRAND_TOP+LEAD+BRAND_SIZE+56 -- PLAY's top
-local PLAY_W,PLAY_H=272,84
-local PAPER=Color3.fromRGB(244,241,236)
+-- One left column on the sky (canvas px), big, nothing behind it.
+local X0=152 -- the column's left edge
+local COL=760 -- the loading line's width
+local BRAND_TOP=296 -- the name's first line
+local BRAND_SIZE=176 -- its words
+local LEAD=156 -- from the first line to the second
+local LINE_Y=BRAND_TOP+LEAD+BRAND_SIZE+64 -- the loader's top (the cube rolls on the line)
+local CUBE=44 -- the drone cube rolling along the line
+local LINE_H=6 -- the line
+local PLAY_Y=BRAND_TOP+LEAD+BRAND_SIZE+64 -- PLAY's top, where the loader was
+local PLAY_W,PLAY_H,PLAY_TEXT=400,124,52
+local WORDS=30 -- the step, the tip and the key: words you read, so big
+local SOFT=.3 -- their ink, a little lighter than the name's
+local VEIL=Color3.fromRGB(196,220,240) -- the sky's pale blue, before the sky is in
 local DRONE_GREY=Color3.fromRGB(150,152,160) -- the drones are plain grey cubes
 local MINT=Color3.fromRGB(110,226,190)
+-- The sky camera: at world height `y`, under the station and below
+-- SkyStation.SPACE_LOW (so the sky is the game's bright day sky, not the
+-- space one), `out` studs from the spawn's middle (the station's rim above
+-- and behind it), tilted up `pitch` so the skybox's flat horizon and the
+-- fade above it stay under the bottom edge (owner, Dec 8: "tilt camera so
+-- you cannot see the skybox bottom fade"; the view is 70° tall, so the
+-- bottom edge is 10° up); one turn in `turn` seconds.
+local SKY_CAM={y=420,out=180,pitch=math.rad(45),turn=2*math.pi/120,yaw=.6} -- (turn: owner, Dec 8, "make the camera slowly rotate so the skybox moves"; 300 s was too slow to see)
+-- The drones crossing it: at most `max` at once (`first` already on their
+-- way when the screen opens), a new one every `every` s, `near` to `far`
+-- studs off, `speed` studs/s, in `band` of the half-height above or below
+-- the middle; a share `cargo` hang an ore block (`ore` studs) on a `drop`
+-- stud cable.
+local FLOCK={max=3,first=2,every={4,7},near=10,far=26,speed={5,9},band={-.15,.7},cargo=.6,drop=1.9,ore={1.2,1.8}}
+local ORE={Color3.fromRGB(226,104,96),Color3.fromRGB(104,168,232),Color3.fromRGB(240,196,88),Color3.fromRGB(132,206,150),
+ Color3.fromRGB(184,140,226),Color3.fromRGB(176,170,160)}
+local CABLE=Color3.fromRGB(40,40,46)
 local QUIET=40 -- new parts in half a second that still count as a quiet world
 local MAX_WAIT=25 -- seconds: lift anyway, whatever is still missing
 -- (Dec 8: only what is true in the game now; the weather is calm.)
@@ -175,87 +207,73 @@ end
 local function build(pg)
  local flat=Shops and Shops.Flat
  local ink=flat and flat.INK or INK
- local muted=flat and flat.MUTED or Color3.fromRGB(140,136,131)
  local gui=Instance.new('ScreenGui');gui.Name='MiningAwayBoot';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false
  gui.DisplayOrder=60;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
- -- The paper over everything while loading, still: the paper mesh in a
- -- warm off-white, faint halftone dots in from the right edge.
- local cover=Instance.new('Frame');cover.Name='Cover';cover.Size=UDim2.fromScale(1,1);cover.BorderSizePixel=0
- cover.BackgroundColor3=PAPER;cover.ClipsDescendants=true;cover.Parent=gui
- local coverParts={cover}
- local dots={}
- if flat then
-  table.insert(coverParts,flat.vivid(cover,PAPER,true))
-  local d=Instance.new('ImageLabel');d.Name='Halftone';d.BackgroundTransparency=1;d.Image=flat.PATTERN.halftone;d.ScaleType=Enum.ScaleType.Tile
-  d.AnchorPoint=Vector2.new(1,0);d.Position=UDim2.fromScale(1,0);d.Size=UDim2.new(.24,0,1,0);d.TileSize=UDim2.fromOffset(360,360)
-  d.Rotation=180;d.ImageColor3=PAPER:Lerp(ink,.18);d.ImageTransparency=.82;d.Active=false;d.Parent=cover
-  REST[d]=.82;table.insert(dots,d);table.insert(coverParts,d)
- end
+ -- The sky's own pale blue over everything for the first moment, until the
+ -- station's sky is in; then only the sky (step).
+ local veil=Instance.new('Frame');veil.Name='Veil';veil.Size=UDim2.fromScale(1,1);veil.BorderSizePixel=0
+ veil.BackgroundColor3=VEIL;veil.Parent=gui
  local canvas=Instance.new('Frame');canvas.Name='Canvas';canvas.AnchorPoint=Vector2.new(.5,.5);canvas.Position=UDim2.fromScale(.5,.5)
  canvas.Size=UDim2.fromOffset(W,H);canvas.BackgroundTransparency=1;canvas.ZIndex=2;canvas.Parent=gui
  local fit=Instance.new('UIScale');fit.Parent=canvas
- -- The card (title only): soft glass with a hairline round the name and
- -- PLAY, so both read over the world at noon or midnight. A CanvasGroup:
- -- it, its line and PLAY's whole stack fade as one.
- local menu=Instance.new('CanvasGroup');menu.Name='Menu';menu.Position=UDim2.fromOffset(X0-PAD,BRAND_TOP-PAD)
- menu.Size=UDim2.fromOffset(CARD_COL+PAD*2,PLAY_Y+PLAY_H+PAD-(BRAND_TOP-PAD));menu.BackgroundTransparency=1;menu.GroupTransparency=1
- menu.ZIndex=2;menu.Visible=false;menu.Parent=canvas
- local menuScale=Instance.new('UIScale');menuScale.Parent=menu
- local card=Instance.new('Frame');card.Name='Card';card.Size=UDim2.fromScale(1,1);card.BorderSizePixel=0
- card.BackgroundColor3=flat and flat.GLASS or BONE;card.BackgroundTransparency=.14;card.ZIndex=2;card.Parent=menu
- if flat then flat.round(card,32);flat.hairline(card,flat.LINE,ink,.8) end
- -- The name: two calm lines of ink, left in the column. No outline, no box.
+ -- The name: two big lines of ink on the sky. No outline, no box.
  local brand=Instance.new('Frame');brand.Name='Brand';brand.Position=UDim2.fromOffset(X0,BRAND_TOP)
- brand.Size=UDim2.fromOffset(COL,LEAD+BRAND_SIZE);brand.BackgroundTransparency=1;brand.ZIndex=4;brand.Parent=canvas
+ brand.Size=UDim2.fromOffset(COL+120,LEAD+BRAND_SIZE);brand.BackgroundTransparency=1;brand.ZIndex=4;brand.Parent=canvas
  local brandScale=Instance.new('UIScale');brandScale.Parent=brand
  local brandParts={}
  for i,word in ipairs({'Drone','Revolution'}) do
-  local t=text(brand,word,HEAVY,BRAND_SIZE,ink,{Text=word,Position=UDim2.fromOffset(0,(i-1)*LEAD),Size=UDim2.fromOffset(COL,BRAND_SIZE),
+  local t=text(brand,word,HEAVY,BRAND_SIZE,ink,{Text=word,Position=UDim2.fromOffset(0,(i-1)*LEAD),Size=UDim2.fromOffset(COL+120,BRAND_SIZE),
    TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center})
   table.insert(brandParts,t)
  end
- -- The loader: a thin line that fills with ink as the steps finish, a grey
- -- drone cube rolling along it, and the step in plain grey words under it.
+ -- The loader: a line that fills with ink as the steps finish, a grey
+ -- drone cube rolling along it, and the step in words under it.
  local loader=Instance.new('Frame');loader.Name='Loader';loader.Position=UDim2.fromOffset(X0,LINE_Y)
- loader.Size=UDim2.fromOffset(COL,80);loader.BackgroundTransparency=1;loader.ZIndex=3;loader.Parent=canvas
+ loader.Size=UDim2.fromOffset(COL,120);loader.BackgroundTransparency=1;loader.ZIndex=3;loader.Parent=canvas
  local loading={}
  local function pill(o) local c=Instance.new('UICorner');c.Name='Round';c.CornerRadius=UDim.new(1,0);c.Parent=o end
- local track=Instance.new('Frame');track.Name='Track';track.Position=UDim2.fromOffset(0,CUBE+6);track.Size=UDim2.fromOffset(COL,4)
- track.BackgroundColor3=ink;track.BackgroundTransparency=.86;track.BorderSizePixel=0;track.ZIndex=3;track.Parent=loader
- pill(track);REST[track]=.86
- local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromOffset(0,4);fill.BackgroundColor3=ink;fill.BorderSizePixel=0
+ local track=Instance.new('Frame');track.Name='Track';track.Position=UDim2.fromOffset(0,CUBE+8);track.Size=UDim2.fromOffset(COL,LINE_H)
+ track.BackgroundColor3=ink;track.BackgroundTransparency=.8;track.BorderSizePixel=0;track.ZIndex=3;track.Parent=loader
+ pill(track);REST[track]=.8
+ local fill=Instance.new('Frame');fill.Name='Fill';fill.Size=UDim2.fromOffset(0,LINE_H);fill.BackgroundColor3=ink;fill.BorderSizePixel=0
  fill.ZIndex=4;fill.Parent=track
  pill(fill)
  local cube=Instance.new('Frame');cube.Name='Drone';cube.AnchorPoint=Vector2.new(.5,.5);cube.Size=UDim2.fromOffset(CUBE,CUBE)
  cube.BackgroundColor3=DRONE_GREY;cube.BorderSizePixel=0;cube.ZIndex=5;cube.Parent=loader
- do local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,7);c.Parent=cube end
+ do local c=Instance.new('UICorner');c.CornerRadius=UDim.new(0,10);c.Parent=cube end
  local light=Instance.new('Frame');light.Name='Light';light.AnchorPoint=Vector2.new(.5,.5);light.Position=UDim2.fromScale(.7,.32)
- light.Size=UDim2.fromOffset(7,7);light.BackgroundColor3=MINT;light.BorderSizePixel=0;light.ZIndex=6;light.Parent=cube
+ light.Size=UDim2.fromOffset(10,10);light.BackgroundColor3=MINT;light.BorderSizePixel=0;light.ZIndex=6;light.Parent=cube
  pill(light)
- local status=text(loader,'Status',BOLD,22,muted,{Position=UDim2.fromOffset(0,CUBE+24),Size=UDim2.fromOffset(COL,30),TextXAlignment=Enum.TextXAlignment.Left})
+ local status=text(loader,'Status',BOLD,WORDS,ink,{Position=UDim2.fromOffset(0,CUBE+8+LINE_H+18),Size=UDim2.fromOffset(COL,40),TextXAlignment=Enum.TextXAlignment.Left})
+ REST[status]=SOFT
  for _,o in ipairs({track,fill,cube,light,status}) do table.insert(loading,o) end
- local tipHold=Instance.new('Frame');tipHold.Name='Tip';tipHold.AnchorPoint=Vector2.new(0,1);tipHold.Position=UDim2.fromOffset(X0,H-88)
- tipHold.Size=UDim2.fromOffset(900,64);tipHold.BackgroundTransparency=1;tipHold.ZIndex=2;tipHold.Parent=canvas
- local tip=text(tipHold,'Words',BOLD,22,muted,{Size=UDim2.fromOffset(900,64),TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom})
+ local tipHold=Instance.new('Frame');tipHold.Name='Tip';tipHold.AnchorPoint=Vector2.new(0,1);tipHold.Position=UDim2.fromOffset(X0,H-72)
+ tipHold.Size=UDim2.fromOffset(1200,72);tipHold.BackgroundTransparency=1;tipHold.ZIndex=2;tipHold.Parent=canvas
+ local tip=text(tipHold,'Words',BOLD,WORDS,ink,{Size=UDim2.fromOffset(1200,72),TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Bottom})
+ REST[tip]=SOFT
  table.insert(loading,tip)
- -- PLAY: the kit's main button (Flat.button: a mint mesh pill wearing the
- -- soft depth stack), and the key to press beside it in grey.
+ -- PLAY (title only): the kit's main button, big, and the key beside it.
+ -- A CanvasGroup with nothing behind it, so PLAY's whole stack fades as one.
+ local menu=Instance.new('CanvasGroup');menu.Name='Menu';menu.Position=UDim2.fromOffset(X0,PLAY_Y-8)
+ menu.Size=UDim2.fromOffset(COL,PLAY_H+16);menu.BackgroundTransparency=1;menu.GroupTransparency=1
+ menu.ZIndex=2;menu.Visible=false;menu.Parent=canvas
+ local menuScale=Instance.new('UIScale');menuScale.Parent=menu
  local button,playLabel
- local playAt=UDim2.fromOffset(PAD,PLAY_Y-(BRAND_TOP-PAD))
+ local playAt=UDim2.fromOffset(0,8)
  if flat then
-  local b=flat.button(menu,{text='Play',size=UDim2.fromOffset(PLAY_W,PLAY_H),pos=playAt,mesh='mint',textColor=flat.ON_MESH.mint,textSize=34,font=HEAVY,radius='pill'})
+  local b=flat.button(menu,{text='Play',size=UDim2.fromOffset(PLAY_W,PLAY_H),pos=playAt,mesh='mint',textColor=flat.ON_MESH.mint,textSize=PLAY_TEXT,font=HEAVY,radius='pill'})
   button=b.root;playLabel=b.label
  else
   button=Instance.new('TextButton');button.Size=UDim2.fromOffset(PLAY_W,PLAY_H);button.Position=playAt;button.BackgroundColor3=MINT
   button.AutoButtonColor=false;button.Text='';button.Parent=menu
-  playLabel=text(button,'Word',HEAVY,34,INK,{Text='Play'})
+  playLabel=text(button,'Word',HEAVY,PLAY_TEXT,INK,{Text='Play'})
  end
  button.Name='Play'
  local press=Instance.new('UIScale');press.Parent=button
- local hint=text(menu,'Hint',BOLD,22,muted,{Position=UDim2.fromOffset(PAD+PLAY_W+28,PLAY_Y-(BRAND_TOP-PAD)),Size=UDim2.fromOffset(CARD_COL-PLAY_W-28,PLAY_H),
-  TextXAlignment=Enum.TextXAlignment.Left})
+ local hint=text(menu,'Hint',BOLD,WORDS,ink,{Position=UDim2.fromOffset(PLAY_W+36,8),Size=UDim2.fromOffset(COL-PLAY_W-36,PLAY_H),
+  TextXAlignment=Enum.TextXAlignment.Left,TextTransparency=SOFT})
  gui.Parent=pg
- return {gui=gui,cover=cover,coverParts=coverParts,dots=dots,fit=fit,brand=brand,brandScale=brandScale,brandParts=brandParts,
+ return {gui=gui,veil=veil,coverParts={},dots={},fit=fit,brand=brand,brandScale=brandScale,brandParts=brandParts,
   loader=loader,fill=fill,cube=cube,loading=loading,status=status,tip=tip,tipHold=tipHold,menu=menu,menuScale=menuScale,
   button=button,press=press,hint=hint,playLabel=playLabel}
 end
@@ -328,6 +346,121 @@ local function ground(s,now,player,world,root)
  end
 end
 
+-- The title's camera (owner, Dec 8: "just make the menu camera in the sky
+-- and show the skybox! that is cheap and pretty"). High in the open sky
+-- under the station, looking out and up so only the sky shows, turning
+-- slowly round (SKY_CAM).
+local function skyView(world,now,s)
+ local spawn=world and world:GetAttribute('StarterSpawn')
+ local center=typeof(spawn)=='Vector3' and Vector3.new(spawn.X,0,spawn.Z) or Vector3.zero
+ local yaw=(now-s.at)*SKY_CAM.turn+SKY_CAM.yaw
+ local d=Vector3.new(math.cos(yaw),0,math.sin(yaw))
+ local at=center+d*SKY_CAM.out+Vector3.yAxis*SKY_CAM.y
+ return CFrame.lookAt(at,at+d*math.cos(SKY_CAM.pitch)+Vector3.yAxis*math.sin(SKY_CAM.pitch))
+end
+
+-- Drones crossing the sky behind the words (owner, Dec 8: "in the bg also
+-- have loaded drones flying across in the bg"): the game's own drone
+-- (ReplicatedStorage.DroneMeshes.Laser, the body every drone wears; grey
+-- cubes if that model failed to load), some hanging a block of ore on a
+-- cable, at different depths and both ways. Local parts under the camera,
+-- gone with the screen.
+local function still(o)
+ for _,x in ipairs(o:GetDescendants()) do
+  if x:IsA('LuaSourceContainer') then x:Destroy()
+  elseif x:IsA('BasePart') then x.Anchored=true;x.CanCollide=false;x.CanQuery=false;x.CanTouch=false;x.CastShadow=false end
+ end
+ if o:IsA('BasePart') then o.Anchored=true;o.CanCollide=false;o.CanQuery=false;o.CanTouch=false;o.CastShadow=false end
+end
+local function droneTemplate()
+ local folder=game:GetService('ReplicatedStorage'):FindFirstChild('DroneMeshes')
+ local laser=folder and folder:FindFirstChild('Laser')
+ if laser and laser:IsA('Model') then return laser end
+ if folder and folder:FindFirstChild('Done') then return false end
+ return nil
+end
+local function launch(f,camera,now,warm)
+ local template=droneTemplate()
+ if template==nil then return end
+ local rng=f.rng
+ local model
+ if template then model=template:Clone()
+ else
+  model=Instance.new('Model')
+  local p=Instance.new('Part');p.Size=Vector3.one*3.4;p.Color=Color3.fromRGB(139,139,139);p.Material=Enum.Material.SmoothPlastic;p.Parent=model
+  model.PrimaryPart=p
+ end
+ still(model)
+ model:PivotTo(CFrame.new())
+ local box,size=model:GetBoundingBox()
+ local below=-(box.Position.Y-size.Y/2) -- the pivot to the drone's underside
+ model.Parent=f.folder
+ local cargo=nil
+ if rng:NextNumber()<FLOCK.cargo then
+  local k=FLOCK.ore[1]+(FLOCK.ore[2]-FLOCK.ore[1])*rng:NextNumber()
+  local ore=Instance.new('Part');ore.Name='Ore';ore.Size=Vector3.one*k;ore.Color=ORE[rng:NextInteger(1,#ORE)];ore.Material=Enum.Material.SmoothPlastic
+  local cable=Instance.new('Part');cable.Name='Cable';cable.Size=Vector3.new(.14,FLOCK.drop,.14);cable.Color=CABLE;cable.Material=Enum.Material.SmoothPlastic
+  for _,p in ipairs({ore,cable}) do p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth;still(p);p.Parent=f.folder end
+  cargo={ore=ore,cable=cable,k=k,spin=rng:NextNumber()*math.pi}
+ end
+ -- Across the view at a depth, at a height in it, left to right or back.
+ local cf=camera.CFrame
+ local view=camera.ViewportSize
+ local z=FLOCK.near+(FLOCK.far-FLOCK.near)*rng:NextNumber()^.8
+ local tanV=math.tan(math.rad(camera.FieldOfView)/2)
+ local half=z*tanV*(view.Y>0 and view.X/view.Y or 16/9)+12
+ local y=z*tanV*(FLOCK.band[1]+(FLOCK.band[2]-FLOCK.band[1])*rng:NextNumber())
+ local side=rng:NextNumber()<.5 and -1 or 1
+ local a,b=cf*Vector3.new(-half*side,y,-z),cf*Vector3.new(half*side,y,-z)
+ local speed=FLOCK.speed[1]+(FLOCK.speed[2]-FLOCK.speed[1])*rng:NextNumber()
+ local dur=(b-a).Magnitude/speed
+ table.insert(f.list,{model=model,cargo=cargo,below=below,a=a,b=b,dir=(b-a).Unit,dur=dur,
+  t0=warm and now-dur*(.15+.6*rng:NextNumber()) or now,ph=rng:NextNumber()*6.28})
+end
+local function flockGone(r)
+ r.model:Destroy()
+ if r.cargo then r.cargo.ore:Destroy();r.cargo.cable:Destroy() end
+end
+local function flockStep(s,camera,now)
+ local f=s.flock
+ if not f then
+  local folder=Instance.new('Folder');folder.Name='BootDrones';folder.Parent=camera
+  f={folder=folder,list={},rng=Random.new(),nextAt=0};s.flock=f
+ end
+ if not f.warm and droneTemplate()~=nil then
+  f.warm=true
+  for _=1,FLOCK.first do launch(f,camera,now,true) end
+ end
+ if f.warm and now>=f.nextAt and #f.list<FLOCK.max then
+  f.nextAt=now+FLOCK.every[1]+(FLOCK.every[2]-FLOCK.every[1])*f.rng:NextNumber()
+  launch(f,camera,now,false)
+ end
+ for i=#f.list,1,-1 do
+  local r=f.list[i]
+  local u=(now-r.t0)/r.dur
+  if u>=1 then flockGone(r);table.remove(f.list,i)
+  else
+   local pos=r.a:Lerp(r.b,u)+Vector3.yAxis*math.sin(now*1.7+r.ph)*.4
+   r.model:PivotTo(CFrame.lookAt(pos,pos+r.dir)*CFrame.Angles(-.08,0,math.sin(now*1.3+r.ph)*.06))
+   local c=r.cargo
+   if c then
+    -- The block swings on its cable, trailing a little behind.
+    local swing=CFrame.fromAxisAngle(r.dir:Cross(Vector3.yAxis),math.sin(now*2.2+r.ph)*.14-.1)
+    local hang=CFrame.new(pos-Vector3.yAxis*r.below)*swing
+    c.cable.CFrame=hang*CFrame.new(0,-FLOCK.drop/2,0)
+    c.ore.CFrame=hang*CFrame.new(0,-FLOCK.drop-c.k/2,0)*CFrame.Angles(0,c.spin,0)
+   end
+  end
+ end
+end
+local function flockClear(s)
+ local f=s and s.flock
+ if not f then return end
+ for _,r in ipairs(f.list) do flockGone(r) end
+ f.folder:Destroy()
+ s.flock=nil
+end
+
 local function startPlay()
  if not state or state.phase~='title' then return end
  state.phase='flying';state.flyAt=os.clock()
@@ -366,6 +499,7 @@ local function release()
  holdGuis(nil,false)
  controls(true)
  player:SetAttribute('MA_TitleUp',false)
+ flockClear(s)
  s.ui.gui:Destroy()
 end
 
@@ -404,13 +538,13 @@ local function step(dt)
   local target=done/#STEPS
   s.shown+=(target-s.shown)*math.min(1,dt*5)+dt*.02
   s.shown=math.min(s.shown,target<1 and target+.05 or 1)
-  ui.fill.Size=UDim2.fromOffset(math.floor(COL*s.shown+.5),4)
+  ui.fill.Size=UDim2.fromOffset(math.floor(COL*s.shown+.5),LINE_H)
   -- The drone cube rolls along the line to where it has filled: a quarter
   -- turn for every side it rolls over, its middle riding up on a corner.
   local x=math.clamp(COL*s.shown,CUBE*.5,COL-CUBE*.5)
   local turn=(x-CUBE*.5)/CUBE*90
   local a=math.rad(turn%90)
-  ui.cube.Position=UDim2.fromOffset(x,CUBE+6-CUBE*.5*(math.cos(a)+math.sin(a)))
+  ui.cube.Position=UDim2.fromOffset(x,CUBE+8-CUBE*.5*(math.cos(a)+math.sin(a)))
   ui.cube.Rotation=turn
   ui.status.Text=pending and STATUS[pending] or 'Ready'
   -- (The name settles in over the first half second.)
@@ -424,6 +558,14 @@ local function step(dt)
    if skip then startPlay() end
   end
  end
+ -- In the sky from the first frame; the veil goes once the world is there
+ -- to place the camera by (or after a few seconds whatever happens).
+ if s.phase=='loading' and camera then
+  if camera.CameraType~=Enum.CameraType.Scriptable then camera.CameraType=Enum.CameraType.Scriptable end
+  camera.CFrame=skyView(world,now,s)
+ end
+ if not s.skyAt and (world or age>8) then s.skyAt=now end
+ ui.veil.BackgroundTransparency=s.skyAt and ease((now-s.skyAt)/.6) or 0
  if s.phase=='title' or s.phase=='flying' then
   local t=now-(s.titleAt or now)
   local lift=ease(t/.9)
@@ -438,18 +580,16 @@ local function step(dt)
    ui.menu.Visible=true
    local pop=ease((t-.3)/.6)
    ui.menu.GroupTransparency=1-pop
-   ui.menu.Position=UDim2.fromOffset(X0-PAD,BRAND_TOP-PAD+math.floor(14*(1-pop)+.5))
+   ui.menu.Position=UDim2.fromOffset(X0,PLAY_Y-8+math.floor(14*(1-pop)+.5))
    -- Pointed at, PLAY lifts a little.
-   ui.button.Position=UDim2.fromOffset(PAD,PLAY_Y-(BRAND_TOP-PAD)-(s.hover and 3 or 0))
+   ui.button.Position=UDim2.fromOffset(0,8-(s.hover and 3 or 0))
    ui.press.Scale=.96+.04*pop
    ui.hint.Text=touch and 'Tap to play' or gamepad and 'Press A' or 'Press Enter'
   end
   -- The camera circles the hub, slowly, high enough to see the field.
   if camera then
    if not s.landAt and camera.CameraType~=Enum.CameraType.Scriptable then camera.CameraType=Enum.CameraType.Scriptable end
-   local center=orbitCenter(world)
-   local angle=(now-(s.orbitStart or now))*(2*math.pi/110)+.6
-   local orbit=CFrame.lookAt(center+Vector3.new(math.cos(angle)*78,38,math.sin(angle)*78),center+Vector3.yAxis*4)
+   local orbit=skyView(world,now,s)
    if s.phase=='title' then camera.CFrame=orbit
    else
     -- Fly down behind your character into the first game view.
@@ -487,6 +627,7 @@ local function step(dt)
    end
   end
  end
+ if camera then flockStep(s,camera,now) end
  -- A new tip every few seconds while it is up.
  if now>=(s.tipAt or 0) then
   s.tipAt=now+5.5;s.tip=(s.tip or math.random(#TIPS))%#TIPS+1
