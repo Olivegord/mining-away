@@ -437,9 +437,18 @@ function HUD.new(refs: any)
   local menuR=frame(refs.root,'MenuRight',V.ink);menuR.BackgroundTransparency=1
   menuR.AnchorPoint=Vector2.new(1,0);menuR.Position=UDim2.new(1,-16,0,16);menuR.Size=UDim2.fromOffset(WIDTH,72)
   self.menuRScale=F.new('UIScale',menuR,{})
-  self.menu=menu;self.menuR=menuR;self.menuButtons={};self.menuBy={}
+  -- (Owner, Dec 8: "make all ui squares vertical rows, not encrouching in".
+  -- The two testers' squares stood in a row leftward of MUSIC, out into the
+  -- screen. Every square is in a column at an edge now: the testers' in a
+  -- column of their own at the right edge, from the bottom up, clear of the
+  -- right column and the orders under it.)
+  local menuT=frame(refs.root,'MenuTest',V.ink);menuT.BackgroundTransparency=1
+  menuT.AnchorPoint=Vector2.new(1,1);menuT.Position=UDim2.new(1,-16,1,-16);menuT.Size=UDim2.fromOffset(72,152)
+  self.menuTScale=F.new('UIScale',menuT,{})
+  self.menu=menu;self.menuR=menuR;self.menuT=menuT;self.menuButtons={};self.menuBy={}
   local function add(key: string,word: string,mesh: string,right: boolean,draw: (Frame,Color3)->any)
-   local b=F.button(right and menuR or menu,{size=UDim2.fromOffset(72,72),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
+   local testers=key=='tutorial' or key=='loadout'
+   local b=F.button(testers and menuT or (right and menuR or menu),{size=UDim2.fromOffset(72,72),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
    b.root.Name=key
    local tone=F.ON_MESH[mesh]
    local art=F.new('Frame',b.root,{Name='Art',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,10),Size=UDim2.fromOffset(28,24),ZIndex=b.root.ZIndex+2})
@@ -469,6 +478,18 @@ function HUD.new(refs: any)
    return nil
   end)
   add('music','MUSIC','mint',true,function(art,tone) return F.soundMark(art,tone) end)
+  -- The daily reward (owner, Dec 8: "there should be daily reward as a ui
+  -- square"): a gift, its box and lid split by the ribbon, a bow on top.
+  -- The client's Presentation.Daily screen; the green dot while today's waits.
+  add('daily','DAILY','ore',true,function(art,tone)
+   for _,x in ipairs({2,16}) do
+    F.round(F.block(art,tone,{Position=UDim2.fromOffset(x+1,12),Size=UDim2.fromOffset(9,12)}),2)
+    F.round(F.block(art,tone,{Position=UDim2.fromOffset(x-1,6),Size=UDim2.fromOffset(11,5)}),2)
+   end
+   F.round(F.block(art,tone,{Position=UDim2.fromOffset(7,0),Size=UDim2.fromOffset(7,5),Rotation=24}),2)
+   F.round(F.block(art,tone,{Position=UDim2.fromOffset(14,0),Size=UDim2.fromOffset(7,5),Rotation=-24}),2)
+   return nil
+  end)
   -- (Testers only. Playtest, Dec 4: it read HELP and gave none; it starts
   -- and leaves the intro.)
   add('tutorial','INTRO','paper',true,function(art,tone)
@@ -1935,7 +1956,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   if intro then self.introSeen=true
   elseif self.introSeen then self.introSeen=nil;self.revealing=true;task.spawn(function() self:revealBay() end) end
   for _,e in ipairs(self.menuButtons) do
-   local gated=e.key=='bay' or e.key=='drones' or e.key=='orders'
+   local gated=e.key=='bay' or e.key=='drones' or e.key=='orders' or e.key=='daily'
    local on=((e.key~='tutorial' and e.key~='loadout') or tester) and not (gated and intro) and not (self.revealing and gated and e.key~='bay')
    e.button.root.Visible=on
    -- (Playtest, Dec 4: the two testers' buttons pushed ORDERS and its list
@@ -1943,13 +1964,20 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    -- their own, left of the two every player has.)
    local testers=e.key=='tutorial' or e.key=='loadout'
    -- (Blind playtest, Dec 5: the second one, a row down, sat under the
-   -- orders' bars. Both stand in the top row, leftward of MUSIC.)
-   if on and testers then e.button.root.Position=UDim2.fromOffset(WIDTH-152-nT*80,0);nT+=1
+   -- orders' bars. Dec 8: in their own column, menuT, from the bottom up.)
+   if on and testers then e.button.root.Position=UDim2.fromOffset(0,nT*80);nT+=1
    elseif on and e.right then e.button.root.Position=UDim2.fromOffset(WIDTH-72,nR*80);nR+=1
    elseif on then e.button.root.Position=UDim2.fromOffset(0,n*80);n+=1 end
   end
   self.menuBy.orders.mark.Visible=self.ordersOpen==true
   self.menuBy.drones.mark.Visible=not self.dronesFolded
+  self.menuBy.daily.dot.Visible=calls~=nil and calls.dailyReady~=nil and calls.dailyReady()==true
+  -- The testers' column: at the right edge, from the bottom up (above the
+  -- jump button on a touch screen).
+  self.menuT.Visible=nT>0 and not hidden and Players.LocalPlayer:GetAttribute('MA_TitleUp')~=true
+  self.menuT.Size=UDim2.fromOffset(72,math.max(0,nT*80-8))
+  self.menuT.Position=UDim2.new(1,-16,1,UIS.TouchEnabled and -200 or -16)
+  self.menuTScale.Scale=self.uiScale or 1
   local mh=n*80-8
   self.menu.Visible=not hidden
   self.menu.Position=UDim2.fromOffset(0,fixed+8);self.menu.Size=UDim2.fromOffset(width,mh)
