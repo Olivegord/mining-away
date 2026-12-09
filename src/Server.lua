@@ -10403,6 +10403,30 @@ function scene.buyStock(p,payload)
   p.publishDirty=true
  end)
 end
+-- The daily reward (Shops.Daily; owner, Dec 8): today's day of the row,
+-- claimed from the HUD's DAILY square anywhere, once a day. Saved through
+-- transact like a purchase, so a claim is never lost or paid twice.
+function scene.claimDaily(p,payload)
+ if not validPayload(payload) or payload.runId~=data(p).run.id then return end
+ if scene.introStep(p) then notice(p,'Not yet');return end
+ scene.itemBodies(p) -- (day 7's drone joins the bay's bodies)
+ transact(p,'daily:'..payload.txId,function(copy)
+  local ok,result=Shops.Daily.claim(copy,os.time(),payload.txId,payload.runId)
+  if ok then return result end;return nil,result
+ end,function(result)
+  if result.drone then
+   if scene.helpers then scene.helpers:sync(p) end
+   refreshStats(p)
+  end
+  scene.dailySerial=(scene.dailySerial or 0)+1
+  p.player:SetAttribute('MA_DailyClaim',string.format('%d|%s|%d|%d|%d|%d|%d',result.day,result.kind,result.cash or 0,
+   result.ore or 0,result.amount or 0,result.drone and 1 or 0,scene.dailySerial))
+  local what=result.kind=='dust' and ('+'..(result.amount or 0)..' '..Shops.dustName(result.ore))
+   or ((result.drone and 'A free drone · ' or '')..'+$'..(result.cash or 0))
+  notice(p,'Day '..result.day..' · '..what)
+  p.publishDirty=true
+ end)
+end
 -- The Shield Shop (Shops.unlockArea): the next ore area, free with enough
 -- drone cores (p.droneCount, worked out in scene.zoneStep).
 function scene.unlockArea(p,payload)
@@ -10951,6 +10975,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.buyStock(p,payload)
  elseif action=='UnlockArea' then
   scene.unlockArea(p,payload)
+ elseif action=='ClaimDaily' then
+  scene.claimDaily(p,payload)
  elseif action=='PlaceSelector' then
   scene.placeSquare(p,payload)
  elseif action=='FocusResource' then

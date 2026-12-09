@@ -233,30 +233,28 @@ function S.mount(D,map)
 end
 
 -- The way down (owner, Dec 6: "the hole should be smaller and plugged with a
--- glass cylinder. you press a prompt to drop and then you fall through"). A
--- dark floor closes the old hole (D.STATION.hole) down to `r`; a glass plug
--- with a lit rim sits in what is left, with a press prompt on it. Pressing
--- it opens the glass for you alone (S.fall: your own copy stops colliding
--- for `open` seconds) and you fall through. Map.DropHatch.
-S.HATCH={r=8,thick=1.2,floor=1,segs=20,open=2.5}
+-- glass cylinder. you press a prompt to drop and then you fall through"; Dec
+-- 8: "make the whole you drop through, the inner area also glass"). The old
+-- hole (D.STATION.hole) is closed by one glass disc, out to the lip's lit
+-- edge, the same glass as the floor round it (MainRing.GlassFloor, one part
+-- since tools/studio_station_glass.lua): one part, so no seams to shimmer
+-- (it was a dark floor in twenty pieces, a glass plug and a lit rim a hair
+-- under its top). The press prompt sits on it, `r`+1.5 from its middle.
+-- Pressing it opens the glass for you alone (S.fall: your own copy stops
+-- colliding for `open` seconds, a step in first) and you fall through.
+-- Map.DropHatch.
+S.HATCH={r=8,thick=1,edge=.4,open=2.5}
+S.HATCH_GLASS={color=Color3.fromRGB(196,222,242),transparency=.5,reflectance=.08}
 function S.mountHatch(D,map)
  local old=map:FindFirstChild('DropHatch')
  if old then old:Destroy() end
- local H=S.HATCH
+ local H,G=S.HATCH,S.HATCH_GLASS
  local m=Instance.new('Model');m.Name='DropHatch'
- local y=D.STATION.y
- local outer=D.STATION.hole+.6
- local long=outer-H.r
- local wide=2*outer*math.tan(math.pi/H.segs)+.05
- for i=1,H.segs do
-  local a=(i-.5)/H.segs*math.pi*2
-  local seg=part(m,'Floor',Vector3.new(long,H.floor,wide),CFrame.new(0,y-.05-H.floor/2,0)*CFrame.Angles(0,a,0)*CFrame.new(H.r+long/2,0,0),Color3.fromRGB(58,62,70),Enum.Material.Metal)
-  seg.CanCollide=true;seg:SetAttribute('NoStuds',true)
- end
- local glass=part(m,'Glass',Vector3.new(H.thick,(H.r+.15)*2,(H.r+.15)*2),CFrame.new(0,y-H.thick/2,0)*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(196,236,226),Enum.Material.Glass)
- glass.Shape=Enum.PartType.Cylinder;glass.Transparency=.45;glass.CanCollide=true;glass.CastShadow=false
- local rim=part(m,'Rim',Vector3.new(.2,(H.r+.7)*2,(H.r+.7)*2),CFrame.new(0,y-.12,0)*CFrame.Angles(0,0,math.pi/2),MINT,Enum.Material.Neon)
- rim.Shape=Enum.PartType.Cylinder;rim.CanCollide=false;rim.CanQuery=false;rim.CanTouch=false;rim.CastShadow=false
+ local y=D.STATION.y-.05 -- the glass floor's top
+ local across=(D.STATION.hole+H.edge)*2
+ local glass=part(m,'Glass',Vector3.new(H.thick,across,across),CFrame.new(0,y-H.thick/2,0)*CFrame.Angles(0,0,math.pi/2),G.color,Enum.Material.Glass)
+ glass.Shape=Enum.PartType.Cylinder;glass.Transparency=G.transparency;glass.Reflectance=G.reflectance
+ glass.CanCollide=true;glass.CastShadow=false;glass:SetAttribute('NoStuds',true)
  local prompt=Instance.new('ProximityPrompt');prompt.Name='DropHatch';prompt.ActionText='Drop';prompt.ObjectText='Hatch'
  prompt.HoldDuration=0;prompt.MaxActivationDistance=H.r+1.5;prompt.RequiresLineOfSight=false
  prompt.KeyboardKeyCode=Enum.KeyCode.E;prompt.Parent=glass

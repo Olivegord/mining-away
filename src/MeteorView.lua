@@ -60,7 +60,7 @@ MV.SPARK='rbxasset://textures/particles/sparkles_main.dds'
 MV.SMOKE='rbxasset://textures/particles/smoke_main.dds'
 MV.FIRE='rbxasset://textures/particles/fire_main.dds'
 MV.NEAR=340 -- studs: anything farther is drawn this far out on its own line of sight
-MV.STAR_PX=76 -- the glint's size on screen, px (it swells as the fall nears)
+MV.STAR_PX=104 -- the glint's size on screen, px (it swells as the fall nears; 76 before Dec 8's "more visible")
 MV.MARK={NEAR=60,FAR=150,star=1.3,beam=1.6,top=700}
 MV.GAP=2.3 -- studs: the held rock's middle, left open for the meteorite
 MV.SINK=.12 -- studs: how far under the ground round it a chunk's top lies when it is back
@@ -183,6 +183,8 @@ function MV:remove(f)
  if not rec then return end
  self.recs[f]=nil
  self:stopLoop('meteor'..rec.id)
+ local field=self.ctx.field
+ if rec.coated and field and field.meteorRock then field:meteorRock(rec.id,rec.target,self.M.ROCK,rec.color,nil,false) end
  for _,c in ipairs(rec.chunks) do if not c.adopted then for _,q in ipairs(c.parts) do q.part:Destroy() end end end
  rec.holder:Destroy()
 end
@@ -209,6 +211,9 @@ function MV:step(dt)
  end
  self:stepBits(dt)
  self:stepWords(now)
+ -- The meteor rock's coats cool and fade (DigCubeView Field:meteorRockStep).
+ local field=self.ctx.field
+ if self.coats and field and field.meteorRockStep then self.coats=field:meteorRockStep() end
 end
 function MV:stepRec(rec,t,now,dt,cam)
  local f=rec.f;local M=self.M
@@ -241,9 +246,58 @@ function MV:starGui(rec)
  rec.star={anchor=anchor,bb=bb,img=star,glow=glow}
  return rec.star
 end
+-- Its path (owner, Dec 8: "make its arc natural"): not a ruler line but a
+-- gentle fall, a curve from the star to the ground whose bend point lies
+-- ARC.along of the way across and ARC.drop of the way down, so it leaves
+-- the star flatter and comes in steeper, the way a thrown body falls (in
+-- one upright plane: seen from above it still goes straight). The star,
+-- the head, the tail, the trail and the landing all read this one curve.
+-- `s` is the share of its length flown (Meteors.flown), walked through a
+-- table of the curve's length so the speed is the speed.
+MV.ARC={along=.55,drop=.35,samples=48}
+function MV:curve(rec)
+ local c=rec.curve
+ if c and c.target==rec.target and c.sky==rec.sky then return c end
+ local p0=rec.target+rec.sky*self.M.SKY
+ local p1=rec.target
+ local d=p1-p0
+ local ctl=p0+Vector3.new(d.X,0,d.Z)*MV.ARC.along+Vector3.new(0,d.Y,0)*MV.ARC.drop
+ local n=MV.ARC.samples
+ local lens={0}
+ local prev=p0
+ for i=1,n do
+  local t=i/n;local v=1-t
+  local q=p0*(v*v)+ctl*(2*v*t)+p1*(t*t)
+  lens[i+1]=lens[i]+(q-prev).Magnitude;prev=q
+ end
+ c={target=rec.target,sky=rec.sky,p0=p0,p1=p1,ctl=ctl,lens=lens,total=math.max(1e-3,lens[n+1])}
+ rec.curve=c
+ return c
+end
+-- The curve's own parameter for `s` of its length.
+function MV:curveT(c,s)
+ local want=math.clamp(s,0,1)*c.total
+ local lens=c.lens
+ local lo,hi=1,#lens
+ while hi-lo>1 do
+  local mid=(lo+hi)//2
+  if lens[mid]<want then lo=mid else hi=mid end
+ end
+ local a,b=lens[lo],lens[hi]
+ return ((lo-1)+(b>a and (want-a)/(b-a) or 0))/(#lens-1)
+end
 -- Where it is `s` of the way down its path (0: the star, 1: the ground).
 function MV:pathAt(rec,s)
- return (rec.target+rec.sky*self.M.SKY):Lerp(rec.target,s)
+ local c=self:curve(rec)
+ local t=self:curveT(c,s);local v=1-t
+ return c.p0*(v*v)+c.ctl*(2*v*t)+c.p1*(t*t)
+end
+-- The way it is going there (a unit vector).
+function MV:pathDir(rec,s)
+ local c=self:curve(rec)
+ local t=self:curveT(c,s)
+ local d=(c.ctl-c.p0)*(1-t)+(c.p1-c.ctl)*t
+ return d.Magnitude>1e-6 and d.Unit or -rec.sky
 end
 -- It flickers: in over a moment, a twinkle of two slow waves, brighter and
 -- quicker as it is about to move, a tink as it shows and again before it
@@ -283,28 +337,59 @@ end
 -- is no moment where it changes. Its fiery tail is the path of the last
 -- half second, and a long faint trail stays along the whole way it came
 -- for a while after it lands, so you can see where it went.
-MV.TAIL=.5 -- seconds of path in the fiery tail
-MV.TRAIL={pieces=12,width=2.6,linger=5}
+-- (Owner, Dec 8: "be more visible ... they should look better", then "make
+-- sure to give the comet a long beam and particles". The head and the
+-- trail are about half again as big and the trail stays longer; a soft
+-- aura rides the head. The fiery tail is a long beam: the last TAIL
+-- seconds of the path, never shorter than TAIL_STUDS (it slows near the
+-- ground), drawn as BEAM.pieces pieces along the curve so it bends with
+-- the path, wide and white-hot at the head and thinning to nothing at its
+-- end. Sparks and embers shed off the head and hang behind it.)
+MV.TAIL=1.6 -- seconds of path in the fiery tail (.5 before)
+MV.TAIL_STUDS=260 -- studs at least (70 before)
+MV.BEAM={pieces=10,glow=12,core=3.6}
+MV.HEAD=4.6 -- studs, the head (3 before)
+MV.TRAIL={pieces=12,width=4.4,linger=9}
 function MV:fallParts(rec)
  if rec.fallen then return rec.fallen end
  local base=part(rec.holder,'MeteorFallBase',Vector3.one*.1,rec.hot);base.Transparency=1;base.Position=Vector3.zero
- local a0=Instance.new('Attachment');a0.Name='Tail';a0.Parent=base
- local a1=Instance.new('Attachment');a1.Name='Head';a1.Parent=base
- local beams={}
- for _,b in ipairs({{'Glow',rec.color,.25,7},{'Core',rec.hot,0,2.2}}) do
-  local beam=Instance.new('Beam');beam.Name=b[1];beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.Segments=16
-  beam.Color=ColorSequence.new(rec.color,b[2]);beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=3
-  beam.Transparency=nseq(0,1,.55,.7+b[3]*.3,1,b[3])
-  beam.Parent=base
-  table.insert(beams,{beam=beam,w=b[4]})
+ -- The long beam: attachment 0 at the tail's end, BEAM.pieces at the head;
+ -- each piece a soft glow of its colour and a white-hot core. Its colours
+ -- and fades are fixed by where along the tail the piece is; only its ends
+ -- and widths move.
+ local B=MV.BEAM
+ local atts,beams={},{}
+ for i=0,B.pieces do
+  local a=Instance.new('Attachment');a.Name='B'..i;a.Parent=base
+  atts[i]=a
+  if i>0 then
+   local f0,f1=(i-1)/B.pieces,i/B.pieces
+   for _,b in ipairs({{'Glow',.3,1.3},{'Core',0,1.9}}) do
+    local function alpha(f) return b[2]+(1-b[2])*(1-f)^b[3] end
+    local beam=Instance.new('Beam');beam.Name=b[1]..i;beam.Attachment0=atts[i-1];beam.Attachment1=a;beam.FaceCamera=true;beam.Segments=2
+    if b[1]=='Glow' then beam.Color=ColorSequence.new(rec.color)
+    else beam.Color=ColorSequence.new(rec.color:Lerp(rec.hot,f0),rec.color:Lerp(rec.hot,f1)) end
+    beam.LightEmission=1;beam.LightInfluence=0;beam.Brightness=3
+    beam.Transparency=NumberSequence.new(math.clamp(alpha(f0),0,1),math.clamp(alpha(f1),0,1))
+    beam.Parent=base
+    table.insert(beams,{beam=beam,i=i,w=b[1]=='Glow' and B.glow or B.core})
+   end
+  end
  end
- local head=part(rec.holder,'MeteorHead',Vector3.one*3,rec.hot,Enum.Material.Neon,Enum.PartType.Ball)
- local light=Instance.new('PointLight');light.Color=rec.hot;light.Range=40;light.Brightness=0;light.Shadows=false;light.Parent=head
- local fire=emitter(head,{texture=MV.FIRE,light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,3.2,1,.5),tr=nseq(0,.1,1,1),
-  life={.25,.5},speed={2,6},drag=2,z=1})
- local smoke=emitter(head,{texture=MV.SMOKE,color=ColorSequence.new(Color3.fromRGB(90,80,76)),size=nseq(0,2,1,7),tr=nseq(0,.55,1,1),
-  life={1.2,2.2},speed={1,3},drag=1.5,rot=40,influence=1})
- rec.fallen={base=base,a0=a0,a1=a1,beams=beams,head=head,light=light,fire=fire,smoke=smoke}
+ local head=part(rec.holder,'MeteorHead',Vector3.one*MV.HEAD,rec.hot,Enum.Material.Neon,Enum.PartType.Ball)
+ local aura=part(rec.holder,'MeteorAura',Vector3.one*MV.HEAD*2,rec.color,Enum.Material.Neon,Enum.PartType.Ball);aura.Transparency=.72
+ local light=Instance.new('PointLight');light.Color=rec.hot;light.Range=70;light.Brightness=0;light.Shadows=false;light.Parent=head
+ local fire=emitter(head,{texture=MV.FIRE,light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,5,1,.8),tr=nseq(0,.1,1,1),
+  life={.3,.6},speed={2,6},drag=2,z=1})
+ local smoke=emitter(head,{texture=MV.SMOKE,color=ColorSequence.new(Color3.fromRGB(90,80,76)),size=nseq(0,2.6,1,9),tr=nseq(0,.55,1,1),
+  life={1.4,2.6},speed={1,3},drag=1.5,rot=40,influence=1})
+ -- Sparks and embers it sheds: left where it was, so they trail behind it.
+ -- Sparks are quick and fine; embers glow longer and drift.
+ local sparks=emitter(head,{light=1,color=ColorSequence.new(MV.WHITE,rec.color),size=nseq(0,.45,1,0),life={.7,1.4},speed={3,12},drag=1.2,
+  accel=Vector3.new(0,-12,0),spread=Vector2.new(180,180),z=2})
+ local embers=emitter(head,{light=1,color=ColorSequence.new(rec.hot,rec.color),size=nseq(0,.75,.6,.5,1,0),tr=nseq(0,0,.7,.2,1,1),life={1.6,2.8},
+  speed={.5,3},drag=.8,accel=Vector3.new(0,2.5,0),spread=Vector2.new(180,180),rot=60,z=1})
+ rec.fallen={base=base,atts=atts,beams=beams,head=head,aura=aura,light=light,fire=fire,smoke=smoke,sparks=sparks,embers=embers}
  return rec.fallen
 end
 -- The long faint trail: TRAIL.pieces beams along the path flown so far,
@@ -341,7 +426,7 @@ function MV:trailStep(rec,s,cam,k)
   local b=tr.beams[i]
   local w0=T.width*(.35+.65*(i-1)/T.pieces)
   b.Width0=w0*scale[i-1];b.Width1=T.width*(.35+.65*i/T.pieces)*scale[i]
-  local alpha=1-(1-(.93-.4*i/T.pieces))*k
+  local alpha=1-(1-(.88-.46*i/T.pieces))*k
   b.Transparency=NumberSequence.new(math.clamp(alpha,0,1))
  end
 end
@@ -352,16 +437,35 @@ function MV:fly(rec,u,cam,now,age)
  if not rec.moving then rec.moving=true;self:sound('meteor_fall',nil,{level=.22,pitch=.42}) end
  local s=M.flown(u)
  local head=self:pathAt(rec,s)
- local tail=self:pathAt(rec,M.flown(u-MV.TAIL/M.FALL))
  local hN,hs=self:far(cam,head)
- local tN,ts=self:far(cam,tail)
- F.a1.WorldPosition=hN;F.a0.WorldPosition=tN
- for _,b in ipairs(F.beams) do b.beam.Width1=b.w*hs;b.beam.Width0=b.w*.25*ts end
- F.head.Size=Vector3.one*3*hs;F.head.Position=hN
+ -- The long beam, along the curve from its end to the head (each point
+ -- drawn on its own line of sight), thinning toward its end.
+ local B=MV.BEAM
+ local back=math.max(0,math.min(M.flown(u-MV.TAIL/M.FALL),s-MV.TAIL_STUDS/M.SKY))
+ local scale={}
+ for i=0,B.pieces do
+  local at,sc
+  if i==B.pieces then at,sc=hN,hs else at,sc=self:far(cam,self:pathAt(rec,back+(s-back)*i/B.pieces)) end
+  F.atts[i].WorldPosition=at;scale[i]=sc
+ end
+ for _,b in ipairs(F.beams) do
+  local f0,f1=(b.i-1)/B.pieces,b.i/B.pieces
+  b.beam.Width0=b.w*(.06+.94*f0^1.4)*scale[b.i-1];b.beam.Width1=b.w*(.06+.94*f1^1.4)*scale[b.i]
+ end
+ F.head.Size=Vector3.one*MV.HEAD*hs;F.head.Position=hN
+ -- (The aura breathes a little.)
+ F.aura.Size=Vector3.one*MV.HEAD*hs*(2+.18*math.sin(now*11+rec.seed));F.aura.Position=hN
  local real=hs>=.999
- F.fire.Enabled=real;F.fire.Rate=real and 120 or 0
- F.smoke.Enabled=real;F.smoke.Rate=real and 40 or 0
- F.light.Brightness=real and 6 or 0
+ F.fire.Enabled=real;F.fire.Rate=real and 160 or 0
+ F.smoke.Enabled=real;F.smoke.Rate=real and 44 or 0
+ -- (Sparks and embers from about a thousand studs off, their size drawn
+ -- down with the head's while it is drawn near.)
+ local shed=hs>=.33 and not self:reduced()
+ local k=math.floor(math.min(1,hs)*10+.5)/10
+ if F.shedK~=k then F.shedK=k;F.sparks.Size=nseq(0,.45*k,1,0);F.embers.Size=nseq(0,.75*k,.6,.5*k,1,0) end
+ F.sparks.Enabled=shed;F.sparks.Rate=shed and 70 or 0
+ F.embers.Enabled=shed;F.embers.Rate=shed and 36 or 0
+ F.light.Brightness=real and 8 or 0
  self:trailStep(rec,s,cam,smooth(u/.15))
  -- The star rides the head (a little toward you, so the ball never hides
  -- it), its twinkle steadying as it gets going, growing as it nears you.
@@ -389,8 +493,8 @@ function MV:land(rec,age,cam,now)
  if rec.star then rec.star.anchor:Destroy();rec.star=nil end
  if rec.fallen then
   local F=rec.fallen;rec.fallen=nil
-  F.fire.Enabled=false;F.smoke.Enabled=false
-  F.base:Destroy();F.light:Destroy();F.head.Transparency=1
+  F.fire.Enabled=false;F.smoke.Enabled=false;F.sparks.Enabled=false;F.embers.Enabled=false
+  F.base:Destroy();F.light:Destroy();F.head.Transparency=1;F.aura:Destroy()
   Debris:AddItem(F.head,2.5)
  end
  local late=age>2
@@ -408,8 +512,10 @@ function MV:impact(rec,at,cam)
  local many=reduced and .4 or 1
  local h=rec.holder
  local up=Vector3.yAxis
- -- The way it was going (it came in low, at an angle): what it throws goes on that way.
- local fwd=Vector3.new(-rec.sky.X,0,-rec.sky.Z)
+ -- The way it was going (it came in low, at an angle, along its curve):
+ -- what it throws goes on that way.
+ local dir=self:pathDir(rec,1)
+ local fwd=Vector3.new(dir.X,0,dir.Z)
  fwd=fwd.Magnitude>1e-3 and fwd.Unit or Vector3.xAxis
  local side=Vector3.new(-fwd.Z,0,fwd.X)
  -- Two flash balls, the white-hot one quick, its colour slower and wider.
@@ -896,6 +1002,20 @@ function MV:after(rec,t,now,dt,cam)
   rec.mdot.ImageTransparency=.45-.17*pulse
  end
  self:shardsStep(rec,t,now)
+ -- The rock round it changes colour (owner, Dec 8: "Acutally change the
+ -- color fo the cells they hit, not just the debris"): DigCubeView
+ -- Field:meteorRock, every half second from just after the hit while it
+ -- is meteor rock, hot for the first two seconds, then faded.
+ local field=self.ctx.field
+ if field and field.meteorRock then
+  local strikeAt=f:GetAttribute('StrikeAt') or t
+  local alive=t<self:until_(rec,'RockUntil')
+  if now>=(rec.coatAt or 0) and t>=strikeAt+.5 and (alive or rec.coated) then
+   rec.coatAt=now+.5
+   field:meteorRock(rec.id,rec.target,M.ROCK,rec.color,t<strikeAt+2 and rec.hot or nil,alive)
+   rec.coated=alive;if alive then self.coats=true end
+  end
+ end
  -- The trail of the way it came fades out.
  if rec.trail then
   local k=1-smooth((t-(f:GetAttribute('StrikeAt') or t))/MV.TRAIL.linger)
