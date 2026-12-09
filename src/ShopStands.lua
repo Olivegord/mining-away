@@ -151,8 +151,10 @@ function Stands.frame(id,y)
 end
 -- How much higher a building's name floats than the others'. (Until Dec 8
 -- the second of each pair floated 3.5 higher, so two names never met at one
--- height; in the courtyard they stand 18 to 22 apart, all at one height.)
-Stands.LIFT={}
+-- height. In the courtyard the shop row's stand 22 apart at one height; in
+-- the left wing you look along the row, so DRONE BAY floats over MERGE
+-- MACHINE's (seen in a muted look, Dec 8: the two names ran into one).)
+Stands.LIFT={Bay=4.5}
 function Stands.lift(id) return Stands.LIFT[id] or 0 end
 local SLAB_OF={Sell='SellSlab',Basic='VacuumSlab',Advanced='CrewSlab',Expert='PackSlab',Master='PrestigeSlab',Bay='PrinterSlab',Stock='StockSlab'}
 local STAND_OF={SellSlab='SellSmelter',VacuumSlab='QuartzWorkshop',CrewSlab='StarShop',PackSlab='PackCounter',PrestigeSlab='PrestigePortal',PrinterSlab='DronePrinter'}
