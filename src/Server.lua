@@ -3658,7 +3658,10 @@ end
 -- unlock 4 dig layers".) Leaving the intro (the Tutorial button again, or
 -- RESET) gives every More Power, so you dig all four layers (the Expert
 -- Shop's depth 4; the two below owned too, so no shop sells them).
-scene.ALL_LAYERS={'dig1','dig2','dig3'}
+-- (Owner, Dec 8: "when you get all your droens back for testing, your
+-- backpack should be like 400": the Storage Pod, Shops.THINGS bag1, goes
+-- with them.)
+scene.ALL_LAYERS={'dig1','dig2','dig3','bag1'}
 function scene.unlockAllLayers(profile)
  profile.gear=type(profile.gear)=='table' and profile.gear or {}
  for _,id in ipairs(scene.ALL_LAYERS) do
@@ -5590,7 +5593,7 @@ function scene.rubbleLying(p)
  if now<(p.lyingAt or 0) then return p.lyingN or 0 end
  local n=0
  for _,dust in ipairs(scene.digField and scene.digField.dust or {}) do
-  if dust.p==p and (dust.units or 0)>0 and dust.expires>now+DigCube.RUBBLE_SHRINK+.5 then n+=1 end
+  if dust.p==p and (dust.units or 0)>0 and not dust.retired and dust.expires>now+DigCube.RUBBLE_SHRINK+.5 then n+=1 end
  end
  p.lyingAt=now+.5;p.lyingN=n
  return n
@@ -6465,6 +6468,8 @@ function scene.geodeFly(node,hr)
  -- (It lies there through its reveal, one modifier a star: GemNodes.revealTime.)
  local quick=part:GetAttribute('Quick')==true
  if quick then part:SetAttribute('Mods','');part:SetAttribute('ModOdds','');part:SetAttribute('ModLuck','') end
+ -- (What flies out is its formula: rolled now, drawn in the air.)
+ if quick then scene.itemSourceRoll(part,node) end
  local settle=quick and scene.QUICK_SETTLE or R.SETTLE+G.revealTime(#Config.OreMods.parse(part:GetAttribute('Mods')))
  node.flying={landAt=now+duration,breakAt=now+duration+settle,to=to,floor=floor}
  node.credit={[rope.owner]=1}
@@ -6939,13 +6944,29 @@ end
 -- a glowing vial, for its puller to walk over and take (scene.itemStep).
 -- The pull's final word names it (the rock's SourceName, GeodeGame).
 -- True when it did (geodeOre then drops no gem).
-function scene.itemSource(p,part,node)
+-- Which source: by the geode weights, the pull's stars leaning it rare
+-- (Nov 30). Rolled once, as the geode leaves the ground (scene.geodeFly), so
+-- what flies out is drawn as that formula (owner, Dec 8: "pulling something
+-- from a geode should not use the old crystal models"; GemNodeView prize).
+function scene.itemSourceRoll(part,node)
+ if node.sourceKind then return node.sourceKind end
  local Items=Shops.Items
- -- Which source by the geode weights; the pull's stars lean it rare (Nov 30).
  local stars=tonumber(part:GetAttribute('Stars')) or 0
  local rng=Random.new((node.seed or 0)+math.floor(now*1000)%100000)
  local kind=Items.geodeSource(rng:NextNumber(),stars)
  local item=Items.ITEMS[kind]
+ if not item then return nil end
+ node.sourceKind=kind
+ part:SetAttribute('Source',kind);part:SetAttribute('SourceName',item.source)
+ part:SetAttribute('SourceColor',Color3.fromRGB(item.color[1],item.color[2],item.color[3]))
+ return kind
+end
+function scene.itemSource(p,part,node)
+ local Items=Shops.Items
+ local stars=tonumber(part:GetAttribute('Stars')) or 0
+ local rng=Random.new((node.seed or 0)+math.floor(now*1000)%100000+7)
+ local kind=scene.itemSourceRoll(part,node)
+ local item=kind and Items.ITEMS[kind]
  scene.orderTick(p,'geode',1)
  if not item then return false end
  -- Items spill out of it too (owner, Nov 30: "they shouild have a chance to
@@ -6961,8 +6982,6 @@ function scene.itemSource(p,part,node)
   local floor=scene.digField and scene.digSurface(land.X,land.Z) or (part.Position.Y-(node.r or 1))
   scene.itemLooseAt(p,bonus,part.Position+Vector3.yAxis*1.5,Vector3.new(land.X,floor+.9,land.Z))
  end
- part:SetAttribute('Source',kind);part:SetAttribute('SourceName',item.source)
- part:SetAttribute('SourceColor',Color3.fromRGB(item.color[1],item.color[2],item.color[3]))
  local at=part.Position
  local floor=math.max(scene.digSurface(at.X,at.Z) or -1e9,at.Y-(node.r or 1))
  local vial=Instance.new('Part');vial.Name=item.source;vial.Size=Vector3.new(1.1,1.7,1.1)
@@ -8544,14 +8563,18 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  do
   local mine,oldest=0,nil
   for _,d in ipairs(scene.digField.dust) do
-   if d.p==p and d.expires>now+DigCube.RUBBLE_SHRINK+.5 then
+   if d.p==p and not d.retired and d.expires>now+DigCube.RUBBLE_SHRINK+.5 then
     mine+=1
     if not oldest or d.born<oldest.born then oldest=d end
    end
   end
   if mine>DigCube.RUBBLE_PILES and oldest then
-   oldest.expires=now+DigCube.RUBBLE_SHRINK+.3
-   if oldest.part.Parent then oldest.part:SetAttribute('Life',oldest.expires-oldest.born) end
+   -- (Dec 8: its pieces go one after another over RUBBLE_SPREAD, each
+   -- settling in over RUBBLE_SHRINK; the pile goes after the last.)
+   local endAt=now+DigCube.RUBBLE_SHRINK+DigCube.RUBBLE_SPREAD
+   oldest.retired=true
+   oldest.expires=endAt+.3
+   if oldest.part.Parent then oldest.part:SetAttribute('Life',endAt-oldest.born) end
   end
  end
  -- (What vacuumed rock no pile accounts for is worth: your newest pile's

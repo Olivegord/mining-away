@@ -116,6 +116,7 @@ end
 function GV:clear(rec)
  if rec.inner then rec.inner:Destroy();rec.inner=nil end
  if rec.modFX then rec.modFX.destroy();rec.modFX=nil end
+ if rec.prize then rec.prize.destroy();rec.prize=nil end
  self:lookClear(rec)
  for _,pc in ipairs(rec.pieces) do
   if not pc.gone then pc.part:Destroy() end
@@ -637,6 +638,7 @@ function GV:stepFlight(rec,clock,serverNow)
   local at=rec.gem and rec.gem.Position or part.Position
   self:shellStage(rec,rec.stage+1,late,true)
   if late then rec.dusted=true else self:dustBurst(rec,at) end
+  self:prizeMake(rec)
  end
  local shown=self:modsShown(rec,serverNow)
  if rec.modFX then rec.modFX.set(shown) end
@@ -648,30 +650,73 @@ function GV:stepFlight(rec,clock,serverNow)
   if u<.5 and self.ctx.audio then self.ctx.audio:play('jav_whoosh',from,{level=.8,pitch=.75}) end
  end
  local f=rec.flight
+ local prize=rec.prize
  if u<1 then
-  -- In the air it cycles sizes, outlines and effects (GeodeLook).
-  self:lookCycle(rec,clock,dt,math.max(0,u))
+  -- In the air it cycles sizes, outlines and effects (GeodeLook); a
+  -- formula just tumbles over, growing out of the rock.
+  if not prize then self:lookCycle(rec,clock,dt,math.max(0,u)) end
   local pos=Nodes.arc(from,to,part:GetAttribute('FlyApex') or 8,math.max(0,u))
   local rot=f.start:Lerp(land.Rotation,ease(u))*CFrame.fromAxisAngle(f.axis,math.pi*2*f.turns*math.max(0,u))
   self:place(rec,CFrame.new(pos)*rot)
+  if prize then
+   -- (Whole turns, so it comes down standing.)
+   local tumble=CFrame.fromAxisAngle(f.axis,math.pi*2*f.turns*math.max(0,u))
+   prize.place(CFrame.new(pos)*CFrame.Angles(0,clock*1.6,0)*tumble,.45+.55*ease(math.max(0,u)/.35),clock)
+  end
   rec.sparkle.Rate=self:reduced() and 0 or 45
   rec.pl.Enabled=true;rec.pl.Brightness=4.5
-  rec.core.Transparency=.35
+  rec.core.Transparency=prize and 1 or .35
  else
   -- Landed: the cycling stops; then its modifiers land one by one.
   if not rec.landed then rec.landed=true;self:lookCycleEnd(rec);self:land(rec,to) end
-  self:lookStep(rec,clock,dt,shown)
+  if not prize then self:lookStep(rec,clock,dt,shown) end
   -- The knock of the landing springs out.
   local dt=math.min(.1,clock-(rec.lastLand or clock));rec.lastLand=clock
   rec.joltV+=(-rec.jolt*220-rec.joltV*15)*dt;rec.jolt+=rec.joltV*dt
   rec.hopV+=(-rec.hop*260-rec.hopV*16)*dt;rec.hop+=rec.hopV*dt
   self:place(rec,CFrame.new(0,rec.hop,0)*land*CFrame.Angles(rec.jolt.X,rec.jolt.Y,rec.jolt.Z))
+  if prize then
+   -- It rises to float where its vial will (ItemView: FLOAT over the
+   -- vial, which stands 1.3 over the ground), bobbing and turning as it
+   -- will there, so the handover at the break does not jump.
+   local ground=to.Y-rec.r*Nodes.ROPE.REST
+   local home=Vector3.new(to.X,ground+1.3+(rec.prizeFloat or 2.2),to.Z)
+   local rise=ease((serverNow-(flyAt+flyFor))/.35)
+   local bob=self:reduced() and 0 or .35*math.sin(clock*2.4+to.X)
+   local pos=to:Lerp(home,rise)+Vector3.yAxis*(rec.hop+bob*rise)
+   prize.place(CFrame.new(pos)*CFrame.Angles(0,clock*1.6,0)*CFrame.Angles(rec.jolt.X,0,rec.jolt.Z),1,clock)
+  end
   -- It hums, brighter and faster, until it becomes the ore.
   local hum=.5+.5*math.sin(clock*(6+3*math.clamp(serverNow-(flyAt+flyFor),0,3)))
   rec.sparkle.Rate=self:reduced() and 0 or 18
   rec.pl.Enabled=true;rec.pl.Brightness=4+2.5*hum
-  rec.core.Transparency=.38-.18*hum
+  rec.core.Transparency=prize and 1 or .38-.18*hum
  end
+end
+-- What flies out is what the geode held (owner, Dec 8: "pulling something
+-- from a geode should not use the old crystal models -- that is a bug"):
+-- since Nov 29 that is a formula (the server rolls it as the geode leaves
+-- the ground, scene.geodeFly: Source, SourceColor), drawn as its own model
+-- (ItemView.formula, ctx.formula). The crystal stays, unseen, for where
+-- things are; the light and sparkles take the formula's colour.
+function GV:prizeMake(rec)
+ local make=self.ctx.formula
+ local kind=rec.part:GetAttribute('Source')
+ if rec.prize or not make or type(kind)~='string' or not rec.model then return end
+ local color=rec.part:GetAttribute('SourceColor')
+ color=typeof(color)=='Color3' and color or rec.light
+ local ok,prize=pcall(make,rec.model,kind,color)
+ if not ok or type(prize)~='table' then return end
+ rec.prize=prize
+ rec.prizeFloat=self.ctx.formulaFloat
+ if rec.gem then
+  rec.gem.LocalTransparencyModifier=1
+  for _,d in ipairs(rec.gem:GetDescendants()) do if d:IsA('BasePart') then d.LocalTransparencyModifier=1 end end
+ end
+ if rec.inner then rec.inner:Destroy();rec.inner=nil end
+ if rec.modFX then rec.modFX.destroy();rec.modFX=nil end
+ rec.pl.Color=color
+ rec.sparkle.Color=ColorSequence.new(WHITE,color)
 end
 -- The thump: shake, a short freeze for the puller (and anyone right by it),
 -- dust, and rock knocked out of the ground round it, in the ground's colour.

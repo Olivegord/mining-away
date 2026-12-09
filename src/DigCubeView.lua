@@ -777,6 +777,12 @@ local SEE_EASE=.14 -- seconds to fade out or back
 -- (Fields, not locals: this bundle is at Luau's 200-local limit.)
 V.AGE_STEP=.01
 V.AGE_GONE=.05
+-- (Dec 8) Seconds a stray piece (no pile claimed it, so no rock to collect)
+-- lies before it shrinks away, each its own pick; and how long the pieces
+-- of a pile you walked away from are kept to come back as they were (after
+-- that the pile comes back as fresh pieces, dustPebble).
+V.STRAY={25,70}
+V.KEEP_AWAY=900
 -- A piece that stays until it is collected (or its dust crumbles).
 local function stays(f: any): boolean
  return f.dust~=nil and not f.dust.goneAt and (V.TOUCH_RUBBLE or f.keeper==true)
@@ -847,12 +853,12 @@ local RUBBLE=PhysicalProperties.new(2.6,.5,.2,1,1)
 -- Owner, Nov 23: the old strongly scorched rubble is back (each role's dcap,
 -- up to .9); the .5 cap from "some rocks are just straight black" is lifted.
 local DARK_MAX=.9 -- the most any rubble darkens toward its scorch tone
-local RUBBLE_SHRINK=1.1 -- seconds a loose piece takes to shrink away, still tumbling (Dec 6: was .42, "too fast")
+local RUBBLE_SHRINK=2.4 -- seconds a loose piece takes to shrink away, still tumbling (Dec 6: was .42, "too fast"; Dec 8: was 1.1)
 local RUBBLE_SLOW=3 -- studs/s: a piece this slow starts shrinking before it stops
 local RUBBLE_SETTLE=.3 -- seconds after release before slowness counts
-local RUBBLE_REST=1.15 -- seconds the pile rests before the bottom pieces start to go
-local RUBBLE_STEP=.07 -- one piece every this many seconds, lowest first
-local RUBBLE_VANISH=.8 -- each shrinks away this fast (Dec 6: was .18, "too fast")
+local RUBBLE_REST=20 -- seconds the pile rests before the bottom pieces start to go (Dec 8: was 1.15)
+local RUBBLE_STEP=.6 -- one piece every this many seconds, lowest first (Dec 8: was .07)
+local RUBBLE_VANISH=2.4 -- each shrinks away this fast (Dec 6: was .18, "too fast"; Dec 8: was .8)
 -- A quick ripple through every break (owner, Nov 22): the pieces by the hit
 -- let go first and the rest follow in a fast wave outward, about 70 studs a
 -- second, with a slight rise just before each one goes. Roles that already
@@ -1309,7 +1315,7 @@ function V:shards(op: any,now: number,center: Vector3,rf: any?)
   local floor=fxPart(self.fx,'DigRubbleFloor',SHARD_DARK);floor.Transparency=1;floor.CanCollide=true
   floor.CollisionGroup='DigRubbleFloor';floor.Size=size
   floor.CFrame=CFrame.new(o.X+(lo.X+hi.X)*.5,o.Y+floorY-1,o.Z+(lo.Z+hi.Z)*.5)
-  table.insert(self.floors,{part=floor,untilAt=now+RUBBLE_REST+RUBBLE_STEP*#made+4})
+  table.insert(self.floors,{part=floor,untilAt=now+1.15+.07*#made+4})
  end
  -- Bottom up, one by one: once the pile has landed, the lowest piece goes
  -- first, then the next lowest, so the rest sink and fall into the hole.
@@ -1376,6 +1382,7 @@ end
 function V:claim(entry: any,f: any)
  f.dust=entry;f.claimedEver=true;table.insert(entry.frags,f)
  if not entry.keeper then entry.keeper=f;f.keeper=true end
+ if f.settled then self:solid(f) end
  -- Meteor rubble (Server scene.meteorAt; Meteors.TINT) wears its meteor's colour.
  local mc=entry.meteor
  if mc and not f.meteorTint then
@@ -1392,6 +1399,10 @@ function V:restOnRock(f: any,now: number)
  if now>=(f.restCheck or 0) and (f.restSeen or -1)<(self.brokeAt or 0) then
   f.restCheck=now+REST_CHECK+self.random:NextNumber(0,.3);f.restSeen=now
   local y=self:surfaceY(f.base.Position)
+  if y and V.PILE_UP and stays(f) then
+   local top=self:pileUnder(f)
+   if top and top>y then y=top end
+  end
   if y then
    if not f.restOff then
     -- It may not float (FLOAT_*): its lowest point belongs on the rock.
@@ -1408,6 +1419,8 @@ function V:restOnRock(f: any,now: number)
   -- Live rubble: the rock under it has gone, so it falls into the hole and
   -- rolls (with whatever speed the vacuum let go of it at). A small step,
   -- or no room left to simulate it, and it is eased down as before.
+  -- (Whatever lay on it looks again: Dec 8, pileUnder.)
+  self.brokeAt=math.max(self.brokeAt or 0,now+1.5)
   if f.base.Position.Y-f.restTo>=FALL_STEP then
    -- (Just disturbed: it waits its moment and then falls for real.)
    if V.LIVE_RUBBLE and f.wokeEver and now<(f.wakeAt or 0) and (self.awake or 0)<WAKE_MAX then return end
@@ -1517,9 +1530,44 @@ function V:settle(f: any)
   for _,child in ipairs(q.part:GetChildren()) do if child:IsA('WeldConstraint') or child:IsA('Weld') then child:Destroy() end end
   q.part.Anchored=true;q.part.CanCollide=false
  end
+ self:solid(f)
  f.settledAt=os.clock();f.drawn=nil
  -- The rock under it is looked at afresh from here (it may not float).
  f.woke=nil;f.hitV=nil;f.restTo=nil;f.restOff=nil;f.restSeen=nil;f.restCheck=0;f.fallV=0
+end
+-- Rubble piles up (owner, Dec 8: "let rocks pile up and stuff"): a resting
+-- piece that stays (its pile's rock) is solid to falling rubble, so a new
+-- break's pieces land on the old ones and heap up (still anchored, still
+-- walked through: DigRubble does not touch players). It may lie on other
+-- pieces, not only on the rock (pileUnder).
+V.PILE_UP=true
+V.PILE_REACH=1.9 -- studs (flat) between the middles of a piece and one it may lie on
+function V:solid(f: any)
+ if not V.PILE_UP or not stays(f) or not self:physicsReady() then return end
+ for _,q in ipairs(f.parts) do q.part.CollisionGroup='DigRubble';q.part.CanCollide=true end
+end
+-- The highest top of the resting rubble under a resting piece (nil: none).
+function V:pileUnder(f: any): number?
+ local at=f.base.Position
+ local bottom=self:pieceBottom(f)
+ local reach=V.PILE_REACH*V.PILE_REACH
+ local best=nil
+ for _,g in ipairs(self.frags) do
+  if g~=f and g.settled and g.base and not g.dead and not g.parked and not g.pull and not g.flyAt and not g.hoseAt and not g.vanishing then
+   local p=g.base.Position
+   local dx,dz=p.X-at.X,p.Z-at.Z
+   if p.Y<at.Y and dx*dx+dz*dz<reach then
+    local top=-math.huge
+    for _,q in ipairs(g.parts) do
+     local frame=g.base*(q.rel.Rotation+q.rel.Position*g.k)
+     local size=q.size*g.k
+     top=math.max(top,frame.Position.Y+(math.abs(frame.RightVector.Y)*size.X+math.abs(frame.UpVector.Y)*size.Y+math.abs(frame.LookVector.Y)*size.Z)*.5)
+    end
+    if top<=bottom+.6 and (not best or top>best) then best=top end
+   end
+  end
+ end
+ return best
 end
 -- The lowest point of a resting piece (each part's box, as it lies).
 function V:pieceBottom(f: any): number
@@ -1540,6 +1588,14 @@ end
 function V:pieceLife(f: any): number
  local d=f.dust
  local pile=d.life or DigCube.RUBBLE_LIFE
+ if DigCube.RUBBLE_KEEP then
+  -- (Dec 8: every piece lies as long as its pile, which lies until it is
+  -- vacuumed. A pile the server retires (too many lying) has its pieces
+  -- go one after another, each its own moment in RUBBLE_SPREAD.)
+  if pile>=DigCube.RUBBLE_FOREVER*.5 then return pile end
+  if f.lifeFor~=pile then f.lifeFor=pile;f.life=pile-DigCube.RUBBLE_SPREAD*self.random:NextNumber() end
+  return f.life
+ end
  if not f.life then
   if not d.lastPiece then d.lastPiece=f;f.life=math.huge
   else f.life=DigCube.pieceLife(pile,self.random:NextNumber()) end
@@ -1932,7 +1988,10 @@ function V:stepShards(now: number)
       local speed=primary.AssemblyLinearVelocity.Magnitude
       -- (Classic rubble rests in the hole until its turn in the pile clear.)
       local classic=f.fx and f.fx.classic
-      if (not classic and t>RUBBLE_SETTLE and speed<RUBBLE_SLOW and not f.fresh) or t>(classic and 6 or 2.8) then f.shrinkAt=now;f.vanishing=true end
+      -- (Dec 8: a stray classic piece, one no pile claimed, lies its own
+      -- while, V.STRAY, not all of a break's together at 6 s.)
+      if classic and not f.strayFor then f.strayFor=V.STRAY[1]+(V.STRAY[2]-V.STRAY[1])*self.random:NextNumber() end
+      if (not classic and t>RUBBLE_SETTLE and speed<RUBBLE_SLOW and not f.fresh) or t>(classic and f.strayFor or 2.8) then f.shrinkAt=now;f.vanishing=true end
      end
      if f.shrinkAt then
       local u=math.clamp((now-f.shrinkAt)/RUBBLE_SHRINK,0,1)
@@ -4579,7 +4638,8 @@ function V:addDust(part: Instance,live: boolean)
    -- (Up to 2 s back: the dust part can arrive well after the break's
    -- pieces, and an unclaimed piece sinks away; owner, Nov 24: "large
    -- chunks of gravel randomly disappear".)
-   if not f.dust and not f.vanishing and now-f.born<2 and Vector3.new(f.pos.X-entry.at.X,0,f.pos.Z-entry.at.Z).Magnitude<14 then
+   -- (Dec 8: 3.5 s and 20 studs, was 2 and 14: fewer stray pieces.)
+   if not f.dust and not f.vanishing and now-f.born<3.5 and Vector3.new(f.pos.X-entry.at.X,0,f.pos.Z-entry.at.Z).Magnitude<20 then
     self:claim(entry,f)
    end
   end
@@ -6223,7 +6283,7 @@ function Field:scan()
  -- Set-aside rubble whose pile never came back (collected or crumbled on
  -- the server while you were away, DigCube.RUBBLE_LIFE at most) is let go.
  for key,kept in pairs(self.keep) do
-  if os.clock()-kept.at>DigCube.RUBBLE_LIFE+10 then
+  if os.clock()-kept.at>(DigCube.RUBBLE_KEEP and V.KEEP_AWAY or DigCube.RUBBLE_LIFE)+10 then
    for _,f in ipairs(kept.frags) do for _,q in ipairs(f.parts) do q.part:Destroy() end end
    self.keep[key]=nil
   end
