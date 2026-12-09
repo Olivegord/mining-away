@@ -596,6 +596,32 @@ function F.tag(label,o)
  update()
  return tag
 end
+-- A tag that is its own glass (F.tag on a grown label) sized to its words
+-- wrapped at `width`, measured in its real font, again whenever its text
+-- changes. (Playtest, Dec 9: the engine's AutomaticSize wrapped a rock's
+-- line at 139 or 159 px whatever room it had.)
+function F.fitTag(label,width)
+ label.AutomaticSize=Enum.AutomaticSize.None
+ local serial=0
+ local function fit()
+  serial+=1
+  local mine,text=serial,label.Text
+  if text=='' then label.Size=UDim2.fromOffset(0,0);return end
+  task.spawn(function()
+   local q=Instance.new('GetTextBoundsParams')
+   q.Text=text;q.Font=label.FontFace;q.Size=label.TextSize;q.Width=width;q.RichText=label.RichText
+   local ok,b=pcall(function() return TextService:GetTextBoundsAsync(q) end)
+   if not ok or mine~=serial then return end
+   local pad=label:FindFirstChildOfClass('UIPadding')
+   local px=pad and pad.PaddingLeft.Offset+pad.PaddingRight.Offset or 0
+   local py=pad and pad.PaddingTop.Offset+pad.PaddingBottom.Offset or 0
+   label.Size=UDim2.fromOffset(math.ceil(b.X)+px+2,math.ceil(b.Y)+py)
+  end)
+ end
+ label:GetPropertyChangedSignal('Text'):Connect(fit)
+ fit()
+ return label
+end
 -- A vivid surface: the paper mesh gradient multiplied into `color`, so a
 -- strong colour still has the mesh's soft shifts in it.
 function F.vivid(parent,color,still)

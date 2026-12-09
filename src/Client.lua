@@ -581,10 +581,14 @@ for _,c in ipairs(toast:GetChildren()) do if c~=notice then c:Destroy() end end
 notice.FontFace=U.flat.HEAVY;notice.TextSize=20;notice.TextColor3=Color3.new(1,1,1);U.flat.outline(notice,2)
 -- (Playtest, Dec 9: the white words ran into the shop names behind them.
 -- On a glass tag that hugs them, as words on the world are since Dec 7.)
-notice.AnchorPoint=Vector2.new(.5,0);notice.Position=UDim2.new(.5,0,0,6);notice.Size=UDim2.fromOffset(0,0)
-notice.AutomaticSize=Enum.AutomaticSize.XY;notice.TextWrapped=true
+-- (Its holder centres it and grows with it: the frame's layout pins the
+-- holder at 50 px, which had cut a second line.)
+notice.TextWrapped=true
+U.flat.new('UIListLayout',toast,{HorizontalAlignment=Enum.HorizontalAlignment.Center,VerticalAlignment=Enum.VerticalAlignment.Top,SortOrder=Enum.SortOrder.LayoutOrder})
+U.flat.new('UIPadding',toast,{PaddingTop=UDim.new(0,6)})
+toast.AutomaticSize=Enum.AutomaticSize.Y
 U.flat.tag(notice)
-U.flat.new('UISizeConstraint',notice,{MaxSize=Vector2.new(392,math.huge)})
+U.flat.fitTag(notice,380)
 -- Grow with the text: a two-line notice lost its second line in the fixed 50 px.
 notice:GetPropertyChangedSignal('TextBounds'):Connect(function()
  toast.Size=UDim2.fromOffset(420,math.max(50,math.ceil(notice.TextBounds.Y)+16))

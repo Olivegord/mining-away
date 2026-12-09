@@ -476,12 +476,13 @@ function V.start(o: any)
   local bubble=Flat.new('BillboardGui',root,{Name='Bubble',Size=UDim2.fromOffset(320,140),StudsOffset=Vector3.new(0,RF.top(site.rock)+3.8,0),
    AlwaysOnTop=false,LightInfluence=0,MaxDistance=V.BUBBLE_FAR,Enabled=false,ResetOnSpawn=false})
   -- (Playtest, Dec 9: the glass was sized from a guess at the font, so a
-  -- second line ran out of it. The words are their own glass now, grown by
-  -- the engine round the text and wrapped at 300.)
-  local words=Flat.label(bubble,'',22,V.INK,{Name='Words',AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,0),Size=UDim2.fromOffset(0,0),
-   AutomaticSize=Enum.AutomaticSize.XY,TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Bottom})
+  -- second line ran out of it. The words are their own glass now, measured
+  -- in their real font and wrapped at 290 (Flat.fitTag); a list layout
+  -- keeps them centred at the bubble's foot.)
+  Flat.new('UIListLayout',bubble,{HorizontalAlignment=Enum.HorizontalAlignment.Center,VerticalAlignment=Enum.VerticalAlignment.Bottom,SortOrder=Enum.SortOrder.LayoutOrder})
+  local words=Flat.label(bubble,'',22,V.INK,{Name='Words',Size=UDim2.fromOffset(0,0),TextWrapped=true})
   Flat.tag(words,{alpha=.25})
-  Flat.new('UISizeConstraint',words,{MaxSize=Vector2.new(300,math.huge)})
+  Flat.fitTag(words,290)
   r.bubble,r.words=bubble,words
   model.Parent=folder
   table.insert(self.rocks,r);self.byId[site.rock.id]=r
