@@ -129,18 +129,32 @@ D.MAX_ROCK_DROPS=4
 -- and out, shrinking a little (to 1-RUBBLE_SHRINK_BY of its size) and
 -- sinking the rest of its height (rubbleSink), so its top meets the rock just
 -- as its life ends. It goes the way a stone sinks into mud, not a pop.)
+-- (Owner, Dec 8: "rocks shrinking SUCKS. they go away too fast and all at
+-- the same time. find a better solution where there is actually
+-- permanance. let rocks pile up and stuff". RUBBLE_KEEP: a pile lies until
+-- it is vacuumed, with no life of its own (pileLife gives RUBBLE_FOREVER).
+-- Only a player with more than RUBBLE_PILES piles lying loses one, the
+-- oldest, and its pieces go one after another over RUBBLE_SPREAD seconds,
+-- each settling in over RUBBLE_SHRINK. Resting pieces are solid to falling
+-- ones (DigCubeView V.PILE_UP), so new rubble lands on old and heaps up.
+-- The lives below are the Dec 6 rule, used only with RUBBLE_KEEP off.)
+D.RUBBLE_KEEP=true
+D.RUBBLE_FOREVER=1e6 -- a kept pile's Life, seconds (about eleven days)
+D.RUBBLE_SPREAD=8 -- seconds over which a retired pile's pieces start to go
 D.RUBBLE_LIFE=90 -- the longest a pile lies
 D.RUBBLE_LIFE_MIN=8 -- the shortest a piece lies (its last RUBBLE_SHRINK settling in)
 D.RUBBLE_PILE_MIN=14 -- the shortest a pile lies
 D.RUBBLE_SHRINK=4.5 -- seconds a piece takes to settle into the ground at the end of its life
 D.RUBBLE_SHRINK_BY=.45 -- how much of its size a piece loses as it settles in (the rest sinks)
-D.RUBBLE_PILES=60 -- piles one player can have lying
+D.RUBBLE_PILES=160 -- piles one player can have lying (Dec 8: was 60, when piles went on their own)
 -- (Seen in play, Dec 7: 1,270 pieces of rock sank away against 18 vacuumed,
 -- most of it cut by a miner while nobody vacuumed. Rock goes into the bag
 -- only by a vacuum, yours or a vacuum drone's (owner, Nov 24), so with this
 -- many piles of yours lying the crew follows you instead of cutting more,
 -- and goes back to work as soon as some are taken: Server scene.digPick.)
-D.RUBBLE_WAIT=30 -- (half the RUBBLE_PILES cap)
+-- (Dec 8: piles now lie until vacuumed, so the crew waits on you or a
+-- vacuum drone; 40 lets a good heap build first.)
+D.RUBBLE_WAIT=40
 -- How far through settling in a piece is: 0 at rest, 1 gone (eased in and out).
 function D.rubbleSettle(age: number,life: number?): number
  local l=life or D.RUBBLE_LIFE
@@ -158,6 +172,7 @@ function D.rubbleSink(age: number,life: number?): number
 end
 -- u: a random 0..1. Most piles and pieces go early, a few lie a long time.
 function D.pileLife(u: number): number
+ if D.RUBBLE_KEEP then return D.RUBBLE_FOREVER end
  return D.RUBBLE_PILE_MIN+(D.RUBBLE_LIFE-D.RUBBLE_PILE_MIN)*u^1.5
 end
 function D.pieceLife(pile: number,u: number): number

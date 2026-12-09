@@ -5593,7 +5593,7 @@ function scene.rubbleLying(p)
  if now<(p.lyingAt or 0) then return p.lyingN or 0 end
  local n=0
  for _,dust in ipairs(scene.digField and scene.digField.dust or {}) do
-  if dust.p==p and (dust.units or 0)>0 and dust.expires>now+DigCube.RUBBLE_SHRINK+.5 then n+=1 end
+  if dust.p==p and (dust.units or 0)>0 and not dust.retired and dust.expires>now+DigCube.RUBBLE_SHRINK+.5 then n+=1 end
  end
  p.lyingAt=now+.5;p.lyingN=n
  return n
@@ -8563,14 +8563,18 @@ function scene.digRock(p,owner,ids,count,position,collect,dig)
  do
   local mine,oldest=0,nil
   for _,d in ipairs(scene.digField.dust) do
-   if d.p==p and d.expires>now+DigCube.RUBBLE_SHRINK+.5 then
+   if d.p==p and not d.retired and d.expires>now+DigCube.RUBBLE_SHRINK+.5 then
     mine+=1
     if not oldest or d.born<oldest.born then oldest=d end
    end
   end
   if mine>DigCube.RUBBLE_PILES and oldest then
-   oldest.expires=now+DigCube.RUBBLE_SHRINK+.3
-   if oldest.part.Parent then oldest.part:SetAttribute('Life',oldest.expires-oldest.born) end
+   -- (Dec 8: its pieces go one after another over RUBBLE_SPREAD, each
+   -- settling in over RUBBLE_SHRINK; the pile goes after the last.)
+   local endAt=now+DigCube.RUBBLE_SHRINK+DigCube.RUBBLE_SPREAD
+   oldest.retired=true
+   oldest.expires=endAt+.3
+   if oldest.part.Parent then oldest.part:SetAttribute('Life',endAt-oldest.born) end
   end
  end
  -- (What vacuumed rock no pile accounts for is worth: your newest pile's
