@@ -1,3 +1,12 @@
+## December 8 (bag bar, vacuum bonus, starter stock) — the old square bag bar; a much smaller streak bonus that flies in; the starter shells always on the shelf
+
+"make sure to get the old mining bar back! and make the bonus thingy from vacuuming much less and animate better. also make sure the shop is always stocked for the starter stuff"
+
+Read:
+- "The old mining bar" is the bag bar at the top, the bar mining fills, as it was before the Dec 7 soft kit: square, the rock running straight into the track, the count white and heavy with a full ink outline. Dec 7 had made it a pill with a gap and a tiny marker, and put the count on a glass tag. "Make sure" because the earlier "get the old large backback bar back" was read as its size only. The bag bar is the one exception to the soft kit's pill meters.
+- "The bonus thingy from vacuuming" is the vacuum streak's bonus paid into the bag when a streak ends. "Much less": a tenth to a quarter of the streak by tier (was 30% to 100%, raised by an agent on Dec 6, not by the owner). "Animate better": the flickering outlined block filled by fire is gone; "+N" in the streak's colour pops up where the counter was over you, curves up into the bar and pours in.
+- "Starter stuff" in the shop is the shells a new start buys in order after the Drone and Mining Shell (both already always there): the Vacuum Shell (Common) and the Seller Shell (Uncommon). They are on the shelf every round; the rarer shells are still rolled every ten minutes.
+
 ## December 8 (research station) — research is a hub building you drag formulas into; research shells come later; items are rarer; the shops stand together; locked shells are black shapes
 
 "lets overhaul research. so the research shell is just one thing you unlock later  the main use of research is after you find your first thing that cna be used for research, you unlock the research station in the hub. this has slots in a ui you open and you can drag in the researhc thing. on like a 5 min timer it generates that thing for you and then you cna take it and it goes into you inventory. this introduces some upgrades: make space for how many research items in the machine, and how many it can hold in the output   additionally make finding single use items in the world rarer   this means that the hub has a lot of buildings. but all the shops next to eachother and make sure this research stand has a large vial over it"
