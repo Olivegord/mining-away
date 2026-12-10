@@ -776,7 +776,7 @@ function V:buildParticles()
  self.layers.fireflies=emitter(self.around,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Top,Speed=NumberRange.new(.3,1.2),Lifetime=NumberRange.new(5,8),
   Size=ns({0,.12},{.5,.2},{1,.1}),Transparency=ns({0,1},{.15,.15},{.3,.7},{.45,.1},{.65,.6},{.8,.15},{1,1}),
   Color=ColorSequence.new(rgb(255,232,140),rgb(208,255,150)),LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(180,180),Drag=.6})
- self.RATES={dust={grit=360,veil=12,pebble=14},ion={ions=70},ash={ash=340,ember=10},rain={rain=650,splash=110},rime={glint=70,mist=6},aurora={glint=12}}
+ self.RATES={dust={grit=360,veil=12,pebble=14},ion={ions=70},ash={ash=340,ember=10},rain={rain=850,splash=130},rime={glint=70,mist=6},aurora={glint=12}}
  -- Each layer's own look, so the music can swell it and give it back.
  -- k: how much of the swell a layer takes (the big smoke veils barely).
  local K={motes=1,fireflies=1,glint=.6,ions=.6,ember=.6,ash=.4,grit=.25,pebble=.25,veil=.15,mist=.15,rain=0,splash=0} -- (rain never pulses: owner, "not distracting")
