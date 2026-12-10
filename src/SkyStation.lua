@@ -46,6 +46,7 @@ S.LIFT={glow=2.8,cam=2.8,rise=3.4,n=40,appear=1}
 -- catch one at a time in a random order; each glows for about `catch`
 -- seconds, then zips up the column on its own, each with a note a little
 -- higher than the last (`pitch0` to `pitch1`).
+S.FLOP={shoulder=1.1,hip=.8,neck=.45,waist=.35,elbow=.6,knee=.6,wrist=.4,ankle=.3}
 S.FLOAT={rise=3.2,ease=.35,spin0=.5,spin1=13,first=.4,catch=.55,pitch0=.9,pitch1=2.1}
 S.DRAIN=2 -- let go of the key and the charge ring drains this many times faster than it filled (S.padGlow)
 -- (Owner, Dec 6: "make the teleporters use a prompt you hold for, and not
@@ -994,6 +995,24 @@ function S.liftFx(D,localPlayer,opts)
     table.insert(joints,{joint=x,att=x.Attachment0,c0=x.Attachment0.CFrame,part=x.Attachment1.Parent,root=x.Attachment0.Parent==hr})
    end
   end
+  -- A ragdoll float now and then (owner, Dec 9: "add ragdoll in random
+  -- scenarios like the teleporter up animation"): about one lift in three,
+  -- chosen from the lift's own server time so every client agrees, your
+  -- limbs go limp and flail as you tumble, more as you spin faster
+  -- (S.FLOP: radians each joint swings, by its name).
+  local flop=math.floor(t0*100)%3==0
+  if flop then
+   for _,j in ipairs(joints) do
+    local name=(j.joint.Name or ''):lower()
+    for key,amp in pairs(S.FLOP) do if name:find(key) then j.flop=amp;j.fseed=math.random()*50;break end end
+   end
+  end
+  local function flopAt(j,t)
+   local k=math.clamp(t/L.glow,0,1)
+   local a=j.flop*(.35+.65*k)
+   local r=3+5*k
+   return CFrame.Angles(math.noise(t*r,j.fseed)*a*2,math.noise(j.fseed,t*r)*a,math.noise(t*r,j.fseed+9)*a*2)
+  end
   -- A joint's frame on its parent's side (C0, or Attachment0's CFrame).
   local function setJoint(j,cf)
    if not j.joint.Parent then return end
@@ -1083,6 +1102,7 @@ function S.liftFx(D,localPlayer,opts)
      local e=byPart[j.part]
      local a=amount*(e and e.live or 0)
      local base=(j.root and lift) and lift*j.c0 or j.c0
+     if flop and j.flop and lift then base=base*flopAt(j,t) end
      -- parts snap sideways and hold there a moment (most frames still)
      local step=math.floor(t*16)
      local seed=e and e.seed or 0

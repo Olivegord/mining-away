@@ -128,6 +128,7 @@ do
  if not ok then warn('[Roller] '..tostring(err)) end
  -- Marble swings and a ball to kick (Dec 8; Shops.Playthings).
  ok,err=pcall(Shops.Playthings.client,player,{parent=localFX})
+ pcall(Shops.Playthings.flopper,player,function(reason) command:FireServer('Flop',{why=reason}) end)
  if not ok then warn('[Playthings] '..tostring(err)) end
  -- The sky station (Dec 3): freefall and a parachute; space up top; your pad lights as it lifts you.
  if DigCubeView.DigCube.HUB_GROUND_R<=0 then

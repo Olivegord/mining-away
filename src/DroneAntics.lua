@@ -41,6 +41,13 @@ A.HOP={after=4,gap=1.35,h=1.8,time=.5,first=.1,ripple=.045,most=.9}
 A.SAG={drop=.95,k=20,z=.35,bob=.14,hz=.85,tilt=-.07}
 
 local DUST=Color3.fromRGB(222,212,194)
+-- The shake-off (owner, Dec 9: "rain is good"; the game's wet weather is
+-- its fronts): when a rock storm, ashfall or rime haze clears, each drone
+-- that was out in it (past the dome, SAFE) shakes it off like a dog, a
+-- little after the sky clears (WAIT, its own moment in it), FOR seconds,
+-- throwing off grit in the front's colour.
+A.SHAKE={FOR=1.1,WAIT={.4,3.5},HZ=13,ROLL=.5,TWIST=.25,SPRAY={dust=Color3.fromRGB(158,136,112),ash=Color3.fromRGB(96,92,96),rime=Color3.fromRGB(226,238,250)}}
+local weather={kind=nil,ending=nil,home=nil,safe=78,cleared=nil}
 local live={} -- rec -> {a=antics, pos, owner, t}
 local jumps={} -- userId -> {vy, last, count, hop={at,origin}}
 
@@ -78,6 +85,23 @@ local function puff(parent,at,dir)
  Debris:AddItem(p,1.6)
 end
 
+-- Grit thrown off all round (the shake-off).
+local function spray(parent,at,color,n)
+ local p=Instance.new('Part')
+ p.Name='ShakeOff';p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+ p.Transparency=1;p.Size=Vector3.one*1.6;p.CFrame=CFrame.new(at)
+ local e=Instance.new('ParticleEmitter')
+ e.Rate=0;e.Shape=Enum.ParticleEmitterShape.Sphere;e.ShapeStyle=Enum.ParticleEmitterShapeStyle.Surface
+ e.Speed=NumberRange.new(9,16);e.Drag=2.5;e.Acceleration=Vector3.new(0,-34,0)
+ e.Lifetime=NumberRange.new(.45,.8);e.Color=ColorSequence.new(color);e.LightInfluence=.8
+ e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.22),NumberSequenceKeypoint.new(1,.08)})
+ e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.7,.2),NumberSequenceKeypoint.new(1,1)})
+ e.Parent=p
+ p.Parent=parent or workspace
+ e:Emit(n)
+ Debris:AddItem(p,1.2)
+end
+
 -- Knock two drones apart (both see it; one bonk).
 local function bump(a,b,pa,pb,now,audio)
  local away=Vector3.new(pa.X-pb.X,0,pa.Z-pb.Z)
@@ -113,6 +137,20 @@ function A.watchJumps(now)
  end
  for id in pairs(jumps) do
   if not Players:GetPlayerByUserId(id) then jumps[id]=nil end
+ end
+ -- the weather: when a dusty front ends, its shake-off is due (A.SHAKE)
+ local raw=workspace:GetAttribute('MA_Weather')
+ if raw~=weather.raw then
+  weather.raw=raw
+  local ok,w=pcall(function() return game:GetService('HttpService'):JSONDecode(raw) end)
+  if ok and type(w)=='table' and A.SHAKE.SPRAY[w.kind] and type(w.ending)=='number' then
+   weather.kind=w.kind;weather.ending=w.ending;weather.safe=tonumber(w.safe) or 78
+   weather.live=workspace:GetServerTimeNow()<w.ending -- (seen while it blew, not joined after)
+   weather.home=Vector3.new(tonumber(w.hx) or 0,tonumber(w.hy) or 0,tonumber(w.hz) or 0)
+  end
+ end
+ if weather.kind and weather.live and workspace:GetServerTimeNow()>=weather.ending and weather.cleared~=weather.ending then
+  weather.cleared=weather.ending;weather.clearedKind=weather.kind
  end
 end
 
@@ -181,6 +219,32 @@ function A.pose(rec,owner,pose,now,dt,audio,opts)
    end
   end
  end
+ -- the shake-off after a dusty front (A.SHAKE)
+ local roll,twist=0,0
+ if weather.cleared and a.shookFor~=weather.cleared then
+  a.shookFor=weather.cleared
+  local home=weather.home
+  if opts.calm and home and Vector3.new(pos.X-home.X,0,pos.Z-home.Z).Magnitude>weather.safe then
+   a.shake={at=now+rnd(A.SHAKE.WAIT[1],A.SHAKE.WAIT[2]),color=A.SHAKE.SPRAY[weather.clearedKind] or DUST}
+  end
+ end
+ if a.shake then
+  local K=A.SHAKE
+  local e=now-a.shake.at
+  if e>=K.FOR then a.shake=nil
+  elseif e>=0 then
+   local env=math.sin(math.pi*e/K.FOR)
+   roll=math.sin(e*K.HZ*2*math.pi)*K.ROLL*env
+   twist=math.sin(e*K.HZ*2*math.pi+1.2)*K.TWIST*env
+   for i,at in ipairs({.25,.5,.75}) do
+    if e>=at*K.FOR and not a.shake[i] then
+     a.shake[i]=true
+     spray(opts.fx,pos,a.shake.color,10)
+     if i==1 then play(audio,'gravel_clink',pos,{level=.35,pitch=1.7});play(audio,'flag_swish',pos,{level=.35,pitch=2}) end
+    end
+   end
+  end
+ end
  -- the hop: copying its player's jump, from the fourth in a row
  local j=jumps[owner]
  if j and j.hop and j.hop.at~=a.hopSeen then
@@ -223,8 +287,8 @@ function A.pose(rec,owner,pose,now,dt,audio,opts)
  local out=pose
  local move=a.off+Vector3.yAxis*lift
  if move.Magnitude>1e-4 then out=CFrame.new(move)*out end
- local rx,rz=a.rot.X+tilt,a.rot.Z
- if math.abs(rx)+math.abs(rz)>1e-4 then out*=CFrame.Angles(rx,0,rz) end
+ local rx,rz=a.rot.X+tilt,a.rot.Z+roll
+ if math.abs(rx)+math.abs(rz)+math.abs(twist)>1e-4 then out*=CFrame.Angles(rx,twist,rz) end
  return out
 end
 

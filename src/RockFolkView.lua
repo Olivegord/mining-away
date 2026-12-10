@@ -333,6 +333,126 @@ function V.build(site: any,D: any,cf: CFrame): (Model,any)
 end
 
 ------------------------------------------------------------------ view
+------------------------------------------------------------------ alive
+-- (Owner, Dec 9: "rock folk animation is a great idea. they should be VERY
+-- expressive even without talking and seem alive".) A small mind for each
+-- rock, drawn on this client only, all in its float, its lean and its eyes
+-- (the eye meshes move in their sockets and widen, narrow and droop):
+--  * alone, it glances about: the eyes dart first and the body follows a
+--    little, sometimes up at the sky;
+--  * you come near (NOTICE): a beat, then a double take: eyes wide, a hop,
+--    leaning back; then it watches you, eyes leading the body;
+--  * you stand still in front of it (TILT_AFTER): it tilts its head, one
+--    way and then the other the next time, like a curious dog;
+--  * it has a quest for you (or yours is done) and you are close (EXCITE):
+--    it can't keep still, little bounces and a wiggle;
+--  * you rush at it (FLINCH_SPEED within FLINCH_R): it flinches back;
+--  * you jump near it (COPY_R): it hops too, a beat later;
+--  * you leave (LEAVE): it droops, eyes half shut, and watches you go;
+--  * nobody about for DOZE seconds: it dozes, eyes shut, floating low and
+--    slow, and wakes with a start when someone comes;
+--  * talking: it chatters up and down as its words type out; thanked
+--    (a turn-in), squinting happy eyes and a few hops.
+V.ALIVE={NOTICE=55,LEAVE=75,ALONE=120,DOZE=25,TILT_AFTER=2.2,TILT=.26,EXCITE=40,FLINCH_SPEED=20,FLINCH_R=16,COPY_R=40,HAPPY=2.6}
+local function rnd(a: number,b: number): number return a+math.random()*(b-a) end
+local function ease(x: number,want: number,rate: number,dt: number): number return x+(want-x)*(1-math.exp(-rate*dt)) end
+-- One frame of a rock's mind: sets r.mind (its pose bits) and r.eyeX,
+-- r.eyeY (eye scale); moves the eyes in their sockets. me, vel: you.
+function V.alive(r: any,t: number,dt: number,me: Vector3?,vel: Vector3?)
+ local A=V.ALIVE
+ local m=r.mind
+ if not m then
+  m={gx=0,gy=0,tx=0,ty=0,glanceAt=t+rnd(.5,2),wide=1,lid=1,pitch=0,roll=0,back=0,sink=0,yawAdd=0,doze=0,
+   seen=false,aloneSince=t,tiltSide=1,flinchAt=-1e9,lastVy=0,bounceAt=0,happyUntil=0}
+  r.mind=m
+ end
+ local s=r.site
+ local d=me and Vector3.new(me.X-s.x,0,me.Z-s.z).Magnitude or math.huge
+ local wide,lid,pitch,roll,back,sink,yawAdd=1,1,0,0,0,0,0
+ -- you come and go
+ if d<A.ALONE then m.aloneSince=t end
+ if not m.seen and d<A.NOTICE then
+  m.seen=true;m.noticeAt=t;m.startle=m.doze>.5 and 1.6 or 1;m.took=false
+ elseif m.seen and d>A.LEAVE then
+  m.seen=false;m.leftAt=t
+ end
+ local dozing=not m.seen and t-m.aloneSince>A.DOZE
+ m.doze=ease(m.doze,dozing and 1 or 0,dozing and .6 or 6,dt)
+ -- where its eyes go: you, or a glance about
+ local look=nil
+ local since=m.noticeAt and t-m.noticeAt or 99
+ if me and (m.seen and since>.4 or (m.leftAt and t-m.leftAt<4.5)) then look=me+Vector3.yAxis*1.5 end
+ if look then
+  local v=r.root.CFrame:PointToObjectSpace(look)
+  local ahead=math.max(2,-v.Z)
+  m.tx=math.clamp(v.X/ahead*1.6,-1,1);m.ty=math.clamp(v.Y/ahead*1.6,-1,1)
+ elseif t>=m.glanceAt then
+  m.glanceAt=t+rnd(1.2,3.6)
+  if math.random()<.22 then m.tx,m.ty=rnd(-.3,.3),.85 else m.tx,m.ty=rnd(-.95,.95),rnd(-.45,.5) end
+ end
+ if not look and m.doze<.5 then yawAdd=m.tx*.28 end
+ -- the double take
+ if m.seen and since>.4 and since<1.6 then
+  local k=1-(since-.4)/1.2
+  wide*=1+.5*k*m.startle;pitch+=.2*k*m.startle
+  if not m.took then m.took=true;r.hop=math.max(r.hop,.9*m.startle) end
+ end
+ -- a curious tilt while you stand still in front of it
+ local speed=vel and Vector3.new(vel.X,0,vel.Z).Magnitude or 0
+ if m.seen and d<26 and speed<1.5 and since>1.6 then
+  m.stillSince=m.stillSince or t
+  if t-m.stillSince>A.TILT_AFTER then
+   if not m.tilting then m.tilting=true;m.tiltSide=-m.tiltSide end
+   roll+=A.TILT*m.tiltSide;wide*=1.12
+  end
+ else m.stillSince=nil;m.tilting=false end
+ -- a quest for you: it can't keep still
+ if (r.mood=='new' or r.mood=='ready') and d<A.EXCITE and m.seen then
+  if t>=m.bounceAt then m.bounceAt=t+.72;r.hop=math.max(r.hop,.32) end
+  roll+=math.sin(t*8.5)*.07;wide*=1.14
+ end
+ -- you rush at it: a flinch
+ if me and vel and d<A.FLINCH_R and t-m.flinchAt>3 then
+  local to=Vector3.new(s.x-me.X,0,s.z-me.Z)
+  if to.Magnitude>.1 and vel:Dot(to.Unit)>A.FLINCH_SPEED then m.flinchAt=t end
+ end
+ local fl=t-m.flinchAt
+ if fl<.9 then local k=math.sin(math.pi*fl/.9);pitch+=.32*k;back+=1.3*k;wide*=1+.5*k end
+ -- you jump: it hops too, a beat later
+ if vel and d<A.COPY_R then
+  if vel.Y>16 and m.lastVy<=8 then m.copyAt=t+.3 end
+  m.lastVy=vel.Y
+ end
+ if m.copyAt and t>=m.copyAt then m.copyAt=nil;r.hop=math.max(r.hop,.8) end
+ -- you leave: it droops
+ if m.leftAt and t-m.leftAt<4.5 and not m.seen then
+  local k=math.min(1,(t-m.leftAt)/.6)*math.min(1,(4.5-(t-m.leftAt))/1)
+  sink-=.5*k;pitch-=.16*k;lid*=1-.45*k
+ end
+ -- thanked: happy squints and hops
+ if r.spin and r.spin~=m.spinSeen then m.spinSeen=r.spin;m.happyUntil=t+A.HAPPY;m.happyHop=t+.9 end
+ if t<m.happyUntil then
+  lid*=.45;m.ty=.5
+  if t>=m.happyHop then m.happyHop=t+.5;r.hop=math.max(r.hop,.5) end
+ end
+ -- talking: it chatters as the words type out
+ if r.bubble.Enabled and r.words.MaxVisibleGraphemes~=-1 then sink+=math.abs(math.sin(t*15))*.12;pitch+=math.sin(t*15)*.03 end
+ -- asleep
+ sink-=.6*m.doze;lid*=1-.88*m.doze;roll+=math.sin(t*.45+r.phase)*.06*m.doze
+ -- smooth it all
+ m.gx=ease(m.gx,m.tx,22,dt);m.gy=ease(m.gy,m.ty,22,dt)
+ m.wide=ease(m.wide,wide,9,dt);m.lid=ease(m.lid,lid,m.doze>.3 and 2 or 10,dt)
+ m.pitch=ease(m.pitch,pitch,7,dt);m.roll=ease(m.roll,roll,5,dt);m.back=ease(m.back,back,8,dt)
+ m.sink=ease(m.sink,sink,6,dt);m.yawAdd=ease(m.yawAdd,yawAdd,2.2,dt)
+ r.eyeX,r.eyeY=m.wide,m.wide*m.lid
+ for _,mesh in ipairs(r.eyes) do
+  local part=mesh.Parent
+  if part and part:IsA('BasePart') then
+   mesh.Offset=Vector3.new(m.gx*part.Size.X*.38,m.gy*part.Size.Y*.3,0)
+  end
+ end
+end
+
 function V.start(o: any)
  local player=o.player or Players.LocalPlayer
  local D=o.dig
@@ -567,15 +687,22 @@ function V.start(o: any)
     local u=(t-r.spin)/.9
     if u>=1 then r.spin=nil else spin=math.pi*2*(1-(1-u)^3) end
    end
-   local bob=math.sin(t*1.1+r.phase)*.35
+   -- its mind (V.alive): where it looks, how it leans, how open its eyes are
+   V.alive(r,t,dt,me,hr and hr.AssemblyLinearVelocity)
+   local mind=r.mind
+   local doze=mind.doze
+   local bob=math.sin(t*(1.1-.5*doze)+r.phase)*(.35+.15*doze)
    local tip=CFrame.Angles(math.sin(t*.8+r.phase)*.05,0,math.sin(t*.63+r.phase)*.045)
-   r.root.CFrame=CFrame.new(s.x,s.y+bob+r.hopY,s.z)*CFrame.Angles(0,r.yaw+spin,0)*tip
-   -- blink
-   if t>=r.blinkAt then
-    local shut=t-r.blinkAt<.11
-    for _,m in ipairs(r.eyes) do m.Scale=Vector3.new(1,shut and .12 or 1,1) end
-    if not shut then r.blinkAt=t+2.5+((r.phase*977+t*13)%1)*4 end
+   r.root.CFrame=CFrame.new(s.x,s.y+bob+r.hopY+mind.sink,s.z)*CFrame.Angles(0,r.yaw+spin+mind.yawAdd,0)
+    *CFrame.new(0,0,mind.back)*CFrame.Angles(mind.pitch,0,mind.roll)*tip
+   -- blink (now and then a double; not while it dozes)
+   local shut=false
+   if t>=r.blinkAt and doze<.5 then
+    local e=t-r.blinkAt
+    shut=e<.11 or (r.double and e>.2 and e<.31)
+    if e>(r.double and .31 or .11) then r.double=math.random()<.25;r.blinkAt=t+2.5+((r.phase*977+t*13)%1)*4 end
    end
+   for _,m in ipairs(r.eyes) do m.Scale=Vector3.new(r.eyeX or 1,(r.eyeY or 1)*(shut and .12 or 1),1) end
    -- the words
    if r.bubble.Enabled then
     local shown=math.floor((t-(r.sayAt or t))*V.TYPE_RATE)

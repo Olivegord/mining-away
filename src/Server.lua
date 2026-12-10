@@ -4248,7 +4248,7 @@ do
  -- swing sets and a ball to kick at a broken goal, clear of the spires.
  if scene.map then
   local spires=F.spires
-  local ok,made=pcall(Shops.Playthings.serve,{parent=scene.map,D=DigCube,avoid=function(x,z)
+  local ok,made=pcall(Shops.Playthings.serve,{parent=scene.map,D=DigCube,drones=function() return drones end,avoid=function(x,z)
    for _,r in ipairs(spires) do
     if x>r[1]-Shops.Playthings.CLEAR and x<r[3]+Shops.Playthings.CLEAR and z>r[2]-Shops.Playthings.CLEAR and z<r[4]+Shops.Playthings.CLEAR then return true end
    end
@@ -11298,6 +11298,18 @@ local function commandPlayer(pl: any,action: any,payload: any)
   if t-(p.rubbleAt or 0)<1/30 then return end
   p.rubbleAt=t
   scene.digCollectRubble(p,payload);return
+ end
+ -- A landing that flops you (owner, Dec 9: ragdoll now and then;
+ -- Shops.Playthings.ragdoll). The client picks the moment; at most one each
+ -- Playthings.FLOP.GAP seconds.
+ if action=='Flop' then
+  local t=os.clock()
+  local ch=p.player.Character
+  if ch and characterRoot(p) and t-(p.flopAt or 0)>=Shops.Playthings.FLOP.GAP-1 then
+   p.flopAt=t
+   pcall(Shops.Playthings.ragdoll,ch,Shops.Playthings.FLOP.FOR)
+  end
+  return
  end
  -- The geode rope's press and release, never turned away either (a lost
  -- release would leave you pulling).

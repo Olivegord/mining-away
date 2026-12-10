@@ -67,6 +67,16 @@ P.KICK={WIND=.38,HOLD=.14,STRIKE=.07,STOP=.06,FOLLOW=.36,SPEED=58,LIFT=115,SPIN=
 -- The goal: DIST studs from the ball's home, W wide, H high; RESET seconds
 -- after a goal the ball is home again.
 P.GOAL={DIST=30,W=12,H=6.5,POST=1.3,RESET=3}
+-- Drones play with a ball left alone (owner, Dec 9: "the drones kicking the
+-- socer ball if you leave it alone is a great idea"). When nobody has kicked
+-- it for QUIET seconds and it lies still near home (HOME studs), a drone
+-- following its player within REACH of it now and then (every EVERY
+-- seconds, at random) darts in and bonks it: DART seconds to reach it, then
+-- SPEED along the ground and LIFT up, toward the goal GOAL of the time.
+-- It chases it a little (CHASE seconds, at most CHASE_R studs off its own
+-- spot) and gives up. Server picks and pushes; every client draws the dart
+-- (P.dronePose) from the ball's NudgeAt, NudgeDrone, NudgeFrom, NudgeDir.
+P.NUDGE={QUIET=6,HOME=45,REACH=30,EVERY={4,9},DART=.55,SPEED={14,26},LIFT={12,26},GOAL=.55,CHASE=1.1,CHASE_R=9,BACK=.9}
 P.SOUND={THUMP='9118598279',EARTH='9113806729',WHOOSH='12222200',CHIME='9125869138'}
 local DUST='rbxasset://textures/particles/smoke_main.dds'
 -- Your drones on a swing (owner, Dec 8: "your drones should swing with you
@@ -85,6 +95,15 @@ local DUST='rbxasset://textures/particles/smoke_main.dds'
 -- P.dronePose.
 P.FOLLOW={FIRST=.35,STEP=.22,MAX=1.4,KEEP=2.5}
 P.DIZZY={FOR=4,LEAST=.45,CIRCLE=1.1,RATE=5.5,TILT=.5,DROOP=.7,SPIN=9,SING=.9}
+-- A passenger (owner, Dec 9: "swing passenger is good if you stay for a
+-- while"): ride AFTER seconds with the other seat of your set empty and your
+-- first drone flies over (FLY seconds) and sits on it, and that swing works
+-- itself up to HIGH of the most a swing goes (RATE: how quickly, both ways),
+-- LAG seconds out of time with yours. Drawn on every client from the
+-- swing's Rider and Since; the seat's own motion is drawn here.
+P.PASSENGER={AFTER=8,FLY=1.3,HIGH=.8,RATE=.3,LAG=.55,OFF=.8,SIT=1.65}
+P.passenger={} -- [userId] = {cf (the empty seat now), since (server time it began)}
+P.nudges={}    -- [drone id] = {at (server time of the bonk), from, dir, ball}
 P.riding={} -- [userId] = the swing they are on (client, kept by P.client)
 P.trail={}  -- [userId] = where they have been while riding: {t, p}
 P.dizzy={}  -- [userId] = {at, len, k}: they just got off
@@ -149,7 +168,67 @@ end
 -- d: the client's drone record (kept: its phase, whether it has beeped);
 -- nap: DroneNap (its Moods.play sings the dizzy beep).
 local DIZZY_STATES={Follow=true,Idle=true,Return=true}
+local function smooth(x) x=math.clamp(x,0,1);return x*x*(3-2*x) end
+-- A drone's dart at a ball it bonks (P.NUDGE): a little draw back, in, the
+-- bonk, a short chase after it, and back to where it should be.
+local function nudgePose(source,d,pose)
+ local id=tostring(source:GetAttribute('DroneId') or '')
+ local n=P.nudges[id]
+ if not n then return pose end
+ local N=P.NUDGE
+ local e=workspace:GetServerTimeNow()-(n.at-N.DART)
+ if e<0 then return pose end
+ if e>N.DART+N.CHASE+N.BACK then P.nudges[id]=nil;return pose end
+ local base=pose.Position
+ if (base-n.from).Magnitude>40 then return pose end
+ local function clampNear(x)
+  local off=x-base
+  if off.Magnitude>N.CHASE_R then off=off.Unit*N.CHASE_R end
+  return base+off
+ end
+ local at
+ if e<N.DART then
+  local u=e/N.DART
+  local contact=n.from-n.dir*(P.BALL.D/2+1.3)+Vector3.yAxis*.3
+  if u<.3 then at=base-n.dir*.9*math.sin(math.pi*u/.3*.5)
+  else local k=(u-.3)/.7;at=(base-n.dir*.9):Lerp(contact,k*k*k) end
+ elseif e<N.DART+N.CHASE then
+  local ball=n.ball
+  local target=ball and ball.Parent and ball.Position-n.dir*2.6+Vector3.yAxis*1.2 or n.from
+  at=clampNear(target)
+  n.last=at
+ else
+  at=(n.last or base):Lerp(base,smooth((e-N.DART-N.CHASE)/N.BACK))
+ end
+ -- nose down into the dart, wobbling after the bonk
+ local lean=e<N.DART and -.35*smooth(e/N.DART) or math.sin((e-N.DART)*14)*.25*math.max(0,1-(e-N.DART)/1.2)
+ local axis=Vector3.yAxis:Cross(n.dir)
+ local rot=axis.Magnitude>.01 and CFrame.fromAxisAngle(axis.Unit,-lean) or CFrame.identity
+ return CFrame.new(at)*rot*pose.Rotation
+end
+-- Your first drone on the empty seat beside you (P.PASSENGER).
+local function passengerPose(source,d,pose,state)
+ local Q=P.PASSENGER
+ local p=state=='Follow' and source:GetAttribute('FormationSlot')==1 and P.passenger[source:GetAttribute('Owner') or 0]
+ if p then
+  local sit=p.cf*CFrame.new(0,Q.SIT,0)
+  local w=smooth((workspace:GetServerTimeNow()-p.since)/Q.FLY)
+  d.passLast=sit;d.passOff=nil
+  -- (a hop in the air on the way over)
+  local hop=Vector3.yAxis*math.sin(math.pi*w)*2.5
+  return pose:Lerp(sit,w)+hop
+ end
+ if d.passLast then
+  d.passOff=d.passOff or os.clock()
+  local w=1-smooth((os.clock()-d.passOff)/Q.OFF)
+  if w<=0 then d.passLast=nil;d.passOff=nil;return pose end
+  return pose:Lerp(d.passLast,w)
+ end
+ return pose
+end
 function P.dronePose(source,d,pose,state,nap,audio)
+ if d then pose=passengerPose(source,d,pose,state) end
+ if next(P.nudges) then pose=nudgePose(source,d,pose) end
  local z=P.dizzy[source:GetAttribute('Owner') or 0]
  if not z or not DIZZY_STATES[state] then return pose end
  local e=os.clock()-z.at
@@ -423,7 +502,7 @@ function P.serve(ctx)
   if k.by~=player or t-k.at>3 or t-k.last<P.KICK.COOLDOWN then return end
   local hr=root(player)
   if not hr or (hr.Position-ball.Position).Magnitude>P.BALL.REACH then return end
-  k.last=t;k.by=nil
+  k.last=t;k.by=nil;k.lastKick=t;k.who=player.UserId
   -- (Set here too: if the ball had not yet become theirs, this is the kick;
   -- if it had, their own copy already flies the same way.)
   ball.AssemblyLinearVelocity=vel
@@ -448,12 +527,45 @@ function P.serve(ctx)
    end
    local goal=m:FindFirstChild('Goal')
    local mouth=goal and goal:GetAttribute('Mouth')
+   -- left alone: a drone close by now and then bonks it (P.NUDGE)
+   local N=P.NUDGE
+   if ctx.drones and home and not k.going and not (k.by and t-k.at<3) and t>=(k.nextNudge or 0) then
+    k.nextNudge=t+N.EVERY[1]+math.random()*(N.EVERY[2]-N.EVERY[1])
+    if t-(k.lastKick or -1e9)>N.QUIET and (pos-home).Magnitude<N.HOME and ball.AssemblyLinearVelocity.Magnitude<2 then
+     local near={}
+     local ok,list=pcall(ctx.drones)
+     for _,d in pairs(ok and list or {}) do
+      if d.hp and d.hp>0 and d.state=='Follow' and d.pos and Vector3.new(d.pos.X-pos.X,0,d.pos.Z-pos.Z).Magnitude<N.REACH then table.insert(near,d) end
+     end
+     if #near>0 then
+      local d=near[math.random(#near)]
+      local away=Vector3.new(pos.X-d.pos.X,0,pos.Z-d.pos.Z)
+      away=away.Magnitude>.1 and away.Unit or Vector3.xAxis
+      if typeof(mouth)=='CFrame' and math.random()<N.GOAL then
+       local to=Vector3.new(mouth.Position.X-pos.X,0,mouth.Position.Z-pos.Z)
+       if to.Magnitude>.1 then away=(to.Unit*.8+away*.2).Unit end
+      end
+      local a=(math.random()-.5)*.6
+      local dir=Vector3.new(away.X*math.cos(a)-away.Z*math.sin(a),0,away.X*math.sin(a)+away.Z*math.cos(a))
+      local hitAt=t+N.DART
+      m:SetAttribute('NudgeDrone',tostring(d.id));m:SetAttribute('NudgeFrom',pos);m:SetAttribute('NudgeDir',dir);m:SetAttribute('NudgeAt',hitAt)
+      task.delay(N.DART,function()
+       if not ball.Parent or (k.by and now()-k.at<3) then return end
+       pcall(function() ball:SetNetworkOwner(nil) end)
+       ball.AssemblyLinearVelocity=dir*(N.SPEED[1]+math.random()*(N.SPEED[2]-N.SPEED[1]))+Vector3.yAxis*(N.LIFT[1]+math.random()*(N.LIFT[2]-N.LIFT[1]))
+       ball.AssemblyAngularVelocity=Vector3.yAxis:Cross(dir)*8
+       k.last=now();k.who=d.owner
+       task.delay(3,function() if ball.Parent and not (k.by and now()-k.at<3) then pcall(function() ball:SetNetworkOwnershipAuto() end) end end)
+      end)
+     end
+    end
+   end
    if typeof(mouth)=='CFrame' then
     local l=mouth:PointToObjectSpace(pos)
     local inside=l.Z>.8 and math.abs(l.X)<P.GOAL.W/2-.4 and l.Y<P.GOAL.H and l.Y>-2
     if inside and not k.inside and not k.going and t-k.last<12 then
      k.going=true
-     goal:SetAttribute('GoalAt',t);goal:SetAttribute('GoalBy',m:GetAttribute('KickBy') or 0)
+     goal:SetAttribute('GoalAt',t);goal:SetAttribute('GoalBy',k.who or m:GetAttribute('KickBy') or 0)
      task.delay(P.GOAL.RESET,function()
       k.going=nil
       if ball.Parent then sendHome(m,ball);k.last=now() end
@@ -466,6 +578,97 @@ function P.serve(ctx)
  -- homes: where each ball rests ({x, z}); the server keeps the ground
  -- under them undug, so a ball sent home never drops into a pit.
  return {folder=folder,swings=swings,balls=balls,homes=homes}
+end
+
+------------------------------------------------------------------ ragdoll
+-- (Owner, Dec 9: "add ragdoll in random scenarios".) Now and then a landing
+-- throws you into a real ragdoll for a moment: you go limp, tumble and
+-- flop, then get up. Your own client asks (P.flopper: a hard landing by
+-- chance, or most landings after a swing flings you); the server swaps the
+-- body's joints for loose ball joints (P.ragdoll) so everyone sees the
+-- limbs flop; your client, which moves your body, lets it fall.
+-- FOR seconds limp. CHANCE by reason. FALL: how fast (studs/s down) a
+-- landing must be to count as hard. GAP: seconds before it can happen again.
+P.FLOP={FOR=1.7,FALL=78,GAP=6,CHANCE={swing=.6,fall=.35},CONE=70,TWIST=40,SPIN=9}
+-- Server: limp for `len` seconds. Marks the character's FlopUntil (server time).
+function P.ragdoll(character,len)
+ if not character or character:GetAttribute('FlopUntil') then return false end
+ local root=character:FindFirstChild('HumanoidRootPart')
+ local hum=character:FindFirstChildOfClass('Humanoid')
+ if not root or not hum or hum.Health<=0 then return false end
+ local made,off={},{}
+ local function joint(a0,a1)
+  local b=Instance.new('BallSocketConstraint');b.Name='Flop';b.Attachment0=a0;b.Attachment1=a1
+  b.LimitsEnabled=true;b.UpperAngle=P.FLOP.CONE;b.TwistLimitsEnabled=true
+  b.TwistLowerAngle=-P.FLOP.TWIST;b.TwistUpperAngle=P.FLOP.TWIST;b.Parent=a1.Parent
+  table.insert(made,b)
+ end
+ for _,x in ipairs(character:GetDescendants()) do
+  if x:IsA('Motor6D') and x.Enabled and x.Part0 and x.Part1 and x.Part0~=root and x.Part1~=root then
+   local a0=Instance.new('Attachment');a0.Name='FlopA';a0.CFrame=x.C0;a0.Parent=x.Part0
+   local a1=Instance.new('Attachment');a1.Name='FlopB';a1.CFrame=x.C1;a1.Parent=x.Part1
+   table.insert(made,a0);table.insert(made,a1)
+   joint(a0,a1);x.Enabled=false;table.insert(off,x)
+  elseif x:IsA('AnimationConstraint') and x.Enabled and x.Attachment0 and x.Attachment1
+   and x.Attachment0.Parent~=root and x.Attachment1.Parent~=root then
+   joint(x.Attachment0,x.Attachment1);x.Enabled=false;table.insert(off,x)
+  end
+ end
+ character:SetAttribute('FlopUntil',workspace:GetServerTimeNow()+len)
+ task.delay(len,function()
+  for _,x in ipairs(off) do if x.Parent then x.Enabled=true end end
+  for _,x in ipairs(made) do x:Destroy() end
+  if character.Parent then character:SetAttribute('FlopUntil',nil) end
+ end)
+ return true
+end
+-- Client: watch your own landings and ask for a flop (send(reason)); go
+-- limp while the server has you ragdolled. P.flungAt: when a swing last
+-- flung you (P.client's letGo).
+P.flungAt=-math.huge
+function P.flopper(player,send)
+ local function watch(character)
+  local hum=character:WaitForChild('Humanoid',10)
+  local root=character:WaitForChild('HumanoidRootPart',10)
+  if not (hum and root) or character~=player.Character then return end
+  local lastAt=-math.huge
+  local fallV=0
+  hum.StateChanged:Connect(function(_,new)
+   if new==Enum.HumanoidStateType.Landed then
+    local now=os.clock()
+    if now-lastAt<P.FLOP.GAP or character:GetAttribute('FlopUntil') then return end
+    local reason=(now-P.flungAt<5 and 'swing') or (fallV<-P.FLOP.FALL and 'fall') or nil
+    if reason and math.random()<P.FLOP.CHANCE[reason] then
+     lastAt=now;P.flungAt=-math.huge
+     send(reason)
+    end
+   end
+  end)
+  RunService.Heartbeat:Connect(function()
+   if root.Parent and hum:GetState()==Enum.HumanoidStateType.Freefall then fallV=root.AssemblyLinearVelocity.Y
+   elseif hum:GetState()~=Enum.HumanoidStateType.Landed then fallV=0 end
+  end)
+  -- limp while FlopUntil is set: physics, every part solid so it lands on
+  -- the ground, a tumble to start; then up again
+  local cans={}
+  character:GetAttributeChangedSignal('FlopUntil'):Connect(function()
+   if not character.Parent or hum.Health<=0 then return end
+   if character:GetAttribute('FlopUntil') then
+    for _,x in ipairs(character:GetDescendants()) do
+     if x:IsA('BasePart') and x~=root then cans[x]=x.CanCollide;x.CanCollide=true end
+    end
+    hum:ChangeState(Enum.HumanoidStateType.Physics)
+    local sp=P.FLOP.SPIN
+    root.AssemblyAngularVelocity+=Vector3.new((math.random()-.5)*sp,(math.random()-.5)*sp*.5,(math.random()-.5)*sp)
+   else
+    for x,c in pairs(cans) do if x.Parent then x.CanCollide=c end end
+    table.clear(cans)
+    hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+   end
+  end)
+ end
+ player.CharacterAdded:Connect(watch)
+ if player.Character then task.spawn(watch,player.Character) end
 end
 
 ------------------------------------------------------------------ client
@@ -585,6 +788,8 @@ function P.client(player,opts)
  ------------------------------------------------ swings
  local swingViews=setmetatable({},{__mode='k'})
  local lastRider=setmetatable({},{__mode='k'})
+ local passState={} -- [swing] = {amp, phase}: drawn with a drone on it
+ local lastClock=nil
  local function viewOf(sm)
   local v=swingViews[sm]
   if v then return v end
@@ -605,12 +810,26 @@ function P.client(player,opts)
   local t=workspace:GetServerTimeNow()
   local eye=camera.CFrame.Position
   local clock=os.clock()
+  local dt=math.clamp(clock-(lastClock or clock),0,.1);lastClock=clock
   table.clear(P.riding)
+  table.clear(P.passenger)
   for id,z in pairs(P.dizzy) do if clock-z.at>z.len then P.dizzy[id]=nil end end
+  local Q=P.PASSENGER
   for _,set in ipairs(f:GetChildren()) do
    if set:GetAttribute('Plaything')~='Swing' then continue end
-   for _,sm in ipairs(set:GetChildren()) do
-    if not sm:IsA('Model') then continue end
+   -- whose drone sits on which empty seat (P.PASSENGER)
+   local pass={}
+   local list={}
+   for _,sm in ipairs(set:GetChildren()) do if sm:IsA('Model') then table.insert(list,sm) end end
+   if #list==2 then
+    for i=1,2 do
+     local a,b=list[i],list[3-i]
+     local rider=a:GetAttribute('Rider') or 0
+     local since=(a:GetAttribute('Since') or 0)+Q.AFTER
+     if rider~=0 and (b:GetAttribute('Rider') or 0)==0 and t>=since then pass[b]={rider=rider,since=since,partner=a} end
+    end
+   end
+   for _,sm in ipairs(list) do
     -- who is on it; whoever just got off is dizzy (their drones are)
     local rider=sm:GetAttribute('Rider') or 0
     if rider~=0 then P.riding[rider]=sm end
@@ -624,8 +843,25 @@ function P.client(player,opts)
     end
     lastRider[sm]=rider
     local v=viewOf(sm)
+    -- (an empty seat with a drone on it swings up, out of time with yours)
+    local angle
+    local ps=pass[sm]
+    local st=passState[sm]
+    if ps or st then
+     if not st then st={amp=P.amp(0,sm:GetAttribute('Since'),sm:GetAttribute('From'),t),phase=sm:GetAttribute('Phase') or 0};passState[sm]=st end
+     if ps then st.phase=(ps.partner:GetAttribute('Phase') or 0)-Q.LAG end
+     local want=ps and P.SWING.MAX*Q.HIGH or P.SWING.IDLE
+     st.amp+=(want-st.amp)*(1-math.exp(-dt*Q.RATE))
+     angle=st.amp*P.wave(t+st.phase)
+     if not ps and math.abs(st.amp-P.SWING.IDLE)<.004 then passState[sm]=nil end
+    else angle=P.angle(sm,t) end
+    if v and ps then
+     for _,x in ipairs(v.parts) do
+      if x.p.Name=='Seat' then P.passenger[ps.rider]={cf=v.hang*CFrame.Angles(angle,0,0)*x.rest,since=ps.since} end
+     end
+    end
     if not v or (v.hang.Position-eye).Magnitude>P.SWING.NEAR then continue end
-    local turn=v.hang*CFrame.Angles(P.angle(sm,t),0,0)
+    local turn=v.hang*CFrame.Angles(angle,0,0)
     for _,x in ipairs(v.parts) do if x.p.Parent then x.p.CFrame=turn*x.rest end end
    end
   end
@@ -653,6 +889,7 @@ function P.client(player,opts)
    if humanoid.SeatPart then return end
    conn:Disconnect()
    root.AssemblyLinearVelocity=vel
+   P.flungAt=os.clock() -- (a landing now may flop: P.flopper)
    -- a puff where you land
    task.spawn(function()
     local t0=os.clock()
@@ -841,6 +1078,23 @@ function P.client(player,opts)
     seen[m]=s
    end
    s.trail.Enabled=ball.AssemblyLinearVelocity.Magnitude>22
+   -- a drone's bonk (P.NUDGE): its dart is drawn by P.dronePose; here the
+   -- tap and a little dust as it lands
+   local nudgeAt=m:GetAttribute('NudgeAt')
+   if nudgeAt~=s.nudge then
+    s.nudge=nudgeAt
+    local from,dir=m:GetAttribute('NudgeFrom'),m:GetAttribute('NudgeDir')
+    if type(nudgeAt)=='number' and typeof(from)=='Vector3' and typeof(dir)=='Vector3' and workspace:GetServerTimeNow()<nudgeAt+.5 then
+     P.nudges[tostring(m:GetAttribute('NudgeDrone') or '')]={at=nudgeAt,from=from,dir=dir,ball=ball}
+     s.tap=nudgeAt
+    end
+   end
+   if s.tap and workspace:GetServerTimeNow()>=s.tap then
+    s.tap=nil
+    local at=ball.Position
+    dustRing(at-Vector3.new(0,P.BALL.D*.45,0),6,7)
+    sound(P.SOUND.THUMP,at,.22,1.7)
+   end
    -- a hard landing (it falls heavy, P.BALL.GRAVITY): a puff and a soft thump
    local vy=ball.AssemblyLinearVelocity.Y
    if (s.vy or 0)<-45 and vy>-8 and os.clock()-(s.landed or 0)>.2 then
