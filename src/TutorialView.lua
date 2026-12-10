@@ -78,11 +78,16 @@ T.BUILDINGS={
  {interaction='StoreAdvanced',kiosk='AdvancedKiosk',opens=99,store='Advanced'},
  {interaction='StoreExpert',kiosk='ExpertKiosk',opens=99,store='Expert'},
  {interaction='StoreMaster',kiosk='MasterKiosk',opens=99,store='Master'},
- {interaction='Areas',opens=99},
+ -- (`cores`: shut until your drone cores could shield the first new ground
+ -- (DigCube.RING_DRONES[2]) or you have shielded one; Dec 9, the ladder after
+ -- the intro: the Foreman's "Red Ground" sends you here.)
+ {interaction='Areas',opens=99,cores=8},
  -- (`lab`: the research station, shut until your first formula: MA_LabOpen,
  -- with FIND A FORMULA under its name; owner, Dec 8.)
  {interaction='Research',kiosk='ResearchKiosk',opens=99,lab=true},
- {interaction='Decor',kiosk='DecorKiosk',opens=99},
+ -- (`ladder`: shut until that rung of the ladder after the intro opens,
+ -- MA_Opened, Server scene.OPENS; Dec 9.)
+ {interaction='Decor',kiosk='DecorKiosk',opens=99,ladder='decor'},
 }
 T.GREY=Color3.fromRGB(150,150,154)
 T.GLOW=Color3.fromRGB(255,206,96)
@@ -282,6 +287,9 @@ function T.new(o: any)
   -- (A shop's sign: the cores it needs show only while it is shut.)
   local gate=(b.store or b.lab) and st and st:FindFirstChild('StoreTitle') and st.StoreTitle:FindFirstChild('Gate')
   if gate then gate.Visible=on end
+  if b.cores and st and st:FindFirstChild('StoreTitle') and st.StoreTitle:FindFirstChild('Gate') then
+   st.StoreTitle.Gate.Text=on and ('NEEDS '..b.cores..' CORES') or 'DRONE CORES'
+  end
   -- (A kiosk that loads later is caught by the next sweep.)
   shut[b.interaction]=on and #parts>0 or nil
  end
@@ -296,12 +304,18 @@ function T.new(o: any)
    local cores=player:GetAttribute('MA_Drones')
    if b.store and type(cores)=='number' and not Shops.storeOpen(b.store,cores) then closed=true end
    if b.lab and player:GetAttribute('MA_LabOpen')~=true then closed=true end
+   if b.cores and type(cores)=='number' and cores<b.cores and (tonumber(player:GetAttribute('MA_Rings')) or 1)<2 then closed=true end
+   local opened=player:GetAttribute('MA_Opened')
+   if b.ladder and type(opened)=='string' and not string.find(','..opened..',',','..b.ladder..',',1,true) then closed=true end
    if closed then setShut(b,true) elseif shut[b.interaction]~=nil or closed==false then setShut(b,false) end
   end
   -- (Playtest, Dec 6: the Merge Machine's presses took E beside the bay all
-  -- through the intro, long before there was a core to merge. Off until it ends.)
+  -- through the intro, long before there was a core to merge. Off until it ends;
+  -- Dec 9, and until your cores reach Items.MERGE_AT, as the server has it.)
+  local cores=player:GetAttribute('MA_Drones')
+  local merge=stepNow==nil and (type(cores)~='number' or cores>=Shops.Items.MERGE_AT)
   for _,d in ipairs(promptsOf('Merge')) do
-   if d.Parent and d.Enabled~=(stepNow==nil) then d.Enabled=stepNow==nil end
+   if d.Parent and d.Enabled~=merge then d.Enabled=merge end
   end
   -- The one you need now glows.
   local info=stepNow and T.STEPS[stepNow]
@@ -319,6 +333,8 @@ function T.new(o: any)
  player:GetAttributeChangedSignal('MA_Tutorial'):Connect(sweep)
  player:GetAttributeChangedSignal('MA_Drones'):Connect(function() pcall(sweep) end)
  player:GetAttributeChangedSignal('MA_LabOpen'):Connect(function() pcall(sweep) end)
+ player:GetAttributeChangedSignal('MA_Opened'):Connect(function() pcall(sweep) end)
+ player:GetAttributeChangedSignal('MA_Rings'):Connect(function() pcall(sweep) end)
  task.spawn(function() while folder.Parent do pcall(sweep);task.wait(1.5) end end)
  local function setArrow(on: boolean)
   for _,c in ipairs(chevrons) do c.model.Parent=on and folder or nil end

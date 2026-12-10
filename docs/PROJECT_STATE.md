@@ -1,3 +1,17 @@
+## December 9 (Bee Swarm depth, unlock order) — the ladder after the intro
+
+Owner, Dec 9 (quotes in `docs/OWNER_REQUIREMENTS.md`). The assessment and the rung table are in `docs/DEPTH_VS_BEESWARM.md`. **Not published.**
+
+- **Ladder** (`Server` `scene.OPENS`, `scene.opened`, `scene.openReady`, `scene.opensTick`): `profile.opens` is the number of rungs open; it is set to 0 when the intro ends (`scene.tutorialTick`). Rungs: orders, geodes (Foreman story ≥3), folk (first formula or story ≥4), daily (a rock folk quest turned in or story ≥5), meteors (story ≥5), decor (story ≥6). Each rung has a least wait after its trigger (6, 3, 12, 25, 40, 40 s). A rung whose trigger is already met when the one before opens still waits its turn. `nil` (saves from before, testers after RESET or leaving the intro) means everything is open.
+- **Guards**: `geodeRope`, `rockTalk`, `claimDaily`, daily keys in `orderClaim`, `meteorCandidates`, and `introOpen` (decor) check `scene.opened`. `MA_Orders` sends no dailies until the daily rung.
+- **Client** (`MA_Opened`: nil = all; otherwise the open keys, comma-separated; '' during the intro):
+  - `TacticalHUD`: `HUD.LADDER` and `HUD:revealSquare` (the bay's spin-in, generalised; the word goes on the inner side of a right-hand square).
+  - `TutorialView`: Decor is `ladder='decor'`. Areas is `cores=8`: grey with NEEDS 8 CORES until 8 cores or a second area (`ShopStands` names its sub-line `Gate`). Merge prompts are off below `Items.MERGE_AT`.
+  - `RockFolkView`: the rock folk stay asleep. `GemTether` and `GeodeRope`: no rope prompt.
+- **Profile**: `opens` must be an integer from 0 to 32.
+- **Checked**: all seven Sources compile in Studio (`tools/studio_compile_check.py`). Local Luau tests cannot run here, because the Luau binaries are missing.
+- **Not seen**: the ladder in play (owner tests gameplay), including each square's reveal and the Shield Shop's sign.
+
 ## December 9 (rain) — a soft day rain front
 
 Owner, Dec 9 (quotes in `docs/OWNER_REQUIREMENTS.md`). Installed in shared Edit at `8586cdf` (save version 1091; all seven Sources compile; canonical sha256 `ff0e2d7f…`). **Not published.**

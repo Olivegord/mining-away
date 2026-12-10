@@ -228,6 +228,8 @@ end
 function scene.orderClaim(p,payload)
  if type(payload)~='table' or type(payload.key)~='string' or #payload.key>8 or p.leaving or p.busy then return end
  local profile=p.session.data
+ -- (The daily orders wait for their rung: scene.OPENS.)
+ if payload.key~='story' and not scene.opened(p,'daily') then return end
  local reward,title=Shops.Orders.claim(profile,payload.key)
  if not reward then return end
  local run=profile.run
@@ -3751,13 +3753,13 @@ function scene.tutorialToggle(p)
   p.tutorialTest=nil
   -- (A tester's real save: out of the intro for good, the first miner's
   -- shell back on if the intro took it off.)
-  profile.newStart=nil;profile.tutorial=nil
+  profile.newStart=nil;profile.tutorial=nil;profile.opens=nil
   if p.tutorialBareId and type(profile.items)=='table' and type(profile.items.bare)=='table' then profile.items.bare[p.tutorialBareId]=nil end
   p.tutorialBareId=nil
   scene.unlockAllLayers(profile)
  else
   p.tutorialTest=true
-  profile.newStart=true;profile.tutorial=1
+  profile.newStart=true;profile.tutorial=1;profile.opens=nil
   if type(profile.gear)=='table' then profile.gear.miner=nil;profile.gear.ball=nil;profile.gear.mshell=nil end
   p.tutorialDug=nil;p.tutorialSold=nil;p.tutorialDropped=nil;p.tutorialGot=nil
   p.introArrived=nil;p.introBalanceAt=nil
@@ -3776,7 +3778,7 @@ function scene.defaultLoadout(p)
  local profile=data(p)
  p.tutorialTest=nil;p.tutorialBareId=nil
  p.tutorialDug=nil;p.tutorialSold=nil;p.tutorialDropped=nil;p.tutorialGot=nil
- profile.newStart=nil;profile.tutorial=nil
+ profile.newStart=nil;profile.tutorial=nil;profile.opens=nil
  scene.unlockAllLayers(profile)
  if type(profile.items)=='table' and type(profile.items.bare)=='table' then
   table.clear(profile.items.bare)
@@ -3837,9 +3839,89 @@ end
 scene.INTRO_OPENS={sell=4,stock=5,bay=6,items=8,decor=99}
 function scene.introOpen(p,what)
  local step=scene.introStep(p)
- if not step then return true end
+ if not step then return scene.opened(p,what) end
  local at=scene.INTRO_OPENS[what]
  return at~=nil and step>=at
+end
+-- The ladder after the intro (owner, Dec 9: "make the game unlock
+-- complexity like beeswarm. dont just make it throw you 5 systems at
+-- once"). The intro ended with the Basic Shop, the bay, items from rock,
+-- the Foreman, geodes, the rock folk, the daily square, meteors and the
+-- Deco Shop all opening in the same second. Now one system opens at a time,
+-- each once you have used the one before, and the Foreman's line (Orders.
+-- STORY, Bee Swarm's Black Bear) names each as it comes:
+--   orders   the Foreman's square, a few seconds after the bay lands
+--   geodes   roping a geode, when his line reaches "What Is In There"
+--   folk     the rock folk wake, once your first geode is pulled
+--   daily    the DAILY square and the three daily orders, once a rock folk
+--            quest is turned in (or his line reaches "Red Ground")
+--   meteors  falling stars aimed near you, at "Red Ground" (5 drones)
+--   decor    the Deco Shop and DECOR square, at "Down Again" (8 drones)
+-- The shops, merge machine, shield and research station keep their own
+-- gates (drone cores, a formula). profile.opens counts the rungs open; nil
+-- is a save from before the ladder (everything open). `wait`: the least
+-- seconds after the rung before, so two never open together.
+scene.OPENS={
+ {key='orders',wait=6},
+ {key='geodes',story=3,wait=3,say='The Foreman · geodes can be roped now. Find a round stone in the rock'},
+ {key='folk',lab=true,story=4,wait=12,say='Something is waking up in the meadow · go and say hello to Pebble'},
+ {key='daily',folk=true,story=5,wait=25},
+ {key='meteors',story=5,wait=40,say='Falling stars! Pick up what lands near you'},
+ {key='decor',story=6,wait=40},
+}
+scene.OPEN_INDEX={}
+for i,e in ipairs(scene.OPENS) do scene.OPEN_INDEX[e.key]=i end
+function scene.opened(p,key)
+ local i=scene.OPEN_INDEX[key]
+ if not i then return true end
+ if scene.introStep(p) then return false end
+ local n=data(p).opens
+ return n==nil or i<=n
+end
+-- MA_Opened: nil when everything is open, else the open rungs' keys
+-- ("orders,geodes"); TacticalHUD, TutorialView and RockFolkView read it.
+function scene.openedText(p)
+ local profile=data(p)
+ if profile.opens==nil and not scene.introStep(p) then return nil end
+ local keys={}
+ if not scene.introStep(p) then
+  for i,e in ipairs(scene.OPENS) do if i<=(profile.opens or 0) then table.insert(keys,e.key) end end
+ end
+ return table.concat(keys,',')
+end
+-- Has rung e's trigger happened? (From the save, so a rejoin catches up.)
+function scene.openReady(p,e)
+ local profile=data(p)
+ local story=Shops.Orders.state(profile).story
+ if e.story and story>=e.story then return true end
+ if e.lab and Shops.Items.labOpen(profile) then return true end
+ if e.folk then
+  for _,st in pairs(Shops.RockFolk.state(profile)) do
+   if (st.step or 1)>1 or (st.favours or 0)>0 then return true end
+  end
+ end
+ return e.story==nil and e.lab==nil and e.folk==nil
+end
+function scene.opensTick(p)
+ if now<(p.opensNext or 0) then return end
+ p.opensNext=now+1
+ local profile=data(p)
+ local n=profile.opens
+ if n~=nil and not scene.introStep(p) and n<#scene.OPENS then
+  local e=scene.OPENS[n+1]
+  if scene.openReady(p,e) then
+   -- (The wait starts when the trigger is seen, or at the rung before.)
+   p.openAt=p.openAt or now+e.wait
+   if now>=p.openAt then
+    p.openAt=nil
+    profile.opens=n+1;p.dirty=true;p.publishDirty=true
+    if e.key=='daily' then p.ordersDirty=true end
+    if e.say then notice(p,e.say) end
+   end
+  else p.openAt=nil end
+ end
+ local text=scene.openedText(p)
+ if p.player:GetAttribute('MA_Opened')~=text then p.player:SetAttribute('MA_Opened',text) end
 end
 -- The drone a new start begins with (owner, Dec 8: "you spawn in, and then
 -- your drone flies in from overhead and it says like this is your drone").
@@ -3912,7 +3994,11 @@ function scene.tutorialTick(p)
  if step~=start then
   profile.tutorial=step;p.dirty=true;p.publishDirty=true
   -- (Done: the crew's helpers come out of the ground, the HUD opens up.)
-  if step>=Pro.TUTORIAL_DONE then rebuildFleet(p);if scene.helpers then scene.helpers:sync(p) end end
+  if step>=Pro.TUTORIAL_DONE then
+   rebuildFleet(p);if scene.helpers then scene.helpers:sync(p) end
+   -- (And the ladder starts: scene.OPENS.)
+   profile.opens=0;p.openAt=nil
+  end
  end
  local shown=step<Pro.TUTORIAL_DONE and step or nil
  if p.player:GetAttribute('MA_Tutorial')~=shown then p.player:SetAttribute('MA_Tutorial',shown) end
@@ -6378,8 +6464,9 @@ end
 -- far the pull has come and where it lands. (The pickaxe and the crew's
 -- beams no longer work on a gem: owner, "hitting it does nothing".)
 function scene.geodeRope(p,id)
- -- (Owner, Dec 6: no pulling ore out of the ground while the intro runs.)
- if scene.introStep(p) then return end
+ -- (Owner, Dec 6: no pulling ore out of the ground while the intro runs;
+ -- Dec 9, nor before the Foreman's line reaches them: scene.OPENS.)
+ if not scene.opened(p,'geodes') then return end
  local F=scene.digField;local R=Config.GemNodes.ROPE
  local node=F.gemNodes and F.gemNodes[id]
  if not node or node.broken or node.flying or not node.ready or not node.part.Parent then return end
@@ -9061,7 +9148,7 @@ function scene.meteorCandidates()
  local out={}
  for _,p in pairs(profiles) do
   local hr=not p.leaving and p.session and characterRoot(p)
-  if hr and scene.introStep(p)==nil and not DigCube.inSky(hr.Position.Y) and not DigCube.neverDug(hr.Position.X,hr.Position.Z,-16) then
+  if hr and scene.opened(p,'meteors') and not DigCube.inSky(hr.Position.Y) and not DigCube.neverDug(hr.Position.X,hr.Position.Z,-16) then
    table.insert(out,{p=p,at=hr.Position})
   end
  end
@@ -10878,7 +10965,7 @@ end)
 -- attribute MA_RockTalk; a turn-in also pops like an order (MA_OrderDone).
 function scene.rockTalk(p,payload)
  if type(payload)~='table' or type(payload.id)~='string' or #payload.id>16 or p.leaving or p.busy then return end
- if scene.introStep(p) then return end
+ if not scene.opened(p,'folk') then return end
  if (p.rockTalkAt or 0)>now then return end
  local RF=Shops.RockFolk
  local site=RF.site(Config.DigCube,Config.OreSpires.sites(Config.DigCube),payload.id)
@@ -10924,7 +11011,7 @@ end
 -- transact like a purchase, so a claim is never lost or paid twice.
 function scene.claimDaily(p,payload)
  if not validPayload(payload) or payload.runId~=data(p).run.id then return end
- if scene.introStep(p) then notice(p,'Not yet');return end
+ if not scene.opened(p,'daily') then notice(p,'Not yet');return end
  scene.itemBodies(p) -- (day 7's drone joins the bay's bodies)
  transact(p,'daily:'..payload.txId,function(copy)
   local ok,result=Shops.Daily.claim(copy,os.time(),payload.txId,payload.runId)
@@ -12484,7 +12571,10 @@ function scene.zoneStep(_dt: number)
   scene.orderTick(p,'drones',count);scene.orderTick(p,'depth',depth)
   if p.ordersDirty or not p.ordersSent then
    p.ordersDirty=false;p.ordersSent=true
-   p.player:SetAttribute('MA_Orders',Http:JSONEncode(Orders.public(profile)))
+   local public=Orders.public(profile)
+   -- (Only the Foreman's line until the daily rung: scene.OPENS.)
+   if not scene.opened(p,'daily') then public.daily={} end
+   p.player:SetAttribute('MA_Orders',Http:JSONEncode(public))
   end
   -- The rock folk's quests (Shops.RockFolk), and what their thanks are
   -- worth now (the card shows a new quest's pay before you take it).
@@ -12696,6 +12786,7 @@ RunService.Heartbeat:Connect(function(dt: number)
    if p.digPlotPay then p.digPlotPay=nil;if not p.digPlot then p.digHaul=0 end end
    local units=Pro.cargoUnits(profile)
    scene.tutorialTick(p)
+   scene.opensTick(p)
    -- (Owner, Dec 5: "selling should be pressing a button": walking up to a
    -- sell station no longer sells; its prompt does, or U beside it.)
    if healthy(p) and characterRoot(p) and scene.autoSellReady(p,profile,units) then sellBackpack(p,true) end

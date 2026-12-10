@@ -467,7 +467,13 @@ function V.start(o: any)
   areas=type(open)=='number' and open or 1
  end
  readState()
- local function intro(): boolean return player:GetAttribute('MA_Tutorial')~=nil end
+ -- (Asleep during the intro, and until the folk rung of the ladder after it
+ -- opens: MA_Opened, Server scene.OPENS, Dec 9.)
+ local function intro(): boolean
+  if player:GetAttribute('MA_Tutorial')~=nil then return true end
+  local opened=player:GetAttribute('MA_Opened')
+  return type(opened)=='string' and not string.find(','..opened..',',',folk,',1,true)
+ end
 
  -- The card at the foot of the screen: the rock's name on a bar in its
  -- colour, the quest's name, its tasks as pill bars, what it pays.
@@ -646,7 +652,7 @@ function V.start(o: any)
    if e then local left=cardUntil;showCard(e);cardUntil=left;cardScale.Scale=1 else hideCard() end
   end
  end)
- for _,name in ipairs({'MA_Rings','MA_Tutorial'}) do
+ for _,name in ipairs({'MA_Rings','MA_Tutorial','MA_Opened'}) do
   player:GetAttributeChangedSignal(name):Connect(function()
    readState()
    for _,r in ipairs(self.rocks) do r.mood=nil;marker(r) end

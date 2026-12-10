@@ -1,3 +1,12 @@
+## December 9 (Bee Swarm depth, unlock order) — check the depth against Bee Swarm; open the game one system at a time
+
+"check if this game has comparable depth to bee swarm in terms of upgrdades, progression,thins to do. also make the game unlock complexity like beeswarm. dont just make it throw you 5 systems at once got it"
+
+Read:
+
+- "Comparable depth": an honest assessment of upgrades, progression and things to do, system by system, written in [DEPTH_VS_BEESWARM](DEPTH_VS_BEESWARM.md) §1. Nothing was built from it.
+- "Unlock complexity like beeswarm": the Dec 3 reading still holds ("bee swarm is smart because it introduces complexity": each thing is unlocked by the one before). The intro already worked that way. It ended by opening about ten things in one second: BAY, ORDERS, DAILY, DECOR, the Deco Shop, the Shield Shop, geode pulls, the rock folk, meteors and the Merge Machine's prompts. Now a ladder opens them one at a time after the intro, each once the one before has been used, with the Foreman's line naming them (Bee Swarm's Black Bear). The shops, Merge Machine, Shield Shop and research station keep their drone-core or formula gates. Saves from before keep everything open.
+
 ## December 9 (rain) — a soft day rain front
 
 "Yes, add rain"; then, while it was being built: "but make sure it is good and not sloppy and not distracting and subtle but also rainy"

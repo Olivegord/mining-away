@@ -563,11 +563,16 @@ function HUD.new(refs: any)
  return self
 end
 
--- The BAY button's entrance at the end of the intro, about three seconds:
--- it spins up from nothing past full size, holds lit in gold with its word
--- beside it, then settles into the column.
-function HUD:revealBay()
- local e=self.menuBy and self.menuBy.bay
+-- The squares the ladder after the intro opens, in its order, and the word
+-- each reveal shows (Server scene.OPENS).
+HUD.LADDER={{'orders','ORDERS'},{'daily','DAILY'},{'decor','DECOR'}}
+function HUD:revealBay() self:revealSquare('bay','BAY') end
+-- A square arriving (the bay's at the end of the intro, Dec 3; each rung of
+-- the ladder after it, Dec 9): it spins in large under a gold ring, its name
+-- lit beside it (on the inner side of a right-hand square), then settles;
+-- about three seconds.
+function HUD:revealSquare(key: string,name: string)
+ local e=self.menuBy and self.menuBy[key]
  local F=self.flat
  if not e or not F then self.revealing=nil;return end
  local TweenService=game:GetService('TweenService')
@@ -578,8 +583,9 @@ function HUD:revealBay()
  local ring=Instance.new('UIStroke')
  ring.Name='RevealRing';ring.Color=Color3.fromRGB(255,204,51);ring.Thickness=0
  ring.LineJoinMode=Enum.LineJoinMode.Round;ring.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;ring.Parent=root
- local word=F.label(root,'BAY',30,Color3.fromRGB(255,204,51),{Name='RevealWord',AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(1,14,.5,0),
-  Size=UDim2.fromOffset(160,40),TextXAlignment=Enum.TextXAlignment.Left,TextTransparency=1,ZIndex=root.ZIndex+4})
+ local right=e.right==true
+ local word=F.label(root,name,30,Color3.fromRGB(255,204,51),{Name='RevealWord',AnchorPoint=Vector2.new(right and 1 or 0,.5),Position=UDim2.new(right and 0 or 1,right and -14 or 14,.5,0),
+  Size=UDim2.fromOffset(160,40),TextXAlignment=right and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left,TextTransparency=1,ZIndex=root.ZIndex+4})
  F.shine(word,Color3.fromRGB(255,184,40))
  local function go(o,t,props,style,dir)
   local tw=TweenService:Create(o,TweenInfo.new(t,style or Enum.EasingStyle.Quad,dir or Enum.EasingDirection.Out),props);tw:Play();return tw
@@ -2017,10 +2023,25 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   local step=Players.LocalPlayer:GetAttribute('MA_Tutorial')
   local intro=type(step)=='number'
   if intro then self.introSeen=true
-  elseif self.introSeen then self.introSeen=nil;self.revealing=true;task.spawn(function() self:revealBay() end) end
+  elseif self.introSeen then self.introSeen=nil;self.revealing='bay';task.spawn(function() self:revealSquare('bay','BAY') end) end
+  -- (Owner, Dec 9: "make the game unlock complexity like beeswarm. dont just
+  -- make it throw you 5 systems at once".) After the intro ORDERS, DAILY and
+  -- DECOR each wait for their rung of the ladder (MA_Opened, Server
+  -- scene.OPENS) and come in one at a time with the same reveal as the bay.
+  local opened=Players.LocalPlayer:GetAttribute('MA_Opened')
+  self.ladderSeen=self.ladderSeen or {}
+  for _,k in ipairs(HUD.LADDER) do
+   local shut=intro or (type(opened)=='string' and not string.find(','..opened..',',','..k[1]..',',1,true))
+   if shut then self.ladderSeen[k[1]]=false
+   elseif self.ladderSeen[k[1]]==false and not self.revealing and self.menuBy[k[1]] then
+    self.ladderSeen[k[1]]=true;self.revealing=k[1]
+    task.spawn(function() self:revealSquare(k[1],k[2]) end)
+   end
+  end
   for _,e in ipairs(self.menuButtons) do
    local gated=e.key=='bay' or e.key=='drones' or e.key=='orders' or e.key=='daily' or e.key=='decor' or e.key=='shop'
-   local on=((e.key~='tutorial' and e.key~='loadout') or tester) and not (gated and intro) and not (self.revealing and gated and e.key~='bay')
+   local waiting=self.ladderSeen[e.key]==false
+   local on=((e.key~='tutorial' and e.key~='loadout') or tester) and not (gated and intro) and not waiting and not (self.revealing=='bay' and gated and e.key~='bay')
    -- (SHOP: only once a Robux product is made, Shops.Robux.TIERS.)
    if e.key=='shop' and not (calls and calls.shopOn and calls.shopOn()) then on=false end
    e.button.root.Visible=on
@@ -2056,7 +2077,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   if o then
    if o.root.Parent~=self.menuR then o.host(self.menuR) end
    self.menuBy.orders.dot.Visible=o.ready()>0
-   o.root.Visible=self.ordersOpen==true
+   -- (and only while its square is there: the ladder can shut it, Dec 9)
+   o.root.Visible=self.ordersOpen==true and self.menuBy.orders.button.root.Visible
    o.root.Position=UDim2.fromOffset(0,nR*80)
   end
  end
@@ -2185,7 +2207,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local showRecall=working>0 or delivering>0 or pinned
  local showStatusRow=showRecall or statusText~=nil
  -- (Not while the BAY square makes its entrance: its word landed on the hint.)
- self.dock.Visible=not hidden and (showStatusRow or fighting) and not self.revealing
+ self.dock.Visible=not hidden and (showStatusRow or fighting) and self.revealing~='bay'
  local touch=self.input==Enum.UserInputType.Touch or UIS.TouchEnabled
  local actions=(showStatusRow and 1 or 0)+(fighting and 1 or 0);local buttonHeight=touch and 48 or 44
  local recallWidth=showRecall and (statusText and 84 or width) or 0

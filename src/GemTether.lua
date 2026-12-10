@@ -224,8 +224,11 @@ function T:stepPrompt(now: number)
  self:show(best~=nil)
 end
 function T:show(on: boolean)
- -- (Dec 6: no tether during the intro.)
+ -- (Dec 6: no tether during the intro; Dec 9, nor before the geode rung of
+ -- the ladder after it: MA_Opened, Server scene.OPENS.)
  if on and Players.LocalPlayer and type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number' then on=false end
+ local opened=Players.LocalPlayer and Players.LocalPlayer:GetAttribute('MA_Opened')
+ if on and type(opened)=='string' and not string.find(','..opened..',',',geodes,',1,true) then on=false end
  self.prompt.Enabled=on
  if self.chip then
   self.chip.Enabled=on

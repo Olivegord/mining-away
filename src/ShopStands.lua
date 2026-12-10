@@ -334,13 +334,15 @@ function Stands.areaStation(map)
  -- of that view and still reads over its core from across the courtyard.)
  board.Name='StoreTitle';board.Size=UDim2.fromScale(16,4);board.StudsOffsetWorldSpace=Vector3.new(0,8,0)
  board.AlwaysOnTop=false;board.LightInfluence=0;board.MaxDistance=160;board.ResetOnSpawn=false
- local function line(text,y,h)
-  local t=Instance.new('TextLabel');t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,y);t.Size=UDim2.fromScale(1,h)
+ local function line(text,y,h,name)
+  local t=Instance.new('TextLabel');t.Name=name;t.BackgroundTransparency=1;t.Position=UDim2.fromScale(0,y);t.Size=UDim2.fromScale(1,h)
   t.Text=text;t.TextScaled=true;t.FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Heavy)
   t.TextColor3=Color3.new(1,1,1);t.TextStrokeTransparency=1;t.Parent=board
   local stroke=Instance.new('UIStroke');stroke.Color=CORE_INK;stroke.Thickness=3;stroke.Parent=t
  end
- line('SHIELD SHOP',0,.64);line('DRONE CORES',.66,.34)
+ -- (Gate: each client writes NEEDS n CORES in it while its player's cores
+ -- are short of the first ground, TutorialView; Dec 9.)
+ line('SHIELD SHOP',0,.64,'Name');line('DRONE CORES',.66,.34,'Gate')
  station.Parent=map
  -- The core over the table (a Highlight draws its black outline).
  local core=Instance.new('Part');core.Name='AreaCore';core.Shape=Enum.PartType.Ball;core.Anchored=true

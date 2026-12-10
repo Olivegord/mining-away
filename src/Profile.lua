@@ -202,6 +202,9 @@ function P.validate(p,uid)
  -- (Napping drones of other players you have tucked in. Optional.)
  if p.kindness~=nil and not integer(p.kindness) then return false,'Invalid kindness count' end
  if p.newStart~=nil and p.newStart~=true then return false,'Invalid new start flag' end
+ -- (The rungs of the ladder after the intro that are open, Server scene.OPENS;
+ -- nil: a save from before it, everything open.)
+ if p.opens~=nil and (not integer(p.opens) or p.opens<0 or p.opens>32) then return false,'Invalid unlock ladder' end
  if p.tutorial~=nil and (not integer(p.tutorial) or p.tutorial<1 or p.tutorial>P.TUTORIAL_DONE) then return false,'Invalid tutorial step' end
  if not integer(p.prestiges) or not integer(p.purchasedDrones) or not integer(p.revision) or not integer(p.seed) or not integer(p.nextDroneSerial) then return false,'Invalid permanent counters' end
  if not denseArray(p.fleet) or not supportedStarterCounts[p.starterDrones] or #p.fleet~=p.prestiges+p.starterDrones+p.purchasedDrones or #p.fleet<1 then return false,'Permanent fleet invariant violated' end
