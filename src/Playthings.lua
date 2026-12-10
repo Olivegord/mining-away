@@ -644,7 +644,9 @@ function P.flopper(player,send)
     end
    end
   end)
-  RunService.Heartbeat:Connect(function()
+  local beat
+  beat=RunService.Heartbeat:Connect(function()
+   if not character.Parent then beat:Disconnect();return end
    if root.Parent and hum:GetState()==Enum.HumanoidStateType.Freefall then fallV=root.AssemblyLinearVelocity.Y
    elseif hum:GetState()~=Enum.HumanoidStateType.Landed then fallV=0 end
   end)
