@@ -1,3 +1,14 @@
+## December 9 (Robux prices, SHOP square, thumbnail) — Robux pays for what the shops sell; money packs; the game's thumbnail
+
+Owner, Dec 9 (quotes in `docs/OWNER_REQUIREMENTS.md`): Robux buys shop things when in stock, no permanent passes; every shop thing has a Robux price; a SHOP square sells money; a thumbnail with the game's sky, the title and outlined drones. Code `fabcd19`, installed in shared Edit (save version 1086), canonical sha256 `f07e65f3…9776`. **Not published.** Details: `docs/MONETIZATION.md`.
+
+- **Robux prices** (`src/Robux.lua` as `Shops.Robux`): a gold button with Roblox's mark beside every cash price: the Gear Shops (one level), the Shell Shop's confirm box (now opens when short of money, BUY greyed), each Deco Shop card. The same buy runs (`Shops.buyGear`, `Shops.buyStock`, `Decor.buy` with `robux=true`): every rule but the money.
+- **Server** (`scene.robuxAsk`, `scene.robuxTry`, `MarketplaceService.ProcessReceipt`): tries the buy on a save copy, saves the request as `profile.robuxAsk`, prompts the product of that price, grants on the receipt under `robux:<PurchaseId>` (once). A thing gone by then pays its cash price.
+- **SHOP square** (HUD right column, gold coins; `src/RobuxView.lua` as `Presentation.Robux`): Pouch 25, Sack 100, Crate 400, Vault 1000 Robux for 1, 5, 25, 75 of your next Drone's price.
+- **Hidden until the products exist**: `Robux.TIERS` has twelve prices (5 to 1000) with `product=0`. The owner makes the developer products and fills in the ids; until then no Robux button or SHOP square shows.
+- **Thumbnail** (`assets/marketing/thumbnail.png`, 1920x1080; `tools/blender_thumbnail.py`, headless, reads `drones.blend` and never saves it): the game's sky from a Studio screenshot (`assets/marketing/game_sky.png`, `Lighting.Sky`), seven shells hovering with inverted-hull ink outlines, DRONE REVOLUTION in Builder Sans ExtraBold, gold to orange, with an ink outline. Not uploaded.
+- **Not checked**: nothing played; a real or test purchase needs the products made first.
+
 ## December 9 (release check) — soft shutdown on update; monetization spots mapped, nothing sold
 
 Owner, Dec 9: "is this game ready for release?", then "if not, fix things, and find spots for gamepasses / monetization". Commit `8f3eaf3`, installed in shared Edit (save version 1084), canonical sha256 `95f5dd10…b4e6`. **Not published.**
