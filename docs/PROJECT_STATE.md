@@ -1,3 +1,14 @@
+## December 9 (picks, vacuums, meteor showers, dust) — pick beats, streak hold, a server event, dust finishes prints
+
+Owner, Dec 9 (quote in `docs/OWNER_REQUIREMENTS.md`). Commit `3a5f00f`, installed in shared Edit by `6328091` (Team Create save version 1094; canonical `build/DRONE_GAME.rbxl` sha256 `7be4e496…`). **Not published.**
+
+- **Pick beats** (`Shops.PICK_BEATS`, `S.PICKS[].beat`; Server `scene.PICK_BEATS`, called from `scene.pickCells` on the every-Nth break, at most `scene.PICK_BEAT_MAX`=44 cells): splinter, shock, cross, spiral, chain (flood fill of the same `scene.groundName`), star, fan, starfall. These replace the old round burst. Publishes `MA_PickBeat` ('kind|serial|x|y|z') and `MA_PickEvery` ('kind|every'). `CrewView`: a beat bar on the pickaxe square (`View:stepBeat`), and the floating name with a sound (`View:beatWord`). The shop line names the beat (`ShopView`).
+- **Vacuum hold**: hidden gear stat `hold` (vac2/3/4: .35/.7/1.1 s), published as `MA_VacHold`. `DigVacuum` `keep()` = `VAC_KEEP` + hold. The server's run window in `digCollectRubble` also adds it.
+- **Meteor shower** (`Meteors.SHOWER`; Server `scene.meteorStep`; Studio timings `scene.SHOWER_STUDIO`): workspace attribute `MeteorShower` = 'start|end', with notices. `MeteorView:shower` floats the words. `M.pick(u, weights)` now takes optional weights.
+- **Dust finishes prints**: Lab op `dust` (`scene.labCommand`), `Shops.dustFinishCost` (1 per `DUST_SECONDS`=3 s left) and `Shops.dustPayer` (biggest pile that covers it). Publishes `MA_LabDusted`. `ResearchView`: the FINISH NOW pill on each chamber card (`CARD_H` 282), `L:dustButton`, `L:dustFinish`.
+- **Checked**: the install's own Studio load. The separate compile check could not run, because Studio was in the owner's Play both times. The owner's Play console showed no script errors, only the usual asset-permission lines.
+- **Not seen**: any of it in play (owner tests gameplay); the beat shapes' look and size, the shower's pacing, the dust button's colours.
+
 ## December 9 (Bee Swarm depth, unlock order) — the ladder after the intro
 
 Owner, Dec 9 (quotes in `docs/OWNER_REQUIREMENTS.md`). The assessment and the rung table are in `docs/DEPTH_VS_BEESWARM.md`. **Not published.**
