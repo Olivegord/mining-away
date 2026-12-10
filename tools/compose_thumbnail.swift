@@ -36,16 +36,21 @@ func drones(_ front: Bool) {
     let im = img(file); place(im, x, y, h * im.size.width / im.size.height, h, deg)
   }
 }
-// Flight paths (owner, Dec 9: "give them rainbow trails like a flight path"): a
-// rainbow ribbon on a cubic curve from off-screen to the drone, thin and faint
-// at its tail, full at the drone. (start, control 1, control 2, end, width)
+// Flight paths (owner, Dec 9: "give them rainbow trails like a flight path";
+// "make sure they come from the bottom and actual arcs"): a gradient ribbon on
+// an arc from below the frame to the drone, thin at its tail, full at the drone. (start, control 1, control 2, end, width)
 let TRAILS: [(CGPoint, CGPoint, CGPoint, CGPoint, CGFloat)] = [
-  (CGPoint(x: -140, y: 960), CGPoint(x: 330, y: 980), CGPoint(x: -20, y: 330), CGPoint(x: 320, y: 225), 92),
-  (CGPoint(x: 2060, y: 110), CGPoint(x: 1560, y: 120), CGPoint(x: 2010, y: 760), CGPoint(x: 1750, y: 890), 104),
+  (CGPoint(x: 330, y: 1150), CGPoint(x: 10, y: 820), CGPoint(x: 40, y: 330), CGPoint(x: 320, y: 225), 88),
+  (CGPoint(x: 1240, y: 1150), CGPoint(x: 1400, y: 930), CGPoint(x: 1580, y: 880), CGPoint(x: 1750, y: 895), 96),
 ]
-let RAINBOW: [(CGFloat, CGFloat, CGFloat)] = [
-  (1, 0.30, 0.42), (1, 0.62, 0.16), (1, 0.88, 0.2), (0.4, 0.88, 0.36), (0.25, 0.68, 1), (0.62, 0.4, 1),
-]
+// Owner, Dec 9: "use gradients, and less colors": gold, pink and violet (the
+// title's), blended smoothly across the ribbon.
+let RAINBOW: [(CGFloat, CGFloat, CGFloat)] = [(1, 0.80, 0.18), (1, 0.33, 0.64), (0.47, 0.42, 1)]
+func blend(_ f: CGFloat) -> (CGFloat, CGFloat, CGFloat) {
+  let x = f * CGFloat(RAINBOW.count - 1), i = min(RAINBOW.count - 2, Int(x)), t = x - CGFloat(i)
+  let a = RAINBOW[i], b = RAINBOW[i + 1]
+  return (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+}
 func trail(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint, _ width: CGFloat) {
   func at(_ t: CGFloat) -> CGPoint {
     let u = 1 - t
@@ -63,21 +68,34 @@ func trail(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint, _ width: CGFl
   }
   // One smooth shape per colour band, tapering from a quarter width at the
   // tail (off-screen) to full width at the drone.
-  let bands = CGFloat(RAINBOW.count)
+  let STRIPS = 40, bands = CGFloat(STRIPS)
   func edge(_ i: Int, _ o: CGFloat) -> CGPoint {
     let w = width * (0.25 + 0.75 * CGFloat(i) / CGFloat(n))
     return CGPoint(x: pts[i].x + nor[i].x * w * o, y: pts[i].y + nor[i].y * w * o)
   }
-  for (k, col) in RAINBOW.enumerated() {
+  // (Inner strips without anti-aliasing, so their seams can't show; the two
+  // outer strips last, anti-aliased, for smooth edges.)
+  let order = Array(1..<(STRIPS - 1)) + [0, STRIPS - 1]
+  for k in order {
+    NSGraphicsContext.current!.shouldAntialias = (k == 0 || k == STRIPS - 1)
+    let col = blend((CGFloat(k) + 0.5) / bands)
     let o0 = CGFloat(k) / bands - 0.5, o1 = CGFloat(k + 1) / bands - 0.5
     let q = NSBezierPath(); q.move(to: edge(0, o0))
     for i in 1...n { q.line(to: edge(i, o0)) }
-    for i in stride(from: n, through: 0, by: -1) { q.line(to: edge(i, o1 + (k + 1 < RAINBOW.count ? 0.004 : 0))) }
+    for i in stride(from: n, through: 0, by: -1) { q.line(to: edge(i, o1 + (k + 1 < STRIPS ? 0.006 : 0))) }
     q.close()
     NSColor(srgbRed: col.0, green: col.1, blue: col.2, alpha: 1).setFill(); q.fill()
   }
+  NSGraphicsContext.current!.shouldAntialias = true
 }
-for (a, b, c, d, w) in TRAILS { trail(a, b, c, d, w) }
+// Owner, Dec 9: "make them mostly transparent": drawn as one layer, then faded.
+let TRAIL_ALPHA: CGFloat = 0.35
+do {
+  let cg = NSGraphicsContext.current!.cgContext
+  cg.setAlpha(TRAIL_ALPHA); cg.beginTransparencyLayer(auxiliaryInfo: nil)
+  for (a, b, c, d, w) in TRAILS { trail(a, b, c, d, w) }
+  cg.endTransparencyLayer(); cg.setAlpha(1)
+}
 drones(false)
 let t = img(TITLE.0); place(t, TITLE.1, TITLE.2, TITLE.3, TITLE.3 * t.size.height / t.size.width, 0)
 drones(true)
