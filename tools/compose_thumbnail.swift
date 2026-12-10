@@ -4,6 +4,7 @@
 //
 //   swift tools/compose_thumbnail.swift assets/marketing/thumbnail.png
 import AppKit
+import SwiftUI
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 func img(_ p: String) -> NSImage { NSImage(contentsOf: root.appendingPathComponent(p))! }
@@ -37,64 +38,84 @@ func drones(_ front: Bool) {
   }
 }
 // Flight paths (owner, Dec 9: "give them rainbow trails like a flight path";
-// "make sure they come from the bottom and actual arcs"): a gradient ribbon on
-// an arc from below the frame to the drone, thin at its tail, full at the drone. (start, control 1, control 2, end, width)
-let TRAILS: [(CGPoint, CGPoint, CGPoint, CGPoint, CGFloat)] = [
-  (CGPoint(x: 330, y: 1150), CGPoint(x: 10, y: 820), CGPoint(x: 40, y: 330), CGPoint(x: 320, y: 225), 88),
-  (CGPoint(x: 1240, y: 1150), CGPoint(x: 1400, y: 930), CGPoint(x: 1580, y: 880), CGPoint(x: 1750, y: 895), 96),
+// "make them swirl into the distance and also have mesh gradients"): from each
+// drone a ribbon spirals back round a centre, its radius and width shrinking so
+// it reads as going away. (drone point, spiral centre, turns, +1 / -1 for the
+// way round, width at the drone)
+let TRAILS: [(CGPoint, CGPoint, CGFloat, CGFloat, CGFloat)] = [
+  (CGPoint(x: 320, y: 228), CGPoint(x: 215, y: 470), 1.35, 1, 86),
+  (CGPoint(x: 1700, y: 905), CGPoint(x: 1450, y: 900), 1.3, -1, 96),
 ]
-// Owner, Dec 9: "use gradients, and less colors": gold, pink and violet (the
-// title's), blended smoothly across the ribbon.
-let RAINBOW: [(CGFloat, CGFloat, CGFloat)] = [(1, 0.80, 0.18), (1, 0.33, 0.64), (0.47, 0.42, 1)]
-func blend(_ f: CGFloat) -> (CGFloat, CGFloat, CGFloat) {
-  let x = f * CGFloat(RAINBOW.count - 1), i = min(RAINBOW.count - 2, Int(x)), t = x - CGFloat(i)
-  let a = RAINBOW[i], b = RAINBOW[i + 1]
-  return (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+// The ribbon's colour: a real SwiftUI MeshGradient (as tools/title_mesh.swift),
+// fewer colours than the title's: gold, pink, violet and sky. Along the
+// ribbon is the mesh's x, across it the mesh's y.
+@MainActor func meshImage() -> NSBitmapImageRep {
+  func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(.sRGB, red: r/255, green: g/255, blue: b/255, opacity: 1) }
+  let pts: [SIMD2<Float>] = [
+    [0, 0], [0.34, 0], [0.68, 0], [1, 0],
+    [0, 0.5], [0.30, 0.62], [0.72, 0.38], [1, 0.5],
+    [0, 1], [0.36, 1], [0.66, 1], [1, 1],
+  ]
+  let cols = [c(255,206,60), c(255,96,170), c(160,104,255), c(90,190,255),
+              c(255,120,150), c(255,180,70), c(120,150,255), c(200,110,255),
+              c(255,96,170), c(150,110,255), c(80,200,255), c(255,206,60)]
+  let v = MeshGradient(width: 4, height: 3, points: pts, colors: cols, background: .black,
+                       smoothsColors: true, colorSpace: .perceptual).frame(width: 512, height: 64)
+  let r = ImageRenderer(content: v); r.scale = 1
+  return NSBitmapImageRep(cgImage: r.cgImage!)
 }
-func trail(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint, _ width: CGFloat) {
-  func at(_ t: CGFloat) -> CGPoint {
-    let u = 1 - t
-    let x = u*u*u*a.x + 3*u*u*t*b.x + 3*u*t*t*c.x + t*t*t*d.x
-    let y = u*u*u*a.y + 3*u*u*t*b.y + 3*u*t*t*c.y + t*t*t*d.y
-    return CGPoint(x: x, y: H - y)
-  }
-  let n = 240
-  var pts: [CGPoint] = [], nor: [CGPoint] = []
-  for i in 0...n { pts.append(at(CGFloat(i) / CGFloat(n))) }
+let MESH = MainActor.assumeIsolated { meshImage() }
+func meshColor(_ u: CGFloat, _ v: CGFloat) -> NSColor {
+  let x = min(MESH.pixelsWide - 1, max(0, Int(u * CGFloat(MESH.pixelsWide - 1))))
+  let y = min(MESH.pixelsHigh - 1, max(0, Int(v * CGFloat(MESH.pixelsHigh - 1))))
+  return MESH.colorAt(x: x, y: y)!
+}
+// Drawn at twice the size with no anti-aliasing (so no seams between the little
+// quads), then scaled down onto the thumbnail, which smooths the edges.
+let SS: CGFloat = 2
+let layer = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(W * SS), pixelsHigh: Int(H * SS), bitsPerSample: 8,
+                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                             bytesPerRow: 0, bitsPerPixel: 0)!
+func trail(_ d: CGPoint, _ c: CGPoint, _ turns: CGFloat, _ way: CGFloat, _ width: CGFloat) {
+  let r0 = hypot(d.x - c.x, d.y - c.y), a0 = atan2(d.y - c.y, d.x - c.x)
+  let n = 600
+  var pts: [CGPoint] = [], wid: [CGFloat] = []
   for i in 0...n {
+    let t = CGFloat(i) / CGFloat(n)
+    let r = r0 * pow(1 - t, 0.85) + 2, a = a0 + way * turns * 2 * .pi * t
+    pts.append(CGPoint(x: (c.x + r * cos(a)) * SS, y: (H - (c.y + r * sin(a))) * SS))
+    wid.append((width * pow(1 - t, 1.25) + 1.5) * SS)
+  }
+  let strips = 24
+  for i in 0..<n {
     let p0 = pts[max(0, i - 1)], p1 = pts[min(n, i + 1)]
-    let dx = p1.x - p0.x, dy = p1.y - p0.y, l = max(0.001, (dx*dx + dy*dy).squareRoot())
-    nor.append(CGPoint(x: -dy / l, y: dx / l))
+    let l = max(0.001, hypot(p1.x - p0.x, p1.y - p0.y))
+    let nx = -(p1.y - p0.y) / l, ny = (p1.x - p0.x) / l
+    let q0 = pts[i], q1 = pts[i + 1], w0 = wid[i], w1 = wid[i + 1]
+    let u = CGFloat(i) / CGFloat(n)
+    for k in 0..<strips {
+      let o0 = CGFloat(k) / CGFloat(strips) - 0.5, o1 = CGFloat(k + 1) / CGFloat(strips) - 0.5
+      let q = NSBezierPath()
+      q.move(to: CGPoint(x: q0.x + nx * w0 * o0, y: q0.y + ny * w0 * o0))
+      q.line(to: CGPoint(x: q1.x + nx * w1 * o0, y: q1.y + ny * w1 * o0))
+      q.line(to: CGPoint(x: q1.x + nx * w1 * o1, y: q1.y + ny * w1 * o1))
+      q.line(to: CGPoint(x: q0.x + nx * w0 * o1, y: q0.y + ny * w0 * o1))
+      q.close()
+      meshColor(u, (CGFloat(k) + 0.5) / CGFloat(strips)).set()
+      q.fill(); q.lineWidth = 1.2; q.stroke()  // (a hair of overlap, so no gaps)
+    }
   }
-  // One smooth shape per colour band, tapering from a quarter width at the
-  // tail (off-screen) to full width at the drone.
-  let STRIPS = 40, bands = CGFloat(STRIPS)
-  func edge(_ i: Int, _ o: CGFloat) -> CGPoint {
-    let w = width * (0.25 + 0.75 * CGFloat(i) / CGFloat(n))
-    return CGPoint(x: pts[i].x + nor[i].x * w * o, y: pts[i].y + nor[i].y * w * o)
-  }
-  // (Inner strips without anti-aliasing, so their seams can't show; the two
-  // outer strips last, anti-aliased, for smooth edges.)
-  let order = Array(1..<(STRIPS - 1)) + [0, STRIPS - 1]
-  for k in order {
-    NSGraphicsContext.current!.shouldAntialias = (k == 0 || k == STRIPS - 1)
-    let col = blend((CGFloat(k) + 0.5) / bands)
-    let o0 = CGFloat(k) / bands - 0.5, o1 = CGFloat(k + 1) / bands - 0.5
-    let q = NSBezierPath(); q.move(to: edge(0, o0))
-    for i in 1...n { q.line(to: edge(i, o0)) }
-    for i in stride(from: n, through: 0, by: -1) { q.line(to: edge(i, o1 + (k + 1 < STRIPS ? 0.006 : 0))) }
-    q.close()
-    NSColor(srgbRed: col.0, green: col.1, blue: col.2, alpha: 1).setFill(); q.fill()
-  }
-  NSGraphicsContext.current!.shouldAntialias = true
 }
-// Owner, Dec 9: "make them mostly transparent": drawn as one layer, then faded.
+// Owner, Dec 9: "make them mostly transparent".
 let TRAIL_ALPHA: CGFloat = 0.35
 do {
-  let cg = NSGraphicsContext.current!.cgContext
-  cg.setAlpha(TRAIL_ALPHA); cg.beginTransparencyLayer(auxiliaryInfo: nil)
-  for (a, b, c, d, w) in TRAILS { trail(a, b, c, d, w) }
-  cg.endTransparencyLayer(); cg.setAlpha(1)
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: layer)
+  NSGraphicsContext.current!.shouldAntialias = false
+  for (d, c, turns, way, w) in TRAILS { trail(d, c, turns, way, w) }
+  NSGraphicsContext.restoreGraphicsState()
+  let im = NSImage(size: NSSize(width: W, height: H)); im.addRepresentation(layer)
+  im.draw(in: NSRect(x: 0, y: 0, width: W, height: H), from: .zero, operation: .sourceOver, fraction: TRAIL_ALPHA)
 }
 drones(false)
 let t = img(TITLE.0); place(t, TITLE.1, TITLE.2, TITLE.3, TITLE.3 * t.size.height / t.size.width, 0)
