@@ -8,15 +8,22 @@ import SwiftUI
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 func img(_ p: String) -> NSImage { NSImage(contentsOf: root.appendingPathComponent(p))! }
-let W: CGFloat = 1920, H: CGFloat = 1080
+// `--icon` lays out the square game icon instead (1024, scale to 512 to upload).
+let ICON = CommandLine.arguments.contains("--icon")
+let W: CGFloat = ICON ? 1024 : 1920, H: CGFloat = ICON ? 1024 : 1080
 
 // (file, centre x, centre y from the top, height, tilt in degrees, in front of the title)
 // The research drone (Twin shell) and the miner (Laser shell), DroneBayView's SHELL_MODEL.
-let LAYOUT: [(String, CGFloat, CGFloat, CGFloat, CGFloat, Bool)] = [
+let LAYOUT: [(String, CGFloat, CGFloat, CGFloat, CGFloat, Bool)] = ICON ? [
+  // (Owner, Dec 9: "the square is not optically even. put drones smaller and
+  // evenly sized": the two mirror through the centre, about the same area.)
+  ("assets/marketing/parts/Laser_right.png",  235, 215, 148, 0, false),
+  ("assets/marketing/parts/Twin_left.png",    789, 809, 206, 0, false),
+] : [
   ("assets/marketing/parts/Laser_right.png",  330, 215, 215, 0, false),
   ("assets/marketing/parts/Twin_left.png",   1745, 885, 350, 0, false),
 ]
-let TITLE = ("assets/marketing/parts/title.png", CGFloat(960), CGFloat(540), CGFloat(1460))  // centre x, y, width
+let TITLE = ("assets/marketing/parts/title.png", ICON ? CGFloat(512) : CGFloat(960), ICON ? CGFloat(512) : CGFloat(540), ICON ? CGFloat(900) : CGFloat(1460))  // centre x, y, width
 
 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(W), pixelsHigh: Int(H), bitsPerSample: 8,
                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
@@ -24,7 +31,11 @@ let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(W), pixelsHigh
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 NSGraphicsContext.current!.imageInterpolation = .high
-img("assets/marketing/game_sky_clear.png").draw(in: NSRect(x: 0, y: 0, width: W, height: H))
+do {  // the sky, filling the frame without stretching
+  let sky = img("assets/marketing/game_sky_clear.png"), k = max(W / sky.size.width, H / sky.size.height)
+  let sw = sky.size.width * k, sh = sky.size.height * k
+  sky.draw(in: NSRect(x: (W - sw) / 2, y: (H - sh) / 2, width: sw, height: sh))
+}
 
 func place(_ im: NSImage, _ cx: CGFloat, _ cy: CGFloat, _ w: CGFloat, _ h: CGFloat, _ deg: CGFloat) {
   let t = NSAffineTransform(); t.translateX(by: cx, yBy: H - cy); t.rotate(byDegrees: -deg)
@@ -42,7 +53,10 @@ func drones(_ front: Bool) {
 // drone a ribbon curls back round a centre, its radius and width shrinking so
 // it reads as going away. (drone point, spiral centre, turns, +1 / -1 for the
 // way round, width at the drone)
-let TRAILS: [(CGPoint, CGPoint, CGFloat, CGFloat, CGFloat)] = [
+let TRAILS: [(CGPoint, CGPoint, CGFloat, CGFloat, CGFloat)] = ICON ? [
+  (CGPoint(x: 232, y: 222), CGPoint(x: 232, y: 420), 0.52, -1, 64),
+  (CGPoint(x: 792, y: 802), CGPoint(x: 792, y: 604), 0.52, -1, 64),
+] : [
   (CGPoint(x: 320, y: 228), CGPoint(x: 300, y: 600), 0.52, -1, 90),
   (CGPoint(x: 1700, y: 905), CGPoint(x: 1600, y: 690), 0.55, -1, 98),
 ]
