@@ -79,6 +79,9 @@ What we already have that is Bee Swarm-like, unconnected: six items that break r
 Everything here keeps the rules: cozy, nobody dies (a hard hit only ragdolls), drones are grey cubes whose personality is behaviour, simple and physical, no Robux, no sockets, no geodes giving timed crew boosts (all turned down before, ITEM_LOOP §7).
 
 ### 4.1 Drone tokens: the dig becomes a board (the heart of it)
+
+**Superseded (owner, Dec 9):** "those ability tokens are replaced by the printer system. where the thing you find in the ground can be used to print items over long periods. the research drone performs this same function, convientient but slower". Do not build drone tokens; the research station and research shells are this game's answer.
+
 Every drone digs and carries (FINAL_LOOP §4.2); **its shell decides what it drops**. While working, a drone now and then pauses, spins with a glint, and drops a small token on the rock beside you, yours only, gone in about 5 s unless you walk over it.
 
 | Shell | Token | What it does when you walk over it |

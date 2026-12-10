@@ -7,6 +7,8 @@ Read:
 - "Comparable depth": an honest assessment of upgrades, progression and things to do, system by system, written in [DEPTH_VS_BEESWARM](DEPTH_VS_BEESWARM.md) §1. Nothing was built from it.
 - "Unlock complexity like beeswarm": the Dec 3 reading still holds ("bee swarm is smart because it introduces complexity": each thing is unlocked by the one before). The intro already worked that way. It ended by opening about ten things in one second: BAY, ORDERS, DAILY, DECOR, the Deco Shop, the Shield Shop, geode pulls, the rock folk, meteors and the Merge Machine's prompts. Now a ladder opens them one at a time after the intro, each once the one before has been used, with the Foreman's line naming them (Bee Swarm's Black Bear). The shops, Merge Machine, Shield Shop and research station keep their drone-core or formula gates. Saves from before keep everything open.
 
+Then, of the assessment's top gap (drone tokens): "no no no.those ability tokens are replaced by the printer system. where the thing you find in the ground can be used to print items over long periods. the research drone performs this same function, convientient but slower". Read: the research station's printing (formula from the ground → items over a long time) and the research shells (the same, more convenient, slower) are this game's ability tokens. Drone tokens are not a gap and are not to be built.
+
 ## December 9 (rain) — a soft day rain front
 
 "Yes, add rain"; then, while it was being built: "but make sure it is good and not sloppy and not distracting and subtle but also rainy"

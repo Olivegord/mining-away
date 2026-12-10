@@ -9,8 +9,8 @@ The checks below come from the code on `main` (Dec 9) and the Bee Swarm research
 | Area | Bee Swarm | This game now | Verdict |
 | --- | --- | --- | --- |
 | **Gates you grow into** | Bee count opens zones at 5, 10, 15, 20, 25, 30 and 35 bees, each with a new NPC, field or shop | Drone cores: Merge Machine at 4, Advanced Shop at 5, Cindrite at 8, Quartzite at 12, Expert at 15, Prismium at 20, Master at 25, Starsteel at 30. More Power digs layers 2 to 4. Zone teleporters are bought in order | **Comparable.** The core ladder is the same shape as bee gates |
-| **Helpers** | 46 bee types up to 50 slots. Each has stats, a colour and ability tokens | 11 shells (Mining, Vacuum, Seller, Charger, Research, Cradle, Visor, Split, Shard, Roller, plus the bare Drone), six rarity tiers, merged cores (white, yellow, red) | **Thinner.** A shell is a job, not a set of abilities. Nothing a drone does creates something new on the field |
-| **Moment to moment** | Bees drop tokens you run to; buffs stack and expire in 4–25 s; the field is always busy | Dig, vacuum, sell. Geodes and the pull, ore mods, items with their own break shapes, meteors | **The biggest gap.** No tokens and no buff stacking (BEESWARM_DEEP §4.1 is not built) |
+| **Helpers** | 46 bee types up to 50 slots. Each has stats, a colour and ability tokens | 11 shells (Mining, Vacuum, Seller, Charger, Research, Cradle, Visor, Split, Shard, Roller, plus the bare Drone), six rarity tiers, merged cores (white, yellow, red) | **Fewer kinds.** A shell is a job. The Research and Split shells print items from formulas, a slower version of the research station's printing |
+| **Ability tokens** | Bees drop tokens you run to; buffs stack and expire in 4–25 s; the field is always busy | **The printer system takes their place** (owner, Dec 9). A formula found in the ground (from a geode) is printed into items over long periods at the research station; a research drone does the same, more conveniently but more slowly. The items (Sticky, Quake, Tesla, Gravity, Ramiel, Orbital) break rock in their own shapes | **Answered differently, by design.** Slow and earned, not a constant shower. Its depth is the number of formulas, chambers and rack space |
 | **Upgrades** | Memorable ones change what happens: tool shapes with an Nth-swing beat, masks with counted passives. Bags and belts are the forgettable part | About 46 gear things in four shops. Almost all are stat steps: reach, bag size, +dust, bits, rotors. More Power and the teleporters are the exceptions | **Thinner.** Most of the gear list is the part of Bee Swarm nobody remembers |
 | **Quests** | Black Bear (75), Mother, Science, Polar (endless, +5% each), Brown (endless), Spirit (30), and more | The Foreman (10), six rock folk with 5 each plus endless favours, and 3 daily orders | **Comparable in kind, shorter.** The lines are 5–10 long where Bee Swarm's run 30–75. No quest leaves a permanent stacking bonus |
 | **Luck and collection** | Royal Jelly, gifted (1 in 250, hive bonus), mutations, amulets | Geode pulls with 12 ore mods, shell rarities, the Stock Shop roll, the biggest gem of each ore on your plot | **Moderate.** No rare roll on a drone itself |
@@ -19,12 +19,13 @@ The checks below come from the code on `main` (Dec 9) and the Bee Swarm research
 | **Side things to do** | Obbies, decorations, the Ant Challenge, Robo Bear, Memory Match | Playthings (swing, ball), the Roller ride, plot decor with a rotating Deco Shop, the research station, daily rewards | **Comparable for a cozy game** |
 | **Ceiling** | Trillions of honey; slot 50 costs 2.17T | Master gear up to $40M; the 30th drone about $450M; the Foreman's last order pays $100M | **Shorter.** It ends at 30 cores and the Master Shop |
 
-**In short:** the skeleton matches Bee Swarm: a count that opens places, quest givers who send you around, shops by tier, and side activities. What is thinner is the *texture*. Drones add no new objects to the field, most upgrades are +%, nothing stacks for good, and the ceiling ends early. In order of payoff, the gaps worth closing are:
+**In short:** the skeleton matches Bee Swarm: a count that opens places, quest givers who send you around, shops by tier, and side activities. Bee Swarm's ability tokens are answered by the printer system (formulas printed into items over time), not by drones dropping things on the field. What is thinner: most upgrades are +%, nothing stacks for good, and the ceiling ends early. In order of payoff, the gaps worth closing are:
 
-1. **Drone tokens** (BEESWARM_DEEP §4.1): every shell drops something on the dig that you walk over. This is Bee Swarm's moment-to-moment depth.
-2. **Picks and vacuums with a shape and a beat** (§4.2), in place of the plain stat steps in the Basic to Master shops.
-3. **Biome badges and rock folk favours that stack forever** (§4.7): a permanent ladder beside the cores.
-4. **A server timetable** (§4.5): one fixed appointment an hour, such as the ore spire coming alive or a geode bloom.
+1. **Picks and vacuums with a shape and a beat** (BEESWARM_DEEP §4.2), in place of the plain stat steps in the Basic to Master shops.
+2. **Biome badges and rock folk favours that stack forever** (§4.7): a permanent ladder beside the cores.
+3. **A server timetable** (§4.5): one fixed appointment an hour, such as the ore spire coming alive or a geode bloom.
+
+(Drone tokens, §4.1, are not a gap: the owner replaced them with the printer system, Dec 9: "those ability tokens are replaced by the printer system".)
 
 ## 2. The order things open (built Dec 9)
 
