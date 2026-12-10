@@ -1148,6 +1148,13 @@ function V.stock(o)
    -- pressing a price you cannot pay shakes it and says how much more.)
    grad.Color=ColorSequence.new(INK,color:Lerp(Color3.new(0,0,0),.55))
    row.buy={root=b,label=label,set=function(text) if text then label.Text=text end end}
+   -- (Agent playtest, Dec 9: the intro's "Buy your first shell" sends you
+   -- here, and the first click lands on the shell, the card's biggest thing:
+   -- nothing happened, as only the price took it. The whole card presses
+   -- the same as its price while the price is there; it stays without a
+   -- button's look.)
+   local whole=fnew('TextButton',cell,{Name='Press',Text='',AutoButtonColor=false,BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=7,Selectable=false})
+   whole.Activated:Connect(function() if b.Visible then press(row) end end)
   end
   -- Why you cannot buy one that is there (locked, you have the most): plain words where the button was.
   row.why=plain(cell,'',17,INK,{Name='Why',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
@@ -1208,6 +1215,9 @@ function V.stock(o)
   askPrice.Text=Flat.money(price)
   if short then askYes.set('NEED '..Flat.money(price-balance()),FC.stone,FC.ash,false) else askYes.set('BUY',DEEP,Flat.ON_MESH.mint,true) end
   askRobux.show(Shops.Robux.tierFor(price),true)
+  -- No Robux button (its product not made yet): the box ends under BUY and
+  -- NO instead of leaving an empty band below them (playtest, Dec 9).
+  askBox.Size=UDim2.fromOffset(384,askRobux.root.Visible and 292 or 216)
   askVeil.Visible=true
   if o.audio then o.audio:play('click') end
   if UIS.GamepadEnabled then GS.SelectedObject=askYes.root end
@@ -1320,6 +1330,11 @@ function V.stock(o)
     self.pending[id]=nil
     flash(row)
     if o.audio then o.audio:play('sale_gem',nil,{level=.5}) end
+    -- In the intro the next step ("Equip it at the drone bay") is under
+    -- the open shop: close it once the buy has flashed (playtest, Dec 9).
+    if type(game:GetService('Players').LocalPlayer:GetAttribute('MA_Tutorial'))=='number' then
+     task.delay(.9,function() if gui.Enabled and not self.closing then self:close() end end)
+    end
    end
    row.mark=mark
   end

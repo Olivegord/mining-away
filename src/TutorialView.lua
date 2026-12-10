@@ -73,7 +73,9 @@ T.STEPS={
  {text='Go down to the planet',sub='Mine rock to fill your bag',target='field'},
  {text='Time to sell',sub='Press E at the sell station',target='Sell'},
  {text='Buy your first shell',sub='A Mining Shell, at the shell shop',target='Stock'},
- {text='Equip it here',sub='Put the Mining Shell on your drone',target='Bay'},
+ -- (Agent playtest, Dec 9: "Equip it here" was said at the shell shop, where
+ -- you bought it, with the arrow pointing away to the bay.)
+ {text='Equip it at the drone bay',sub='Put the Mining Shell on your drone',target='Bay'},
  {text='Go back down',sub='Your drone mines beside you now',target='field'},
 }
 -- The buildings, by their station's Interaction, and the step that opens

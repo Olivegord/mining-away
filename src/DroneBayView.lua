@@ -1042,7 +1042,10 @@ function B:refresh()
   local S,D=self.ctx.shops,self.ctx.dig
   local need,what=nil,nil
   if S and S.nextGate then need,what=S.nextGate(cores,D and D.RING_DRONES,D and D.ORES,S.areas(p)) end
-  if need then label=label..' · '..need..' opens '..what end
+  -- (Not during the intro: a new player has one drone and is learning to
+  -- equip a shell; "4 opens the Merge Machine" comes after. Playtest, Dec 9.)
+  local intro=type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number'
+  if need and not intro then label=label..' · '..need..' opens '..what end
  end
  if self.coresShown~=label then
   self.coresShown=label
@@ -1128,6 +1131,13 @@ function B:refresh()
   r.caption.Text=total>0 and (r.label..'  '..total) or r.label
   r.empty.Text=#rowList>0 and '' or (key=='shell' and 'None spare. Buy shells at the Shell Shop.' or 'None yet.')
   r.empty.Visible=#rowList==0
+  -- (FORMULAS stays out of the intro while there are none: one new thing
+  -- at a time. Playtest, Dec 9.)
+  if key=='gadget' then
+   local hide=#rowList==0 and type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number'
+   r.section.Visible=not hide
+   if self.tabs.gadget then self.tabs.gadget.root.Visible=not hide end
+  end
   for i=1,math.max(#rowList,#r.squares) do
    local s=self:bagSquare(r,i)
    local e=rowList[i]
