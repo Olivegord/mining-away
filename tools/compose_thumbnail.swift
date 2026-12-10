@@ -12,8 +12,8 @@ let W: CGFloat = 1920, H: CGFloat = 1080
 // (file, centre x, centre y from the top, height, tilt in degrees, in front of the title)
 // The research drone (Twin shell) and the miner (Laser shell), DroneBayView's SHELL_MODEL.
 let LAYOUT: [(String, CGFloat, CGFloat, CGFloat, CGFloat, Bool)] = [
-  ("assets/marketing/parts/Laser_left.png",  1560, 870, 290, 0, false),
-  ("assets/marketing/parts/Twin_right.png",   360, 250, 430, 0, false),
+  ("assets/marketing/parts/Laser_right.png",  360, 225, 290, 0, false),
+  ("assets/marketing/parts/Twin_left.png",   1745, 885, 350, 0, false),
 ]
 let TITLE = ("assets/marketing/parts/title.png", CGFloat(960), CGFloat(540), CGFloat(1460))  // centre x, y, width
 
