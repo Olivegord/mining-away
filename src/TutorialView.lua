@@ -31,6 +31,18 @@ T.FILL=T.CELLS/5      -- step 1 ends with the bag this full (Server scene.TUTORI
 -- shows for LINE_HOLD seconds after its words change, then slides up and
 -- away. The arrow and the glow stay for as long as the step does.)
 T.LINE_HOLD=7
+-- (Agent playtest, Dec 9: a line said on the way had always gone by the
+-- time you got there: the hatch's "Press E" before you reached the hatch,
+-- the pad's "Hold E" before the pad. Reaching the arrow's end says the
+-- step's line again, once.)
+-- How rock gets into the bag, said on the field while the intro asks you to
+-- fill it (the hotbar's keys).
+T.DIG_HOW='Pickaxe breaks rock  ·  Vacuum picks it up'
+-- (Agent playtest, Dec 9: "This is your drone" ran its five seconds while
+-- the drone was still coming down out of view and was gone 1.5 s after it
+-- came into sight. The line and its beat wait for the drone to be on
+-- screen, or DRONE_WAIT seconds at most.)
+T.DRONE_WAIT=10
 T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
 -- The way there, when it is on the other level (the station is 700 studs up).
 T.TRAVEL={down={'Press E on the glass hatch','In the middle of the station'},up={'Hold E at the teleport pad','It lifts you back to the station'}}
@@ -410,37 +422,63 @@ function T.new(o: any)
  local said=''
  local wasGone=false
  local spent=false -- (the line has been seen for its whole hold and left)
+ local droppedStep: any=nil -- (the step whose line last dropped in)
+ local arrivedAt,droneSeen=0,false -- (step 1: when the title went, and whether the drone has been in view)
+ local refreshedAt=0
+ local there=false -- (at the arrow's end: T.LINE_HOLD's note)
  local function refresh()
   step=player:GetAttribute('MA_Tutorial')
   local info=type(step)=='number' and T.STEPS[step]
   -- not over the title screen (it showed on top of PLAY)
   -- (info is false, not nil, once the tutorial is done: `info~=nil` kept
   -- the last step's strip on screen for good.)
-  gui.Enabled=info and player:GetAttribute('MA_TitleUp')~=true or false
+  gui.Enabled=info and player:GetAttribute('MA_TitleUp')~=true and not (step==1 and not droneSeen) or false
   if not info then setArrow(false);return end
   if shownTravel then return end
-  if label.Text~=info.text then
-   label.Text=info.text;sub.Text=info.sub or ''
+  -- (The words are worked out first and set once: step 2 used to set the
+  -- step's own words and then the balance over them on every refresh.)
+  local text,subText=info.text,info.sub or ''
+  if step==2 then
+   -- (the balance as it is: a tester starting the intro over may hold some)
+   local money=balance()
+   if money then text='Your balance: '..Flat.money(money) end
+  end
+  if step==3 then
+   -- (Agent playtest, Dec 9: "Go down to the planet · Fill your bag to 40 · 0%"
+   -- was said while you fell, faded three seconds after you landed and never
+   -- came back, and the HUD's own "Dig with the pickaxe" and "Face rock to
+   -- vacuum it" stay quiet during the intro: on the field nothing said how
+   -- rock gets into the bag, and the count was never seen. The words now
+   -- follow where you are, and on the field they carry the count, so each
+   -- rock picked up says the line again.)
+   local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
+   local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
+   local goal=math.max(1,math.ceil(cap*T.FILL))
+   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+   local dig=DigCubeView and DigCubeView.DigCube
+   local up=hr and dig and dig.HUB_GROUND_R<=0 and dig.inSky(hr.Position.Y)
+   if cap<=0 then
+   elseif player:GetAttribute('MA_Digging')==true then
+    text=string.format('Fill your bag  %d/%d',math.min(units,goal),goal);subText=T.DIG_HOW
+   elseif not up then
+    text='Walk out to the rock';subText=string.format('Follow the arrow  ·  fill your bag to %d',goal)
+   else
+    subText=string.format('Mine rock to fill your bag to %d',goal)
+   end
+  end
+  if label.Text~=text or sub.Text~=subText then
+   label.Text=text;sub.Text=subText
    -- (A new step drops in from a little above.)
    -- (not the drone's step: that line goes where the drone is)
-   if step~=1 then
+   if step~=1 and step~=droppedStep then
+    droppedStep=step
     box.Position=UDim2.new(.5,0,0,132)
     game:GetService('TweenService'):Create(box,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,0,150)}):Play()
    end
   end
-  if step==2 then
-   -- (the balance as it is: a tester starting the intro over may hold some)
-   local money=balance()
-   if money then label.Text='Your balance: '..Flat.money(money) end
-  end
-  if step==3 then
-   local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
-   local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
-   local goal=math.ceil(cap*T.FILL)
-   sub.Text=cap>0 and string.format('Fill your bag to %d · %d%%',goal,math.floor(math.min(1,units/goal)*100)) or info.sub
-  end
  end
  player:GetAttributeChangedSignal('MA_Tutorial'):Connect(refresh)
+ player:GetAttributeChangedSignal('MA_Digging'):Connect(function() if step==3 then refresh() end end)
  player:GetAttributeChangedSignal('BackpackUnits'):Connect(function() if step==3 then refresh() end end)
  player:GetAttributeChangedSignal('MA_TitleUp'):Connect(refresh)
  refresh()
@@ -450,10 +488,14 @@ function T.new(o: any)
   local titleUp=player:GetAttribute('MA_TitleUp')==true
   if step~=1 then arrived=false end
   if step==1 and not titleUp and not arrived then
-   arrived=true
+   arrived=true;arrivedAt=os.clock();droneSeen=false
    if o.send then o.send('IntroBeat',{beat='arrive'}) end
   end
-  if info and info.beat and not titleUp then
+  -- (Step 1 waits for its drone: T.DRONE_WAIT.)
+  local beside=step==1 and besideDrone() or nil
+  if step==1 and arrived and not droneSeen and (beside or os.clock()-arrivedAt>=T.DRONE_WAIT) then droneSeen=true end
+  local waiting=step==1 and not droneSeen
+  if info and info.beat and not titleUp and not waiting then
    if beatStep~=step then beatStep=step;beatAt=os.clock() end
    local t=os.clock()
    if t-beatAt>=T.BEAT and t-beatSentAt>=1.5 and o.send then beatSentAt=t;o.send('IntroBeat',{beat=info.beat}) end
@@ -471,7 +513,10 @@ function T.new(o: any)
   -- (Blind playtest, Dec 5: the sale's number, its count and the next step's
   -- line landed on each other. The line waits for the sale: SaleView.)
   local selling=os.clock()<(tonumber(player:GetAttribute('MA_SaleUntil')) or 0)
-  local want=(info and player:GetAttribute('MA_TitleUp')~=true and not selling and not (o.shopOpen and o.shopOpen())) and true or false
+  local want=(info and player:GetAttribute('MA_TitleUp')~=true and not selling and not waiting and not (o.shopOpen and o.shopOpen())) and true or false
+  -- (Step 3's words follow where you are, TutorialView refresh: looked at
+  -- again now and then, as landing changes nothing it listens to.)
+  if step==3 and not shownTravel and os.clock()-refreshedAt>.25 then refreshedAt=os.clock();refresh() end
   -- (the line's own time: from when its words last changed, counted only while it can be seen)
   if label.Text~=said then said=label.Text;saidAt=os.clock();spent=false end
   -- (Playtest, Dec 6: "Hold E at the teleport pad · Buy your first drone"
@@ -481,7 +526,6 @@ function T.new(o: any)
   local gone=math.clamp((os.clock()-saidAt-T.LINE_HOLD)/.45,0,1)
   if gone>=1 then spent=true end
   -- (It rises a little and fades: it never reaches the bars over it.)
-  local beside=step==1 and besideDrone() or nil
   if step~=1 then droneAt=nil end
   if beside then box.Position=UDim2.fromOffset(beside.X,beside.Y-24*gone);box.GroupTransparency=gone;wasGone=gone>0
   elseif gone>0 then box.Position=UDim2.new(.5,0,0,150-24*gone);box.GroupTransparency=gone;wasGone=true
@@ -539,6 +583,10 @@ function T.new(o: any)
   end
   local shopOpen=o.shopOpen and o.shopOpen()
   local near=target and hr and Vector3.new(target.X-hr.Position.X,0,target.Z-hr.Position.Z).Magnitude or 0
+  -- (Reaching the arrow's end says the line again: T.LINE_HOLD.)
+  local atEnd=target~=nil and hr~=nil and near<T.NEAR
+  if atEnd and not there then saidAt=os.clock();spent=false end
+  there=atEnd
   -- (Not under the title either: the loading screen lifts onto a still world.)
   if not target or not hr or shopOpen or near<T.NEAR or player:GetAttribute('MA_TitleUp')==true then
    -- (Release playtest, Dec 9: at the sell counter the camera sat inside the
