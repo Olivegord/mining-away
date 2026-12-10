@@ -1,3 +1,38 @@
+## December 9 (funny, part 3) — ragdolls, drones play with the ball, a swing passenger, shaking off the weather, rock folk that seem alive
+
+Owner, Dec 9 (quotes in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/funny-moments` (code `40b60b6` and `967a79f`'s parent). Installed in shared Edit at `967a79f` (save version 1087; all seven Sources compile; canonical sha256 `51127f3a…`). **Not published.**
+
+- **Ragdoll float** (`SkyStation` `S.FLOP`, `liftFx` `flopAt`):
+  - Who: when `math.floor(t0*100)%3==0` (t0 is the lift's server time), so every client agrees.
+  - What: limb joints (shoulder 1.1, hip .8, neck .45, waist .35, elbow and knee .6, wrist .4, ankle .3 radians) flail on noise, growing with the spin, on top of the float's root turn.
+- **Ragdoll landings** (`Playthings` `P.FLOP`, `P.ragdoll` server, `P.flopper` client; `Server` command `Flop`):
+  - Trigger: your client watches its own `Landed`. Within 5 s of a swing fling, the chance is .6; after a fall faster than 78 studs/s down, .35. At most one every 6 s.
+  - Server: swaps every non-root Motor6D or AnimationConstraint for a limited `BallSocketConstraint` (cone 70°, twist 40°) for 1.7 s and sets the character's `FlopUntil`.
+  - Your client: sets `Physics` with every part solid and a random spin, then `GettingUp`.
+  - The weather's rock-hit ragdoll in `WeatherView` is separate and unchanged.
+- **Drones and the ball** (`Playthings` `P.NUDGE`, server `P.serve` with `ctx.drones` from `Server`'s `drones`):
+  - When: no player kick for 6 s, the ball within 45 of home and still. Every 4–9 s a random `Follow` drone within 30 bonks it.
+  - Server: aims 55% toward the goal, otherwise straight on with spread. After `DART` .55 s it takes the ball's network ownership and pushes it (14–26 along, 12–26 up), then hands ownership back after 3 s.
+  - It publishes `NudgeAt`, `NudgeDrone`, `NudgeFrom` and `NudgeDir` on the ball model. Goals credit the last toucher (`k.who`).
+  - Clients: `nudgePose` in `P.dronePose` draws the draw-back, dart, bonk wobble, a 1.1 s chase (at most 9 studs off its spot) and the return. The client ball loop plays a tap and dust at contact.
+- **Swing passenger** (`P.PASSENGER`):
+  - When: a rider for 8 s (from the swing's `Since`), with the set's other seat empty.
+  - The seat: drawn on every client working up to .8 of the swing's most, at rate .3, .55 s behind the rider (`passState`).
+  - The drone: the rider's drone in `FormationSlot` 1 (state Follow) flies over with a hop (1.3 s) and sits on it (`passengerPose`). It eases back over .8 s after, then gets dizzy with the others.
+- **Shake-off** (`DroneAntics` `A.SHAKE`): `watchJumps` also reads `MA_Weather`.
+  - When: a dust, ash or rime front that this client saw blowing has passed its `ending`. Each calm drone more than `safe` from the dome's home shakes 1.1 s (roll .5, twist .25 at 13 Hz), .4–3.5 s after.
+  - Look: three sprays of grit in the front's colour, with `gravel_clink` and `flag_swish`.
+- **Rock folk** (`RockFolkView` `V.ALIVE`, `V.alive`, called each frame before the rock is posed):
+  - Mind and eyes: a small per-rock mind sets the eye meshes' `Offset` (gaze) and `Scale` (wide, lids), and adds sink, pitch, roll, a back step and a little yaw to the float.
+  - Behaviours: glances; a double take at 55; a curious tilt after 2.2 s still within 26; excited bounces with a quest within 40; a flinch at 20 studs/s within 16; a copied jump within 40; a droop on leaving at 75; dozing after 25 s with nobody within 120; chatter while typing; happy squints after a turn-in.
+  - Blinks now and then come in a double.
+- **Not seen in Play by an agent** (the owner tests gameplay):
+  - Every chance and size above is a first guess.
+  - Ragdoll: on current avatar rigs, whether the ball joints sit right and get-up is clean.
+  - Ball and swing: the drone dart against the real ball and the passenger's seat pose.
+  - Shake-off: needs a dusty front to clear.
+  - Rock folk: how expressive it reads at a normal distance.
+
 ## December 9 (Robux prices, SHOP square, thumbnail) — Robux pays for what the shops sell; money packs; the game's thumbnail
 
 Owner, Dec 9 (quotes in `docs/OWNER_REQUIREMENTS.md`): Robux buys shop things when in stock, no permanent passes; every shop thing has a Robux price; a SHOP square sells money; a thumbnail with the game's sky, the title and outlined drones. Code `fabcd19`, installed in shared Edit (save version 1086), canonical sha256 `f07e65f3…9776`. **Not published.** Details: `docs/MONETIZATION.md`.

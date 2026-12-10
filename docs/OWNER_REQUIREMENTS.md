@@ -1,3 +1,23 @@
+## December 9 (funny, part 3) — ragdolls, drones play with the ball, a swing passenger, shaking off the weather, rock folk that seem alive
+
+Of the second list of "funny, not punchline" ideas:
+
+"rain is good. add ragdoll in random scenarios like the teleporter up animation. rock folk animation is a great idea. they should be VERY expressive even without talking and seem alive.. the drones kicking the socer ball if you leave it alone is a great idea. swing passenger is good if you stay for a while."
+
+Read:
+
+- "Rain is good" is the drying-off idea: a drone shaking itself like a dog. The game has no rain; its wet or gritty weather is its fronts (rock storm, ashfall, rime haze). So drones that were out in one, past the dome, shake it off when it clears, throwing grit in the front's colour.
+- "Ragdoll in random scenarios like the teleporter up animation":
+  - About one teleport float in three now goes limp, the limbs flailing as you tumble.
+  - Out in the world, a real ragdoll now and then on landing: most landings after a swing flings you, and some hard falls. You go limp, flop and get up.
+- "Rock folk ... VERY expressive even without talking and seem alive": no new words, only body and eyes.
+  - They glance about, and do a double take when you arrive.
+  - Their eyes lead their body, and they tilt their heads when you stand still.
+  - They can't keep still when they have a quest for you, and they flinch if you rush them.
+  - They copy your jump, droop when you leave, doze when alone and wake with a start.
+- "The drones kicking the soccer ball if you leave it alone": once nobody has kicked a ball for a few seconds, a drone following its player nearby now and then darts in and bonks it, often toward the goal. It chases it a little and gives up. A drone's goal counts for its player.
+- "Swing passenger is good if you stay for a while": after about 8 s on a swing with the other seat empty, your first drone hops over, sits on it, and that swing works itself up, a little out of time with yours.
+
 ## December 9 (Robux prices, money packs) — Robux buys what the shops sell, when in stock; a SHOP square sells money
 
 "game passes should be buying upgrades. not skummy permanent stuff. for example, deco and shells should be able to be bought with robux IF IN STOCK"
