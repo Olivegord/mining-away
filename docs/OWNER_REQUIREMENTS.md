@@ -1,3 +1,16 @@
+## December 9 (picks, vacuums, meteor showers, dust) — the assessment's first gap built, a meteor event, a use for dust
+
+"yes do picks. also do vacuum upgrades but nothing crazy
+
+work on events for metiorites, and make sure dust has a use"
+
+Read:
+
+- "Do picks": gap 1 of [DEPTH_VS_BEESWARM](DEPTH_VS_BEESWARM.md). Each pick from the Amber Pick up keeps its power and break shape. Its every-Nth break no longer sets off the same round burst. Each tier now has its own named beat, the way Bee Swarm's tools each call something of their own: Splinter (a line ahead), Shock Ring, Fault Cross, Spiral, Vein Chain (the joined cells of the ground you hit), Shatter Star, Prism Fan and Starfall (`Shops.PICK_BEATS`, Server `scene.PICK_BEATS`). A thin bar on the pickaxe's toolbar square fills toward it and throbs one break before. The beat's name floats up in its colour with a thump. The shop line names the beat.
+- "Vacuum upgrades but nothing crazy": reach and cone stay as they were. Past the first vacuum, each also holds a vacuum streak a little longer between pieces: Vortex Tank +0.35 s, Cyclone Turbine +0.7 s, Storm Core +1.1 s (gear stat `hold`, shown in the shop).
+- "Events for metiorites": a meteor shower for the whole server, Bee Swarm's timetable idea (§4.5). About every 15 to 21 minutes everyone out in the field is told 20 seconds ahead. Then for 90 seconds a meteor comes down every 6 to 9 seconds near someone, with Nebula and Comet far likelier. The single meteors wait while it runs. Players still in the intro, or before the meteors rung opens, do not see it.
+- "Dust has a use": dust had uses only in recipes from the Advanced Shop up. Now any dust finishes a research chamber's print at once, 1 dust for every 3 seconds left (a whole Sticky Bomb, 5 minutes, is 100). It is paid from your biggest pile, so the dust you are saving for a recipe is left alone. The button on each chamber card says which dust and how much. This ties dust to the printer system, the owner's answer to ability tokens.
+
 ## December 9 (Bee Swarm depth, unlock order) — check the depth against Bee Swarm; open the game one system at a time
 
 "check if this game has comparable depth to bee swarm in terms of upgrdades, progression,thins to do. also make the game unlock complexity like beeswarm. dont just make it throw you 5 systems at once got it"
