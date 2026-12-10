@@ -168,13 +168,13 @@ def mesh_mat(name, face):
         # Halftone: a dot grid in object space, dots growing toward each line's foot.
         ob = N('ShaderNodeSeparateXYZ'); L(tc.outputs['Object'], ob.inputs[0])
         def cell(v):
-            return math('SUBTRACT', math('FRACT', math('MULTIPLY', v, 26.0)), 0.5)
+            return math('SUBTRACT', math('FRACT', math('MULTIPLY', v, 19.0)), 0.5)
         d = math('SQRT', math('ADD', math('POWER', cell(ob.outputs['X']), 2.0), math('POWER', cell(ob.outputs['Y']), 2.0)))
         foot = N('ShaderNodeMapRange'); L(ly, foot.inputs[0])
-        foot.inputs[1].default_value, foot.inputs[2].default_value = 0.45, 0.0
-        foot.inputs[3].default_value, foot.inputs[4].default_value = 0.0, 0.34
+        foot.inputs[1].default_value, foot.inputs[2].default_value = 0.62, 0.0
+        foot.inputs[3].default_value, foot.inputs[4].default_value = 0.0, 0.4
         dot = math('LESS_THAN', d, foot.outputs[0])
-        col = mix(math('MULTIPLY', dot, 0.22), col, (0.25, 0.08, 0.35, 1), 'MULTIPLY')
+        col = mix(math('MULTIPLY', dot, 0.5), col, (0.25, 0.08, 0.35, 1), 'MULTIPLY')
     L(col, e.inputs['Color']); L(e.outputs[0], out.inputs[0])
     return m
 
