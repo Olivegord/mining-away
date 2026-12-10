@@ -117,31 +117,84 @@ def show_only(names):
 
 
 # ---------------------------------------------------------------- the title
+# Layers, front to back (owner, Dec 9: "add some shines to the text too, and
+# give it the texture, layers, just make it pop"): the mesh-gradient face with
+# a gloss band over the top of each line and faint halftone dots at its foot;
+# a thin white rim; a darker extrusion dropped below; the thick ink round all.
+import sys
+TITLE_ONLY = '--title-only' in sys.argv
 font = bpy.data.fonts.load(FONT)
-def text(name, offset, mat, z):
+RIM, DROP = 0.022, 0.075
+def text(name, offset, mat, z, dy=0.0):
     c = bpy.data.curves.new(name, 'FONT'); c.body = 'DRONE\nREVOLUTION'; c.font = font
     c.align_x = 'CENTER'; c.align_y = 'CENTER'; c.space_line = .82; c.offset = offset
     o = bpy.data.objects.new(name, c); scene.collection.objects.link(o)
-    o.data.materials.append(mat); o.location = (0, 0, z)
+    o.data.materials.append(mat); o.location = (0, dy, z)
     return o
-fill = bpy.data.materials.new('TitleMesh'); fill.use_nodes = True
-nt = fill.node_tree; nt.nodes.clear()
-o_ = nt.nodes.new('ShaderNodeOutputMaterial'); e = nt.nodes.new('ShaderNodeEmission')
-tc = nt.nodes.new('ShaderNodeTexCoord'); tex = nt.nodes.new('ShaderNodeTexImage')
-tex.image = bpy.data.images.load(MESH); tex.extension = 'EXTEND'; tex.interpolation = 'Cubic'
-# (Generated coordinates run 0 to 1 across the text's box: the whole mesh across the title.)
-nt.links.new(tc.outputs['Generated'], tex.inputs['Vector'])
-nt.links.new(tex.outputs['Color'], e.inputs['Color']); nt.links.new(e.outputs[0], o_.inputs[0])
-front = text('Title', 0, fill, 0.01)
-back = text('TitleInk', TITLE_OUTLINE, emission('TitleInkMat', INK), 0)
-show_only([front.name, back.name])
+
+def mesh_mat(name, face):
+    """face=True: the lit face (gloss, dots); False: the extrusion, the mesh darkened."""
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new; L = nt.links.new
+    out = N('ShaderNodeOutputMaterial'); e = N('ShaderNodeEmission')
+    tc = N('ShaderNodeTexCoord'); tex = N('ShaderNodeTexImage')
+    tex.image = bpy.data.images.load(MESH, check_existing=True); tex.extension = 'EXTEND'; tex.interpolation = 'Cubic'
+    L(tc.outputs['Generated'], tex.inputs['Vector'])
+    col = tex.outputs['Color']
+    def math(op, a, b=None):
+        n = N('ShaderNodeMath'); n.operation = op
+        for i, v in enumerate((a, b)):
+            if v is None: continue
+            if isinstance(v, (int, float)): n.inputs[i].default_value = v
+            else: L(v, n.inputs[i])
+        return n.outputs[0]
+    def mix(fac, a, b, blend='MIX'):
+        n = N('ShaderNodeMix'); n.data_type = 'RGBA'; n.blend_type = blend
+        for sock, v in ((0, fac), (6, a), (7, b)):
+            if isinstance(v, (int, float)): n.inputs[sock].default_value = v
+            elif isinstance(v, tuple): n.inputs[sock].default_value = v
+            else: L(v, n.inputs[sock])
+        return n.outputs[2]
+    if not face:
+        col = mix(1.0, col, (0.36, 0.22, 0.5, 1), 'MULTIPLY')
+    else:
+        sep = N('ShaderNodeSeparateXYZ'); L(tc.outputs['Generated'], sep.inputs[0])
+        # Each line's own height, 0 at its foot to 1 at its head (two lines in the box).
+        ly = math('FRACT', math('MULTIPLY', sep.outputs['Y'], 2.0))
+        # Gloss: a white band over the top ~40% of each line, with a soft lower edge.
+        soft = N('ShaderNodeMapRange'); L(ly, soft.inputs[0])
+        soft.inputs[1].default_value, soft.inputs[2].default_value = 0.66, 0.72
+        col = mix(math('MULTIPLY', soft.outputs[0], 0.32), col, (1, 1, 1, 1))
+        # Halftone: a dot grid in object space, dots growing toward each line's foot.
+        ob = N('ShaderNodeSeparateXYZ'); L(tc.outputs['Object'], ob.inputs[0])
+        def cell(v):
+            return math('SUBTRACT', math('FRACT', math('MULTIPLY', v, 26.0)), 0.5)
+        d = math('SQRT', math('ADD', math('POWER', cell(ob.outputs['X']), 2.0), math('POWER', cell(ob.outputs['Y']), 2.0)))
+        foot = N('ShaderNodeMapRange'); L(ly, foot.inputs[0])
+        foot.inputs[1].default_value, foot.inputs[2].default_value = 0.45, 0.0
+        foot.inputs[3].default_value, foot.inputs[4].default_value = 0.0, 0.34
+        dot = math('LESS_THAN', d, foot.outputs[0])
+        col = mix(math('MULTIPLY', dot, 0.22), col, (0.25, 0.08, 0.35, 1), 'MULTIPLY')
+    L(col, e.inputs['Color']); L(e.outputs[0], out.inputs[0])
+    return m
+
+layers = [
+    text('Title', 0, mesh_mat('TitleFace', True), 0.04),
+    text('TitleRim', RIM, emission('TitleRimMat', (1, 1, 1, 1)), 0.03),
+    text('TitleDrop', RIM, mesh_mat('TitleDropMat', False), 0.02, -DROP),
+    text('TitleInk', TITLE_OUTLINE, emission('TitleInkMat', INK), 0.01),
+    text('TitleInkDrop', TITLE_OUTLINE, emission('TitleInkMat2', INK), 0.0, -DROP),
+]
+show_only([o.name for o in layers])
 bpy.context.view_layer.update()
-cam.location = (0, 0, 10); cam.rotation_euler = Euler((0, 0, 0))
-span = max(back.dimensions.x, back.dimensions.y * 2)
-cam_data.ortho_scale = span * 1.08
+cam.location = (0, -DROP / 2, 10); cam.rotation_euler = Euler((0, 0, 0))
+back = layers[3]
+cam_data.ortho_scale = max(back.dimensions.x, (back.dimensions.y + DROP) * 2) * 1.08
 scene.render.resolution_x, scene.render.resolution_y = 2400, 1200
 render_trimmed(str(OUT / 'title.png'))
-front.hide_render = back.hide_render = True
+for o in layers: o.hide_render = True
+if TITLE_ONLY:
+    raise SystemExit
 
 # ---------------------------------------------------------------- the drones
 for name in SHELLS:
