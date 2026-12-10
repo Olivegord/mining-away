@@ -68,13 +68,24 @@ M.PILES=3 -- piles of held rubble for each player near when they fall
 M.SHARERS=4 -- players near at most who share them
 M.SHARE_RANGE=44 -- studs: who is near
 M.MARK_SEEN=1200 -- studs: the marker beam is drawn this far
--- A weighted pick of a kind from u in [0,1).
-function M.pick(u)
+-- The meteor shower (owner, Dec 9: "work on events for metiorites"): a
+-- server event on a clock, like Bee Swarm's Mondo Chick. About every
+-- SHOWER.every seconds (the first SHOWER.first after someone is out in the
+-- field) the whole server is told WARN seconds ahead; then for LAST seconds
+-- a meteor comes down every GAP seconds, each aimed near one of the
+-- players out in the field, with the rare kinds far likelier (`weights`, by
+-- KINDS order: a Nebula a third likelier, a Comet three times). The
+-- single meteors wait while it runs. Server scene.meteorStep; the sky and
+-- the HUD say it (MeteorView, workspace MeteorShower: 'start|end').
+M.SHOWER={every={900,1260},first={240,420},warn=20,last=90,gap={6,9},weights={46,30,24}}
+-- A weighted pick of a kind from u in [0,1) (`weights`: by KINDS order;
+-- each kind's own weight when nil).
+function M.pick(u,weights)
  local total=0
- for _,k in ipairs(M.KINDS) do total+=k.weight end
+ for i,k in ipairs(M.KINDS) do total+=weights and weights[i] or k.weight end
  local t=u*total
  for i,k in ipairs(M.KINDS) do
-  t-=k.weight
+  t-=weights and weights[i] or k.weight
   if t<0 then return i end
  end
  return 1

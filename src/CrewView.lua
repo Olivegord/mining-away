@@ -476,6 +476,60 @@ function View:restoreCamera()
  if cam.humanoid and cam.humanoid.Parent then cam.humanoid.CameraOffset-=cam.offset end
  cam.fov=0;cam.offset=Vector3.zero;cam.kick=0;cam.view=0
 end
+-- The pickaxe square's beat bar (MA_PickEvery 'kind|every', MA_PickCount
+-- breaks left; 0 just after a release).
+function View:stepBeat(s,clock)
+ local player=self.refs.player
+ local raw=player:GetAttribute('MA_PickEvery')
+ local kind,every
+ if type(raw)=='string' then
+  local k,e=string.match(raw,'^(%a+)|(%d+)$')
+  kind,every=k,tonumber(e)
+ end
+ local b=s.beat
+ b.track.Visible=every~=nil and every>0
+ if not b.track.Visible then return end
+ local left=tonumber(player:GetAttribute('MA_PickCount')) or every
+ if left<=0 or left>every then left=every end
+ local done=(every-left)/every
+ if done<b.shown-.3 then b.shown=done else b.shown+=(done-b.shown)*.3 end
+ b.fill.Size=UDim2.fromScale(math.clamp(b.shown,0,1),1)
+ local def=Shops and Shops.PICK_BEATS and Shops.PICK_BEATS[kind]
+ b.fill.BackgroundColor3=def and Color3.fromRGB(def.color[1],def.color[2],def.color[3]) or Color3.new(1,1,1)
+ local fade=1-(s.ks or 1)
+ local ready=left==1
+ b.fill.BackgroundTransparency=math.max(fade,ready and .3*(.5+.5*math.sin(clock*12)) or 0)
+ b.track.BackgroundTransparency=.82+.18*fade
+end
+-- A beat's name floats up from where it went off, in its colour, with a
+-- heavy thump (Shops.PICK_BEATS).
+function View:beatWord(raw)
+ local kind,_,x,y,z=string.match(raw,'^(%a+)|(%d+)|([%-%d%.]+)|([%-%d%.]+)|([%-%d%.]+)$')
+ local def=Shops and Shops.PICK_BEATS and Shops.PICK_BEATS[kind]
+ local F=Shops and Shops.Flat
+ if not def or not F then return end
+ local at=Vector3.new(tonumber(x) or 0,tonumber(y) or 0,tonumber(z) or 0)
+ local color=Color3.fromRGB(def.color[1],def.color[2],def.color[3])
+ local anchor=fxPart(self.plot.folder,'BeatWord',color,Enum.PartType.Ball);anchor.Transparency=1;anchor.Size=Vector3.one*.1;anchor.Position=at+Vector3.yAxis*3
+ local bill=Instance.new('BillboardGui');bill.Name='Beat';bill.LightInfluence=0;bill.AlwaysOnTop=true;bill.MaxDistance=200
+ bill.Size=UDim2.fromOffset(420,70);bill.Adornee=anchor;bill.Parent=anchor
+ local word=F.label(bill,string.upper(def.name),46,color,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(1,1)})
+ F.shine(word,color)
+ local grow=Instance.new('UIScale');grow.Scale=.4;grow.Parent=bill
+ local TS=game:GetService('TweenService')
+ TS:Create(grow,TweenInfo.new(.35,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+ TS:Create(bill,TweenInfo.new(1.6,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{StudsOffsetWorldSpace=Vector3.yAxis*5}):Play()
+ task.delay(1.1,function()
+  if not word.Parent then return end
+  TS:Create(word,TweenInfo.new(.5),{TextTransparency=1}):Play()
+  local ink=word:FindFirstChild('Ink') or word:FindFirstChildOfClass('UIStroke');if ink then TS:Create(ink,TweenInfo.new(.5),{Transparency=1}):Play() end
+ end)
+ game:GetService('Debris'):AddItem(anchor,1.8)
+ local audio=self.refs.audio
+ if audio then
+  pcall(function() audio:play('rubble_in',at,{level=1.3,pitch=.78});audio:play('gravel_clink',at,{level=.9,pitch=.9}) end)
+ end
+end
 function View:buildTools()
  local refs=self.refs
  local bar=Instance.new('Frame');bar.Name='DigToolbar';bar.BackgroundTransparency=1;bar.Visible=false
@@ -528,6 +582,17 @@ function View:buildTools()
   end
   slots[tool.id]={holder=holder,ring=ring,scale=scale,stroke=stroke,name=name,key=key,tool=tool,fill=fill,mesh=mesh,count=count,dot=dot,
    word=word,onFill=F and F.onColor(tool.color) or INK,countColor=count and count.TextColor3}
+  if tool.id=='shovel' then
+   -- The pick's beat (Shops.PICK_BEATS; owner, Dec 9): a thin pill along
+   -- the foot of the square fills toward the next release in the beat's
+   -- colour, and throbs when the next break sets it off. Tiny: decoration.
+   local track=Instance.new('Frame');track.Name='Beat';track.BorderSizePixel=0;track.BackgroundColor3=F and F.INK or INK;track.BackgroundTransparency=.82
+   track.AnchorPoint=Vector2.new(.5,1);track.Position=UDim2.new(.5,0,1,-8);track.Size=UDim2.new(1,-28,0,5);track.Visible=false;track.ZIndex=ring.ZIndex+2;track.Parent=ring
+   do local r=Instance.new('UICorner');r.CornerRadius=UDim.new(1,0);r.Parent=track end
+   local beatFill=Instance.new('Frame');beatFill.Name='Fill';beatFill.BorderSizePixel=0;beatFill.Size=UDim2.fromScale(0,1);beatFill.ZIndex=ring.ZIndex+3;beatFill.Parent=track
+   do local r=Instance.new('UICorner');r.CornerRadius=UDim.new(1,0);r.Parent=beatFill end
+   slots[tool.id].beat={track=track,fill=beatFill,shown=0}
+  end
  end
  -- The line between the tools and the items (GAP): a hairline.
  local divider=Instance.new('Frame');divider.Name='Divider';divider.BorderSizePixel=0;divider.BackgroundColor3=Shops and Shops.Flat and Shops.Flat.INK or BONE
@@ -1245,6 +1310,13 @@ function View:stepPlot(now,root)
   end
   self.itemGot=got
  end
+ -- A pick's beat went off (server MA_PickBeat 'kind|serial|x|y|z'): its name
+ -- floats up from the blow.
+ local beatRaw=player:GetAttribute('MA_PickBeat')
+ if beatRaw~=self.pickBeat then
+  if self.pickBeat~=nil and type(beatRaw)=='string' then pcall(function() self:beatWord(beatRaw) end) end
+  self.pickBeat=beatRaw or false
+ end
  -- The item in hand: a ring where it would land. None left: back to the pickaxe.
  local heldSlot=self.tool and self.slots[self.tool]
  if heldSlot and heldSlot.tool.item and self:itemCount(heldSlot.tool.item)<1 and clock>(self.itemThrowAt or -10)+.6 then self.tool=nil end
@@ -1299,6 +1371,7 @@ function View:stepPlot(now,root)
    s.name.TextColor3=out and s.onFill or s.word
    if s.count then s.count.TextColor3=out and s.onFill or s.countColor end
    if s.dot and not s.tool.item then s.dot.Visible=not out end
+   if s.beat then self:stepBeat(s,clock) end
    if s.stroke then s.stroke.Transparency=out and 1 or TILE_LINE+(1-TILE_LINE)*(1-(s.ks or 1)) end
    local pop=pulse(clock-(self.equipAt or -10),.22)
    s.scale.Scale=1+(out and .05*pop or 0)

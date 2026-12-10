@@ -125,6 +125,7 @@ function MV.new(ctx)
  end
  self.player:GetAttributeChangedSignal('MA_MeteoriteGot'):Connect(function() self:got() end)
  self.player:GetAttributeChangedSignal('MA_MeteorDust'):Connect(function() self:dustGot() end)
+ workspace:GetAttributeChangedSignal('MeteorShower'):Connect(function() pcall(self.shower,self) end)
  RunService.RenderStepped:Connect(function(dt)
   local ok,err=pcall(self.step,self,math.min(dt,.1))
   if not ok and not self.warned then self.warned=true;warn('[Meteors] '..tostring(err)) end
@@ -1177,6 +1178,30 @@ function MV:stepWords(now)
    end
   end
  end
+end
+-- The meteor shower (Meteors.SHOWER; workspace MeteorShower 'start|end'):
+-- its name over you as it is told, and again as the first stars come, for
+-- a player the meteors reach (not in the intro, the meteors rung open).
+function MV:shower()
+ local v=workspace:GetAttribute('MeteorShower')
+ if type(v)~='string' then return end
+ local me=self.player
+ if me:GetAttribute('MA_Tutorial')~=nil then return end
+ local opened=me:GetAttribute('MA_Opened')
+ if type(opened)=='string' and not string.find(','..opened..',',',meteors,',1,true) then return end
+ local start=tonumber(string.match(v,'^([%d%.]+)|')) or 0
+ local function say(big,small)
+  local ch=me.Character
+  local root=ch and ch:FindFirstChild('HumanoidRootPart')
+  if not root then return end
+  local at=root.Position+Vector3.yAxis*5
+  self:word(at,big,small,self.M.color(1,'hot'):Lerp(self.M.color(1),.45))
+  self:sound('sale_credit',at,{level=.6,pitch=.7})
+ end
+ say('METEOR SHOWER','LOOK UP IN '..math.max(1,math.floor(start-workspace:GetServerTimeNow()+.5))..'s')
+ task.delay(math.max(0,start-workspace:GetServerTimeNow()),function()
+  if workspace:GetAttribute('MeteorShower')==v then say('STARS FALLING','PICK UP WHAT LANDS') end
+ end)
 end
 -- Your meteorite (MA_MeteoriteGot: kind|serial|id).
 function MV:got()

@@ -114,6 +114,13 @@ local function tune(me: Player?)
  Vac.RANGE=reach;Vac.ANGLE=half;COS=math.cos(half)
  NEAR_COS=math.cos(math.min(math.pi*.45,half*1.5));CONE_ANGLE=half*.8
 end
+-- How long a streak holds between pieces: DigCube.VAC_KEEP, and longer with
+-- a better vacuum (Shops 'hold', the server's MA_VacHold; owner, Dec 9).
+local function keep(): number
+ local me=Players.LocalPlayer
+ local hold=me and me:GetAttribute('MA_VacHold')
+ return DigCube.VAC_KEEP+(type(hold)=='number' and math.clamp(hold,0,3) or 0)
+end
 local MOUTH=Color3.fromRGB(120,226,214)
 local BODY=Color3.fromRGB(58,66,92)
 local TRIM=Color3.fromRGB(255,214,120)
@@ -384,7 +391,7 @@ end
 function Vac:gulp(color: Color3?,big: boolean?)
  local now=os.clock()
  -- The streak (DigCube.VAC_*): one more, its bar full again.
- if now-self.streakAt>DigCube.VAC_KEEP then self.streak=0;self.ladder=0 end
+ if now-self.streakAt>keep() then self.streak=0;self.ladder=0 end
  local before=DigCube.vacTier(self.streak)
  self.streak+=1;self.streakAt=now
  local tierUp=DigCube.vacTier(self.streak)>before
@@ -485,7 +492,7 @@ function Vac:step(now: number)
  if self.on then self.spin=math.min(1,self.spin+dt/SPIN_UP) else self.spin=math.max(0,self.spin-dt/TAIL) end
  if os.clock()-self.chainAt>1.1 then self.chain=0 end
  -- The streak's bar has run out: it ends, and pays its bonus (ctx.streakEnd).
- if self.streak>0 and os.clock()-self.streakAt>DigCube.VAC_KEEP then
+ if self.streak>0 and os.clock()-self.streakAt>keep() then
   local n=self.streak
   self.streak=0;self.ladder=0;self.endedAt=os.clock()
   if self.ctx.streakEnd then task.spawn(self.ctx.streakEnd,n) end
@@ -548,7 +555,7 @@ end
 function Vac:drawCount(c: any,mine: boolean,w: number,now: number,reduced: boolean,root: BasePart)
  local dt=math.clamp(now-(c.at or now),0,.1);c.at=now
  local run=mine and self.streak or 0
- local left=run>0 and math.clamp(1-(now-self.streakAt)/DigCube.VAC_KEEP,0,1) or 0
+ local left=run>0 and math.clamp(1-(now-self.streakAt)/keep(),0,1) or 0
  local want=(run>0 and w>.3) and 1 or 0
  c.shown+=(want-c.shown)*math.min(1,dt*(want>c.shown and 14 or 7))
  if c.shown<.01 then c.shown=0 end

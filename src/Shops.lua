@@ -234,6 +234,9 @@ S.GEAR={
  {id='backpack',hidden=true,tab='Vacuum',title='Big Backpack',blurb='Carry more rock per trip',stat='Bag',unit='',icon='backpack',color={150,110,255},max=20,cost=80,growth=1.5,value=function(l) return 100+100*l end}, -- (value(0) is the starting bag, Cards.BASE_CAPACITY: 300 until Dec 4)
  {id='reach',hidden=true,tab='Vacuum',title='Long Nozzle',blurb='Your vacuum reaches further',stat='Reach',unit=' studs',icon='reach',color={64,196,222},max=5,cost=40,growth=2.15,value=function(l) return 18+3*l end},
  {id='mouth',hidden=true,tab='Vacuum',title='Wide Mouth',blurb='A wider suction cone',stat='Cone',unit='°',icon='mouth',color={124,214,96},max=4,cost=70,growth=2.3,value=function(l) return 60+10*l end},
+ -- (The vacuums' streak hold, S.THINGS vac2..4: seconds a vacuum streak
+ -- lasts past DigCube.VAC_KEEP between pieces; nothing on the ladder.)
+ {id='hold',hidden=true,tab='Vacuum',title='Streak hold',blurb='Your vacuum streak lasts longer',stat='Hold',unit='s',icon='suction',color={64,196,222},max=0,cost=1,growth=1,value=function(l) return 0 end},
  -- (The Filters' stat, S.THINGS sieve1..4: extra dust, percent; nothing on the ladder.)
  {id='sieve',hidden=true,tab='Vacuum',title='Filter',blurb='More dust',stat='Dust',unit='%',icon='suction',color={255,150,90},max=0,cost=1,growth=1,value=function(l) return 0 end},
  -- (The research station's, S.THINGS lab1..4 and rack1..4: its chambers and
@@ -353,14 +356,39 @@ S.SLOT_ORDER={};for i,k in ipairs(S.SLOTS) do S.SLOT_ORDER[k]=i end
 S.PICKS={
  {title='Copper Pick',store='Basic',price=250,power=2,shape='one',color={214,128,76}},
  {title='Iron Pick',store='Basic',price=1500,power=2.5,shape='cross',color={168,176,188}},
- {title='Amber Pick',store='Basic',price=8000,power=3,shape='cross',every=12,burst=9,color={255,170,60}},
- {title='Ruby Pick',store='Advanced',price=40000,power=4,shape='ring',every=10,burst=10,color={226,75,112}},
- {title='Cobalt Pick',store='Advanced',price=200000,power=5,shape='ring',every=10,burst=12,color={89,150,234}},
- {title='Violet Pick',store='Expert',price=1000000,power=6,shape='ring',every=8,burst=13,color={166,115,217}},
- {title='Emerald Pick',store='Expert',price=5000000,power=8,shape='wide',every=8,burst=14,color={70,184,139}},
- {title='Diamond Pick',store='Master',price=25000000,power=9,shape='wide',every=6,burst=15,color={150,230,255}},
- {title='Prism Pick',store='Master',price=125000000,power=10,shape='wide',every=6,burst=17,color={255,120,220}},
- {title='Star Pick',store='Master',price=600000000,power=12,shape='wide',every=4,burst=19,color={255,230,90}},
+ {title='Amber Pick',store='Basic',price=8000,power=3,shape='cross',every=12,burst=9,beat='splinter',color={255,170,60}},
+ {title='Ruby Pick',store='Advanced',price=40000,power=4,shape='ring',every=10,burst=11,beat='shock',color={226,75,112}},
+ {title='Cobalt Pick',store='Advanced',price=200000,power=5,shape='ring',every=10,burst=13,beat='cross',color={89,150,234}},
+ {title='Violet Pick',store='Expert',price=1000000,power=6,shape='ring',every=8,burst=14,beat='spiral',color={166,115,217}},
+ {title='Emerald Pick',store='Expert',price=5000000,power=8,shape='wide',every=8,burst=16,beat='chain',color={70,184,139}},
+ {title='Diamond Pick',store='Master',price=25000000,power=9,shape='wide',every=6,burst=16,beat='star',color={150,230,255}},
+ {title='Prism Pick',store='Master',price=125000000,power=10,shape='wide',every=6,burst=18,beat='fan',color={255,120,220}},
+ {title='Star Pick',store='Master',price=600000000,power=12,shape='wide',every=4,burst=19,beat='starfall',color={255,230,90}},
+}
+-- The beats (owner, Dec 9: "yes do picks"; BEESWARM_DEEP §4.2, Bee Swarm's
+-- Porcelain Dipper: every Nth swing calls something you can see). Each pick
+-- from the Amber Pick up counts its breaking blows, and every `every`th
+-- releases its own named shape of breaks around the cell (Server
+-- scene.PICK_BEATS; `burst` is its size in studs). The count shows as a
+-- thin bar on the pickaxe's toolbar square and the release floats its name
+-- (CrewView).
+--   splinter  a line straight ahead
+--   shock     a hollow ring round the blow
+--   cross     four long lines out from it
+--   spiral    a spiral winding out from it
+--   chain     every cell of the same ground joined to it
+--   star      six lines, a star
+--   fan       three lines fanning out ahead
+--   starfall  five small craters dropped round you
+S.PICK_BEATS={
+ splinter={name='Splinter',color={255,170,60}},
+ shock={name='Shock Ring',color={226,75,112}},
+ cross={name='Fault Cross',color={89,150,234}},
+ spiral={name='Spiral',color={166,115,217}},
+ chain={name='Vein Chain',color={70,184,139}},
+ star={name='Shatter Star',color={150,230,255}},
+ fan={name='Prism Fan',color={255,120,220}},
+ starfall={name='Starfall',color={255,230,90}},
 }
 -- Boots: walk faster (studs a second on top of 16).
 S.BOOTS={
@@ -379,10 +407,14 @@ local function thing(id,store,slot,title,price,main,gives,color,icon,stat,unit,b
 end
 S.THINGS={
  -- Vacuums: reach and cone together (was Long Nozzle and Wide Mouth).
+ -- (Owner, Dec 9: "also do vacuum upgrades but nothing crazy". Past the
+ -- first, each also holds your vacuum streak a little longer between pieces
+ -- (`hold`, seconds on DigCube.VAC_KEEP: DigVacuum), so a better vacuum
+ -- keeps a run alive across a gap in the rubble.)
  thing('vac1','Basic','Vacuum','Vacuum Cell',150,'reach',{reach=21,mouth=70},{124,214,96},'suction','Reach',' studs','Reaches 21 studs, 70° wide'),
- thing('vac2','Advanced','Vacuum','Vortex Tank',2000,'reach',{reach=27,mouth=80},{64,196,222},'suction','Reach',' studs','Reaches 27 studs, 80° wide'),
- thing('vac3','Expert','Vacuum','Cyclone Turbine',400000,'reach',{reach=30,mouth=90},{255,96,132},'suction','Reach',' studs','Reaches 30 studs, 90° wide'),
- thing('vac4','Master','Vacuum','Storm Core',12000000,'reach',{reach=33,mouth=100},{120,150,255},'suction','Reach',' studs','Reaches 33 studs, 100° wide'),
+ thing('vac2','Advanced','Vacuum','Vortex Tank',2000,'reach',{reach=27,mouth=80,hold=.35},{64,196,222},'suction','Reach',' studs','Reaches 27 studs, 80° wide, streaks hold longer'),
+ thing('vac3','Expert','Vacuum','Cyclone Turbine',400000,'reach',{reach=30,mouth=90,hold=.7},{255,96,132},'suction','Reach',' studs','Reaches 30 studs, 90° wide, streaks hold longer'),
+ thing('vac4','Master','Vacuum','Storm Core',12000000,'reach',{reach=33,mouth=100,hold=1.1},{120,150,255},'suction','Reach',' studs','Reaches 33 studs, 100° wide, streaks hold longest'),
  -- Filters (owner, Dec 6: "some upgrades should include like finer vacuum
  -- +10% dust etc."): more of every dust, the geodes' and the meteors'
  -- (S.dustBonus; Server scene.geodeDust, scene.meteorDust).
@@ -480,7 +512,8 @@ S.LINES={pick={},boots={}}
 -- A one-time thing: one level, max 1; value(l) is its main number once owned.
 local function once(e) e.max=1;e.growth=1;e.cost=e.price;e.tab=e.store;e.once=true;return e end
 for i,k in ipairs(S.PICKS) do
- local words=k.power..'x power, breaks '..SHAPE_WORD[k.shape]..(k.every and (', every '..k.every..'th bursts') or '')
+ local beat=k.beat and S.PICK_BEATS[k.beat]
+ local words=k.power..'x power, breaks '..SHAPE_WORD[k.shape]..(k.every and (', every '..k.every..'th: '..(beat and beat.name or 'a burst')) or '')
  local e=once({id='pick'..i,store=k.store,slot='Pickaxe',line='pick',step=i,title=k.title,blurb=words,stat='Power',unit='x',icon='drill',
   color=k.color,price=k.price,give=k.power,value=function(l) return k.power end,pick=k})
  table.insert(S.LINES.pick,e);table.insert(S.GEAR,e)
@@ -572,6 +605,23 @@ function S.dustMissing(e,p)
 end
 -- The Filters' extra dust, percent (S.THINGS sieve1..4).
 function S.dustBonus(p) return S.gearValue(p,'sieve') end
+-- Dust at the research station (owner, Dec 9: "make sure dust has a use"):
+-- any dust finishes a chamber's print now, one dust for every DUST_SECONDS
+-- it still had to go (a whole Sticky Bomb, five minutes, is 100). It is
+-- paid from your biggest pile, so the dust you are saving for a recipe in
+-- a smaller pile is left alone; the screen says which. Every dust works from
+-- the first geode on, long before the shops' recipes ask for it.
+S.DUST_SECONDS=3
+function S.dustFinishCost(left) return math.max(1,math.ceil((tonumber(left) or 0)/S.DUST_SECONDS)) end
+-- The pile that pays `need` (the biggest that covers it), or nil.
+function S.dustPayer(p,need)
+ local best,bestN=nil,0
+ for ore in ipairs(S.DUST) do
+  local n=S.dust(p,ore)
+  if n>=need and n>bestN then best,bestN=ore,n end
+ end
+ return best
+end
 function S.addDust(p,ore,n)
  if not S.DUST[ore] or type(n)~='number' or n<=0 then return 0 end
  n=math.floor(n)

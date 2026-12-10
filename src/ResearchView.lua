@@ -28,7 +28,7 @@ local MIN_W,MAX_W=1000,1320
 local BAR_H=64
 local TOP=BAR_H+14
 local RACK_W=304
-local CARD_W,CARD_H=156,232
+local CARD_W,CARD_H=156,282 -- (232 until Dec 9: the dust button under the time)
 local SQUARE=104
 local RACK_CELL=66
 local GAP=12
@@ -241,12 +241,21 @@ function L:card(i)
  do local x=F.cross(out,F.C.bone,2);x.Position=UDim2.fromScale(.5,.5);x.Size=UDim2.fromOffset(12,12);x.ZIndex=10
   for _,k in ipairs(x:GetChildren()) do k.ZIndex=10 end end
  out.Activated:Connect(function() self:takeOut(i) end)
+ -- Dust finishes the print now (owner, Dec 9: "make sure dust has a use";
+ -- Shops.dustFinishCost, paid from your biggest pile): a pill in that
+ -- dust's colour, what it costs under its words. Grey when no pile covers it.
+ local dust=F.new('TextButton',b,{Name='Dust',Text='',AutoButtonColor=false,BackgroundColor3=GREY,AnchorPoint=Vector2.new(.5,0),
+  Position=UDim2.new(.5,0,0,226),Size=UDim2.new(1,-20,0,46),ZIndex=9,Selectable=false,Visible=false})
+ F.round(dust,'pill')
+ local dustTop=F.text(dust,'FINISH NOW',17,INK,{Name='Word',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,4),Size=UDim2.new(1,0,0,22),ZIndex=10})
+ local dustCost=F.text(dust,'',13,INK,{Name='Cost',FontFace=F.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,24),Size=UDim2.new(1,0,0,16),ZIndex=10})
+ dust.Activated:Connect(function() self:dustFinish(i,dust) end)
  -- Where what you hold can go: a green ring.
  local mark=F.new('Frame',b,{Name='Ring',BackgroundTransparency=1,Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),ZIndex=11,Visible=false})
  F.round(mark,RADIUS-4)
  local ring=F.new('UIStroke',mark,{Thickness=4,Color=F.VIVID.go,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
  F.new('UIScale',b,{})
- c={button=b,num=num,holder=holder,name=name,meter=meter,time=time,empty=empty,out=out,mark=mark,ring=ring,index=i}
+ c={button=b,num=num,holder=holder,name=name,meter=meter,time=time,empty=empty,out=out,mark=mark,ring=ring,index=i,dust=dust,dustTop=dustTop,dustCost=dustCost}
  self:hookDrag(b,function()
   local p=self.ctx.profile()
   local slots=p and self:state(p)
@@ -532,6 +541,7 @@ function L:update()
  local full=self.out and self.rackSize and #self.out>=self.rackSize
  for i,c in ipairs(self.cards) do
   local s=self.slots and self.slots[i]
+  if not (s and s.k and c.button.Visible) and c.dust then c.dust.Visible=false end
   if s and s.k and c.button.Visible then
    local done,left=Items.labProgress(s,t)
    c.meter.set(done)
@@ -542,6 +552,7 @@ function L:update()
    else
     c.time.Text=clock(left);c.time.TextColor3=INK;c.time.TextSize=26
    end
+   self:dustButton(c,done<1 and not full and left or nil)
   end
  end
  -- While you hold a formula, the chambers it can go in wear a green ring.
@@ -556,6 +567,36 @@ function L:update()
  self.formulas.caption.TextColor3=(holding and holding.from and self.hover=='bag') and self.F.VIVID.go:Lerp(INK,.3) or INK
  -- Something just made: the rack's caption lifts.
  if self.madeAt and now-self.madeAt<.1 then self.madeAt=nil;self:refresh();self:pop(self.rack.grid,1.05) end
+end
+-- A chamber's dust button: what finishing it costs now and from which pile
+-- (`left`: seconds still to go; nil hides it).
+function L:dustButton(c,left)
+ local Shops=self.ctx.shops
+ if not left or not Shops or not Shops.dustFinishCost then c.dust.Visible=false;return end
+ local p=self.ctx.profile()
+ local need=Shops.dustFinishCost(left)
+ local ore=p and Shops.dustPayer(p,need)
+ c.dust.Visible=true
+ c.dustNeed=need;c.dustOre=ore
+ if ore then
+  local d=Shops.DUST[ore]
+  local color=rgb(d.color)
+  c.dust.BackgroundColor3=color:Lerp(Color3.new(1,1,1),.18)
+  local on=self.F.onColor and self.F.onColor(color) or INK
+  c.dustTop.TextColor3=on;c.dustCost.TextColor3=on
+  c.dustCost.Text=need..' '..string.upper(d.name)..' DUST'
+ else
+  c.dust.BackgroundColor3=GREY
+  c.dustTop.TextColor3=SOFT;c.dustCost.TextColor3=SOFT
+  c.dustCost.Text='NEEDS '..need..' DUST'
+ end
+end
+function L:dustFinish(i,button)
+ local c=self.cards[i]
+ if not c or not c.dustOre then self:refuse(button);return end
+ self:pop(button,1.12)
+ self:play('crystal_release_tink',{level=.5,pitch=1.2})
+ self.ctx.send('Lab',{op='dust',from=i})
 end
 function L:isOpen() return self.open end
 function L:openLab(station)
