@@ -755,7 +755,7 @@ function V:buildParticles()
   -- reads through them, falling fast and leaning a little with the wind
   -- (stepParticles); tiny splashes where they land round your feet.
   rain=emitter(self.rainfall,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(72,82),Lifetime=NumberRange.new(.5,.56),
-   Size=ns({0,.13},{1,.12}),Squash=ns({0,3},{1,3}),Orientation=Enum.ParticleOrientation.VelocityParallel,
+   Size=ns({0,.17},{1,.16}),Squash=ns({0,-2.4},{1,-2.4}),Orientation=Enum.ParticleOrientation.VelocityParallel, -- (negative: long along the fall)
    Transparency=ns({0,1},{.08,.5},{.85,.55},{1,1}),Color=ColorSequence.new(rgb(218,228,242)),LightInfluence=.85,SpreadAngle=Vector2.new(2,2)}),
   splash=emitter(self.ground,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Top,Speed=NumberRange.new(2.5,4.5),Lifetime=NumberRange.new(.14,.22),
    Size=ns({0,.07},{1,.16}),Transparency=ns({0,.45},{1,1}),Color=ColorSequence.new(rgb(226,234,246)),LightInfluence=.85,
