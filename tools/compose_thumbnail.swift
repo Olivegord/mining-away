@@ -39,13 +39,16 @@ func drones(_ front: Bool) {
 }
 // Flight paths (owner, Dec 9: "give them rainbow trails like a flight path";
 // "make them swirl into the distance and also have mesh gradients"): from each
-// drone a ribbon spirals back round a centre, its radius and width shrinking so
+// drone a ribbon curls back round a centre, its radius and width shrinking so
 // it reads as going away. (drone point, spiral centre, turns, +1 / -1 for the
 // way round, width at the drone)
 let TRAILS: [(CGPoint, CGPoint, CGFloat, CGFloat, CGFloat)] = [
-  (CGPoint(x: 320, y: 228), CGPoint(x: 215, y: 470), 1.35, 1, 86),
-  (CGPoint(x: 1700, y: 905), CGPoint(x: 1450, y: 900), 1.3, -1, 96),
+  (CGPoint(x: 320, y: 228), CGPoint(x: 300, y: 600), 0.52, -1, 90),
+  (CGPoint(x: 1700, y: 905), CGPoint(x: 1600, y: 690), 0.55, -1, 98),
 ]
+// "nah, somewhere in between" (the arc and the spiral): half a turn or so, the
+// radius easing to RADIUS_END of where it started and the width to a point.
+let RADIUS_END: CGFloat = 0.42
 // The ribbon's colour: a real SwiftUI MeshGradient (as tools/title_mesh.swift),
 // fewer colours than the title's: gold, pink, violet and sky. Along the
 // ribbon is the mesh's x, across it the mesh's y.
@@ -82,9 +85,9 @@ func trail(_ d: CGPoint, _ c: CGPoint, _ turns: CGFloat, _ way: CGFloat, _ width
   var pts: [CGPoint] = [], wid: [CGFloat] = []
   for i in 0...n {
     let t = CGFloat(i) / CGFloat(n)
-    let r = r0 * pow(1 - t, 0.85) + 2, a = a0 + way * turns * 2 * .pi * t
+    let r = r0 * (1 - (1 - RADIUS_END) * pow(t, 0.9)), a = a0 + way * turns * 2 * .pi * t
     pts.append(CGPoint(x: (c.x + r * cos(a)) * SS, y: (H - (c.y + r * sin(a))) * SS))
-    wid.append((width * pow(1 - t, 1.25) + 1.5) * SS)
+    wid.append((width * pow(1 - t, 1.1) + 1.5) * SS)
   }
   let strips = 24
   for i in 0..<n {
