@@ -10658,6 +10658,140 @@ function scene.buyDecor(p,payload)
   p.publishDirty=true
  end)
 end
+-- Paying in Robux (Shops.Robux; owner, Dec 9: "deco and shells should be
+-- able to be bought with robux IF IN STOCK"; "all stuff in shops too", and
+-- money from the HUD's SHOP square). The press asks (scene.robuxAsk): the
+-- same buy is tried on a copy of the save, with every check the cash price
+-- has but the money, at the shop you stand at; if it would go through, what
+-- you asked for is saved (profile.robuxAsk) and Roblox's prompt goes up for
+-- that price's product. The receipt (ProcessReceipt) does the buy for real
+-- under the purchase's own id, so a receipt Roblox sends twice buys once.
+-- If the thing can no longer be had when the receipt comes (bought with cash
+-- meanwhile, a full bay), its cash price is paid instead.
+-- The buy itself, on a profile copy: ok, result.
+function scene.robuxTry(p,copy,ask,tx)
+ local R=Shops.Robux
+ if ask.kind=='Gear' then
+  local before=Shops.gearLevel(copy,'crew')
+  local ok,result=Shops.buyGear(copy,ask.id,ask.level,tx,copy.run.id,1,ask.store,p.droneCount or 0,true)
+  if ok and ask.id=='crew' then for _=1,Shops.gearLevel(copy,'crew')-before do Pro.addMiner(copy) end end
+  return ok,result
+ elseif ask.kind=='Stock' then
+  return Shops.buyStock(copy,ask.id,ask.round,ask.round,tx,copy.run.id,true)
+ elseif ask.kind=='Decor' then
+  return Shops.Decor.buy(copy,ask.id,ask.round,ask.round,tx,copy.run.id,true)
+ elseif ask.kind=='Cash' then
+  if not R.CASH_BY_ID[ask.id] or type(ask.cash)~='number' or ask.cash<=0 then return false,'Unknown pack' end
+  for i=#copy.receipts,1,-1 do if copy.receipts[i].id==tx then return true,copy.receipts[i].result end end
+  copy.run.wallet.Quartz+=ask.cash;copy.run.credits=copy.run.wallet.Quartz
+  local result={id=ask.id,cash=ask.cash,title=R.CASH_BY_ID[ask.id].title,runId=copy.run.id}
+  table.insert(copy.receipts,{operation='RobuxCash',id=tx,runId=copy.run.id,result=result})
+  while #copy.receipts>64 do table.remove(copy.receipts,1) end
+  return true,result
+ end
+ return false,'Unknown'
+end
+function scene.robuxAsk(p,payload)
+ local R=Shops.Robux
+ if not validPayload(payload) or payload.runId~=data(p).run.id or p.busy then return end
+ if p.robuxWaiting and os.clock()-p.robuxWaiting<30 then return end
+ local profile=data(p)
+ local ask={kind=payload.kind,id=type(payload.id)=='string' and payload.id or ''}
+ local cash
+ if ask.kind=='Gear' then
+  local entry=Shops.GEAR_BY_ID[ask.id]
+  local store=type(payload.store)=='string' and Shops.STORE_BY_ID[payload.store] and payload.store or nil
+  if not (entry and store) or scene.introStep(p) then return end
+  if not atStation(p,shopStations[store],20) then notice(p,'Visit a shop.');return end
+  ask.store=store;ask.level=Shops.gearLevel(profile,ask.id)
+  cash=Shops.gearPrice(entry,ask.level)
+ elseif ask.kind=='Stock' then
+  local line=Shops.STOCK_BY_ID[ask.id]
+  if not line or not scene.introOpen(p,'stock') then return end
+  if not atStation(p,shopStations.Stock,20) then notice(p,'Visit the Shell Shop.');return end
+  scene.itemBodies(p)
+  ask.round=Shops.stockRound(os.time())
+  if payload.round~=ask.round then notice(p,'Restocked; look again');return end
+  cash=Shops.stockPrice(profile,line)
+ elseif ask.kind=='Decor' then
+  local item=Shops.Decor.BY_ID[ask.id]
+  if not item or not scene.introOpen(p,'decor') then return end
+  if not atStation(p,scene.decorStation,20) then notice(p,'Visit the Deco Shop.');return end
+  ask.round=Shops.Decor.round(os.time())
+  if payload.round~=ask.round then notice(p,'Restocked; look again');return end
+  cash=item.price
+ elseif ask.kind=='Cash' then
+  local pack=R.CASH_BY_ID[ask.id]
+  if not pack or scene.introStep(p) then return end
+  ask.cash=R.cashAmount(Shops,profile,pack);ask.tier=R.tierOf(pack.robux)
+ else return end
+ ask.tier=ask.tier or R.tierFor(cash)
+ if not R.on(ask.tier) then notice(p,'Not for sale yet');return end
+ if ask.kind~='Cash' then ask.cash=cash end
+ -- Would it go through? (On a copy; nothing is kept.)
+ local ok,why=scene.robuxTry(p,Pro.clone(profile),ask,'robuxtry:'..Http:GenerateGUID(false))
+ if not ok then notice(p,tostring(why));return end
+ ask.at=os.time()
+ transact(p,'robuxask:'..Http:GenerateGUID(false),function(copy) copy.robuxAsk=ask;return {asked=true} end,function()
+  p.robuxWaiting=os.clock()
+  local okPrompt,err=pcall(function() game:GetService('MarketplaceService'):PromptProductPurchase(p.player,R.product(ask.tier)) end)
+  if not okPrompt then p.robuxWaiting=nil;warn('[Robux] prompt: '..tostring(err)) end
+ end)
+end
+do
+ local Market=game:GetService('MarketplaceService')
+ Market.PromptProductPurchaseFinished:Connect(function(userId)
+  local p=profiles[userId];if p then p.robuxWaiting=nil end
+ end)
+ Market.ProcessReceipt=function(info)
+  local R=Shops.Robux
+  local p=profiles[info.PlayerId]
+  if not p or p.leaving or not store:healthy(p.session) then return Enum.ProductPurchaseDecision.NotProcessedYet end
+  local tx='robux:'..tostring(info.PurchaseId)
+  for _,receipt in ipairs(data(p).receipts) do if receipt.id==tx then return Enum.ProductPurchaseDecision.PurchaseGranted end end
+  local ask=data(p).robuxAsk
+  if not R.validAsk(ask) or R.product(ask.tier)~=info.ProductId then
+   warn('[Robux] no request for product '..tostring(info.ProductId)..' from '..p.player.Name)
+   return Enum.ProductPurchaseDecision.NotProcessedYet
+  end
+  local granted,done,result=false,false,nil
+  local deadline=os.clock()+25
+  local started=false
+  while not started and os.clock()<deadline do
+   started=transact(p,tx,function(copy)
+    copy.robuxAsk=nil
+    local ok,res=scene.robuxTry(p,copy,ask,tx)
+    if ok then return res end
+    -- (Gone since the prompt: its cash price instead.)
+    local cash=math.max(0,tonumber(ask.cash) or 0)
+    copy.run.wallet.Quartz+=cash;copy.run.credits=copy.run.wallet.Quartz
+    local paid={id=ask.id,cash=cash,instead=true,why=tostring(res),runId=copy.run.id}
+    table.insert(copy.receipts,{operation='RobuxCash',id=tx,runId=copy.run.id,result=paid})
+    while #copy.receipts>64 do table.remove(copy.receipts,1) end
+    return paid
+   end,function(res) granted=true;result=res end,function() done=true end)
+   if not started then task.wait(.5) end
+  end
+  while started and not done and os.clock()<deadline do task.wait(.1) end
+  if not granted then return Enum.ProductPurchaseDecision.NotProcessedYet end
+  -- What the shop's own buy does after.
+  result=result or {}
+  if result.instead then notice(p,'That one went, so you got its price: '..R.money(result.cash))
+  elseif ask.kind=='Cash' then notice(p,'+'..R.money(result.cash or 0))
+  elseif ask.kind=='Decor' then notice(p,(result.name or 'It')..' is in your decor box. Place it on your plot');p.player:SetAttribute('MA_DecorBought',ask.id..':'..os.clock())
+  elseif ask.kind=='Stock' then scene.tutorialTick(p);if scene.helpers then scene.helpers:sync(p) end;notice(p,(result.title or 'It')..' is in your drone bay');p.player:SetAttribute('MA_GearBought',tostring(result.gear)..':'..tostring(result.level))
+  elseif ask.kind=='Gear' then
+   scene.syncRuntimeFleet(p)
+   local bought=Shops.GEAR_BY_ID[ask.id]
+   if bought and bought.line=='boots' then scene.applyWalkSpeed(p) end
+   if bought and bought.line=='pick' then p.pickBreaks=0;p.player:SetAttribute('MA_PickCount',Shops.pick(data(p)).every or nil) end
+   if p.digging then p.player:SetAttribute('MA_DigPlotSize',Shops.gearValue(data(p),'plot')) end
+   p.player:SetAttribute('MA_GearBought',ask.id..':'..tostring(result.level))
+  end
+  refreshStats(p);p.publishDirty=true
+  return Enum.ProductPurchaseDecision.PurchaseGranted
+ end
+end
 -- Standing a thing from your box on your plot, or picking one up (the
 -- client's build mode, DecorView). Only on your own plot, while you are on
 -- or by it; saved with the profile.
@@ -11375,6 +11509,8 @@ local function commandPlayer(pl: any,action: any,payload: any)
   scene.introBeat(p,payload)
  elseif action=='BuyDecor' then
   scene.buyDecor(p,payload)
+ elseif action=='RobuxBuy' then
+  scene.robuxAsk(p,payload)
  elseif action=='PlaceDecor' then
   scene.placeDecor(p,payload)
  elseif action=='PickDecor' then

@@ -178,7 +178,7 @@ do
   send=function(action,payload) command:FireServer(action,payload) end,
   -- (and the shell shop and the bay: its words showed between their cards)
   shopOpen=function() return (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen())
-   or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) end})
+   or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) or (ShopView.robux~=nil and ShopView.robux:isOpen()) end})
  if not ok then warn('[Tutorial] '..tostring(err)) end
 end
 -- The order log (Shops.Orders, Presentation.Orders): the Foreman's line and the day's three.
@@ -598,7 +598,7 @@ local context=U.panel(safeRoot,UDim2.fromOffset(0,0),UDim2.fromOffset(420,72),pa
 local modal=frame(safeRoot,UDim2.fromScale(0,0),UDim2.fromScale(1,1),Color3.fromRGB(3,9,18));modal.Name='MenuLayer';modal.BackgroundTransparency=.22;modal.Visible=false;modal.ZIndex=20;modal.Active=true
 local fleetView
 local function inspectingFleet() return fleetView and fleetView:isOpen() end
-local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) or (ShopView.daily~=nil and ShopView.daily:isOpen()) or (ShopView.decor~=nil and ShopView.decor:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) end
+local function menusVisible() return modal.Visible or inspectingFleet() or (logisticsView and logisticsView:isOpen()) or (ShopView.shop~=nil and ShopView.shop:isOpen()) or (ShopView.bay~=nil and ShopView.bay:isOpen()) or (ShopView.stockShop~=nil and ShopView.stockShop:isOpen()) or (ShopView.areaShop~=nil and ShopView.areaShop:isOpen()) or (ShopView.daily~=nil and ShopView.daily:isOpen()) or (ShopView.decor~=nil and ShopView.decor:isOpen()) or (ShopView.lab~=nil and ShopView.lab:isOpen()) or (ShopView.robux~=nil and ShopView.robux:isOpen()) end
 Shops.Flat.promptsHidden=menusVisible -- (no key squares drawn over an open screen: Flat)
 local selectorView=SelectorView.new({world=world,player=player,parent=localFX,command=command,profile=function() return profile end,
  reducedMotion=CrystalImpactView.reducedMotion,
@@ -940,6 +940,7 @@ ShopView.shop=ShopView.gear({parent=player:WaitForChild('PlayerGui'),audio=sound
  drones=function() return player:GetAttribute('MA_Drones') or 0 end,
  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
  onVisibility=function() syncModalTouch() end,
+ robux=function(kind,id,round,store) return ShopView.robuxBuy(kind,id,round,store) end,
  send=function(id,level,count)
   if not profile or not profile.run or profile.pendingTransaction then return false end
   command:FireServer('BuyGear',{txId=tx(),runId=profile.run.id,upgradeId=id,level=level,count=count or 1,store=ShopView.shop.store});return true
@@ -956,6 +957,7 @@ ShopView.stockShop=ShopView.stock({parent=player:WaitForChild('PlayerGui'),audio
  station=function() return world.Map:FindFirstChild('StockStation') end,
  notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
  onVisibility=function() syncModalTouch() end,
+ robux=function(kind,id,round,store) return ShopView.robuxBuy(kind,id,round,store) end,
  send=function(id,round)
   if not profile or not profile.run or profile.pendingTransaction then return false end
   command:FireServer('BuyStock',{txId=tx(),runId=profile.run.id,shellId=id,round=round});return true
@@ -988,6 +990,21 @@ do
   end})
  if not ok then warn('[Daily] '..tostring(err)) else ShopView.daily=err end
 end
+-- Paying in Robux (Shops.Robux; owner, Dec 9): every shop's gold Robux
+-- button sends the same request; the server checks it as a cash buy and puts
+-- up Roblox's prompt. Kept on ShopView (no new local).
+ShopView.robuxBuy=function(kind,id,round,store)
+ if not profile or not profile.run or profile.pendingTransaction then return false end
+ command:FireServer('RobuxBuy',{txId=tx(),runId=profile.run.id,kind=kind,id=id,round=round,store=store});return true
+end
+-- The SHOP square's screen: money for Robux (Presentation.Robux).
+do
+ local ok,err=pcall(Presentation.Robux.new,{parent=player:WaitForChild('PlayerGui'),player=player,audio=soundscape,
+  profile=function() return profile end,
+  onVisibility=function() syncModalTouch() end,
+  send=function(kind,id) return ShopView.robuxBuy(kind,id) end})
+ if not ok then warn('[Robux] '..tostring(err)) else ShopView.robux=err end
+end
 -- The Deco Shop and building on your plot (Presentation.DecorShop,
 -- Shops.Decor; owner, Dec 8). Kept on ShopView too (no new local).
 do
@@ -998,6 +1015,7 @@ do
   station=function() return world.Map:FindFirstChild('DecorStation') end,
   notify=function(message) notice.Text=message;noticeUntil=os.clock()+2.5 end,
   onVisibility=function() syncModalTouch() end,
+  robux=function(kind,id,round,store) return ShopView.robuxBuy(kind,id,round,store) end,
   buy=function(id,round)
    if not profile or not profile.run or profile.pendingTransaction then return false end
    command:FireServer('BuyDecor',{txId=tx(),runId=profile.run.id,id=id,round=round});return true
@@ -1293,6 +1311,7 @@ do
   if ShopView.stockShop then ShopView.stockShop:update(p) end
   if ShopView.areaShop then ShopView.areaShop:update(p) end
   if ShopView.daily then ShopView.daily:update(p) end
+  if ShopView.robux then ShopView.robux:update(p) end
   if ShopView.decor then ShopView.decor:update(p) end
   if pickupView.sales then pickupView.sales:receiveProfile(p) end
   if changedRun then closeFleetInspection(false) end
@@ -2556,6 +2575,8 @@ tacticalHUD.menuCalls={music=function() soundscape:pressSoundButton() end,
  musicOn=function() return not soundscape.allMuted and not soundscape.musicMuted end,
  bay=function() if not menusVisible() then ShopView.bay:openBay(nil,true) end end,
  daily=function() if ShopView.daily and not menusVisible() then ShopView.daily:open() end end,
+ shop=function() if ShopView.robux and not menusVisible() then ShopView.robux:open() end end,
+ shopOn=function() for _,t in ipairs(Shops.Robux.TIERS) do if t.product>0 then return true end end;return false end,
  decor=function() if ShopView.decor and (ShopView.decor.building or not menusVisible()) then ShopView.decor:toggleBuilding() end end,
  decorOn=function() return ShopView.decor~=nil and ShopView.decor.building==true end,
  dailyReady=function() return ShopView.daily~=nil and ShopView.daily.ready() end,
