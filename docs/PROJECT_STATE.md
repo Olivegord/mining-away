@@ -1,3 +1,23 @@
+## December 9 (rain) — a soft day rain front
+
+Owner, Dec 9 (quotes in `docs/OWNER_REQUIREMENTS.md`). Installed in shared Edit at `8586cdf` (save version 1091; all seven Sources compile; canonical sha256 `ff0e2d7f…`). **Not published.**
+
+- **Rules** (`Weather`): `KINDS.rain` (Rain, weight 3, 120–170 s, day only, no harm); `ORDER` gains `rain`. It takes no ore mark: `Workshop.WEATHER_MODS` has no rain mod, so the bit is 0.
+- **Look** (`WeatherView` `LOOKS.rain`):
+  - Grade and light: a cool grey grade (saturation -.14, exposure -.02), sun .86, density .3 (the day's .28), haze 1.2.
+  - Sky: clouds cover .86 in grey.
+  - No `MOTION` entry, so there is no shake.
+- **Drops** (`WeatherView`):
+  - Source: a 120×120 sheet (`WeatherRain`) 40 studs over you, a little upwind.
+  - Streaks: speed 72–82, life .5–.56, so they reach the ground. Size .17 with squash -2.4 (negative is long along the fall: the first try, +6, clamps to 3 and drew wide dashes). Transparency .5, `VelocityParallel`.
+  - Lean: the streaks lean with the wind (`Acceleration` dir×7).
+  - Splashes: on the ground holder.
+  - Rates: rain 850, splash 130. Both are zero under the dome (shelter `m`), and both are kept out of the music swell (`K` 0).
+- **Sound** (`Soundscape` `wx_rain`, id 9112852668, "Rain Continuous Drizzle 1 (SFX)", Pro Sound Effects, free on the Creator Store): looped at .6 of the level. The dome muffle applies.
+- **Shake-off** (`DroneAntics` `A.SHAKE.SPRAY.rain`): pale blue water.
+- **Seen**: three quick muted Plays with the front forced (`MA_WeatherForce` = `rain`) on the ground at (240, 160). Stills are in `docs/review/media/dec9-rain/`; `rain-v3-close.png` is the final look before the last density step.
+- **Not seen**: the rain in motion, the splashes, the sound (agent Play is muted), and the shake-off after it clears.
+
 ## December 9 (funny, part 3) — ragdolls, drones play with the ball, a swing passenger, shaking off the weather, rock folk that seem alive
 
 Owner, Dec 9 (quotes in `docs/OWNER_REQUIREMENTS.md`). Branch `codex/funny-moments` (code `40b60b6` and `967a79f`'s parent). Installed in shared Edit at `967a79f` (save version 1087; all seven Sources compile; canonical sha256 `51127f3a…`). **Not published.**

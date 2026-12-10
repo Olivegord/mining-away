@@ -1,3 +1,12 @@
+## December 9 (rain) — a soft day rain front
+
+"Yes, add rain"; then, while it was being built: "but make sure it is good and not sloppy and not distracting and subtle but also rainy"
+
+Read:
+
+- "Add rain": a new weather front of its own among the day's fronts, harmless like ashfall and rime haze. When it clears, the drones shake it off (the Dec 9 shake-off).
+- "Subtle but also rainy": fine, long, pale streaks that read as rain against the sky and over the ground without hiding the field. A light cool grey grade, low grey cloud, little extra haze, no camera shake, small splashes at your feet, a soft drizzle sound. The drops never pulse with the music, and there is no rain inside the shelter.
+
 ## December 9 (funny, part 3) — ragdolls, drones play with the ball, a swing passenger, shaking off the weather, rock folk that seem alive
 
 Of the second list of "funny, not punchline" ideas:
