@@ -719,7 +719,8 @@ function S.validateGear(g)
 end
 -- count: how many levels to buy in one go (1 for "1x", the max for "MAX");
 -- it stops at the first level the wallet cannot cover, and needs at least one.
-function S.buyGear(p,id,level,tx,expectedRun,count,store,drones)
+-- robux: paid in Robux (Robux.lua): one level, every other check the same, no money taken.
+function S.buyGear(p,id,level,tx,expectedRun,count,store,drones,robux)
  if type(tx)~='string' or #tx<1 or #tx>128 then return false,'Invalid transaction ID' end
  if expectedRun~=p.run.id then return false,'Stale run' end
  for i=#p.receipts,1,-1 do local receipt=p.receipts[i]
@@ -738,9 +739,9 @@ function S.buyGear(p,id,level,tx,expectedRun,count,store,drones)
  local most=S.gearMax(entry,store)
  if not integer(level) or level~=owned then return false,'Price changed; refresh the shop' end
  if owned>=most then return false,entry.caps and ('The next one is sold at a bigger shop') or 'Already owned' end
- count=integer(count) and math.clamp(count,1,most) or 1
+ count=robux and 1 or (integer(count) and math.clamp(count,1,most) or 1)
  local first=S.gearPrice(entry,owned)
- if S.balance(p,'Quartz')<first then return false,'Need $'..first end
+ if not robux and S.balance(p,'Quartz')<first then return false,'Need $'..first end
  -- (A recipe, dust and a meteorite: a one-time thing, so one level.)
  local why=S.recipeWhy(entry,p)
  if why then return false,why end
@@ -751,7 +752,7 @@ function S.buyGear(p,id,level,tx,expectedRun,count,store,drones)
  end
  local cost,bought=0,0
  while bought<count and owned+bought<most do
-  local price=S.gearPrice(entry,owned+bought)
+  local price=robux and 0 or S.gearPrice(entry,owned+bought)
   if S.balance(p,'Quartz')-cost<price then break end
   cost+=price;bought+=1
  end
@@ -944,7 +945,9 @@ function S.validateStock(s)
 end
 -- One shell from the shelf. `round` is the server's own (the client's
 -- must match it: a purchase sent just before a restock is refused).
-function S.buyStock(p,id,round,seenRound,tx,expectedRun)
+-- robux: paid in Robux (Robux.lua). `round` is then the round the prompt went
+-- up in: it was in stock then, so a restock while paying does not refuse it.
+function S.buyStock(p,id,round,seenRound,tx,expectedRun,robux)
  if type(tx)~='string' or #tx<1 or #tx>128 then return false,'Invalid transaction ID' end
  if expectedRun~=p.run.id then return false,'Stale run' end
  for i=#p.receipts,1,-1 do local receipt=p.receipts[i]
@@ -958,11 +961,15 @@ function S.buyStock(p,id,round,seenRound,tx,expectedRun)
  if seenRound~=round then return false,'Restocked; look again' end
  local left,why=S.stockLeft(p,round,id)
  if left<1 then return false,why end
- local price=S.stockPrice(p,line)
+ local price=robux and 0 or S.stockPrice(p,line)
  if S.balance(p,'Quartz')<price then return false,'Need $'..price end
  p.gear=type(p.gear)=='table' and p.gear or {}
- if type(p.stock)~='table' or p.stock.round~=round then p.stock={round=round,bought={}} end
- p.stock.bought[id]=(tonumber(p.stock.bought[id]) or 0)+1
+ -- (A Robux buy from a round already gone counts in no round's tally.)
+ local older=robux and type(p.stock)=='table' and integer(p.stock.round) and p.stock.round>round
+ if not older then
+  if type(p.stock)~='table' or p.stock.round~=round then p.stock={round=round,bought={}} end
+  p.stock.bought[id]=(tonumber(p.stock.bought[id]) or 0)+1
+ end
  p.run.wallet.Quartz-=price;p.run.credits=p.run.wallet.Quartz
  if line.grant=='ball' then
   if not S.Items.addBall(p) then return false,'No room' end

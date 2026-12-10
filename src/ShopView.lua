@@ -468,8 +468,13 @@ function V.gear(o)
   statRows[i]={text=t,plus=plus,y=y}
  end
  local BY=SY+SH-88
- local buyB=Flat.button(panel,{text='BUY',textSize=34,size=UDim2.fromOffset(IW,88),mesh='mint',font=Flat.HEAVY,onClick=function() self:press() end})
+ -- (Owner, Dec 9: every shop thing has a Robux price too: the gold button
+ -- beside BUY, Presentation.Robux.pill. Hidden while its product is not made.)
+ local RW=124
+ local buyB=Flat.button(panel,{text='BUY',textSize=34,size=UDim2.fromOffset(IW-RW-8,88),mesh='mint',font=Flat.HEAVY,onClick=function() self:press() end})
  buyB.root.Name='Buy';buyB.root.Position=UDim2.fromOffset(IX,BY);buyB.root.ZIndex=5
+ local robuxB=Presentation.Robux.pill(panel,UDim2.fromOffset(RW,88),function() self:robux() end)
+ robuxB.root.Position=UDim2.fromOffset(IX+IW-RW,BY);robuxB.root.ZIndex=5
  fnew('UIScale',buyB.root,{})
  -- Under BUY: how much more you need, or why not.
  local note=words(panel,'',22,{Name='Note',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(IX,BY-30),
@@ -590,6 +595,9 @@ function V.gear(o)
   end
   local armed=self.armed and self.armed.id==e.id and os.clock()<self.armed.at+3
   note.Text=''
+  -- The Robux price: the same thing, while you could buy it but for money.
+  local sellable=st~='use' and st~='own' and level<e.max and why==nil
+  robuxB.show(Shops.Robux.tierFor(price),sellable and not self.pending[e.id] and not self.robuxAt,self.robuxAt~=nil)
   if st=='use' then setB(buyB,'IN USE',false)
   elseif st=='own' then setB(buyB,'OWNED',false)
   else
@@ -652,6 +660,22 @@ function V.gear(o)
   if not quiet and o.audio then o.audio:play('click') end
  end
  function self:step(dir) self:select((self.index or 1)+dir) end
+ -- The gold Robux button: Roblox's prompt is the confirmation, so one press.
+ function self:robux()
+  local p=o.profile();local row=current();if not p or not row or self.robuxAt then return end
+  local e=row.entry;local level=Shops.gearLevel(p,e.id)
+  if level>=e.max or self.pending[e.id] then return end
+  if not storeOpen() then self:close();return end
+  if not near() then o.notify('Walk back to the shop');shake(robuxB.root);return end
+  if o.robux and o.robux('Gear',e.id,nil,self.store) then
+   self.robuxAt=os.clock();if o.audio then o.audio:play('click') end
+   task.delay(20,function() self.robuxAt=nil end)
+  end
+  self:paint(p,false)
+ end
+ game:GetService('MarketplaceService').PromptProductPurchaseFinished:Connect(function()
+  self.robuxAt=nil;local p=o.profile();if p and self:isOpen() then self:paint(p,false) end
+ end)
  function self:press()
   local p=o.profile();local row=current();if not p or not row then return end
   local e=row.entry;local level=Shops.gearLevel(p,e.id)
@@ -983,6 +1007,9 @@ function V.stock(o)
    say(before and ('Buy a '..before.title..' first') or why or 'Sold out');return
   end
   local price=Shops.stockPrice(p,line)
+  -- (Owner, Dec 9: in stock, it can be paid in Robux: the prompt opens with
+  -- BUY greyed and the gold Robux button.)
+  if balance()<price and Shops.Robux.on(Shops.Robux.tierFor(price)) then self:ask(row,price,true);return end
   if balance()<price then
    shake(row.buy.root);shake(wallet)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
@@ -1137,7 +1164,7 @@ function V.stock(o)
  local askVeil=fnew('TextButton',gui,{Name='Confirm',Text='',AutoButtonColor=false,Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),
   BackgroundTransparency=.45,ZIndex=30,Visible=false,Selectable=false})
  local askBox=fnew('TextButton',askVeil,{Name='Box',Text='',AutoButtonColor=false,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
-  Size=UDim2.fromOffset(384,216),BackgroundColor3=PALE,ZIndex=31,Selectable=false})
+  Size=UDim2.fromOffset(384,292),BackgroundColor3=PALE,ZIndex=31,Selectable=false})
  Flat.round(askBox,28);Flat.hairline(askBox,1.5,INK,.75)
  fnew('UIScale',askBox,{})
  local askTitle=plain(askBox,'',30,INK,{Name='Title',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,24),Size=UDim2.new(1,0,0,36),ZIndex=32})
@@ -1152,17 +1179,31 @@ function V.stock(o)
   if not row then return end
   local line=row.line
   if self.pending[line.id] then return end
+  local p=o.profile();if p and balance()<Shops.stockPrice(p,line) then o.notify('Need '..Flat.money(Shops.stockPrice(p,line)-balance())..' more');return end
   if not near() then o.notify('Walk back to the shop');return end
   if o.send(line.id,Shops.stockRound(now())) then self.pending[line.id]=os.clock();row.buy.set('···');print('[Shell Shop] sent '..line.id)
   else o.notify('Still saving, try again') end
  end})
  askYes.root.Name='Yes';askYes.root.Position=UDim2.fromOffset(148,136);askYes.root.ZIndex=32;askYes.label.ZIndex=34
  askYes.set('BUY',DEEP,Flat.ON_MESH.mint,true)
+ -- Or in Robux (owner, Dec 9): the gold button under the two; Roblox's own
+ -- prompt confirms it.
+ local askRobux=Presentation.Robux.pill(askBox,UDim2.fromOffset(336,56),function()
+  local row=asking
+  askClose()
+  if not row or self.pending[row.line.id] then return end
+  if not near() then o.notify('Walk back to the shop');return end
+  if o.robux and o.robux('Stock',row.line.id,Shops.stockRound(now())) then self.pending[row.line.id]=os.clock();row.buy.set('···')
+  else o.notify('Still saving, try again') end
+ end)
+ askRobux.root.Position=UDim2.fromOffset(24,208);askRobux.root.ZIndex=32
  askVeil.Activated:Connect(askClose)
- function self:ask(row,price)
+ function self:ask(row,price,short)
   asking=row
   askTitle.Text='Buy '..(row.line.title:gsub(' Shell$',''))..'?'
   askPrice.Text=Flat.money(price)
+  if short then askYes.set('NEED '..Flat.money(price-balance()),FC.stone,FC.ash,false) else askYes.set('BUY',DEEP,Flat.ON_MESH.mint,true) end
+  askRobux.show(Shops.Robux.tierFor(price),true)
   askVeil.Visible=true
   if o.audio then o.audio:play('click') end
   if UIS.GamepadEnabled then GS.SelectedObject=askYes.root end

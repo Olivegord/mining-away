@@ -1,3 +1,15 @@
+## December 9 (Robux prices, money packs) — Robux buys what the shops sell, when in stock; a SHOP square sells money
+
+"game passes should be buying upgrades. not skummy permanent stuff. for example, deco and shells should be able to be bought with robux IF IN STOCK"
+
+"additionally, all stuff in shops too shoudl have robux equivilants, and there should be a shop ui square where you can buy money with robux"
+
+Read:
+
+- No permanent perk passes (VIP, 2x bag, auto sell): turned down.
+- Every shop thing (gear levels, shells, decorations) has a Robux price beside its cash price, under the same rules: in stock, the shop's cores, standing at the shop. Robux replaces only the money.
+- A HUD square, SHOP, sells money for Robux. This lifts the old "no Robux purchasing" rule for these two things; paid random packs stay out.
+
 ## December 9 (release check, monetization) — fix what blocks release, find spots for game passes
 
 "is this game ready for release?", then "if not, fix things, and find spots for gamepasses / monetization"

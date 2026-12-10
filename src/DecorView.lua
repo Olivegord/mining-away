@@ -119,18 +119,22 @@ function V.new(o: any)
   Flat.round(edge,R-3)
   Flat.new('UIStroke',edge,{Thickness=2,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
   local card={item=item,cell=cell,index=i}
-  card.view=Bay.viewport(cell,6,{Name='View',Position=UDim2.fromOffset(10,40),Size=UDim2.new(1,-20,0,166)})
+  card.view=Bay.viewport(cell,6,{Name='View',Position=UDim2.fromOffset(10,40),Size=UDim2.new(1,-20,0,136)})
   card.name=Flat.text(cell,item.name,20,INK,{Name='Name',FontFace=Flat.HEAVY,Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-74,0,26),ZIndex=8,TextScaled=true})
   -- The stock, big, at the top right; the rarity, tiny, under the picture.
   card.stock=Flat.text(cell,'',26,INK,{Name='Stock',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
    Position=UDim2.new(1,-12,0,6),Size=UDim2.fromOffset(60,30),ZIndex=8})
   card.tier=Flat.text(cell,string.upper(Shops.STOCK_TIERS[item.tier].name),Flat.SIZE.tiny+2,INK,{Name='Tier',FontFace=Flat.HEAVY,
-   Position=UDim2.fromOffset(14,208),Size=UDim2.new(.5,-14,0,16),ZIndex=8})
+   Position=UDim2.fromOffset(14,180),Size=UDim2.new(.5,-14,0,16),ZIndex=8})
   card.have=Flat.text(cell,'',Flat.SIZE.tiny+2,INK,{Name='Have',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,
-   AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-14,0,208),Size=UDim2.new(.5,-14,0,16),ZIndex=8})
+   AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-14,0,180),Size=UDim2.new(.5,-14,0,16),ZIndex=8})
   card.buy=Flat.button(cell,{text=Flat.money(item.price),textSize=24,size=UDim2.new(1,-20,0,52),mesh='gold',font=Flat.HEAVY,depth=false,
    onClick=function() self:press(card) end})
   card.buy.root.AnchorPoint=Vector2.new(.5,1);card.buy.root.Position=UDim2.new(.5,0,1,-12);card.buy.root.ZIndex=9;card.buy.label.ZIndex=12
+  -- (Owner, Dec 9: in stock, it can be paid in Robux: the gold Robux button
+  -- over the price. Hidden while its product is not made.)
+  card.robux=Presentation.Robux.pill(cell,UDim2.new(1,-20,0,36),function() self:robux(card) end)
+  card.robux.root.AnchorPoint=Vector2.new(.5,1);card.robux.root.Position=UDim2.new(.5,0,1,-70);card.robux.root.ZIndex=9
   card.dim=Flat.new('Frame',cell,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=10,Active=false})
   Flat.round(card.dim,R)
   self.cards[i]=card
@@ -161,6 +165,24 @@ function V.new(o: any)
    c.cell.Position=UDim2.fromOffset(((k-1)%COLS)*(CW+GAP),math.floor((k-1)/COLS)*(CH+GAP))
   end
  end
+ local function card_robux(c,can)
+  c.robux.show(Shops.Robux.tierFor(c.item.price),can,self.robuxAt~=nil and self.robuxId==c.item.id)
+ end
+ function self:robux(card)
+  local p=o.profile();if not p or card.pending or self.robuxAt then return end
+  local round=Decor.round(now())
+  local left,why=Decor.left(p,round,card.item.id)
+  if left<1 then if o.notify then o.notify(why or 'Not in stock') end;return end
+  if o.robux and o.robux('Decor',card.item.id,round) then
+   self.robuxAt=os.clock();self.robuxId=card.item.id
+   if o.audio then o.audio:play('click') end
+   task.delay(20,function() self.robuxAt=nil end)
+   self:paint(p)
+  end
+ end
+ game:GetService('MarketplaceService').PromptProductPurchaseFinished:Connect(function()
+  self.robuxAt=nil;local p=o.profile();if p and gui.Enabled then self:paint(p) end
+ end)
  function self:paint(p)
   if not p then return end
   local t=now()
@@ -189,6 +211,7 @@ function V.new(o: any)
    elseif cash<c.item.price then text,on=Flat.money(c.item.price),false
    elseif c.ask then text,on,mesh='SURE? '..Flat.money(c.item.price),true,'mint'
    else text,on,mesh=Flat.money(c.item.price),true,'gold' end
+   card_robux(c,onShelf>0 and left>0 and not c.pending and not self.robuxAt)
    local key=text..tostring(on)..tostring(mesh)
    if c.key~=key then
     c.key=key

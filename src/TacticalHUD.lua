@@ -501,6 +501,13 @@ function HUD.new(refs: any)
    F.round(F.block(art,tone,{Position=UDim2.fromOffset(14,0),Size=UDim2.fromOffset(7,5),Rotation=-24}),2)
    return nil
   end)
+  -- Money for Robux (owner, Dec 9: "a shop ui square where you can buy
+  -- money with robux"): the client's Presentation.Robux screen. A stack of
+  -- three coins.
+  add('shop','SHOP','gold',true,function(art,tone)
+   for i=0,2 do F.round(F.block(art,tone,{Position=UDim2.fromOffset(3+(i%2)*4,16-i*7),Size=UDim2.fromOffset(20,6)}),'pill') end
+   return nil
+  end)
   -- (Testers only. Playtest, Dec 4: it read HELP and gave none; it starts
   -- and leaves the intro.)
   add('tutorial','INTRO','paper',true,function(art,tone)
@@ -2012,8 +2019,10 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   if intro then self.introSeen=true
   elseif self.introSeen then self.introSeen=nil;self.revealing=true;task.spawn(function() self:revealBay() end) end
   for _,e in ipairs(self.menuButtons) do
-   local gated=e.key=='bay' or e.key=='drones' or e.key=='orders' or e.key=='daily' or e.key=='decor'
+   local gated=e.key=='bay' or e.key=='drones' or e.key=='orders' or e.key=='daily' or e.key=='decor' or e.key=='shop'
    local on=((e.key~='tutorial' and e.key~='loadout') or tester) and not (gated and intro) and not (self.revealing and gated and e.key~='bay')
+   -- (SHOP: only once a Robux product is made, Shops.Robux.TIERS.)
+   if e.key=='shop' and not (calls and calls.shopOn and calls.shopOn()) then on=false end
    e.button.root.Visible=on
    -- (Playtest, Dec 4: the two testers' buttons pushed ORDERS and its list
    -- down onto the toolbar and off the screen. They stand in a column of

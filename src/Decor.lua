@@ -778,7 +778,8 @@ function D.left(p,round,id)
 end
 -- One thing off the shelf into your box. `round` is the server's own; the
 -- client's must match it (a buy sent just before a restock is refused).
-function D.buy(p,id,round,seenRound,tx,expectedRun)
+-- robux: paid in Robux (Shops.Robux); `round` is the one the prompt went up in.
+function D.buy(p,id,round,seenRound,tx,expectedRun,robux)
  if type(tx)~='string' or #tx<1 or #tx>128 then return false,'Invalid transaction ID' end
  if expectedRun~=p.run.id then return false,'Stale run' end
  for i=#p.receipts,1,-1 do local receipt=p.receipts[i]
@@ -792,13 +793,16 @@ function D.buy(p,id,round,seenRound,tx,expectedRun)
  if seenRound~=round then return false,'Restocked; look again' end
  local left,why=D.left(p,round,id)
  if left<1 then return false,why end
- if Shops.balance(p,'Quartz')<item.price then return false,'Need $'..item.price end
+ local price=robux and 0 or item.price
+ if Shops.balance(p,'Quartz')<price then return false,'Need $'..price end
  local s=D.state(p)
- if s.shop.round~=round then s.shop={round=round,bought={}} end
- s.shop.bought[id]=(tonumber(s.shop.bought[id]) or 0)+1
+ if not (robux and type(s.shop.round)=='number' and s.shop.round>round) then
+  if s.shop.round~=round then s.shop={round=round,bought={}} end
+  s.shop.bought[id]=(tonumber(s.shop.bought[id]) or 0)+1
+ end
  s.box[id]=(s.box[id] or 0)+1
- p.run.wallet.Quartz-=item.price;p.run.credits=p.run.wallet.Quartz
- local result={id=id,name=item.name,tier=item.tier,cost=item.price,round=round,runId=p.run.id}
+ p.run.wallet.Quartz-=price;p.run.credits=p.run.wallet.Quartz
+ local result={id=id,name=item.name,tier=item.tier,cost=price,round=round,runId=p.run.id}
  table.insert(p.receipts,{operation='Decor',id=tx,runId=p.run.id,result=result})
  while #p.receipts>64 do table.remove(p.receipts,1) end
  return true,result
