@@ -12,10 +12,10 @@ let W: CGFloat = 1920, H: CGFloat = 1080
 // (file, centre x, centre y from the top, height, tilt in degrees, in front of the title)
 // The research drone (Twin shell) and the miner (Laser shell), DroneBayView's SHELL_MODEL.
 let LAYOUT: [(String, CGFloat, CGFloat, CGFloat, CGFloat, Bool)] = [
-  ("assets/marketing/parts/Laser_left.png",  1560, 215, 300, 0, false),
-  ("assets/marketing/parts/Twin_right.png",   320, 815, 500, 0, false),
+  ("assets/marketing/parts/Laser_left.png",  1560, 870, 290, 0, false),
+  ("assets/marketing/parts/Twin_right.png",   360, 250, 430, 0, false),
 ]
-let TITLE = ("assets/marketing/parts/title.png", CGFloat(1010), CGFloat(430), CGFloat(1460))  // centre x, y, width
+let TITLE = ("assets/marketing/parts/title.png", CGFloat(960), CGFloat(540), CGFloat(1460))  // centre x, y, width
 
 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(W), pixelsHigh: Int(H), bitsPerSample: 8,
                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
