@@ -121,6 +121,8 @@ local CUES = {
  amb_birds={id='9112835056',volume=1.2,attack=.8,cooldown=.1,range=400,nearDistance=400,priority=5,hold=1.5,skipMissing=true},
  amb_crickets={id='9112764040',volume=1.6,attack=.8,cooldown=.1,range=400,nearDistance=400,priority=5,hold=1.5,skipMissing=true},
  wx_wind={id='9125742262',region={2,31},volume=.3,attack=.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=1.5,skipMissing=true},
+ -- (Dec 9: rain, a light continuous drizzle loop, Pro Sound Effects via the Creator Store.)
+ wx_rain={id='9112852668',region={1,35},volume=.22,attack=1.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=2.5,skipMissing=true},
  wx_ion={id='9119462099',region={1,17},volume=.16,attack=.5,cooldown=.1,range=400,nearDistance=400,priority=6,hold=1.5,skipMissing=true},
  wx_thunder={ids={'9120018172','9120018216','9120018050'},volume=.32,pitch=.9,attack=.02,cooldown=1.5,naturalTail=true,duration=5,maxVoices=2,skipMissing=true},
  wx_strike={ids={'9116274415','9116277954'},volume=.5,attack=.003,cooldown=.15,range=240,nearDistance=30,naturalTail=true,duration=2.2,maxVoices=3,skipMissing=true},

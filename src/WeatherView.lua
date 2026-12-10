@@ -58,6 +58,12 @@ V.LOOKS={
  rime={air=rgb(214,228,244),decay=rgb(140,170,206),density=.36,offset=.3,haze=1.8,glare=.1,sun=.95,fill=1.02,tint=rgb(226,236,255),bottom=rgb(60,90,130),
   exposure=.06,saturation=-.2,contrast=0,sunTint=rgb(220,234,255),grade=rgb(226,238,255),hud=rgb(204,228,255),dome=rgb(200,232,255),
   cloud={cover=.8,density=.62,color=rgb(214,224,238)},bloom=.7,dof=.1},
+ -- Rain (Dec 9; owner: "good and not sloppy and not distracting and subtle
+ -- but also rainy"): a soft cool grey, the sun a little lower, the haze
+ -- barely past the day's own so the field still reads; low grey cloud.
+ rain={air=rgb(200,208,218),decay=rgb(122,134,150),density=.3,offset=.27,haze=1.2,glare=0,sun=.86,fill=.97,tint=rgb(234,240,248),bottom=rgb(62,72,88),
+  exposure=-.02,saturation=-.14,contrast=.02,sunTint=rgb(216,226,242),grade=rgb(238,242,250),hud=rgb(200,214,232),dome=rgb(206,222,240),
+  cloud={cover=.86,density=.6,color=rgb(152,160,172)},bloom=.4,dof=.1},
  -- Aurora (night only): no haze at all, the air clearer than the night's,
  -- curtains in the sky and their colour washing slowly over the ground.
  aurora={air=rgb(190,230,230),decay=rgb(110,160,190),density=0,offset=0,haze=0,glare=0,sun=1,fill=1,tint=rgb(232,255,246),bottom=rgb(20,60,70),
@@ -713,6 +719,8 @@ function V:buildParticles()
  -- Ashfall fills a tall wide box round you, ground to 40 studs up, so the
  -- whole view is falling softly (not a sheet dropped from one height).
  self.ashfall=holder('WeatherAsh',f);self.ashfall.Size=Vector3.new(240,44,240)
+ -- Rain falls from a sheet 40 studs over you, timed to reach the ground.
+ self.rainfall=holder('WeatherRain',f);self.rainfall.Size=Vector3.new(120,1,120)
  self.layers={
   -- Rock storm: thin grit streaks along the wind, slow veils of dust.
   -- (Nov 26, with the ashfall rework: "make weather effects fit the game
@@ -743,6 +751,15 @@ function V:buildParticles()
   ember=emitter(self.ashfall,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(.5,1.1),Lifetime=NumberRange.new(10,14),
    Size=ns({0,.05},{1,.02}),Transparency=ns({0,1},{.15,.35},{.6,.5},{1,1}),Color=ColorSequence.new(rgb(255,170,110),rgb(255,120,84)),
    LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(12,12)}),
+  -- Rain (Dec 9): fine pale streaks, thin and see-through so the field
+  -- reads through them, falling fast and leaning a little with the wind
+  -- (stepParticles); tiny splashes where they land round your feet.
+  rain=emitter(self.rainfall,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(72,82),Lifetime=NumberRange.new(.5,.56),
+   Size=ns({0,.065},{1,.06}),Squash=ns({0,6},{1,6}),Orientation=Enum.ParticleOrientation.VelocityParallel,
+   Transparency=ns({0,1},{.08,.64},{.85,.68},{1,1}),Color=ColorSequence.new(rgb(218,228,242)),LightInfluence=.85,SpreadAngle=Vector2.new(2,2)}),
+  splash=emitter(self.ground,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Top,Speed=NumberRange.new(2.5,4.5),Lifetime=NumberRange.new(.14,.22),
+   Size=ns({0,.05},{1,.12}),Transparency=ns({0,.55},{1,1}),Color=ColorSequence.new(rgb(226,234,246)),LightInfluence=.85,
+   Acceleration=Vector3.new(0,-40,0),SpreadAngle=Vector2.new(40,40)}),
   -- Rime haze: ice glinting in the air, mist along the ground.
   glint=emitter(self.around,{Texture=SPARK,EmissionDirection=Enum.NormalId.Bottom,Speed=NumberRange.new(.3,1.2),Lifetime=NumberRange.new(4,6),
    Size=ns({0,.12},{.5,.2},{1,0}),Transparency=ns({0,1},{.2,.3},{.35,.85},{.5,.2},{.7,.8},{1,1}),Color=ColorSequence.new(rgb(232,244,255)),
@@ -759,10 +776,10 @@ function V:buildParticles()
  self.layers.fireflies=emitter(self.around,{Texture=CIRCLE,EmissionDirection=Enum.NormalId.Top,Speed=NumberRange.new(.3,1.2),Lifetime=NumberRange.new(5,8),
   Size=ns({0,.12},{.5,.2},{1,.1}),Transparency=ns({0,1},{.15,.15},{.3,.7},{.45,.1},{.65,.6},{.8,.15},{1,1}),
   Color=ColorSequence.new(rgb(255,232,140),rgb(208,255,150)),LightEmission=1,LightInfluence=0,SpreadAngle=Vector2.new(180,180),Drag=.6})
- self.RATES={dust={grit=360,veil=12,pebble=14},ion={ions=70},ash={ash=340,ember=10},rime={glint=70,mist=6},aurora={glint=12}}
+ self.RATES={dust={grit=360,veil=12,pebble=14},ion={ions=70},ash={ash=340,ember=10},rain={rain=760,splash=110},rime={glint=70,mist=6},aurora={glint=12}}
  -- Each layer's own look, so the music can swell it and give it back.
  -- k: how much of the swell a layer takes (the big smoke veils barely).
- local K={motes=1,fireflies=1,glint=.6,ions=.6,ember=.6,ash=.4,grit=.25,pebble=.25,veil=.15,mist=.15}
+ local K={motes=1,fireflies=1,glint=.6,ions=.6,ember=.6,ash=.4,grit=.25,pebble=.25,veil=.15,mist=.15,rain=0,splash=0} -- (rain never pulses: owner, "not distracting")
  self.baseLook={}
  for name,e in pairs(self.layers) do self.baseLook[name]={size=e.Size,light=e.LightEmission,k=K[name] or .3} end
 end
@@ -891,16 +908,17 @@ function V:stepParticles(now,kind,L,look,m)
  self.wind.CFrame=CFrame.lookAt(up,up+dir)
  self.above.CFrame=CFrame.new(at+Vector3.new(0,30,0))
  self.ashfall.CFrame=CFrame.new(at+Vector3.new(0,20,0))
+ self.rainfall.CFrame=CFrame.new(at+Vector3.new(0,40,0)-dir*3)
  self.around.CFrame=CFrame.new(at+Vector3.new(0,10,0))
  local foot=at.Y-2.5
  self.ground.CFrame=CFrame.lookAt(Vector3.new(at.X,foot,at.Z)-dir*20,Vector3.new(at.X,foot,at.Z)-dir*20+dir)
- self.layers.ash.Acceleration=dir*.3;self.layers.ember.Acceleration=dir*.25;self.layers.glint.Acceleration=dir*.4
+ self.layers.rain.Acceleration=dir*7;self.layers.ash.Acceleration=dir*.3;self.layers.ember.Acceleration=dir*.25;self.layers.glint.Acceleration=dir*.4
  local rates=kind and self.RATES[kind] or {}
  local WIND={grit=true,veil=true,pebble=true}
  local shelterMist=(self.state and m>0) and 2.5*m or 0
  for name,e in pairs(self.layers) do
   if V.COZY[name] then continue end -- the cozy layers are stepMusic's
-  local target=(rates[name] or 0)*L*(WIND[name] and (1-m) or (1-.85*m))
+  local target=(rates[name] or 0)*L*((WIND[name] or name=='rain' or name=='splash') and (1-m) or (1-.85*m))
   if name=='mist' then target=math.max(target,shelterMist) end
   if math.abs(e.Rate-target)>.5 or (target==0 and e.Rate~=0) then e.Rate=target end
  end
@@ -923,6 +941,7 @@ function V:stepSound(kind,L,m)
  local level=1-.65*m
  if kind=='dust' then audio:setLoop('weather','wx_wind',at,L*level,.9+.15*L)
  elseif kind=='ion' then audio:setLoop('weather','wx_ion',at,L*.8*level,.85)
+ elseif kind=='rain' then audio:setLoop('weather','wx_rain',at,L*.6*level,1)
  elseif kind=='ash' or kind=='rime' then audio:setLoop('weather','wx_wind',at,L*.35*level,kind=='rime' and 1.1 or .8) end
  -- Inside the dome the bed loses its top end (muffled through the shell).
  local loop=audio.loops and audio.loops.weather

@@ -50,10 +50,14 @@ W.KINDS={
  ion={name='Ion front',harm='strike',weight=2,duration={110,160},when='day'},
  ash={name='Ashfall',weight=2,duration={140,200},when='day'},
  rime={name='Rime haze',weight=2,duration={140,200},when='day'},
+ -- Rain (owner, Dec 9: "add rain ... make sure it is good and not sloppy
+ -- and not distracting and subtle but also rainy"): a soft steady day rain,
+ -- harmless; the drones shake it off after (DroneAntics A.SHAKE).
+ rain={name='Rain',weight=3,duration={120,170},when='day'},
  -- Owner, Nov 24: "one can be aurora borealis and stuff with really no haze and just nice auroras".
  aurora={name='Aurora',weight=2,duration={120,180},when='night'},
 }
-W.ORDER={'dust','ion','ash','rime','aurora'}
+W.ORDER={'dust','ion','rain','ash','rime','aurora'}
 
 -- Rock storm: damage per second at the edge of shelter and far out.
 W.STORM_DPS={2,8}

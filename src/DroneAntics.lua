@@ -42,11 +42,11 @@ A.SAG={drop=.95,k=20,z=.35,bob=.14,hz=.85,tilt=-.07}
 
 local DUST=Color3.fromRGB(222,212,194)
 -- The shake-off (owner, Dec 9: "rain is good"; the game's wet weather is
--- its fronts): when a rock storm, ashfall or rime haze clears, each drone
+-- its fronts, rain since Dec 9): when rain, a rock storm, ashfall or rime haze clears, each drone
 -- that was out in it (past the dome, SAFE) shakes it off like a dog, a
 -- little after the sky clears (WAIT, its own moment in it), FOR seconds,
 -- throwing off grit in the front's colour.
-A.SHAKE={FOR=1.1,WAIT={.4,3.5},HZ=13,ROLL=.5,TWIST=.25,SPRAY={dust=Color3.fromRGB(158,136,112),ash=Color3.fromRGB(96,92,96),rime=Color3.fromRGB(226,238,250)}}
+A.SHAKE={FOR=1.1,WAIT={.4,3.5},HZ=13,ROLL=.5,TWIST=.25,SPRAY={dust=Color3.fromRGB(158,136,112),ash=Color3.fromRGB(96,92,96),rime=Color3.fromRGB(226,238,250),rain=Color3.fromRGB(196,220,246)}}
 local weather={kind=nil,ending=nil,home=nil,safe=78,cleared=nil}
 local live={} -- rec -> {a=antics, pos, owner, t}
 local jumps={} -- userId -> {vy, last, count, hop={at,origin}}

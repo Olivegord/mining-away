@@ -668,7 +668,7 @@ scene.hazards=ToolRules.Hazards.new({players=profiles,root=characterRoot,home=ho
 -- Weather and the day-night cycle (owner, Nov 24; ToolRules.Weather is
 -- src/Weather.lua). One front at a time for everyone; damage only after its
 -- 20 s build-up and only away from the base. For a test, set the workspace
--- attribute MA_WeatherForce to dust / ion / ash / rime / clear on the server.
+-- attribute MA_WeatherForce to dust / ion / rain / ash / rime / clear on the server.
 do
  local function event(name) local e=Instance.new('RemoteEvent');e.Name=name;e.Parent=net;return e end
  local strikeEvent,rockEvent,rockEndEvent,hitEvent=event('WeatherStrike'),event('WeatherRock'),event('WeatherRockEnd'),event('WeatherHit')
