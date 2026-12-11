@@ -323,7 +323,7 @@ function HUD.new(refs: any)
    -- (Owner, Nov 29 later: the card was "unreidible, money is yellow for
    -- some reason". Cash is white like every word on the card; the square
    -- stays only as the unseen target sale credits fly into.)
-   value.Position=UDim2.fromOffset(0,0);value.Size=UDim2.fromOffset(WIDTH,48);value.TextSize=46;value.FontFace=HEAVY
+   value.Position=UDim2.fromOffset(9,0);value.Size=UDim2.fromOffset(WIDTH-9,48);value.TextSize=46;value.FontFace=HEAVY
    value.TextXAlignment=Enum.TextXAlignment.Left;value.TextColor3=V.white;value.Text='0'
    value.TextStrokeTransparency=1;tag(self,value)
    coin.BackgroundTransparency=1
@@ -1916,13 +1916,21 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- squares are counted; a square is never under 44 px), and where there is
  -- no room under a column its list opens beside it.)
  self.baseScale=self.uiScale
- if self.leftFit then self.uiScale=math.min(self.uiScale,self.leftFit) end
+ -- (Owner, Dec 10, of the first phone pictures: "why is it all unaligned,
+ -- tiny, ugly, just randomly placed". The left squares were 47 px and the
+ -- right 72; the cash tag stood 9 px left of the squares under it; the bar
+ -- ran under the right column or shrank to .62; the hint line stood beside
+ -- the column at no place in particular. Now both columns are ONE size
+ -- (colFit: the tighter column decides), the cash starts on the squares'
+ -- edge, both columns stand 20 px in from their edges, the bar is 44% of a
+ -- short screen's width, and the hint line is at the foot, centred.)
+ if self.colFit then self.uiScale=math.min(self.uiScale,self.colFit) end
  -- (Owner, Dec 8: "get the old large backback bar back". The fit shrank the
  -- bar on any window under 1100 x 640, as small as .62, and a Studio play
  -- window with its panels open always is one. Now the bar is full size on
  -- every screen with a keyboard and only a touch screen, a phone, fits it.)
  local touch=UIS.TouchEnabled and not UIS.KeyboardEnabled
- self.barScale=CARD_SCALE*(touch and math.clamp(fit,.62,1) or 1)
+ self.barScale=view.Y<440 and math.clamp(.44*w/BAR_WIDTH,.75,CARD_SCALE) or CARD_SCALE*(touch and math.clamp(fit,.62,1) or 1)
  -- On a short screen (a phone on its side) the drone list starts folded to
  -- its arrow, so the card stays above the thumbstick; the arrow opens it.
  -- (Owner, Dec 3: the side lists are "too obsstructive and TOO much": it
@@ -2095,16 +2103,18 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   -- touch. 72 px of room for the thumb, not the jump button's 112; at 112
   -- the squares were 47 px on an iPhone.)
   local footL=touch and 72 or 12
-  self.leftFit=n>0 and math.max(44/72,(view.Y-8-footL)/(fixed+8+mh+16)) or nil
-  local rightScale=nR>0 and math.min(base,math.max(44/72,(view.Y-rightY-foot)/(nR*80-8))) or base
+  local fitL=n>0 and (view.Y-8-footL)/(fixed+8+mh+16) or math.huge
+  local fitR=nR>0 and (view.Y-rightY-foot)/(nR*80-8) or math.huge
+  self.colFit=math.max(44/72,math.min(fitL,fitR))
+  local rightScale=math.min(base,self.colFit)
   self.listBesideL=view.Y-8-(fixed+8+mh+16)*self.uiScale<footL+150
   self.listBesideR=view.Y-rightY-(nR*80)*rightScale<foot+150
-  self.menuR.Position=UDim2.new(1,-16,0,rightY)
+  self.menuR.Position=UDim2.new(1,-20,0,rightY)
   self.menuTScale.Scale=rightScale
   -- (On a short screen the testers' column, from the bottom up, stood on
   -- the right column: there it stands beside it, from the top down.)
   if view.Y<440 then
-   self.menuT.AnchorPoint=Vector2.new(1,0);self.menuT.Position=UDim2.new(1,-16-math.floor(80*rightScale+.5),0,rightY)
+   self.menuT.AnchorPoint=Vector2.new(1,0);self.menuT.Position=UDim2.new(1,-20-math.floor(80*rightScale+.5),0,rightY)
   else
    self.menuT.AnchorPoint=Vector2.new(1,1);self.menuT.Position=UDim2.new(1,-16,1,UIS.TouchEnabled and -200 or -40)
   end
@@ -2276,10 +2286,12 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- Wide enough for the line it carries (deposit and tow lines run long).
  local dockWidth=statusText and math.min(w-24,math.max(width+16,#statusText*9+36)) or width+16
  self.dock.Size=UDim2.fromOffset(dockWidth,actions*buttonHeight)
- -- (Under the card; on a phone beside the column, under the cash and any
- -- open drone list, clear of the thumbstick.)
- if self.listBeside then
-  self.dock.Position=UDim2.fromOffset(12+math.floor((pad+92)*self.uiScale+.5),sideY+math.floor((pad+afterCargo+4+self.listBeside)*self.uiScale+.5))
+ -- (Under the card; on a short screen at the foot, centred, between the
+ -- thumb and the jump button.)
+ if self.listBesideL then
+  -- (Centred on what it shows: the button and the words, not the box.)
+  local shownW=statusText and ((showRecall and recallWidth+4 or 0)+self.selectorStatus.TextBounds.X+20) or (showRecall and recallWidth or width)
+  self.dock.Position=UDim2.fromOffset(math.floor((w-shownW)/2+.5),math.floor(view.Y-actions*buttonHeight-10+.5))
  else
   self.dock.Position=UDim2.fromOffset(12,sideY+math.floor((height+pad*2)*self.uiScale+.5)+2)
  end
