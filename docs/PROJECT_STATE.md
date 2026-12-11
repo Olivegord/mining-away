@@ -1,3 +1,15 @@
+## December 10 (phones) — HUD columns clear the touch controls; shell, decor, bay and research sheets low and wide
+
+Owner, Dec 10 (quotes in `docs/OWNER_REQUIREMENTS.md`). Commits `a1a8708`, `a673978`, `5ec532d`. **Not published.**
+
+- **`Flat.view(gui)`**: the size a centred sheet may fill (a phone's notches off both sides, from a `SafeProbe` ScreenGui) and whether the screen is short (`Flat.SHORT` 500 high, wider than high). Used by the shell, decor, daily, Robux, bay and research sheets.
+- **HUD** (`TacticalHUD:update`): each column of squares is fitted to its room (`leftFit`, `rightFit`; never under 44 px): the left keeps 72 px for the thumb on a touch screen, the right 112 for the jump button and starts up in Roblox's top strip on a short screen. Where there is no room under a column its list opens beside it (`listBesideL`, `listBesideR`), the command dock goes beside the left column, and the testers' column stands beside the right one.
+- **Shell Shop, Deco Shop**: on a short screen one row you slide along (`Shelf`; the decor grid turned sideways), about .8 instead of .45.
+- **Drone Bay, Research**: on a short screen the sheet is 470 / 440 high (the bay's stage 104, slots 88), about .7 instead of .5.
+- **Gear shops**: left to the other chat's `e9c69d5` (the same day).
+- **Seen** (agent, muted Play, Studio's iPhone 17 Pro, 750 x 381; `docs/review/media/dec10-phone/`): the HUD with both columns, the testers beside the right column, the dock beside the left, the jump button clear of ORDERS. **Not seen**: any sheet at phone size. The test save is in the intro, which shuts every station, and leaving it (the INTRO button) changes the save, so that waits for the owner's word. The sheets' phone layouts are compiled and reasoned from their numbers only.
+- **Unslop review**: words were already clean (no exclamation marks, hype or emoji; three notices lost a trailing full stop). Not done: a screen-by-screen visual pass, which needs the sheets on screen.
+
 ## December 10 (intro reworked) — plot spawn, drone card with OK, mission under the bag bar, dots and a pin, white outline
 
 Owner, Dec 10 (quote in `docs/OWNER_REQUIREMENTS.md`). Commits `e2a4375`, `62a0949`, `14785ae`, `5b302f2`; installed in shared Edit (Team Create save version 1112; canonical `build/DRONE_GAME.rbxl` sha256 `8fc66815…`). **Not published.** Before it the same day and Dec 9: playtest fixes `1ce905e`, `0523906`, `a730c3c` (guidance timing, shell card click, shop closes after the intro buy, bay hides merge/formulas in the intro, signs fade near the camera).

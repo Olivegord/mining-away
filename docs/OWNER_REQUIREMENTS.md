@@ -1,3 +1,9 @@
+## December 10 (phones) — "optimize all ui for phone"; check every screen; a gallery of the phone screens
+
+"optimize all ui for phone"; then "also double check ui screens in general, and use the unslopify skill (or just look it up) to make sure that every single ui screen is amazing and fit for roblox"; then "also send a photo gallery of like the mobile screens when done".
+
+Read: on a phone on its side nothing may sit on the touch controls or open off the screen, and a sheet is laid out low and wide there instead of being shrunk. The second message is a review of every screen against the Unslop checklist (looked up; the skill is not installed here), within the soft kit, which wins where they differ (capitals, bold tile words, mesh surfaces). The third is pictures of the phone screens. Built and still owed in PROJECT_STATE.
+
 ## December 10 (release check, the confirm card is the model) — play it blind; every screen as plain as "Buy Mining? $15"
 
 "ok make sure this game is ready for release. play and blind and then go back in and make sure it introduces systems correctly and is fun"
