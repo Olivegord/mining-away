@@ -856,7 +856,11 @@ function B:paintInfo()
  self.infoTitle.Visible=false
  self.infoText.Text=words
  self.infoText.TextSize=full and 22 or 20
- for _,s in ipairs({self.shellSlot,self.gadgetSlot}) do s.button.Visible=not full end
+ -- (Blind playtest, Dec 10: the FORMULA slot stood beside the first shell
+ -- before a formula had been heard of. Not through the intro.)
+ local intro=type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number'
+ self.shellSlot.button.Visible=not full
+ self.gadgetSlot.button.Visible=not full and not intro
  local shown=label~=nil
  self.act.root.Visible=shown
  if shown then self.act.set(label,can and F.C.soot or F.C.stone,can and F.ON_MESH.mint or F.C.ash,can) end
@@ -1189,6 +1193,15 @@ function B:update()
   self.refreshAt=now+.3;self:refresh()
   -- Walking away closes it.
   if not self.closing and not self:near() then self:close();return end
+  -- (Blind playtest, Dec 10: in the intro the shell went on and the next
+  -- mission, "Go back down", was said under the open bay. Like the Shell
+  -- Shop after its buy, it closes once the fit has shown.)
+  local step=Players.LocalPlayer:GetAttribute('MA_Tutorial')
+  if self.introStep==6 and step~=6 and not self.introClosing then
+   self.introClosing=true
+   task.delay(1.1,function() self.introClosing=nil;if self.open and not self.closing then self:close() end end)
+  end
+  self.introStep=step
  end
  local F=self.F
  for _,c in pairs(self.cells) do

@@ -636,7 +636,9 @@ function T.new(o: any)
     local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
     local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
     local goal=math.max(1,math.ceil(cap*T.FILL))
-    if cap>0 then text=string.format('Fill the backpack  %d/%d',math.min(units,goal),goal) end
+    -- (Blind playtest, Dec 10: "Fill the backpack 12/40" under a bag bar that
+    -- read 12/100. The mission says how far it means.)
+    if cap>0 then text=string.format('Fill the backpack to %d  ·  %d/%d',goal,math.min(units,goal),goal) end
     if travel=='down' then subText=atEnd and T.TRAVEL.down or T.TRAVEL_FAR.down
     elseif player:GetAttribute('MA_Digging')==true then subText=T.DIG_HOW
     elseif hr and dig and not dig.inSky(hr.Position.Y) then subText='Walk out onto the rock' end

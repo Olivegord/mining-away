@@ -3073,7 +3073,12 @@ connect(RunService.Heartbeat,function(dt)
  local toastWidth=math.min(420,view.X-24)
  if l.short then toastWidth=l.hudWidth end
  toast.Size=UDim2.fromOffset(toastWidth,50)
- toast.Position=UDim2.fromOffset((view.X-toastWidth)/2,view.X>=1100 and 12 or (l.objectiveY+(enemyHUD.Visible and 66 or 0)))
+ -- (Blind playtest, Dec 10: through the intro the mission card hangs where
+ -- the notice is said, and "Too deep for now" was said behind it. The
+ -- notice drops under the card while there is one.)
+ local introStep=player:GetAttribute('MA_Tutorial')
+ local underMission=(type(introStep)=='number' and introStep>=2) and 92 or 0
+ toast.Position=UDim2.fromOffset((view.X-toastWidth)/2,(view.X>=1100 and 12 or (l.objectiveY+(enemyHUD.Visible and 66 or 0)))+underMission)
  toast.Visible=notice.Text~='' and not menusVisible() and not (l.short and ownActive)
  if l.short then toast.Position=UDim2.fromOffset(l.hudX,l.hudY);if toast.Visible then hud.Visible=false end end
  if modal.Visible and notice.Text~='' and noticeUntil>os.clock() then

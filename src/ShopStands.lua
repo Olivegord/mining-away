@@ -618,6 +618,15 @@ BUILDINGS.Stock=function(body)
   piece(CYL,Vector3.new(.5,10.4,10.4),CFrame.new(0,3.3,0)*UPRIGHT,lit(body,.8)),
  }
 end
+-- (Blind playtest, Dec 10: the intro's dots lead to the Drone Bay's door,
+-- and walking on took you inside the hangar: the camera was squeezed into
+-- it, the screen was its pale inside wall and the E prompt was gone. An
+-- unseen wall across the door; the camera and clicks pass it.)
+local function doorStop(size,cf)
+ local p=piece(BLOCK,size,cf,BUILD_INK)
+ p.Name='DoorStop';p.Transparency=1;p.CastShadow=false;p.CanTouch=false;p.CanQuery=false
+ return p
+end
 -- The Drone Bay (Dec 7: it was "a green block for now"): a hangar, a box
 -- hollow with a door to the floor at its front, and a landing pad on its
 -- roof, an ink disc ringed pale, for the drones it fits.
@@ -631,6 +640,7 @@ BUILDINGS.Bay=function(body)
   piece(CYL,Vector3.new(.6,9,9),CFrame.new(0,8.3,0)*UPRIGHT,BUILD_INK),
   piece(CYL,Vector3.new(.62,6.6,6.6),CFrame.new(0,8.3,0)*UPRIGHT,lit(body,.8)),
   piece(CYL,Vector3.new(.64,5.2,5.2),CFrame.new(0,8.3,0)*UPRIGHT,BUILD_INK),
+  doorStop(Vector3.new(9,6.2,.6),CFrame.new(0,3.1,-4.7)),
  }
 end
 -- The Research Station (owner, Dec 8: "make sure this research stand has a

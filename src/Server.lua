@@ -240,6 +240,17 @@ function scene.orderClaim(p,payload)
  scene.orderSerial=(scene.orderSerial or 0)+1
  p.player:SetAttribute('MA_OrderDone',tostring(title)..'|'..cash..'|'..scene.orderSerial)
  notice(p,tostring(title)..' done · +$'..cash)
+ -- (Blind playtest, Dec 10: "Buy More Power" came with no word of where.
+ -- Every story order has the Foreman's line, Orders.STORY[n].say, and
+ -- nothing showed it. It is said once the claim has been read.)
+ if payload.key=='story' then scene.foremanSay(p,4.5) end
+end
+function scene.foremanSay(p,after)
+ task.delay(after or 0,function()
+  if not p.player.Parent or p.leaving or not p.session then return end
+  local def=Shops.Orders.STORY[Shops.Orders.state(data(p)).story]
+  if def and def.say then notice(p,Shops.Orders.GIVER..' · '..def.say) end
+ end)
 end
 local function publish(p)
  if not p.player.Parent then return end
@@ -3872,7 +3883,7 @@ end
 -- is a save from before the ladder (everything open). `wait`: the least
 -- seconds after the rung before, so two never open together.
 scene.OPENS={
- {key='orders',wait=6},
+ {key='orders',wait=6,say='The Foreman has work for you · press ORDERS'}, -- (said: blind playtest, Dec 10, the intro ended with no word of what next)
  {key='geodes',story=3,wait=3,say='The Foreman · geodes can be roped now. Find a round stone in the rock'},
  {key='folk',lab=true,story=4,wait=12,say='Something is waking up in the meadow · go and say hello to Pebble'},
  {key='daily',folk=true,story=5,wait=25},
