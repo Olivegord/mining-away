@@ -116,6 +116,13 @@ local function tune(me: Player?)
 end
 -- How long a streak holds between pieces: DigCube.VAC_KEEP, and longer with
 -- a better vacuum (Shops 'hold', the server's MA_VacHold; owner, Dec 9).
+-- There is no streak at all until a vacuum that counts one (Shops 'streak',
+-- MA_VacStreak; owner, Dec 10: "streak is something you unlock in a shop
+-- later"): the pieces still go in with their tinks, no count, no bonus.
+local function streaks(): boolean
+ local me=Players.LocalPlayer
+ return me~=nil and me:GetAttribute('MA_VacStreak')==true
+end
 local function keep(): number
  local me=Players.LocalPlayer
  local hold=me and me:GetAttribute('MA_VacHold')
@@ -393,7 +400,8 @@ function Vac:gulp(color: Color3?,big: boolean?)
  -- The streak (DigCube.VAC_*): one more, its bar full again.
  if now-self.streakAt>keep() then self.streak=0;self.ladder=0 end
  local before=DigCube.vacTier(self.streak)
- self.streak+=1;self.streakAt=now
+ if streaks() then self.streak+=1 end
+ self.streakAt=now
  local tierUp=DigCube.vacTier(self.streak)>before
  self.boost=math.min(1,self.boost+(big and .45 or .18))
  self.bulge=math.max(self.bulge,big and 1.5 or .8)

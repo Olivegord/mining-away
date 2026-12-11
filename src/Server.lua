@@ -255,7 +255,9 @@ local function publish(p)
  -- Gear the client draws with (the vacuum cone and the gem rope reach).
  p.player:SetAttribute('MA_VacReach',Shops.gearValue(copy,'reach'))
  p.player:SetAttribute('MA_VacCone',Shops.gearValue(copy,'mouth'))
- -- (How much longer your vacuum streak holds, Shops 'hold': DigVacuum.)
+ -- (Whether your vacuum counts a streak, and how much longer it holds,
+ -- Shops 'streak' and 'hold': DigVacuum.)
+ p.player:SetAttribute('MA_VacStreak',Shops.gearValue(copy,'streak')>=1)
  p.player:SetAttribute('MA_VacHold',Shops.gearValue(copy,'hold'))
  p.player:SetAttribute('MA_RopeReach',Shops.gearValue(copy,'rope'))
  -- (The research station opens with your first formula: TutorialView.)
@@ -8614,83 +8616,13 @@ function scene.pickCells(p,dig,id,pick)
   p.player:SetAttribute('MA_PickCount',left%pick.every)
   if p.pickBreaks%pick.every==0 then
    burst={}
-   -- The pick's beat (Shops.PICK_BEATS): its shape of breaks, ahead of you
-   -- along the blow, at most PICK_BEAT_MAX cells.
-   local hr=characterRoot(p)
-   local at=dig.origin+Vector3.new(c.cx,0,c.cz)
-   local dir=hr and Vector3.new(at.X-hr.Position.X,0,at.Z-hr.Position.Z) or Vector3.zero
-   if dir.Magnitude<.5 then dir=hr and Vector3.new(hr.CFrame.LookVector.X,0,hr.CFrame.LookVector.Z) or Vector3.xAxis end
-   dir=dir.Magnitude>.01 and dir.Unit or Vector3.xAxis
-   local function add(x,z) if #burst<scene.PICK_BEAT_MAX then take(x,z,burst) end end
-   local beat=scene.PICK_BEATS[pick.beat or ''] or scene.PICK_BEATS.burst
-   beat({cx=c.cx,cz=c.cz,r=pick.burst or 10,dx=dir.X,dz=dir.Z,add=add,cube=cube,layer=c.layer,origin=dig.origin,
-    took=function(o) return seen[o]==true end})
-   scene.pickBeatSerial=(scene.pickBeatSerial or 0)+1
-   p.player:SetAttribute('MA_PickBeat',string.format('%s|%d|%.1f|%.1f|%.1f',pick.beat or 'burst',scene.pickBeatSerial,at.X,at.Y+(c.y1 or 0),at.Z))
+   local r=pick.burst or 10
+   for x=-r,r,3 do for z=-r,r,3 do
+    if x*x+z*z<=r*r and #burst<40 then take(c.cx+x,c.cz+z,burst) end
+   end end
   end
  end
  return ids,burst
-end
--- The beats (Shops.PICK_BEATS): each fills the burst with `add(x, z)` (cell
--- coordinates in its chunk, studs) from the blow's cell (cx, cz), its size
--- r and the blow's flat direction (dx, dz).
-scene.PICK_BEAT_MAX=44
-do
- local function disk(b,x0,z0,r) for x=-r,r,3 do for z=-r,r,3 do if x*x+z*z<=r*r then b.add(x0+x,z0+z) end end end end
- local function line(b,ax,az,len,half)
-  for d=0,len,3 do for w=-half,half,3 do b.add(b.cx+ax*d-az*w,b.cz+az*d+ax*w) end end
- end
- local function turn(b,deg) local a=math.rad(deg);local cs,sn=math.cos(a),math.sin(a);return b.dx*cs-b.dz*sn,b.dx*sn+b.dz*cs end
- scene.PICK_BEATS={
-  burst=function(b) disk(b,b.cx,b.cz,b.r) end,
-  splinter=function(b) line(b,b.dx,b.dz,b.r*2.4,3) end,
-  shock=function(b)
-   local r=b.r
-   for x=-r-3,r+3,3 do for z=-r-3,r+3,3 do
-    local d=math.sqrt(x*x+z*z)
-    if d>=r-4 and d<=r+3 then b.add(b.cx+x,b.cz+z) end
-   end end
-  end,
-  cross=function(b) for k=0,3 do local ax,az=turn(b,k*90);line(b,ax,az,b.r*1.4,1.5) end end,
-  spiral=function(b)
-   local a=0
-   while a<14 do
-    local rr=b.r*a/14
-    local ax,az=turn(b,math.deg(a))
-    b.add(b.cx+ax*rr,b.cz+az*rr)
-    a+=.35
-   end
-  end,
-  -- Joined cells of the blow's own ground, within r*1.4, found ring by ring.
-  chain=function(b)
-   local ground=scene.groundName(b.origin.X+b.cx,b.origin.Z+b.cz)
-   local queue={{b.cx,b.cz}};local visited={}
-   local head=1
-   while head<=#queue and head<200 do
-    local q=queue[head];head+=1
-    for _,o in ipairs({{6.5,0},{-6.5,0},{0,6.5},{0,-6.5}}) do
-     local x,z=q[1]+o[1],q[2]+o[2]
-     local key=math.floor(x/3+.5)..':'..math.floor(z/3+.5)
-     if not visited[key] and (x-b.cx)^2+(z-b.cz)^2<=(b.r*1.4)^2 and scene.groundName(b.origin.X+x,b.origin.Z+z)==ground then
-      visited[key]=true
-      local cell=DigCube.cellAt(b.cube,b.layer,x,z)
-      b.add(x,z)
-      if cell and b.took(cell) then table.insert(queue,{x,z}) end
-     end
-    end
-   end
-  end,
-  star=function(b) for k=0,5 do local ax,az=turn(b,k*60);line(b,ax,az,b.r,1.5) end end,
-  fan=function(b) for _,deg in ipairs({-24,0,24}) do local ax,az=turn(b,deg);line(b,ax,az,b.r*1.6,1.5) end end,
-  starfall=function(b)
-   local rng=Random.new(math.floor(now*1000)%2147483647)
-   disk(b,b.cx,b.cz,4)
-   for _=1,4 do
-    local a=rng:NextNumber()*math.pi*2;local d=rng:NextNumber(b.r*.45,b.r)
-    disk(b,b.cx+math.cos(a)*d,b.cz+math.sin(a)*d,5)
-   end
-  end,
- }
 end
 -- Plant the flag at `at` unless it already stands over it.
 function scene.digSetFlagNear(p,at)
@@ -9105,7 +9037,8 @@ function scene.digCollectRubble(p,payload)
  -- allowed on top of the pieces, bounded by the run this server has paid
  -- (p.vacRun, the streak's pieces) and one claim a second.
  local bonus=payload.bonus
- if type(bonus)=='table' and now>=(p.vacBonusAt or 0) then
+ -- (No streak before a vacuum that counts one, Shops 'streak'.)
+ if type(bonus)=='table' and now>=(p.vacBonusAt or 0) and Shops.gearValue(data(p),'streak')>=1 then
   local n,units=tonumber(bonus.n),tonumber(bonus.units)
   if n and units and n==n and units==units and n>0 and units>0 then
    local allowed=DigCube.vacBonus(math.min(math.floor(n),(p.vacRun or 0)+20))
@@ -9341,7 +9274,7 @@ function scene.meteorStep()
  S.stepAt=now+.1
  local first=inStudio and scene.METEOR_STUDIO.first or M.FIRST
  local every=inStudio and scene.METEOR_STUDIO.every or M.EVERY
- -- The shower (Meteors.SHOWER): told WARN seconds ahead, then a meteor
+ -- The shower (Meteors.SHOWER): the sky starts WARN seconds ahead, then a meteor
  -- every GAP seconds for LAST seconds; the single ones wait meanwhile.
  local W=M.SHOWER
  local wFirst=inStudio and scene.SHOWER_STUDIO.first or W.first
@@ -9353,8 +9286,8 @@ function scene.meteorStep()
   if #list==0 then S.showerAt=now+60
   else
    S.showerStart=S.showerAt;S.showerEnd=S.showerAt+W.last;S.showerNext=S.showerStart
+   -- (No notice: the sky tells it, MeteorView:stepSky. Owner, Dec 10.)
    workspace:SetAttribute('MeteorShower',string.format('%.1f|%.1f',S.showerStart,S.showerEnd))
-   for _,c in ipairs(list) do notice(c.p,'A meteor shower is coming! Stay out on open ground') end
   end
  end
  local raining=S.showerEnd~=nil and now>=S.showerStart
@@ -9363,7 +9296,6 @@ function scene.meteorStep()
    S.showerEnd=nil;S.showerStart=nil;S.showerNext=nil
    S.showerAt=now+S.rng:NextNumber(wEvery[1],wEvery[2])
    workspace:SetAttribute('MeteorShower',nil)
-   for _,c in ipairs(scene.meteorCandidates()) do notice(c.p,'The meteor shower is over. Pick up what fell') end
    -- (The single ones start again a while after.)
    S.nextAt=now+S.rng:NextNumber(every[1],every[2])
   elseif now>=S.showerNext then
@@ -12686,10 +12618,6 @@ function scene.zoneStep(_dt: number)
   -- (The client counts its own blows with it: CrewView biteShovel.)
   local pickPower=Shops.pick(profile).power
   if p.pickPower~=pickPower then p.pickPower=pickPower;p.player:SetAttribute('MA_PickPower',pickPower) end
-  -- (Its beat: how many breaks to it and which, for the toolbar's count bar.)
-  local held=Shops.pick(profile)
-  local beatKey=held.every and (held.beat or 'burst')..'|'..held.every or nil
-  if p.pickBeatKey~=beatKey then p.pickBeatKey=beatKey;p.player:SetAttribute('MA_PickEvery',beatKey) end
   -- Orders: a new day's three, the levels, and what the client draws.
   for _,q in pairs(profiles) do if q~=p and not q.leaving then scene.friendsWith(p,q) end end
   local Orders=Shops.Orders

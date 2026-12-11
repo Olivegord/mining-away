@@ -338,9 +338,7 @@ local function lines(p,e)
   local k=e.pick;local cur=Shops.pick(p)
   stat(cur.power,k.power,'%sx power','x')
   table.insert(out,{text=SHAPES[k.shape] or ''})
-  -- (Its beat, Shops.PICK_BEATS: what every Nth break sets off. Dec 9.)
-  local beat=k.beat and Shops.PICK_BEATS and Shops.PICK_BEATS[k.beat]
-  if k.every then table.insert(out,{text='Every '..k.every..'th break: '..(beat and beat.name or 'a burst'),small=true}) end
+  if k.every then table.insert(out,{text='Every '..k.every..'th hit bursts',small=true}) end
   return out
  end
  if e.line=='boots' then stat(Shops.current(p,e),e.give,'Walk speed %s');return out end
@@ -349,7 +347,8 @@ local function lines(p,e)
  if e.slot=='Vacuum' then
   stat(have,g.reach,'Reaches %s studs')
   stat(Shops.gearValue(p,'mouth'),g.mouth,'%s° wide','°')
-  -- (Dec 9: the streak holds longer past the first vacuum, Shops 'hold'.)
+  -- (Dec 10: the Vortex Tank brings the streak; the two after hold it longer.)
+  if g.streak and Shops.gearValue(p,'streak')<1 then table.insert(out,{text='Counts vacuum streaks',plus='NEW'}) end
   if g.hold then stat(Shops.gearValue(p,'hold'),g.hold,'Streak holds +%ss','s') end
  elseif e.slot=='Backpack' then stat(have,e.give,'Holds %s rock')
  elseif e.slot=='Drill bits' then stat(have/100,e.give/100,'Drones dig %sx','x')

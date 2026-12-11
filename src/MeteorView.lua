@@ -126,6 +126,7 @@ function MV.new(ctx)
  self.player:GetAttributeChangedSignal('MA_MeteoriteGot'):Connect(function() self:got() end)
  self.player:GetAttributeChangedSignal('MA_MeteorDust'):Connect(function() self:dustGot() end)
  workspace:GetAttributeChangedSignal('MeteorShower'):Connect(function() pcall(self.shower,self) end)
+ pcall(self.shower,self)
  RunService.RenderStepped:Connect(function(dt)
   local ok,err=pcall(self.step,self,math.min(dt,.1))
   if not ok and not self.warned then self.warned=true;warn('[Meteors] '..tostring(err)) end
@@ -212,6 +213,7 @@ function MV:step(dt)
  end
  self:stepBits(dt)
  self:stepWords(now)
+ self:stepSky(t,cam)
  -- The meteor rock's coats cool and fade (DigCubeView Field:meteorRockStep).
  local field=self.ctx.field
  if self.coats and field and field.meteorRockStep then self.coats=field:meteorRockStep() end
@@ -1179,29 +1181,94 @@ function MV:stepWords(now)
   end
  end
 end
--- The meteor shower (Meteors.SHOWER; workspace MeteorShower 'start|end'):
--- its name over you as it is told, and again as the first stars come, for
--- a player the meteors reach (not in the intro, the meteors rung open).
+-- The meteor shower (Meteors.SHOWER; workspace MeteorShower 'start|end'),
+-- told by the sky only (owner, Dec 10: "dont do warnings ... instead it
+-- should be enviromental story telling"): far shooting stars cross it, all
+-- out of one point (the radiant, the same for everyone: from the start
+-- time), now and then at first, more and more up to the start, many while
+-- it runs; when it ends they stop and the last ones finish. They never
+-- land; the real meteors do. Only for a player the meteors reach (not in
+-- the intro, the meteors rung open).
+MV.SKY={lead={.12,1.1},rate=1.6,dist=MV.NEAR,width=1.1,life={.55,1.1},arc={9,20},color=Color3.fromRGB(255,240,214)}
 function MV:shower()
  local v=workspace:GetAttribute('MeteorShower')
- if type(v)~='string' then return end
+ if type(v)~='string' then self.showerOn=nil;return end
+ local start,stop=string.match(v,'^([%d%.]+)|([%d%.]+)$')
+ start,stop=tonumber(start),tonumber(stop)
+ if not start or not stop then return end
+ local t=workspace:GetServerTimeNow()
+ -- (The radiant: high in the sky, its bearing from the start time.)
+ local az=math.rad((start*137.5)%360)
+ local el=math.rad(48+(start*7)%18)
+ local radiant=Vector3.new(math.cos(az)*math.cos(el),math.sin(el),math.sin(az)*math.cos(el))
+ self.showerOn={start=start,stop=stop,from=math.min(t,start-1),radiant=radiant,nextAt=t}
+end
+function MV:skyAllowed()
  local me=self.player
- if me:GetAttribute('MA_Tutorial')~=nil then return end
+ if me:GetAttribute('MA_Tutorial')~=nil then return false end
  local opened=me:GetAttribute('MA_Opened')
- if type(opened)=='string' and not string.find(','..opened..',',',meteors,',1,true) then return end
- local start=tonumber(string.match(v,'^([%d%.]+)|')) or 0
- local function say(big,small)
-  local ch=me.Character
-  local root=ch and ch:FindFirstChild('HumanoidRootPart')
-  if not root then return end
-  local at=root.Position+Vector3.yAxis*5
-  self:word(at,big,small,self.M.color(1,'hot'):Lerp(self.M.color(1),.45))
-  self:sound('sale_credit',at,{level=.6,pitch=.7})
+ return not (type(opened)=='string' and not string.find(','..opened..',',',meteors,',1,true))
+end
+function MV:skyStreak(radiant)
+ local S=MV.SKY
+ local rng=self.random
+ -- A direction near the radiant, and the arc it runs away from it.
+ local up=math.abs(radiant.Y)<.95 and Vector3.yAxis or Vector3.xAxis
+ local side=radiant:Cross(up).Unit
+ local lift=side:Cross(radiant).Unit
+ local a=rng:NextNumber()*math.pi*2
+ local away=(side*math.cos(a)+lift*math.sin(a)).Unit
+ local off=math.rad(rng:NextNumber(4,32))
+ local from=(radiant*math.cos(off)+away*math.sin(off)).Unit
+ local len=math.rad(rng:NextNumber(S.arc[1],S.arc[2]))
+ local to=(radiant*math.cos(off+len)+away*math.sin(off+len)).Unit
+ if to.Y<.08 then return end
+ if not self.skyCarrier or not self.skyCarrier.Parent then
+  local c=part(self.folder,'ShowerSky',Vector3.one*.1,S.color);c.Transparency=1;c.CFrame=CFrame.new();self.skyCarrier=c
  end
- say('METEOR SHOWER','LOOK UP IN '..math.max(1,math.floor(start-workspace:GetServerTimeNow()+.5))..'s')
- task.delay(math.max(0,start-workspace:GetServerTimeNow()),function()
-  if workspace:GetAttribute('MeteorShower')==v then say('STARS FALLING','PICK UP WHAT LANDS') end
- end)
+ local a0=Instance.new('Attachment');a0.Parent=self.skyCarrier
+ local a1=Instance.new('Attachment');a1.Parent=self.skyCarrier
+ local beam=Instance.new('Beam');beam.Attachment0=a0;beam.Attachment1=a1;beam.FaceCamera=true;beam.LightEmission=1;beam.LightInfluence=0
+ beam.Color=ColorSequence.new(S.color);beam.Segments=1;beam.Width0=S.width*.15;beam.Width1=S.width
+ beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.7,.35),NumberSequenceKeypoint.new(1,0)})
+ beam.Parent=self.skyCarrier
+ self.skyStreaks=self.skyStreaks or {}
+ table.insert(self.skyStreaks,{from=from,to=to,born=os.clock(),life=rng:NextNumber(S.life[1],S.life[2]),a0=a0,a1=a1,beam=beam,bright=rng:NextNumber(.55,1)})
+end
+function MV:stepSky(t,cam)
+ local S=MV.SKY
+ local sh=self.showerOn
+ if sh and t>sh.stop+1 then self.showerOn=nil;sh=nil end
+ if sh and t>=sh.nextAt and self:skyAllowed() then
+  -- Lead-up: from now and then to many, by how near the start is.
+  local rate
+  if t<sh.start then
+   local k=math.clamp((t-sh.from)/math.max(1,sh.start-sh.from),0,1)
+   rate=S.lead[1]+(S.lead[2]-S.lead[1])*k*k
+  else rate=S.rate*(1-.6*math.clamp((t-(sh.stop-12))/12,0,1)) end
+  if self:reduced() then rate*=.5 end
+  sh.nextAt=t+self.random:NextNumber(.4,1.6)/rate
+  self:skyStreak(sh.radiant)
+ end
+ local list=self.skyStreaks
+ if not list then return end
+ local o=cam.CFrame.Position
+ local now=os.clock()
+ for i=#list,1,-1 do
+  local s=list[i]
+  local u=(now-s.born)/s.life
+  if u>=1 or not s.beam.Parent then
+   s.a0:Destroy();s.a1:Destroy();s.beam:Destroy();table.remove(list,i)
+  else
+   -- The head runs the arc; the tail follows a third behind.
+   local head=s.from:Lerp(s.to,u).Unit
+   local tail=s.from:Lerp(s.to,math.max(0,u-.34)).Unit
+   s.a0.WorldPosition=o+tail*S.dist
+   s.a1.WorldPosition=o+head*S.dist
+   local fade=math.min(1,u/.15,(1-u)/.3)
+   s.beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.7,1-.65*fade*s.bright),NumberSequenceKeypoint.new(1,1-fade*s.bright)})
+  end
+ end
 end
 -- Your meteorite (MA_MeteoriteGot: kind|serial|id).
 function MV:got()
