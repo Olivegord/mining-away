@@ -5,11 +5,17 @@
 -- luck are gold), then the seven days as cards in one row (two on a tall
 -- screen), the seventh twice as wide because it is the big one, and one big
 -- CLAIM button. A card is its reward's colour running down into pale paper,
--- with an ink border and the dots in from its sides: DAY n, a drawn mark
+-- softly rounded, with the dots in from its sides: DAY n, a drawn mark
 -- (a coin, a pinch of dust, a drone), the amount big. Days done this row
--- are dimmed with a green tick; today's stands up with a TODAY chip; with
--- today claimed, tomorrow's says NEXT and the button counts down to it.
+-- are dimmed with a green tick; today's stands up and the days to come sit
+-- back; with today claimed the button counts down to the next.
 -- A claim (MA_DailyClaim) flashes its card and floats the reward up.
+-- (Owner, Dec 10, of the buy card: "this right here is the ultimate ui ...
+-- no flavor text. clear heiracrhy ... no weird outline. good corner radius
+-- ... get that everywhere"; of the rest: "too much text and just elements".
+-- So each thing is said once: no line under the bar, no TODAY or NEXT
+-- chips, no ink border, CLAIM alone on the button, nothing under 22 px;
+-- and the cards are narrower so the row draws larger on a phone.)
 local UIS=game:GetService('UserInputService')
 local GS=game:GetService('GuiService')
 local RS=game:GetService('RunService')
@@ -24,8 +30,9 @@ local GO=Flat.VIVID.go
 -- (Day 7 is the prize: the Epic shells' purple, Shops.STOCK_TIERS, not
 -- the grey of a Common one; first look, Dec 8.)
 local DRONE=Color3.fromRGB(184,110,255)
-local CW,CH,GAP,R=128,188,12,18
-local BAR_H,LINE_H,BUTTON_H=72,34,72
+local CW,CH,GAP,R=124,188,8,28
+local BAR_H,BUTTON_H=72,72
+local LIFT=12 -- today's card stands this far up
 local WIDE=CW*2+GAP -- day 7
 local function clock(sec)
  sec=math.max(0,math.floor(sec))
@@ -48,8 +55,9 @@ local function amountText(r)
  return Flat.money(r.cash)
 end
 local function subText(r)
- if r.kind=='dust' then return Shops.dustName(r.ore) end
- if r.kind=='drone' then return '+ '..Flat.money(r.cash) end
+ -- (The dust's own name: the mark already draws dust.)
+ if r.kind=='dust' then local d=Shops.DUST[r.ore];return d and d.name or 'Dust' end
+ if r.kind=='drone' then return '+'..Flat.money(r.cash) end
  return ''
 end
 -- The marks, drawn from blocks in a 64 px square (no icons, no glyphs but $).
@@ -91,13 +99,11 @@ function V.new(o: any)
  local panel=Flat.new('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
  local scale=Flat.new('UIScale',panel,{})
  local bar=Flat.bar(panel,GOLD,{Name='Bar',Size=UDim2.new(1,-80,0,BAR_H),ZIndex=3})
- Flat.barText(bar.root,'DAILY REWARD',40,{Name='Title',Position=UDim2.fromOffset(24,0),Size=UDim2.new(1,-48,1,0)})
+ Flat.barText(bar.root,'DAILY',40,{Name='Title',Position=UDim2.fromOffset(24,0),Size=UDim2.new(1,-48,1,0)})
  local close=Flat.button(panel,{size=UDim2.fromOffset(72,BAR_H),color=Flat.C.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  do local x=Flat.cross(close.root,Flat.C.bone,4);x.ZIndex=close.root.ZIndex+3
   for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
- local line=Flat.text(panel,'A reward every day. Miss a day and it starts over.',20,INK,{Name='Line',FontFace=Flat.SANS_BOLD,
-  Position=UDim2.fromOffset(4,BAR_H+4),Size=UDim2.new(1,0,0,LINE_H-4),ZIndex=3})
  local claim=Flat.button(panel,{text='CLAIM',textSize=30,size=UDim2.fromOffset(340,BUTTON_H),mesh='mint',font=Flat.HEAVY,onClick=function() self:claim() end})
  claim.root.Name='Claim';claim.root.AnchorPoint=Vector2.new(.5,1);claim.root.Position=UDim2.new(.5,0,1,0);claim.root.ZIndex=3;claim.label.ZIndex=6
  -- The cards.
@@ -118,19 +124,10 @@ function V.new(o: any)
    Flat.new('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
    card.dots[k]=dots
   end
-  do
-   local edge=Flat.new('Frame',cell,{Name='Border',BackgroundTransparency=1,Position=UDim2.fromOffset(3,3),Size=UDim2.new(1,-6,1,-6),ZIndex=11,Active=false})
-   Flat.round(edge,R-3)
-   card.edge=Flat.new('UIStroke',edge,{Thickness=2,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
-  end
-  card.dayLabel=Flat.text(cell,'DAY '..day,20,INK,{Name='DayWord',FontFace=Flat.HEAVY,Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-28,0,26),ZIndex=8})
-  -- TODAY / NEXT: a small chip at the top right.
-  card.chip=Flat.chip(cell,'TODAY',{size=Flat.SIZE.tiny+3,color=INK,font=Flat.HEAVY})
-  card.chip.AnchorPoint=Vector2.new(1,0);card.chip.Position=UDim2.new(1,-10,0,12);card.chip.ZIndex=9;card.chip.Visible=false
-  Flat.round(card.chip,'pill')
+  card.dayLabel=Flat.text(cell,'DAY '..day,22,INK,{Name='DayWord',FontFace=Flat.HEAVY,Position=UDim2.fromOffset(16,10),Size=UDim2.new(1,-32,0,26),ZIndex=8})
   card.mark=Flat.new('Frame',cell,{Name='Mark',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,40),Size=UDim2.fromOffset(64,64),ZIndex=6})
   card.amount=Flat.text(cell,'',30,INK,{Name='Amount',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(6,112),Size=UDim2.new(1,-12,0,36),ZIndex=8,TextScaled=false})
-  card.sub=Flat.text(cell,'',16,INK,{Name='Sub',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(6,148),Size=UDim2.new(1,-12,0,22),ZIndex=8})
+  card.sub=Flat.text(cell,'',22,INK,{Name='Sub',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(6,146),Size=UDim2.new(1,-12,0,28),ZIndex=8,TextTruncate=Enum.TextTruncate.AtEnd})
   card.dim=Flat.new('Frame',cell,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=10,Active=false})
   Flat.round(card.dim,R)
   card.tick=tick(Flat.new('Frame',cell,{Name='TickHolder',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=12,Active=false}))
@@ -144,7 +141,7 @@ function V.new(o: any)
   -- One row, or two (days 1-4, then 5-7) when that shows the cards bigger.
   local n=#Daily.DAYS
   local oneW=(n-1)*(CW+GAP)+WIDE
-  local top=BAR_H+LINE_H+8
+  local top=BAR_H+LIFT+8
   local oneH=top+CH+20+BUTTON_H
   local twoW=4*CW+3*GAP
   local twoH=top+CH*2+GAP+20+BUTTON_H
@@ -181,21 +178,18 @@ function V.new(o: any)
    card.amount.Text=amountText(r);card.sub.Text=subText(r)
    local done=day<s.day or (day==s.day and not s.ready)
    local today=day==s.day and s.ready
-   local nextUp=not s.ready and day==(s.day%#Daily.DAYS+1)
    card.tick.Visible=done
-   card.dim.BackgroundTransparency=done and .45 or 1
-   card.chip.Visible=today or nextUp
-   card.chip.Text=today and 'TODAY' or 'NEXT'
-   card.chip.BackgroundColor3=today and INK or Flat.C.soot
-   card.edge.Thickness=today and 3.5 or 2
+   -- (Today's stands whole and up; done days are paled under their tick,
+   -- the days to come a little.)
+   card.dim.BackgroundTransparency=done and .45 or (s.ready and not today) and .7 or 1
    if card.base then
-    local want=card.base+UDim2.fromOffset(0,today and -8 or 0)
+    local want=card.base+UDim2.fromOffset(0,today and -LIFT or 0)
     if card.want~=want then card.want=want;Flat.tween(card.cell,.25,{Position=want}) end
    end
   end
   if self.pending and os.clock()-self.pending>5 then self.pending=nil end
   -- (Set only when it changes: a set repaints the button.)
-  local text,on=self.pending and '···' or (s.ready and 'CLAIM DAY '..s.day) or 'NEXT IN '..clock(s.left),s.ready and not self.pending
+  local text,on=self.pending and '···' or (s.ready and 'CLAIM') or 'NEXT IN '..clock(s.left),s.ready and not self.pending
   if text~=self.claimText or on~=self.claimOn then
    self.claimText,self.claimOn=text,on
    if on then claim.set(text,nil,Flat.ON_MESH.mint,true) else claim.set(text,Flat.C.stone,INK,false) end
@@ -205,7 +199,7 @@ function V.new(o: any)
   local p=o.profile();if not p or self.pending then return end
   local s=Daily.state(p,now())
   if not s.ready then
-   if o.notify then o.notify('Come back tomorrow') end
+   -- (No notice: the button already counts down to it.)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
    return
   end
@@ -220,21 +214,23 @@ function V.new(o: any)
   local card=self.cards[day]
   if card then flash(card) end
   if o.audio then o.audio:play('sale_credit',nil,{level=.55}) end
-  local words=kind=='dust' and ('+'..amount..' '..Shops.dustName(tonumber(ore)))
-   or ((gotDrone=='1' and 'A FREE DRONE  ' or '')..'+'..Flat.money(tonumber(cash)))
+  -- (Said once: what was won, big; with a drone, its cash under it.)
+  local paid='+'..Flat.money(tonumber(cash))
+  local big=kind=='dust' and ('+'..amount..' '..Shops.dustName(tonumber(ore))) or (gotDrone=='1' and 'DRONE') or paid
+  local under=gotDrone=='1' and kind~='dust' and paid or nil
   -- (Over the bar while the screen is open: at a third of the way down it
   -- sat on the cards. First look, Dec 8.)
   local y=gui.Enabled and .1 or .3
   local pop=Flat.new('Frame',popGui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,y,0),Size=UDim2.fromOffset(700,120),ZIndex=40})
-  local name=Flat.label(pop,'DAY '..day,50,WHITE,{Size=UDim2.new(1,0,0,60),ZIndex=41})
-  Flat.shine(name,GOLD)
-  local pay=Flat.label(pop,words,30,tint(kind,tonumber(ore)),{Size=UDim2.new(1,0,0,36),Position=UDim2.fromOffset(0,64),ZIndex=41})
+  local name=Flat.label(pop,big,50,WHITE,{Size=UDim2.new(1,0,0,60),ZIndex=41})
+  Flat.shine(name,kind=='dust' and tint('dust',tonumber(ore)) or (gotDrone=='1' and DRONE) or GOLD)
+  local pay=under and Flat.label(pop,under,30,GOLD,{Size=UDim2.new(1,0,0,36),Position=UDim2.fromOffset(0,64),ZIndex=41}) or nil
   local grow=Flat.new('UIScale',pop,{Scale=.6})
   Flat.tween(grow,.22,{Scale=1},Enum.EasingStyle.Back,Enum.EasingDirection.Out)
   task.delay(1.6,function()
    if not pop.Parent then return end
    Flat.tween(pop,.5,{Position=UDim2.new(.5,0,y-.06,0)})
-   for _,t in ipairs({name,pay}) do
+   for _,t in ipairs({name,pay}) do -- (pay may be nil: the list just ends at name)
     Flat.tween(t,.5,{TextTransparency=1})
     local stroke=t:FindFirstChildOfClass('UIStroke');if stroke then Flat.tween(stroke,.5,{Transparency=1}) end
    end

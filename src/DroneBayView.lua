@@ -55,10 +55,18 @@ local SIDE_Y=BAR_H+12
 local SIDE=360
 local STAGE_H,ACT_H=236,64
 local CELL=104 -- a square in the grid: a drone, a shell, a formula
-local CELL_R=18 -- (Soft, Dec 7) its corner
+-- (Owner, Dec 10, of the buy card, "this right here is the ultimate ui ...
+-- no flavor text. clear heiracrhy. no weird outline. good corner radius ...
+-- get that everywhere"; of this kind of screen on a phone: "too much text
+-- and just elements". So here: each thing is said once (the tabs name the
+-- sections, the circles count the cores, a square's own corner counts its
+-- stack), the card is a name, at most one line with a number, and one
+-- button; no sentences; no ink line round a card or a square; softer
+-- corners; and no words under 22 px on the sheet.)
+local CELL_R=24 -- its corner
 local BAR_IN=14 -- a cell's foot bar stays this far in from its sides
 local SLOT=84
-local DIV_H=28 -- a section's divider: its name and a line
+local DIV_H=8 -- a section's divider: a hairline (the tabs carry the names)
 local RIM=5 -- the rim's reach, px each side
 local MAX_PARTS=48
 local GREY=Color3.fromRGB(174,170,165)
@@ -290,7 +298,7 @@ function B.new(ctx)
  local bar=F.bar(panel,Color3.fromRGB(64,190,110),{Name='Bar',Size=UDim2.new(1,-72,0,BAR_H),ZIndex=3})
  self.title=F.barText(bar.root,'YOUR DRONES',34,{Name='Title',Position=UDim2.fromOffset(20,0),Size=UDim2.new(0,250,1,-10)})
  self.cores=F.cores(bar.root,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,CORES_X,.5,-5),Size=UDim2.fromOffset(0,20),ZIndex=6})
- self.count=F.barText(bar.root,'',20,{Name='CoreCount',Position=UDim2.fromOffset(CORES_X,0),Size=UDim2.new(1,-CORES_X-16,1,-10)})
+ self.count=F.barText(bar.root,'',22,{Name='CoreCount',Position=UDim2.fromOffset(CORES_X,0),Size=UDim2.new(1,-CORES_X-16,1,-10)})
  local close=F.button(panel,{size=UDim2.fromOffset(BAR_H,BAR_H),color=F.C.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  do local x=F.cross(close.root,F.C.bone,3);x.Position=UDim2.new(.5,0,.5,-5);x.ZIndex=close.root.ZIndex+3
@@ -310,25 +318,24 @@ function B.new(ctx)
  self.grid=grid
  self.sections={}
  self.tabs={}
- -- A section: its divider (a box with its name and count) and its squares.
+ -- A section: its divider (a hairline) and its squares.
  local function section(key,caption,order)
   local sec=F.new('Frame',grid,{Name=key,BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=order,ZIndex=3})
   F.new('UIListLayout',sec,{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder})
-  -- (Owner, Dec 6: "those dividers are TOO big and imposing. just lines":
-  -- its name in ink, then a thin ink line to the edge.)
-  local div=F.new('Frame',sec,{Name='Divider',Size=UDim2.new(1,0,0,DIV_H),BackgroundTransparency=1,LayoutOrder=1,ZIndex=4})
-  local cap=words(F,div,caption,20,{Name='Caption',AutomaticSize=Enum.AutomaticSize.X,Position=UDim2.fromOffset(4,0),Size=UDim2.new(0,0,1,0),ZIndex=5})
-  local line=F.new('Frame',div,{Name='Line',BackgroundColor3=INK,BackgroundTransparency=.55,BorderSizePixel=0,AnchorPoint=Vector2.new(0,.5),
+  -- (Owner, Dec 6: "those dividers are TOO big and imposing. just lines";
+  -- Dec 10: the tabs above already say DRONES, SHELLS, FORMULAS, so the
+  -- divider is only its hairline, and the first section has none.)
+  local div=F.new('Frame',sec,{Name='Divider',Size=UDim2.new(1,0,0,DIV_H),BackgroundTransparency=1,LayoutOrder=1,ZIndex=4,Visible=order>1})
+  local line=F.new('Frame',div,{Name='Line',BackgroundColor3=INK,BackgroundTransparency=.8,BorderSizePixel=0,AnchorPoint=Vector2.new(0,.5),
    Position=UDim2.new(0,4,.5,0),Size=UDim2.new(1,-8,0,2),ZIndex=4})
-  local function fit() local x=cap.AbsoluteSize.X/math.max(.05,self.scale.Scale);line.Position=UDim2.new(0,x+16,.5,0);line.Size=UDim2.new(1,-(x+20),0,2) end
-  cap:GetPropertyChangedSignal('AbsoluteSize'):Connect(fit);fit()
   local cells=F.new('Frame',sec,{Name='Squares',BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=2,ZIndex=3})
   F.new('UIGridLayout',cells,{CellPadding=UDim2.fromOffset(GAP,GAP),CellSize=UDim2.fromOffset(CELL,CELL),SortOrder=Enum.SortOrder.LayoutOrder})
   F.new('UIPadding',cells,{PaddingLeft=UDim.new(0,4),PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,4)})
-  -- (Nothing to show: say so, and where they come from.)
-  local empty=words(F,sec,'',20,{Name='Empty',FontFace=F.SANS_BOLD,TextColor3=SOFT,Size=UDim2.new(1,-16,0,28),LayoutOrder=3,
-   TextWrapped=true,Visible=false,ZIndex=4})
-  local r={key=key,section=sec,divider=div,caption=cap,label=caption,grid=cells,squares={},empty=empty}
+  -- (Nothing to show: one word. It also keeps the section tall enough to
+  -- drop a thing on.)
+  local empty=words(F,sec,'NONE',22,{Name='Empty',TextColor3=SOFT,Position=UDim2.fromOffset(4,0),Size=UDim2.new(1,-16,0,32),LayoutOrder=3,
+   Visible=false,ZIndex=4})
+  local r={key=key,section=sec,divider=div,line=line,label=caption,grid=cells,squares={},empty=empty}
   self.sections[key]=r
   return r
  end
@@ -351,25 +358,27 @@ function B.new(ctx)
  local side=F.new('Frame',panel,{Name='Side',BackgroundTransparency=1,Position=UDim2.fromOffset(SHEET_W-SIDE,SIDE_Y),Size=UDim2.fromOffset(SIDE,SHEET_H-SIDE_Y),ZIndex=4,Visible=false})
  self.side=side
  local stage=F.new('Frame',side,{Name='Stage',Size=UDim2.fromOffset(SIDE,STAGE_H),BackgroundColor3=GREY,ZIndex=5,ClipsDescendants=true})
- F.round(stage,24) -- (Soft, Dec 7: a rounded card.)
+ F.round(stage,28) -- (Soft, Dec 7: a rounded card; Dec 10: the buy card's corner.)
  local face=F.mesh(stage,'paper',{ZIndex=5},true)
  self.stageFall=F.new('UIGradient',face,{Rotation=90})
  self.stage=stage
  self.big=viewport(stage,7,{Name='Drone',Position=UDim2.fromOffset(24,12),Size=UDim2.fromOffset(SIDE-48,STAGE_H-24)});self.big.speed=.4
  self.big.aspect=(SIDE-48)/(STAGE_H-24)
  self.sideName=words(F,side,'',34,{Name='SideName',Position=UDim2.fromOffset(0,STAGE_H+8),Size=UDim2.fromOffset(SIDE,40),TextScaled=true,ZIndex=5})
- F.new('UITextSizeConstraint',self.sideName,{MaxTextSize=34,MinTextSize=20})
+ F.new('UITextSizeConstraint',self.sideName,{MaxTextSize=34,MinTextSize=22})
  local function slot(name,caption)
   local s=F.new('TextButton',side,{Name=name,Text='',AutoButtonColor=false,BackgroundColor3=F.C.paper,ZIndex=6,Selectable=false,Size=UDim2.fromOffset(104,104)})
   s.BackgroundColor3=Color3.fromRGB(232,228,222)
   F.round(s,CELL_R)
   F.vivid(s,s.BackgroundColor3,true)
-  F.depth(s,{pattern=false,color=s.BackgroundColor3,line=1.5})
+  F.depth(s,{pattern=false,color=s.BackgroundColor3}) -- (Dec 10: no ink line round it)
   -- (Where what you hold can go, the slot turns mint.)
   local glow=F.mesh(s,'mint',{ZIndex=7,ImageTransparency=1})
-  local v=viewport(s,8,{Position=UDim2.fromOffset(8,24),Size=UDim2.new(1,-16,1,-36)})
-  local cap=words(F,s,caption,16,{Name='Caption',Position=UDim2.fromOffset(10,4),Size=UDim2.new(1,-20,0,20),TextColor3=SOFT,ZIndex=10})
-  local edge=F.new('UIStroke',s,{Name='Edge',Color=F.INK,Thickness=3,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Transparency=1})
+  local v=viewport(s,8,{Position=UDim2.fromOffset(8,30),Size=UDim2.new(1,-16,1,-40)})
+  local cap=words(F,s,caption,22,{Name='Caption',Position=UDim2.fromOffset(8,5),Size=UDim2.new(1,-16,0,24),TextColor3=SOFT,TextScaled=true,ZIndex=10})
+  F.new('UITextSizeConstraint',cap,{MaxTextSize=22,MinTextSize=16})
+  -- (Only the slot shown in the card wears a line, thin: refresh.)
+  local edge=F.new('UIStroke',s,{Name='Edge',Color=F.INK,Thickness=2,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Transparency=1})
   F.new('UIScale',s,{})
   return {button=s,glow=glow,view=v,caption=cap,edge=edge}
  end
@@ -382,7 +391,8 @@ function B.new(ctx)
  -- What you pressed, in words, and the one thing you can do with it. (Owner,
  -- Dec 3: "clicking a research thingy should give a description of it".)
  self.infoTitle=words(F,side,'',16,{Name='InfoTitle',Visible=false,ZIndex=5})
- self.infoText=words(F,side,'',20,{Name='InfoText',FontFace=F.SANS_BOLD,TextColor3=SOFT,ZIndex=5,TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top})
+ -- (Dec 10: one line, and only when it carries a number.)
+ self.infoText=words(F,side,'',22,{Name='InfoText',FontFace=F.SANS_BOLD,TextColor3=SOFT,ZIndex=5,TextTruncate=Enum.TextTruncate.AtEnd,Size=UDim2.fromOffset(SIDE,28)})
  self.act=F.button(side,{text='',textSize=24,size=UDim2.fromOffset(SIDE,ACT_H),mesh='mint',font=F.HEAVY,onClick=function() self:doAct() end})
  self.act.root.Name='Act';self.act.root.ZIndex=6
  F.new('UIScale',self.act.root,{})
@@ -525,14 +535,11 @@ local function cellFace(F,b,color)
   F.fillCorner(f,b)
   F.new('UIGradient',f,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.2,.96),
    NumberSequenceKeypoint.new(.4,.84),NumberSequenceKeypoint.new(.6,.62),NumberSequenceKeypoint.new(.8,.32),NumberSequenceKeypoint.new(1,.05)})})
-  -- Its colour along the edges too, just inside the ink outline.
-  local edge=F.new('Frame',b,{Name='ColorEdge',BackgroundTransparency=1,Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,1,-12),ZIndex=b.ZIndex+1,Active=false})
-  F.round(edge,CELL_R-6)
-  F.new('UIStroke',edge,{Name='Line',Thickness=3,Transparency=0,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
-  F.depth(b,{pattern=false,color=CELL_GREY,line=1.5})
+  -- (Dec 10, "no weird outline": the ink hairline and the band of its
+  -- colour drawn just inside it are gone; the colour is the foot's rise.)
+  F.depth(b,{pattern=false,color=CELL_GREY})
  end
  f.BackgroundColor3=color
- local edge=b:FindFirstChild('ColorEdge');if edge then edge.Line.Color=color end
  local d=b:FindFirstChild('Depth')
  local side=d and d:FindFirstChild('Side');if side then side.BackgroundColor3=color:Lerp(Color3.new(0,0,0),.35) end
  local step=d and d:FindFirstChild('Step');if step then step.BackgroundColor3=color:Lerp(Color3.new(0,0,0),.6) end
@@ -548,9 +555,11 @@ function B:cell(d,i)
   -- (Owner, Dec 6: "these squares look bare ... preferably the 3d
   -- treatment": lit face, side band, ink outline; white words.)
   cellFace(F,b,color)
-  local v=viewport(b,5,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-36)})
-  local name=F.text(b,droneName(d),16,Color3.new(1,1,1),{Name='Name',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,4,1,-30),Size=UDim2.new(1,-8,0,20),ZIndex=7,
-   TextTruncate=Enum.TextTruncate.AtEnd})
+  local v=viewport(b,5,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-42)})
+  -- (Dec 10: 22 px; a long name, RESEARCH, closes up to fit its square.)
+  local name=F.text(b,droneName(d),22,Color3.new(1,1,1),{Name='Name',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,6,1,-34),Size=UDim2.new(1,-12,0,24),ZIndex=7,
+   TextScaled=true})
+  F.new('UITextSizeConstraint',name,{MaxTextSize=22,MinTextSize=16})
   name.FontFace=F.HEAVY;F.depthText(name,true)
   -- The picked one: an ink ring. Where what you hold fits: a green one.
   -- (Inside the square, so the scroll's edge never cuts it.)
@@ -768,19 +777,6 @@ function B:doAct()
  if not ok then self:refuse(self.act.root) end
  self:paintInfo()
 end
-local SHAPE={crater='sticks, then blows a bowl',ring='thumps, then a wave lifts the top layer off',chain='lightning hops from rock to rock',
- well='pulls the rubble in and eats a deep bowl',line='cuts a long straight trench where you aim',column='a beam from the sky drills to the bottom'}
-local MINING='Digs the rock beside you with its laser. Fits any drone.' -- (the shell shop's words)
-function B:shellWords(kind)
- if kind=='Mining' then return self:canMerge() and 'Digs the rock beside you with its laser. Fits a white core.' or MINING end
- local line=self.ctx.shops.STOCK_BY_ID and self.ctx.shops.STOCK_BY_ID[kind]
- local need=ITEMS.SHELL[kind] and ITEMS.SHELL[kind].cores or 1
- if line and need>1 then
-  local core=ITEMS.CORES[ITEMS.shellCore(kind)]
-  return line.blurb..'. Needs '..need..' cores: a '..string.lower(core.name)..' core, made at the Merge Machine.'
- end
- return line and (line.blurb..'. Fits any drone.') or ''
-end
 -- Whether the Merge Machine (on the deck by the bay: ShopStands.mergeStation) is open to you.
 function B:canMerge()
  local p=self.ctx.profile()
@@ -810,9 +806,12 @@ end
 -- The right panel is the description of one thing (owner, Dec 4: "the right
 -- panel is just the description panel. so if you click an item that item
 -- description fills the entire thing. not just the bottom"). A thing you
--- pressed (a shell, a formula) takes the whole panel: it turning large, its
--- name, its words in full, and the one button. Otherwise it describes the
--- drone you picked, with what it wears.
+-- pressed (a shell, a formula) takes the whole panel: it large, its name and
+-- the one button. Otherwise it is the drone you picked, with what it wears.
+-- (Owner, Dec 10: "no flavor text. clear heiracrhy": the sentences are gone.
+-- Under the name stands at most one line, and only a number: what a formula
+-- makes and how often, or what a merged core is worth. Why a shell does not
+-- fit is said once, on the button.)
 function B:paintInfo()
  if not self.infoTitle then return end
  local F=self.F
@@ -821,9 +820,12 @@ function B:paintInfo()
  local t=self.info
  local c=self:fitTarget(t)
  local words,label,can='',nil,false
+ local function makes(kind)
+  local item=kind and Items.ITEMS[kind]
+  return item and string.format('%s every %ds',item.name,math.floor(item.research)) or ''
+ end
  if t then
   if t.what=='shell' then
-   words=self:shellWords(t.kind)
    if t.from then label,can='TAKE OFF',true
    elseif not c then label='PICK A DRONE'
    elseif fits(t,c.d) then label,can='PUT ON '..droneName(c.d)..' DRONE',true -- (Dec 4 late: "this drone" did not say which)
@@ -831,8 +833,7 @@ function B:paintInfo()
    elseif c.d.helper then label='NEEDS A '..string.upper(ITEMS.CORES[ITEMS.shellCore(t.kind)].name)..' CORE'
    else label='NO BARE DRONE' end -- (fitTarget found none without a shell)
   else
-   local item=Items.ITEMS[t.kind]
-   words=item and string.format('A research drone copies it into a %s every %ds: %s.',item.name,math.floor(item.research),SHAPE[item.shape] or 'breaks ground') or ''
+   words=makes(t.kind)
    if t.from then label,can='TAKE OUT',true
    elseif not c then label='PICK A RESEARCH DRONE'
    elseif fits(t,c.d) then label,can='PUT IN '..droneName(c.d)..' DRONE',true
@@ -841,21 +842,14 @@ function B:paintInfo()
  elseif c then
   local d=c.d
   if not d.shell then
-   words='No shell: it only follows you. Give it a shell from the row below.'
-   if (d.core or 1)>1 then
-    local core=ITEMS.CORES[d.core]
-    words=core.name..' core, worth '..core.worth..': it fits shells that need up to '..core.worth..' cores. Give it a shell from the row below.'
-   end
-  elseif d.research then
-   local item=d.gadget and Items.ITEMS[d.gadget]
-   words=item and string.format('Copying its %s into a %s every %ds.',item.source,item.name,math.floor(item.research)) or 'Copies a formula into items. It has no formula yet.'
-  else words=self:shellWords(d.shell):gsub(' Fits any drone%.','') end
+   local core=(d.core or 1)>1 and ITEMS.CORES[d.core] or nil
+   if core then words=core.name..' core, worth '..core.worth end
+  elseif d.research then words=makes(d.gadget) end
  end
  local full=t~=nil
- if t and not t.from and label then words=words..'\n\nOr tap a drone with a green ring.' end
  self.infoTitle.Visible=false
  self.infoText.Text=words
- self.infoText.TextSize=full and 22 or 20
+ self.infoText.Visible=words~=''
  -- (Blind playtest, Dec 10: the FORMULA slot stood beside the first shell
  -- before a formula had been heard of. Not through the intro.)
  local intro=type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number'
@@ -865,11 +859,7 @@ function B:paintInfo()
  self.act.root.Visible=shown
  if shown then self.act.set(label,can and F.C.soot or F.C.stone,can and F.ON_MESH.mint or F.C.ash,can) end
  self.lock.Visible=false
- if self.sideWordsY then
-  local foot=full and (shown and self.sideActY-12 or self.sideActY+ACT_H) or self.slotY-8
-  self.infoText.Position=UDim2.fromOffset(0,self.sideWordsY)
-  self.infoText.Size=UDim2.fromOffset(SIDE,math.max(20,foot-self.sideWordsY))
- end
+ if self.sideWordsY then self.infoText.Position=UDim2.fromOffset(0,self.sideWordsY) end
 end
 -- (Put back, Dec 4: slotPick, bagSquare, bagPick and bagEntries were deleted
 -- by mistake in 0645245 while the screen still called them, so opening the
@@ -894,11 +884,12 @@ function B:bagSquare(r,i)
   local b=F.new('TextButton',r.grid,{Name='Slot'..i,Text='',AutoButtonColor=false,BackgroundColor3=pale,
    Size=UDim2.fromOffset(CELL,CELL),LayoutOrder=i,ZIndex=5,Selectable=false})
   cellFace(F,b,pale)
-  local v=viewport(b,6,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-36)})
-  local name=F.text(b,'',16,Color3.new(1,1,1),{Name='Name',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,4,1,-30),Size=UDim2.new(1,-8,0,20),ZIndex=9,
-   TextTruncate=Enum.TextTruncate.AtEnd})
+  local v=viewport(b,6,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-42)})
+  local name=F.text(b,'',22,Color3.new(1,1,1),{Name='Name',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,6,1,-34),Size=UDim2.new(1,-12,0,24),ZIndex=9,
+   TextScaled=true})
+  F.new('UITextSizeConstraint',name,{MaxTextSize=22,MinTextSize=16})
   name.FontFace=F.HEAVY;F.depthText(name,true)
-  local count=F.text(b,'',20,Color3.new(1,1,1),{Name='Count',AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-8,0,6),Size=UDim2.fromOffset(60,22),
+  local count=F.text(b,'',22,Color3.new(1,1,1),{Name='Count',AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-12,0,8),Size=UDim2.fromOffset(60,24),
    TextXAlignment=Enum.TextXAlignment.Right,ZIndex=9})
   count.FontFace=F.HEAVY;F.depthText(count,true)
   local mark=F.new('Frame',b,{Name='Ring',Size=UDim2.new(1,-8,1,-8),Position=UDim2.fromOffset(4,4),BackgroundTransparency=1,ZIndex=10})
@@ -1046,9 +1037,11 @@ function B:refresh()
  -- (The server's count, MA_Drones: what the Shield Shop goes by.)
  local cores=game:GetService('Players').LocalPlayer:GetAttribute('MA_Drones')
  if type(cores)~='number' then cores=#list end
- local label=cores..(cores==1 and ' drone core' or ' drone cores')
- -- (And what the next ones open: owner, Dec 6, "rework the whole
- -- progression thing"; Shops.nextGate: the merge machine, a shop, ground.)
+ -- (Dec 10: the circles are the count; "1 drone core" beside them said it
+ -- twice. The words are only what the next ones open: owner, Dec 6, "rework
+ -- the whole progression thing"; Shops.nextGate: the merge machine, a shop,
+ -- ground.)
+ local gate=''
  do
   local S,D=self.ctx.shops,self.ctx.dig
   local need,what=nil,nil
@@ -1056,12 +1049,13 @@ function B:refresh()
   -- (Not during the intro: a new player has one drone and is learning to
   -- equip a shell; "4 opens the Merge Machine" comes after. Playtest, Dec 9.)
   local intro=type(Players.LocalPlayer:GetAttribute('MA_Tutorial'))=='number'
-  if need and not intro then label=label..' · '..need..' opens '..what end
+  if need and not intro then gate=need..' opens '..what end
  end
+ local label=cores..'|'..gate
  if self.coresShown~=label then
   self.coresShown=label
   local w=self.cores.set(cores,20,220)
-  self.count.Text=label
+  self.count.Text=gate
   self.count.Position=UDim2.fromOffset(CORES_X+w+12,0)
   self.count.Size=UDim2.new(1,-(CORES_X+w+28),1,-10)
  end
@@ -1127,20 +1121,15 @@ function B:refresh()
   -- (A drone with no formula slot: the slot is faint.)
   self.gadgetSlot.button.BackgroundTransparency=d.research and 0 or .6
   self.gadgetSlot.caption.TextTransparency=d.research and 0 or .6
-  -- (The one in words: a full ink edge.)
+  -- (The one in words: a thin ink edge; the others have none.)
   for which,s in pairs({shell=self.shellSlot,gadget=self.gadgetSlot}) do
-   s.edge.Transparency=(self.info~=nil and self.info.what==which and self.info.from==d.ref) and 0 or .75
+   s.edge.Transparency=(self.info~=nil and self.info.what==which and self.info.from==d.ref) and 0 or 1
   end
  end
  -- The SHELLS and FORMULAS sections: their stacks, in the same grid.
  local entries=self:bagEntries(p)
- self.droneSection.caption.Text='DRONES  '..#list
  for key,r in pairs(self.rows) do
   local rowList=entries[key]
-  local total=0
-  for _,e in ipairs(rowList) do total+=e.count end
-  r.caption.Text=total>0 and (r.label..'  '..total) or r.label
-  r.empty.Text=#rowList>0 and '' or (key=='shell' and 'None spare. Buy shells at the Shell Shop.' or 'None yet.')
   r.empty.Visible=#rowList==0
   -- (FORMULAS stays out of the intro while there are none: one new thing
   -- at a time. Playtest, Dec 9.)
@@ -1266,7 +1255,8 @@ function B:update()
  end
  local overBag=self.hover~=nil and self.hover.bag==true
  for _,row in pairs(self.rows) do
-  row.caption.TextColor3=(overBag and t and t.what==row.key) and F.VIVID.go:Lerp(INK,.3) or INK
+  local on=overBag and t~=nil and t.what==row.key
+  row.line.BackgroundColor3=on and F.VIVID.go or INK;row.line.BackgroundTransparency=on and 0 or .8
  end
 end
 
@@ -1330,7 +1320,7 @@ function B:close()
 end
 function B:stageColor(color)
  self.stage.BackgroundColor3=color
- if self.stageDepth~=color then self.stageDepth=color;self.F.depth(self.stage,{color=color,tile=170,dots=.5,line=2}) end
+ if self.stageDepth~=color then self.stageDepth=color;self.F.depth(self.stage,{color=color,tile=170,dots=.5}) end
  self.stageFall.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(Color3.new(1,1,1),.35)),ColorSequenceKeypoint.new(.6,color),
   ColorSequenceKeypoint.new(1,color:Lerp(INK,.25))})
 end

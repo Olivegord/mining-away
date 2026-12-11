@@ -5,6 +5,10 @@
 -- name, the money it gives big (a share of your next Drone's price, so it
 -- keeps its worth as you go), and its Robux price as the card's button.
 -- A pack whose product is not made yet shows no price and cannot be pressed.
+-- (Owner, Dec 10, of the buy card: "no flavor text. clear heiracrhy. no
+-- weird outline. good corner radius ... get that everywhere". So no
+-- sentence under the bar and no line round a card or a coin: a card is its
+-- name, its money and its one button.)
 -- Also gives the shops their Robux button (V.pill): a small gold pill with
 -- Roblox's mark and the price, beside the cash BUY.
 local UIS=game:GetService('UserInputService')
@@ -17,8 +21,9 @@ local INK=Color3.fromRGB(24,22,30)
 local PALE=Color3.fromRGB(246,242,236)
 local WHITE=Color3.new(1,1,1)
 local GOLD=Flat.VIVID.cash
-local CW,CH,GAP,R=176,236,14,18
-local BAR_H,LINE_H=72,34
+local CW,CH,GAP,R=176,236,14,28
+local BAR_H=72
+local TOP=BAR_H+10
 -- The shops' Robux button: gold, the mark and the price. `set(tier)` shows
 -- a price (hidden while its product is not made), `on(bool)` greys it.
 function V.pill(parent: Instance,size: UDim2,onClick: ()->())
@@ -38,9 +43,9 @@ function V.pill(parent: Instance,size: UDim2,onClick: ()->())
 end
 local function coins(parent: Instance,n: number)
  for k=1,n do
-  local c=Flat.block(parent,GOLD,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,(k%2==0 and 6 or -6)*(k>1 and 1 or 0),1,-(k-1)*10),
+  local c=Flat.block(parent,GOLD:Lerp(WHITE,k%2==0 and .8 or .55),{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,(k%2==0 and 6 or -6)*(k>1 and 1 or 0),1,-(k-1)*10),
    Size=UDim2.fromOffset(60,18),ZIndex=parent.ZIndex+k})
-  Flat.round(c,'pill');Flat.hairline(c,2,INK,.1)
+  Flat.round(c,'pill')
  end
 end
 function V.new(o: any)
@@ -55,8 +60,6 @@ function V.new(o: any)
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  do local x=Flat.cross(close.root,Flat.C.bone,4);x.ZIndex=close.root.ZIndex+3
   for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
- Flat.text(panel,'Money for Robux. Every pack grows with your next drone\'s price.',20,INK,{Name='Line',FontFace=Flat.SANS_BOLD,
-  Position=UDim2.fromOffset(4,BAR_H+4),Size=UDim2.new(1,0,0,LINE_H-4),ZIndex=3})
  for i,pack in ipairs(Robux.CASH) do
   local cell=Flat.new('Frame',panel,{Name=pack.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
   Flat.round(cell,R)
@@ -70,15 +73,10 @@ function V.new(o: any)
    Flat.round(dots,R)
    Flat.new('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
   end
-  do
-   local edge=Flat.new('Frame',cell,{Name='Border',BackgroundTransparency=1,Position=UDim2.fromOffset(3,3),Size=UDim2.new(1,-6,1,-6),ZIndex=11,Active=false})
-   Flat.round(edge,R-3)
-   Flat.new('UIStroke',edge,{Thickness=2,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
-  end
-  Flat.text(cell,string.upper(pack.title),20,INK,{Name='PackName',FontFace=Flat.HEAVY,Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-28,0,26),ZIndex=8})
-  local mark=Flat.new('Frame',cell,{Name='Mark',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,36),Size=UDim2.fromOffset(80,72),ZIndex=6})
+  Flat.text(cell,string.upper(pack.title),24,INK,{Name='PackName',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,10),Size=UDim2.new(1,-16,0,28),ZIndex=8})
+  local mark=Flat.new('Frame',cell,{Name='Mark',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,44),Size=UDim2.fromOffset(80,66),ZIndex=6})
   coins(mark,math.min(5,i+1))
-  local amount=Flat.text(cell,'',30,INK,{Name='Amount',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(6,116),Size=UDim2.new(1,-12,0,36),ZIndex=8})
+  local amount=Flat.text(cell,'',34,INK,{Name='Amount',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(6,116),Size=UDim2.new(1,-12,0,40),ZIndex=8})
   local pill=V.pill(cell,UDim2.fromOffset(CW-28,56),function() self:buy(pack) end)
   pill.root.AnchorPoint=Vector2.new(.5,1);pill.root.Position=UDim2.new(.5,0,1,-14);pill.root.ZIndex=9
   self.cards[i]={pack=pack,cell=cell,amount=amount,pill=pill,tier=Robux.tierOf(pack.robux)}
@@ -87,9 +85,9 @@ function V.new(o: any)
   local v=Flat.view(gui) -- (a phone's notches off both sides)
   local n=#self.cards
   local W=n*CW+(n-1)*GAP
-  local H=BAR_H+LINE_H+8+CH+12
+  local H=TOP+CH
   panel.Size=UDim2.fromOffset(W,H);scale.Scale=math.min(1,(v.X-32)/W,(v.Y-32)/H)
-  for i,card in ipairs(self.cards) do card.cell.Position=UDim2.fromOffset((i-1)*(CW+GAP),BAR_H+LINE_H+8) end
+  for i,card in ipairs(self.cards) do card.cell.Position=UDim2.fromOffset((i-1)*(CW+GAP),TOP) end
  end
  function self:paint(p: any)
   if not p then return end

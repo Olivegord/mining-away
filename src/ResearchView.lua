@@ -8,8 +8,8 @@
 --     onto one and it starts: the formula's vial stands in it, the item it
 --     makes under it, a pill meter and the time left. A full rack holds it
 --     at done (RACK FULL in red). Drag a chamber onto another to swap them;
---     its small x takes the formula out (its time is lost). While you own
---     fewer than Items.LAB_MAX, a pale card says more are sold in the shops.
+--     its x takes the formula out (its time is lost). While you own
+--     fewer than Items.LAB_MAX, a pale card with a plus stands for the next.
 --   * FORMULAS: the formulas you hold and no chamber or research drone has,
 --     one square a kind with its count. Drag one to a chamber, or tap it for
 --     the first empty one.
@@ -17,7 +17,12 @@
 --     the rack holds (Shops 'rack'). Tap one to take it, or TAKE ALL; what
 --     your toolbar has no room for stays.
 -- The soft kit (Flat): a title bar with its name, rounded cards, words big
--- or tiny, nothing glows; viewports stand still. Changes apply to the
+-- or tiny, nothing glows; viewports stand still. (Owner, Dec 10: "too much
+-- text and just elements here ... SO muddled"; of the buy card: "no flavor
+-- text. clear heiracrhy. no weird outline. good corner radius ... get that
+-- everywhere". So: no hint in the bar, no captions, counters or notes, no
+-- lines round cards or cells, no scroll bar; a chamber says its item, its
+-- time and one FINISH pill; every word 22 px or more.) Changes apply to the
 -- profile copy at once and go to the server (Lab {op ...}).
 local Players=game:GetService('Players')
 local UIS=game:GetService('UserInputService')
@@ -27,13 +32,12 @@ local SHEET_W,SHEET_H=1000,620
 local MIN_W,MAX_W=1000,1320
 local BAR_H=64
 local TOP=BAR_H+14
-local RACK_W=304
-local CARD_W,CARD_H=156,282 -- (232 until Dec 9: the dust button under the time)
+local RACK_W=376
+local CARD_W,CARD_H=152,258 -- (five in a row on a phone; 282 high while it wore its number)
 local SQUARE=104
-local RACK_CELL=66
+local RACK_CELL=84 -- (66 until Dec 10: its name could not be read)
 local GAP=12
-local RADIUS=18
-local DIV_H=28
+local RADIUS=28
 local INK=Color3.fromRGB(24,22,30)
 local SOFT=Color3.fromRGB(96,90,104)
 local GREY=Color3.fromRGB(214,210,206)
@@ -82,50 +86,40 @@ function L.new(ctx)
   BackgroundTransparency=1,ZIndex=2})
  self.panel=panel
  self.scale=F.new('UIScale',panel,{})
- -- The title bar, in the station's green: its name and what to do.
+ -- The title bar, in the station's green: its name, nothing else.
  local bar=F.bar(panel,GREEN,{Name='Bar',Size=UDim2.new(1,-72,0,BAR_H),ZIndex=3})
- self.title=F.barText(bar.root,'RESEARCH STATION',34,{Name='Title',Position=UDim2.fromOffset(20,0),Size=UDim2.new(0,360,1,0)})
- self.hint=F.barText(bar.root,'Drag a formula into a chamber',20,{Name='Hint',Position=UDim2.fromOffset(390,0),Size=UDim2.new(1,-406,1,0),
-  TextXAlignment=Enum.TextXAlignment.Right})
+ self.title=F.barText(bar.root,'RESEARCH STATION',34,{Name='Title',Position=UDim2.fromOffset(24,0),Size=UDim2.new(1,-48,1,0)})
  local close=F.button(panel,{size=UDim2.fromOffset(BAR_H,BAR_H),color=F.C.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  do local x=F.cross(close.root,F.C.bone,3);x.Position=UDim2.new(.5,0,.5,0);x.ZIndex=close.root.ZIndex+3
   for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
  -- The left: chambers, then formulas, one scrolling column.
  local left=F.new('ScrollingFrame',panel,{Name='Left',BackgroundTransparency=1,ZIndex=3,ScrollingDirection=Enum.ScrollingDirection.Y,
-  Position=UDim2.fromOffset(0,TOP),Size=UDim2.fromOffset(SHEET_W-RACK_W-24,SHEET_H-TOP),ScrollBarThickness=6,ScrollBarImageColor3=SOFT,
-  CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,Selectable=false,VerticalScrollBarInset=Enum.ScrollBarInset.Always})
+  Position=UDim2.fromOffset(0,TOP),Size=UDim2.fromOffset(SHEET_W-RACK_W-24,SHEET_H-TOP),ScrollBarThickness=0,
+  CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,Selectable=false})
  F.new('UIListLayout',left,{Padding=UDim.new(0,14),SortOrder=Enum.SortOrder.LayoutOrder})
- F.new('UIPadding',left,{PaddingLeft=UDim.new(0,6),PaddingRight=UDim.new(0,10),PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,16)})
+ F.new('UIPadding',left,{PaddingLeft=UDim.new(0,6),PaddingRight=UDim.new(0,2),PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,16)})
  self.left=left
- local function section(parent,key,caption,order,cell)
+ -- (No captions: the three kinds of square are told apart by their shape.
+ -- `min` keeps a place to drop on while the grid is empty.)
+ local function section(parent,key,order,cell,min)
   local sec=F.new('Frame',parent,{Name=key,BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=order,ZIndex=3})
-  F.new('UIListLayout',sec,{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder})
-  local div=F.new('Frame',sec,{Name='Divider',Size=UDim2.new(1,0,0,DIV_H),BackgroundTransparency=1,LayoutOrder=1,ZIndex=4})
-  local cap=F.text(div,caption,20,INK,{Name='Caption',FontFace=F.HEAVY,AutomaticSize=Enum.AutomaticSize.X,Position=UDim2.fromOffset(4,0),Size=UDim2.new(0,0,1,0),ZIndex=5})
-  local line=F.new('Frame',div,{Name='Line',BackgroundColor3=INK,BackgroundTransparency=.55,BorderSizePixel=0,AnchorPoint=Vector2.new(0,.5),
-   Position=UDim2.new(0,4,.5,0),Size=UDim2.new(1,-8,0,2),ZIndex=4})
-  local function fit() local x=cap.AbsoluteSize.X/math.max(.05,self.scale.Scale);line.Position=UDim2.new(0,x+16,.5,0);line.Size=UDim2.new(1,-(x+20),0,2) end
-  cap:GetPropertyChangedSignal('AbsoluteSize'):Connect(fit);fit()
-  local grid=F.new('Frame',sec,{Name='Squares',BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=2,ZIndex=3})
+  local grid=F.new('Frame',sec,{Name='Squares',BackgroundTransparency=1,Size=UDim2.new(1,0,0,min or 0),AutomaticSize=Enum.AutomaticSize.Y,ZIndex=3})
   F.new('UIGridLayout',grid,{CellPadding=UDim2.fromOffset(GAP,GAP),CellSize=cell,SortOrder=Enum.SortOrder.LayoutOrder})
   F.new('UIPadding',grid,{PaddingLeft=UDim.new(0,4),PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,4)})
-  local empty=F.text(sec,'',20,SOFT,{Name='Empty',FontFace=F.SANS_BOLD,Size=UDim2.new(1,-16,0,28),LayoutOrder=3,TextWrapped=true,Visible=false,ZIndex=4})
-  return {section=sec,caption=cap,grid=grid,empty=empty}
+  return {section=sec,grid=grid}
  end
- self.chambers=section(left,'Chambers','CHAMBERS',1,UDim2.fromOffset(CARD_W,CARD_H))
- self.formulas=section(left,'Formulas','FORMULAS',2,UDim2.fromOffset(SQUARE,SQUARE))
+ self.chambers=section(left,'Chambers',1,UDim2.fromOffset(CARD_W,CARD_H))
+ self.formulas=section(left,'Formulas',2,UDim2.fromOffset(SQUARE,SQUARE),SQUARE+8)
  -- The right: the rack and the one button.
  local right=F.new('Frame',panel,{Name='Right',BackgroundTransparency=1,Position=UDim2.fromOffset(SHEET_W-RACK_W,TOP),Size=UDim2.fromOffset(RACK_W,SHEET_H-TOP),ZIndex=3})
  self.right=right
- local rack=section(right,'Rack','RACK',1,UDim2.fromOffset(RACK_CELL,RACK_CELL))
+ local rack=section(right,'Rack',1,UDim2.fromOffset(RACK_CELL,RACK_CELL))
  rack.section.Size=UDim2.new(1,0,0,0)
  self.rack=rack
  self.take=F.button(right,{text='TAKE ALL',textSize=26,size=UDim2.fromOffset(RACK_W,64),mesh='mint',font=F.HEAVY,onClick=function() self:takeAll() end})
  self.take.root.Name='TakeAll';self.take.root.AnchorPoint=Vector2.new(0,1);self.take.root.Position=UDim2.new(0,0,1,0);self.take.root.ZIndex=4
  F.new('UIScale',self.take.root,{})
- self.rackNote=F.text(right,'',18,SOFT,{Name='Note',FontFace=F.SANS_BOLD,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,4,1,-74),Size=UDim2.new(1,-8,0,48),
-  TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Bottom,ZIndex=4})
  -- What you drag: its vial, rimmed in white.
  local Bay=ctx.bay
  local held=F.new('Frame',gui,{Name='Held',BackgroundTransparency=1,Size=UDim2.fromOffset(96,96),AnchorPoint=Vector2.new(.5,.5),Visible=false,ZIndex=40})
@@ -190,8 +184,8 @@ function L:state(p)
 end
 
 ------------------------------------------------------------------ squares
--- A card's face: grey paper, the colour rising from its foot and round its
--- edge (the bay's squares), the soft depth.
+-- A card's face: grey paper, the colour rising from its foot, the soft
+-- depth. No line round it (owner, Dec 10: "no weird outline").
 local function face(F,b,color)
  local foot=b:FindFirstChild('Foot')
  if not foot then
@@ -201,14 +195,9 @@ local function face(F,b,color)
   F.fillCorner(foot,b)
   F.new('UIGradient',foot,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.35,.94),
    NumberSequenceKeypoint.new(.7,.66),NumberSequenceKeypoint.new(1,.18)})})
-  local edge=F.new('Frame',b,{Name='ColorEdge',BackgroundTransparency=1,Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,1,-12),ZIndex=b.ZIndex+1,Active=false})
-  F.round(edge,RADIUS-6)
-  F.new('UIStroke',edge,{Name='Line',Thickness=3,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
-  F.depth(b,{pattern=false,color=GREY,line=1.5})
+  F.depth(b,{pattern=false,color=GREY})
  end
  foot.BackgroundColor3=color or GREY;foot.Visible=color~=nil
- local edge=b:FindFirstChild('ColorEdge')
- if edge then edge.Line.Color=color or GREY;edge.Line.Transparency=color and 0 or 1 end
 end
 -- A view of a vial (Bay.viewport: still, ink rim).
 function L:vialView(parent,props,color)
@@ -225,37 +214,36 @@ function L:card(i)
  if c then return c end
  local b=F.new('TextButton',self.chambers.grid,{Name='Chamber'..i,Text='',AutoButtonColor=false,BackgroundColor3=GREY,ZIndex=4,Selectable=false,LayoutOrder=i})
  face(F,b,nil)
- local num=F.text(b,'CHAMBER '..i,16,SOFT,{Name='Number',FontFace=F.HEAVY,Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-50,0,20),ZIndex=8})
- local holder=F.new('Frame',b,{Name='Vial',BackgroundTransparency=1,Position=UDim2.fromOffset(22,30),Size=UDim2.new(1,-44,0,104),ZIndex=6})
- local name=F.text(b,'',18,INK,{Name='Item',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,138),Size=UDim2.new(1,-16,0,22),
+ local holder=F.new('Frame',b,{Name='Vial',BackgroundTransparency=1,Position=UDim2.fromOffset(22,10),Size=UDim2.new(1,-44,0,104),ZIndex=6})
+ local name=F.text(b,'',22,INK,{Name='Item',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,118),Size=UDim2.new(1,-16,0,26),
   TextScaled=true,ZIndex=8})
- F.new('UITextSizeConstraint',name,{MaxTextSize=18,MinTextSize=12})
- local meter=F.meter(b,{Position=UDim2.fromOffset(16,170),Size=UDim2.new(1,-32,0,10),ZIndex=8},{height=10,colors={F.VIVID.go,F.VIVID.go:Lerp(Color3.new(1,1,1),.35)}})
- local time=F.text(b,'',26,INK,{Name='Time',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,188),Size=UDim2.new(1,-16,0,32),ZIndex=8})
- local empty=F.text(b,'DRAG A\nFORMULA\nHERE',18,SOFT,{Name='Empty',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,150),
-  Size=UDim2.new(1,-16,0,66),ZIndex=8})
- -- Its formula out (the time is lost): a small x, top right.
+ F.new('UITextSizeConstraint',name,{MaxTextSize=22,MinTextSize=16})
+ local meter=F.meter(b,{Position=UDim2.fromOffset(16,152),Size=UDim2.new(1,-32,0,10),ZIndex=8},{height=10,colors={F.VIVID.go,F.VIVID.go:Lerp(Color3.new(1,1,1),.35)}})
+ local time=F.text(b,'',26,INK,{Name='Time',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,166),Size=UDim2.new(1,-16,0,32),ZIndex=8})
+ local empty=F.text(b,'EMPTY',24,SOFT,{Name='Empty',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,150),
+  Size=UDim2.new(1,-16,0,32),ZIndex=8})
+ -- Its formula out (the time is lost): an x, top right, big enough for a thumb.
  local out=F.new('TextButton',b,{Name='Out',Text='',AutoButtonColor=false,BackgroundColor3=F.C.soot,AnchorPoint=Vector2.new(1,0),
-  Position=UDim2.new(1,-8,0,8),Size=UDim2.fromOffset(26,26),ZIndex=9,Selectable=false})
+  Position=UDim2.new(1,-8,0,8),Size=UDim2.fromOffset(36,36),ZIndex=9,Selectable=false})
  F.round(out,'pill')
- do local x=F.cross(out,F.C.bone,2);x.Position=UDim2.fromScale(.5,.5);x.Size=UDim2.fromOffset(12,12);x.ZIndex=10
+ do local x=F.cross(out,F.C.bone,2);x.Position=UDim2.fromScale(.5,.5);x.Size=UDim2.fromOffset(14,14);x.ZIndex=10
   for _,k in ipairs(x:GetChildren()) do k.ZIndex=10 end end
  out.Activated:Connect(function() self:takeOut(i) end)
  -- Dust finishes the print now (owner, Dec 9: "make sure dust has a use";
  -- Shops.dustFinishCost, paid from your biggest pile): a pill in that
- -- dust's colour, what it costs under its words. Grey when no pile covers it.
+ -- dust's colour, one line: FINISH and what it costs. Grey when no pile
+ -- covers it.
  local dust=F.new('TextButton',b,{Name='Dust',Text='',AutoButtonColor=false,BackgroundColor3=GREY,AnchorPoint=Vector2.new(.5,0),
-  Position=UDim2.new(.5,0,0,226),Size=UDim2.new(1,-20,0,46),ZIndex=9,Selectable=false,Visible=false})
+  Position=UDim2.new(.5,0,0,204),Size=UDim2.new(1,-20,0,46),ZIndex=9,Selectable=false,Visible=false})
  F.round(dust,'pill')
- local dustTop=F.text(dust,'FINISH NOW',17,INK,{Name='Word',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,4),Size=UDim2.new(1,0,0,22),ZIndex=10})
- local dustCost=F.text(dust,'',13,INK,{Name='Cost',FontFace=F.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,24),Size=UDim2.new(1,0,0,16),ZIndex=10})
+ local dustTop=F.text(dust,'FINISH',22,INK,{Name='Word',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Size=UDim2.fromScale(1,1),ZIndex=10})
  dust.Activated:Connect(function() self:dustFinish(i,dust) end)
  -- Where what you hold can go: a green ring.
  local mark=F.new('Frame',b,{Name='Ring',BackgroundTransparency=1,Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),ZIndex=11,Visible=false})
  F.round(mark,RADIUS-4)
  local ring=F.new('UIStroke',mark,{Thickness=4,Color=F.VIVID.go,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
  F.new('UIScale',b,{})
- c={button=b,num=num,holder=holder,name=name,meter=meter,time=time,empty=empty,out=out,mark=mark,ring=ring,index=i,dust=dust,dustTop=dustTop,dustCost=dustCost}
+ c={button=b,holder=holder,name=name,meter=meter,time=time,empty=empty,out=out,mark=mark,ring=ring,index=i,dust=dust,dustTop=dustTop}
  self:hookDrag(b,function()
   local p=self.ctx.profile()
   local slots=p and self:state(p)
@@ -266,16 +254,13 @@ function L:card(i)
  self.cards[i]=c
  return c
 end
--- The pale card that says where more chambers come from.
+-- The pale card where a chamber you do not own yet would stand: a plus.
 function L:moreCard()
  local F=self.F
  if self.more then return self.more end
  local b=F.new('Frame',self.chambers.grid,{Name='More',BackgroundColor3=F.C.paper,BackgroundTransparency=.35,ZIndex=4,LayoutOrder=99})
  F.round(b,RADIUS)
- F.hairline(b,2,INK,.75)
- F.text(b,'+',64,SOFT,{Name='Plus',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,40),Size=UDim2.new(1,0,0,70),ZIndex=5})
- F.text(b,'MORE\nCHAMBERS\nIN THE SHOPS',16,SOFT,{Name='Words',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,130),
-  Size=UDim2.new(1,-16,0,66),ZIndex=5})
+ F.text(b,'+',64,SOFT,{Name='Plus',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Size=UDim2.fromScale(1,1),ZIndex=5})
  self.more=b
  return b
 end
@@ -287,12 +272,13 @@ function L:square(kind)
  local color=rgb(item.color)
  local b=F.new('TextButton',self.formulas.grid,{Name=kind,Text='',AutoButtonColor=false,BackgroundColor3=GREY,ZIndex=4,Selectable=false})
  face(F,b,color)
- local v=self:vialView(b,{Position=UDim2.fromOffset(10,6),Size=UDim2.new(1,-20,1,-34)},color)
- local name=F.text(b,string.upper(item.short),16,Color3.new(1,1,1),{Name='Name',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,
-  Position=UDim2.new(0,4,1,-28),Size=UDim2.new(1,-8,0,20),ZIndex=8})
+ local v=self:vialView(b,{Position=UDim2.fromOffset(10,6),Size=UDim2.new(1,-20,1,-40)},color)
+ local name=F.text(b,string.upper(item.short),22,Color3.new(1,1,1),{Name='Name',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,
+  Position=UDim2.new(0,6,1,-34),Size=UDim2.new(1,-12,0,26),TextScaled=true,ZIndex=8})
+ F.new('UITextSizeConstraint',name,{MaxTextSize=22,MinTextSize=16})
  F.depthText(name,true)
- local count=F.text(b,'',18,INK,{Name='Count',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
-  Position=UDim2.new(1,-10,0,6),Size=UDim2.fromOffset(40,20),ZIndex=8})
+ local count=F.text(b,'',22,INK,{Name='Count',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
+  Position=UDim2.new(1,-12,0,6),Size=UDim2.fromOffset(48,26),ZIndex=8})
  F.new('UIScale',b,{})
  s={button=b,view=v,name=name,count=count,kind=kind,seed=math.random()*6}
  self:hookDrag(b,function() return {drag={kind=kind},tap=function() self:putFirst(kind,b) end} end)
@@ -304,16 +290,17 @@ function L:rackCell(i)
  local r=self.racks[i]
  if r then return r end
  local b=F.new('TextButton',self.rack.grid,{Name='Rack'..i,Text='',AutoButtonColor=false,BackgroundColor3=F.C.paper,ZIndex=4,Selectable=false,LayoutOrder=i})
- F.round(b,14)
+ F.round(b,22)
  local fill=F.block(b,GREY,{Name='Fill',Size=UDim2.fromScale(1,1),ZIndex=5,Visible=false})
- F.round(fill,14)
+ F.round(fill,22)
  local shine=F.vivid(fill,GREY,true)
- local name=F.text(b,'',16,Color3.new(1,1,1),{Name='Name',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Size=UDim2.fromScale(1,1),ZIndex=7})
+ local name=F.text(b,'',22,Color3.new(1,1,1),{Name='Name',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,0),
+  Size=UDim2.new(1,-8,1,0),TextScaled=true,ZIndex=7})
+ F.new('UITextSizeConstraint',name,{MaxTextSize=22,MinTextSize=16})
  F.depthText(name,true)
- local line=F.new('UIStroke',b,{Name='Line',Color=INK,Thickness=1.5,Transparency=.7,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
  F.new('UIScale',b,{})
  b.Activated:Connect(function() self:takeOne(i,b) end)
- r={button=b,fill=fill,shine=shine,name=name,line=line}
+ r={button=b,fill=fill,shine=shine,name=name}
  self.racks[i]=r
  return r
 end
@@ -345,10 +332,8 @@ function L:refresh()
  end
  local more=self:moreCard()
  more.Visible=chambers<Items.LAB_MAX
- self.chambers.caption.Text='CHAMBERS '..chambers
  -- Formulas in the backpack.
  local gear=self:gear(p)
- local any=false
  for _,kind in ipairs(Items.ORDER) do
   local n=Items.free(p,kind,gear)
   local have=Items.sources(p,kind)>0
@@ -357,11 +342,8 @@ function L:refresh()
    s.button.Visible=n>0
    s.count.Text=n>1 and ('×'..n) or ''
    s.button.LayoutOrder=table.find(Items.ORDER,kind) or 9
-   any=any or n>0
   end
  end
- self.formulas.empty.Visible=not any
- self.formulas.empty.Text='Every formula you hold is in a chamber or a research drone. Geodes give more'
  -- The rack.
  for i=1,math.max(rack,#self.racks) do
   local r=self:rackCell(i)
@@ -374,13 +356,8 @@ function L:refresh()
    r.fill.BackgroundColor3=color;r.shine.ImageColor3=color
    r.name.Text=string.upper(item.short)
   else r.name.Text='' end
-  r.line.Transparency=item and 1 or .7
  end
- self.rack.caption.Text='RACK '..#out..'/'..rack
  self.take.set(nil,nil,nil,#out>0)
- local full=#out>=rack
- self.rackNote.Text=full and 'The rack is full: the chambers wait until you take something' or (#out==0 and 'What the chambers make waits here' or '')
- self.rackNote.TextColor3=full and self.F.TAG_INK.strain or SOFT
 end
 function L:layout()
  local v,short=self.F.view(self.gui)
@@ -551,7 +528,7 @@ function L:update()
    if done>=1 then
     c.time.Text=full and 'RACK FULL' or 'DONE'
     c.time.TextColor3=full and self.F.TAG_INK.strain or self.F.TAG_INK.go
-    c.time.TextSize=full and 20 or 26
+    c.time.TextSize=full and 22 or 26
    else
     c.time.Text=clock(left);c.time.TextColor3=INK;c.time.TextSize=26
    end
@@ -567,8 +544,7 @@ function L:update()
   c.mark.Visible=can
   c.ring.Thickness=can and (self.hover==i and 7 or 4+math.floor(glow*2+.5)) or 4
  end
- self.formulas.caption.TextColor3=(holding and holding.from and self.hover=='bag') and self.F.VIVID.go:Lerp(INK,.3) or INK
- -- Something just made: the rack's caption lifts.
+ -- Something just made: the rack lifts.
  if self.madeAt and now-self.madeAt<.1 then self.madeAt=nil;self:refresh();self:pop(self.rack.grid,1.05) end
 end
 -- A chamber's dust button: what finishing it costs now and from which pile
@@ -585,14 +561,12 @@ function L:dustButton(c,left)
   local d=Shops.DUST[ore]
   local color=rgb(d.color)
   c.dust.BackgroundColor3=color:Lerp(Color3.new(1,1,1),.18)
-  local on=self.F.onColor and self.F.onColor(color) or INK
-  c.dustTop.TextColor3=on;c.dustCost.TextColor3=on
-  c.dustCost.Text=need..' '..string.upper(d.name)..' DUST'
+  c.dustTop.TextColor3=self.F.onColor and self.F.onColor(color) or INK
  else
   c.dust.BackgroundColor3=GREY
-  c.dustTop.TextColor3=SOFT;c.dustCost.TextColor3=SOFT
-  c.dustCost.Text='NEEDS '..need..' DUST'
+  c.dustTop.TextColor3=SOFT
  end
+ c.dustTop.Text='FINISH '..need
 end
 function L:dustFinish(i,button)
  local c=self.cards[i]

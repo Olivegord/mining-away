@@ -452,8 +452,8 @@ function V.gear(o)
  local name=words(panel,'',52,{Name='ThingName',Position=UDim2.fromOffset(IX,SY),Size=UDim2.fromOffset(IW,60),TextScaled=true,ZIndex=4})
  fnew('UITextSizeConstraint',name,{MaxTextSize=52,MinTextSize=28})
  local statRows={}
- for i=1,2 do
-  local y=SY+64+(i-1)*42
+ for i=1,1 do
+  local y=SY+66+(i-1)*42
   local t=words(panel,'',34,{Name='Stat'..i,Position=UDim2.fromOffset(IX,y),Size=UDim2.fromOffset(IW,40),ZIndex=4,AutomaticSize=Enum.AutomaticSize.None})
   local plus=words(panel,'',34,{Name='Plus'..i,Position=UDim2.fromOffset(IX,y),Size=UDim2.fromOffset(160,40),TextColor3=GREEN,ZIndex=4})
   statRows[i]={text=t,plus=plus,y=y}
@@ -497,6 +497,7 @@ function V.gear(o)
   ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=0,ScrollBarImageColor3=SOFT,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.None,
   ElasticBehavior=Enum.ElasticBehavior.Never,Selectable=false,ClipsDescendants=true})
 
+ self.ask=Flat.ask(gui,{z=40})
  local shownMoney=0
  local function balance() local p=o.profile();return p and Shops.balance(p,'Quartz') or 0 end
  local function near()
@@ -553,7 +554,7 @@ function V.gear(o)
   stageFall.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.35)),ColorSequenceKeypoint.new(.6,color),ColorSequenceKeypoint.new(1,color:Lerp(INK,.25))})
   stage.BackgroundColor3=color
   -- (Its border, side and dots take the card's colour.)
-  if self.stageColor~=color then self.stageColor=color;Flat.depth(stage,{color=color,tile=190,dots=.5,radius=STAGE_R,line=2}) end
+  if self.stageColor~=color then self.stageColor=color;Flat.depth(stage,{color=color,tile=190,dots=.5,radius=STAGE_R}) end
   stageLayers.root.Visible=isPower(e)
   if isPower(e) then stageLayers.paint(Shops.gearValue(p,'depth'),e.give,st=='use' or st=='own') end
   name.Text=e.title
@@ -677,16 +678,16 @@ function V.gear(o)
    if why and balance()>=Shops.gearPrice(e,level) then o.notify(why);return end
    o.notify('Need '..Flat.money(Shops.gearPrice(e,level)-balance())..' more');return
   end
-  -- First press arms it, a second within three seconds buys.
-  if not (self.armed and self.armed.id==e.id and os.clock()<self.armed.at+3) then
-   self.armed={id=e.id,at=os.clock()}
-   local s=b.root:FindFirstChildOfClass('UIScale');if s then s.Scale=.94;tween(s,.25,{Scale=1},Enum.EasingStyle.Back) end
-   if o.audio then o.audio:play('click') end
-   self:paint(p,false);return
-  end
-  self.armed=nil
-  if o.send(e.id,level,1) then self.pending[e.id]=os.clock() end
-  self:paint(p,false)
+  -- It asks first, on the one question card (Flat.ask): the name, the
+  -- price, NO and BUY.
+  if o.audio then o.audio:play('click') end
+  self.ask.open('Buy '..e.title..'?',Flat.money(Shops.gearPrice(e,level)),'BUY',function()
+   local q=o.profile();if not q or not gui.Enabled then return end
+   if Shops.gearLevel(q,e.id)~=level or self.pending[e.id] then return end
+   if not near() then o.notify('Walk back to the shop');return end
+   if o.send(e.id,level,1) then self.pending[e.id]=os.clock() end
+   self:paint(q,false)
+  end)
  end
  local function buildTile(e,i,x)
   local TW=TILE
@@ -720,7 +721,7 @@ function V.gear(o)
   -- The picked one: lifted, an ink ring.
   row.ring=fnew('Frame',tile,{Name='Ring',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=12,Visible=false})
   Flat.round(row.ring,18)
-  fnew('UIStroke',row.ring,{Thickness=3,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+  fnew('UIStroke',row.ring,{Thickness=2,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
   tile.Activated:Connect(function() self:select(i) end)
   tile.SelectionGained:Connect(function() if self.index~=i then self:select(i,true) end end)
   return row
@@ -812,7 +813,7 @@ function V.gear(o)
  end
  function self:close()
   if not gui.Enabled or self.closing then return end
-  self.closing=true;self.armed=nil
+  self.closing=true;self.armed=nil;self.ask.close()
   tween(veil,.14,{BackgroundTransparency=1});Flat.blur(false,.2)
   tween(panel,.14,{Position=UDim2.new(.5,0,.5,REST+12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
    gui.Enabled=false;self.closing=false;panel.Position=UDim2.new(.5,0,.5,REST)
@@ -830,7 +831,7 @@ function V.gear(o)
  UIS.InputBegan:Connect(function(input)
   if not gui.Enabled then return end
   local k=input.KeyCode
-  if k==Enum.KeyCode.Escape or k==Enum.KeyCode.ButtonB then self:close()
+  if k==Enum.KeyCode.Escape or k==Enum.KeyCode.ButtonB then if self.ask.isOpen() then self.ask.close() else self:close() end
   elseif k==Enum.KeyCode.Left or k==Enum.KeyCode.ButtonL1 then self:step(-1)
   elseif k==Enum.KeyCode.Right or k==Enum.KeyCode.ButtonR1 then self:step(1) end
  end)
@@ -913,7 +914,7 @@ function V.stock(o)
  local wallet=Flat.barText(bar.root,'$0',32,{Name='Wallet',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
   Position=UDim2.new(1,-24,0,0),Size=UDim2.new(0,220,1,-12)})
  -- "Restocks in 4:32", under the bar.
- local timer=plain(panel,'',20,INK,{Name='Restock',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(2,BAR_H+6),Size=UDim2.new(1,0,0,26),ZIndex=3})
+ local timer=plain(panel,'',24,INK,{Name='Restock',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(2,BAR_H+6),Size=UDim2.new(1,0,0,26),ZIndex=3})
  local close=Flat.button(panel,{size=UDim2.fromOffset(72,BAR_H),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  do local x=Flat.cross(close.root,FC.bone,4);x.Position=UDim2.new(.5,0,.5,-5);x.ZIndex=close.root.ZIndex+3
@@ -1060,11 +1061,9 @@ function V.stock(o)
    table.insert(row.halftones,dots)
    fnew('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
   end
-  do
-   local edge=fnew('Frame',cell,{Name='Border',BackgroundTransparency=1,Position=UDim2.fromOffset(3,3),Size=UDim2.new(1,-6,1,-6),ZIndex=11,Active=false})
-   Flat.round(edge,CARD_R-3)
-   fnew('UIStroke',edge,{Thickness=2,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
-  end
+  -- (No ink border round a card, and no line of words under its name: owner,
+  -- Dec 10, of the confirm card: "no flavor text. clear heiracrhy. no weird
+  -- outline". A card is the shell, its name and its price.)
   -- The card's own light (owner, Dec 6: "maek the bgs more instersting.
   -- particles perharps. the beams. (no repeating pattern here)"): behind
   -- the shell a few soft beams of light cross at it and turn slowly, and
@@ -1132,8 +1131,8 @@ function V.stock(o)
   -- What this round left you.
   row.left=plain(cell,'',30,INK,{Name='Stock',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
    Position=UDim2.new(1,-PAD,0,8),Size=UDim2.fromOffset(96,34),ZIndex=9})
-  row.title=plain(cell,(line.title:gsub(' Shell$','')),32,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+28),Size=UDim2.new(1,-PAD*2,0,36),ZIndex=8}) -- (bigger: owner, Dec 6)
-  row.blurb=plain(cell,line.blurb,15,INK,{Name='Blurb',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+68),Size=UDim2.new(1,-PAD*2,0,34),
+  row.title=plain(cell,(line.title:gsub(' Shell$','')),32,WHITE,{Name='Title',Position=UDim2.fromOffset(PAD,STAGE+62),Size=UDim2.new(1,-PAD*2,0,40),ZIndex=8}) -- (bigger: owner, Dec 6)
+  row.blurb=plain(cell,'',15,INK,{Name='Blurb',Visible=false,FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(PAD,STAGE+68),Size=UDim2.new(1,-PAD*2,0,34),
    TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top,ZIndex=8})
   -- The price (owner, Dec 6: "remove the border on the price text and just
   -- make it bigger and have a gradient"): no block, large words that run
@@ -1267,7 +1266,7 @@ function V.stock(o)
   row.grad.Color=fall(color)
   for _,dots in ipairs(row.halftones) do dots.ImageColor3=color:Lerp(WHITE,.6);dots.Visible=not hidden end
   if row.life then row.life.Visible=not hidden end
-  row.title.Visible=not hidden;row.blurb.Visible=not hidden
+  row.title.Visible=not hidden
   if row.view then
    row.view.vp.ImageColor3=hidden and Color3.new(0,0,0) or WHITE
    Bay.rim(row.view,(not hidden) and OUTLINE_INK or nil,0)

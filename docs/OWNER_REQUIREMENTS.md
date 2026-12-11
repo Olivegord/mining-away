@@ -1,3 +1,18 @@
+## December 10 (release check, the confirm card is the model) — play it blind; every screen as plain as "Buy Mining? $15"
+
+"ok make sure this game is ready for release. play and blind and then go back in and make sure it introduces systems correctly and is fun"
+
+Of the Basic Shop on a phone: "too much text and just elements here. it is SO muddled and nto good for roblox, tiny screens"
+
+Of the Shell Shop's buy confirmation (a pale rounded card: "Buy Mining?", "$15", NO, BUY): "hooWEE this right here is the ultimate ui. every other screen should strive to have this level of elegance"; "its buetiful. no flavor text. clear heiracrhy. amazing. no weird outline. good corner radius. oh my goodness"; "please get that everywehre"
+
+Read:
+
+- That card is the model for every screen: a thing is said once; a name, one big figure, one main button and a quiet NO or close. No flavour or explainer lines, kickers, stamps, counters or duplicate labels.
+- No ink outline round a card or cell (a thin ring on the picked one may stay). Soft corners, about 28 px on a card.
+- Sheets are laid out low and wide so they scale up on a phone; nothing readable is small.
+- Asking before in-game money is spent is that same card everywhere (`Flat.ask`).
+
 ## December 10 (intro reworked) — start on your plot, the drone is met with an OK, a mission under the bag bar, a new way and outline
 
 "ok completely rework the intro stuff. i think you should spawn in your pretty bare field with no other ui or anything, and then your drone flys in while being completely highlighted. bare drones should not have the glowing eye, and should be larger. it then says like this is your droe. but instead of being like half transparent text in the middle, it should follow the drone, and then you press ok in a prompt etc. then the backpack ui appears and it says like mission; fill the backpack. and THEN it directs you away from your plot into the drop zone. this whole time all buildins have no titles, completely greyed out. you drop sell, return then the shop is highlgihted

@@ -1104,4 +1104,52 @@ function F.money(n)
  if n>=1e5 then return (string.format('$%.0fK',n/1e3)) end
  local r=(tostring(n):reverse():gsub('(%d%d%d)','%1,'):reverse():gsub('^,',''));return '$'..r
 end
+-- The one question card (owner, Dec 10, of the Shell Shop's "Buy Mining?
+-- $15  NO / BUY": "this right here is the ultimate ui. every other screen
+-- should strive to have this level of elegance ... no flavor text. clear
+-- heiracrhy. no weird outline. good corner radius ... get that everywhere").
+-- A pale card over a dimmed screen: one question, one big figure, a dark NO
+-- and one coloured button. Nothing else is written on it. Every screen that
+-- asks before it spends uses this.
+-- F.ask(gui,{z}) -> {open(title,figure,yes,onYes,enabled), close(), isOpen(), box, yes, no}
+function F.ask(gui,o)
+ o=o or {}
+ local z=o.z or 30
+ local PALE=Color3.fromRGB(246,242,236)
+ local veil=new('TextButton',gui,{Name='Ask',Text='',AutoButtonColor=false,Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),
+  BackgroundTransparency=.45,ZIndex=z,Visible=false,Selectable=false})
+ local box=new('TextButton',veil,{Name='Box',Text='',AutoButtonColor=false,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
+  Size=UDim2.fromOffset(384,216),BackgroundColor3=PALE,ZIndex=z+1,Selectable=false})
+ F.round(box,28);F.hairline(box,1.5,F.INK,.75)
+ local scale=new('UIScale',box,{})
+ local title=F.text(box,'',30,F.INK,{Name='Title',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(12,24),Size=UDim2.new(1,-24,0,36),ZIndex=z+2,TextScaled=true})
+ new('UITextSizeConstraint',title,{MaxTextSize=30,MinTextSize=18})
+ local figure=F.text(box,'',44,F.INK,{Name='Figure',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,62),Size=UDim2.new(1,0,0,52),ZIndex=z+2})
+ local self={box=box,veil=veil}
+ local onYes
+ function self.close() veil.Visible=false;onYes=nil end
+ function self.isOpen() return veil.Visible end
+ local no=F.button(box,{text='NO',textSize=20,size=UDim2.fromOffset(112,56),color=F.C.soot,font=F.HEAVY,onClick=self.close})
+ no.root.Name='No';no.root.Position=UDim2.fromOffset(24,136);no.root.ZIndex=z+2;no.label.ZIndex=z+4
+ local yes=F.button(box,{text='OK',textSize=24,size=UDim2.fromOffset(212,56),mesh='mint',font=F.HEAVY,onClick=function()
+  local f=onYes;self.close();if f then f() end
+ end})
+ yes.root.Name='Yes';yes.root.Position=UDim2.fromOffset(148,136);yes.root.ZIndex=z+2;yes.label.ZIndex=z+4
+ self.yes,self.no=yes,no
+ veil.Activated:Connect(self.close)
+ -- figure: the big line (a price); nil for a plain question, and the card
+ -- closes up. enabled=false greys the button (it still closes the card).
+ function self.open(text,fig,yesText,f,enabled)
+  title.Text=text;figure.Text=fig or '';figure.Visible=fig~=nil
+  local top=fig and 136 or 84
+  no.root.Position=UDim2.fromOffset(24,top);yes.root.Position=UDim2.fromOffset(148,top)
+  box.Size=UDim2.fromOffset(384,top+80)
+  if enabled==false then yes.set(yesText or 'OK',F.C.stone,F.C.ash,false);onYes=nil
+  else yes.set(yesText or 'OK',nil,nil,true);onYes=f end
+  local v=gui.AbsoluteSize
+  scale.Scale=math.clamp(math.min(v.X/440,v.Y/300),.6,1.25)
+  veil.Visible=true
+ end
+ return self
+end
 return F

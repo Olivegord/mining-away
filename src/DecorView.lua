@@ -8,8 +8,13 @@
 -- its stock, the rest dimmed NO STOCK, and the clock to the next restock.
 -- A card is its rarity's colour running down into pale paper, the thing
 -- standing still at its best angle with a grey figure your size beside it
--- (so you see how big it is), its name, and a price button you press twice
--- (BUY, then SURE?).
+-- (so you see how big it is), its name, and a price button; pressed, the
+-- one question card asks (Flat.ask: "Buy Fern?  $40  NO / BUY").
+-- (Owner, Dec 10: "too much text and just elements here ... SO muddled";
+-- of the buy card: "no flavor text. clear heiracrhy. no weird outline. good
+-- corner radius ... get that everywhere". So a card is its name, its stock
+-- and its price; no rarity or YOU HAVE line, no line round it, no scroll
+-- bar; the restock clock rides the bar; building shows no hint sentence.)
 --
 -- Building (the HUD's DECOR square, on your plot): no screen over the
 -- world. A tray along the bottom holds what is in your box; pick one and it
@@ -31,9 +36,10 @@ local PINK=Color3.fromRGB(246,140,178)
 local GOLD=Flat.VIVID.cash
 local GO=Flat.VIVID.go
 local BAD=Flat.VIVID.strain
-local CW,CH,GAP,R=196,300,12,18
+local CW,CH,GAP,R=196,284,12,28
 local COLS=4
-local BAR_H,LINE_H=72,34
+local BAR_H=72
+local TOP=BAR_H+10
 local function tierColor(t)
  local tier=Shops.STOCK_TIERS[t] or Shops.STOCK_TIERS[1]
  return Color3.fromRGB(tier.color[1],tier.color[2],tier.color[3])
@@ -98,10 +104,11 @@ function V.new(o: any)
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  do local x=Flat.cross(close.root,Flat.C.bone,4);x.ZIndex=close.root.ZIndex+3
   for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
- local line=Flat.text(panel,'',20,INK,{Name='Line',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(4,BAR_H+4),Size=UDim2.new(1,0,0,LINE_H-4),ZIndex=3})
- local grid=Flat.new('ScrollingFrame',panel,{Name='Grid',BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(0,BAR_H+LINE_H+6),
-  ScrollBarThickness=6,ScrollBarImageColor3=INK,ScrollingDirection=Enum.ScrollingDirection.Y,ZIndex=3,ClipsDescendants=true,
-  VerticalScrollBarInset=Enum.ScrollBarInset.ScrollBar})
+ -- (The time to the next restock, on the bar's right: the one number here.)
+ local line=Flat.barText(bar.root,'',26,{Name='Line',Position=UDim2.fromOffset(24,0),Size=UDim2.new(1,-48,1,0),TextXAlignment=Enum.TextXAlignment.Right})
+ local grid=Flat.new('ScrollingFrame',panel,{Name='Grid',BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(0,TOP),
+  ScrollBarThickness=0,ScrollingDirection=Enum.ScrollingDirection.Y,ZIndex=3,ClipsDescendants=true})
+ local ask=Flat.ask(gui,{z=30})
  for i,item in ipairs(Decor.LIST) do
   local color=tierColor(item.tier)
   local cell=Flat.new('Frame',grid,{Name=item.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
@@ -115,19 +122,13 @@ function V.new(o: any)
    Flat.round(dots,R)
    Flat.new('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
   end
-  local edge=Flat.new('Frame',cell,{Name='Border',BackgroundTransparency=1,Position=UDim2.fromOffset(3,3),Size=UDim2.new(1,-6,1,-6),ZIndex=11,Active=false})
-  Flat.round(edge,R-3)
-  Flat.new('UIStroke',edge,{Thickness=2,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
   local card={item=item,cell=cell,index=i}
   card.view=Bay.viewport(cell,6,{Name='View',Position=UDim2.fromOffset(10,40),Size=UDim2.new(1,-20,0,136)})
-  card.name=Flat.text(cell,item.name,20,INK,{Name='Name',FontFace=Flat.HEAVY,Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-74,0,26),ZIndex=8,TextScaled=true})
-  -- The stock, big, at the top right; the rarity, tiny, under the picture.
+  card.name=Flat.text(cell,item.name,24,INK,{Name='Name',FontFace=Flat.HEAVY,Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-84,0,30),ZIndex=8,TextScaled=true})
+  Flat.new('UITextSizeConstraint',card.name,{MaxTextSize=24,MinTextSize=16})
+  -- The stock, big, at the top right. (The card's colour is its rarity.)
   card.stock=Flat.text(cell,'',26,INK,{Name='Stock',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
-   Position=UDim2.new(1,-12,0,6),Size=UDim2.fromOffset(60,30),ZIndex=8})
-  card.tier=Flat.text(cell,string.upper(Shops.STOCK_TIERS[item.tier].name),Flat.SIZE.tiny+2,INK,{Name='Tier',FontFace=Flat.HEAVY,
-   Position=UDim2.fromOffset(14,180),Size=UDim2.new(.5,-14,0,16),ZIndex=8})
-  card.have=Flat.text(cell,'',Flat.SIZE.tiny+2,INK,{Name='Have',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,
-   AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-14,0,180),Size=UDim2.new(.5,-14,0,16),ZIndex=8})
+   Position=UDim2.new(1,-16,0,8),Size=UDim2.fromOffset(60,30),ZIndex=8})
   card.buy=Flat.button(cell,{text=Flat.money(item.price),textSize=24,size=UDim2.new(1,-20,0,52),mesh='gold',font=Flat.HEAVY,depth=false,
    onClick=function() self:press(card) end})
   card.buy.root.AnchorPoint=Vector2.new(.5,1);card.buy.root.Position=UDim2.new(.5,0,1,-12);card.buy.root.ZIndex=9;card.buy.label.ZIndex=12
@@ -148,20 +149,20 @@ function V.new(o: any)
   self.oneRow=short
   if short then
    local n=#self.cards
-   local H=BAR_H+LINE_H+6+CH+8
+   local H=TOP+CH+8
    local k=math.min(1,(v.Y-32)/H)
    local all=n*(CW+GAP)-GAP
    local W=math.max(COLS*CW*.6,math.min(all,math.floor((v.X-24)/k)))
    panel.Size=UDim2.fromOffset(W,H);scale.Scale=k
-   grid.ScrollingDirection=Enum.ScrollingDirection.X;grid.ScrollBarThickness=0
+   grid.ScrollingDirection=Enum.ScrollingDirection.X
    grid.Size=UDim2.new(1,0,0,CH+8);grid.CanvasSize=UDim2.fromOffset(all,0)
    return
   end
-  grid.ScrollingDirection=Enum.ScrollingDirection.Y;grid.ScrollBarThickness=6
-  local W=COLS*CW+(COLS-1)*GAP+14
+  grid.ScrollingDirection=Enum.ScrollingDirection.Y
+  local W=COLS*CW+(COLS-1)*GAP
   local rows=math.ceil(#self.cards/COLS)
   local gridH=math.min(rows,2)*CH+GAP+CH*.35 -- two rows and a peek of the third: there is more below
-  local H=BAR_H+LINE_H+6+gridH
+  local H=TOP+gridH
   local s=math.min(1,(v.X-32)/W,(v.Y-32)/H)
   panel.Size=UDim2.fromOffset(W,H);scale.Scale=s
   grid.Size=UDim2.new(1,0,0,gridH)
@@ -205,27 +206,22 @@ function V.new(o: any)
   local round=Decor.round(t)
   if self.round~=round then
    self.round=round;order(round)
-   for _,c in ipairs(self.cards) do c.ask=nil end
+   ask.close() -- (the shelf it asked about is gone)
   end
-  line.Text='New stock in '..clock(Decor.leftIn(t))..'   ·   rare things are seldom in'
+  line.Text='NEW '..clock(Decor.leftIn(t))
   local cash=Shops.balance(p,'Quartz')
   for _,c in ipairs(self.cards) do
    local id=c.item.id
    local onShelf=Decor.shelf(round)[id] or 0
    local left,why=Decor.left(p,round,id)
    c.stock.Text=onShelf>0 and (left..'X') or ''
-   local have=Decor.have(p,id)
-   for _,e in ipairs(Decor.placedOf(p)) do if e.id==id then have+=1 end end
-   c.have.Text=have>0 and ('YOU HAVE '..have) or ''
    c.dim.BackgroundTransparency=onShelf>0 and 1 or .42
    if c.pending and os.clock()-c.pending>5 then c.pending=nil end
-   if c.ask and os.clock()-c.ask>3 then c.ask=nil end
+   -- (Not on the shelf: the card is dimmed, which says it; its price stays.)
    local text,on,mesh
    if c.pending then text,on='···',false
-   elseif onShelf<=0 then text,on='NO STOCK',false
-   elseif left<=0 then text,on=string.upper(why or 'SOLD OUT'),false
-   elseif cash<c.item.price then text,on=Flat.money(c.item.price),false
-   elseif c.ask then text,on,mesh='SURE? '..Flat.money(c.item.price),true,'mint'
+   elseif onShelf>0 and left<=0 then text,on=string.upper(why or 'SOLD OUT'),false
+   elseif onShelf<=0 or cash<c.item.price then text,on=Flat.money(c.item.price),false
    else text,on,mesh=Flat.money(c.item.price),true,'gold' end
    card_robux(c,onShelf>0 and left>0 and not c.pending and not self.robuxAt)
    local key=text..tostring(on)..tostring(mesh)
@@ -245,9 +241,14 @@ function V.new(o: any)
    if o.audio then o.audio:play('geode_reject',nil,{level=.35}) end
    return
   end
-  if not card.ask then card.ask=os.clock();if o.audio then o.audio:play('click') end;self:paint(p);return end
-  card.ask=nil
-  if o.buy(card.item.id,round) then card.pending=os.clock();self:paint(p) end
+  -- (Owner, Dec 10: the one question card, not a second press on SURE?.)
+  if o.audio then o.audio:play('click') end
+  ask.open('Buy '..card.item.name..'?',Flat.money(card.item.price),'BUY',function()
+   local q=o.profile();if not q or card.pending then return end
+   local r=Decor.round(now())
+   if Decor.left(q,r,card.item.id)<1 or Shops.balance(q,'Quartz')<card.item.price then self:paint(q);return end
+   if o.buy(card.item.id,r) then card.pending=os.clock();self:paint(q) end
+  end)
  end
  -- A buy landed (MA_DecorBought): the card flashes, a chime.
  o.player:GetAttributeChangedSignal('MA_DecorBought'):Connect(function()
@@ -291,7 +292,7 @@ function V.new(o: any)
  end
  function self:close()
   if not gui.Enabled or self.closing then return end
-  self.closing=true
+  self.closing=true;ask.close()
   Flat.tween(veil,.14,{BackgroundTransparency=1});Flat.blur(false,.2)
   Flat.tween(panel,.14,{Position=UDim2.new(.5,0,.5,12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
    gui.Enabled=false;self.closing=false;panel.Position=UDim2.fromScale(.5,.5)
@@ -309,14 +310,13 @@ function V.new(o: any)
 
  ---------------------------------------------------------------- building
  local build=Flat.new('ScreenGui',o.parent,{Name='DecorBuild',ResetOnSpawn=false,DisplayOrder=24,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
- local hint=Flat.label(build,'',22,WHITE,{Name='Hint',AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,96),Size=UDim2.fromOffset(700,30),ZIndex=2})
  local why=Flat.label(build,'',22,BAD,{Name='Why',AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-170),Size=UDim2.fromOffset(600,28),ZIndex=2})
  local TRAY_H,SLOT=132,104
  local tray=Flat.new('Frame',build,{Name='Tray',AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-16),Size=UDim2.fromOffset(760,TRAY_H),BackgroundTransparency=1,ZIndex=2})
  local trayScale=Flat.new('UIScale',tray,{})
- local shelf=Flat.new('ScrollingFrame',tray,{Name='Box',BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,-152,1,0),ScrollBarThickness=4,
-  ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarImageColor3=INK,ZIndex=3,ClipsDescendants=true})
- local empty=Flat.label(shelf,'Your decor box is empty. Buy decor at the Deco Shop',22,WHITE,{Size=UDim2.fromScale(1,1),ZIndex=4,Visible=false})
+ local shelf=Flat.new('ScrollingFrame',tray,{Name='Box',BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,-152,1,0),ScrollBarThickness=0,
+  ScrollingDirection=Enum.ScrollingDirection.X,ZIndex=3,ClipsDescendants=true})
+ local empty=Flat.label(shelf,'BOX EMPTY',26,WHITE,{Size=UDim2.fromScale(1,1),ZIndex=4,Visible=false})
  local turnB=Flat.button(tray,{text='TURN',textSize=22,size=UDim2.fromOffset(140,(TRAY_H-8)/3),mesh='paper',font=Flat.HEAVY,onClick=function() self:turn() end})
  turnB.root.AnchorPoint=Vector2.new(1,0);turnB.root.Position=UDim2.new(1,0,0,0);turnB.root.ZIndex=3
  local placeB=Flat.button(tray,{text='PLACE',textSize=22,size=UDim2.fromOffset(140,(TRAY_H-8)/3),mesh='mint',font=Flat.HEAVY,onClick=function() self:commit() end})
@@ -370,22 +370,22 @@ function V.new(o: any)
     if not s then
      s={}
      s.root=Flat.new('TextButton',shelf,{Name=item.id,Text='',AutoButtonColor=false,Size=UDim2.fromOffset(SLOT,TRAY_H-12),BackgroundColor3=PALE,ZIndex=4})
-     Flat.round(s.root,14)
+     Flat.round(s.root,24)
      local face=Flat.mesh(s.root,'paper',nil,true)
      Flat.new('UIGradient',face,{Rotation=90,Color=fall(tierColor(item.tier))})
-     s.stroke=Flat.new('UIStroke',s.root,{Thickness=2,Color=Flat.INK,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,LineJoinMode=Enum.LineJoinMode.Round})
-     s.view=Bay.viewport(s.root,5,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,0,78)})
+     -- (No line round a slot; the picked one alone wears a green ring. The
+     -- picture says what it is: no name under it.)
+     s.stroke=Flat.new('UIStroke',s.root,{Thickness=3,Color=GO,Transparency=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,LineJoinMode=Enum.LineJoinMode.Round})
+     s.view=Bay.viewport(s.root,5,{Position=UDim2.fromOffset(8,20),Size=UDim2.new(1,-16,1,-28)})
      local m=Decor.build(item.id);if m then s.view.angle=.6;Bay.show(s.view,m) end
-     s.name=Flat.text(s.root,item.name,14,INK,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,86),Size=UDim2.new(1,-8,0,16),ZIndex=7,TextScaled=true})
-     s.count=Flat.text(s.root,'',20,INK,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-8,0,4),Size=UDim2.fromOffset(50,22),ZIndex=7})
+     s.count=Flat.text(s.root,'',22,INK,{FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-12,0,6),Size=UDim2.fromOffset(60,26),ZIndex=7})
      s.root.Activated:Connect(function() self:pick(item.id) end)
      slots[item.id]=s
      task.defer(function() Bay.turn(s.view,0) end)
     end
     s.root.Position=UDim2.fromOffset(n*(SLOT+8),6)
     s.count.Text=count..'X'
-    s.stroke.Thickness=self.selected==item.id and 4 or 2
-    s.stroke.Color=self.selected==item.id and GO or Flat.INK
+    s.stroke.Transparency=self.selected==item.id and 0 or 1
     n+=1
    elseif s then s.root:Destroy();slots[item.id]=nil end
   end
@@ -490,12 +490,9 @@ function V.new(o: any)
    spot=nil;why.Text=''
    if ghost then ghost:PivotTo(CFrame.new(0,-1e4,0)) end
   end
-  local touch=UIS.TouchEnabled and not UIS.MouseEnabled
-  -- (Release playtest, Dec 9: not "Esc when done". Esc always opens
-  -- Roblox's own menu as well, which then takes the next keys; the tray's
-  -- DONE button ends building. Esc still does too.)
-  hint.Text=self.selected and (touch and 'Tap your plot, then PLACE' or 'Click to place  ·  R to turn')
-   or (touch and 'Pick from your box, or tap a thing to pick it up' or 'Pick from your box, or click a thing to pick it up')
+  -- (Release playtest, Dec 9: Esc always opens Roblox's own menu as well,
+  -- which then takes the next keys; the tray's DONE button ends building.
+  -- Esc still does too. Dec 10: no hint sentence; the tray's buttons say it.)
  end)
  UIS.InputBegan:Connect(function(input,processed)
   if input.KeyCode==Enum.KeyCode.Escape or input.KeyCode==Enum.KeyCode.ButtonB then
