@@ -1,3 +1,16 @@
+## December 11 (release check, UI) — every screen is one pale card
+
+Owner, Dec 10–11, after a blind play of the intro: of the Basic Shop on a phone "too much text and just elements ... SO muddled"; of the Shell Shop's buy confirmation "this right here is the ultimate ui ... no flavor text. clear heiracrhy. no weird outline. good corner radius ... get that everywhere"; then, of the result, "UI is still horrible" ("most of if not all of them"). Installed in shared Edit at `147f2d3` (Team Create save, canonical refreshed by `e9fb68d`). **Not published.**
+
+- **Intro fixes** (`667afef`): the mission says "Fill the backpack to 40 · n/40"; notices drop under the mission card; the Drone Bay hides FORMULA and closes itself after the fit; a door stop keeps you out of the bay; the Foreman's line points at ORDERS when the intro ends. Seen in an agent Play on a desk-sized window.
+- **Say a thing once** (`e9c69d5`, `c284b0a`): `Flat.ask` is the one ask-before-spending card (gear shops, Deco Shop); flavour lines, kickers, stamps, counters, captions and ink borders are gone from the gear shops, Shell Shop, Drone Bay, Orders, Daily, Research, Deco Shop and SHOP.
+- **The card** (`c3a3836`, `147f2d3`): what was wrong was seen on a 750x381 touch window: each screen was loose pieces on a blurred world under a coloured dotted bar, with patterned, many-coloured cells. Now `Flat.bar` has no fill and puts the screen on `Flat.sheet` (the confirm card's paper, 28 px corner, 20 px past the panel); `Flat.barText` is plain ink; a wordless ember button (every close) is a pale round with an ink cross; cells, stages and tiles are `Flat.plain` / `Flat.CELL` (no mesh, halftone, beams or rarity fall); veils are dark; each screen's fit leaves room for the card. Main buttons keep their mint face, as on the confirm card.
+- **Seen by an agent on the phone-sized window after the install:** Basic Shop, Shell Shop, Drone Bay, Research Station, Deco Shop (all one card, nothing cut off except rows that scroll), the Orders list.
+- **Not seen after the change:** Daily, the Robux SHOP, the Shield Shop, the Advanced/Expert/Master shops, the new `Flat.ask` card in a gear shop, the Deco build tray, a rock's talk card, and everything on a desk-sized window. Simulated input stopped arriving partway through each agent Play (Studio's assistant plugin asked for a restart), and the owner then asked that Studio stay closed.
+- **Left alone:** the HUD squares and bag bar (another chat's phone work), the Shield Shop's one explainer line, the intro's mission card, which sits mid-screen over the character on a short screen.
+- **Dropped with the flatten, ask the owner if missed:** a card's rarity colour (Shell Shop, Deco Shop, Daily), a drone square's shell colour in the Drone Bay, the "n opens ..." line beside the cores, the Master Shop's gold title.
+- **Release, still the owner's:** game page and icon, max players, `DigCube.LAYERS`, a DataStore write per sale, the music setting is not saved, badges/codes, Robux product ids, publishing.
+
 ## December 10 (phones) — HUD columns clear the touch controls; shell, decor, bay and research sheets low and wide
 
 Owner, Dec 10 (quotes in `docs/OWNER_REQUIREMENTS.md`). Commits `a1a8708`, `a673978`, `5ec532d`. **Not published.**
