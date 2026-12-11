@@ -1860,7 +1860,11 @@ function V.areas(o)
   if os.clock()-last<.2 then return end
   last=os.clock()
   local p=o.profile()
-  if not (self.holo and self.holo.Parent) and p and build() then self.shownOpen=self.shownOpen or Shops.areas(p);self:paint(p) end
+  -- (Not through the intro: the Shield Shop is grey and shut then, and its
+  -- map in colour was the one bright thing on the deck. First look, Dec 10.)
+  if type(game:GetService('Players').LocalPlayer:GetAttribute('MA_Tutorial'))=='number' then
+   if self.holo then self.holo:Destroy();self.holo=nil;self.builtFor=nil end
+  elseif not (self.holo and self.holo.Parent) and p and build() then self.shownOpen=self.shownOpen or Shops.areas(p);self:paint(p) end
   local root=o.root()
   if self.you and self.you.Parent and root then
    local half=D.MAP_R+70

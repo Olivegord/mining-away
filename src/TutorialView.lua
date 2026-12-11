@@ -66,6 +66,8 @@ T.DRONE_NEAR=18
 T.FIELD_OUT=20        -- studs past the hub ground's edge the field's way leads
 -- The way there, when it is on the other level (the station is 700 studs up).
 T.TRAVEL={down='Press E on the glass hatch',up='Hold E on the lift pad'}
+-- (and while it is still a walk away)
+T.TRAVEL_FAR={down='Follow the dots to the hatch',up='Follow the dots to the lift pad'}
 T.CARD_W=320          -- px: the drone's card
 -- A building's floating name (its StoreTitle board) fades out as you come
 -- to it, gone within NAME_NEAR studs (flat) and back by NAME_FAR; at its
@@ -482,14 +484,19 @@ function T.new(o: any)
   return body or nil
  end
  -- The HUD's bag bar, which the mission hangs under.
+ -- (Its frame, BagTop, gives the middle; its track, BagBar, the bottom edge.
+ -- First look, Dec 10: the track alone is only the bar's empty end, and the
+ -- card slid right as the bag filled.)
+ local bagTop: GuiObject?=nil
  local bagBar: GuiObject?=nil
- local function bag(): GuiObject?
-  if bagBar and bagBar.Parent then return bagBar end
+ local function bag(): (GuiObject?,GuiObject?)
+  if bagTop and bagTop.Parent and bagBar and bagBar.Parent then return bagTop,bagBar end
   local hud=player.PlayerGui:FindFirstChild('MiningAwayHUD')
   local top=hud and hud:FindFirstChild('BagTop',true)
   local bar=top and (top:FindFirstChild('BagBar',true) or top)
+  bagTop=top and top:IsA('GuiObject') and top or nil
   bagBar=bar and bar:IsA('GuiObject') and bar or nil
-  return bagBar
+  return bagTop,bagBar
  end
  -- A card's coming and going: it fades, and `rise` px of a drop into place.
  local function showCard(c,dt: number)
@@ -630,10 +637,10 @@ function T.new(o: any)
     local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
     local goal=math.max(1,math.ceil(cap*T.FILL))
     if cap>0 then text=string.format('Fill the backpack  %d/%d',math.min(units,goal),goal) end
-    if travel=='down' then subText=T.TRAVEL.down
+    if travel=='down' then subText=atEnd and T.TRAVEL.down or T.TRAVEL_FAR.down
     elseif player:GetAttribute('MA_Digging')==true then subText=T.DIG_HOW
     elseif hr and dig and not dig.inSky(hr.Position.Y) then subText='Walk out onto the rock' end
-   elseif travel then subText=T.TRAVEL[travel] end
+   elseif travel then subText=(atEnd and T.TRAVEL or T.TRAVEL_FAR)[travel] end
    if mission.title.Text~=text then mission.title.Text=text end
    if mission.sub.Text~=subText then mission.sub.Text=subText;subAt=now;spent=false end
   end
@@ -651,10 +658,10 @@ function T.new(o: any)
    local k=math.min(1,dt*12)
    mission.w+=(wantW-mission.w)*k;mission.h+=(wantH-mission.h)*k
    mission.group.Size=UDim2.fromOffset(math.floor(mission.w+12.5),math.floor(mission.h+12.5))
-   local bar=bag()
+   local top,bar=bag()
    local x,y=vp.X/2,96
-   if bar and bar.AbsoluteSize.X>0 then
-    x=bar.AbsolutePosition.X+bar.AbsoluteSize.X/2-gui.AbsolutePosition.X
+   if top and bar and top.AbsoluteSize.X>0 then
+    x=top.AbsolutePosition.X+top.AbsoluteSize.X/2-gui.AbsolutePosition.X
     y=math.max(8,bar.AbsolutePosition.Y+bar.AbsoluteSize.Y-gui.AbsolutePosition.Y+4)
    end
    mission.group.Position=UDim2.fromOffset(math.floor(x+.5),math.floor(y-8*(1-mission.shown)+.5))
