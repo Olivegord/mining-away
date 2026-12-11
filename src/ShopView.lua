@@ -669,10 +669,14 @@ function V.gear(o)
    BackgroundColor3=Flat.CELL,ZIndex=5,Selectable=true})
   Flat.round(tile,18)
   local row={entry=e,tile=tile,x=x,w=TW}
-  row.view=Bay and Bay.viewport(tile,6,{Name='Thing',Position=UDim2.fromOffset(6,2),Size=UDim2.fromOffset(TILE-12,TILE-30)}) or nil
-  if row.view then row.view.aspect=(TILE-12)/(TILE-30);stand(Bay,row.view,e) end
+  -- The viewport's five-pixel rim extends past its bounds. Reserve
+  -- space for it above the price and, on crafted gear, the recipe.
+  local modelH=TILE-((e.dust or e.rock) and 54 or 42)
+  row.view=Bay and Bay.viewport(tile,6,{Name='Thing',Position=UDim2.fromOffset(8,8),Size=UDim2.fromOffset(TILE-16,modelH)}) or nil
+  if row.view then row.view.aspect=(TILE-16)/modelH;stand(Bay,row.view,e) end
   row.price=words(tile,'',24,{Name='Price',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
-   Position=UDim2.new(0,0,1,-3),Size=UDim2.new(1,0,0,26),ZIndex=8})
+   Position=UDim2.new(0,5,1,-3),Size=UDim2.new(1,-10,0,26),TextScaled=true,ZIndex=8})
+  fnew('UITextSizeConstraint',row.price,{MinTextSize=14,MaxTextSize=24})
   row.dim=fnew('Frame',tile,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=9,Active=false})
   Flat.round(row.dim,18)
   -- Its recipe over the price (Shops.DUST_COST): a small square of each
