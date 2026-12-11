@@ -1,3 +1,15 @@
+## December 10 (picks out, streak in a shop, no warnings) — take the pick beats out; the vacuum streak is bought; events are told by the world
+
+"ok remove the pick effects for now
+
+streak is something you unlock in a shop later. also dont do warnings for anthing like metoer shower, instead it should be enviromental story telling"
+
+Read:
+
+- "Remove the pick effects for now": the Dec 9 pick beats are gone. Picks are back to their round every-Nth burst from before. "For now" means they may come back later.
+- "Streak is something you unlock in a shop later": the vacuum streak (its count, the bar under it, the bonus into the bag) is off until you own the Vortex Tank in the Advanced Shop. Before that, a vacuum just vacuums, with the climbing tinks still there. The Cyclone Turbine and Storm Core hold a streak 0.4 s and 0.8 s longer.
+- "Dont do warnings for anthing like metoer shower, instead it should be enviromental story telling": a rule for every event, not only this one. Nothing announces an event: no notice, no floating words, no HUD line. The world shows it coming. For the shower, far shooting stars start to cross the sky out of one point, rare at first and more and more over the 30 seconds before it, many while it runs, and then they stop.
+
 ## December 9 (picks, vacuums, meteor showers, dust) — the assessment's first gap built, a meteor event, a use for dust
 
 "yes do picks. also do vacuum upgrades but nothing crazy

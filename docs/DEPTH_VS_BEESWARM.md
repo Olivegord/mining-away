@@ -21,7 +21,7 @@ The checks below come from the code on `main` (Dec 9) and the Bee Swarm research
 
 **In short:** the skeleton matches Bee Swarm: a count that opens places, quest givers who send you around, shops by tier, and side activities. Bee Swarm's ability tokens are answered by the printer system (formulas printed into items over time), not by drones dropping things on the field. What is thinner: most upgrades are +%, nothing stacks for good, and the ceiling ends early. In order of payoff, the gaps worth closing are:
 
-1. **Picks and vacuums with a shape and a beat** (BEESWARM_DEEP §4.2), in place of the plain stat steps in the Basic to Master shops. *Built Dec 9:* each pick from the Amber Pick up has its own named beat; vacuums past the first hold a streak longer. A meteor shower now also gives the server one appointment (gap 3, in part).
+1. **Picks and vacuums with a shape and a beat** (BEESWARM_DEEP §4.2), in place of the plain stat steps in the Basic to Master shops. *Dec 9–10:* pick beats were built and then taken out "for now" (owner, Dec 10). The vacuum streak is now bought with the Vortex Tank, and the two vacuums after it hold a streak longer. A meteor shower, told only by the sky, gives the server one appointment (gap 3, in part).
 2. **Biome badges and rock folk favours that stack forever** (§4.7): a permanent ladder beside the cores.
 3. **A server timetable** (§4.5): one fixed appointment an hour, such as the ore spire coming alive or a geode bloom.
 

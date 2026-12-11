@@ -1,3 +1,13 @@
+## December 10 (picks out, streak in a shop, shower told by the sky)
+
+Owner, Dec 10 (quote in `docs/OWNER_REQUIREMENTS.md`). Commit `38c3464`, installed in shared Edit by `c563758` (Team Create save version 1108; canonical `build/DRONE_GAME.rbxl` sha256 `5008fc98…`). **Not published.** This supersedes parts of the Dec 9 entry below.
+
+- **Pick beats removed**: `Shops.PICK_BEATS`, `scene.PICK_BEATS`, `MA_PickBeat`/`MA_PickEvery`, and CrewView's beat bar and word are gone. `scene.pickCells` is back to the round burst, and `S.PICKS` to its old burst sizes.
+- **Vacuum streak bought**: hidden gear stat `streak`, given by vac2–4 (the Vortex Tank, Advanced Shop, and up), published as `MA_VacStreak`. `DigVacuum` `streaks()`: with no streak the count stays 0, so there is no counter, bar or bonus, but `streakAt` still drives the tink ladder. The server's `digCollectRubble` refuses a streak bonus without it. `hold` is now vac3 .4 and vac4 .8. ShopView shows "Counts vacuum streaks · NEW".
+- **Shower without warnings**: the server's notices are removed. `Meteors.SHOWER.warn` is 30. `MeteorView:shower`/`stepSky`/`skyStreak`: far shooting-star beams drawn at `MV.NEAR` along their sight lines, out of one radiant (worked out from the start time, the same for everyone). Rate goes from .12 to 1.1 a second over the lead-up, 1.6 a second while it runs, tapering in the last 12 s; halved when reduced. Same gating as the meteors (not in the intro, the meteors rung open).
+- **Checked**: all seven Sources compile in Studio (`tools/studio_compile_check.py`).
+- **Not seen**: in play (owner tests gameplay). Not yet checked: the streaks' look and visibility against day sky and cloud, and whether 30 s of lead-up reads as "something is coming".
+
 ## December 9 (picks, vacuums, meteor showers, dust) — pick beats, streak hold, a server event, dust finishes prints
 
 Owner, Dec 9 (quote in `docs/OWNER_REQUIREMENTS.md`). Commit `3a5f00f`, installed in shared Edit by `6328091` (Team Create save version 1094; canonical `build/DRONE_GAME.rbxl` sha256 `7be4e496…`). **Not published.**
