@@ -71,6 +71,7 @@ local PANEL_GREY=Color3.fromRGB(192,188,182)
 local BAND=Color3.fromRGB(118,114,112)
 local WINDOW=Color3.fromRGB(62,66,78)
 local CUBE=2.1
+local BARE=2.6 -- a drone with no shell: its ball's width
 local PACK=Color3.fromRGB(150,146,142)
 local UNLIT=Color3.fromRGB(64,61,64)
 local HOLE=Color3.fromRGB(22,20,24)
@@ -422,14 +423,13 @@ function HV:build(conf: Configuration): any
   -- A body with no shell (the drone bay): the small dark core every drone
   -- is under its shell, with a lit slit.
   -- (Owner, Dec 4 night: bought drones "are just balls that follow you".)
-  body.Size=Vector3.one*1.6;body.Color=SOOT;v.height,v.size=1.6,1.6
+  -- (Owner, Dec 10: "bare drones should not have the glowing eye, and should
+  -- be larger": a plain dark ball, BARE across, no lit slit. Its core's
+  -- colour shows in the bay and on the HUD's circles.)
+  body.Size=Vector3.one*BARE;body.Color=SOOT;v.height,v.size=BARE,BARE
   pcall(function() body.Shape=Enum.PartType.Ball end)
   v.wedges={}
-  -- (Dec 6: lit in its core's colour: white, then yellow and red merged.)
-  local slit=part(hull,'Slit',Vector3.one*.42,CORE_COLOR[conf:GetAttribute('Core') or 1] or CORE_COLOR[1]);slit.Material=Enum.Material.Neon;slit.CastShadow=false
-  pcall(function() slit.Shape=Enum.PartType.Ball end)
-  table.insert(v.wedges,{part=slit,offset=CFrame.new(0,.12,-.7)})
-  v.free=1.2
+  v.free=1.6
  else
   if modelled then v.wedges={};v.twin=buildMesh(hull,v.wedges,SHAPE[kind])~=nil and SHAPE[kind]=='Twin' end
   -- (Dec 6: the cable is the fishing line, yellow, glinting toward the

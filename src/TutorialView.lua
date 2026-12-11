@@ -2,95 +2,100 @@
 -- complexity ... there is no shell shop at first. you just mine. then you
 -- empty backpack -> sell station introduced and highlighted (all other
 -- buildings are greyed out) then you sell, and the shell shop becomes
--- colored. then you buy your first shell ... then the equip shop opens. then
--- when you mine again, the rocks drop something (the first time they dont)
--- which are items. then the inventory button appears with a long
--- animation"). The server owns the step (Server scene.tutorialTick, the
--- LocalPlayer attribute MA_Tutorial): 1 dig until the bag is 2/5 full, 2 sell,
--- 3 buy the first shell, 4 put it on at the drone bay, 5 dig again; nil when
--- there is no intro or it is done. (Before Dec 3: the Nov 27 join tutorial.)
+-- colored. then you buy your first shell ... then the equip shop opens").
+-- The server owns the step (Server scene.tutorialTick, the LocalPlayer
+-- attribute MA_Tutorial; nil when there is no intro or it is done).
 --
--- This draws one floating line of words at the top (no box), a beam arrow
--- on the ground from you to where you need to go (chevrons sliding along a
--- glowing line, a big one bobbing over the target), and the hub as far as
--- you have come: a building not open yet is grey with its prompt off; the
--- one you need now glows; one that opens fades back into its colours.
+-- Reworked Dec 10 (owner: "completely rework the intro stuff. i think you
+-- should spawn in your pretty bare field with no other ui or anything, and
+-- then your drone flys in while being completely highlighted ... it then
+-- says like this is your droe. but instead of being like half transparent
+-- text in the middle, it should follow the drone, and then you press ok in a
+-- prompt etc. then the backpack ui appears and it says like mission; fill
+-- the backpack. and THEN it directs you away from your plot into the drop
+-- zone. this whole time all buildins have no titles, completely greyed out.
+-- you drop sell, return then the shop is highlgihted"; "also rework both the
+-- highlighting and the pointer arrow. they look horrible and vibecoded"):
+--
+--   1 your drone comes down to you on your plot, lit white all over; a card
+--     rides under it, "This is your drone", with OK.
+--   2 the bag bar drops in (TacticalHUD HUD.INTRO_BAG) and the mission's
+--     card hangs under it, "Fill the backpack", with OK.
+--   3 the mission stays under the bag bar as a small card with its count;
+--     the way leads off your plot to the hatch, then out onto the rock.
+--   4 sell  5 buy the Mining Shell  6 put it on at the bay  7 back down.
+--
+-- What it draws: the two cards (solid, in the shops' confirm look), the way
+-- (a row of white dots on the ground that you walk along, and a green pin
+-- on the screen over where it ends, which slides to the screen's edge and
+-- points when that is out of view), and the hub as far as you have come: a
+-- building not open yet is grey with no name and its prompt off; the one
+-- you need now has its colours and a thin white outline.
 local RunService=game:GetService('RunService')
 local Players=game:GetService('Players')
+local UIS=game:GetService('UserInputService')
+local GS=game:GetService('GuiService')
 local T={}
 local Flat=Shops.Flat
-T.CHEVRONS=7          -- sliding along the line
-T.SPACING=7           -- studs between chevrons
-T.SPEED=9             -- studs/s they slide
-T.NEAR=18             -- studs from the target: the arrow goes, you are there
-T.LIFT=1.2            -- studs over the ground
-T.COLOR=Color3.fromRGB(255,206,96)
+T.NEAR=18             -- studs from the target: the way goes, you are there
+T.LIFT=.14            -- studs the dots lie over the ground
+T.DOTS=12             -- dots drawn ahead of you
+T.DOT=1.5             -- studs: a dot's part (its disc is DOT_FACE of that)
+T.DOT_FACE=.62
+T.DOT_PX=48           -- its SurfaceGui's pixels per stud
+T.DOT_GAP=3.2         -- studs between dots
+T.DOT_FROM=4          -- the first dot, studs ahead of you
+T.DOT_END=5           -- the last one, studs short of the target
+T.PIN=44              -- px: the pin on the screen
+T.PIN_EDGE={x=56,top=150,bottom=110} -- px in from the screen's edges it stays
 T.CELLS=2             -- Server scene.TUTORIAL_CELLS (of the bag's five)
-T.FILL=T.CELLS/5      -- step 1 ends with the bag this full (Server scene.TUTORIAL_FILL)
--- (Owner, Dec 6: "start text stays there". A line is said, not kept: it
--- shows for LINE_HOLD seconds after its words change, then slides up and
--- away. The arrow and the glow stay for as long as the step does.)
+T.FILL=T.CELLS/5      -- step 3 ends with the bag this full (Server scene.TUTORIAL_FILL)
+-- (Owner, Dec 6: "start text stays there". The mission's own line stays
+-- while it is the mission; the line under it, how to do it right now, is
+-- said for LINE_HOLD seconds after it changes, then folds away. Reaching
+-- the way's end says it again.)
 T.LINE_HOLD=7
--- (Agent playtest, Dec 9: a line said on the way had always gone by the
--- time you got there: the hatch's "Press E" before you reached the hatch,
--- the pad's "Hold E" before the pad. Reaching the arrow's end says the
--- step's line again, once.)
 -- How rock gets into the bag, said on the field while the intro asks you to
 -- fill it (the hotbar's keys).
 T.DIG_HOW='Pickaxe breaks rock  ·  Vacuum picks it up'
--- (Agent playtest, Dec 9: "This is your drone" ran its five seconds while
--- the drone was still coming down out of view and was gone 1.5 s after it
--- came into sight. The line and its beat wait for the drone to be on
--- screen, or DRONE_WAIT seconds at most.)
+-- (Agent playtest, Dec 9: "This is your drone" was said while the drone was
+-- still coming down out of view. Its card waits for the drone to be within
+-- DRONE_NEAR studs of you, or DRONE_WAIT seconds at most.)
 T.DRONE_WAIT=10
-T.FIELD_OUT=20        -- studs past the hub ground's edge the field arrow points
+T.DRONE_NEAR=18
+T.FIELD_OUT=20        -- studs past the hub ground's edge the field's way leads
 -- The way there, when it is on the other level (the station is 700 studs up).
-T.TRAVEL={down={'Press E on the glass hatch','In the middle of the station'},up={'Hold E at the teleport pad','It lifts you back to the station'}}
--- (Owner, Dec 8: "you simply start out with a drone in the tutorial. so you
--- spawn in, and then your drone flies in from overhead and it says like
--- this is your drone. you can buy it shells. then it directs you to your
--- balance: 0! then it says, to make money, mine and sell rock. go down to
--- the planet to mine rock ... goes back up, buy your first shell. equip
--- here, go back down." Server scene.tutorialTick, scene.introBeat.)
--- `target`: a station's Interaction, 'field', 'balance' (the HUD's money) or
--- 'none'; `beat`: the step ends once it has been on screen BEAT seconds.
-T.BEAT=5
--- (Release playtest, Dec 9: "This is your drone" sat on top of the drone as
--- it came down over you. On that step the line rides BESIDE px under the
--- drone itself, kept MARGIN px inside the screen.)
-T.BESIDE=48
-T.MARGIN=24
+T.TRAVEL={down='Press E on the glass hatch',up='Hold E on the lift pad'}
+T.CARD_W=320          -- px: the drone's card
 -- A building's floating name (its StoreTitle board) fades out as you come
 -- to it, gone within NAME_NEAR studs (flat) and back by NAME_FAR; at its
--- counter the prompt names it. (Release playtest, Dec 9: at the Shell
--- Shop's counter its name sat at the top of the screen behind the bag bar,
--- and beside the Drone Bay its name ran into MERGE MACHINE's.)
+-- counter the prompt names it. (Release playtest, Dec 9.)
 T.NAME_NEAR=14
 T.NAME_FAR=22
 -- And as the camera comes to it, gone within CAM_NEAR studs of the board
--- and back by CAM_FAR. (Agent playtest, Dec 9: swinging the camera past
--- the Merge Machine, its 16-stud name filled the screen.)
+-- and back by CAM_FAR. (Agent playtest, Dec 9.)
 T.CAM_NEAR=12
 T.CAM_FAR=20
+-- `target`: a station's Interaction, 'field' or 'none'; `beat`: the step
+-- ends when its card's OK is pressed (Server scene.introBeat).
 T.STEPS={
- {text='This is your drone',sub='You can buy it shells',target='none',beat='drone'},
- {text='Your balance: $0',sub='To make money, mine and sell rock',target='balance',beat='balance'},
- {text='Go down to the planet',sub='Mine rock to fill your bag',target='field'},
- {text='Time to sell',sub='Press E at the sell station',target='Sell'},
- {text='Buy your first shell',sub='A Mining Shell, at the shell shop',target='Stock'},
- -- (Agent playtest, Dec 9: "Equip it here" was said at the shell shop, where
- -- you bought it, with the arrow pointing away to the bay.)
- {text='Equip it at the drone bay',sub='Put the Mining Shell on your drone',target='Bay'},
+ {text='This is your drone',sub='It will mine for you once it has a shell',target='none',beat='drone'},
+ {text='Fill the backpack',sub='Rock is down on the planet',target='none',beat='mission'},
+ {text='Fill the backpack',sub='Rock is down on the planet',target='field'},
+ {text='Sell your rock',sub='Press E at the sell station',target='Sell'},
+ {text='Buy a Mining Shell',sub='At the Shell Shop',target='Stock'},
+ {text='Put the shell on your drone',sub='At the Drone Bay',target='Bay'},
  {text='Go back down',sub='Your drone mines beside you now',target='field'},
 }
 -- The buildings, by their station's Interaction, and the step that opens
--- each (99: when the intro is done). `kiosk`: its model, greyed with it.
--- `store`: a shop your drone cores open (Shops.STORES; owner, Dec 6: "you
--- should not even be able to open the shop if you dont have enough
--- drones"): shut the same way, grey with its prompt off and "NEEDS n CORES"
--- under its name, until your cores reach it; then its colour climbs back.
+-- each (99: when the intro is done). `kiosk`: its model, greyed with it
+-- (`also`: a second one). `store`: a shop your drone cores open
+-- (Shops.STORES; owner, Dec 6: "you should not even be able to open the shop
+-- if you dont have enough drones"): shut the same way, grey with its prompt
+-- off and "NEEDS n CORES" under its name, until your cores reach it; then
+-- its colour climbs back.
 T.BUILDINGS={
- {interaction='Sell',kiosk='SellKiosk',opens=4},
+ {interaction='Sell',kiosk='SellKiosk',also='GroundSellKiosk',opens=4},
  {interaction='Bay',kiosk='BayKiosk',opens=6},
  {interaction='Stock',kiosk='StockKiosk',opens=5},
  {interaction='StoreBasic',kiosk='BasicKiosk',opens=99},
@@ -107,69 +112,115 @@ T.BUILDINGS={
  -- (`ladder`: shut until that rung of the ladder after the intro opens,
  -- MA_Opened, Server scene.OPENS; Dec 9.)
  {interaction='Decor',kiosk='DecorKiosk',opens=99,ladder='decor'},
+ -- (The Merge Machine: grey through the intro like the rest. Its presses
+ -- are switched by the sweep below, not here: `ownPrompts`.)
+ {interaction='Merge',kiosk='MergeMachine',opens=99,ownPrompts=true},
 }
-T.GREY=Color3.fromRGB(150,150,154)
-T.GLOW=Color3.fromRGB(255,206,96)
-
-local function part(parent,size,color)
- local p=Instance.new('Part')
- p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=false
- p.Material=Enum.Material.Neon;p.Color=color;p.Size=size;p.Parent=parent
- return p
-end
--- A flat chevron (two bars meeting at the tip), pointing along its -Z.
-local function chevron(parent,scale)
- local m=Instance.new('Model');m.Name='Chevron'
- local a=part(m,Vector3.new(.45*scale,.2*scale,2.2*scale),T.COLOR)
- local b=part(m,Vector3.new(.45*scale,.2*scale,2.2*scale),T.COLOR)
- m.Parent=parent
- return {model=m,a=a,b=b,scale=scale}
-end
-local function placeChevron(c,cf,alpha)
- local s=c.scale
- c.a.CFrame=cf*CFrame.new(-.62*s,0,.62*s)*CFrame.Angles(0,math.rad(-45),0)
- c.b.CFrame=cf*CFrame.new(.62*s,0,.62*s)*CFrame.Angles(0,math.rad(45),0)
- c.a.Transparency=alpha;c.b.Transparency=alpha
-end
+-- ("completely greyed out": a shut building is one flat grey, GREY_MIX of
+-- the way there from its own shade.)
+T.GREY=Color3.fromRGB(168,168,172)
+T.GREY_MIX=.86
+local WHITE=Color3.new(1,1,1)
+local PALE=Color3.fromRGB(246,242,236) -- the cards' face (the shops' confirm box)
 
 function T.new(o: any)
  local player=o.player or Players.LocalPlayer
  local world=o.world
- local folder=Instance.new('Folder');folder.Name='TutorialArrow';folder.Parent=o.localFX or workspace
- -- the line
- local a0=Instance.new('Attachment');local a1=Instance.new('Attachment')
- local anchor=part(folder,Vector3.new(.2,.2,.2),T.COLOR);anchor.Transparency=1;anchor.Name='BeamAnchor'
- a0.Parent=anchor;a1.Parent=anchor
- local beam=Instance.new('Beam');beam.Attachment0=a0;beam.Attachment1=a1
- beam.Width0=.5;beam.Width1=.5;beam.FaceCamera=true;beam.LightEmission=1;beam.LightInfluence=0
- beam.Color=ColorSequence.new(T.COLOR)
- beam.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.12,.45),NumberSequenceKeypoint.new(1,.2)})
- beam.Segments=1;beam.Parent=anchor
- local chevrons={}
- for i=1,T.CHEVRONS do chevrons[i]=chevron(folder,1) end
- local marker=chevron(folder,2.4)
+ local INK=Flat.INK
+ local folder=Instance.new('Folder');folder.Name='TutorialGuide';folder.Parent=o.localFX or workspace
 
- -- the line of text
- local gui=Instance.new('ScreenGui');gui.Name='Tutorial';gui.ResetOnSpawn=false;gui.DisplayOrder=4
- gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Enabled=false;gui.Parent=player:WaitForChild('PlayerGui')
- -- (Dec 3: words float on the world, no box: Flat.label.) The step's line,
- -- big and lit gold, and under it what to do, smaller.
- -- (A CanvasGroup, so it fades as one: it used to leave by flying up through
- -- the bag bar at the top. Seen in play, Dec 7.)
- local box=Instance.new('CanvasGroup');box.Name='Line';box.BackgroundTransparency=1;box.AnchorPoint=Vector2.new(.5,0)
- box.Position=UDim2.new(.5,0,0,150);box.Size=UDim2.fromOffset(600,76);box.Parent=gui
- local label=Flat.label(box,'',32,Color3.new(1,1,1),{Size=UDim2.new(1,0,0,42)})
- -- (Owner, Dec 7 later: on small see-through glass tags, dark words, no
- -- outline; the step's line keeps its gold in the glass.)
- Flat.tag(label,{tint=T.COLOR})
- local sub=Flat.label(box,'',20,Color3.new(1,1,1),{Size=UDim2.new(1,0,0,26),Position=UDim2.fromOffset(0,50)})
- Flat.tag(sub)
+ -- The way's dots: each a clear slab lying on the ground with a white disc
+ -- drawn on its top (a SurfaceGui, so it is crisp and the same at every
+ -- hour: nothing glows), thin ink edge.
+ local dots={}
+ for i=1,T.DOTS do
+  local p=Instance.new('Part');p.Name='Dot';p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=false
+  p.Transparency=1;p.Size=Vector3.new(T.DOT,.05,T.DOT);p.CFrame=CFrame.new(0,-500,0);p.Parent=folder
+  local sg=Instance.new('SurfaceGui');sg.Face=Enum.NormalId.Top;sg.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud;sg.PixelsPerStud=T.DOT_PX
+  sg.LightInfluence=0;sg.ZOffset=1;sg.Enabled=false;sg.Parent=p
+  local c=Instance.new('Frame');c.Name='Disc';c.AnchorPoint=Vector2.new(.5,.5);c.Position=UDim2.fromScale(.5,.5);c.Size=UDim2.fromScale(T.DOT_FACE,T.DOT_FACE)
+  c.BorderSizePixel=0;c.BackgroundColor3=WHITE;c.Parent=sg
+  Instance.new('UICorner',c).CornerRadius=UDim.new(1,0)
+  local s=Instance.new('UIStroke');s.Color=INK;s.Thickness=3;s.Parent=c
+  dots[i]={part=p,gui=sg,face=c,stroke=s,index=-1,y=0,at=-10}
+ end
+
+ local gui=Instance.new('ScreenGui');gui.Name='Tutorial';gui.ResetOnSpawn=false;gui.DisplayOrder=13;gui.IgnoreGuiInset=true
+ gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Parent=player:WaitForChild('PlayerGui')
+
+ -- The pin: a green disc with a white chevron, over the way's end. In a
+ -- CanvasGroup so it fades as one.
+ local pin=Instance.new('CanvasGroup');pin.Name='Pin';pin.BackgroundTransparency=1;pin.AnchorPoint=Vector2.new(.5,.5)
+ pin.Size=UDim2.fromOffset(T.PIN+12,T.PIN+12);pin.GroupTransparency=1;pin.Visible=false;pin.Parent=gui
+ local pinFace=Flat.new('Frame',pin,{Name='Face',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(T.PIN,T.PIN),BackgroundColor3=Flat.VIVID.go})
+ Flat.round(pinFace,'pill');Flat.hairline(pinFace,2,INK,.15)
+ local pinMark=Flat.new('Frame',pinFace,{Name='Mark',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(T.PIN,T.PIN)})
+ for _,side in ipairs({-1,1}) do
+  -- (two round-ended bars meeting at the bottom: a V that points down)
+  Flat.round(Flat.new('Frame',pinMark,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,side*5.2,.5,2),Size=UDim2.fromOffset(17,5.5),
+   Rotation=-side*45,BackgroundColor3=WHITE}),'pill')
+ end
+
+ -- A card: a pale rounded block with a hairline, in a CanvasGroup a little
+ -- larger than it (its edge is not cut), so it comes and goes as one.
+ local function card(name: string,top: number)
+  local group=Instance.new('CanvasGroup');group.Name=name;group.BackgroundTransparency=1;group.GroupTransparency=1;group.Visible=false
+  group.AnchorPoint=Vector2.new(.5,0);group.Parent=gui
+  local face=Flat.new('Frame',group,{Name='Face',Position=UDim2.fromOffset(6,top),Size=UDim2.new(1,-12,1,-top-6),BackgroundColor3=PALE})
+  Flat.round(face,20);Flat.hairline(face,1.5,INK,.7)
+  return {group=group,face=face,shown=0,want=false}
+ end
+ local step: any=nil
+ local pressed: {[string]: number}={}
+ local beatSentAt=0
+ -- OK on a card: its beat goes to the server (and again every second until
+ -- the step moves on: a beat that came too soon is not lost).
+ local function press(beat: string)
+  local info=type(step)=='number' and T.STEPS[step]
+  if not info or info.beat~=beat or pressed[beat] then return end
+  pressed[beat]=os.clock();beatSentAt=0
+  if GS.SelectedObject and GS.SelectedObject:IsDescendantOf(gui) then GS.SelectedObject=nil end
+ end
+ -- The drone's card: a short leader up to the drone (the prompts' leader),
+ -- its name, a line, OK.
+ local LEAD=16
+ local say=card('Say',LEAD)
+ say.group.Size=UDim2.fromOffset(T.CARD_W+12,LEAD+146+6)
+ say.scale=Flat.new('UIScale',say.group,{})
+ say.lead=Flat.new('Frame',say.group,{Name='Leader',BackgroundColor3=INK,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,5),Size=UDim2.fromOffset(2,LEAD-5)})
+ say.foot=Flat.new('Frame',say.group,{Name='Foot',BackgroundColor3=INK,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,0),Size=UDim2.fromOffset(6,6)})
+ Flat.round(say.foot,'pill')
+ say.title=Flat.text(say.face,'',26,INK,{Name='Title',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,14),Size=UDim2.new(1,0,0,32)})
+ say.sub=Flat.text(say.face,'',20,Flat.MUTED,{Name='Sub',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,46),Size=UDim2.new(1,-16,0,26)})
+ say.ok=Flat.button(say.face,{text='OK',textSize=22,size=UDim2.fromOffset(T.CARD_W-32,48),mesh='mint',font=Flat.HEAVY,onClick=function() press('drone') end})
+ say.ok.root.Name='OK';say.ok.root.Position=UDim2.fromOffset(16,82)
+ say.ok.set('OK',nil,Flat.ON_MESH.mint,true)
+ -- The mission's card, under the bag bar: a tiny MISSION, the mission, how
+ -- to do it right now, and OK while it is being given.
+ local mission=card('Mission',6)
+ mission.w,mission.h=260,142
+ mission.cap=Flat.text(mission.face,'MISSION',Flat.SIZE.tiny,Flat.TAG_INK.gold,{Name='Caption',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,
+  Position=UDim2.fromOffset(0,8),Size=UDim2.new(1,0,0,12)})
+ mission.title=Flat.text(mission.face,'',24,INK,{Name='Title',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,20),Size=UDim2.new(1,0,0,30)})
+ mission.sub=Flat.text(mission.face,'',20,Flat.MUTED,{Name='Sub',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,50),Size=UDim2.new(1,0,0,24)})
+ mission.ok=Flat.button(mission.face,{text='OK',textSize=22,size=UDim2.fromOffset(200,44),mesh='mint',font=Flat.HEAVY,onClick=function() press('mission') end})
+ mission.ok.root.Name='OK';mission.ok.root.AnchorPoint=Vector2.new(.5,0);mission.ok.root.Position=UDim2.new(.5,0,0,84)
+ mission.ok.set('OK',nil,Flat.ON_MESH.mint,true)
+ mission.face.ClipsDescendants=true
+ -- (Enter presses the card's OK; a pad's A does through its selection.)
+ UIS.InputBegan:Connect(function(input)
+  if input.KeyCode~=Enum.KeyCode.Return and input.KeyCode~=Enum.KeyCode.KeypadEnter then return end
+  if UIS:GetFocusedTextBox() then return end
+  if say.shown>.6 then press('drone') elseif mission.shown>.6 and step==2 then press('mission') end
+ end)
 
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
- local function ground(at: Vector3): Vector3
+ -- The ground's height under a point at about your height (your feet's, where
+ -- there is none: over the gap between two decks).
+ local function groundY(at: Vector3): number
   params.FilterDescendantsInstances={folder,player.Character}
-  local hit=workspace:Raycast(at+Vector3.new(0,40,0),Vector3.new(0,-120,0),params)
-  return hit and hit.Position or at
+  local hit=workspace:Raycast(at+Vector3.new(0,14,0),Vector3.new(0,-70,0),params)
+  return hit and hit.Position.Y or at.Y-3
  end
  local function plotCenter(): Vector3?
   local index=player:GetAttribute('MA_Plot')
@@ -194,7 +245,7 @@ function T.new(o: any)
    local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
    if hr and dig.inSky(hr.Position.Y) then return Vector3.new(0,dig.STATION.y,0) end
    -- (Playtest, Dec 6: you land on the grey slab, which is never dug, and
-   -- nothing said to walk off it. On it, the arrow leads just past its edge,
+   -- nothing said to walk off it. On it, the way leads just past its edge,
    -- out the way you face.)
    if hr and dig.neverDug(hr.Position.X,hr.Position.Z) then
     local look=hr.CFrame.LookVector
@@ -233,9 +284,10 @@ function T.new(o: any)
    return nil
   end)
  end
- local function kioskOf(b): Instance?
-  return b.kiosk and find('kiosk:'..b.kiosk,function() return world:FindFirstChild(b.kiosk,true) end) or nil
+ local function model(name: string?): Instance?
+  return name and find('kiosk:'..name,function() return world:FindFirstChild(name,true) end) or nil
  end
+ local function kioskOf(b): Instance? return model(b.kiosk) end
  local function stationSpot(interaction: string): Vector3?
   local part=station(interaction)
   return part and part.Position or nil
@@ -250,13 +302,15 @@ function T.new(o: any)
   local out={}
   local st=station(b.interaction)
   if st and st.Transparency<1 then table.insert(out,st) end
-  local kiosk=kioskOf(b)
-  if kiosk then for _,d in ipairs(kiosk:GetDescendants()) do if d:IsA('BasePart') and d.Transparency<1 then table.insert(out,d) end end end
+  for _,name in ipairs({b.kiosk or false,b.also or false}) do
+   local kiosk=name and model(name)
+   if kiosk then for _,d in ipairs(kiosk:GetDescendants()) do if d:IsA('BasePart') and d.Transparency<1 then table.insert(out,d) end end end
+  end
   return out,st
  end
  local function grey(c: Color3): Color3
   local l=c.R*.3+c.G*.59+c.B*.11
-  return Color3.new(l,l,l):Lerp(T.GREY,.55)
+  return Color3.new(l,l,l):Lerp(T.GREY,T.GREY_MIX)
  end
  -- Every prompt on a station, by its Interaction: one look through the world
  -- for all of them, again at most every ten seconds.
@@ -302,7 +356,9 @@ function T.new(o: any)
   end
   -- (Dec 6: there are two sell counters, the sky one and the ground one, and
   -- only the first found was shut: every station of this kind, by its prompt.)
-  for _,d in ipairs(promptsOf(b.interaction)) do if d.Parent then d.Enabled=not on end end
+  if not b.ownPrompts then
+   for _,d in ipairs(promptsOf(b.interaction)) do if d.Parent then d.Enabled=not on end end
+  end
   -- (A shop's sign: the cores it needs show only while it is shut.)
   local gate=(b.store or b.lab) and st and st:FindFirstChild('StoreTitle') and st.StoreTitle:FindFirstChild('Gate')
   if gate then gate.Visible=on end
@@ -312,13 +368,25 @@ function T.new(o: any)
   -- (A kiosk that loads later is caught by the next sweep.)
   shut[b.interaction]=on and #parts>0 or nil
  end
- local highlight=Instance.new('Highlight');highlight.Name='IntroGlow';highlight.FillColor=T.GLOW;highlight.OutlineColor=T.GLOW
- highlight.DepthMode=Enum.HighlightDepthMode.Occluded;highlight.Enabled=false;highlight.Parent=folder
+ -- The building you need now: a thin white outline, and from far off the
+ -- faintest white over it, breathing (no gold wash: its colours coming back
+ -- among the grey ones are what picks it out).
+ local glow=Instance.new('Highlight');glow.Name='IntroOutline';glow.FillColor=WHITE;glow.OutlineColor=WHITE
+ glow.FillTransparency=1;glow.DepthMode=Enum.HighlightDepthMode.Occluded;glow.Enabled=false;glow.Parent=folder
+ -- Your drone as it comes: white all over, seen through anything.
+ local droneLight=Instance.new('Highlight');droneLight.Name='IntroDrone';droneLight.FillColor=WHITE;droneLight.OutlineColor=WHITE
+ droneLight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop;droneLight.Enabled=false;droneLight.Parent=folder
+ -- The names the intro has opened ('Sell', 'Stock', ...): a board over
+ -- anything else is not shown while it runs ("all buildins have no titles").
+ local introOn=false
+ local named: {[string]: boolean}={}
  local function sweep()
   local now=player:GetAttribute('MA_Tutorial')
   local stepNow=type(now)=='number' and now or nil
+  introOn=stepNow~=nil
   for _,b in ipairs(T.BUILDINGS) do
    local closed=stepNow~=nil and stepNow<b.opens
+   named[b.interaction]=not closed
    -- (Cores not published yet: leave a shop as it is.)
    local cores=player:GetAttribute('MA_Drones')
    if b.store and type(cores)=='number' and not Shops.storeOpen(b.store,cores) then closed=true end
@@ -336,18 +404,21 @@ function T.new(o: any)
   for _,d in ipairs(promptsOf('Merge')) do
    if d.Parent and d.Enabled~=merge then d.Enabled=merge end
   end
-  -- The one you need now glows.
+  -- The one you need now is outlined (on the ground, the sell station there).
   local info=stepNow and T.STEPS[stepNow]
-  local want=info and info.target~='field' and info.target
+  local want=info and info.target~='field' and info.target~='none' and info.target
   local adornee=nil
   if want then
+   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+   local dig=DigCubeView and DigCubeView.DigCube
+   local down=hr and dig and not dig.inSky(hr.Position.Y)
    for _,b in ipairs(T.BUILDINGS) do
     if b.interaction==want then
-     adornee=kioskOf(b) or station(want)
+     adornee=(down and model(b.also)) or kioskOf(b) or station(want)
     end
    end
   end
-  highlight.Adornee=adornee;highlight.Enabled=adornee~=nil
+  glow.Adornee=adornee;glow.Enabled=adornee~=nil
  end
  player:GetAttributeChangedSignal('MA_Tutorial'):Connect(sweep)
  player:GetAttributeChangedSignal('MA_Drones'):Connect(function() pcall(sweep) end)
@@ -355,209 +426,140 @@ function T.new(o: any)
  player:GetAttributeChangedSignal('MA_Opened'):Connect(function() pcall(sweep) end)
  player:GetAttributeChangedSignal('MA_Rings'):Connect(function() pcall(sweep) end)
  task.spawn(function() while folder.Parent do pcall(sweep);task.wait(1.5) end end)
- local function setArrow(on: boolean)
-  for _,c in ipairs(chevrons) do c.model.Parent=on and folder or nil end
-  marker.model.Parent=on and folder or nil
-  beam.Enabled=on
- end
 
- -- Your money (the profile's wallet), for the balance step's words.
- local function balance(): number?
-  local raw=player:GetAttribute('MA_Profile')
-  if type(raw)~='string' or raw=='' then return nil end
-  local ok,p=pcall(function() return game:GetService('HttpService'):JSONDecode(raw) end)
-  local w=ok and type(p)=='table' and p.run and p.run.wallet
-  return w and tonumber(w.Quartz) or nil
- end
- -- The balance step's pointer: a gold chevron beside the HUD's money,
- -- nudging at it (a screen of its own, over the HUD).
- local pointGui=Instance.new('ScreenGui');pointGui.Name='TutorialPointer';pointGui.ResetOnSpawn=false;pointGui.DisplayOrder=13
- pointGui.Enabled=false;pointGui.Parent=player:WaitForChild('PlayerGui')
- local pointer=Instance.new('Frame');pointer.Name='Pointer';pointer.BackgroundTransparency=1;pointer.AnchorPoint=Vector2.new(0,.5)
- pointer.Size=UDim2.fromOffset(26,32);pointer.Parent=pointGui
- for i,rot in ipairs({-40,40}) do
-  local bar=Instance.new('Frame');bar.BorderSizePixel=0;bar.BackgroundColor3=T.COLOR;bar.AnchorPoint=Vector2.new(.5,.5)
-  bar.Size=UDim2.fromOffset(22,7);bar.Rotation=rot;bar.Position=UDim2.new(.5,0,.5,(i==1 and -1 or 1)*7);bar.Parent=pointer
-  Instance.new('UICorner',bar).CornerRadius=UDim.new(1,0)
- end
- local function moneyLabel(): GuiObject?
-  local hud=player.PlayerGui:FindFirstChild('MiningAwayHUD')
-  local row=hud and hud:FindFirstChild('Wallet_Money',true)
-  local value=row and row:FindFirstChild('Balance')
-  return value and value:IsA('TextLabel') and value or nil
- end
- local step=nil
- local clock=0
- -- Where the drone is on screen, on the intro's first step: the line goes
- -- under it (T.BESIDE), so the words never cover what they name.
+ -- Your drone's body (its hull's ball), for the card and the light.
  local droneModel: Model?=nil
  local droneLookAt=0
- local droneAt: Vector2?=nil
- local function besideDrone(): Vector2?
-  local cam=workspace.CurrentCamera
-  if not cam then return nil end
+ local function droneBody(): BasePart?
   local t=os.clock()
-  if (not droneModel or not droneModel.Parent) and t-droneLookAt>.5 then
+  if (not droneModel or not droneModel.Parent) and t-droneLookAt>.3 then
    droneLookAt=t;droneModel=nil
-   local folder=o.localFX and o.localFX:FindFirstChild('HelperDrones')
-   if folder then
-    for _,m in ipairs(folder:GetChildren()) do
-     if m:IsA('Model') and m:GetAttribute('Owner')==player.UserId then droneModel=m;break end
+   local helpers=o.localFX and o.localFX:FindFirstChild('HelperDrones')
+   if helpers then
+    for _,m in ipairs(helpers:GetChildren()) do
+     if m:IsA('Model') and m:GetAttribute('Owner')==player.UserId then
+      -- (a tester starting over may have helpers out: the bare one first)
+      if not droneModel or string.find(m.Name,'Bare',1,true) then droneModel=m end
+     end
     end
    end
   end
   local hull=droneModel and droneModel:FindFirstChild('Hull')
   local body=hull and hull:IsA('Model') and hull.PrimaryPart
-  if not body then droneAt=nil;return nil end
-  local at,onScreen=cam:WorldToScreenPoint(body.Position)
-  if not onScreen then droneAt=nil;return nil end
-  local size=gui.AbsoluteSize
-  local half=box.AbsoluteSize.X*.5
-  local want=Vector2.new(math.clamp(at.X,half+T.MARGIN,math.max(half+T.MARGIN,size.X-half-T.MARGIN)),
-   math.clamp(at.Y+T.BESIDE,T.MARGIN,math.max(T.MARGIN,size.Y-box.AbsoluteSize.Y-T.MARGIN)))
-  droneAt=droneAt and droneAt:Lerp(want,.25) or want
-  return droneAt
+  return body or nil
  end
- -- The beats (scene.introBeat): 'arrive' once the title is gone at step 1,
- -- then each beat step's own when it has been up T.BEAT seconds, sent again
- -- now and then until the server moves on.
- local arrived=false
- local beatStep,beatAt,beatSentAt=nil,0,0
- local shownTravel: string?=nil
- local shownStep: any=nil
- local saidAt=os.clock()
- local said=''
- local wasGone=false
- local spent=false -- (the line has been seen for its whole hold and left)
- local droppedStep: any=nil -- (the step whose line last dropped in)
- local arrivedAt,droneSeen=0,false -- (step 1: when the title went, and whether the drone has been in view)
- local refreshedAt=0
- local there=false -- (at the arrow's end: T.LINE_HOLD's note)
- local function refresh()
-  step=player:GetAttribute('MA_Tutorial')
-  local info=type(step)=='number' and T.STEPS[step]
-  -- not over the title screen (it showed on top of PLAY)
-  -- (info is false, not nil, once the tutorial is done: `info~=nil` kept
-  -- the last step's strip on screen for good.)
-  gui.Enabled=info and player:GetAttribute('MA_TitleUp')~=true and not (step==1 and not droneSeen) or false
-  if not info then setArrow(false);return end
-  if shownTravel then return end
-  -- (The words are worked out first and set once: step 2 used to set the
-  -- step's own words and then the balance over them on every refresh.)
-  local text,subText=info.text,info.sub or ''
-  if step==2 then
-   -- (the balance as it is: a tester starting the intro over may hold some)
-   local money=balance()
-   if money then text='Your balance: '..Flat.money(money) end
-  end
-  if step==3 then
-   -- (Agent playtest, Dec 9: "Go down to the planet · Fill your bag to 40 · 0%"
-   -- was said while you fell, faded three seconds after you landed and never
-   -- came back, and the HUD's own "Dig with the pickaxe" and "Face rock to
-   -- vacuum it" stay quiet during the intro: on the field nothing said how
-   -- rock gets into the bag, and the count was never seen. The words now
-   -- follow where you are, and on the field they carry the count, so each
-   -- rock picked up says the line again.)
-   local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
-   local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
-   local goal=math.max(1,math.ceil(cap*T.FILL))
-   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
-   local dig=DigCubeView and DigCubeView.DigCube
-   local up=hr and dig and dig.HUB_GROUND_R<=0 and dig.inSky(hr.Position.Y)
-   if cap<=0 then
-   elseif player:GetAttribute('MA_Digging')==true then
-    text=string.format('Fill your bag  %d/%d',math.min(units,goal),goal);subText=T.DIG_HOW
-   elseif not up then
-    text='Walk out to the rock';subText=string.format('Follow the arrow  ·  fill your bag to %d',goal)
-   else
-    subText=string.format('Mine rock to fill your bag to %d',goal)
-   end
-  end
-  if label.Text~=text or sub.Text~=subText then
-   label.Text=text;sub.Text=subText
-   -- (A new step drops in from a little above.)
-   -- (not the drone's step: that line goes where the drone is)
-   if step~=1 and step~=droppedStep then
-    droppedStep=step
-    box.Position=UDim2.new(.5,0,0,132)
-    game:GetService('TweenService'):Create(box,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(.5,0,0,150)}):Play()
-   end
-  end
+ -- The HUD's bag bar, which the mission hangs under.
+ local bagBar: GuiObject?=nil
+ local function bag(): GuiObject?
+  if bagBar and bagBar.Parent then return bagBar end
+  local hud=player.PlayerGui:FindFirstChild('MiningAwayHUD')
+  local top=hud and hud:FindFirstChild('BagTop',true)
+  local bar=top and (top:FindFirstChild('BagBar',true) or top)
+  bagBar=bar and bar:IsA('GuiObject') and bar or nil
+  return bagBar
  end
- player:GetAttributeChangedSignal('MA_Tutorial'):Connect(refresh)
- player:GetAttributeChangedSignal('MA_Digging'):Connect(function() if step==3 then refresh() end end)
- player:GetAttributeChangedSignal('BackpackUnits'):Connect(function() if step==3 then refresh() end end)
- player:GetAttributeChangedSignal('MA_TitleUp'):Connect(refresh)
- refresh()
+ -- A card's coming and going: it fades, and `rise` px of a drop into place.
+ local function showCard(c,dt: number)
+  c.shown+=((c.want and 1 or 0)-c.shown)*math.min(1,dt*(c.want and 9 or 14))
+  if not c.want and c.shown<.02 then c.shown=0 end
+  c.group.Visible=c.shown>0
+  c.group.GroupTransparency=1-c.shown
+ end
 
+ local clock=0
+ local arrived,arrivedAt,droneNear=false,0,false
+ local droneGlow=0
+ local sayAt: Vector2?=nil
+ local stepAt=os.clock()      -- when this step began
+ local subAt=os.clock()       -- when the mission's second line last changed (or was said again)
+ local spent=false            -- it has been up for its whole hold and folded away
+ local there=false            -- at the way's end
+ local guide=0                -- the way's dots and pin, 0..1
+ local pinAt: Vector2?=nil
+ local lastTarget: Vector3?=nil
  RunService.RenderStepped:Connect(function(dt)
-  local info=type(step)=='number' and T.STEPS[step]
+  local now=os.clock()
+  clock+=dt
+  local raw=player:GetAttribute('MA_Tutorial')
+  if raw~=step then step=raw;pressed={};stepAt=now;subAt=now;spent=false end
+  local info=type(step)=='number' and T.STEPS[step] or nil
   local titleUp=player:GetAttribute('MA_TitleUp')==true
-  if step~=1 then arrived=false end
+  local cam=workspace.CurrentCamera
+  local vp=cam and cam.ViewportSize or Vector2.new(1280,720)
+  local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+  local shopOpen=(o.shopOpen and o.shopOpen()) and true or false
+  local dig=DigCubeView and DigCubeView.DigCube
+
+  -- 1: the title goes, the drone is sent for ('arrive'), and its card waits
+  -- for it to reach you.
+  if step~=1 then arrived=false;droneNear=false end
   if step==1 and not titleUp and not arrived then
-   arrived=true;arrivedAt=os.clock();droneSeen=false
+   arrived=true;arrivedAt=now;droneNear=false
    if o.send then o.send('IntroBeat',{beat='arrive'}) end
   end
-  -- (Step 1 waits for its drone: T.DRONE_WAIT.)
-  local beside=step==1 and besideDrone() or nil
-  if step==1 and arrived and not droneSeen and (beside or os.clock()-arrivedAt>=T.DRONE_WAIT) then droneSeen=true end
-  local waiting=step==1 and not droneSeen
-  if info and info.beat and not titleUp and not waiting then
-   if beatStep~=step then beatStep=step;beatAt=os.clock() end
-   local t=os.clock()
-   if t-beatAt>=T.BEAT and t-beatSentAt>=1.5 and o.send then beatSentAt=t;o.send('IntroBeat',{beat=info.beat}) end
-  elseif not (info and info.beat) then beatStep=nil end
-  -- The balance pointer, beside the money while that step is up.
-  local money=info and info.target=='balance' and not titleUp and moneyLabel()
-  if money and money.AbsoluteSize.X>0 then
-   local hud=money:FindFirstAncestorOfClass('ScreenGui')
-   pointGui.IgnoreGuiInset=hud~=nil and hud.IgnoreGuiInset or false
-   local x=money.AbsolutePosition.X+math.min(money.TextBounds.X,money.AbsoluteSize.X)+18+math.abs(math.sin(os.clock()*5))*10
-   pointer.Position=UDim2.fromOffset(math.floor(x),math.floor(money.AbsolutePosition.Y+money.AbsoluteSize.Y/2))
-   pointGui.Enabled=true
-  elseif pointGui.Enabled then pointGui.Enabled=false end
-  -- (Not over an open shop: its line lay across the Shield Shop's map.)
-  -- (Blind playtest, Dec 5: the sale's number, its count and the next step's
-  -- line landed on each other. The line waits for the sale: SaleView.)
-  local selling=os.clock()<(tonumber(player:GetAttribute('MA_SaleUntil')) or 0)
-  local want=(info and player:GetAttribute('MA_TitleUp')~=true and not selling and not waiting and not (o.shopOpen and o.shopOpen())) and true or false
-  -- (Step 3's words follow where you are, TutorialView refresh: looked at
-  -- again now and then, as landing changes nothing it listens to.)
-  if step==3 and not shownTravel and os.clock()-refreshedAt>.25 then refreshedAt=os.clock();refresh() end
-  -- (the line's own time: from when its words last changed, counted only while it can be seen)
-  if label.Text~=said then said=label.Text;saidAt=os.clock();spent=false end
-  -- (Playtest, Dec 6: "Hold E at the teleport pad · Buy your first drone"
-  -- came during the sale, had 2 s left when it ended and was never read.
-  -- While something hides a line it has not finished saying, its time waits.)
-  if not want and not spent then saidAt=math.max(saidAt,os.clock()-1) end
-  local gone=math.clamp((os.clock()-saidAt-T.LINE_HOLD)/.45,0,1)
-  if gone>=1 then spent=true end
-  -- (It rises a little and fades: it never reaches the bars over it.)
-  if step~=1 then droneAt=nil end
-  if beside then box.Position=UDim2.fromOffset(beside.X,beside.Y-24*gone);box.GroupTransparency=gone;wasGone=gone>0
-  elseif gone>0 then box.Position=UDim2.new(.5,0,0,150-24*gone);box.GroupTransparency=gone;wasGone=true
-  elseif wasGone or step==1 then wasGone=false;box.Position=UDim2.new(.5,0,0,150);box.GroupTransparency=0 end
-  if gone>=1 then want=false end
-  if gui.Enabled~=want then gui.Enabled=want end
-  local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+  local body=(step==1 or droneGlow>.01) and droneBody() or nil
+  if step==1 and arrived and not droneNear then
+   if (body and hr and (body.Position-hr.Position).Magnitude<T.DRONE_NEAR) or now-arrivedAt>=T.DRONE_WAIT then droneNear=true end
+  end
+  -- (An OK pressed: its beat, until the server moves the step on.)
+  if info and info.beat and pressed[info.beat] and now-beatSentAt>=1 and o.send then
+   beatSentAt=now;o.send('IntroBeat',{beat=info.beat})
+  end
+  -- The drone's light: on as soon as there is a drone, off once you have met.
+  local lit=(step==1 and body~=nil and not pressed.drone) and 1 or 0
+  droneGlow+=(lit-droneGlow)*math.min(1,dt*(lit>droneGlow and 10 or 2.2))
+  if droneGlow>.01 and droneModel and droneModel.Parent then
+   droneLight.Adornee=droneModel;droneLight.Enabled=true
+   droneLight.FillTransparency=1-droneGlow*(.74+.1*math.sin(clock*3))
+   droneLight.OutlineTransparency=1-droneGlow
+  elseif droneLight.Enabled then droneLight.Enabled=false;droneLight.Adornee=nil end
+
+  -- The drone's card, under the drone wherever it is on the screen.
+  say.want=step==1 and droneNear and not pressed.drone and not titleUp
+  if say.want and say.title.Text~=T.STEPS[1].text then say.title.Text=T.STEPS[1].text;say.sub.Text=T.STEPS[1].sub end
+  local wasUp=say.shown>0
+  showCard(say,dt)
+  if say.shown>0 then
+   local fit=math.clamp(math.min(vp.X/900,vp.Y/560),.72,1)
+   say.scale.Scale=fit*(.92+.08*say.shown)
+   local w,h=(T.CARD_W+12)*fit,(LEAD+152)*fit
+   local at=Vector2.new(vp.X/2,vp.Y*.56)
+   local tied=false
+   if body and cam then
+    local v=cam:WorldToViewportPoint(body.Position)
+    if v.Z>0 and v.X>0 and v.X<vp.X and v.Y>-40 and v.Y<vp.Y then
+     local r=body.Size.X*.5*vp.Y/(2*v.Z*math.tan(math.rad(cam.FieldOfView)*.5))
+     at=Vector2.new(v.X,v.Y+r+6);tied=true
+    end
+   end
+   local x=math.clamp(at.X,w/2+12,math.max(w/2+12,vp.X-w/2-12))
+   local y=math.clamp(at.Y,12,math.max(12,vp.Y-h-12))
+   -- (the leader only while the card really hangs from the drone)
+   tied=tied and math.abs(x-at.X)<1 and math.abs(y-at.Y)<1
+   local goal=Vector2.new(x,y)
+   sayAt=(sayAt and wasUp) and sayAt:Lerp(goal,math.min(1,dt*14)) or goal
+   say.group.Position=UDim2.fromOffset(sayAt.X,sayAt.Y)
+   say.lead.Visible=tied;say.foot.Visible=tied
+   if say.want and not wasUp and UIS:GetLastInputType().Name:find('Gamepad') then GS.SelectedObject=say.ok.root end
+  else sayAt=nil end
+
+  -- Where the step sends you, and whether the way there changes level.
   local target: Vector3?=nil
   local travel: string?=nil
   if info and hr then
-   if info.target=='none' or info.target=='balance' then target=nil
+   if info.target=='none' then target=nil
    elseif info.target~='field' then target=stationSpot(info.target)
-   -- (out on the field already: no arrow; it comes back if you walk home)
+   -- (out on the field already: no way; it comes back if you walk home)
    elseif player:GetAttribute('MA_Digging')~=true then target=fieldSpot() end
-   -- On the ground with the station's stands to reach: the nearest pad up.
-   local dig=DigCubeView and DigCubeView.DigCube
    -- (Playtest, Dec 4: "Sell it" led to a pad and up to the station while the
    -- ground sell station stood beside you. On the ground, selling is there.)
    local groundSell=info.target=='Sell' and dig and not dig.inSky(hr.Position.Y)
     and find('groundSell',function() local g=world:FindFirstChild('GroundSell',true);return g and g:IsA('BasePart') and g or nil end)
-   -- (Its back counter, on the field side, when that is nearer: the arrow
-   -- climbed over the roof to the front one. Dec 7.)
+   -- (Its back counter, on the field side, when that is nearer. Dec 7.)
    local back=groundSell and find('groundSellBack',function() local g=world:FindFirstChild('GroundSellBack',true);return g and g:IsA('BasePart') and g or nil end)
    if back and (back.Position-hr.Position).Magnitude<(groundSell.Position-hr.Position).Magnitude then groundSell=back end
    if groundSell then target=groundSell.Position
+   -- On the ground with the station's stands to reach: the nearest pad up.
    elseif target and dig and dig.HUB_GROUND_R<=0 and dig.inSky(target.Y) and not dig.inSky(hr.Position.Y) then
     local best,bestD=nil,math.huge
     local owned=tonumber(player:GetAttribute('MA_Pads')) or 0
@@ -570,59 +572,134 @@ function T.new(o: any)
     end
     target=best and Vector3.new(best[1],dig.GROUND,best[2]) or nil
     travel='up'
-    -- (standing on it: no arrow, the column lifts you)
-   -- (only while you are still on the deck: it stayed up all the way down the fall)
+   -- (only while you are still on the deck: not all the way down the fall)
    elseif target and dig and dig.HUB_GROUND_R<=0 and info.target=='field' and hr.Position.Y>dig.STATION.y-10 then
     travel='down'
    end
   end
-  -- (Owner, Dec 4 night: "in tutorial there is no prompt to go into
-  -- teleporter!": the arrow led to the hole and to the pads, but the words
-  -- only named the step. While the way there is down the hole or up a pad,
-  -- the big line says so and the step's own words go under it.)
-  if travel~=shownTravel or (travel and step~=shownStep) then
-   shownTravel=travel;shownStep=step
-   if travel and info then
-    label.Text=T.TRAVEL[travel][1];sub.Text=T.TRAVEL[travel][2]..'  ·  '..info.text
-   else
-    label.Text='';refresh()
-   end
-  end
-  local shopOpen=o.shopOpen and o.shopOpen()
   local near=target and hr and Vector3.new(target.X-hr.Position.X,0,target.Z-hr.Position.Z).Magnitude or 0
-  -- (Reaching the arrow's end says the line again: T.LINE_HOLD.)
+  -- (Reaching the way's end says the second line again: T.LINE_HOLD.)
   local atEnd=target~=nil and hr~=nil and near<T.NEAR
-  if atEnd and not there then saidAt=os.clock();spent=false end
+  if atEnd and not there then subAt=now;spent=false end
   there=atEnd
-  -- (Not under the title either: the loading screen lifts onto a still world.)
-  if not target or not hr or shopOpen or near<T.NEAR or player:GetAttribute('MA_TitleUp')==true then
-   -- (Release playtest, Dec 9: at the sell counter the camera sat inside the
-   -- glowing kiosk and its gold fill washed out the screen. Once you are
-   -- there only its outline stays.)
-   highlight.FillTransparency=math.min(1,highlight.FillTransparency+dt*3)
-   setArrow(false);return
+
+  -- The mission, under the bag bar.
+  -- (Not over an open shop, and not across a sale: SaleView's number.)
+  local selling=now<(tonumber(player:GetAttribute('MA_SaleUntil')) or 0)
+  local giving=step==2 and not pressed.mission
+  mission.want=info~=nil and step>=2 and not titleUp and not shopOpen and not selling and (step>2 or now-stepAt>.5)
+  if info and step>=2 then
+   local text,subText=info.text,info.sub or ''
+   if step==3 then
+    -- (Agent playtest, Dec 9: on the field nothing said how rock gets into
+    -- the bag, and the count was never seen. The words follow where you are.)
+    local units=tonumber(player:GetAttribute('BackpackUnits')) or 0
+    local cap=tonumber(player:GetAttribute('BackpackCapacity')) or 0
+    local goal=math.max(1,math.ceil(cap*T.FILL))
+    if cap>0 then text=string.format('Fill the backpack  %d/%d',math.min(units,goal),goal) end
+    if travel=='down' then subText=T.TRAVEL.down
+    elseif player:GetAttribute('MA_Digging')==true then subText=T.DIG_HOW
+    elseif hr and dig and not dig.inSky(hr.Position.Y) then subText='Walk out onto the rock' end
+   elseif travel then subText=T.TRAVEL[travel] end
+   if mission.title.Text~=text then mission.title.Text=text end
+   if mission.sub.Text~=subText then mission.sub.Text=subText;subAt=now;spent=false end
   end
-  setArrow(true)
-  clock+=dt
-  highlight.FillTransparency=.55+.3*math.sin(clock*3.2)
-  local from=ground(hr.Position)+Vector3.new(0,T.LIFT,0)
-  local to=ground(target)+Vector3.new(0,T.LIFT,0)
-  local flat=Vector3.new(to.X-from.X,0,to.Z-from.Z)
-  local dir=flat.Unit
-  a0.WorldPosition=from+dir*2;a1.WorldPosition=to
-  -- chevrons slide toward the target and fade in near you, out at the end
-  local span=math.min(flat.Magnitude-4,T.CHEVRONS*T.SPACING)
-  for i,c in ipairs(chevrons) do
-   local d=((i-1)*T.SPACING+clock*T.SPEED)%(T.CHEVRONS*T.SPACING)
-   if d>span then placeChevron(c,CFrame.new(0,-500,0),1);continue end
-   local at=from+dir*(3+d)
-   local y=ground(at).Y+T.LIFT
-   local fade=math.clamp(math.min(d/6,(span-d)/6),0,1)
-   placeChevron(c,CFrame.lookAt(Vector3.new(at.X,y,at.Z),Vector3.new(at.X,y,at.Z)+dir),1-fade*.9)
+  -- (Playtest, Dec 6: a line that came during a sale was never read. While
+  -- something hides a line it has not finished saying, its time waits.)
+  if not mission.want and not spent then subAt=math.max(subAt,now-1) end
+  local gone=giving and 0 or math.clamp((now-subAt-T.LINE_HOLD)/.4,0,1)
+  if gone>=1 then spent=true end
+  showCard(mission,dt)
+  if mission.shown>0 then
+   mission.sub.TextTransparency=gone
+   mission.ok.root.Visible=giving
+   local wantH=giving and 142 or 60+24*(1-gone)
+   local wantW=math.max(giving and 248 or 150,mission.title.TextBounds.X,gone<.5 and mission.sub.TextBounds.X or 0)+44
+   local k=math.min(1,dt*12)
+   mission.w+=(wantW-mission.w)*k;mission.h+=(wantH-mission.h)*k
+   mission.group.Size=UDim2.fromOffset(math.floor(mission.w+12.5),math.floor(mission.h+12.5))
+   local bar=bag()
+   local x,y=vp.X/2,96
+   if bar and bar.AbsoluteSize.X>0 then
+    x=bar.AbsolutePosition.X+bar.AbsoluteSize.X/2-gui.AbsolutePosition.X
+    y=math.max(8,bar.AbsolutePosition.Y+bar.AbsoluteSize.Y-gui.AbsolutePosition.Y+4)
+   end
+   mission.group.Position=UDim2.fromOffset(math.floor(x+.5),math.floor(y-8*(1-mission.shown)+.5))
+   if giving and mission.want and mission.shown<.5 and UIS:GetLastInputType().Name:find('Gamepad') then GS.SelectedObject=mission.ok.root end
   end
-  -- the big one over the target, pointing down, bobbing and turning
-  local bob=math.sin(clock*3)*.8
-  placeChevron(marker,CFrame.new(to+Vector3.new(0,7+bob,0))*CFrame.Angles(0,clock*1.5,0)*CFrame.Angles(math.rad(-90),0,0),.05)
+
+  -- The way: dots along the ground from you toward the target, and the pin.
+  local leading=target~=nil and hr~=nil and not shopOpen and not titleUp and near>=T.NEAR
+  if target then lastTarget=target end
+  guide+=((leading and 1 or 0)-guide)*math.min(1,dt*(leading and 6 or 10))
+  if not leading and guide<.02 then guide=0 end
+  -- (Release playtest, Dec 9: at the counter the camera sat inside the lit
+  -- kiosk and its fill washed out the screen. The white is only from afar.)
+  if glow.Enabled then
+   local breath=.5+.5*math.sin(clock*2.4)
+   glow.FillTransparency=1-guide*(.06+.06*breath)
+   glow.OutlineTransparency=.05+.3*breath*guide
+  end
+  local to=lastTarget
+  if guide<=0 or not to or not hr or not cam then
+   if pin.Visible then pin.Visible=false;pinAt=nil end
+   for _,d in ipairs(dots) do if d.gui.Enabled then d.gui.Enabled=false;d.index=-1 end end
+   return
+  end
+  local flat=Vector3.new(hr.Position.X-to.X,0,hr.Position.Z-to.Z)
+  local total=flat.Magnitude
+  local back=total>.01 and flat.Unit or Vector3.xAxis -- from the target toward you
+  -- (The dots stand where they are and you walk along them: counted from
+  -- the target, the DOTS nearest ahead of you; a soft swell runs down them
+  -- toward the target.)
+  local reach=T.DOT_FROM+T.DOTS*T.DOT_GAP
+  local first=math.max(0,math.ceil((total-reach-T.DOT_END)/T.DOT_GAP))
+  local used={}
+  for n=0,T.DOTS-1 do
+   local i=first+n
+   local d=dots[i%T.DOTS+1]
+   local ahead=total-(T.DOT_END+i*T.DOT_GAP) -- studs from you
+   if ahead<T.DOT_FROM-1.5 then continue end
+   used[d]=true
+   local x,z=to.X+back.X*(T.DOT_END+i*T.DOT_GAP),to.Z+back.Z*(T.DOT_END+i*T.DOT_GAP)
+   if d.index~=i or now-d.at>.3 then
+    d.index=i;d.at=now
+    d.y=groundY(Vector3.new(x,hr.Position.Y,z))
+   end
+   local a=math.min(math.clamp((ahead-T.DOT_FROM+1.5)/3,0,1),math.clamp((reach-ahead)/(3*T.DOT_GAP),0,1))*guide
+   local swell=math.max(0,math.sin(clock*3.4-ahead*.3))
+   local size=T.DOT_FACE*(.62+.38*swell*swell)
+   d.face.Size=UDim2.fromScale(size,size)
+   d.face.BackgroundTransparency=1-a;d.stroke.Transparency=1-a*.85
+   d.part.CFrame=CFrame.new(x,d.y+T.LIFT,z)
+   d.gui.Enabled=a>.02
+  end
+  for _,d in ipairs(dots) do if not used[d] and d.gui.Enabled then d.gui.Enabled=false;d.index=-1 end end
+  -- The pin: over the target while that is in view; else at the screen's
+  -- edge that way, its chevron turned to point there.
+  local lift=(info and info.target~='field' and not travel) and 10 or 5
+  local v=cam:WorldToViewportPoint(to+Vector3.new(0,lift,0))
+  local centre=vp/2
+  local p=Vector2.new(v.X,v.Y)
+  if v.Z<0 then p=centre-(p-centre) end
+  local lo=Vector2.new(T.PIN_EDGE.x,T.PIN_EDGE.top)
+  local hi=Vector2.new(vp.X-T.PIN_EDGE.x,vp.Y-T.PIN_EDGE.bottom)
+  local turn=0
+  if v.Z>0 and p.X>=lo.X and p.X<=hi.X and p.Y>=lo.Y and p.Y<=hi.Y then
+   p=Vector2.new(p.X,p.Y-math.abs(math.sin(clock*2.6))*7)
+  else
+   local way=p-centre
+   if way.Magnitude<1 then way=Vector2.new(0,1) end
+   local sx=way.X>0 and (hi.X-centre.X)/way.X or way.X<0 and (lo.X-centre.X)/way.X or math.huge
+   local sy=way.Y>0 and (hi.Y-centre.Y)/way.Y or way.Y<0 and (lo.Y-centre.Y)/way.Y or math.huge
+   p=centre+way*math.min(sx,sy)
+   turn=math.deg(math.atan2(way.Y,way.X))-90
+  end
+  pinAt=pinAt and pinAt:Lerp(p,math.min(1,dt*16)) or p
+  pin.Position=UDim2.fromOffset(pinAt.X,pinAt.Y)
+  pinMark.Rotation=turn
+  pin.GroupTransparency=1-guide
+  pin.Visible=true
  end)
  -- The names that step aside (T.NAME_NEAR): every StoreTitle board on the
  -- map, each label's and outline's own transparency kept to fade from.
@@ -664,6 +741,8 @@ function T.new(o: any)
      local c=(cam.CFrame.Position-(at.Position+board.StudsOffsetWorldSpace)).Magnitude
      want=math.max(want,1-math.clamp((c-T.CAM_NEAR)/(T.CAM_FAR-T.CAM_NEAR),0,1))
     end
+    -- (The intro: only a building it has opened wears its name.)
+    if introOn and named[at:GetAttribute('Interaction') or ''] ~= true then want=1 end
    end
    if math.abs(want-rec.fade)>.01 then
     if rec.fade==0 then rec.looks=looksOf(board) end
@@ -676,7 +755,7 @@ function T.new(o: any)
    end
   end
  end)
- return {refresh=refresh,gui=gui,folder=folder}
+ return {gui=gui,folder=folder}
 end
 
 return T

@@ -957,6 +957,12 @@ end
 -- sound button, CREW and the save note grow in from their anchors and turn
 -- in from a small angle, one after another, on the film's curve.
 local INTRO={'CommandDock','InspectCrew','MuteAllSounds','SaveStatus'}
+-- The intro's steps (Server scene.tutorialTick, MA_Tutorial) that bring the
+-- HUD in: the bag bar with the mission, MUSIC once it is taken, the cash
+-- when there is rock to sell.
+HUD.INTRO_BAG=2
+HUD.INTRO_MUSIC=3
+HUD.INTRO_CASH=4
 function HUD:stepIntro(now,reduced)
  local root=self.refs.root
  if not root then return end
@@ -1078,9 +1084,13 @@ function HUD:animate(dt)
    r.resources.Visible=shown>.001
    r.resources.Position=UDim2.fromOffset(math.floor(c.x-(c.sw+c.x)*(1-shown)+.5),c.y)
    r.resources.Size=UDim2.fromOffset(math.floor(c.sw+.5),math.floor(c.sh+.5))
-   -- The bag bar drops in from the top edge on the same curve.
-   self.topBar.Visible=shown>.001
-   self.topBar.Position=UDim2.new(.5,self.topBarShift or 0,0,math.floor(barY()-(barY()+100*(self.barScale or CARD_SCALE))*(1-shown)+.5))
+   -- The bag bar drops in from the top edge on the same curve, on its own
+   -- time (self.bar: the intro brings it in with the mission).
+   local b=self.bar or c
+   local ub=now-b.at
+   local bagShown=b.want and (reduced and 1 or expoOut(ub/CARD_IN)) or (reduced and 0 or 1-expoIn(ub/CARD_OUT))
+   self.topBar.Visible=bagShown>.001
+   self.topBar.Position=UDim2.new(.5,self.topBarShift or 0,0,math.floor(barY()-(barY()+100*(self.barScale or CARD_SCALE))*(1-bagShown)+.5))
   end
   for row,a in pairs(self.rows or {}) do
    local u=now-a.at
@@ -2044,6 +2054,8 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    local on=((e.key~='tutorial' and e.key~='loadout') or tester) and not (gated and intro) and not waiting and not (self.revealing=='bay' and gated and e.key~='bay')
    -- (SHOP: only once a Robux product is made, Shops.Robux.TIERS.)
    if e.key=='shop' and not (calls and calls.shopOn and calls.shopOn()) then on=false end
+   -- (MUSIC waits for the intro's mission to be taken: HUD.INTRO_MUSIC.)
+   if e.key=='music' and type(step)=='number' and step<HUD.INTRO_MUSIC then on=false end
    e.button.root.Visible=on
    -- (Playtest, Dec 4: the two testers' buttons pushed ORDERS and its list
    -- down onto the toolbar and off the screen. They stand in a column of
@@ -2119,7 +2131,18 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  local up=hidden or Players.LocalPlayer:GetAttribute('MA_TitleUp')==true
  local card=self.card or {want=false,at=os.clock()-1}
  self.card=card
- if card.want~=(not up) then card.want=not up;card.at=os.clock() end
+ -- (Owner, Dec 10: the intro starts with "no other ui or anything ... then
+ -- the backpack ui appears and it says like mission; fill the backpack".
+ -- The bag bar comes with the mission, HUD.INTRO_BAG, and the cash when
+ -- there is something to sell, HUD.INTRO_CASH: each on its own time.)
+ local introStep=Players.LocalPlayer:GetAttribute('MA_Tutorial')
+ introStep=type(introStep)=='number' and introStep or nil
+ local cashUp=not up and not (introStep~=nil and introStep<HUD.INTRO_CASH)
+ if card.want~=cashUp then card.want=cashUp;card.at=os.clock() end
+ local bar=self.bar or {want=false,at=os.clock()-1}
+ self.bar=bar
+ local barUp=not up and not (introStep~=nil and introStep<HUD.INTRO_BAG)
+ if bar.want~=barUp then bar.want=barUp;bar.at=os.clock() end
  card.x=12;card.y=sideY;card.w=width+pad*2;card.h=height+pad*2
  -- The bar stays centred. Only if it would reach down onto the card (a
  -- narrow window that is not short) does it move right just enough to clear it.

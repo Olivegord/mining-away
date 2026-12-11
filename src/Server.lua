@@ -3767,6 +3767,12 @@ function scene.tutorialToggle(p)
   if type(profile.gear)=='table' then profile.gear.miner=nil;profile.gear.ball=nil;profile.gear.mshell=nil end
   p.tutorialDug=nil;p.tutorialSold=nil;p.tutorialDropped=nil;p.tutorialGot=nil
   p.introArrived=nil;p.introBalanceAt=nil
+  -- (It starts where a new player does: on your plot.)
+  local ch,wake=p.player.Character,scene.plotWake(p)
+  if ch and wake then
+   ch:PivotTo(wake)
+   local root=ch:FindFirstChild('HumanoidRootPart');if root then root.AssemblyLinearVelocity=Vector3.zero end
+  end
  end
  p.dirty=true;p.publishDirty=true
  p.player:SetAttribute('MA_TutorialTest',p.tutorialTest or nil)
@@ -3947,7 +3953,12 @@ end
 -- (TutorialView, action IntroBeat): 'arrive' once the title has gone (the
 -- drone comes then, so it is seen), 'drone' after its line, 'balance' after
 -- the balance's. A beat early or out of turn does nothing.
+-- (Owner, Dec 10: "completely rework the intro ... it says like this is
+-- your drone ... and then you press ok in a prompt etc. then the backpack ui
+-- appears and it says like mission; fill the backpack". Step 2 is the
+-- mission's card now, not the balance; both end on OK: 'drone', 'mission'.)
 scene.INTRO_BEAT=3
+scene.INTRO_OK=.6
 function scene.introBeat(p,payload)
  local beat=type(payload)=='table' and payload.beat
  local step=scene.introStep(p)
@@ -3958,7 +3969,7 @@ function scene.introBeat(p,payload)
   scene.introDrone(p,true)
  elseif beat=='drone' and step==1 and p.introArrived and t-p.introArrived>=scene.INTRO_BEAT then
   profile.tutorial=2;p.introBalanceAt=t;p.dirty=true;p.publishDirty=true
- elseif beat=='balance' and step==2 and t-(p.introBalanceAt or 0)>=scene.INTRO_BEAT then
+ elseif (beat=='mission' or beat=='balance') and step==2 and t-(p.introBalanceAt or 0)>=scene.INTRO_OK then
   profile.tutorial=3;p.dirty=true;p.publishDirty=true
  end
  scene.tutorialTick(p)
@@ -12042,7 +12053,9 @@ addPlayer=function(pl)
   p.characterReady=true
   scene.applyWalkSpeed(p)
   -- (After dying you wake on your own plot: scene.playerDied.)
-  local wake=p.wakeOnPlot and scene.plotWake(p) or nil
+  -- (Owner, Dec 10: the intro starts on your own bare plot, and "THEN it
+  -- directs you away from your plot into the drop zone".)
+  local wake=(p.wakeOnPlot or scene.introStep(p)==1) and scene.plotWake(p) or nil
   p.wakeOnPlot=nil
   ch:PivotTo(wake or CFrame.lookAt(spawnAt,Vector3.new(firstField.X,spawnAt.Y,firstField.Z)))
   -- (CharacterAdded comes before the engine puts the body in the world on
