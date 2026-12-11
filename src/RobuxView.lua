@@ -63,16 +63,7 @@ function V.new(o: any)
  for i,pack in ipairs(Robux.CASH) do
   local cell=Flat.new('Frame',panel,{Name=pack.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
   Flat.round(cell,R)
-  local face=Flat.plain(cell)
-  Flat.new('UIGradient',face,{Rotation=90,Color=ColorSequence.new({ColorSequenceKeypoint.new(0,GOLD:Lerp(WHITE,.3)),ColorSequenceKeypoint.new(.5,GOLD),
-   ColorSequenceKeypoint.new(1,GOLD:Lerp(PALE,.6))})})
-  for k,side in ipairs({0,1}) do
-   local dots=Flat.new('ImageLabel',cell,{Name='Halftone',BackgroundTransparency=1,Image=Flat.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
-    TileSize=UDim2.fromOffset(110,110),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.new(.5,0,0,CH-80),
-    Rotation=k==2 and 180 or 0,ImageTransparency=.5,ImageColor3=GOLD:Lerp(WHITE,.6),ZIndex=4,Active=false,Visible=false})
-   Flat.round(dots,R)
-   Flat.new('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
-  end
+  Flat.plain(cell,Flat.tint(GOLD,.16))
   Flat.text(cell,string.upper(pack.title),24,INK,{Name='PackName',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(8,10),Size=UDim2.new(1,-16,0,28),ZIndex=8})
   local mark=Flat.new('Frame',cell,{Name='Mark',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,44),Size=UDim2.fromOffset(80,66),ZIndex=6})
   coins(mark,math.min(5,i+1))

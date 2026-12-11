@@ -44,10 +44,6 @@ local function tierColor(t)
  local tier=Shops.STOCK_TIERS[t] or Shops.STOCK_TIERS[1]
  return Color3.fromRGB(tier.color[1],tier.color[2],tier.color[3])
 end
-local function fall(color)
- return ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.25)),ColorSequenceKeypoint.new(.55,color:Lerp(WHITE,.55)),
-  ColorSequenceKeypoint.new(1,PALE)})
-end
 local function clock(sec)
  sec=math.max(0,math.floor(sec))
  return string.format('%d:%02d',sec//60,sec%60)
@@ -113,15 +109,7 @@ function V.new(o: any)
   local color=tierColor(item.tier)
   local cell=Flat.new('Frame',grid,{Name=item.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
   Flat.round(cell,R)
-  local face=Flat.plain(cell)
-  Flat.new('UIGradient',face,{Rotation=90,Color=fall(color)})
-  for k,side in ipairs({0,1}) do
-   local dots=Flat.new('ImageLabel',cell,{Name='Halftone',BackgroundTransparency=1,Image=Flat.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
-    TileSize=UDim2.fromOffset(110,110),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.new(.5,0,0,CH-80),
-    Rotation=k==2 and 180 or 0,ImageTransparency=.55,ImageColor3=color:Lerp(WHITE,.5),ZIndex=4,Active=false,Visible=false})
-   Flat.round(dots,R)
-   Flat.new('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
-  end
+  Flat.plain(cell,Flat.tint(color,.28))
   local card={item=item,cell=cell,index=i}
   card.view=Bay.viewport(cell,6,{Name='View',Position=UDim2.fromOffset(10,40),Size=UDim2.new(1,-20,0,136)})
   card.name=Flat.text(cell,item.name,24,INK,{Name='Name',FontFace=Flat.HEAVY,Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-84,0,30),ZIndex=8,TextScaled=true})

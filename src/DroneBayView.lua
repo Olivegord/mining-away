@@ -359,8 +359,7 @@ function B.new(ctx)
  self.side=side
  local stage=F.new('Frame',side,{Name='Stage',Size=UDim2.fromOffset(SIDE,STAGE_H),BackgroundColor3=GREY,ZIndex=5,ClipsDescendants=true})
  F.round(stage,28) -- (Soft, Dec 7: a rounded card; Dec 10: the buy card's corner.)
- local face=F.plain(stage)
- self.stageFall=F.new('UIGradient',face,{Rotation=90})
+ F.plain(stage)
  self.stage=stage
  self.big=viewport(stage,7,{Name='Drone',Position=UDim2.fromOffset(24,12),Size=UDim2.fromOffset(SIDE-48,STAGE_H-24)});self.big.speed=.4
  self.big.aspect=(SIDE-48)/(STAGE_H-24)
@@ -514,30 +513,18 @@ local function droneName(d)
 end
 
 ------------------------------------------------------------------ cells
--- A square's face (owner, Dec 6: "make the bg color just a gradient. so
--- most cells are grey, but the bottom 3rd is the color"): the grey paper
--- mesh, its colour rising softly from the foot ("make teh gradient
--- smoother"; then "make it on the edges too ... still vertical gradient
--- too over the entire thing. so no gradient at top. but do add edges": grey
--- at the top, the colour building down the whole height, and a band of it
--- round the edges), then the depth stack, whose side
--- band takes the colour too. Again on the same square: only recoloured.
-local CELL_GREY=Color3.fromRGB(214,210,206)
 local function cellFace(F,b,color)
- -- (Dec 11: one flat quiet colour on the card; the drone in it says which.)
  if not b:FindFirstChild('Round') then F.round(b,CELL_R) end
- b.BackgroundColor3=F.CELL
+ b.BackgroundColor3=F.tint(color)
 end
 function B:cell(d,i)
  local F=self.F
  local c=self.cells[d.key]
+ local color=d.shell and self:thingColor({what='shell',kind=d.shell}) or Color3.fromRGB(226,222,216)
  if not c then
   -- A square of its shell's colour (a bare drone is pale), the drone in it,
   -- its job in black along the foot.
-  local color=d.shell and self:thingColor({what='shell',kind=d.shell}) or Color3.fromRGB(226,222,216)
   local b=F.new('TextButton',self.droneGrid,{Name=d.key,Text='',AutoButtonColor=false,BackgroundColor3=color,ZIndex=4,Selectable=false,Size=UDim2.fromOffset(CELL,CELL)})
-  -- (Owner, Dec 6: "these squares look bare ... preferably the 3d
-  -- treatment": lit face, side band, ink outline; white words.)
   cellFace(F,b,color)
   local v=viewport(b,5,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-42)})
   -- (Dec 10: 22 px; a long name, RESEARCH, closes up to fit its square.)
@@ -574,6 +561,7 @@ function B:cell(d,i)
   scale.Scale=.85
   task.delay(.025*i,function() if b.Parent then F.tween(scale,.35,{Scale=1},Enum.EasingStyle.Back) end end)
  end
+ if c.color~=color then c.color=color;cellFace(F,c.button,color) end
  c.d=d
  c.name.Text=droneName(d)
  c.button.LayoutOrder=i
@@ -1303,8 +1291,7 @@ function B:close()
  self:play('click',{level=.45,pitch=.8})
 end
 function B:stageColor(color)
- -- (Dec 11: the stage is the card's quiet cell colour, whatever stands on it.)
- self.stage.BackgroundColor3=self.F.CELL
+ self.stage.BackgroundColor3=self.F.tint(color)
 end
 -- (The Stock Shop shows the same shells: ShopView.stock.)
 B.shellModel=shell;B.viewport=viewport;B.show=show;B.turn=turn;B.rim=rim;B.vial=vial

@@ -73,6 +73,7 @@ F.SANS=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Med
 F.SANS_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 -- (Soft: the heavy face is Bold, not ExtraBold; the pictures' words are calm.)
 F.HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
+F.DISPLAY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold)
 -- Big numbers (the pictures' "83%"): light and large.
 F.LIGHT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Regular)
 -- PHONES (owner, Dec 10: "optimize all ui for phone"). A phone on its side
@@ -177,7 +178,7 @@ local function z(parent,k) return (parent and parent:IsA('GuiObject') and parent
 
 ------------------------------------------------------------------ soft
 F.LINE=1.5 -- a hairline
-F.MUTED=Color3.fromRGB(140,136,131) -- the grey of a unit or a second line
+F.MUTED=Color3.fromRGB(97,93,104) -- the grey of a unit or a second line
 F.GLASS=Color3.fromRGB(250,249,247) -- a pale chip or card over the world
 -- The soft dot (tools/soft_dot.py): white in every pixel, solid to 45% of
 -- its radius, then a smooth fade. Nine-sliced it is a blurred rounded shape.
@@ -806,7 +807,7 @@ end
 -- corner). It lies behind everything in `panel` and reaches `pad` px past
 -- it on every side; a screen's fit allows for that (F.SHEET_PAD).
 F.SHEET=Color3.fromRGB(246,242,236)
-F.CELL=Color3.fromRGB(232,226,218) -- a cell or a quiet button on the card
+F.CELL=Color3.fromRGB(230,227,225) -- a cell or a quiet button on the card
 F.SHEET_PAD=20
 function F.sheet(panel,pad)
  local old=panel:FindFirstChild('Sheet');if old then return old end
@@ -816,18 +817,26 @@ function F.sheet(panel,pad)
  F.round(s,28)
  return s
 end
--- A cell on the card: one flat quiet colour, nothing on it. Returns a
--- hidden stand-in for the mesh a cell used to wear, so old code that tints
--- it still runs.
+-- A small amount of the item's own colour on the paper. Locked items
+-- stay neutral. The model, stock and price are the only foreground layers.
+function F.tint(color,amount)
+ return color and F.SHEET:Lerp(color,amount or .24) or F.CELL
+end
 function F.plain(cell,color)
- cell.BackgroundColor3=color or F.CELL;cell.BackgroundTransparency=0
- return new('ImageLabel',cell,{Name='Mesh',BackgroundTransparency=1,ImageTransparency=1,Visible=false,Size=UDim2.fromScale(1,1),Active=false})
+ cell.BackgroundColor3=color or F.CELL
+ cell.BackgroundTransparency=0
 end
 -- A screen's name on its card: heavy ink words, nothing round them.
 function F.barText(bar,text,size,props)
  local t=F.label(bar,text,size,F.INK,{ZIndex=bar.ZIndex+3,TextXAlignment=Enum.TextXAlignment.Left})
  for k,v in pairs(props or {}) do if k~='TextColor3' then t[k]=v end end
  if t.Size.Y.Scale==1 and t.Size.Y.Offset<0 then t.Size=UDim2.new(t.Size.X.Scale,t.Size.X.Offset,1,0) end
+ if t.Name=='Title' then
+  t.FontFace=F.DISPLAY
+  t.Position=UDim2.new(t.Position.X.Scale,8,t.Position.Y.Scale,t.Position.Y.Offset)
+  t.TextScaled=true
+  new('UITextSizeConstraint',t,{MinTextSize=16,MaxTextSize=size})
+ end
  t:SetAttribute('BarText',true)
  t.TextColor3=F.INK
  for _,c in ipairs(t:GetChildren()) do if c:IsA('UIStroke') then c.Enabled=false end end
@@ -902,7 +911,7 @@ function F.button(parent,o)
   Position=o.pos or UDim2.new(),ZIndex=z(parent),Selectable=true})
  local w,h=offsetSize(b)
  F.round(b,o.radius or F.radiusFor(w,h))
- local label=F.text(b,o.text or '',o.textSize or 14,o.textColor or C.bone,{FontFace=o.font or F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=b.ZIndex+2})
+ local label=F.text(b,o.text or '',o.textSize or 14,o.textColor or F.ON_MESH[o.mesh] or C.bone,{FontFace=o.font or F.MONO_BOLD,TextXAlignment=Enum.TextXAlignment.Center,ZIndex=b.ZIndex+2})
  local _,noise=F.grain(b,0,b.ZIndex+1)
  -- Pointed at: a pale wash over the face.
  local wash=fillCorner(new('Frame',b,{Name='Hover',Size=UDim2.fromScale(1,1),BackgroundColor3=C.white,BackgroundTransparency=1,ZIndex=b.ZIndex+1,Active=false}),b)
@@ -912,24 +921,28 @@ function F.button(parent,o)
  local main=sz.X.Scale>0 or sz.Y.Scale>0 or sz.X.Offset*sz.Y.Offset>2304
  local lines=face and o.depth~=false and (o.depth or main) and F.depth(b,{pattern=o.pattern,color=F.MESH_BASE[o.mesh]}) or nil
  local self={root=b,label=label,noise=noise,color=color,enabled=true,face=face,mesh=o.mesh,lines=lines,textColor=label.TextColor3}
- local hovering=false
+ -- Stronger coloured meshes can be printed lightly on the HUD paper.
+ if face and o.paper then face.ImageTransparency=o.paper end
+ local hovering,pressed=false,false
  local function paint()
   b.BackgroundColor3=self.color
-  if face then face.Visible=self.enabled;if self.enabled then b.BackgroundColor3=F.MESH_BASE[self.mesh] or self.color end end
+  if face then face.Visible=self.enabled;if self.enabled then b.BackgroundColor3=o.paper and F.SHEET or F.MESH_BASE[self.mesh] or self.color end end
   if lines then
    lines.Visible=self.enabled
    if self.enabled and label.Text~='' then F.depthText(label) else F.depthText(label,false);label.TextColor3=self.textColor end
   end
-  wash.BackgroundTransparency=(hovering and self.enabled) and .84 or 1
+  -- Feedback sits over the mesh, which obscures the button background.
+  wash.BackgroundColor3=pressed and F.INK or C.white
+  wash.BackgroundTransparency=self.enabled and (pressed and .85 or hovering and .82 or 1) or 1
  end
  self.paint=paint
  b.MouseEnter:Connect(function() hovering=true;paint() end)
- b.MouseLeave:Connect(function() hovering=false;paint() end)
+ b.MouseLeave:Connect(function() hovering=false;pressed=false;paint() end)
  b.SelectionGained:Connect(function() hovering=true;paint() end)
  b.SelectionLost:Connect(function() hovering=false;paint() end)
- b.MouseButton1Down:Connect(function() if self.enabled then b.BackgroundColor3=b.BackgroundColor3:Lerp(C.coal,.25);wash.BackgroundTransparency=1 end end)
- b.MouseButton1Up:Connect(paint)
- b.Activated:Connect(function() paint();if o.onClick then o.onClick(self) end end)
+ b.MouseButton1Down:Connect(function() pressed=self.enabled;paint() end)
+ b.MouseButton1Up:Connect(function() pressed=false;paint() end)
+ b.Activated:Connect(function() pressed=false;paint();if o.onClick then o.onClick(self) end end)
  function self.set(text,col,textColor,enabled,mesh)
   if text then label.Text=text end
   if col then self.color=col end
@@ -1138,16 +1151,17 @@ function F.ask(gui,o)
   BackgroundTransparency=.45,ZIndex=z,Visible=false,Selectable=false})
  local box=new('TextButton',veil,{Name='Box',Text='',AutoButtonColor=false,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
   Size=UDim2.fromOffset(384,216),BackgroundColor3=PALE,ZIndex=z+1,Selectable=false})
- F.round(box,28);F.hairline(box,1.5,F.INK,.75)
+ F.round(box,28)
  local scale=new('UIScale',box,{})
- local title=F.text(box,'',30,F.INK,{Name='Title',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(12,24),Size=UDim2.new(1,-24,0,36),ZIndex=z+2,TextScaled=true})
+ local title=F.text(box,'',30,F.INK,{Name='Title',FontFace=F.DISPLAY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(12,24),Size=UDim2.new(1,-24,0,36),ZIndex=z+2,TextScaled=true})
  new('UITextSizeConstraint',title,{MaxTextSize=30,MinTextSize=18})
- local figure=F.text(box,'',44,F.INK,{Name='Figure',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,62),Size=UDim2.new(1,0,0,52),ZIndex=z+2})
+ local figure=F.text(box,'',44,F.INK,{Name='Figure',FontFace=F.HEAVY,TextScaled=true,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,62),Size=UDim2.new(1,0,0,52),ZIndex=z+2})
+ new('UITextSizeConstraint',figure,{MaxTextSize=44,MinTextSize=20})
  local self={box=box,veil=veil}
  local onYes
  function self.close() veil.Visible=false;onYes=nil end
  function self.isOpen() return veil.Visible end
- local no=F.button(box,{text='NO',textSize=20,size=UDim2.fromOffset(112,56),color=F.C.soot,font=F.HEAVY,onClick=self.close})
+ local no=F.button(box,{text='NO',textSize=20,size=UDim2.fromOffset(112,56),color=F.CELL,textColor=F.INK,font=F.HEAVY,onClick=self.close})
  no.root.Name='No';no.root.Position=UDim2.fromOffset(24,136);no.root.ZIndex=z+2;no.label.ZIndex=z+4
  local yes=F.button(box,{text='OK',textSize=24,size=UDim2.fromOffset(212,56),mesh='mint',font=F.HEAVY,onClick=function()
   local f=onYes;self.close();if f then f() end
@@ -1157,15 +1171,19 @@ function F.ask(gui,o)
  veil.Activated:Connect(self.close)
  -- figure: the big line (a price); nil for a plain question, and the card
  -- closes up. enabled=false greys the button (it still closes the card).
- function self.open(text,fig,yesText,f,enabled)
+ local function fit()
+  local v=F.view(gui)
+  scale.Scale=math.min(1.25,math.max(1,v.X-32)/384,math.max(1,v.Y-32)/box.Size.Y.Offset)
+ end
+ gui:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() if veil.Visible then fit() end end)
+ function self.open(text,fig,yesText,f,enabled,extraHeight)
   title.Text=text;figure.Text=fig or '';figure.Visible=fig~=nil
   local top=fig and 136 or 84
   no.root.Position=UDim2.fromOffset(24,top);yes.root.Position=UDim2.fromOffset(148,top)
-  box.Size=UDim2.fromOffset(384,top+80)
+  box.Size=UDim2.fromOffset(384,top+80+(extraHeight or 0))
   if enabled==false then yes.set(yesText or 'OK',F.C.stone,F.C.ash,false);onYes=nil
   else yes.set(yesText or 'OK',nil,nil,true);onYes=f end
-  local v=gui.AbsoluteSize
-  scale.Scale=math.clamp(math.min(v.X/440,v.Y/300),.6,1.25)
+  fit()
   veil.Visible=true
  end
  return self

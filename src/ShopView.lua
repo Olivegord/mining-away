@@ -407,12 +407,7 @@ function V.gear(o)
  do local x=Flat.cross(close.root,FC.bone,4);x.Position=UDim2.new(.5,0,.5,0);x.ZIndex=close.root.ZIndex+3
   for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
 
- -- The stage: the thing on a card of its colour inside an ink border, dots
- -- in from both sides (Flat.depth, repainted with the thing's colour), and
- -- beams turning behind it. (Owner, Dec 6: "the beams in the bg are super
- -- ugly if you see behind. make them a gradient where they are NOT colored
- -- in the middle -- only the ends": each is clear across the middle of the
- -- card, where the thing stands, and lit only out toward the border.)
+ -- Selected gear on its own soft tint, with the shelf below.
  local SX,SY,SW,SH=0,BAR_H+16,330,264
  local VW,VH=SW-56,SH-60
  local stage=fnew('Frame',panel,{Name='Stage',Position=UDim2.fromOffset(SX,SY),Size=UDim2.fromOffset(SW,SH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
@@ -420,24 +415,6 @@ function V.gear(o)
  local STAGE_R=28
  Flat.round(stage,STAGE_R)
  Flat.plain(stage)
- local stageFall=fnew('UIGradient',stage:FindFirstChild('Mesh'),{Rotation=90})
- local beamLayer=fnew('CanvasGroup',stage,{Name='Beams',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4,Active=false})
- Flat.round(beamLayer,STAGE_R)
- beamLayer.Visible=false -- (Dec 11: the stage is one flat quiet colour, nothing behind the thing)
- local hub=fnew('Frame',beamLayer,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.46),Size=UDim2.fromOffset(2,2)})
- do
-  local R=Random.new(4417)
-  local a=R:NextNumber(0,180)
-  local LONG=620 -- past the card's corners at every turn
-  for _=1,6 do
-   a+=30*R:NextNumber(.6,1.4)
-   local beam=fnew('Frame',hub,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(R:NextNumber(22,60),LONG),Rotation=a,BackgroundColor3=WHITE})
-   local t=R:NextNumber(.5,.7)
-   -- (Clear within about 100 px of the middle, full by 230 px out.)
-   fnew('UIGradient',beam,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,t),NumberSequenceKeypoint.new(.13,t),
-    NumberSequenceKeypoint.new(.34,1),NumberSequenceKeypoint.new(.66,1),NumberSequenceKeypoint.new(.87,t),NumberSequenceKeypoint.new(1,t)})})
-  end
- end
  local view=Bay and Bay.viewport(stage,6,{Name='Thing',Position=UDim2.fromOffset(28,16),Size=UDim2.fromOffset(VW,VH)}) or nil
  if view then view.aspect=VW/VH end
  local flash=fnew('Frame',stage,{Name='Flash',Size=UDim2.fromScale(1,1),BackgroundColor3=WHITE,BackgroundTransparency=1,ZIndex=12,Active=false})
@@ -527,7 +504,8 @@ function V.gear(o)
    local on=i==self.index
    row.tick.Visible=st=='use' or st=='own'
    row.tick.BackgroundColor3=st=='use' and GREEN or SOFT
-   row.ring.Visible=false;row.tile.BackgroundColor3=on and WHITE or Flat.CELL
+   row.tile.BackgroundColor3=on and Flat.tint(rgb(row.entry.color or {170,182,204}),.34) or Flat.CELL
+   row.ring.Visible=on
    row.tile.Position=UDim2.fromOffset(row.x,on and 0 or 10)
    row.dim.BackgroundTransparency=(st=='worse' or (st=='own')) and .55 or 1
    local price=Shops.gearPrice(row.entry,Shops.gearLevel(p,row.entry.id))
@@ -550,6 +528,7 @@ function V.gear(o)
   local level=Shops.gearLevel(p,e.id)
   local st=state(p,e)
   local color=rgb(e.color or {200,200,200})
+  stage.BackgroundColor3=Flat.tint(color)
   stageLayers.root.Visible=isPower(e)
   if isPower(e) then stageLayers.paint(Shops.gearValue(p,'depth'),e.give,st=='use' or st=='own') end
   name.Text=e.title
@@ -713,9 +692,9 @@ function V.gear(o)
   fnew('Frame',row.tick,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(8,13),Size=UDim2.fromOffset(8,3),Rotation=45,BackgroundColor3=WHITE,ZIndex=11})
   fnew('Frame',row.tick,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(14,11),Size=UDim2.fromOffset(13,3),Rotation=-50,BackgroundColor3=WHITE,ZIndex=11})
   -- The picked one: lifted, an ink ring.
-  row.ring=fnew('Frame',tile,{Name='Ring',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=12,Visible=false})
+  row.ring=fnew('Frame',tile,{Name='Ring',Position=UDim2.fromOffset(2,2),Size=UDim2.new(1,-4,1,-4),BackgroundTransparency=1,ZIndex=12,Visible=false})
   Flat.round(row.ring,18)
-  fnew('UIStroke',row.ring,{Thickness=2,Color=Flat.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+  fnew('UIStroke',row.ring,{Thickness=2,Color=Flat.INK,Transparency=.22,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
   tile.Activated:Connect(function() self:select(i) end)
   tile.SelectionGained:Connect(function() if self.index~=i then self:select(i,true) end end)
   return row
@@ -829,12 +808,6 @@ function V.gear(o)
   elseif k==Enum.KeyCode.Right or k==Enum.KeyCode.ButtonR1 then self:step(1) end
  end)
  gui:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() if gui.Enabled then layout() end end)
- -- Each frame the beams turn. The thing stands still (owner, Dec 6: "dont
- -- animate the viewports, it looks laggy").
- RS.RenderStepped:Connect(function(dt)
-  if not gui.Enabled then return end
-  hub.Rotation=(hub.Rotation+dt*6)%360
- end)
  -- Walking away closes it; a purchase the server never answered clears;
  -- an armed BUY disarms after three seconds.
  local last=0
@@ -876,7 +849,6 @@ function V.stock(o)
  local CW,CH,GAP,PAD,TOP,STAGE=216,336,16,14,112,168
  local CARD_R=24
  local WHITE=Color3.new(1,1,1)
- local DEEP=Color3.fromRGB(26,20,44)
  -- (Fourth look, owner, Dec 3: "this looks pretttttty ugly ... i dont think
  -- the outline around all text is neede. needs rarities etc. cool gradient
  -- bgs. and should have better heirarchy". What shop cards are advised to
@@ -923,8 +895,7 @@ function V.stock(o)
  local shelf=fnew('ScrollingFrame',panel,{Name='Shelf',Position=UDim2.fromOffset(0,TOP-12),BackgroundTransparency=1,BorderSizePixel=0,ZIndex=4,Visible=false,
   ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=0,CanvasSize=UDim2.new(),ElasticBehavior=Enum.ElasticBehavior.Never,Selectable=false})
  local function layout()
-  local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
-  if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
+  local v,short=Flat.view(gui)
   -- (Owner, Dec 8: every shell is on the shelf; one you have not opened is
   -- a black shape, paint. Before, a shell that needed merged cores was off
   -- the shelf until you could merge.)
@@ -942,8 +913,8 @@ function V.stock(o)
   -- (Owner, Dec 10: "optimize all ui for phone". Two rows on a phone on its
   -- side were drawn at .45. There the shelf is one row you slide along,
   -- its cards nearly twice as large, the next one showing at the edge.)
-  local _,short=Flat.view(gui)
-  v=Flat.view(gui)
+  title.TextSize=narrow and 26 or 40
+  wallet.Size=UDim2.new(0,narrow and 130 or 220,1,0);wallet.TextSize=narrow and 22 or 32
   if short then
    H=TOP+CH+12
    local k=math.min(1,(v.Y-56)/H)
@@ -961,8 +932,6 @@ function V.stock(o)
   shelf.Visible=false
   panel.Size=UDim2.fromOffset(W,H)
   scale.Scale=math.min(1,(v.X-64)/W,(v.Y-56)/H)
-  title.TextSize=narrow and 26 or 40
-  wallet.Size=UDim2.new(0,narrow and 130 or 220,1,-12);wallet.TextSize=narrow and 22 or 32
   for i,row in ipairs(list) do
    if row.cell.Parent~=panel then row.cell.Parent=panel end
    row.base=UDim2.fromOffset(((i-1)%cols)*(CW+GAP),TOP+((i-1)//cols)*(CH+GAP))
@@ -1024,13 +993,6 @@ function V.stock(o)
   local ok,err=pcall(buy,row)
   if not ok then warn('[Shell Shop] '..tostring(err));say('Could not buy: '..tostring(err):sub(1,60)) end
  end
- -- A card's fall of colour: its rarity light at the top, itself, then dark.
- local function fall(color)
-  -- (Dec 6: the card's colour is its rarity and nothing else says it, so
-  -- the colour holds most of the way down.)
-  return ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.3)),ColorSequenceKeypoint.new(.5,color),
-   ColorSequenceKeypoint.new(1,color:Lerp(PALE,.6))})
- end
  local SLATE=Color3.fromRGB(150,158,178)
  for i,line in ipairs(Shops.STOCK) do
   local tier=Shops.STOCK_TIERS[line.tier]
@@ -1039,63 +1001,12 @@ function V.stock(o)
   local cell=fnew('Frame',panel,{Name=line.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
   -- (Soft, Dec 7: a rounded card; every layer in it takes the corner.)
   Flat.round(cell,CARD_R)
-  -- (Dec 11: one flat quiet colour, nothing behind the shell.)
-  local face=Flat.plain(cell)
-  local grad=fnew('UIGradient',face,{Rotation=90,Color=fall(color)})
-  local row={line=line,cell=cell,face=face,grad=grad,color=color,spin=0,seed=i*1.7,on=true,halftones={}}
-  -- (Owner, Dec 6: "the thing holding the item viewport should have a
-  -- border, more of the patterned dot effects": an ink border round the
-  -- card, and the halftone in from both sides behind the shell, fading out
-  -- before the words.)
-  for k,side in ipairs({0,1}) do
-   local dots=fnew('ImageLabel',cell,{Name='Halftone',BackgroundTransparency=1,Image=Flat.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
-    TileSize=UDim2.fromOffset(130,130),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.fromOffset(CW/2,STAGE+72),
-    Rotation=k==2 and 180 or 0,ImageColor3=color:Lerp(WHITE,.6),ImageTransparency=.45,ZIndex=4,Active=false})
-   Flat.round(dots,CARD_R)
-   table.insert(row.halftones,dots)
-   fnew('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
-  end
-  -- (No ink border round a card, and no line of words under its name: owner,
-  -- Dec 10, of the confirm card: "no flavor text. clear heiracrhy. no weird
-  -- outline". A card is the shell, its name and its price.)
-  -- The card's own light (owner, Dec 6: "maek the bgs more instersting.
-  -- particles perharps. the beams. (no repeating pattern here)"): behind
-  -- the shell a few soft beams of light cross at it and turn slowly, and
-  -- motes drift up the card. Each card's are its own (their number, widths,
-  -- angles and pace picked from its place on the shelf), more of both the
-  -- rarer it is; nothing is tiled. A CanvasGroup holds them, since a turned
-  -- frame is not clipped by its card otherwise.
-  do
-   local R=Random.new(i*977+13)
-   local fx=fnew('CanvasGroup',cell,{Name='Life',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4,Active=false})
-   Flat.round(fx,CARD_R)
-   row.life=fx
-   local hub=fnew('Frame',fx,{Name='Beams',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(CW/2,36+STAGE/2),Size=UDim2.fromOffset(2,2)})
-   local beams=2+line.tier
-   local angle=R:NextNumber(0,180)
-   for _=1,beams do
-    angle+=180/beams*R:NextNumber(.55,1.45)
-    local beam=fnew('Frame',hub,{Name='Beam',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(R:NextNumber(8,36),620),
-     Rotation=angle,BackgroundColor3=WHITE,BorderSizePixel=0})
-    -- (Owner, Dec 6: "make them a gradient where they are NOT colored in
-    -- the middle -- only the ends": clear behind the shell, lit only out
-    -- toward the card's edges.)
-    local t=R:NextNumber(.6,.78)
-    fnew('UIGradient',beam,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,t),NumberSequenceKeypoint.new(.08,t),
-     NumberSequenceKeypoint.new(.31,1),NumberSequenceKeypoint.new(.69,1),NumberSequenceKeypoint.new(.92,t),NumberSequenceKeypoint.new(1,t)})})
-   end
-   row.beams=hub;row.beamTurn=R:NextNumber(0,360);row.beamSpeed=(R:NextNumber()<.5 and -1 or 1)*R:NextNumber(4,9)
-   row.motes={}
-   for k=1,3+line.tier*2 do
-    local size=R:NextInteger(3,7)
-    local f=fnew('Frame',fx,{Name='Mote',AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(size,size),Rotation=45,BackgroundColor3=WHITE,BorderSizePixel=0,BackgroundTransparency=1})
-    row.motes[k]={f=f,x=R:NextNumber(8,CW-8),y=R:NextNumber(0,CH),v=R:NextNumber(8,26),sway=R:NextNumber(4,14),ph=R:NextNumber(0,6.28),hz=R:NextNumber(.3,.9),a=R:NextNumber(.35,.7)}
-   end
-  end
+  Flat.plain(cell)
+  local row={line=line,cell=cell,color=color,on=true}
   -- The shell.
   if Bay then
    row.view=Bay.viewport(cell,5,{Name='Shell',Position=UDim2.fromOffset(8,36),Size=UDim2.fromOffset(CW-16,STAGE)})
-   row.view.angle=.75+i*.2
+   row.view.angle=.84
    row.view.aspect=(CW-16)/STAGE
   end
   -- (Fifth look, owner, Dec 6: "shell shop is too darn complicated. this is
@@ -1168,34 +1079,21 @@ function V.stock(o)
  -- The confirm prompt: the shell's name, its price, BUY and NO, over the
  -- dimmed cards. BUY sends the purchase; NO, a press outside or leaving
  -- the shop drops it.
- local askVeil=fnew('TextButton',gui,{Name='Confirm',Text='',AutoButtonColor=false,Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),
-  BackgroundTransparency=.45,ZIndex=30,Visible=false,Selectable=false})
- local askBox=fnew('TextButton',askVeil,{Name='Box',Text='',AutoButtonColor=false,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
-  Size=UDim2.fromOffset(384,292),BackgroundColor3=PALE,ZIndex=31,Selectable=false})
- Flat.round(askBox,28);Flat.hairline(askBox,1.5,INK,.75)
- fnew('UIScale',askBox,{})
- local askTitle=plain(askBox,'',30,INK,{Name='Title',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,24),Size=UDim2.new(1,0,0,36),ZIndex=32})
- local askPrice=plain(askBox,'',44,INK,{Name='Price',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,62),Size=UDim2.new(1,0,0,52),ZIndex=32})
+ local confirm=Flat.ask(gui)
  local asking
- local function askClose() askVeil.Visible=false;asking=nil end
- local askNo=Flat.button(askBox,{text='NO',textSize=20,size=UDim2.fromOffset(112,56),color=FC.soot,font=Flat.HEAVY,onClick=askClose})
- askNo.root.Name='No';askNo.root.Position=UDim2.fromOffset(24,136);askNo.root.ZIndex=32;askNo.label.ZIndex=34
- local askYes=Flat.button(askBox,{text='BUY',textSize=24,size=UDim2.fromOffset(212,56),mesh='mint',font=Flat.HEAVY,onClick=function()
-  local row=asking
-  askClose()
-  if not row then return end
+ local function askClose() confirm.close();asking=nil end
+ local function pay(row)
+  asking=nil
   local line=row.line
   if self.pending[line.id] then return end
   local p=o.profile();if p and balance()<Shops.stockPrice(p,line) then o.notify('Need '..Flat.money(Shops.stockPrice(p,line)-balance())..' more');return end
   if not near() then o.notify('Walk back to the shop');return end
   if o.send(line.id,Shops.stockRound(now())) then self.pending[line.id]=os.clock();row.buy.set('···');print('[Shell Shop] sent '..line.id)
   else o.notify('Still saving, try again') end
- end})
- askYes.root.Name='Yes';askYes.root.Position=UDim2.fromOffset(148,136);askYes.root.ZIndex=32;askYes.label.ZIndex=34
- askYes.set('BUY',DEEP,Flat.ON_MESH.mint,true)
+ end
  -- Or in Robux (owner, Dec 9): the gold button under the two; Roblox's own
  -- prompt confirms it.
- local askRobux=Presentation.Robux.pill(askBox,UDim2.fromOffset(336,56),function()
+ local askRobux=Presentation.Robux.pill(confirm.box,UDim2.fromOffset(336,56),function()
   local row=asking
   askClose()
   if not row or self.pending[row.line.id] then return end
@@ -1204,19 +1102,14 @@ function V.stock(o)
   else o.notify('Still saving, try again') end
  end)
  askRobux.root.Position=UDim2.fromOffset(24,208);askRobux.root.ZIndex=32
- askVeil.Activated:Connect(askClose)
  function self:ask(row,price,short)
   asking=row
-  askTitle.Text='Buy '..(row.line.title:gsub(' Shell$',''))..'?'
-  askPrice.Text=Flat.money(price)
-  if short then askYes.set('NEED '..Flat.money(price-balance()),FC.stone,FC.ash,false) else askYes.set('BUY',DEEP,Flat.ON_MESH.mint,true) end
   askRobux.show(Shops.Robux.tierFor(price),true)
-  -- No Robux button (its product not made yet): the box ends under BUY and
-  -- NO instead of leaving an empty band below them (playtest, Dec 9).
-  askBox.Size=UDim2.fromOffset(384,askRobux.root.Visible and 292 or 216)
-  askVeil.Visible=true
+  local action=short and 'NEED '..Flat.money(price-balance()) or 'BUY'
+  confirm.open('Buy '..(row.line.title:gsub(' Shell$',''))..'?',Flat.money(price),action,
+   function() pay(row) end,not short,askRobux.root.Visible and 76 or 0)
   if o.audio then o.audio:play('click') end
-  if UIS.GamepadEnabled then GS.SelectedObject=askYes.root end
+  if UIS.PreferredInput==Enum.PreferredInput.Gamepad then GS.SelectedObject=confirm.yes.root end
  end
  self.askClose=askClose
  -- The shells' models (the drone bay's): made when the shop first opens, and
@@ -1228,6 +1121,7 @@ function V.stock(o)
   for _,row in ipairs(self.rows) do
    if not row.view.model or (done and not row.modelled) then
     Bay.show(row.view,Bay.shellModel(row.line.id));row.modelled=done
+    row.view.speed=0;Bay.turn(row.view,0,.34)
     -- (Owner, Dec 6: "give all the models a black outline too". A shell
     -- not yet open is a black shape with none: paint.)
     Bay.rim(row.view,(not row.hidden) and OUTLINE_INK or nil,0)
@@ -1237,7 +1131,6 @@ function V.stock(o)
  local function flash(row,delay)
   task.delay(delay or 0,function()
    if not row.cell.Parent then return end
-   row.spin=1
    row.flash.BackgroundTransparency=.15;tween(row.flash,.6,{BackgroundTransparency=1})
   end)
  end
@@ -1256,10 +1149,7 @@ function V.stock(o)
   if row.hidden==hidden then return end
   local was=row.hidden
   row.hidden=hidden
-  local color=hidden and SHADOW or row.color
-  row.grad.Color=fall(color)
-  for _,dots in ipairs(row.halftones) do dots.Visible=false end
-  if row.life then row.life.Visible=false end
+  row.cell.BackgroundColor3=hidden and SHADOW or Flat.tint(row.color,.28)
   row.title.Visible=not hidden
   if row.view then
    row.view.vp.ImageColor3=hidden and Color3.new(0,0,0) or WHITE
@@ -1374,26 +1264,6 @@ function V.stock(o)
    if o.onVisibility then o.onVisibility() end
   end)
  end
- -- Each frame while it is open: the cards' beams turn and their motes drift.
- RS.RenderStepped:Connect(function(dt)
-  if not gui.Enabled or not Bay then return end
-  local t=os.clock()
-  for _,row in ipairs(self.rows) do
-   -- (the card's beams turn and its motes drift up)
-   row.beamTurn=(row.beamTurn+row.beamSpeed*dt)%360
-   row.beams.Rotation=row.beamTurn
-   for _,m in ipairs(row.motes) do
-    m.y-=m.v*dt
-    if m.y<-8 then m.y=CH+8;m.x=8+math.random()*(CW-16) end
-    m.f.Position=UDim2.fromOffset(m.x+math.sin(t*m.hz+m.ph)*m.sway,m.y)
-    m.f.BackgroundTransparency=1-m.a*(.6+.4*math.sin(t*m.hz*2.3+m.ph))
-   end
-   -- (The shell stands still: owner, Dec 6, "dont animate the viewports,
-   -- it looks laggy". Its tilt is set once, when it is shown.)
-   local v=row.view
-   if v.aimed~=v.model then v.aimed=v.model;v.speed=0;Bay.turn(v,0,.34) end
-  end
- end)
  veil.Activated:Connect(function()
   local m=UIS:GetMouseLocation()
   local a,s=panel.AbsolutePosition,panel.AbsoluteSize
@@ -1401,7 +1271,9 @@ function V.stock(o)
   self:close()
  end)
  UIS.InputBegan:Connect(function(input)
-  if gui.Enabled and (input.KeyCode==Enum.KeyCode.Escape or input.KeyCode==Enum.KeyCode.ButtonB) then self:close() end
+  if gui.Enabled and (input.KeyCode==Enum.KeyCode.Escape or input.KeyCode==Enum.KeyCode.ButtonB) then
+   if confirm.isOpen() then askClose() else self:close() end
+  end
  end)
  gui:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() if gui.Enabled then layout() end end)
  -- Over the kiosk: the countdown, a floating outlined word.

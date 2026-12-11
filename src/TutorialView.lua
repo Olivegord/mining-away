@@ -57,7 +57,7 @@ T.FILL=T.CELLS/5      -- step 3 ends with the bag this full (Server scene.TUTORI
 T.LINE_HOLD=7
 -- How rock gets into the bag, said on the field while the intro asks you to
 -- fill it (the hotbar's keys).
-T.DIG_HOW='Pickaxe breaks rock  ·  Vacuum picks it up'
+T.DIG_HOW='Break rock, then vacuum it up'
 -- (Agent playtest, Dec 9: "This is your drone" was said while the drone was
 -- still coming down out of view. Its card waits for the drone to be within
 -- DRONE_NEAR studs of you, or DRONE_WAIT seconds at most.)
@@ -68,6 +68,15 @@ T.FIELD_OUT=20        -- studs past the hub ground's edge the field's way leads
 T.TRAVEL={down='Press E on the glass hatch',up='Hold E on the lift pad'}
 -- (and while it is still a walk away)
 T.TRAVEL_FAR={down='Follow the dots to the hatch',up='Follow the dots to the lift pad'}
+-- Match the nearby prompt without asking a phone player for a key.
+local function instruction(text)
+ if UIS.PreferredInput==Enum.PreferredInput.KeyboardAndMouse then return text end
+ local touch=UIS.PreferredInput==Enum.PreferredInput.Touch
+ if text==T.TRAVEL.down then return touch and 'Tap Drop at the hatch' or 'Use the hatch' end
+ if text==T.TRAVEL.up then return touch and 'Hold the lift button' or 'Hold the lift prompt' end
+ if text==T.STEPS[4].sub then return touch and 'Tap Sell at the station' or 'Use the sell station' end
+ return text
+end
 T.CARD_W=320          -- px: the drone's card
 -- A building's floating name (its StoreTitle board) fades out as you come
 -- to it, gone within NAME_NEAR studs (flat) and back by NAME_FAR; at its
@@ -170,7 +179,7 @@ function T.new(o: any)
   local group=Instance.new('CanvasGroup');group.Name=name;group.BackgroundTransparency=1;group.GroupTransparency=1;group.Visible=false
   group.AnchorPoint=Vector2.new(.5,0);group.Parent=gui
   local face=Flat.new('Frame',group,{Name='Face',Position=UDim2.fromOffset(6,top),Size=UDim2.new(1,-12,1,-top-6),BackgroundColor3=PALE})
-  Flat.round(face,20);Flat.hairline(face,1.5,INK,.7)
+  Flat.round(face,20)
   return {group=group,face=face,shown=0,want=false}
  end
  local step: any=nil
@@ -210,6 +219,28 @@ function T.new(o: any)
  mission.ok.root.Name='OK';mission.ok.root.AnchorPoint=Vector2.new(.5,0);mission.ok.root.Position=UDim2.new(.5,0,0,84)
  mission.ok.set('OK',nil,Flat.ON_MESH.mint,true)
  mission.face.ClipsDescendants=true
+ -- A phone gets two short lines with the OK alongside them. Reserve the
+ -- centre for the character even while the instruction is still visible.
+ local function missionLayout(short,giving)
+  if mission.short==short and mission.giving==giving then return end
+  mission.short,mission.giving=short,giving
+  mission.cap.Visible=not short
+  local aside=short and giving and 84 or 0
+  mission.title.Size=UDim2.new(1,-24-aside,0,short and 24 or 30)
+  mission.title.Position=UDim2.fromOffset(12,short and 6 or 20)
+  mission.sub.Size=UDim2.new(1,-24-aside,0,short and 21 or 24)
+  mission.sub.Position=UDim2.fromOffset(12,short and 30 or 50)
+  mission.title.Fit.MaxTextSize=short and 20 or 24
+  mission.sub.Fit.MaxTextSize=short and 17 or 20
+  mission.ok.root.AnchorPoint=short and Vector2.new(1,.5) or Vector2.new(.5,0)
+  mission.ok.root.Position=short and UDim2.new(1,-8,.5,0) or UDim2.new(.5,0,0,84)
+  mission.ok.root.Size=short and UDim2.fromOffset(76,44) or UDim2.fromOffset(200,44)
+  mission.h=short and 58 or giving and 142 or 84
+ end
+ for _,t in ipairs({mission.title,mission.sub}) do
+  t.TextScaled=true
+  Flat.new('UITextSizeConstraint',t,{Name='Fit',MinTextSize=13,MaxTextSize=t.TextSize})
+ end
  -- (Enter presses the card's OK; a pad's A does through its selection.)
  UIS.InputBegan:Connect(function(input)
   if input.KeyCode~=Enum.KeyCode.Return and input.KeyCode~=Enum.KeyCode.KeypadEnter then return end
@@ -628,6 +659,7 @@ function T.new(o: any)
   local selling=now<(tonumber(player:GetAttribute('MA_SaleUntil')) or 0)
   local giving=step==2 and not pressed.mission
   mission.want=info~=nil and step>=2 and not titleUp and not shopOpen and not selling and (step>2 or now-stepAt>.5)
+  local short=vp.X>vp.Y and vp.Y<Flat.SHORT
   if info and step>=2 then
    local text,subText=info.text,info.sub or ''
    if step==3 then
@@ -638,11 +670,12 @@ function T.new(o: any)
     local goal=math.max(1,math.ceil(cap*T.FILL))
     -- (Blind playtest, Dec 10: "Fill the backpack 12/40" under a bag bar that
     -- read 12/100. The mission says how far it means.)
-    if cap>0 then text=string.format('Fill the backpack to %d  ·  %d/%d',goal,math.min(units,goal),goal) end
+    if cap>0 then text=string.format('Collect rock  ·  %d/%d',math.min(units,goal),goal) end
     if travel=='down' then subText=atEnd and T.TRAVEL.down or T.TRAVEL_FAR.down
     elseif player:GetAttribute('MA_Digging')==true then subText=T.DIG_HOW
     elseif hr and dig and not dig.inSky(hr.Position.Y) then subText='Walk out onto the rock' end
    elseif travel then subText=(atEnd and T.TRAVEL or T.TRAVEL_FAR)[travel] end
+   subText=instruction(subText)
    if mission.title.Text~=text then mission.title.Text=text end
    if mission.sub.Text~=subText then mission.sub.Text=subText;subAt=now;spent=false end
   end
@@ -655,17 +688,21 @@ function T.new(o: any)
   if mission.shown>0 then
    mission.sub.TextTransparency=gone
    mission.ok.root.Visible=giving
-   local wantH=giving and 142 or 60+24*(1-gone)
-   local wantW=math.max(giving and 248 or 150,mission.title.TextBounds.X,gone<.5 and mission.sub.TextBounds.X or 0)+44
+   missionLayout(short,giving)
+   local wantH=short and (36+22*(1-gone)) or giving and 142 or 60+24*(1-gone)
+   local width=gui.AbsoluteSize.X>1 and gui.AbsoluteSize.X or vp.X
+   local wantW=short and (giving and 352 or gone<1 and 310 or 268) or (giving and 352 or 388)
    local k=math.min(1,dt*12)
-   mission.w+=(wantW-mission.w)*k;mission.h+=(wantH-mission.h)*k
+   mission.w=math.min(wantW,width-28)
+   mission.h+=(wantH-mission.h)*k
    mission.group.Size=UDim2.fromOffset(math.floor(mission.w+12.5),math.floor(mission.h+12.5))
    local top,bar=bag()
-   local x,y=vp.X/2,96
+   local x,y=width/2,short and 56 or 96
    if top and bar and top.AbsoluteSize.X>0 then
     x=top.AbsolutePosition.X+top.AbsoluteSize.X/2-gui.AbsolutePosition.X
     y=math.max(8,bar.AbsolutePosition.Y+bar.AbsoluteSize.Y-gui.AbsolutePosition.Y+4)
    end
+   x=math.clamp(x,mission.w/2+8,width-mission.w/2-8)
    mission.group.Position=UDim2.fromOffset(math.floor(x+.5),math.floor(y-8*(1-mission.shown)+.5))
    if giving and mission.want and mission.shown<.5 and UIS:GetLastInputType().Name:find('Gamepad') then GS.SelectedObject=mission.ok.root end
   end
@@ -725,10 +762,12 @@ function T.new(o: any)
   local p=Vector2.new(v.X,v.Y)
   if v.Z<0 then p=centre-(p-centre) end
   -- (not under the mission's card)
-  local top=T.PIN_EDGE.top
+  local top=short and 84 or T.PIN_EDGE.top
   if mission.shown>0 then top=math.max(top,mission.group.AbsolutePosition.Y+mission.group.AbsoluteSize.Y-gui.AbsolutePosition.Y+T.PIN*.5+14) end
-  local lo=Vector2.new(T.PIN_EDGE.x,top)
-  local hi=Vector2.new(vp.X-T.PIN_EDGE.x,vp.Y-T.PIN_EDGE.bottom)
+  -- The ray must start inside its clipping rectangle. On a short phone
+  -- the old 150/110 margins could invert it and send the pin backwards.
+  local lo=Vector2.new(T.PIN_EDGE.x,math.min(top,centre.Y-8))
+  local hi=Vector2.new(vp.X-T.PIN_EDGE.x,math.max(centre.Y+8,vp.Y-(short and 72 or T.PIN_EDGE.bottom)))
   local turn=0
   if v.Z>0 and p.X>=lo.X and p.X<=hi.X and p.Y>=lo.Y and p.Y<=hi.Y then
    p=Vector2.new(p.X,p.Y-math.abs(math.sin(clock*2.6))*7)

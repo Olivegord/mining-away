@@ -45,10 +45,6 @@ local function tint(kind,ore)
  if kind=='drone' then return DRONE end
  return GOLD
 end
-local function fall(color)
- return ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.3)),ColorSequenceKeypoint.new(.5,color),
-  ColorSequenceKeypoint.new(1,color:Lerp(PALE,.6))})
-end
 local function amountText(r)
  if r.kind=='dust' then return tostring(r.amount) end
  if r.kind=='drone' then return 'DRONE' end
@@ -111,19 +107,8 @@ function V.new(o: any)
   local w=day==#Daily.DAYS and WIDE or CW
   local cell=Flat.new('Frame',panel,{Name='Day'..day,Size=UDim2.fromOffset(w,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
   Flat.round(cell,R)
-  local face=Flat.plain(cell)
-  local grad=Flat.new('UIGradient',face,{Rotation=90})
-  local card={day=day,cell=cell,face=face,grad=grad,w=w}
-  -- (The dots in from both sides, fading out before the words: Dec 6.)
-  card.dots={}
-  for k,side in ipairs({0,1}) do
-   local dots=Flat.new('ImageLabel',cell,{Name='Halftone',BackgroundTransparency=1,Image=Flat.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
-    TileSize=UDim2.fromOffset(110,110),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.new(.5,0,0,CH-60),
-    Rotation=k==2 and 180 or 0,ImageTransparency=.5,ZIndex=4,Active=false,Visible=false})
-   Flat.round(dots,R)
-   Flat.new('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
-   card.dots[k]=dots
-  end
+  Flat.plain(cell)
+  local card={day=day,cell=cell,w=w}
   card.dayLabel=Flat.text(cell,'DAY '..day,22,INK,{Name='DayWord',FontFace=Flat.HEAVY,Position=UDim2.fromOffset(16,10),Size=UDim2.new(1,-32,0,26),ZIndex=8})
   card.mark=Flat.new('Frame',cell,{Name='Mark',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,40),Size=UDim2.fromOffset(64,64),ZIndex=6})
   card.amount=Flat.text(cell,'',30,INK,{Name='Amount',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(6,112),Size=UDim2.new(1,-12,0,36),ZIndex=8,TextScaled=false})
@@ -172,14 +157,13 @@ function V.new(o: any)
     for _,c in ipairs(card.mark:GetChildren()) do c:Destroy() end
     local color=tint(r.kind,r.ore)
     if r.kind=='dust' then dust(card.mark,color) elseif r.kind=='drone' then drone(card.mark) else coin(card.mark) end
-    card.grad.Color=fall(color)
-    for _,d in ipairs(card.dots) do d.ImageColor3=color:Lerp(WHITE,.6) end
+    card.tint=Flat.tint(color,.18)
    end
    card.amount.Text=amountText(r);card.sub.Text=subText(r)
    local done=day<s.day or (day==s.day and not s.ready)
    local today=day==s.day and s.ready
    card.tick.Visible=done
-   card.cell.BackgroundColor3=today and WHITE or Flat.CELL
+   card.cell.BackgroundColor3=today and Flat.tint(Flat.VIVID.go,.32) or done and Flat.CELL or card.tint
    -- (Today's stands whole and up; done days are paled under their tick,
    -- the days to come a little.)
    card.dim.BackgroundTransparency=done and .45 or (s.ready and not today) and .7 or 1

@@ -449,22 +449,25 @@ function HUD.new(refs: any)
   self.menu=menu;self.menuR=menuR;self.menuT=menuT;self.menuButtons={};self.menuBy={}
   local function add(key: string,word: string,mesh: string,right: boolean,draw: (Frame,Color3)->any)
    local testers=key=='tutorial' or key=='loadout'
-   local b=F.button(testers and menuT or (right and menuR or menu),{size=UDim2.fromOffset(72,72),mesh=mesh,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
+   -- A light print of the dark meshes keeps the ink legible through
+   -- their entire drift. The mark and the word share a single ink.
+   local paper=({dusk=.68,aurora=.56,ember=.32,ore=.16,gold=.1,mint=.12})[mesh]
+   local b=F.button(testers and menuT or (right and menuR or menu),{size=UDim2.fromOffset(72,72),mesh=mesh,paper=paper,depth=false,color=F.MESH_BASE[mesh],onClick=function() self:menuPress(key) end})
    b.root.Name=key
-   local tone=F.ON_MESH[mesh]
-   local art=F.new('Frame',b.root,{Name='Art',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,10),Size=UDim2.fromOffset(28,24),ZIndex=b.root.ZIndex+2})
+   local tone=F.INK
+   local art=F.new('Frame',b.root,{Name='Art',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,testers and 22 or 9),Size=UDim2.fromOffset(28,24),ZIndex=b.root.ZIndex+2})
    -- (Drawn at 28 by 24 and shown larger: the mark fills the button's top.)
-   F.new('UIScale',art,{Scale=1.55})
+   F.new('UIScale',art,{Scale=testers and 1 or 1.45})
    local e={key=key,button=b,right=right,extra=draw(art,tone)}
    -- (Owner, Dec 7 later: "for the reset buttons, to show heirarchy make it
    -- bold and black".)
-   F.text(b.root,word,16,TI.ink,{FontFace=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.ExtraBold),TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-6),Size=UDim2.new(1,0,0,18),ZIndex=b.root.ZIndex+2})
+   F.text(b.root,word,16,F.INK,{FontFace=F.DISPLAY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,0,1,-6),Size=UDim2.new(1,0,0,18),ZIndex=b.root.ZIndex+2})
    -- (Open: a rule along its foot. Something to collect: a green square.)
    -- (Soft, Dec 7: a short pill under the word while open; a small round dot.)
    e.mark=F.block(b.root,tone,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-2),Size=UDim2.fromOffset(28,3),ZIndex=b.root.ZIndex+3,Visible=false})
    F.round(e.mark,'pill')
    e.dot=F.block(b.root,F.VIVID.go,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-6,0,6),Size=UDim2.fromOffset(12,12),ZIndex=b.root.ZIndex+3,Visible=false})
-   F.round(e.dot,'pill')
+   F.round(e.dot,'pill');F.hairline(e.dot,1.5,F.SHEET,.1)
    table.insert(self.menuButtons,e);self.menuBy[key]=e
   end
   add('bay','BAY','dusk',false,function(art,tone)
@@ -483,7 +486,7 @@ function HUD.new(refs: any)
   end)
   add('drones','DRONES','aurora',false,function(art,tone)
    local cube=F.block(art,tone,{Position=UDim2.fromOffset(6,10),Size=UDim2.fromOffset(16,13)});F.round(cube,4)
-   F.block(cube,Color3.fromRGB(40,200,104),{Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(8,2)})
+   F.block(cube,Color3.fromRGB(150,240,206),{Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(8,2)})
    F.block(art,tone,{Position=UDim2.fromOffset(13,6),Size=UDim2.fromOffset(2,4)})
    F.block(art,tone,{Position=UDim2.fromOffset(1,4),Size=UDim2.fromOffset(26,2)})
    return nil
@@ -529,9 +532,8 @@ function HUD.new(refs: any)
   -- buttons carry the word TEST.)
   for _,k in ipairs({'tutorial','loadout'}) do
    local root=self.menuBy[k].button.root
-   -- (A tiny tag, well inside the tile's rounded corner.)
-   local t=F.label(root,'TEST',11,V.white,{AnchorPoint=Vector2.new(0,0),Position=UDim2.fromOffset(13,8),Size=UDim2.fromOffset(34,12),TextXAlignment=Enum.TextXAlignment.Left,ZIndex=root.ZIndex+5})
-   tag(self,t,{alpha=.15})
+   F.text(root,'TEST',11,F.MUTED,{FontFace=F.HEAVY,Position=UDim2.fromOffset(0,6),Size=UDim2.fromOffset(72,12),
+    TextXAlignment=Enum.TextXAlignment.Center,ZIndex=root.ZIndex+5})
   end
  end
  self.growth=frame(refs.resources,'PrestigeProgress',C.panel);plain(self.growth)
