@@ -67,6 +67,11 @@ T.MARGIN=24
 -- and beside the Drone Bay its name ran into MERGE MACHINE's.)
 T.NAME_NEAR=14
 T.NAME_FAR=22
+-- And as the camera comes to it, gone within CAM_NEAR studs of the board
+-- and back by CAM_FAR. (Agent playtest, Dec 9: swinging the camera past
+-- the Merge Machine, its 16-stud name filled the screen.)
+T.CAM_NEAR=12
+T.CAM_FAR=20
 T.STEPS={
  {text='This is your drone',sub='You can buy it shells',target='none',beat='drone'},
  {text='Your balance: $0',sub='To make money, mine and sell rock',target='balance',beat='balance'},
@@ -645,13 +650,20 @@ function T.new(o: any)
  end)
  RunService.RenderStepped:Connect(function(dt)
   local hr=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+  local cam=workspace.CurrentCamera
   for board,rec in pairs(boards) do
    if not board.Parent then boards[board]=nil;continue end
    local at=board.Adornee or board.Parent
    local want=0
-   if hr and at and at:IsA('BasePart') then
-    local d=Vector3.new(at.Position.X-hr.Position.X,0,at.Position.Z-hr.Position.Z).Magnitude
-    want=1-math.clamp((d-T.NAME_NEAR)/(T.NAME_FAR-T.NAME_NEAR),0,1)
+   if at and at:IsA('BasePart') then
+    if hr then
+     local d=Vector3.new(at.Position.X-hr.Position.X,0,at.Position.Z-hr.Position.Z).Magnitude
+     want=1-math.clamp((d-T.NAME_NEAR)/(T.NAME_FAR-T.NAME_NEAR),0,1)
+    end
+    if cam then
+     local c=(cam.CFrame.Position-(at.Position+board.StudsOffsetWorldSpace)).Magnitude
+     want=math.max(want,1-math.clamp((c-T.CAM_NEAR)/(T.CAM_FAR-T.CAM_NEAR),0,1))
+    end
    end
    if math.abs(want-rec.fade)>.01 then
     if rec.fade==0 then rec.looks=looksOf(board) end
