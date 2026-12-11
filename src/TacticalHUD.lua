@@ -2083,7 +2083,6 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   -- jump button on a touch screen).
   self.menuT.Visible=nT>0 and not hidden and Players.LocalPlayer:GetAttribute('MA_TitleUp')~=true
   self.menuT.Size=UDim2.fromOffset(72,math.max(0,nT*80-8))
-  self.menuT.Position=UDim2.new(1,-16,1,UIS.TouchEnabled and -200 or -40)
   local mh=n*80-8
   -- The room each column has: down to the thumbstick or the jump button on
   -- a touch screen, to the screen's foot otherwise. On a short screen the
@@ -2098,6 +2097,14 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.listBesideR=view.Y-rightY-(nR*80)*rightScale<foot+150
   self.menuR.Position=UDim2.new(1,-16,0,rightY)
   self.menuTScale.Scale=rightScale
+  -- (On a short screen the testers' column, from the bottom up, stood on
+  -- the right column: there it stands beside it, from the top down.)
+  if view.Y<440 then
+   self.menuT.AnchorPoint=Vector2.new(1,0);self.menuT.Position=UDim2.new(1,-16-math.floor(80*rightScale+.5),0,rightY)
+  else
+   self.menuT.AnchorPoint=Vector2.new(1,1);self.menuT.Position=UDim2.new(1,-16,1,UIS.TouchEnabled and -200 or -40)
+  end
+  self.testersBeside=view.Y<440 and nT>0
   self.menu.Visible=not hidden
   self.menu.Position=UDim2.fromOffset(0,fixed+8);self.menu.Size=UDim2.fromOffset(width,mh)
   fixed+=mh+10
@@ -2112,7 +2119,7 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
    -- (and only while its square is there: the ladder can shut it, Dec 9)
    o.root.Visible=self.ordersOpen==true and self.menuBy.orders.button.root.Visible
    -- (Under the column; beside it, to its left, where there is no room.)
-   o.root.Position=self.listBesideR and UDim2.fromOffset(-80,0) or UDim2.fromOffset(0,nR*80)
+   o.root.Position=self.listBesideR and UDim2.fromOffset(self.testersBeside and -160 or -80,0) or UDim2.fromOffset(0,nR*80)
   end
  end
  do
