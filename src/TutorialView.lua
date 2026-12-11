@@ -40,10 +40,10 @@ local Flat=Shops.Flat
 T.NEAR=18             -- studs from the target: the way goes, you are there
 T.LIFT=.14            -- studs the dots lie over the ground
 T.DOTS=12             -- dots drawn ahead of you
-T.DOT=1.5             -- studs: a dot's part (its disc is DOT_FACE of that)
-T.DOT_FACE=.62
+T.DOT=2.4             -- studs: a dot's part (its disc is DOT_FACE of that at its fullest)
+T.DOT_FACE=.66
 T.DOT_PX=48           -- its SurfaceGui's pixels per stud
-T.DOT_GAP=3.2         -- studs between dots
+T.DOT_GAP=3.6         -- studs between dots
 T.DOT_FROM=4          -- the first dot, studs ahead of you
 T.DOT_END=5           -- the last one, studs short of the target
 T.PIN=44              -- px: the pin on the screen
@@ -129,9 +129,10 @@ function T.new(o: any)
  local INK=Flat.INK
  local folder=Instance.new('Folder');folder.Name='TutorialGuide';folder.Parent=o.localFX or workspace
 
- -- The way's dots: each a clear slab lying on the ground with a white disc
+ -- The way's dots: each a clear slab lying on the ground with a green disc
  -- drawn on its top (a SurfaceGui, so it is crisp and the same at every
- -- hour: nothing glows), thin ink edge.
+ -- hour: nothing glows), ink edge. Green is go: the pin's and the prompts'
+ -- key's. (First look, Dec 10: white discs were lost on the pale deck.)
  local dots={}
  for i=1,T.DOTS do
   local p=Instance.new('Part');p.Name='Dot';p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=false
@@ -139,9 +140,9 @@ function T.new(o: any)
   local sg=Instance.new('SurfaceGui');sg.Face=Enum.NormalId.Top;sg.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud;sg.PixelsPerStud=T.DOT_PX
   sg.LightInfluence=0;sg.ZOffset=1;sg.Enabled=false;sg.Parent=p
   local c=Instance.new('Frame');c.Name='Disc';c.AnchorPoint=Vector2.new(.5,.5);c.Position=UDim2.fromScale(.5,.5);c.Size=UDim2.fromScale(T.DOT_FACE,T.DOT_FACE)
-  c.BorderSizePixel=0;c.BackgroundColor3=WHITE;c.Parent=sg
+  c.BorderSizePixel=0;c.BackgroundColor3=Flat.VIVID.go;c.Parent=sg
   Instance.new('UICorner',c).CornerRadius=UDim.new(1,0)
-  local s=Instance.new('UIStroke');s.Color=INK;s.Thickness=3;s.Parent=c
+  local s=Instance.new('UIStroke');s.Color=INK;s.Thickness=5;s.Parent=c
   dots[i]={part=p,gui=sg,face=c,stroke=s,index=-1,y=0,at=-10}
  end
 
@@ -325,34 +326,52 @@ function T.new(o: any)
   end
   return promptList[interaction] or {}
  end
+ -- One part grey (its colour kept in IntroColor) or back in its colour.
+ local function shade(part: BasePart,on: boolean,baseY: number?)
+  local keep=part:GetAttribute('IntroColor')
+  -- (A carved body, a union, shows its pieces' own colours and ignores
+  -- Color: it wears its Color while shut, so it greys too. Seen in a muted
+  -- look, Dec 8: the shut Research, Advanced and Expert stayed in colour.)
+  local union=part:IsA('UnionOperation')
+  if on then
+   if typeof(keep)~='Color3' then
+    part:SetAttribute('IntroColor',part.Color);keep=part.Color
+    if union and not part.UsePartColor then part:SetAttribute('IntroUnion',true);part.UsePartColor=true end
+   end
+   part.Color=grey(keep)
+  elseif typeof(keep)=='Color3' then
+   part:SetAttribute('IntroColor',nil)
+   -- (Opening: the colour comes back from the bottom up, a little at a time.)
+   local delay=math.clamp((part.Position.Y-(baseY or part.Position.Y)+6)*.05,0,.8)
+   task.delay(delay,function()
+    local tween=game:GetService('TweenService'):Create(part,TweenInfo.new(1.1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Color=keep})
+    if part:GetAttribute('IntroUnion') then
+     tween.Completed:Connect(function()
+      if part:GetAttribute('IntroColor')==nil then part:SetAttribute('IntroUnion',nil);part.UsePartColor=false end
+     end)
+    end
+    tween:Play()
+   end)
+  end
+ end
+ -- (First look, Dec 10: the shut Research Station's green lamp still lit
+ -- the grey kiosks round it. A shut thing's lights are off, and its floating
+ -- words with them where `words`.)
+ local function dim(root: Instance,on: boolean,words: boolean?)
+  for _,d in ipairs(root:GetDescendants()) do
+   if d:IsA('Light') or (words and d:IsA('BillboardGui')) then
+    if on then
+     if d.Enabled then d:SetAttribute('IntroOff',true);d.Enabled=false end
+    elseif d:GetAttribute('IntroOff') then d:SetAttribute('IntroOff',nil);d.Enabled=true end
+   end
+  end
+ end
  local function setShut(b,on: boolean)
   local parts,st=partsOf(b)
-  for _,part in ipairs(parts) do
-   local keep=part:GetAttribute('IntroColor')
-   -- (A carved body, a union, shows its pieces' own colours and ignores
-   -- Color: it wears its Color while shut, so it greys too. Seen in a muted
-   -- look, Dec 8: the shut Research, Advanced and Expert stayed in colour.)
-   local union=part:IsA('UnionOperation')
-   if on then
-    if typeof(keep)~='Color3' then
-     part:SetAttribute('IntroColor',part.Color);keep=part.Color
-     if union and not part.UsePartColor then part:SetAttribute('IntroUnion',true);part.UsePartColor=true end
-    end
-    part.Color=grey(keep)
-   elseif typeof(keep)=='Color3' then
-    part:SetAttribute('IntroColor',nil)
-    -- (Opening: the colour comes back from the bottom up, a little at a time.)
-    local delay=math.clamp((part.Position.Y-(st and st.Position.Y or part.Position.Y)+6)*.05,0,.8)
-    task.delay(delay,function()
-     local tween=game:GetService('TweenService'):Create(part,TweenInfo.new(1.1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Color=keep})
-     if part:GetAttribute('IntroUnion') then
-      tween.Completed:Connect(function()
-       if part:GetAttribute('IntroColor')==nil then part:SetAttribute('IntroUnion',nil);part.UsePartColor=false end
-      end)
-     end
-     tween:Play()
-    end)
-   end
+  for _,part in ipairs(parts) do shade(part,on,st and st.Position.Y or nil) end
+  for _,name in ipairs({b.kiosk or false,b.also or false}) do
+   local kiosk=name and model(name)
+   if kiosk then dim(kiosk,on) end
   end
   -- (Dec 6: there are two sell counters, the sky one and the ground one, and
   -- only the first found was shut: every station of this kind, by its prompt.)
@@ -403,6 +422,20 @@ function T.new(o: any)
   local merge=stepNow==nil and (type(cores)~='number' or cores>=Shops.Items.MERGE_AT)
   for _,d in ipairs(promptsOf('Merge')) do
    if d.Parent and d.Enabled~=merge then d.Enabled=merge end
+  end
+  -- Your plot's displays (PlotDisplays: the ore shelf, the area table and
+  -- their words) are grey and unnamed through the intro, as the hub is: you
+  -- start on a bare plot.
+  local index=player:GetAttribute('MA_Plot')
+  local ring=world and index and find('plotRing',function() return world:FindFirstChild('PlotRing',true) end)
+  if ring then
+   for _,plot in ipairs(ring:GetChildren()) do
+    local shown=plot:GetAttribute('PlotIndex')==index and plot:FindFirstChild('Displays')
+    if shown then
+     for _,d in ipairs(shown:GetDescendants()) do if d:IsA('BasePart') and d.Transparency<1 then shade(d,introOn,nil) end end
+     dim(shown,introOn,true)
+    end
+   end
   end
   -- The one you need now is outlined (on the ground, the sell station there).
   local info=stepNow and T.STEPS[stepNow]
@@ -682,7 +715,10 @@ function T.new(o: any)
   local centre=vp/2
   local p=Vector2.new(v.X,v.Y)
   if v.Z<0 then p=centre-(p-centre) end
-  local lo=Vector2.new(T.PIN_EDGE.x,T.PIN_EDGE.top)
+  -- (not under the mission's card)
+  local top=T.PIN_EDGE.top
+  if mission.shown>0 then top=math.max(top,mission.group.AbsolutePosition.Y+mission.group.AbsoluteSize.Y-gui.AbsolutePosition.Y+T.PIN*.5+14) end
+  local lo=Vector2.new(T.PIN_EDGE.x,top)
   local hi=Vector2.new(vp.X-T.PIN_EDGE.x,vp.Y-T.PIN_EDGE.bottom)
   local turn=0
   if v.Z>0 and p.X>=lo.X and p.X<=hi.X and p.Y>=lo.Y and p.Y<=hi.Y then
