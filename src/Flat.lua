@@ -75,6 +75,52 @@ F.SANS_BOLD=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeigh
 F.HEAVY=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Bold)
 -- Big numbers (the pictures' "83%"): light and large.
 F.LIGHT=Font.new('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.Regular)
+-- PHONES (owner, Dec 10: "optimize all ui for phone"). A phone on its side
+-- is about 840 x 390 with a notch at each end and Roblox's strip across the
+-- top: some 750 x 320 to draw a sheet in. The sheets were tall (960 x 640),
+-- so they fitted at half size. Two things for every sheet:
+-- F.view(gui): the size a centred sheet may fill (the notches taken off
+-- both sides), and whether the screen is SHORT, when a sheet lays itself
+-- out wide and low instead of shrinking.
+F.SHORT=500
+local probe
+local function notch(): number
+ -- (A ScreenGui that keeps to the device's safe area says where it is.)
+ if probe==nil then
+  probe=false
+  local ok,made=pcall(function()
+   local me=game:GetService('Players').LocalPlayer
+   local pg=me and me:FindFirstChildOfClass('PlayerGui')
+   if not pg then return nil end
+   local g=Instance.new('ScreenGui');g.Name='SafeProbe';g.ResetOnSpawn=false;g.IgnoreGuiInset=true
+   g.ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets;g.Parent=pg
+   return g
+  end)
+  if ok and made then probe=made else probe=nil;return 0 end
+ end
+ if not probe then return 0 end
+ local cam=workspace.CurrentCamera
+ local full=cam and cam.ViewportSize.X or 0
+ local size,at=probe.AbsoluteSize,probe.AbsolutePosition
+ if full<2 or size.X<2 then return 0 end
+ return math.clamp(math.max(at.X,full-(at.X+size.X)),0,full*.2)
+end
+function F.view(gui): (Vector2,boolean)
+ local v=gui and gui.AbsoluteSize or Vector2.zero
+ if v.X<2 then
+  local cam=workspace.CurrentCamera
+  v=cam and cam.ViewportSize or Vector2.new(1280,720)
+ end
+ local short=v.Y<F.SHORT and v.X>v.Y
+ return Vector2.new(v.X-2*notch(),v.Y),short
+end
+-- Short at the moment a screen is built (for a sheet whose places are set
+-- once: a phone does not become a desk while you play).
+function F.short(): boolean
+ local cam=workspace.CurrentCamera
+ local v=cam and cam.ViewportSize or Vector2.new(1280,720)
+ return v.X>2 and v.Y<F.SHORT and v.X>v.Y
+end
 local TS=game:GetService('TweenService')
 -- The film's curve: a long exponential ease-out (fast start, a soft landing).
 function F.tween(o,t,props,style,dir)

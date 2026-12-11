@@ -925,6 +925,9 @@ function V.stock(o)
   local root,st=o.root(),o.station()
   return root and st and (st.Position-root.Position).Magnitude<20 or false
  end
+ -- (A phone's shelf: one row to slide along; layout.)
+ local shelf=fnew('ScrollingFrame',panel,{Name='Shelf',Position=UDim2.fromOffset(0,TOP-12),BackgroundTransparency=1,BorderSizePixel=0,ZIndex=4,Visible=false,
+  ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=0,CanvasSize=UDim2.new(),ElasticBehavior=Enum.ElasticBehavior.Never,Selectable=false})
  local function layout()
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
@@ -942,11 +945,32 @@ function V.stock(o)
   local cols=narrow and 2 or (n>5 and math.ceil(n/2) or n)
   local lines=math.ceil(n/cols)
   local W,H=cols*CW+(cols-1)*GAP,TOP+lines*CH+(lines-1)*GAP
+  -- (Owner, Dec 10: "optimize all ui for phone". Two rows on a phone on its
+  -- side were drawn at .45. There the shelf is one row you slide along,
+  -- its cards nearly twice as large, the next one showing at the edge.)
+  local _,short=Flat.view(gui)
+  v=Flat.view(gui)
+  if short then
+   H=TOP+CH+12
+   local k=math.min(1,(v.Y-32)/H)
+   local all=n*(CW+GAP)-GAP
+   W=math.min(all,math.floor((v.X-24)/k))
+   panel.Size=UDim2.fromOffset(W,H);scale.Scale=k
+   shelf.Visible=true;shelf.Size=UDim2.fromOffset(W,CH+24);shelf.CanvasSize=UDim2.fromOffset(all,0)
+   for i,row in ipairs(list) do
+    if row.cell.Parent~=shelf then row.cell.Parent=shelf end
+    row.base=UDim2.fromOffset((i-1)*(CW+GAP),12)
+    row.cell.Position=row.base
+   end
+   return
+  end
+  shelf.Visible=false
   panel.Size=UDim2.fromOffset(W,H)
   scale.Scale=math.min(1,(v.X-32)/W,(v.Y-32)/H)
   title.TextSize=narrow and 26 or 40
   wallet.Size=UDim2.new(0,narrow and 130 or 220,1,-12);wallet.TextSize=narrow and 22 or 32
   for i,row in ipairs(list) do
+   if row.cell.Parent~=panel then row.cell.Parent=panel end
    row.base=UDim2.fromOffset(((i-1)%cols)*(CW+GAP),TOP+((i-1)//cols)*(CH+GAP))
    row.cell.Position=row.base
   end

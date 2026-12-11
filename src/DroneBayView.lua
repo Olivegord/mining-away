@@ -936,17 +936,24 @@ function B:bagEntries(p)
 end
 
 function B:layout()
- local v=self.gui.AbsoluteSize
- local cam=workspace.CurrentCamera
- if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
+ local v,short=self.F.view(self.gui)
  -- One sheet, scaled to fit (never above 1), clear of the top bar, and as
  -- wide as the screen lets it be (owner, Dec 6: "extend that grid left, and
  -- also right by pushing the detail tab to the edge").
- local k=math.min(1,(v.X-24)/MIN_W,(v.Y-72)/SHEET_H)
+ -- (Owner, Dec 10: "optimize all ui for phone". The 660 sheet was drawn at
+ -- .48 on a phone on its side. There the sheet is 470 high, the card's
+ -- stage and slots lower to fit it, and everything is drawn at about .68.)
+ local SHEET_H=short and 470 or SHEET_H
+ local STAGE_H=short and 104 or STAGE_H
+ local k=math.min(1,(v.X-24)/MIN_W,(v.Y-(short and 66 or 72))/SHEET_H)
  self.scale.Scale=k
  local W=math.floor(math.clamp((v.X-40)/k,MIN_W,MAX_W))
  self.sheetW=W
  self.panel.Size=UDim2.fromOffset(W,SHEET_H)
+ self.side.Size=UDim2.fromOffset(SIDE,SHEET_H-SIDE_Y)
+ self.stage.Size=UDim2.fromOffset(SIDE,STAGE_H)
+ self.big.holder.Size=UDim2.fromOffset(SIDE-48,STAGE_H-24);self.big.aspect=(SIDE-48)/(STAGE_H-24)
+ self.sideName.Position=UDim2.fromOffset(0,STAGE_H+8)
  local hasSide=self:selectedCell()~=nil or self.info~=nil
  local wasShown=self.side.Visible
  self.side.Visible=hasSide
@@ -960,7 +967,7 @@ function B:layout()
  self.tabBar.Size=UDim2.fromOffset(gridW,TABS_H)
  -- In the card: the stage, the name, the words, the two slots, the button.
  local sideH=SHEET_H-SIDE_Y
- local slot=104
+ local slot=short and 88 or 104
  self.sideActY=sideH-ACT_H
  self.sideWordsY=STAGE_H+52
  self.sideInfoY=self.sideWordsY

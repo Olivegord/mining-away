@@ -383,15 +383,18 @@ function L:refresh()
  self.rackNote.TextColor3=full and self.F.TAG_INK.strain or SOFT
 end
 function L:layout()
- local v=self.gui.AbsoluteSize
- local cam=workspace.CurrentCamera
- if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
- local k=math.min(1,(v.X-24)/MIN_W,(v.Y-72)/SHEET_H)
+ local v,short=self.F.view(self.gui)
+ -- (Owner, Dec 10: "optimize all ui for phone". Both sides scroll, so on a
+ -- phone on its side the sheet is 440 high and drawn at about .72, not
+ -- 620 at .51.)
+ local SHEET_H=short and 440 or SHEET_H
+ local k=math.min(1,(v.X-24)/MIN_W,(v.Y-(short and 66 or 72))/SHEET_H)
  self.scale.Scale=k
  local W=math.floor(math.clamp((v.X-40)/k,MIN_W,MAX_W))
  self.panel.Size=UDim2.fromOffset(W,SHEET_H)
  self.left.Size=UDim2.fromOffset(W-RACK_W-24,SHEET_H-TOP)
  self.right.Position=UDim2.fromOffset(W-RACK_W,TOP)
+ self.right.Size=UDim2.fromOffset(RACK_W,SHEET_H-TOP)
 end
 
 ------------------------------------------------------------------ actions

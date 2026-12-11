@@ -1909,6 +1909,14 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- bar smaller still on a phone, so both clear the touch controls.
  local fit=math.min(w/1100,view.Y/640)
  self.uiScale=CARD_SCALE*math.clamp(fit,.8,1)
+ -- (Owner, Dec 10: "optimize all ui for phone". On a phone the two columns
+ -- of squares ran down onto the thumbstick and the jump button, and the
+ -- lists under them opened off the screen. Each column is fitted to the
+ -- room above the touch controls (leftFit, rightFit, found below when the
+ -- squares are counted; a square is never under 44 px), and where there is
+ -- no room under a column its list opens beside it.)
+ self.baseScale=self.uiScale
+ if self.leftFit then self.uiScale=math.min(self.uiScale,self.leftFit) end
  -- (Owner, Dec 8: "get the old large backback bar back". The fit shrank the
  -- bar on any window under 1100 x 640, as small as .62, and a Studio play
  -- window with its panels open always is one. Now the bar is full size on
@@ -2076,29 +2084,49 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   self.menuT.Visible=nT>0 and not hidden and Players.LocalPlayer:GetAttribute('MA_TitleUp')~=true
   self.menuT.Size=UDim2.fromOffset(72,math.max(0,nT*80-8))
   self.menuT.Position=UDim2.new(1,-16,1,UIS.TouchEnabled and -200 or -40)
-  self.menuTScale.Scale=self.uiScale or 1
   local mh=n*80-8
+  -- The room each column has: down to the thumbstick or the jump button on
+  -- a touch screen, to the screen's foot otherwise. On a short screen the
+  -- right column starts up in Roblox's top strip (its right end is empty).
+  local foot=touch and 112 or 12
+  local inset=game:GetService('GuiService'):GetGuiInset().Y
+  local rightY=view.Y<440 and 8-inset or 16
+  local base=self.baseScale or self.uiScale or 1
+  self.leftFit=n>0 and math.max(44/72,(view.Y-8-foot)/(fixed+8+mh+16)) or nil
+  local rightScale=nR>0 and math.min(base,math.max(44/72,(view.Y-rightY-foot)/(nR*80-8))) or base
+  self.listBesideL=view.Y-8-(fixed+8+mh+16)*self.uiScale<foot+150
+  self.listBesideR=view.Y-rightY-(nR*80)*rightScale<foot+150
+  self.menuR.Position=UDim2.new(1,-16,0,rightY)
+  self.menuTScale.Scale=rightScale
   self.menu.Visible=not hidden
   self.menu.Position=UDim2.fromOffset(0,fixed+8);self.menu.Size=UDim2.fromOffset(width,mh)
   fixed+=mh+10
   if calls and calls.musicOn and self.menuBy.music.extra then self.menuBy.music.extra(calls.musicOn()) end
   -- The right column, and the orders' bars under its last button.
   self.menuR.Visible=not hidden and Players.LocalPlayer:GetAttribute('MA_TitleUp')~=true
-  self.menuRScale.Scale=self.uiScale or 1
+  self.menuRScale.Scale=rightScale
   local o=self.orders
   if o then
    if o.root.Parent~=self.menuR then o.host(self.menuR) end
    self.menuBy.orders.dot.Visible=o.ready()>0
    -- (and only while its square is there: the ladder can shut it, Dec 9)
    o.root.Visible=self.ordersOpen==true and self.menuBy.orders.button.root.Visible
-   o.root.Position=UDim2.fromOffset(0,nR*80)
+   -- (Under the column; beside it, to its left, where there is no room.)
+   o.root.Position=self.listBesideR and UDim2.fromOffset(-80,0) or UDim2.fromOffset(0,nR*80)
   end
  end
  do
   local list=self:updateDrones(world,width)
   self.dronePanel.Visible=list>0 and not hidden
-  self.dronePanel.Position=UDim2.fromOffset(0,fixed+6);self.dronePanel.Size=UDim2.fromOffset(width,list)
-  if list>0 then fixed+=list+6 end
+  -- (Under the column; beside it, to its right, where there is no room.)
+  if self.listBesideL then
+   self.dronePanel.Position=UDim2.fromOffset(92,afterCargo+4);self.dronePanel.Size=UDim2.fromOffset(width,list)
+   self.listBeside=list>0 and list+10 or 0
+  else
+   self.dronePanel.Position=UDim2.fromOffset(0,fixed+6);self.dronePanel.Size=UDim2.fromOffset(width,list)
+   if list>0 then fixed+=list+6 end
+   self.listBeside=nil
+  end
  end
  for i,entry in ipairs(extra) do entry.tile.Position=UDim2.fromOffset(0,fixed+(i-1)*rowHeight) end
  local height=fixed+#extra*rowHeight
@@ -2237,7 +2265,13 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
  -- Wide enough for the line it carries (deposit and tow lines run long).
  local dockWidth=statusText and math.min(w-24,math.max(width+16,#statusText*9+36)) or width+16
  self.dock.Size=UDim2.fromOffset(dockWidth,actions*buttonHeight)
- self.dock.Position=UDim2.fromOffset(12,sideY+math.floor((height+pad*2)*self.uiScale+.5)+2)
+ -- (Under the card; on a phone beside the column, under the cash and any
+ -- open drone list, clear of the thumbstick.)
+ if self.listBeside then
+  self.dock.Position=UDim2.fromOffset(12+math.floor((pad+92)*self.uiScale+.5),sideY+math.floor((pad+afterCargo+4+self.listBeside)*self.uiScale+.5))
+ else
+  self.dock.Position=UDim2.fromOffset(12,sideY+math.floor((height+pad*2)*self.uiScale+.5)+2)
+ end
  r.recall.Visible=showRecall;r.recall.Position=UDim2.fromOffset(0,0);r.recall.Size=UDim2.fromOffset(recallWidth,buttonHeight)
  r.evade.Visible=fighting;r.evade.Position=UDim2.fromOffset(0,showStatusRow and buttonHeight or 0);r.evade.Size=UDim2.fromOffset(width,buttonHeight)
  self.selectorStatus.Visible=statusText~=nil

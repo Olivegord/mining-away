@@ -84,8 +84,7 @@ function V.new(o: any)
   self.cards[i]={pack=pack,cell=cell,amount=amount,pill=pill,tier=Robux.tierOf(pack.robux)}
  end
  local function layout()
-  local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
-  if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
+  local v=Flat.view(gui) -- (a phone's notches off both sides)
   local n=#self.cards
   local W=n*CW+(n-1)*GAP
   local H=BAR_H+LINE_H+8+CH+12

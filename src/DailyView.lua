@@ -140,8 +140,7 @@ function V.new(o: any)
  end
  local function now() return workspace:GetServerTimeNow() end
  local function layout()
-  local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
-  if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
+  local v=Flat.view(gui) -- (a phone's notches off both sides)
   -- One row, or two (days 1-4, then 5-7) when that shows the cards bigger.
   local n=#Daily.DAYS
   local oneW=(n-1)*(CW+GAP)+WIDE

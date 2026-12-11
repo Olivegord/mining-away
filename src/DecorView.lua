@@ -140,8 +140,24 @@ function V.new(o: any)
   self.cards[i]=card
  end
  local function layout()
-  local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
-  if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
+  local v,short=Flat.view(gui)
+  -- (Owner, Dec 10: "optimize all ui for phone". Two rows and a peek were
+  -- drawn at .43 on a phone on its side. There it is one row to slide
+  -- along, the cards nearly twice as large.)
+  if self.oneRow~=short then self.round=nil end -- (the cards are placed again)
+  self.oneRow=short
+  if short then
+   local n=#self.cards
+   local H=BAR_H+LINE_H+6+CH+8
+   local k=math.min(1,(v.Y-32)/H)
+   local all=n*(CW+GAP)-GAP
+   local W=math.max(COLS*CW*.6,math.min(all,math.floor((v.X-24)/k)))
+   panel.Size=UDim2.fromOffset(W,H);scale.Scale=k
+   grid.ScrollingDirection=Enum.ScrollingDirection.X;grid.ScrollBarThickness=0
+   grid.Size=UDim2.new(1,0,0,CH+8);grid.CanvasSize=UDim2.fromOffset(all,0)
+   return
+  end
+  grid.ScrollingDirection=Enum.ScrollingDirection.Y;grid.ScrollBarThickness=6
   local W=COLS*CW+(COLS-1)*GAP+14
   local rows=math.ceil(#self.cards/COLS)
   local gridH=math.min(rows,2)*CH+GAP+CH*.35 -- two rows and a peek of the third: there is more below
@@ -162,7 +178,7 @@ function V.new(o: any)
    return a.index<b.index
   end)
   for k,c in ipairs(list) do
-   c.cell.Position=UDim2.fromOffset(((k-1)%COLS)*(CW+GAP),math.floor((k-1)/COLS)*(CH+GAP))
+   c.cell.Position=self.oneRow and UDim2.fromOffset((k-1)*(CW+GAP),0) or UDim2.fromOffset(((k-1)%COLS)*(CW+GAP),math.floor((k-1)/COLS)*(CH+GAP))
   end
  end
  local function card_robux(c,can)

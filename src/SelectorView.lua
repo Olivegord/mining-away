@@ -230,7 +230,7 @@ function V:aimPreview(ray)
  if fieldWidth then
   self:cancelPreview()
   if not inRange then
-   if self.options.notify then self.options.notify('Move closer to select that field.') end
+   if self.options.notify then self.options.notify('Move closer to select that field') end
    return true
   end
   local requestId=game:GetService('HttpService'):GenerateGUID(false)
@@ -246,7 +246,7 @@ function V:aimPreview(ray)
   return true
  end
  if not inRange then
-  if self.options.notify then self.options.notify('Move closer to select that area.') end
+  if self.options.notify then self.options.notify('Move closer to select that area') end
   return true
  end
  local draft=self.draft
@@ -271,7 +271,7 @@ function V:confirm()
  local root=character and character:FindFirstChild('HumanoidRootPart')
  if character~=draft.character or not root or not Mining.selectorInRange(root.Position,draft.point) then
   self:cancelPreview()
-  if self.options.notify then self.options.notify('Move closer to select that area.') end
+  if self.options.notify then self.options.notify('Move closer to select that area') end
   return true
  end
  local requestId=game:GetService('HttpService'):GenerateGUID(false)
