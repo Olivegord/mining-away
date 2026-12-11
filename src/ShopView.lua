@@ -385,7 +385,7 @@ function V.gear(o)
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.5,0),Size=UDim2.fromOffset(W,H),BackgroundTransparency=1,ZIndex=2})
  local scale=fnew('UIScale',panel,{})
  self.gui,self.holder=gui,panel
- local REST=24 -- (a little low: Roblox's own buttons own the top 58 px)
+ local REST=0 -- (centred: the card clears Roblox's own buttons by its margin)
  -- (Owner, Dec 4: every shop's words are near-black, no outline, larger.)
  local INK=Color3.fromRGB(24,22,30)
  local SOFT=Color3.fromRGB(96,90,104)
@@ -517,9 +517,7 @@ function V.gear(o)
   return nil
  end
  local function layout()
-  local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
-  if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
-  -- (Kept clear of Roblox's top bar; at least 1 at a desk.)
+  local v=Flat.view(gui) -- (a phone's notches off both sides)
   scale.Scale=math.min(1,(v.X-64)/W,(v.Y-56)/H)
  end
  local function current() return self.rows[self.index or 1] end
