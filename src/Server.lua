@@ -12055,20 +12055,25 @@ addPlayer=function(pl)
   -- (After dying you wake on your own plot: scene.playerDied.)
   -- (Owner, Dec 10: the intro starts on your own bare plot, and "THEN it
   -- directs you away from your plot into the drop zone".)
-  local wake=(p.wakeOnPlot or scene.introStep(p)==1) and scene.plotWake(p) or nil
+  -- (The first body can come before this script has reached scene.plotWake,
+  -- further down: then the wake below waits for it.)
+  local toPlot=p.wakeOnPlot==true or scene.introStep(p)==1
+  local wake=toPlot and scene.plotWake and scene.plotWake(p) or nil
   p.wakeOnPlot=nil
   ch:PivotTo(wake or CFrame.lookAt(spawnAt,Vector3.new(firstField.X,spawnAt.Y,firstField.Z)))
   -- (CharacterAdded comes before the engine puts the body in the world on
   -- the SpawnLocation, which undid the move above: after dying you woke at
   -- the hub, far from your plot and its printers. Seen in play, Dec 7. So
   -- the wake is set again once the body stands in the world.)
-  if wake then
+  if toPlot then
    task.spawn(function()
     local t0=os.clock()
-    while not ch:IsDescendantOf(workspace) and os.clock()-t0<5 do RunService.Heartbeat:Wait() end
+    while (not ch:IsDescendantOf(workspace) or not scene.plotWake) and os.clock()-t0<5 do RunService.Heartbeat:Wait() end
     RunService.Heartbeat:Wait()
     if pl.Character~=ch or not ch:IsDescendantOf(workspace) then return end
-    ch:PivotTo(wake)
+    local at=wake or (scene.plotWake and scene.plotWake(p)) or nil
+    if not at then return end
+    ch:PivotTo(at)
     local root=ch:FindFirstChild('HumanoidRootPart')
     if root then root.AssemblyLinearVelocity=Vector3.zero end
    end)
