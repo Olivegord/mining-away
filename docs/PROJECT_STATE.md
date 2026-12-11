@@ -1,3 +1,15 @@
+## December 10 (intro reworked) — plot spawn, drone card with OK, mission under the bag bar, dots and a pin, white outline
+
+Owner, Dec 10 (quote in `docs/OWNER_REQUIREMENTS.md`). Commits `e2a4375`, `62a0949`, `14785ae`, `5b302f2`; installed in shared Edit (Team Create save version 1112; canonical `build/DRONE_GAME.rbxl` sha256 `8fc66815…`). **Not published.** Before it the same day and Dec 9: playtest fixes `1ce905e`, `0523906`, `a730c3c` (guidance timing, shell card click, shop closes after the intro buy, bay hides merge/formulas in the intro, signs fade near the camera).
+
+- **Steps** (server numbers unchanged, `Pro.TUTORIAL_DONE` 8): 1 drone card (beat `drone`, on OK), 2 mission card (beat `mission`, on OK; it replaces the balance step, `scene.INTRO_OK`), 3 fill, 4 sell, 5 buy shell, 6 equip, 7 back down.
+- **Spawn**: at intro step 1 the body wakes on its plot (`scene.plotWake`; the wake waits for that function, which is defined after `addPlayer` and was nil when the first body came early). The tester's INTRO button also puts you on the plot.
+- **HUD** (`TacticalHUD` `HUD.INTRO_BAG`=2, `INTRO_MUSIC`=3, `INTRO_CASH`=4): the bag bar has its own show state (`self.bar`), apart from the cash card.
+- **TutorialView** rewritten: `Say` card under the drone (leader, OK, Enter), `Mission` card under `BagTop` (tiny MISSION, the mission with its count, a second line that folds after `T.LINE_HOLD` and is said again on arrival), the way (`T.DOTS` green discs as SurfaceGuis that stand still while you walk along them, and a green screen pin that clamps to the screen edge and turns to point), `IntroOutline` (white outline, faint fill from afar only), `IntroDrone` (white fill, AlwaysOnTop, until OK).
+- **Grey hub**: `T.GREY_MIX` .86; lights in shut kiosks off (`dim`); StoreTitle boards hidden unless the intro has opened that building; the Merge Machine is a building (`ownPrompts`); `GroundSellKiosk` greys with Sell; your plot's Displays grey with their words off; the Shield Shop's map hologram is not built during the intro (`ShopView`).
+- **Bare drone** (`HelperView` `BARE`=2.6): no lit slit.
+- **Seen** (agent, muted Play, steps 1–4): plot spawn with no HUD, the lit drone and its card, the mission card with the bag bar, dots and pin to the hatch, the ground words, the sell station in colour with its outline and the cash card. **Not seen**: steps 5–7 in the new look, gamepad and touch, a small phone screen, the mission card's position after the last fix (it followed the bag bar's empty track and slid right as the bag filled; it now takes its middle from `BagTop`).
+
 ## December 10 (picks out, streak in a shop, shower told by the sky)
 
 Owner, Dec 10 (quote in `docs/OWNER_REQUIREMENTS.md`). Commit `38c3464`, installed in shared Edit by `c563758` (Team Create save version 1108; canonical `build/DRONE_GAME.rbxl` sha256 `5008fc98…`). **Not published.** This supersedes parts of the Dec 9 entry below.

@@ -1,3 +1,19 @@
+## December 10 (intro reworked) — start on your plot, the drone is met with an OK, a mission under the bag bar, a new way and outline
+
+"ok completely rework the intro stuff. i think you should spawn in your pretty bare field with no other ui or anything, and then your drone flys in while being completely highlighted. bare drones should not have the glowing eye, and should be larger. it then says like this is your droe. but instead of being like half transparent text in the middle, it should follow the drone, and then you press ok in a prompt etc. then the backpack ui appears and it says like mission; fill the backpack. and THEN it directs you away from your plot into the drop zone. this whole time all buildins have no titles, completely greyed out. you drop sell, return then the shop is highlgihted
+
+etc
+
+also rework both the highlighting and the pointer arrow. they look horrible and vibecoded"
+
+Read:
+
+- The intro starts on your own plot with no HUD. Each piece of HUD comes when the intro reaches it: the bag bar with the mission, the cash when there is rock to sell.
+- What the intro says is never see-through words in the middle of the screen. A thing being introduced has a solid card that follows it, with OK. The standing task is a "mission" under the bag bar.
+- Through the intro every building is one flat grey with no name (and no lights); the one you need gets its colours back.
+- A bare drone is a plain dark ball, larger, with no lit eye.
+- The guide arrow and the highlight are remade: no neon chevrons, no gold wash.
+
 ## December 10 (picks out, streak in a shop, no warnings) — take the pick beats out; the vacuum streak is bought; events are told by the world
 
 "ok remove the pick effects for now
