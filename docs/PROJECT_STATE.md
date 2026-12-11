@@ -1,3 +1,12 @@
+## December 11 — sky garden, HUD and shop polish
+
+Installed `5337252f` in shared **DRONEREVOLUTION** Edit (place 124078027733625, universe 10774898335). Team Create save 1125, native refresh `7622d153`, `build/DRONE_GAME.rbxl` SHA-256 `ab4ef9e0596f2b47ab74c86cd9014fe823df69cfbea6c75c08af2aa25aaf2e45`. **Not published.** Studio was closed on entry.
+
+- **Courtyard.** `1f520d6` added `Workspace.MiningAway.Map.SkyGarden` once in Edit with `tools/studio_sky_garden.lua` and `tools/refresh_sky_garden.py`. Four planted seats flank the arrival and shop row. Four mint inlays face the paths at the hatch. The scoped export preserved 86,174 existing instances. Verified all 213 descendants after reopening Edit and in the canonical file. The existing shop move at startup remains in `ShopStands.arrange`.
+- **HUD and mission.** Ink on lighter mesh tiles, distinct shop bag and order list, a short mission card with OK alongside the words, input-specific guidance, and pin bounds for short displays. The square bag bar stays.
+- **Screens.** Pale paper now picks up item and reward colours, with a thin selection ring in the gear shop. Locked shells stay silhouettes. Removed invisible per-frame card effects. The Shell Shop now uses `Flat.ask`, including room for its optional Robux action. Prices, stock, gates, saves and the server are unchanged.
+- **Checks.** Seven Studio compile checks passed. Compared all seven canonical Sources with the bundle and install ledger. [Studio stills and review limits](review/DEC11_GARDEN.md) cover Edit and isolated component previews using sample data. No Play, device simulation, purchase, gameplay or multiplayer testing. Verify camera clearance by the trees, the runtime shop row and mission on a phone in the next owner Play.
+
 ## December 11 (release check, UI) — every screen is one pale card
 
 Owner, Dec 10–11, after a blind play of the intro: of the Basic Shop on a phone "too much text and just elements ... SO muddled"; of the Shell Shop's buy confirmation "this right here is the ultimate ui ... no flavor text. clear heiracrhy. no weird outline. good corner radius ... get that everywhere"; then, of the result, "UI is still horrible" ("most of if not all of them"). Installed in shared Edit at `147f2d3` (Team Create save, canonical refreshed by `e9fb68d`). **Not published.**
