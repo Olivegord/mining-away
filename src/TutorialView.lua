@@ -90,7 +90,7 @@ T.CAM_FAR=20
 -- `target`: a station's Interaction, 'field' or 'none'; `beat`: the step
 -- ends when its card's OK is pressed (Server scene.introBeat).
 T.STEPS={
- {text='This is your drone',sub='It will mine for you once it has a shell',target='none',beat='drone'},
+ {text='This is your drone',sub='Give it a shell to start mining',target='none',beat='drone'},
  {text='Fill the backpack',sub='Rock is down on the planet',target='none',beat='mission'},
  {text='Fill the backpack',sub='Rock is down on the planet',target='field'},
  {text='Sell your rock',sub='Press E at the sell station',target='Sell'},
@@ -215,7 +215,7 @@ function T.new(o: any)
   Position=UDim2.fromOffset(0,8),Size=UDim2.new(1,0,0,12)})
  mission.title=Flat.text(mission.face,'',24,INK,{Name='Title',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,20),Size=UDim2.new(1,0,0,30)})
  mission.sub=Flat.text(mission.face,'',20,Flat.MUTED,{Name='Sub',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,50),Size=UDim2.new(1,0,0,24)})
- mission.ok=Flat.button(mission.face,{text='OK',textSize=22,size=UDim2.fromOffset(200,44),mesh='mint',font=Flat.HEAVY,onClick=function() press('mission') end})
+ mission.ok=Flat.button(mission.face,{text='OK',textSize=22,size=UDim2.fromOffset(200,44),mesh='mint',pattern=false,font=Flat.HEAVY,onClick=function() press('mission') end})
  mission.ok.root.Name='OK';mission.ok.root.AnchorPoint=Vector2.new(.5,0);mission.ok.root.Position=UDim2.new(.5,0,0,84)
  mission.ok.set('OK',nil,Flat.ON_MESH.mint,true)
  mission.face.ClipsDescendants=true
@@ -693,7 +693,7 @@ function T.new(o: any)
    local width=gui.AbsoluteSize.X>1 and gui.AbsoluteSize.X or vp.X
    local wantW=short and (giving and 352 or gone<1 and 310 or 268) or (giving and 352 or 388)
    local k=math.min(1,dt*12)
-   mission.w=math.min(wantW,width-28)
+   mission.w=math.min(wantW,math.max(1,width-28))
    mission.h+=(wantH-mission.h)*k
    mission.group.Size=UDim2.fromOffset(math.floor(mission.w+12.5),math.floor(mission.h+12.5))
    local top,bar=bag()
@@ -702,7 +702,7 @@ function T.new(o: any)
     x=top.AbsolutePosition.X+top.AbsoluteSize.X/2-gui.AbsolutePosition.X
     y=math.max(8,bar.AbsolutePosition.Y+bar.AbsoluteSize.Y-gui.AbsolutePosition.Y+4)
    end
-   x=math.clamp(x,mission.w/2+8,width-mission.w/2-8)
+   if width>=mission.w+16 then x=math.clamp(x,mission.w/2+8,width-mission.w/2-8) end
    mission.group.Position=UDim2.fromOffset(math.floor(x+.5),math.floor(y-8*(1-mission.shown)+.5))
    if giving and mission.want and mission.shown<.5 and UIS:GetLastInputType().Name:find('Gamepad') then GS.SelectedObject=mission.ok.root end
   end

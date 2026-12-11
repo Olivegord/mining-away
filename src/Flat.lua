@@ -764,7 +764,11 @@ function F.depth(parent,o)
  end
  -- 1. A volume: deeper toward the foot, its own light tint on the top.
  fall(layer('Shade',{BackgroundColor3=BLACK,Size=UDim2.fromScale(1,1)}),1,dark and .78 or .88)
- fall(layer('Light',{BackgroundColor3=tint,Size=UDim2.fromScale(1,.6)}),dark and .72 or .4,1)
+ -- Keep the whole capsule's radius. A half-height layer rounds to
+ -- half the radius and leaves two pale ears above the button.
+ local light=layer('Light',{BackgroundColor3=tint,Size=UDim2.fromScale(1,1)})
+ new('UIGradient',light,{Rotation=90,Transparency=NumberSequence.new({
+  NumberSequenceKeypoint.new(0,dark and .72 or .4),NumberSequenceKeypoint.new(.6,1),NumberSequenceKeypoint.new(1,1)})})
  -- 2. The dots, quiet, in from the ends (owner, Dec 6; Dec 7 kept them faint).
  local name=o.pattern==nil and 'halftone' or o.pattern
  if name=='halftone' then
@@ -780,7 +784,7 @@ function F.depth(parent,o)
  end
  -- 3. A soft sheen over the top, like light on a rounded glass.
  local sheen=layer('Sheen',{BackgroundColor3=C.white,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,math.max(2,math.floor(h*.08))),
-  Size=UDim2.new(1,-math.max(8,math.floor(h*.3)),0,math.max(4,math.floor(h*.32)))})
+  Size=UDim2.new(1,-math.min(math.floor(w*.65),math.floor(h*.84)),0,math.max(4,math.floor(h*.3)))})
  sheen.BackgroundTransparency=0
  fall(sheen,dark and .84 or .7,1)
  if o.line then F.hairline(parent,o.line) end
@@ -905,7 +909,7 @@ function F.button(parent,o)
  o=o or {}
  -- (A close, the wordless ember button of every screen, is quiet now: a
  -- pale round with an ink cross, like the confirm card's NO.)
- if o.mesh=='ember' and (o.text==nil or o.text=='') then o={size=o.size,pos=o.pos,color=F.CELL,onClick=o.onClick,radius=o.radius or 'pill'} end
+ if o.mesh=='ember' and not o.paper and (o.text==nil or o.text=='') then o={size=o.size,pos=o.pos,color=F.CELL,onClick=o.onClick,radius=o.radius or 'pill'} end
  local color=o.color or C.soot
  local b=new('TextButton',parent,{Text='',AutoButtonColor=false,BackgroundColor3=color,Size=o.size or UDim2.fromOffset(64,32),
   Position=o.pos or UDim2.new(),ZIndex=z(parent),Selectable=true})
@@ -1159,7 +1163,10 @@ function F.ask(gui,o)
  new('UITextSizeConstraint',figure,{MaxTextSize=44,MinTextSize=20})
  local self={box=box,veil=veil}
  local onYes
- function self.close() veil.Visible=false;onYes=nil end
+ function self.close()
+  veil.Visible=false;onYes=nil
+  if o.onClose then o.onClose() end
+ end
  function self.isOpen() return veil.Visible end
  local no=F.button(box,{text='NO',textSize=20,size=UDim2.fromOffset(112,56),color=F.CELL,textColor=F.INK,font=F.HEAVY,onClick=self.close})
  no.root.Name='No';no.root.Position=UDim2.fromOffset(24,136);no.root.ZIndex=z+2;no.label.ZIndex=z+4

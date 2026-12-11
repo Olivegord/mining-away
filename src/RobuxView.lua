@@ -42,10 +42,16 @@ function V.pill(parent: Instance,size: UDim2,onClick: ()->())
  return self
 end
 local function coins(parent: Instance,n: number)
+ -- Stagger stacked coins. A contrasting edge and inset face keep
+ -- even the smallest stack legible against the pale cash card.
  for k=1,n do
-  local c=Flat.block(parent,GOLD:Lerp(WHITE,k%2==0 and .8 or .55),{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,(k%2==0 and 6 or -6)*(k>1 and 1 or 0),1,-(k-1)*10),
-   Size=UDim2.fromOffset(60,18),ZIndex=parent.ZIndex+k})
-  Flat.round(c,'pill')
+  local x=(k%2==0 and 5 or -5)*(k>1 and 1 or 0)
+  local edge=Flat.block(parent,Color3.fromRGB(185,109,27),{AnchorPoint=Vector2.new(.5,1),
+   Position=UDim2.new(.5,x,1,-(k-1)*11),Size=UDim2.fromOffset(60,19),ZIndex=parent.ZIndex+k})
+  Flat.round(edge,'pill')
+  local face=Flat.block(edge,GOLD,{Position=UDim2.fromOffset(0,-3),Size=UDim2.fromOffset(60,16)})
+  Flat.round(face,'pill')
+  Flat.round(Flat.block(face,GOLD:Lerp(WHITE,.52),{Position=UDim2.fromOffset(8,3),Size=UDim2.fromOffset(44,9)}),'pill')
  end
 end
 function V.new(o: any)
@@ -68,6 +74,8 @@ function V.new(o: any)
   local mark=Flat.new('Frame',cell,{Name='Mark',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,44),Size=UDim2.fromOffset(80,66),ZIndex=6})
   coins(mark,math.min(5,i+1))
   local amount=Flat.text(cell,'',34,INK,{Name='Amount',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(6,116),Size=UDim2.new(1,-12,0,40),ZIndex=8})
+  amount.TextScaled=true
+  Flat.new('UITextSizeConstraint',amount,{MinTextSize=16,MaxTextSize=34})
   local pill=V.pill(cell,UDim2.fromOffset(CW-28,56),function() self:buy(pack) end)
   pill.root.AnchorPoint=Vector2.new(.5,1);pill.root.Position=UDim2.new(.5,0,1,-14);pill.root.ZIndex=9
   self.cards[i]={pack=pack,cell=cell,amount=amount,pill=pill,tier=Robux.tierOf(pack.robux)}
@@ -76,9 +84,17 @@ function V.new(o: any)
   local v=Flat.view(gui) -- (a phone's notches off both sides)
   local n=#self.cards
   local W=n*CW+(n-1)*GAP
-  local H=TOP+CH
+  -- With no product ids there is no price row. Give its space back.
+  local h=168
+  for _,card in ipairs(self.cards) do
+   if card.tier and Robux.on(card.tier) then h=CH;break end
+  end
+  local H=TOP+h
   panel.Size=UDim2.fromOffset(W,H);scale.Scale=math.min(1,(v.X-64)/W,(v.Y-56)/H)
-  for i,card in ipairs(self.cards) do card.cell.Position=UDim2.fromOffset((i-1)*(CW+GAP),TOP) end
+  for i,card in ipairs(self.cards) do
+   card.cell.Size=UDim2.fromOffset(CW,h)
+   card.cell.Position=UDim2.fromOffset((i-1)*(CW+GAP),TOP)
+  end
  end
  function self:paint(p: any)
   if not p then return end

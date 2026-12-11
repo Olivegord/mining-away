@@ -879,7 +879,7 @@ function V.stock(o)
  local wallet=Flat.barText(bar.root,'$0',32,{Name='Wallet',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
   Position=UDim2.new(1,-24,0,0),Size=UDim2.new(0,220,1,-12)})
  -- "Restocks in 4:32", under the bar.
- local timer=plain(panel,'',24,INK,{Name='Restock',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(2,BAR_H+6),Size=UDim2.new(1,0,0,26),ZIndex=3})
+ local timer=plain(panel,'',24,INK,{Name='Restock',FontFace=Flat.SANS_BOLD,TextColor3=Flat.MUTED,Position=UDim2.fromOffset(8,BAR_H+2),Size=UDim2.new(1,0,0,26),ZIndex=3})
  local close=Flat.button(panel,{size=UDim2.fromOffset(72,BAR_H),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
  do local x=Flat.cross(close.root,FC.bone,4);x.Position=UDim2.new(.5,0,.5,0);x.ZIndex=close.root.ZIndex+3
@@ -934,7 +934,10 @@ function V.stock(o)
   scale.Scale=math.min(1,(v.X-64)/W,(v.Y-56)/H)
   for i,row in ipairs(list) do
    if row.cell.Parent~=panel then row.cell.Parent=panel end
-   row.base=UDim2.fromOffset(((i-1)%cols)*(CW+GAP),TOP+((i-1)//cols)*(CH+GAP))
+   local line=(i-1)//cols
+   local count=math.min(cols,n-line*cols)
+   local inset=(cols-count)*(CW+GAP)/2
+   row.base=UDim2.fromOffset(inset+((i-1)%cols)*(CW+GAP),TOP+line*(CH+GAP))
    row.cell.Position=row.base
   end
  end
@@ -1046,7 +1049,8 @@ function V.stock(o)
   do
    local b=fnew('TextButton',cell,{Name='Buy',Text='',AutoButtonColor=false,BackgroundTransparency=1,AnchorPoint=Vector2.new(0,1),
     Position=UDim2.new(0,PAD,1,-PAD+6),Size=UDim2.new(1,-PAD*2,0,52),ZIndex=8,Selectable=true})
-   local label=plain(b,'',40,WHITE,{Name='Price',Size=UDim2.fromScale(1,1),ZIndex=10})
+   local label=plain(b,'',40,WHITE,{Name='Price',Size=UDim2.fromScale(1,1),ZIndex=10,TextScaled=true})
+   fnew('UITextSizeConstraint',label,{MaxTextSize=40,MinTextSize=16})
    label.TextColor3=WHITE
    local grad=fnew('UIGradient',label,{Rotation=90})
    fnew('UIScale',b,{})
@@ -1079,11 +1083,10 @@ function V.stock(o)
  -- The confirm prompt: the shell's name, its price, BUY and NO, over the
  -- dimmed cards. BUY sends the purchase; NO, a press outside or leaving
  -- the shop drops it.
- local confirm=Flat.ask(gui)
  local asking
- local function askClose() confirm.close();asking=nil end
+ local confirm=Flat.ask(gui,{onClose=function() asking=nil end})
+ local askClose=confirm.close
  local function pay(row)
-  asking=nil
   local line=row.line
   if self.pending[line.id] then return end
   local p=o.profile();if p and balance()<Shops.stockPrice(p,line) then o.notify('Need '..Flat.money(Shops.stockPrice(p,line)-balance())..' more');return end
@@ -1144,7 +1147,7 @@ function V.stock(o)
  -- light; the shell is drawn all black (the viewport's image tinted black)
  -- with no rim; no name, words, cores, stock or price. When it opens the
  -- card flashes and everything comes back.
- local SHADOW=Color3.fromRGB(176,174,182)
+ local SHADOW=Color3.fromRGB(209,207,213)
  local function hide(row,hidden)
   if row.hidden==hidden then return end
   local was=row.hidden
@@ -1152,6 +1155,9 @@ function V.stock(o)
   row.cell.BackgroundColor3=hidden and SHADOW or Flat.tint(row.color,.28)
   row.title.Visible=not hidden
   if row.view then
+   -- A silhouette is the only thing on a locked card. Centre it in
+   -- the whole card until the name and price are revealed.
+   row.view.holder.Position=UDim2.fromOffset(8,hidden and (CH-STAGE)/2 or 36)
    row.view.vp.ImageColor3=hidden and Color3.new(0,0,0) or WHITE
    Bay.rim(row.view,(not hidden) and OUTLINE_INK or nil,0)
   end
@@ -1197,7 +1203,7 @@ function V.stock(o)
    if row.dimmed~=not on then
     row.dimmed=not on
     -- (Dimmed, not grey: its rarity's colour is still there.)
-    tween(row.dim,.3,{BackgroundTransparency=on and 1 or .5})
+    tween(row.dim,.3,{BackgroundTransparency=on and 1 or .78})
    end
   end
  end

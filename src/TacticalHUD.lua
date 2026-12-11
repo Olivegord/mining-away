@@ -456,7 +456,7 @@ function HUD.new(refs: any)
    b.root.Name=key
    local tone=F.INK
    local art=F.new('Frame',b.root,{Name='Art',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,testers and 22 or 9),Size=UDim2.fromOffset(28,24),ZIndex=b.root.ZIndex+2})
-   -- (Drawn at 28 by 24 and shown larger: the mark fills the button's top.)
+   -- The two tester marks leave a line clear for TEST.
    F.new('UIScale',art,{Scale=testers and 1 or 1.45})
    local e={key=key,button=b,right=right,extra=draw(art,tone)}
    -- (Owner, Dec 7 later: "for the reset buttons, to show heirarchy make it
@@ -505,10 +505,15 @@ function HUD.new(refs: any)
    return nil
   end)
   -- Money for Robux (owner, Dec 9: "a shop ui square where you can buy
-  -- money with robux"): the client's Presentation.Robux screen. A stack of
-  -- three coins.
+  -- money with robux"): a shopping bag, distinct from the orders list.
   add('shop','SHOP','gold',true,function(art,tone)
-   for i=0,2 do F.round(F.block(art,tone,{Position=UDim2.fromOffset(3+(i%2)*4,16-i*7),Size=UDim2.fromOffset(20,6)}),'pill') end
+   local handle=F.new('Frame',art,{Position=UDim2.fromOffset(9,2),Size=UDim2.fromOffset(10,12),BackgroundTransparency=1,ZIndex=art.ZIndex})
+   F.round(handle,5);F.hairline(handle,3,tone)
+   local bag=F.block(art,tone,{Position=UDim2.fromOffset(3,7),Size=UDim2.fromOffset(22,17)})
+   F.round(bag,4)
+   for _,x in ipairs({5,15}) do
+    F.round(F.block(bag,F.SHEET,{Position=UDim2.fromOffset(x,3),Size=UDim2.fromOffset(2,2)}),'pill')
+   end
    return nil
   end)
   -- (Testers only. Playtest, Dec 4: it read HELP and gave none; it starts
@@ -523,8 +528,12 @@ function HUD.new(refs: any)
    for i=0,2 do F.round(F.block(art,tone,{Position=UDim2.fromOffset(2+i*9,4+(2-i)*5),Size=UDim2.fromOffset(6,16-(2-i)*5)}),'pill') end
    return nil
   end)
-  add('orders','ORDERS','gold',true,function(art,tone)
-   for i,w in ipairs({28,28,18}) do F.round(F.block(art,tone,{Position=UDim2.fromOffset(0,(i-1)*9+1),Size=UDim2.fromOffset(w,5)}),'pill') end
+  add('orders','ORDERS','paper',true,function(art,tone)
+   for i=0,2 do
+    local y=i*8+2
+    F.round(F.block(art,tone,{Position=UDim2.fromOffset(1,y),Size=UDim2.fromOffset(5,5)}),2)
+    F.round(F.block(art,tone,{Position=UDim2.fromOffset(9,y),Size=UDim2.fromOffset(i==2 and 12 or 18,5)}),'pill')
+   end
    return nil
   end)
   -- (Blind playtest, Dec 4 late: the tester's FLEET read as "my drones"; one
