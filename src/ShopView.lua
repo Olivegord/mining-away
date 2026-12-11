@@ -373,11 +373,19 @@ function V.gear(o)
  local Bay=o.bay
  local gui=fnew('ScreenGui',o.parent,{Name='GearShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
  local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
- -- Laid out on one 960 x 640 sheet and scaled to fit (never above 1).
- local W,H=960,640
- local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(W,H),BackgroundTransparency=1,ZIndex=2})
+ -- Laid out on one sheet and scaled to fit (never above 1). (Owner, Dec 10,
+ -- of a phone: "too much text and just elements here. it is SO muddled and
+ -- not good for roblox, tiny screens". So it says each thing once: the
+ -- thing, its name, its numbers, one button; small squares with a price
+ -- under it. No kind, no second line of words, no IN USE on the card or the
+ -- squares (the button and a tick say it), no arrows, no "4 / 19", no
+ -- scroll bar. And the sheet is wide and low like a phone, so what is left
+ -- is drawn half again as large there.)
+ local W,H=960,476
+ local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.5,24),Size=UDim2.fromOffset(W,H),BackgroundTransparency=1,ZIndex=2})
  local scale=fnew('UIScale',panel,{})
  self.gui,self.holder=gui,panel
+ local REST=24 -- (a little low: Roblox's own buttons own the top 58 px)
  -- (Owner, Dec 4: every shop's words are near-black, no outline, larger.)
  local INK=Color3.fromRGB(24,22,30)
  local SOFT=Color3.fromRGB(96,90,104)
@@ -389,7 +397,7 @@ function V.gear(o)
   return t
  end
  -- Top: a bar in the shop's colour with its name and your cash, and close.
- local BAR_H=72
+ local BAR_H=64
  local bar=Flat.bar(panel,rgb(Shops.STORES[1].color),{Name='Bar',Size=UDim2.fromOffset(W-80,BAR_H),ZIndex=3})
  local title=Flat.barText(bar.root,'BASIC SHOP',40,{Name='Title',Position=UDim2.fromOffset(24,0),Size=UDim2.new(1,-360,1,-12)})
  local wallet=Flat.barText(bar.root,'$0',36,{Name='Wallet',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
@@ -405,7 +413,8 @@ function V.gear(o)
  -- ugly if you see behind. make them a gradient where they are NOT colored
  -- in the middle -- only the ends": each is clear across the middle of the
  -- card, where the thing stands, and lit only out toward the border.)
- local SX,SY,SW,SH=72,BAR_H+24,400,356
+ local SX,SY,SW,SH=0,BAR_H+16,330,264
+ local VW,VH=SW-56,SH-60
  local stage=fnew('Frame',panel,{Name='Stage',Position=UDim2.fromOffset(SX,SY),Size=UDim2.fromOffset(SW,SH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
  -- (Soft, Dec 7: a rounded card; its layers, beams and flash take the corner.)
  local STAGE_R=28
@@ -428,60 +437,40 @@ function V.gear(o)
     NumberSequenceKeypoint.new(.34,1),NumberSequenceKeypoint.new(.66,1),NumberSequenceKeypoint.new(.87,t),NumberSequenceKeypoint.new(1,t)})})
   end
  end
- local view=Bay and Bay.viewport(stage,6,{Name='Thing',Position=UDim2.fromOffset(28,22),Size=UDim2.fromOffset(SW-56,SH-84)}) or nil
- if view then view.aspect=(SW-56)/(SH-84) end
- local stamp=words(stage,'',30,{Name='Stamp',TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-18,0,12),
-  Size=UDim2.fromOffset(240,36),ZIndex=9})
+ local view=Bay and Bay.viewport(stage,6,{Name='Thing',Position=UDim2.fromOffset(28,16),Size=UDim2.fromOffset(VW,VH)}) or nil
+ if view then view.aspect=VW/VH end
  local flash=fnew('Frame',stage,{Name='Flash',Size=UDim2.fromScale(1,1),BackgroundColor3=WHITE,BackgroundTransparency=1,ZIndex=12,Active=false})
  Flat.round(flash,STAGE_R)
- local count=words(stage,'',22,{Name='Count',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,1),
-  Position=UDim2.new(.5,0,1,-22),Size=UDim2.fromOffset(200,26),TextColor3=INK,TextTransparency=.35,ZIndex=9})
  -- More Power's cut-away of the layers, down the stage's right side
  -- (strata); the thing stands to its left.
  local GAUGE_W=72
- local stageLayers=strata(stage,{size=Vector2.new(GAUGE_W,SH-120),anchor=Vector2.new(1,.5),position=UDim2.new(1,-22,.5,-6),z=8,pad=8,gap=7,numbers=true,dig=o.dig})
+ local stageLayers=strata(stage,{size=Vector2.new(GAUGE_W,SH-56),anchor=Vector2.new(1,.5),position=UDim2.new(1,-22,.5,0),z=8,pad=8,gap=7,dig=o.dig})
  stageLayers.root.Visible=false
  local function isPower(e) return e and e.slot=='Dig tool' end
- -- The arrows either side of the stage.
- local function arrow(dir)
-  local b=Flat.button(panel,{size=UDim2.fromOffset(56,112),color=FC.soot,mesh='dusk',depth=true,pattern=false,onClick=function() self:step(dir) end})
-  b.root.Name=dir<0 and 'Prev' or 'Next';b.root.ZIndex=5
-  b.root.AnchorPoint=Vector2.new(dir<0 and 1 or 0,.5)
-  b.root.Position=UDim2.fromOffset(dir<0 and SX-8 or SX+SW+8,SY+SH/2)
-  -- A chevron of two bars.
-  for k,s in ipairs({-1,1}) do
-   fnew('Frame',b.root,{Name='Bar'..k,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,-dir*2,.5,s*9),Size=UDim2.fromOffset(26,7),
-    Rotation=-s*dir*45,BackgroundColor3=WHITE,ZIndex=b.root.ZIndex+3})
-  end
-  return b
- end
- local prev,nxt=arrow(-1),arrow(1)
-
- -- Beside the stage: kind, name, what it does, the numbers, BUY.
- local IX,IW=SX+SW+88,W-(SX+SW+88)
- local kind=words(panel,'',22,{Name='Kind',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(IX,SY),Size=UDim2.fromOffset(IW,26),TextColor3=SOFT,ZIndex=4})
- local name=words(panel,'',46,{Name='ThingName',Position=UDim2.fromOffset(IX,SY+24),Size=UDim2.fromOffset(IW,56),TextScaled=true,ZIndex=4})
- fnew('UITextSizeConstraint',name,{MaxTextSize=46,MinTextSize=24})
- local does=words(panel,'',22,{Name='Does',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(IX,SY+80),Size=UDim2.fromOffset(IW,28),TextColor3=SOFT,ZIndex=4})
+ -- Beside the stage: its name, its numbers, BUY.
+ local IX,IW=SX+SW+36,W-(SX+SW+36)
+ local name=words(panel,'',52,{Name='ThingName',Position=UDim2.fromOffset(IX,SY),Size=UDim2.fromOffset(IW,60),TextScaled=true,ZIndex=4})
+ fnew('UITextSizeConstraint',name,{MaxTextSize=52,MinTextSize=28})
  local statRows={}
- for i=1,3 do
-  local y=SY+124+(i-1)*44
-  local t=words(panel,'',32,{Name='Stat'..i,Position=UDim2.fromOffset(IX,y),Size=UDim2.fromOffset(IW,40),ZIndex=4,AutomaticSize=Enum.AutomaticSize.None})
-  local plus=words(panel,'',30,{Name='Plus'..i,Position=UDim2.fromOffset(IX,y),Size=UDim2.fromOffset(160,40),TextColor3=GREEN,ZIndex=4})
+ for i=1,2 do
+  local y=SY+64+(i-1)*42
+  local t=words(panel,'',34,{Name='Stat'..i,Position=UDim2.fromOffset(IX,y),Size=UDim2.fromOffset(IW,40),ZIndex=4,AutomaticSize=Enum.AutomaticSize.None})
+  local plus=words(panel,'',34,{Name='Plus'..i,Position=UDim2.fromOffset(IX,y),Size=UDim2.fromOffset(160,40),TextColor3=GREEN,ZIndex=4})
   statRows[i]={text=t,plus=plus,y=y}
  end
  local BY=SY+SH-88
  -- (Owner, Dec 9: every shop thing has a Robux price too: the gold button
  -- beside BUY, Presentation.Robux.pill. Hidden while its product is not made.)
  local RW=124
- local buyB=Flat.button(panel,{text='BUY',textSize=34,size=UDim2.fromOffset(IW-RW-8,88),mesh='mint',font=Flat.HEAVY,onClick=function() self:press() end})
+ local BW=math.min(IW-RW-8,420)
+ local buyB=Flat.button(panel,{text='BUY',textSize=34,size=UDim2.fromOffset(BW,88),mesh='mint',font=Flat.HEAVY,onClick=function() self:press() end})
  buyB.root.Name='Buy';buyB.root.Position=UDim2.fromOffset(IX,BY);buyB.root.ZIndex=5
  local robuxB=Presentation.Robux.pill(panel,UDim2.fromOffset(RW,88),function() self:robux() end)
- robuxB.root.Position=UDim2.fromOffset(IX+IW-RW,BY);robuxB.root.ZIndex=5
+ robuxB.root.Position=UDim2.fromOffset(IX+BW+8,BY);robuxB.root.ZIndex=5
  fnew('UIScale',buyB.root,{})
  -- Under BUY: how much more you need, or why not.
- local note=words(panel,'',22,{Name='Note',FontFace=Flat.SANS_BOLD,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(IX,BY-30),
-  Size=UDim2.fromOffset(IW,26),TextColor3=SOFT,ZIndex=4})
+ local note=words(panel,'',26,{Name='Note',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(IX,BY-36),
+  Size=UDim2.fromOffset(IW,30),TextColor3=SOFT,ZIndex=4})
 
  -- The recipe, on the stage's foot: each dust's square and how much
  -- (have / need while short), a meteorite's diamond.
@@ -503,9 +492,9 @@ function V.gear(o)
   end
  end
  -- The counter: every thing in the shop, by slot then price.
- local CY,TILE=SY+SH+36,88
- local counter=fnew('ScrollingFrame',panel,{Name='Counter',Position=UDim2.fromOffset(0,CY),Size=UDim2.fromOffset(W,TILE+28),BackgroundTransparency=1,ZIndex=4,
-  ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=5,ScrollBarImageColor3=SOFT,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.None,
+ local CY,TILE=SY+SH+14,100
+ local counter=fnew('ScrollingFrame',panel,{Name='Counter',Position=UDim2.fromOffset(0,CY),Size=UDim2.fromOffset(W,TILE+16),BackgroundTransparency=1,ZIndex=4,
+  ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=0,ScrollBarImageColor3=SOFT,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.None,
   ElasticBehavior=Enum.ElasticBehavior.Never,Selectable=false,ClipsDescendants=true})
 
  local shownMoney=0
@@ -529,7 +518,7 @@ function V.gear(o)
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
   -- (Kept clear of Roblox's top bar; at least 1 at a desk.)
-  scale.Scale=math.min(1,(v.X-24)/W,(v.Y-72)/H)
+  scale.Scale=math.min(1,(v.X-24)/W,(v.Y-68)/H)
  end
  local function current() return self.rows[self.index or 1] end
  function self:paintTiles(p)
@@ -542,8 +531,7 @@ function V.gear(o)
    row.tile.Position=UDim2.fromOffset(row.x,on and 0 or 10)
    row.dim.BackgroundTransparency=(st=='worse' or (st=='own')) and .55 or 1
    local price=Shops.gearPrice(row.entry,Shops.gearLevel(p,row.entry.id))
-   row.price.Text=(st=='use' and 'IN USE') or (st=='own' and 'OWNED') or Flat.money(price)
-   if row.layers then row.layers.paint(Shops.gearValue(p,'depth'),row.entry.give,st=='use' or st=='own') end
+   row.price.Text=(st=='use' or st=='own') and '' or Flat.money(price)
    -- (Its recipe too, a square of each dust's colour, while it is still
    -- to buy: solid once you have enough of it.)
    if row.dust then
@@ -566,19 +554,15 @@ function V.gear(o)
   stage.BackgroundColor3=color
   -- (Its border, side and dots take the card's colour.)
   if self.stageColor~=color then self.stageColor=color;Flat.depth(stage,{color=color,tile=190,dots=.5,radius=STAGE_R,line=2}) end
-  kind.Text=isPower(e) and 'ANOTHER LAYER' or string.upper(e.slot or '')
   stageLayers.root.Visible=isPower(e)
   if isPower(e) then stageLayers.paint(Shops.gearValue(p,'depth'),e.give,st=='use' or st=='own') end
   name.Text=e.title
-  does.Text=DOES[e.slot or ''] or (e.blurb or '')
-  stamp.Text=(st=='use' and 'IN USE') or (st=='own' and 'OWNED') or ''
-  count.Text=string.format('%d / %d',self.index,#self.rows)
   local ls=lines(p,e)
   for i,r in ipairs(statRows) do
    local l=ls[i]
    r.text.Visible=l~=nil;r.plus.Visible=false
    if l then
-    r.text.Text=l.text;r.text.TextSize=l.small and 24 or 32
+    r.text.Text=l.text;r.text.TextSize=l.small and 28 or 34
     r.text.TextColor3=l.small and SOFT or INK
     if l.plus and not (st=='use' or st=='own') then
      r.plus.Text=l.plus;r.plus.TextColor3=l.worse and SOFT or GREEN;r.plus.Visible=true
@@ -634,8 +618,8 @@ function V.gear(o)
   if view and self.shown~=e.id then
    self.shown=e.id
    -- (More Power stands left of its cut-away.)
-   local vw=isPower(e) and SW-56-GAUGE_W-8 or SW-56
-   view.holder.Size=UDim2.fromOffset(vw,SH-84);view.aspect=vw/(SH-84)
+   local vw=isPower(e) and VW-GAUGE_W-8 or VW
+   view.holder.Size=UDim2.fromOffset(vw,VH);view.aspect=vw/VH
    stand(Bay,view,e)
   end
   if celebrate then self:celebrate() end
@@ -645,7 +629,6 @@ function V.gear(o)
   -- (More Power: the layer it opened drops into place.)
   local row=current()
   if row and isPower(row.entry) then stageLayers.pop(row.entry.give) end
-  stamp.TextSize=60;tween(stamp,.35,{TextSize=30},Enum.EasingStyle.Back)
   if o.audio then o.audio:play('sale_gem',nil,{level=.55});task.delay(.1,function() o.audio:play('sale_credit',nil,{level=.55}) end) end
  end
  function self:select(i,quiet)
@@ -706,25 +689,22 @@ function V.gear(o)
   self:paint(p,false)
  end
  local function buildTile(e,i,x)
-  -- (More Power is twice as wide: the thing, then its cut-away of the layers.)
-  local wide=isPower(e)
-  local TW=wide and TILE*2+8 or TILE
+  local TW=TILE
   local tile=fnew('TextButton',counter,{Name=e.id,Text='',AutoButtonColor=false,Position=UDim2.fromOffset(x,10),Size=UDim2.fromOffset(TW,TILE),
    BackgroundColor3=rgb(e.color or {200,200,200}),ZIndex=5,Selectable=true})
   Flat.round(tile,18)
   Flat.vivid(tile,rgb(e.color or {200,200,200}),true)
   local row={entry=e,tile=tile,x=x,w=TW}
-  row.view=Bay and Bay.viewport(tile,6,{Name='Thing',Position=UDim2.fromOffset(6,2),Size=UDim2.fromOffset(TILE-12,TILE-26)}) or nil
-  if row.view then row.view.aspect=(TILE-12)/(TILE-26);stand(Bay,row.view,e) end
-  if wide then row.layers=strata(tile,{size=Vector2.new(TW-TILE-6,TILE-30),position=UDim2.fromOffset(TILE-2,8),z=8,pad=5,gap=3,line=1.5,rim=2,dig=o.dig}) end
-  row.price=words(tile,'',18,{Name='Price',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
-   Position=UDim2.new(0,0,1,-2),Size=UDim2.new(1,0,0,20),ZIndex=8})
+  row.view=Bay and Bay.viewport(tile,6,{Name='Thing',Position=UDim2.fromOffset(6,2),Size=UDim2.fromOffset(TILE-12,TILE-30)}) or nil
+  if row.view then row.view.aspect=(TILE-12)/(TILE-30);stand(Bay,row.view,e) end
+  row.price=words(tile,'',24,{Name='Price',FontFace=Flat.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(0,1),
+   Position=UDim2.new(0,0,1,-3),Size=UDim2.new(1,0,0,26),ZIndex=8})
   row.dim=fnew('Frame',tile,{Name='Dim',Size=UDim2.fromScale(1,1),BackgroundColor3=PALE,BackgroundTransparency=1,ZIndex=9,Active=false})
   Flat.round(row.dim,18)
   -- Its recipe over the price (Shops.DUST_COST): a small square of each
   -- dust's colour, a diamond for a meteorite.
   if e.dust or e.rock then
-   row.dust=fnew('Frame',tile,{Name='Dust',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-21),Size=UDim2.new(1,-8,0,11),ZIndex=8})
+   row.dust=fnew('Frame',tile,{Name='Dust',BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-30),Size=UDim2.new(1,-8,0,11),ZIndex=8})
    fnew('UIListLayout',row.dust,{FillDirection=Enum.FillDirection.Horizontal,HorizontalAlignment=Enum.HorizontalAlignment.Center,Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder})
    row.marks={}
    for k,g in ipairs(recipe(e,nil)) do
@@ -824,7 +804,7 @@ function V.gear(o)
   if not was or tab~=self.store or #self.rows==0 then self:setTab(tab or self.store) else layout() end
   if not was then
    veil.BackgroundTransparency=1;tween(veil,.35,{BackgroundTransparency=.35});Flat.blur(true,.35)
-   panel.Position=UDim2.new(.5,0,.5,24);tween(panel,.3,{Position=UDim2.fromScale(.5,.5)})
+   panel.Position=UDim2.new(.5,0,.5,REST+24);tween(panel,.3,{Position=UDim2.new(.5,0,.5,REST)})
    if o.audio then o.audio:play('click') end
    if UIS.GamepadEnabled then GS.SelectedObject=buyB.root end
   end
@@ -834,8 +814,8 @@ function V.gear(o)
   if not gui.Enabled or self.closing then return end
   self.closing=true;self.armed=nil
   tween(veil,.14,{BackgroundTransparency=1});Flat.blur(false,.2)
-  tween(panel,.14,{Position=UDim2.new(.5,0,.5,12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
-   gui.Enabled=false;self.closing=false;panel.Position=UDim2.fromScale(.5,.5)
+  tween(panel,.14,{Position=UDim2.new(.5,0,.5,REST+12)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Connect(function()
+   gui.Enabled=false;self.closing=false;panel.Position=UDim2.new(.5,0,.5,REST)
    if GS.SelectedObject and GS.SelectedObject:IsDescendantOf(gui) then GS.SelectedObject=nil end
    if o.onVisibility then o.onVisibility() end
   end)
