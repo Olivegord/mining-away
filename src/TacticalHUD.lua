@@ -2091,9 +2091,13 @@ function HUD:update(view: Vector2, world: Instance, fighting: boolean)
   local inset=game:GetService('GuiService'):GetGuiInset().Y
   local rightY=view.Y<440 and 8-inset or 16
   local base=self.baseScale or self.uiScale or 1
-  self.leftFit=n>0 and math.max(44/72,(view.Y-8-foot)/(fixed+8+mh+16)) or nil
+  -- (The left has no drawn control: the thumbstick appears where you
+  -- touch. 72 px of room for the thumb, not the jump button's 112; at 112
+  -- the squares were 47 px on an iPhone.)
+  local footL=touch and 72 or 12
+  self.leftFit=n>0 and math.max(44/72,(view.Y-8-footL)/(fixed+8+mh+16)) or nil
   local rightScale=nR>0 and math.min(base,math.max(44/72,(view.Y-rightY-foot)/(nR*80-8))) or base
-  self.listBesideL=view.Y-8-(fixed+8+mh+16)*self.uiScale<foot+150
+  self.listBesideL=view.Y-8-(fixed+8+mh+16)*self.uiScale<footL+150
   self.listBesideR=view.Y-rightY-(nR*80)*rightScale<foot+150
   self.menuR.Position=UDim2.new(1,-16,0,rightY)
   self.menuTScale.Scale=rightScale
