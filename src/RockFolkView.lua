@@ -493,7 +493,7 @@ function V.start(o: any)
   local look=self.byId[rock.id] and self.byId[rock.id].look
   local color=look and look.bar or Flat.C.soot
   local y=0
-  local bar=Flat.bar(cardBody,color,{Size=UDim2.fromOffset(V.CARD_W,52),ZIndex=3})
+  local bar=Flat.bar(cardBody,color,{Size=UDim2.fromOffset(V.CARD_W,52),ZIndex=3},{sheet=false})
   Flat.barText(bar.root,string.upper(rock.name),30,{Position=UDim2.fromOffset(20,0),Size=UDim2.new(1,-40,1,0)})
   y+=60
   local title=Flat.label(cardBody,def.title,26,WHITE,{Size=UDim2.fromOffset(V.CARD_W,32),Position=UDim2.fromOffset(0,y),TextXAlignment=Enum.TextXAlignment.Left})

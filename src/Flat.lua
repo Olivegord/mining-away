@@ -790,36 +790,47 @@ end
 -- faint dots), nothing behind it. set(color) repaints it.
 -- o: more options for F.depth. Its words: F.barText.
 function F.bar(parent,color,props,o)
- local bar=new('Frame',parent,{Name='Bar',BackgroundColor3=color,ZIndex=z(parent)})
+ -- (Dec 11, owner of every screen after the confirm card: "UI is still
+ -- horrible"; seen on a phone, each screen was loose pieces on a blur under
+ -- a coloured dotted bar. A screen is now one pale card, F.sheet, and its
+ -- name is plain ink words at the card's top: the bar has no fill.)
+ local bar=new('Frame',parent,{Name='Bar',BackgroundTransparency=1,ZIndex=z(parent)})
  for k,v in pairs(props or {}) do bar[k]=v end
- F.round(bar,'pill')
- local face=F.vivid(bar,color,true)
- local self={root=bar,face=face}
- function self.set(c)
-  if self.color==c then return end
-  self.color=c
-  bar.BackgroundColor3=c;face.ImageColor3=c
-  local opt={color=c,tone=(c.R*.3+c.G*.59+c.B*.11)<.3 and 'dark' or nil}
-  for k,v in pairs(o or {}) do opt[k]=v end
-  self.depth=F.depth(bar,opt)
-  -- (Its words follow: white on a deep colour, ink on a pale one.)
-  for _,t in ipairs(bar:GetChildren()) do
-   if t:IsA('TextLabel') and t:GetAttribute('BarText') and not t:GetAttribute('OwnColor') then t.TextColor3=F.onColor(c) end
-  end
- end
- self.set(color)
+ bar.BackgroundTransparency=1
+ if not (o and o.sheet==false) and parent:IsA('GuiObject') then F.sheet(parent) end
+ local self={root=bar,color=color}
+ function self.set(c) self.color=c end
  return self
 end
--- Words on a bar: bold, in the colour that reads on it, a faint edge.
+-- The one pale card a screen stands on (the confirm card's own paper and
+-- corner). It lies behind everything in `panel` and reaches `pad` px past
+-- it on every side; a screen's fit allows for that (F.SHEET_PAD).
+F.SHEET=Color3.fromRGB(246,242,236)
+F.CELL=Color3.fromRGB(232,226,218) -- a cell or a quiet button on the card
+F.SHEET_PAD=20
+function F.sheet(panel,pad)
+ local old=panel:FindFirstChild('Sheet');if old then return old end
+ pad=pad or F.SHEET_PAD
+ local s=new('TextButton',panel,{Name='Sheet',Text='',AutoButtonColor=false,Selectable=false,BackgroundColor3=F.SHEET,
+  Position=UDim2.fromOffset(-pad,-pad),Size=UDim2.new(1,pad*2,1,pad*2),ZIndex=panel.ZIndex})
+ F.round(s,28)
+ return s
+end
+-- A cell on the card: one flat quiet colour, nothing on it. Returns a
+-- hidden stand-in for the mesh a cell used to wear, so old code that tints
+-- it still runs.
+function F.plain(cell,color)
+ cell.BackgroundColor3=color or F.CELL;cell.BackgroundTransparency=0
+ return new('ImageLabel',cell,{Name='Mesh',BackgroundTransparency=1,ImageTransparency=1,Visible=false,Size=UDim2.fromScale(1,1),Active=false})
+end
+-- A screen's name on its card: heavy ink words, nothing round them.
 function F.barText(bar,text,size,props)
- local t=F.label(bar,text,size,C.white,{ZIndex=bar.ZIndex+3,TextXAlignment=Enum.TextXAlignment.Left})
- local color=nil
- for k,v in pairs(props or {}) do if k=='TextColor3' then color=v else t[k]=v end end
- -- (The old bars left 12 px at the foot for their side; centred again.)
+ local t=F.label(bar,text,size,F.INK,{ZIndex=bar.ZIndex+3,TextXAlignment=Enum.TextXAlignment.Left})
+ for k,v in pairs(props or {}) do if k~='TextColor3' then t[k]=v end end
  if t.Size.Y.Scale==1 and t.Size.Y.Offset<0 then t.Size=UDim2.new(t.Size.X.Scale,t.Size.X.Offset,1,0) end
  t:SetAttribute('BarText',true)
- if color then t:SetAttribute('OwnColor',true) end
- F.depthText(t,nil,color)
+ t.TextColor3=F.INK
+ for _,c in ipairs(t:GetChildren()) do if c:IsA('UIStroke') then c.Enabled=false end end
  return t
 end
 -- Words on a coloured surface (Soft, Dec 7: the 3D words and their ink
@@ -883,6 +894,9 @@ end
 -- textColor, textSize, font, onClick, mesh, depth, pattern, radius}.
 function F.button(parent,o)
  o=o or {}
+ -- (A close, the wordless ember button of every screen, is quiet now: a
+ -- pale round with an ink cross, like the confirm card's NO.)
+ if o.mesh=='ember' and (o.text==nil or o.text=='') then o={size=o.size,pos=o.pos,color=F.CELL,onClick=o.onClick,radius=o.radius or 'pill'} end
  local color=o.color or C.soot
  local b=new('TextButton',parent,{Text='',AutoButtonColor=false,BackgroundColor3=color,Size=o.size or UDim2.fromOffset(64,32),
   Position=o.pos or UDim2.new(),ZIndex=z(parent),Selectable=true})
@@ -969,6 +983,10 @@ function F.cores(parent,props)
  return self
 end
 function F.cross(parent,color,thick)
+ if parent:IsA('GuiObject') and parent.BackgroundTransparency<1 then
+  local c=parent.BackgroundColor3
+  if c.R*.3+c.G*.59+c.B*.11>.7 then color=F.INK end
+ end
  local holder=new('Frame',parent,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.42,.42),ZIndex=z(parent,2)})
  for _,r in ipairs({45,-45}) do
   F.round(new('Frame',holder,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1.35,0,0,thick or 2),Rotation=r,BackgroundColor3=color or C.bone,ZIndex=holder.ZIndex}),'pill')

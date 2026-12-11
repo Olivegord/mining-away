@@ -51,7 +51,7 @@ end
 function V.new(o: any)
  local self={cards={},pending=nil}
  local gui=Flat.new('ScreenGui',o.parent,{Name='RobuxShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
- local veil=Flat.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Flat.C.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local veil=Flat.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  local panel=Flat.new('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
  local scale=Flat.new('UIScale',panel,{})
  local bar=Flat.bar(panel,GOLD,{Name='Bar',Size=UDim2.new(1,-80,0,BAR_H),ZIndex=3})
@@ -63,13 +63,13 @@ function V.new(o: any)
  for i,pack in ipairs(Robux.CASH) do
   local cell=Flat.new('Frame',panel,{Name=pack.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
   Flat.round(cell,R)
-  local face=Flat.mesh(cell,'paper');cell.BackgroundColor3=PALE
+  local face=Flat.plain(cell)
   Flat.new('UIGradient',face,{Rotation=90,Color=ColorSequence.new({ColorSequenceKeypoint.new(0,GOLD:Lerp(WHITE,.3)),ColorSequenceKeypoint.new(.5,GOLD),
    ColorSequenceKeypoint.new(1,GOLD:Lerp(PALE,.6))})})
   for k,side in ipairs({0,1}) do
    local dots=Flat.new('ImageLabel',cell,{Name='Halftone',BackgroundTransparency=1,Image=Flat.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
     TileSize=UDim2.fromOffset(110,110),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.new(.5,0,0,CH-80),
-    Rotation=k==2 and 180 or 0,ImageTransparency=.5,ImageColor3=GOLD:Lerp(WHITE,.6),ZIndex=4,Active=false})
+    Rotation=k==2 and 180 or 0,ImageTransparency=.5,ImageColor3=GOLD:Lerp(WHITE,.6),ZIndex=4,Active=false,Visible=false})
    Flat.round(dots,R)
    Flat.new('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
   end
@@ -86,7 +86,7 @@ function V.new(o: any)
   local n=#self.cards
   local W=n*CW+(n-1)*GAP
   local H=TOP+CH
-  panel.Size=UDim2.fromOffset(W,H);scale.Scale=math.min(1,(v.X-32)/W,(v.Y-32)/H)
+  panel.Size=UDim2.fromOffset(W,H);scale.Scale=math.min(1,(v.X-64)/W,(v.Y-56)/H)
   for i,card in ipairs(self.cards) do card.cell.Position=UDim2.fromOffset((i-1)*(CW+GAP),TOP) end
  end
  function self:paint(p: any)

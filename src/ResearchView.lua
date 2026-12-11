@@ -76,7 +76,7 @@ function L.new(ctx)
  local gui=F.new('ScreenGui',ctx.parent,{Name='ResearchStation',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,
   ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
  self.gui=gui
- local veil=F.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=F.C.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local veil=F.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  veil.Activated:Connect(function(input)
   local at=input and Vector2.new(input.Position.X,input.Position.Y)
   if at and not self:inside(self.panel,at,8) then self:close() end
@@ -187,16 +187,14 @@ end
 -- A card's face: grey paper, the colour rising from its foot, the soft
 -- depth. No line round it (owner, Dec 10: "no weird outline").
 local function face(F,b,color)
+ -- (Dec 11: one flat quiet colour on the card; the vial's own colour says which.)
  local foot=b:FindFirstChild('Foot')
  if not foot then
   F.round(b,RADIUS)
-  F.vivid(b,GREY,true)
-  foot=F.new('Frame',b,{Name='Foot',BorderSizePixel=0,Size=UDim2.fromScale(1,1),ZIndex=b.ZIndex,Active=false})
-  F.fillCorner(foot,b)
-  F.new('UIGradient',foot,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.35,.94),
-   NumberSequenceKeypoint.new(.7,.66),NumberSequenceKeypoint.new(1,.18)})})
-  F.depth(b,{pattern=false,color=GREY})
+  b.BackgroundColor3=F.CELL
+  foot=F.new('Frame',b,{Name='Foot',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=b.ZIndex,Active=false})
  end
+ color=nil
  foot.BackgroundColor3=color or GREY;foot.Visible=color~=nil
 end
 -- A view of a vial (Bay.viewport: still, ink rim).
@@ -276,7 +274,7 @@ function L:square(kind)
  local name=F.text(b,string.upper(item.short),22,Color3.new(1,1,1),{Name='Name',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,
   Position=UDim2.new(0,6,1,-34),Size=UDim2.new(1,-12,0,26),TextScaled=true,ZIndex=8})
  F.new('UITextSizeConstraint',name,{MaxTextSize=22,MinTextSize=16})
- F.depthText(name,true)
+ name.TextColor3=F.INK
  local count=F.text(b,'',22,INK,{Name='Count',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),
   Position=UDim2.new(1,-12,0,6),Size=UDim2.fromOffset(48,26),ZIndex=8})
  F.new('UIScale',b,{})
@@ -289,7 +287,7 @@ function L:rackCell(i)
  local F=self.F
  local r=self.racks[i]
  if r then return r end
- local b=F.new('TextButton',self.rack.grid,{Name='Rack'..i,Text='',AutoButtonColor=false,BackgroundColor3=F.C.paper,ZIndex=4,Selectable=false,LayoutOrder=i})
+ local b=F.new('TextButton',self.rack.grid,{Name='Rack'..i,Text='',AutoButtonColor=false,BackgroundColor3=F.CELL,ZIndex=4,Selectable=false,LayoutOrder=i})
  F.round(b,22)
  local fill=F.block(b,GREY,{Name='Fill',Size=UDim2.fromScale(1,1),ZIndex=5,Visible=false})
  F.round(fill,22)
@@ -297,7 +295,7 @@ function L:rackCell(i)
  local name=F.text(b,'',22,Color3.new(1,1,1),{Name='Name',FontFace=F.HEAVY,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,0),
   Size=UDim2.new(1,-8,1,0),TextScaled=true,ZIndex=7})
  F.new('UITextSizeConstraint',name,{MaxTextSize=22,MinTextSize=16})
- F.depthText(name,true)
+ name.TextColor3=F.INK
  F.new('UIScale',b,{})
  b.Activated:Connect(function() self:takeOne(i,b) end)
  r={button=b,fill=fill,shine=shine,name=name}
@@ -365,9 +363,9 @@ function L:layout()
  -- phone on its side the sheet is 440 high and drawn at about .72, not
  -- 620 at .51.)
  local SHEET_H=short and 440 or SHEET_H
- local k=math.min(1,(v.X-24)/MIN_W,(v.Y-(short and 66 or 72))/SHEET_H)
+ local k=math.min(1,(v.X-64)/MIN_W,(v.Y-56)/SHEET_H)
  self.scale.Scale=k
- local W=math.floor(math.clamp((v.X-40)/k,MIN_W,MAX_W))
+ local W=math.floor(math.clamp((v.X-64)/k,MIN_W,MAX_W))
  self.panel.Size=UDim2.fromOffset(W,SHEET_H)
  self.left.Size=UDim2.fromOffset(W-RACK_W-24,SHEET_H-TOP)
  self.right.Position=UDim2.fromOffset(W-RACK_W,TOP)

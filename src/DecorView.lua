@@ -95,7 +95,7 @@ function V.new(o: any)
 
  ---------------------------------------------------------------- the shop
  local gui=Flat.new('ScreenGui',o.parent,{Name='DecoShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
- local veil=Flat.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Flat.C.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local veil=Flat.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  local panel=Flat.new('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
  local scale=Flat.new('UIScale',panel,{})
  local bar=Flat.bar(panel,PINK,{Name='Bar',Size=UDim2.new(1,-80,0,BAR_H),ZIndex=3})
@@ -113,12 +113,12 @@ function V.new(o: any)
   local color=tierColor(item.tier)
   local cell=Flat.new('Frame',grid,{Name=item.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
   Flat.round(cell,R)
-  local face=Flat.mesh(cell,'paper',nil,true)
+  local face=Flat.plain(cell)
   Flat.new('UIGradient',face,{Rotation=90,Color=fall(color)})
   for k,side in ipairs({0,1}) do
    local dots=Flat.new('ImageLabel',cell,{Name='Halftone',BackgroundTransparency=1,Image=Flat.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
     TileSize=UDim2.fromOffset(110,110),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.new(.5,0,0,CH-80),
-    Rotation=k==2 and 180 or 0,ImageTransparency=.55,ImageColor3=color:Lerp(WHITE,.5),ZIndex=4,Active=false})
+    Rotation=k==2 and 180 or 0,ImageTransparency=.55,ImageColor3=color:Lerp(WHITE,.5),ZIndex=4,Active=false,Visible=false})
    Flat.round(dots,R)
    Flat.new('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
   end
@@ -150,9 +150,9 @@ function V.new(o: any)
   if short then
    local n=#self.cards
    local H=TOP+CH+8
-   local k=math.min(1,(v.Y-32)/H)
+   local k=math.min(1,(v.Y-56)/H)
    local all=n*(CW+GAP)-GAP
-   local W=math.max(COLS*CW*.6,math.min(all,math.floor((v.X-24)/k)))
+   local W=math.max(COLS*CW*.6,math.min(all,math.floor((v.X-64)/k)))
    panel.Size=UDim2.fromOffset(W,H);scale.Scale=k
    grid.ScrollingDirection=Enum.ScrollingDirection.X
    grid.Size=UDim2.new(1,0,0,CH+8);grid.CanvasSize=UDim2.fromOffset(all,0)
@@ -163,7 +163,7 @@ function V.new(o: any)
   local rows=math.ceil(#self.cards/COLS)
   local gridH=math.min(rows,2)*CH+GAP+CH*.35 -- two rows and a peek of the third: there is more below
   local H=TOP+gridH
-  local s=math.min(1,(v.X-32)/W,(v.Y-32)/H)
+  local s=math.min(1,(v.X-64)/W,(v.Y-56)/H)
   panel.Size=UDim2.fromOffset(W,H);scale.Scale=s
   grid.Size=UDim2.new(1,0,0,gridH)
   grid.CanvasSize=UDim2.fromOffset(0,rows*(CH+GAP))

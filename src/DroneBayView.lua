@@ -273,7 +273,7 @@ function B.new(ctx)
  local gui=F.new('ScreenGui',ctx.parent,{Name='DroneBay',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,
   ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
  self.gui=gui
- local veil=F.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=F.C.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local veil=F.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  -- (Only a press outside the sheet closes it.)
  veil.Activated:Connect(function(input)
   local at=input and Vector2.new(input.Position.X,input.Position.Y)
@@ -297,11 +297,11 @@ function B.new(ctx)
  -- beside the name: circles, then "7 drone cores · 5 opens ...".)
  local bar=F.bar(panel,Color3.fromRGB(64,190,110),{Name='Bar',Size=UDim2.new(1,-72,0,BAR_H),ZIndex=3})
  self.title=F.barText(bar.root,'YOUR DRONES',34,{Name='Title',Position=UDim2.fromOffset(20,0),Size=UDim2.new(0,250,1,-10)})
- self.cores=F.cores(bar.root,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,CORES_X,.5,-5),Size=UDim2.fromOffset(0,20),ZIndex=6})
+ self.cores=F.cores(bar.root,{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,CORES_X,.5,0),Size=UDim2.fromOffset(0,20),ZIndex=6})
  self.count=F.barText(bar.root,'',22,{Name='CoreCount',Position=UDim2.fromOffset(CORES_X,0),Size=UDim2.new(1,-CORES_X-16,1,-10)})
  local close=F.button(panel,{size=UDim2.fromOffset(BAR_H,BAR_H),color=F.C.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
- do local x=F.cross(close.root,F.C.bone,3);x.Position=UDim2.new(.5,0,.5,-5);x.ZIndex=close.root.ZIndex+3
+ do local x=F.cross(close.root,F.C.bone,3);x.Position=UDim2.new(.5,0,.5,0);x.ZIndex=close.root.ZIndex+3
   for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
  -- (Owner, Dec 6: "remove that buy drone thing? thatas just the shop".)
  -- Everything you have, one grid down the left (owner, Dec 6: "making
@@ -347,7 +347,7 @@ function B.new(ctx)
  local tabBar=F.new('Frame',panel,{Name='Tabs',BackgroundTransparency=1,Position=UDim2.fromOffset(0,TABS_Y),Size=UDim2.fromOffset(600,TABS_H),ZIndex=3})
  F.new('UIListLayout',tabBar,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,GAP),SortOrder=Enum.SortOrder.LayoutOrder})
  for i,key in ipairs({'drone','shell','gadget'}) do
-  local tab=F.button(tabBar,{text=self.sections[key].label,textSize=22,size=UDim2.fromOffset(180,TABS_H),mesh='dusk',font=F.HEAVY,
+  local tab=F.button(tabBar,{text=self.sections[key].label,textSize=22,size=UDim2.fromOffset(180,TABS_H),color=F.CELL,textColor=F.INK,font=F.HEAVY,
    onClick=function() self:jump(key) end})
   tab.root.Name='Tab_'..key;tab.root.LayoutOrder=i;tab.root.ZIndex=4
   self.tabs[key]=tab
@@ -359,7 +359,7 @@ function B.new(ctx)
  self.side=side
  local stage=F.new('Frame',side,{Name='Stage',Size=UDim2.fromOffset(SIDE,STAGE_H),BackgroundColor3=GREY,ZIndex=5,ClipsDescendants=true})
  F.round(stage,28) -- (Soft, Dec 7: a rounded card; Dec 10: the buy card's corner.)
- local face=F.mesh(stage,'paper',{ZIndex=5},true)
+ local face=F.plain(stage)
  self.stageFall=F.new('UIGradient',face,{Rotation=90})
  self.stage=stage
  self.big=viewport(stage,7,{Name='Drone',Position=UDim2.fromOffset(24,12),Size=UDim2.fromOffset(SIDE-48,STAGE_H-24)});self.big.speed=.4
@@ -368,10 +368,8 @@ function B.new(ctx)
  F.new('UITextSizeConstraint',self.sideName,{MaxTextSize=34,MinTextSize=22})
  local function slot(name,caption)
   local s=F.new('TextButton',side,{Name=name,Text='',AutoButtonColor=false,BackgroundColor3=F.C.paper,ZIndex=6,Selectable=false,Size=UDim2.fromOffset(104,104)})
-  s.BackgroundColor3=Color3.fromRGB(232,228,222)
+  s.BackgroundColor3=F.CELL
   F.round(s,CELL_R)
-  F.vivid(s,s.BackgroundColor3,true)
-  F.depth(s,{pattern=false,color=s.BackgroundColor3}) -- (Dec 10: no ink line round it)
   -- (Where what you hold can go, the slot turns mint.)
   local glow=F.mesh(s,'mint',{ZIndex=7,ImageTransparency=1})
   local v=viewport(s,8,{Position=UDim2.fromOffset(8,30),Size=UDim2.new(1,-16,1,-40)})
@@ -526,23 +524,9 @@ end
 -- band takes the colour too. Again on the same square: only recoloured.
 local CELL_GREY=Color3.fromRGB(214,210,206)
 local function cellFace(F,b,color)
- local f=b:FindFirstChild('Foot')
- if not f then
-  -- (Soft, Dec 7: rounded; every layer takes the corner.)
-  F.round(b,CELL_R)
-  F.vivid(b,CELL_GREY,true)
-  f=F.new('Frame',b,{Name='Foot',BorderSizePixel=0,Size=UDim2.fromScale(1,1),ZIndex=b.ZIndex,Active=false})
-  F.fillCorner(f,b)
-  F.new('UIGradient',f,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.2,.96),
-   NumberSequenceKeypoint.new(.4,.84),NumberSequenceKeypoint.new(.6,.62),NumberSequenceKeypoint.new(.8,.32),NumberSequenceKeypoint.new(1,.05)})})
-  -- (Dec 10, "no weird outline": the ink hairline and the band of its
-  -- colour drawn just inside it are gone; the colour is the foot's rise.)
-  F.depth(b,{pattern=false,color=CELL_GREY})
- end
- f.BackgroundColor3=color
- local d=b:FindFirstChild('Depth')
- local side=d and d:FindFirstChild('Side');if side then side.BackgroundColor3=color:Lerp(Color3.new(0,0,0),.35) end
- local step=d and d:FindFirstChild('Step');if step then step.BackgroundColor3=color:Lerp(Color3.new(0,0,0),.6) end
+ -- (Dec 11: one flat quiet colour on the card; the drone in it says which.)
+ if not b:FindFirstChild('Round') then F.round(b,CELL_R) end
+ b.BackgroundColor3=F.CELL
 end
 function B:cell(d,i)
  local F=self.F
@@ -560,11 +544,11 @@ function B:cell(d,i)
   local name=F.text(b,droneName(d),22,Color3.new(1,1,1),{Name='Name',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,6,1,-34),Size=UDim2.new(1,-12,0,24),ZIndex=7,
    TextScaled=true})
   F.new('UITextSizeConstraint',name,{MaxTextSize=22,MinTextSize=16})
-  name.FontFace=F.HEAVY;F.depthText(name,true)
+  name.FontFace=F.HEAVY;name.TextColor3=F.INK
   -- The picked one: an ink ring. Where what you hold fits: a green one.
   -- (Inside the square, so the scroll's edge never cuts it.)
   local mark=F.new('Frame',b,{Name='Ring',Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=10,Visible=false})
-  local ring=F.new('UIStroke',mark,{Thickness=4,Color=Color3.new(1,1,1),LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+  local ring=F.new('UIStroke',mark,{Thickness=3,Color=F.INK,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
   mark.Size=UDim2.new(1,-8,1,-8);mark.Position=UDim2.fromOffset(4,4);F.round(mark,CELL_R-4)
   -- A research drone's formula: a square of its colour (outlined when empty).
   local badge=F.block(b,Color3.new(1,1,1),{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-8,0,8),Size=UDim2.fromOffset(16,16),ZIndex=7,Visible=false})
@@ -888,13 +872,13 @@ function B:bagSquare(r,i)
   local name=F.text(b,'',22,Color3.new(1,1,1),{Name='Name',TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,6,1,-34),Size=UDim2.new(1,-12,0,24),ZIndex=9,
    TextScaled=true})
   F.new('UITextSizeConstraint',name,{MaxTextSize=22,MinTextSize=16})
-  name.FontFace=F.HEAVY;F.depthText(name,true)
+  name.FontFace=F.HEAVY;name.TextColor3=F.INK
   local count=F.text(b,'',22,Color3.new(1,1,1),{Name='Count',AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-12,0,8),Size=UDim2.fromOffset(60,24),
    TextXAlignment=Enum.TextXAlignment.Right,ZIndex=9})
-  count.FontFace=F.HEAVY;F.depthText(count,true)
+  count.FontFace=F.HEAVY;count.TextColor3=F.INK
   local mark=F.new('Frame',b,{Name='Ring',Size=UDim2.new(1,-8,1,-8),Position=UDim2.fromOffset(4,4),BackgroundTransparency=1,ZIndex=10})
   F.round(mark,CELL_R-4)
-  local edge=F.new('UIStroke',mark,{Name='Shown',Color=Color3.new(1,1,1),Thickness=4,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Enabled=false})
+  local edge=F.new('UIStroke',mark,{Name='Shown',Color=F.INK,Thickness=3,LineJoinMode=Enum.LineJoinMode.Round,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Enabled=false})
   F.new('UIScale',b,{})
   s={button=b,view=v,name=name,count=count,edge=edge,row=r,seed=i*1.7+(r.key=='gadget' and .9 or 0)}
   self:hookDrag(b,function() return self:bagPick(s) end)
@@ -936,9 +920,9 @@ function B:layout()
  -- stage and slots lower to fit it, and everything is drawn at about .68.)
  local SHEET_H=short and 470 or SHEET_H
  local STAGE_H=short and 104 or STAGE_H
- local k=math.min(1,(v.X-24)/MIN_W,(v.Y-(short and 66 or 72))/SHEET_H)
+ local k=math.min(1,(v.X-64)/MIN_W,(v.Y-56)/SHEET_H)
  self.scale.Scale=k
- local W=math.floor(math.clamp((v.X-40)/k,MIN_W,MAX_W))
+ local W=math.floor(math.clamp((v.X-64)/k,MIN_W,MAX_W))
  self.sheetW=W
  self.panel.Size=UDim2.fromOffset(W,SHEET_H)
  self.side.Size=UDim2.fromOffset(SIDE,SHEET_H-SIDE_Y)
@@ -1005,7 +989,7 @@ function B:paintTabs()
  self.tabShown=self.tabAt
  for key,tab in pairs(self.tabs) do
   local on=key==self.tabAt
-  tab.set(self.sections[key].label,on and F.C.soot or Color3.new(1,1,1),on and F.ON_MESH.mint or Color3.new(1,1,1),true,on and 'mint' or 'dusk')
+  tab.set(self.sections[key].label,on and F.INK or F.CELL,on and Color3.new(1,1,1) or F.INK,true)
  end
 end
 
@@ -1055,7 +1039,7 @@ function B:refresh()
  if self.coresShown~=label then
   self.coresShown=label
   local w=self.cores.set(cores,20,220)
-  self.count.Text=gate
+  self.count.Text='' -- (Dec 11: the cores say it; the Shield Shop names what they open)
   self.count.Position=UDim2.fromOffset(CORES_X+w+12,0)
   self.count.Size=UDim2.new(1,-(CORES_X+w+28),1,-10)
  end
@@ -1234,7 +1218,7 @@ function B:update()
   local can=holding~=nil and fits(holding,cell.d) and cell.d.ref~=holding.from
   local over=can and self.hover~=nil and self.hover.button==cell.button
   cell.mark.Visible=can or cell.d.ref==self.selected
-  cell.ring.Color=can and F.VIVID.go or Color3.new(1,1,1)
+  cell.ring.Color=can and F.VIVID.go or F.INK
   cell.ring.Thickness=can and (over and 7 or 4+math.floor(glow*2+.5)) or 4
   cell.dim.BackgroundTransparency=(holding and not can) and .45 or 1
  end
@@ -1319,10 +1303,8 @@ function B:close()
  self:play('click',{level=.45,pitch=.8})
 end
 function B:stageColor(color)
- self.stage.BackgroundColor3=color
- if self.stageDepth~=color then self.stageDepth=color;self.F.depth(self.stage,{color=color,tile=170,dots=.5}) end
- self.stageFall.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(Color3.new(1,1,1),.35)),ColorSequenceKeypoint.new(.6,color),
-  ColorSequenceKeypoint.new(1,color:Lerp(INK,.25))})
+ -- (Dec 11: the stage is the card's quiet cell colour, whatever stands on it.)
+ self.stage.BackgroundColor3=self.F.CELL
 end
 -- (The Stock Shop shows the same shells: ShopView.stock.)
 B.shellModel=shell;B.viewport=viewport;B.show=show;B.turn=turn;B.rim=rim;B.vial=vial

@@ -95,7 +95,7 @@ function V.new(o: any)
  local self={cards={},pending=nil,serial=nil}
  local popGui
  local gui=Flat.new('ScreenGui',o.parent,{Name='DailyReward',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
- local veil=Flat.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Flat.C.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local veil=Flat.new('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  local panel=Flat.new('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
  local scale=Flat.new('UIScale',panel,{})
  local bar=Flat.bar(panel,GOLD,{Name='Bar',Size=UDim2.new(1,-80,0,BAR_H),ZIndex=3})
@@ -111,7 +111,7 @@ function V.new(o: any)
   local w=day==#Daily.DAYS and WIDE or CW
   local cell=Flat.new('Frame',panel,{Name='Day'..day,Size=UDim2.fromOffset(w,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
   Flat.round(cell,R)
-  local face=Flat.mesh(cell,'paper');cell.BackgroundColor3=PALE
+  local face=Flat.plain(cell)
   local grad=Flat.new('UIGradient',face,{Rotation=90})
   local card={day=day,cell=cell,face=face,grad=grad,w=w}
   -- (The dots in from both sides, fading out before the words: Dec 6.)
@@ -119,7 +119,7 @@ function V.new(o: any)
   for k,side in ipairs({0,1}) do
    local dots=Flat.new('ImageLabel',cell,{Name='Halftone',BackgroundTransparency=1,Image=Flat.PATTERN.halftone,ScaleType=Enum.ScaleType.Tile,
     TileSize=UDim2.fromOffset(110,110),AnchorPoint=Vector2.new(side,0),Position=UDim2.fromScale(side,0),Size=UDim2.new(.5,0,0,CH-60),
-    Rotation=k==2 and 180 or 0,ImageTransparency=.5,ZIndex=4,Active=false})
+    Rotation=k==2 and 180 or 0,ImageTransparency=.5,ZIndex=4,Active=false,Visible=false})
    Flat.round(dots,R)
    Flat.new('UIGradient',dots,{Rotation=k==2 and -90 or 90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.6,0),NumberSequenceKeypoint.new(1,1)})})
    card.dots[k]=dots
@@ -145,8 +145,8 @@ function V.new(o: any)
   local oneH=top+CH+20+BUTTON_H
   local twoW=4*CW+3*GAP
   local twoH=top+CH*2+GAP+20+BUTTON_H
-  local s1=math.min(1,(v.X-32)/oneW,(v.Y-32)/oneH)
-  local s2=math.min(1,(v.X-32)/twoW,(v.Y-32)/twoH)
+  local s1=math.min(1,(v.X-64)/oneW,(v.Y-56)/oneH)
+  local s2=math.min(1,(v.X-64)/twoW,(v.Y-56)/twoH)
   local two=s2>s1+.02
   local W,H=two and twoW or oneW,two and twoH or oneH
   panel.Size=UDim2.fromOffset(W,H);scale.Scale=two and s2 or s1
@@ -179,6 +179,7 @@ function V.new(o: any)
    local done=day<s.day or (day==s.day and not s.ready)
    local today=day==s.day and s.ready
    card.tick.Visible=done
+   card.cell.BackgroundColor3=today and WHITE or Flat.CELL
    -- (Today's stands whole and up; done days are paled under their tick,
    -- the days to come a little.)
    card.dim.BackgroundTransparency=done and .45 or (s.ready and not today) and .7 or 1

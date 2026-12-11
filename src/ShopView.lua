@@ -372,7 +372,7 @@ function V.gear(o)
  local self={store='Basic',rows={},pending={},pick={}}
  local Bay=o.bay
  local gui=fnew('ScreenGui',o.parent,{Name='GearShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
- local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  -- Laid out on one sheet and scaled to fit (never above 1). (Owner, Dec 10,
  -- of a phone: "too much text and just elements here. it is SO muddled and
  -- not good for roblox, tiny screens". So it says each thing once: the
@@ -382,7 +382,7 @@ function V.gear(o)
  -- scroll bar. And the sheet is wide and low like a phone, so what is left
  -- is drawn half again as large there.)
  local W,H=960,476
- local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.5,24),Size=UDim2.fromOffset(W,H),BackgroundTransparency=1,ZIndex=2})
+ local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.5,0),Size=UDim2.fromOffset(W,H),BackgroundTransparency=1,ZIndex=2})
  local scale=fnew('UIScale',panel,{})
  self.gui,self.holder=gui,panel
  local REST=24 -- (a little low: Roblox's own buttons own the top 58 px)
@@ -404,7 +404,7 @@ function V.gear(o)
   Position=UDim2.new(1,-24,0,0),Size=UDim2.new(0,320,1,-12)})
  local close=Flat.button(panel,{size=UDim2.fromOffset(72,BAR_H),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
- do local x=Flat.cross(close.root,FC.bone,4);x.Position=UDim2.new(.5,0,.5,-5);x.ZIndex=close.root.ZIndex+3
+ do local x=Flat.cross(close.root,FC.bone,4);x.Position=UDim2.new(.5,0,.5,0);x.ZIndex=close.root.ZIndex+3
   for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
 
  -- The stage: the thing on a card of its colour inside an ink border, dots
@@ -419,10 +419,11 @@ function V.gear(o)
  -- (Soft, Dec 7: a rounded card; its layers, beams and flash take the corner.)
  local STAGE_R=28
  Flat.round(stage,STAGE_R)
- Flat.mesh(stage,'paper');stage.BackgroundColor3=PALE
+ Flat.plain(stage)
  local stageFall=fnew('UIGradient',stage:FindFirstChild('Mesh'),{Rotation=90})
  local beamLayer=fnew('CanvasGroup',stage,{Name='Beams',BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=4,Active=false})
  Flat.round(beamLayer,STAGE_R)
+ beamLayer.Visible=false -- (Dec 11: the stage is one flat quiet colour, nothing behind the thing)
  local hub=fnew('Frame',beamLayer,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.46),Size=UDim2.fromOffset(2,2)})
  do
   local R=Random.new(4417)
@@ -519,7 +520,7 @@ function V.gear(o)
   local cam=workspace.CurrentCamera;local v=gui.AbsoluteSize
   if v.X<2 then v=cam and cam.ViewportSize or Vector2.new(1280,720) end
   -- (Kept clear of Roblox's top bar; at least 1 at a desk.)
-  scale.Scale=math.min(1,(v.X-24)/W,(v.Y-68)/H)
+  scale.Scale=math.min(1,(v.X-64)/W,(v.Y-56)/H)
  end
  local function current() return self.rows[self.index or 1] end
  function self:paintTiles(p)
@@ -528,7 +529,7 @@ function V.gear(o)
    local on=i==self.index
    row.tick.Visible=st=='use' or st=='own'
    row.tick.BackgroundColor3=st=='use' and GREEN or SOFT
-   row.ring.Visible=on
+   row.ring.Visible=false;row.tile.BackgroundColor3=on and WHITE or Flat.CELL
    row.tile.Position=UDim2.fromOffset(row.x,on and 0 or 10)
    row.dim.BackgroundTransparency=(st=='worse' or (st=='own')) and .55 or 1
    local price=Shops.gearPrice(row.entry,Shops.gearLevel(p,row.entry.id))
@@ -551,10 +552,6 @@ function V.gear(o)
   local level=Shops.gearLevel(p,e.id)
   local st=state(p,e)
   local color=rgb(e.color or {200,200,200})
-  stageFall.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,color:Lerp(WHITE,.35)),ColorSequenceKeypoint.new(.6,color),ColorSequenceKeypoint.new(1,color:Lerp(INK,.25))})
-  stage.BackgroundColor3=color
-  -- (Its border, side and dots take the card's colour.)
-  if self.stageColor~=color then self.stageColor=color;Flat.depth(stage,{color=color,tile=190,dots=.5,radius=STAGE_R}) end
   stageLayers.root.Visible=isPower(e)
   if isPower(e) then stageLayers.paint(Shops.gearValue(p,'depth'),e.give,st=='use' or st=='own') end
   name.Text=e.title
@@ -692,9 +689,8 @@ function V.gear(o)
  local function buildTile(e,i,x)
   local TW=TILE
   local tile=fnew('TextButton',counter,{Name=e.id,Text='',AutoButtonColor=false,Position=UDim2.fromOffset(x,10),Size=UDim2.fromOffset(TW,TILE),
-   BackgroundColor3=rgb(e.color or {200,200,200}),ZIndex=5,Selectable=true})
+   BackgroundColor3=Flat.CELL,ZIndex=5,Selectable=true})
   Flat.round(tile,18)
-  Flat.vivid(tile,rgb(e.color or {200,200,200}),true)
   local row={entry=e,tile=tile,x=x,w=TW}
   row.view=Bay and Bay.viewport(tile,6,{Name='Thing',Position=UDim2.fromOffset(6,2),Size=UDim2.fromOffset(TILE-12,TILE-30)}) or nil
   if row.view then row.view.aspect=(TILE-12)/(TILE-30);stand(Bay,row.view,e) end
@@ -737,7 +733,6 @@ function V.gear(o)
   title.Text=string.upper(s.title)
   bar.set(rgb(s.color))
   -- (The Master Shop is black and gold.)
-  title.TextColor3=self.store=='Master' and Color3.fromRGB(255,206,84) or WHITE
   for _,row in ipairs(self.rows) do row.tile:Destroy() end
   table.clear(self.rows)
   local p=o.profile()
@@ -877,7 +872,7 @@ function V.stock(o)
  local self={rows={},pending={},round=-1}
  local Bay=o.bay
  local gui=fnew('ScreenGui',o.parent,{Name='StockShop',ResetOnSpawn=false,DisplayOrder=30,Enabled=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,ScreenInsets=Enum.ScreenInsets.None})
- local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=FC.bone,BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
+ local veil=fnew('TextButton',gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(20,18,28),BackgroundTransparency=1,Text='',AutoButtonColor=false,ZIndex=1,Selectable=false})
  local panel=fnew('Frame',gui,{Name='Panel',AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ZIndex=2})
  local scale=fnew('UIScale',panel,{})
  local CW,CH,GAP,PAD,TOP,STAGE=216,336,16,14,112,168
@@ -917,7 +912,7 @@ function V.stock(o)
  local timer=plain(panel,'',24,INK,{Name='Restock',FontFace=Flat.SANS_BOLD,Position=UDim2.fromOffset(2,BAR_H+6),Size=UDim2.new(1,0,0,26),ZIndex=3})
  local close=Flat.button(panel,{size=UDim2.fromOffset(72,BAR_H),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
- do local x=Flat.cross(close.root,FC.bone,4);x.Position=UDim2.new(.5,0,.5,-5);x.ZIndex=close.root.ZIndex+3
+ do local x=Flat.cross(close.root,FC.bone,4);x.Position=UDim2.new(.5,0,.5,0);x.ZIndex=close.root.ZIndex+3
   for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
  local shownMoney=0
  local function now() return workspace:GetServerTimeNow() end
@@ -953,9 +948,9 @@ function V.stock(o)
   v=Flat.view(gui)
   if short then
    H=TOP+CH+12
-   local k=math.min(1,(v.Y-32)/H)
+   local k=math.min(1,(v.Y-56)/H)
    local all=n*(CW+GAP)-GAP
-   W=math.min(all,math.floor((v.X-24)/k))
+   W=math.min(all,math.floor((v.X-64)/k))
    panel.Size=UDim2.fromOffset(W,H);scale.Scale=k
    shelf.Visible=true;shelf.Size=UDim2.fromOffset(W,CH+24);shelf.CanvasSize=UDim2.fromOffset(all,0)
    for i,row in ipairs(list) do
@@ -967,7 +962,7 @@ function V.stock(o)
   end
   shelf.Visible=false
   panel.Size=UDim2.fromOffset(W,H)
-  scale.Scale=math.min(1,(v.X-32)/W,(v.Y-32)/H)
+  scale.Scale=math.min(1,(v.X-64)/W,(v.Y-56)/H)
   title.TextSize=narrow and 26 or 40
   wallet.Size=UDim2.new(0,narrow and 130 or 220,1,-12);wallet.TextSize=narrow and 22 or 32
   for i,row in ipairs(list) do
@@ -1046,7 +1041,8 @@ function V.stock(o)
   local cell=fnew('Frame',panel,{Name=line.id,Size=UDim2.fromOffset(CW,CH),BackgroundColor3=PALE,ZIndex=4,ClipsDescendants=true})
   -- (Soft, Dec 7: a rounded card; every layer in it takes the corner.)
   Flat.round(cell,CARD_R)
-  local face=Flat.mesh(cell,'paper');cell.BackgroundColor3=PALE
+  -- (Dec 11: one flat quiet colour, nothing behind the shell.)
+  local face=Flat.plain(cell)
   local grad=fnew('UIGradient',face,{Rotation=90,Color=fall(color)})
   local row={line=line,cell=cell,face=face,grad=grad,color=color,spin=0,seed=i*1.7,on=true,halftones={}}
   -- (Owner, Dec 6: "the thing holding the item viewport should have a
@@ -1264,8 +1260,8 @@ function V.stock(o)
   row.hidden=hidden
   local color=hidden and SHADOW or row.color
   row.grad.Color=fall(color)
-  for _,dots in ipairs(row.halftones) do dots.ImageColor3=color:Lerp(WHITE,.6);dots.Visible=not hidden end
-  if row.life then row.life.Visible=not hidden end
+  for _,dots in ipairs(row.halftones) do dots.Visible=false end
+  if row.life then row.life.Visible=false end
   row.title.Visible=not hidden
   if row.view then
    row.view.vp.ImageColor3=hidden and Color3.new(0,0,0) or WHITE
@@ -1503,7 +1499,7 @@ function V.areas(o)
   TextYAlignment=Enum.TextYAlignment.Top,Position=UDim2.fromOffset(1,62),Size=UDim2.new(1,0,0,52),ZIndex=3})
  local close=Flat.button(panel,{size=UDim2.fromOffset(56,56),color=FC.soot,mesh='ember',onClick=function() self:close() end})
  close.root.Name='Close';close.root.AnchorPoint=Vector2.new(1,0);close.root.Position=UDim2.new(1,0,0,0);close.root.ZIndex=3
- do local x=Flat.cross(close.root,FC.bone,3);x.Position=UDim2.new(.5,0,.5,-4);x.ZIndex=close.root.ZIndex+3
+ do local x=Flat.cross(close.root,FC.bone,3);x.Position=UDim2.new(.5,0,.5,0);x.ZIndex=close.root.ZIndex+3
   for _,c in ipairs(x:GetChildren()) do c.ZIndex=x.ZIndex end end
  -- An unlock's words, over the table's side of the screen.
  local word=Flat.label(gui,'',52,WHITE,{Name='Word',ZIndex=9,TextTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.38,.2),Size=UDim2.fromOffset(600,64)})
